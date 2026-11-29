@@ -2,7 +2,6 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
 import { ChangeWeather as $Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather, type ChangeWeatherJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather } from "./InstantManual/ChangeWeather.js";
 import { EnemyEnergy as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy, type EnemyEnergyJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy } from "./InstantManual/EnemyEnergy.js";
-import { EnemyMaterialGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain, type EnemyMaterialGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain } from "./InstantManual/EnemyMaterialGain.js";
 import { EnemyUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyUnitBuffGain, type EnemyUnitBuffGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyUnitBuffGain } from "./InstantManual/EnemyUnitBuffGain.js";
 import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage, type FixedAreaDamageJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage } from "./InstantManual/FixedAreaDamage.js";
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
@@ -14,7 +13,6 @@ import { SelfUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManua
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
-    enemyMaterialGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     fixedAreaDamage?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
     selfPromotionGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
     selfUnitActionState?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
@@ -29,7 +27,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 }
 
 export class InstantManual extends $ProtoSchemaBase {
-    private _enemyMaterialGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     private _fixedAreaDamage?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
     private _selfPromotionGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
     private _selfUnitActionState?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
@@ -46,7 +43,6 @@ export class InstantManual extends $ProtoSchemaBase {
         return new InstantManual().loadJson(obj);
     }
     public override loadJson(obj: InstantManualJson): this {
-        this.setEnemyMaterialGain(obj.enemyMaterialGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain.fromJson(obj.enemyMaterialGain) : null);
         this.setFixedAreaDamage(obj.fixedAreaDamage != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.fromJson(obj.fixedAreaDamage) : null);
         this.setSelfPromotionGain(obj.selfPromotionGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain.fromJson(obj.selfPromotionGain) : null);
         this.setSelfUnitActionState(obj.selfUnitActionState != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState.fromJson(obj.selfUnitActionState) : null);
@@ -62,11 +58,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override toJson(obj?: InstantManualJson): InstantManualJson {
         obj ??= ({} as InstantManualJson);
-
-        {
-            const value = this.getEnemyMaterialGain();
-            (value != null) && (obj.enemyMaterialGain = value.toJson());
-        }
 
         {
             const value = this.getFixedAreaDamage();
@@ -126,13 +117,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
-        {
-            const value = this.getEnemyMaterialGain();
-            if (value != null) {
-                value.toWriter(writer.uint32(74).fork()).ldelim();
-            }
-        }
-
         {
             const value = this.getFixedAreaDamage();
             if (value != null) {
@@ -223,10 +207,6 @@ export class InstantManual extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 9:
-                    msg.setEnemyMaterialGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain.decode(reader, reader.uint32()));
-                    break;
-
                 case 10:
                     msg.setFixedAreaDamage($Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.decode(reader, reader.uint32()));
                     break;
@@ -286,19 +266,6 @@ export class InstantManual extends $ProtoSchemaBase {
 
     public override getSchemaName(): "InstantManual" {
         return "InstantManual";
-    }
-
-    public checkHasEnemyMaterialGain(): boolean {
-        return this._enemyMaterialGain != null;
-    }
-    public getEnemyMaterialGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined {
-        return this._enemyMaterialGain;
-    }
-    public setEnemyMaterialGain(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined): void {
-        this._enemyMaterialGain = value;
-    }
-    public createIfNotExistsEnemyMaterialGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain {
-        return this._enemyMaterialGain ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain();
     }
 
     public checkHasFixedAreaDamage(): boolean {

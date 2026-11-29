@@ -3,6 +3,7 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$Conditions } from "./UnitAttributes/Conditions.js";
 import { EnemyFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel, type EnemyFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel } from "./UnitAttributes/EnemyFuel.js";
 import { EnemyHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp, type EnemyHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp } from "./UnitAttributes/EnemyHp.js";
+import { EnemyMaterial as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial, type EnemyMaterialJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial } from "./UnitAttributes/EnemyMaterial.js";
 import { EnemyPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo, type EnemyPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo } from "./UnitAttributes/EnemyPrimaryAmmo.js";
 import { SelfFlareAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo, type SelfFlareAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo } from "./UnitAttributes/SelfFlareAmmo.js";
 import { SelfFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel, type SelfFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel } from "./UnitAttributes/SelfFuel.js";
@@ -20,6 +21,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     enemyFuel?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel | null | undefined;
     selfFlareAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined;
     selfMaterial?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial | null | undefined;
+    enemyMaterial?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -32,6 +34,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _enemyFuel?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel | null | undefined;
     private _selfFlareAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined;
     private _selfMaterial?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial | null | undefined;
+    private _enemyMaterial?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -46,6 +49,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setEnemyFuel(obj.enemyFuel != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel.fromJson(obj.enemyFuel) : null);
         this.setSelfFlareAmmo(obj.selfFlareAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo.fromJson(obj.selfFlareAmmo) : null);
         this.setSelfMaterial(obj.selfMaterial != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial.fromJson(obj.selfMaterial) : null);
+        this.setEnemyMaterial(obj.enemyMaterial != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial.fromJson(obj.enemyMaterial) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -94,6 +98,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfMaterial();
             (value != null) && (obj.selfMaterial = value.toJson());
+        }
+
+        {
+            const value = this.getEnemyMaterial();
+            (value != null) && (obj.enemyMaterial = value.toJson());
         }
         return obj;
     }
@@ -162,6 +171,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getEnemyMaterial();
+            if (value != null) {
+                value.toWriter(writer.uint32(82).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -209,6 +225,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 9:
                     msg.setSelfMaterial($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial.decode(reader, reader.uint32()));
+                    break;
+
+                case 10:
+                    msg.setEnemyMaterial($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -343,5 +363,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfMaterial(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial {
         return this._selfMaterial ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial();
+    }
+
+    public checkHasEnemyMaterial(): boolean {
+        return this._enemyMaterial != null;
+    }
+    public getEnemyMaterial(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined {
+        return this._enemyMaterial;
+    }
+    public setEnemyMaterial(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined): void {
+        this._enemyMaterial = value;
+    }
+    public createIfNotExistsEnemyMaterial(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial {
+        return this._enemyMaterial ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial();
     }
 }

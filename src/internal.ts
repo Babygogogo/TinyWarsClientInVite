@@ -267,7 +267,7 @@ export * as CoSkills_Utils_InstantManual_ChangeWeather from "./coSkills/utils/in
 export * as CoSkills_Utils_InstantManual_EnemyEnergy from "./coSkills/utils/instantManual/EnemyEnergy.ts";
 export * as CoSkills_Utils_InstantManual_EnemyFuel from "./coSkills/utils/instantManual/EnemyFuel.ts";
 export * as CoSkills_Utils_InstantManual_EnemyHp from "./coSkills/utils/instantManual/EnemyHp.ts";
-export * as CoSkills_Utils_InstantManual_EnemyMaterialGain from "./coSkills/utils/instantManual/EnemyMaterialGain.ts";
+export * as CoSkills_Utils_InstantManual_EnemyMaterial from "./coSkills/utils/instantManual/EnemyMaterial.ts";
 export * as CoSkills_Utils_InstantManual_EnemyPrimaryAmmo from "./coSkills/utils/instantManual/EnemyPrimaryAmmo.ts";
 export * as CoSkills_Utils_InstantManual_EnemyUnitBuffGain from "./coSkills/utils/instantManual/EnemyUnitBuffGain.ts";
 export * as CoSkills_Utils_InstantManual_FixedAreaDamage from "./coSkills/utils/instantManual/FixedAreaDamage.ts";
