@@ -8,14 +8,12 @@ import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
 import { SelfCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard, type SelfCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard } from "./InstantManual/SelfCoOnboard.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund } from "./InstantManual/SelfFund.js";
-import { SelfMaterialGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain, type SelfMaterialGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain } from "./InstantManual/SelfMaterialGain.js";
 import { SelfPromotionGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain, type SelfPromotionGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain } from "./InstantManual/SelfPromotionGain.js";
 import { SelfUnitActionState as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState, type SelfUnitActionStateJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState } from "./InstantManual/SelfUnitActionState.js";
 import { SelfUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitBuffGain, type SelfUnitBuffGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitBuffGain } from "./InstantManual/SelfUnitBuffGain.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
-    selfMaterialGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined;
     enemyMaterialGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     fixedAreaDamage?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
     selfPromotionGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
@@ -31,7 +29,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 }
 
 export class InstantManual extends $ProtoSchemaBase {
-    private _selfMaterialGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined;
     private _enemyMaterialGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     private _fixedAreaDamage?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
     private _selfPromotionGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
@@ -49,7 +46,6 @@ export class InstantManual extends $ProtoSchemaBase {
         return new InstantManual().loadJson(obj);
     }
     public override loadJson(obj: InstantManualJson): this {
-        this.setSelfMaterialGain(obj.selfMaterialGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain.fromJson(obj.selfMaterialGain) : null);
         this.setEnemyMaterialGain(obj.enemyMaterialGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain.fromJson(obj.enemyMaterialGain) : null);
         this.setFixedAreaDamage(obj.fixedAreaDamage != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.fromJson(obj.fixedAreaDamage) : null);
         this.setSelfPromotionGain(obj.selfPromotionGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain.fromJson(obj.selfPromotionGain) : null);
@@ -66,11 +62,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override toJson(obj?: InstantManualJson): InstantManualJson {
         obj ??= ({} as InstantManualJson);
-
-        {
-            const value = this.getSelfMaterialGain();
-            (value != null) && (obj.selfMaterialGain = value.toJson());
-        }
 
         {
             const value = this.getEnemyMaterialGain();
@@ -135,13 +126,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
-        {
-            const value = this.getSelfMaterialGain();
-            if (value != null) {
-                value.toWriter(writer.uint32(66).fork()).ldelim();
-            }
-        }
-
         {
             const value = this.getEnemyMaterialGain();
             if (value != null) {
@@ -239,10 +223,6 @@ export class InstantManual extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 8:
-                    msg.setSelfMaterialGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain.decode(reader, reader.uint32()));
-                    break;
-
                 case 9:
                     msg.setEnemyMaterialGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain.decode(reader, reader.uint32()));
                     break;
@@ -306,19 +286,6 @@ export class InstantManual extends $ProtoSchemaBase {
 
     public override getSchemaName(): "InstantManual" {
         return "InstantManual";
-    }
-
-    public checkHasSelfMaterialGain(): boolean {
-        return this._selfMaterialGain != null;
-    }
-    public getSelfMaterialGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined {
-        return this._selfMaterialGain;
-    }
-    public setSelfMaterialGain(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined): void {
-        this._selfMaterialGain = value;
-    }
-    public createIfNotExistsSelfMaterialGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain {
-        return this._selfMaterialGain ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain();
     }
 
     public checkHasEnemyMaterialGain(): boolean {

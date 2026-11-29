@@ -14,7 +14,7 @@ import {
     CoSkills_Utils_InstantManual_SelfFuel,
     CoSkills_Utils_InstantManual_SelfFund,
     CoSkills_Utils_InstantManual_SelfHp,
-    CoSkills_Utils_InstantManual_SelfMaterialGain,
+    CoSkills_Utils_InstantManual_SelfMaterial,
     CoSkills_Utils_InstantManual_SelfPrimaryAmmo,
     CoSkills_Utils_InstantManual_SelfPromotionGain,
     CoSkills_Utils_InstantManual_SelfUnitActionState,
@@ -45,7 +45,7 @@ export function executeInstantSkillAsOuterWar({ player, skillId, skillData, targ
     CoSkills_Utils_InstantManual_EnemyHp.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_SelfFuel.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_EnemyFuel.executeAsOuterWar({ isFastExecute : isFastExecute });
-    CoSkills_Utils_InstantManual_SelfMaterialGain.executeAsOuterWar({ isFastExecute : isFastExecute });
+    CoSkills_Utils_InstantManual_SelfMaterial.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_EnemyMaterialGain.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_SelfPrimaryAmmo.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_EnemyPrimaryAmmo.executeAsOuterWar({ isFastExecute : isFastExecute });
@@ -159,7 +159,7 @@ export function executeInstantSkillAsLocalWar({ player, skillId, dataForUseCoSki
             skillUserCoZoneRadius    : skillUserCoZoneRadius,
             isFastExecute            : isFastExecute,
         }))
-        .mergeFrom(CoSkills_Utils_InstantManual_SelfMaterialGain.executeAsLocalWar({
+        .mergeFrom(CoSkills_Utils_InstantManual_SelfMaterial.executeAsLocalWar({
             skillCfg                 : skillCfg,
             player                   : player,
             skillUserCoGridIndexList : skillUserCoGridIndexList,
