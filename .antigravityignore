@@ -1,6 +1,7 @@
 # ==========================================
 # 1. 前端依赖与包管理锁文件 (极度耗费 Token)
 # ==========================================
+.idea/
 node_modules/
 package-lock.json
 yarn.lock
@@ -59,8 +60,8 @@ BenchmarkDotNet.Artifacts/
 # ==========================================
 # 如果数值表（如 JSON/CSV）体积巨大，建议屏蔽，仅让 Agent 看接口定义或小样本
 # assets/configs/
-; *.xlsx
-; *.xls
+# *.xlsx
+# *.xls
 *.csv
 *.db
 *.sqlite
