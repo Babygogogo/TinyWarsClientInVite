@@ -1,6 +1,8 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     type AuxiliaryTypes_GridIndex,
+    CoSkills_Utils_InstantManual_Conditions,
+    Helpers_Misc,
     type Players_Player,
 } from "../../../internal";
 import type { CoSkillCfg } from "../../../proto/schema/CommonProto/Config/CoSkillCfg";
@@ -12,38 +14,42 @@ export function executeAsOuterWar({ isFastExecute }: {
     // nothing to do
 }
 
-export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList: coGridIndexList, skillUserCoZoneRadius, isFastExecute }: {
-    skillCfg             : CoSkillCfg;
-    player               : Players_Player.Player;
-    skillUserCoGridIndexList      : AuxiliaryTypes_GridIndex.GridIndex[];
-    skillUserCoZoneRadius: number;
-    isFastExecute        : boolean;
+export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, skillUserCoZoneRadius, isFastExecute }: {
+    skillCfg                    : CoSkillCfg;
+    player                      : Players_Player.Player;
+    skillUserCoGridIndexList    : AuxiliaryTypes_GridIndex.GridIndex[];
+    skillUserCoZoneRadius       : number;
+    isFastExecute               : boolean;
 }): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
-    const cfg           = skillCfg.getInstantManual()?.getSelfFlareAmmoGain();
-    if (cfg) {
+    const attributes    = skillCfg.getInstantManual()?.getUnitAttributes();
+    const modifier      = attributes?.getSelfFlareAmmo()?.getOffsetPct();
+    const conditions    = attributes?.getConditions();
+    if ((modifier != null) && (conditions != null)) {
         const playerIndex   = player.getPlayerIndex();
         const war           = player.getWar();
-        const category      = cfg.getUnitCategoryId();
-        const modifier      = cfg.getGainPct();
         const gameConfig    = war.getGcData();
+        const tileMap       = war.getTileMap();
+        const weatherTypeId = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         for (const unit of war.getUnitMap().getAllUnits()) {
             const maxAmmo = unit.getFlareMaxAmmo();
             if (maxAmmo == null) {
                 continue;
             }
 
-            const unitType      = unit.getUnitTypeId();
-            const gridIndex     = unit.getGridIndex();
-            const currentAmmo   = unit.getFlareCurrentAmmo();
-            if ((unit.getPlayerIndex() === playerIndex)                     &&
-                (gameConfig.checkIsUnitTypeInCategory(unitType, category))  &&
-                (gridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    getCoGridIndexArrayOnMap : () => coGridIndexList,
-                    coZoneRadius             : skillUserCoZoneRadius,
+            if ((unit.getPlayerIndex() === playerIndex) &&
+                (CoSkills_Utils_InstantManual_Conditions.checkIsMeet({
+                    conditions               : conditions,
+                    unit                     : unit,
+                    tileMap                  : tileMap,
+                    weatherTypeId            : weatherTypeId,
+                    skillUserCoGridIndexList : skillUserCoGridIndexList,
+                    skillUserCoZoneRadius    : skillUserCoZoneRadius,
+                    gameConfig               : gameConfig,
+                    isSkillUserCoOnboard     : unit.getIsCoOnboard(),
                 }))
             ) {
+                const currentAmmo = unit.getFlareCurrentAmmo();
                 if (modifier > 0) {
                     unit.setFlareCurrentAmmo(Math.min(
                         maxAmmo,

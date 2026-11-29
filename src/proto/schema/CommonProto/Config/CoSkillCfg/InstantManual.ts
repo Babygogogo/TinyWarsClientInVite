@@ -7,7 +7,6 @@ import { EnemyUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManu
 import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage, type FixedAreaDamageJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage } from "./InstantManual/FixedAreaDamage.js";
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
 import { SelfCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard, type SelfCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard } from "./InstantManual/SelfCoOnboard.js";
-import { SelfFlareAmmoGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain, type SelfFlareAmmoGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain } from "./InstantManual/SelfFlareAmmoGain.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund } from "./InstantManual/SelfFund.js";
 import { SelfMaterialGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain, type SelfMaterialGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain } from "./InstantManual/SelfMaterialGain.js";
 import { SelfPromotionGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain, type SelfPromotionGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain } from "./InstantManual/SelfPromotionGain.js";
@@ -16,7 +15,6 @@ import { SelfUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManua
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
-    selfFlareAmmoGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined;
     selfMaterialGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined;
     enemyMaterialGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     fixedAreaDamage?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
@@ -33,7 +31,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 }
 
 export class InstantManual extends $ProtoSchemaBase {
-    private _selfFlareAmmoGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined;
     private _selfMaterialGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain | null | undefined;
     private _enemyMaterialGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain | null | undefined;
     private _fixedAreaDamage?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
@@ -52,7 +49,6 @@ export class InstantManual extends $ProtoSchemaBase {
         return new InstantManual().loadJson(obj);
     }
     public override loadJson(obj: InstantManualJson): this {
-        this.setSelfFlareAmmoGain(obj.selfFlareAmmoGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain.fromJson(obj.selfFlareAmmoGain) : null);
         this.setSelfMaterialGain(obj.selfMaterialGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain.fromJson(obj.selfMaterialGain) : null);
         this.setEnemyMaterialGain(obj.enemyMaterialGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain.fromJson(obj.enemyMaterialGain) : null);
         this.setFixedAreaDamage(obj.fixedAreaDamage != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.fromJson(obj.fixedAreaDamage) : null);
@@ -70,11 +66,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override toJson(obj?: InstantManualJson): InstantManualJson {
         obj ??= ({} as InstantManualJson);
-
-        {
-            const value = this.getSelfFlareAmmoGain();
-            (value != null) && (obj.selfFlareAmmoGain = value.toJson());
-        }
 
         {
             const value = this.getSelfMaterialGain();
@@ -144,13 +135,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
-        {
-            const value = this.getSelfFlareAmmoGain();
-            if (value != null) {
-                value.toWriter(writer.uint32(58).fork()).ldelim();
-            }
-        }
-
         {
             const value = this.getSelfMaterialGain();
             if (value != null) {
@@ -255,10 +239,6 @@ export class InstantManual extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 7:
-                    msg.setSelfFlareAmmoGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain.decode(reader, reader.uint32()));
-                    break;
-
                 case 8:
                     msg.setSelfMaterialGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfMaterialGain.decode(reader, reader.uint32()));
                     break;
@@ -326,19 +306,6 @@ export class InstantManual extends $ProtoSchemaBase {
 
     public override getSchemaName(): "InstantManual" {
         return "InstantManual";
-    }
-
-    public checkHasSelfFlareAmmoGain(): boolean {
-        return this._selfFlareAmmoGain != null;
-    }
-    public getSelfFlareAmmoGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined {
-        return this._selfFlareAmmoGain;
-    }
-    public setSelfFlareAmmoGain(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined): void {
-        this._selfFlareAmmoGain = value;
-    }
-    public createIfNotExistsSelfFlareAmmoGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain {
-        return this._selfFlareAmmoGain ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain();
     }
 
     public checkHasSelfMaterialGain(): boolean {

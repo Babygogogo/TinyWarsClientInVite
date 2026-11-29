@@ -273,7 +273,7 @@ export * as CoSkills_Utils_InstantManual_EnemyUnitBuffGain from "./coSkills/util
 export * as CoSkills_Utils_InstantManual_FixedAreaDamage from "./coSkills/utils/instantManual/FixedAreaDamage.ts";
 export * as CoSkills_Utils_InstantManual_SelfAddUnit from "./coSkills/utils/instantManual/SelfAddUnit.ts";
 export * as CoSkills_Utils_InstantManual_SelfCoOnboard from "./coSkills/utils/instantManual/SelfCoOnboard.ts";
-export * as CoSkills_Utils_InstantManual_SelfFlareAmmoGain from "./coSkills/utils/instantManual/SelfFlareAmmoGain.ts";
+export * as CoSkills_Utils_InstantManual_SelfFlareAmmo from "./coSkills/utils/instantManual/SelfFlareAmmo.ts";
 export * as CoSkills_Utils_InstantManual_SelfFuel from "./coSkills/utils/instantManual/SelfFuel.ts";
 export * as CoSkills_Utils_InstantManual_SelfFund from "./coSkills/utils/instantManual/SelfFund.ts";
 export * as CoSkills_Utils_InstantManual_Conditions from "./coSkills/utils/instantManual/Conditions.ts";

@@ -4,6 +4,7 @@ import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantManual$Unit
 import { EnemyFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel, type EnemyFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel } from "./UnitAttributes/EnemyFuel.js";
 import { EnemyHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp, type EnemyHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp } from "./UnitAttributes/EnemyHp.js";
 import { EnemyPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo, type EnemyPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo } from "./UnitAttributes/EnemyPrimaryAmmo.js";
+import { SelfFlareAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo, type SelfFlareAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo } from "./UnitAttributes/SelfFlareAmmo.js";
 import { SelfFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel, type SelfFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel } from "./UnitAttributes/SelfFuel.js";
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
 import { SelfPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo, type SelfPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo } from "./UnitAttributes/SelfPrimaryAmmo.js";
@@ -16,6 +17,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     enemyPrimaryAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined;
     selfFuel?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel | null | undefined;
     enemyFuel?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel | null | undefined;
+    selfFlareAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -26,6 +28,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _enemyPrimaryAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined;
     private _selfFuel?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel | null | undefined;
     private _enemyFuel?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel | null | undefined;
+    private _selfFlareAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -38,6 +41,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setEnemyPrimaryAmmo(obj.enemyPrimaryAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo.fromJson(obj.enemyPrimaryAmmo) : null);
         this.setSelfFuel(obj.selfFuel != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel.fromJson(obj.selfFuel) : null);
         this.setEnemyFuel(obj.enemyFuel != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel.fromJson(obj.enemyFuel) : null);
+        this.setSelfFlareAmmo(obj.selfFlareAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo.fromJson(obj.selfFlareAmmo) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -76,6 +80,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getEnemyFuel();
             (value != null) && (obj.enemyFuel = value.toJson());
+        }
+
+        {
+            const value = this.getSelfFlareAmmo();
+            (value != null) && (obj.selfFlareAmmo = value.toJson());
         }
         return obj;
     }
@@ -130,6 +139,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSelfFlareAmmo();
+            if (value != null) {
+                value.toWriter(writer.uint32(66).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -169,6 +185,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 7:
                     msg.setEnemyFuel($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel.decode(reader, reader.uint32()));
+                    break;
+
+                case 8:
+                    msg.setSelfFlareAmmo($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -277,5 +297,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsEnemyFuel(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel {
         return this._enemyFuel ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyFuel();
+    }
+
+    public checkHasSelfFlareAmmo(): boolean {
+        return this._selfFlareAmmo != null;
+    }
+    public getSelfFlareAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined {
+        return this._selfFlareAmmo;
+    }
+    public setSelfFlareAmmo(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo | null | undefined): void {
+        this._selfFlareAmmo = value;
+    }
+    public createIfNotExistsSelfFlareAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo {
+        return this._selfFlareAmmo ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo();
     }
 }
