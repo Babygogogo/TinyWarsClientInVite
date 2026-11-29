@@ -4,7 +4,6 @@ import { ChangeWeather as $Message$CommonProto$Config$CoSkillCfg$InstantManual$C
 import { EnemyEnergy as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy, type EnemyEnergyJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy } from "./InstantManual/EnemyEnergy.js";
 import { EnemyFuelGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyFuelGain, type EnemyFuelGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyFuelGain } from "./InstantManual/EnemyFuelGain.js";
 import { EnemyMaterialGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain, type EnemyMaterialGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyMaterialGain } from "./InstantManual/EnemyMaterialGain.js";
-import { EnemyPrimaryAmmoGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain, type EnemyPrimaryAmmoGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain } from "./InstantManual/EnemyPrimaryAmmoGain.js";
 import { EnemyUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyUnitBuffGain, type EnemyUnitBuffGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyUnitBuffGain } from "./InstantManual/EnemyUnitBuffGain.js";
 import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage, type FixedAreaDamageJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage } from "./InstantManual/FixedAreaDamage.js";
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
@@ -19,7 +18,6 @@ import { SelfUnitBuffGain as $Message$CommonProto$Config$CoSkillCfg$InstantManua
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
-    enemyPrimaryAmmoGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain | null | undefined;
     selfFuelGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFuelGain | null | undefined;
     enemyFuelGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyFuelGain | null | undefined;
     selfFlareAmmoGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined;
@@ -39,7 +37,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 }
 
 export class InstantManual extends $ProtoSchemaBase {
-    private _enemyPrimaryAmmoGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain | null | undefined;
     private _selfFuelGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFuelGain | null | undefined;
     private _enemyFuelGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyFuelGain | null | undefined;
     private _selfFlareAmmoGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain | null | undefined;
@@ -61,7 +58,6 @@ export class InstantManual extends $ProtoSchemaBase {
         return new InstantManual().loadJson(obj);
     }
     public override loadJson(obj: InstantManualJson): this {
-        this.setEnemyPrimaryAmmoGain(obj.enemyPrimaryAmmoGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain.fromJson(obj.enemyPrimaryAmmoGain) : null);
         this.setSelfFuelGain(obj.selfFuelGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFuelGain.fromJson(obj.selfFuelGain) : null);
         this.setEnemyFuelGain(obj.enemyFuelGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyFuelGain.fromJson(obj.enemyFuelGain) : null);
         this.setSelfFlareAmmoGain(obj.selfFlareAmmoGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFlareAmmoGain.fromJson(obj.selfFlareAmmoGain) : null);
@@ -82,11 +78,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override toJson(obj?: InstantManualJson): InstantManualJson {
         obj ??= ({} as InstantManualJson);
-
-        {
-            const value = this.getEnemyPrimaryAmmoGain();
-            (value != null) && (obj.enemyPrimaryAmmoGain = value.toJson());
-        }
 
         {
             const value = this.getSelfFuelGain();
@@ -171,13 +162,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
-        {
-            const value = this.getEnemyPrimaryAmmoGain();
-            if (value != null) {
-                value.toWriter(writer.uint32(34).fork()).ldelim();
-            }
-        }
-
         {
             const value = this.getSelfFuelGain();
             if (value != null) {
@@ -303,10 +287,6 @@ export class InstantManual extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 4:
-                    msg.setEnemyPrimaryAmmoGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain.decode(reader, reader.uint32()));
-                    break;
-
                 case 5:
                     msg.setSelfFuelGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFuelGain.decode(reader, reader.uint32()));
                     break;
@@ -386,19 +366,6 @@ export class InstantManual extends $ProtoSchemaBase {
 
     public override getSchemaName(): "InstantManual" {
         return "InstantManual";
-    }
-
-    public checkHasEnemyPrimaryAmmoGain(): boolean {
-        return this._enemyPrimaryAmmoGain != null;
-    }
-    public getEnemyPrimaryAmmoGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain | null | undefined {
-        return this._enemyPrimaryAmmoGain;
-    }
-    public setEnemyPrimaryAmmoGain(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain | null | undefined): void {
-        this._enemyPrimaryAmmoGain = value;
-    }
-    public createIfNotExistsEnemyPrimaryAmmoGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain {
-        return this._enemyPrimaryAmmoGain ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyPrimaryAmmoGain();
     }
 
     public checkHasSelfFuelGain(): boolean {

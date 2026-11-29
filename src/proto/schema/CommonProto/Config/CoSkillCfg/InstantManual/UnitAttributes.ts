@@ -2,6 +2,7 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$Conditions } from "./UnitAttributes/Conditions.js";
 import { EnemyHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp, type EnemyHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp } from "./UnitAttributes/EnemyHp.js";
+import { EnemyPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo, type EnemyPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo } from "./UnitAttributes/EnemyPrimaryAmmo.js";
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
 import { SelfPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo, type SelfPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo } from "./UnitAttributes/SelfPrimaryAmmo.js";
 
@@ -10,6 +11,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     selfHp?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp | null | undefined;
     enemyHp?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp | null | undefined;
     selfPrimaryAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo | null | undefined;
+    enemyPrimaryAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -17,6 +19,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _selfHp?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp | null | undefined;
     private _enemyHp?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp | null | undefined;
     private _selfPrimaryAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo | null | undefined;
+    private _enemyPrimaryAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -26,6 +29,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setSelfHp(obj.selfHp != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp.fromJson(obj.selfHp) : null);
         this.setEnemyHp(obj.enemyHp != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp.fromJson(obj.enemyHp) : null);
         this.setSelfPrimaryAmmo(obj.selfPrimaryAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo.fromJson(obj.selfPrimaryAmmo) : null);
+        this.setEnemyPrimaryAmmo(obj.enemyPrimaryAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo.fromJson(obj.enemyPrimaryAmmo) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -49,6 +53,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfPrimaryAmmo();
             (value != null) && (obj.selfPrimaryAmmo = value.toJson());
+        }
+
+        {
+            const value = this.getEnemyPrimaryAmmo();
+            (value != null) && (obj.enemyPrimaryAmmo = value.toJson());
         }
         return obj;
     }
@@ -82,6 +91,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getEnemyPrimaryAmmo();
+            if (value != null) {
+                value.toWriter(writer.uint32(42).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -109,6 +125,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 4:
                     msg.setSelfPrimaryAmmo($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo.decode(reader, reader.uint32()));
+                    break;
+
+                case 5:
+                    msg.setEnemyPrimaryAmmo($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -178,5 +198,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo {
         return this._selfPrimaryAmmo ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo();
+    }
+
+    public checkHasEnemyPrimaryAmmo(): boolean {
+        return this._enemyPrimaryAmmo != null;
+    }
+    public getEnemyPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined {
+        return this._enemyPrimaryAmmo;
+    }
+    public setEnemyPrimaryAmmo(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo | null | undefined): void {
+        this._enemyPrimaryAmmo = value;
+    }
+    public createIfNotExistsEnemyPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo {
+        return this._enemyPrimaryAmmo ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo();
     }
 }
