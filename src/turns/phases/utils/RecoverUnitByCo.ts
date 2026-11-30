@@ -1,5 +1,6 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
+    CoSkills_Utils_InstantPeriodic_Conditions,
     Helpers_Misc,
     Helpers_Team,
     Players_Utils_Common,
@@ -40,41 +41,39 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
         const skillCfg = gameConfig.getCoSkillCfg(skillId);
 
         {
-            const recoverCfg = skillCfg?.getInstantPeriodic()?.getSelfHpRecovery();
-            if ((recoverCfg) && ((recoverCfg.getTiming()) === timing)) {
-                const loadedState       = recoverCfg.getUnitLoadedStateId();
-                const unitActionStateId = recoverCfg.getUnitActionStateId();
-                const tileCategoryId    = recoverCfg.getTileCategoryId();
-                const conNeedOwnTile    = recoverCfg.getConNeedOwnTile();
-                const targetUnits       : Units_Unit.Unit[] = [];
+            const attributes    = skillCfg?.getInstantPeriodic()?.getUnitAttributes();
+            const recoverCfg    = attributes?.getSelfHp();
+            const conditions    = attributes?.getConditions();
+            const recoverAmount = recoverCfg?.getActOffset();
+            if ((recoverCfg != null) && (conditions != null) && (recoverAmount != null) && (conditions.getTiming() === timing)) {
+                const conUnitActionStateId = recoverCfg.getConUnitActionStateId();
+                const conNeedOwnTile       = recoverCfg.getConNeedOwnTile();
+                const targetUnits          : Units_Unit.Unit[] = [];
                 for (const unit of unitMap.getAllUnits()) {
-                    const unitType      = unit.getUnitTypeId();
-                    const unitGridIndex = unit.getGridIndex();
-                    if ((unit.getPlayerIndex() !== playerIndex)                                                 ||
-                        (!gameConfig.checkIsUnitTypeInCategory(unitType, recoverCfg.getUnitCategoryId()))  ||
-                        (!unit.checkIsMeetLoadedState(loadedState))                                             ||
-                        ((unitActionStateId != null) && (unit.getActionState() !== unitActionStateId))          ||
-                        (!unitGridIndex.checkIsInsideCoSkillArea({
-                            coSkillAreaType          : recoverCfg.getCoSkillAreaTypeId(),
-                            coZoneRadius             : coZoneRadius,
-                            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+                    if ((unit.getPlayerIndex() !== playerIndex)                                                             ||
+                        ((conUnitActionStateId != null) && (unit.getActionState() !== conUnitActionStateId))                ||
+                        (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeet({
+                            conditions,
+                            timing,
+                            unit,
+                            tileMap,
+                            gameConfig,
+                            getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
+                            skillUserCoZoneRadius       : coZoneRadius,
+                            isSkillUserCoOnboard        : unit.getIsCoOnboard(),
                         }))
                     ) {
                         continue;
                     }
 
-                    const tile = tileMap.getTile(unit.getGridIndex());
-                    if (((conNeedOwnTile != null) && ((tile.getPlayerIndex() == playerIndex) != conNeedOwnTile))                    ||
-                        ((tileCategoryId != null) && (!gameConfig.checkIsTileTypeInCategory(tile.getTileTypeId(), tileCategoryId)))
-                    ) {
+                    if ((conNeedOwnTile != null) && ((tileMap.getTile(unit.getGridIndex()).getPlayerIndex() == playerIndex) != conNeedOwnTile)) {
                         continue;
                     }
 
                     targetUnits.push(unit);
                 }
 
-                const recoverAmount         = recoverCfg.getHpGain();
-                const recoverCostModifier   = (recoverCfg.getCostMultiplierPct()) / 100;
+                const recoverCostModifier = (recoverCfg.getActCostMultiplierPct()) / 100;
                 for (const unit of targetUnits.sort(Turns_Phases_Utils_SortRepairUnits.sorterForRepairUnits)) {
                     const normalizedMaxHp       = unit.getNormalizedMaxHp();
                     const normalizedCurrentHp   = unit.getNormalizedCurrentHp();
