@@ -1,32 +1,23 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
-import { SelfFuelRecovery as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery, type SelfFuelRecoveryJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery } from "./InstantPeriodic/SelfFuelRecovery.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes } from "./InstantPeriodic/UnitAttributes.js";
 
 export interface InstantPeriodicJson extends $ProtoSchemaJsonBase {
-    selfFuelRecovery?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined;
     unitAttributes?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
 }
 
 export class InstantPeriodic extends $ProtoSchemaBase {
-    private _selfFuelRecovery?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined;
     private _unitAttributes?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
 
     public static fromJson(obj: InstantPeriodicJson): InstantPeriodic {
         return new InstantPeriodic().loadJson(obj);
     }
     public override loadJson(obj: InstantPeriodicJson): this {
-        this.setSelfFuelRecovery(obj.selfFuelRecovery != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery.fromJson(obj.selfFuelRecovery) : null);
         this.setUnitAttributes(obj.unitAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.fromJson(obj.unitAttributes) : null);
         return this;
     }
     public override toJson(obj?: InstantPeriodicJson): InstantPeriodicJson {
         obj ??= ({} as InstantPeriodicJson);
-
-        {
-            const value = this.getSelfFuelRecovery();
-            (value != null) && (obj.selfFuelRecovery = value.toJson());
-        }
 
         {
             const value = this.getUnitAttributes();
@@ -36,13 +27,6 @@ export class InstantPeriodic extends $ProtoSchemaBase {
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
-        {
-            const value = this.getSelfFuelRecovery();
-            if (value != null) {
-                value.toWriter(writer.uint32(578).fork()).ldelim();
-            }
-        }
-
         {
             const value = this.getUnitAttributes();
             if (value != null) {
@@ -63,10 +47,6 @@ export class InstantPeriodic extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 72:
-                    msg.setSelfFuelRecovery($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery.decode(reader, reader.uint32()));
-                    break;
-
                 case 73:
                     msg.setUnitAttributes($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.decode(reader, reader.uint32()));
                     break;
@@ -86,19 +66,6 @@ export class InstantPeriodic extends $ProtoSchemaBase {
 
     public override getSchemaName(): "InstantPeriodic" {
         return "InstantPeriodic";
-    }
-
-    public checkHasSelfFuelRecovery(): boolean {
-        return this._selfFuelRecovery != null;
-    }
-    public getSelfFuelRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined {
-        return this._selfFuelRecovery;
-    }
-    public setSelfFuelRecovery(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined): void {
-        this._selfFuelRecovery = value;
-    }
-    public createIfNotExistsSelfFuelRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery {
-        return this._selfFuelRecovery ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery();
     }
 
     public checkHasUnitAttributes(): boolean {

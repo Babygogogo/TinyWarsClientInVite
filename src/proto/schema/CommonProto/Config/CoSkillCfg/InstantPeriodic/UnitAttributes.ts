@@ -1,6 +1,7 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions } from "./UnitAttributes/Conditions.js";
+import { SelfFuel as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel, type SelfFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel } from "./UnitAttributes/SelfFuel.js";
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
 import { SelfPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo, type SelfPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo } from "./UnitAttributes/SelfPrimaryAmmo.js";
 
@@ -8,12 +9,14 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     conditions?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions | null | undefined;
     selfHp?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp | null | undefined;
     selfPrimaryAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined;
+    selfFuel?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
     private _conditions?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions | null | undefined;
     private _selfHp?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp | null | undefined;
     private _selfPrimaryAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined;
+    private _selfFuel?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -22,6 +25,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setConditions(obj.conditions != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions.fromJson(obj.conditions) : null);
         this.setSelfHp(obj.selfHp != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp.fromJson(obj.selfHp) : null);
         this.setSelfPrimaryAmmo(obj.selfPrimaryAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo.fromJson(obj.selfPrimaryAmmo) : null);
+        this.setSelfFuel(obj.selfFuel != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel.fromJson(obj.selfFuel) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -40,6 +44,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfPrimaryAmmo();
             (value != null) && (obj.selfPrimaryAmmo = value.toJson());
+        }
+
+        {
+            const value = this.getSelfFuel();
+            (value != null) && (obj.selfFuel = value.toJson());
         }
         return obj;
     }
@@ -66,6 +75,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSelfFuel();
+            if (value != null) {
+                value.toWriter(writer.uint32(34).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -89,6 +105,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setSelfPrimaryAmmo($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo.decode(reader, reader.uint32()));
+                    break;
+
+                case 4:
+                    msg.setSelfFuel($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -145,5 +165,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo {
         return this._selfPrimaryAmmo ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo();
+    }
+
+    public checkHasSelfFuel(): boolean {
+        return this._selfFuel != null;
+    }
+    public getSelfFuel(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel | null | undefined {
+        return this._selfFuel;
+    }
+    public setSelfFuel(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel | null | undefined): void {
+        this._selfFuel = value;
+    }
+    public createIfNotExistsSelfFuel(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel {
+        return this._selfFuel ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfFuel();
     }
 }
