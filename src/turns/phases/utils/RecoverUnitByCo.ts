@@ -166,35 +166,40 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
         }
 
         {
-            const recoverCfg = skillCfg?.getInstantPeriodic()?.getSelfPrimaryAmmoRecovery();
-            if ((recoverCfg) && ((recoverCfg.getTiming()) === timing)) {
-                const loadedState   = recoverCfg.getUnitLoadedStateId();
+            const attributes    = skillCfg?.getInstantPeriodic()?.getUnitAttributes();
+            const offsetPct     = attributes?.getSelfPrimaryAmmo()?.getOffsetPct();
+            const conditions    = attributes?.getConditions();
+            if ((offsetPct != null) && (conditions != null) && (conditions.getTiming() === timing)) {
                 for (const unit of unitMap.getAllUnits()) {
-                    const unitType      = unit.getUnitTypeId();
-                    const unitGridIndex = unit.getGridIndex();
-                    if ((unit.getPlayerIndex() === playerIndex)                                                 &&
-                        (gameConfig.checkIsUnitTypeInCategory(unitType, recoverCfg.getUnitCategoryId()))   &&
-                        (unit.checkIsMeetLoadedState(loadedState))                                              &&
-                        (unitGridIndex.checkIsInsideCoSkillArea({
-                            coSkillAreaType          : recoverCfg.getCoSkillAreaTypeId(),
-                            coZoneRadius             : coZoneRadius,
-                            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+                    if ((unit.getPlayerIndex() !== playerIndex) ||
+                        (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeet({
+                            conditions,
+                            timing,
+                            unit,
+                            tileMap,
+                            gameConfig,
+                            getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
+                            skillUserCoZoneRadius       : coZoneRadius,
+                            isSkillUserCoOnboard        : unit.getIsCoOnboard(),
                         }))
                     ) {
-                        const maxAmmo = unit.getPrimaryWeaponMaxAmmo();
-                        if (maxAmmo) {
-                            const currentAmmo               = unit.getPrimaryWeaponCurrentAmmo();
-                            const offsetPrimaryWeaponAmmo   = Math.min(Math.floor(maxAmmo * (recoverCfg.getAmmoGainPct()) / 100), maxAmmo - currentAmmo);
-                            unit.addAndValidatePrimaryWeaponCurrentAmmo(offsetPrimaryWeaponAmmo);
+                        continue;
+                    }
 
-                            if (offsetPrimaryWeaponAmmo != 0) {
-                                changedThings.addUnit(unit);
-                            }
+                    const maxAmmo = unit.getPrimaryWeaponMaxAmmo();
+                    if (maxAmmo) {
+                        const currentAmmo               = unit.getPrimaryWeaponCurrentAmmo();
+                        const offsetPrimaryWeaponAmmo   = Math.min(Math.floor(maxAmmo * offsetPct / 100), maxAmmo - currentAmmo);
+                        unit.addAndValidatePrimaryWeaponCurrentAmmo(offsetPrimaryWeaponAmmo);
 
-                            if ((!isFastExecute) && (visibleUnits?.has(unit))) {
-                                if (offsetPrimaryWeaponAmmo > 0) {
-                                    gridVisionEffect?.showEffectSupply(unitGridIndex);
-                                }
+                        const actualOffset = unit.getPrimaryWeaponCurrentAmmo() - currentAmmo;
+                        if (actualOffset !== 0) {
+                            changedThings.addUnit(unit);
+                        }
+
+                        if ((!isFastExecute) && (visibleUnits?.has(unit))) {
+                            if (actualOffset > 0) {
+                                gridVisionEffect?.showEffectSupply(unit.getGridIndex());
                             }
                         }
                     }

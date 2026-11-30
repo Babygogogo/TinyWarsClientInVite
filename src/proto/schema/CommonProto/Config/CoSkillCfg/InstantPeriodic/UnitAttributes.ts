@@ -2,15 +2,18 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions } from "./UnitAttributes/Conditions.js";
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
+import { SelfPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo, type SelfPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo } from "./UnitAttributes/SelfPrimaryAmmo.js";
 
 export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     conditions?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions | null | undefined;
     selfHp?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp | null | undefined;
+    selfPrimaryAmmo?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
     private _conditions?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions | null | undefined;
     private _selfHp?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp | null | undefined;
+    private _selfPrimaryAmmo?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -18,6 +21,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     public override loadJson(obj: UnitAttributesJson): this {
         this.setConditions(obj.conditions != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$Conditions.fromJson(obj.conditions) : null);
         this.setSelfHp(obj.selfHp != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp.fromJson(obj.selfHp) : null);
+        this.setSelfPrimaryAmmo(obj.selfPrimaryAmmo != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo.fromJson(obj.selfPrimaryAmmo) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -31,6 +35,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfHp();
             (value != null) && (obj.selfHp = value.toJson());
+        }
+
+        {
+            const value = this.getSelfPrimaryAmmo();
+            (value != null) && (obj.selfPrimaryAmmo = value.toJson());
         }
         return obj;
     }
@@ -47,6 +56,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             const value = this.getSelfHp();
             if (value != null) {
                 value.toWriter(writer.uint32(18).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getSelfPrimaryAmmo();
+            if (value != null) {
+                value.toWriter(writer.uint32(26).fork()).ldelim();
             }
         }
 
@@ -69,6 +85,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 2:
                     msg.setSelfHp($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp.decode(reader, reader.uint32()));
+                    break;
+
+                case 3:
+                    msg.setSelfPrimaryAmmo($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -112,5 +132,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfHp(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp {
         return this._selfHp ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfHp();
+    }
+
+    public checkHasSelfPrimaryAmmo(): boolean {
+        return this._selfPrimaryAmmo != null;
+    }
+    public getSelfPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined {
+        return this._selfPrimaryAmmo;
+    }
+    public setSelfPrimaryAmmo(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo | null | undefined): void {
+        this._selfPrimaryAmmo = value;
+    }
+    public createIfNotExistsSelfPrimaryAmmo(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo {
+        return this._selfPrimaryAmmo ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes$SelfPrimaryAmmo();
     }
 }
