@@ -6535,8 +6535,8 @@ export class CanvasRenderer {
         Matrix.release(invert);
         this.nestLevel--;
         if (this.nestLevel === 0) {
-            if (CanvasRenderer.renderBufferPool.length > 6) {
-                CanvasRenderer.renderBufferPool.length = 6;
+            while (CanvasRenderer.renderBufferPool.length > 6) {
+                CanvasRenderer.renderBufferPool.pop()!.resize(0, 0);
             }
             for (let i: number = 0; i < CanvasRenderer.renderBufferPool.length; i++) {
                 CanvasRenderer.renderBufferPool[i]!.resize(0, 0);
@@ -8358,6 +8358,9 @@ export class TextField extends DisplayObject {
         }
         if (this.textNode) {
             this.textNode.clean();
+        }
+        if (this.$graphicsNode) {
+            this.$graphicsNode.clean();
         }
     }
     public override $onAddToStage(stage: Stage, nestLevel: number): void {

@@ -2745,7 +2745,18 @@ export class WebGLRenderTarget extends Egret_Egret.HashObject {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.stencilBuffer);
     }
     public dispose(): void {
-        Egret_Egret.WebGLUtils.deleteWebGLTexture(this.texture);
+        if (this.texture) {
+            Egret_Egret.WebGLUtils.deleteWebGLTexture(this.texture);
+            this.texture = null;
+        }
+        if (this.frameBuffer) {
+            this.gl.deleteFramebuffer(this.frameBuffer);
+            this.frameBuffer = null;
+        }
+        if (this.stencilBuffer) {
+            this.gl.deleteRenderbuffer(this.stencilBuffer);
+            this.stencilBuffer = null;
+        }
     }
 }
 Egret_Egret.__reflect(WebGLRenderTarget.prototype, "egret.web.WebGLRenderTarget");
@@ -3802,8 +3813,8 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         Egret_Egret.Matrix.release(invert);
         this.nestLevel--;
         if (this.nestLevel === 0) {
-            if (WebGLRenderer.rendererBufferPool.length > 6) {
-                WebGLRenderer.rendererBufferPool.length = 6;
+            while (WebGLRenderer.rendererBufferPool.length > 6) {
+                WebGLRenderer.rendererBufferPool.pop()!.rootRenderTarget?.dispose();
             }
             const length: number = WebGLRenderer.rendererBufferPool.length;
             for (let i: number = 0; i < length; i++) {
@@ -4412,37 +4423,30 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
             node.$canvasScaleY = canvasScaleY;
             node.dirtyRender = true;
         }
-        if (this.wxiOS10) {
-            if (!this.canvasRenderer) {
-                this.canvasRenderer = new Egret_Egret.CanvasRenderer();
-            }
-            if (node.dirtyRender) {
+        const needRender: boolean = node.dirtyRender || !node.$texture;
+        if (needRender) {
+            if (this.wxiOS10) {
+                if (!this.canvasRenderer) {
+                    this.canvasRenderer = new Egret_Egret.CanvasRenderer();
+                }
                 this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
+            } else {
+                if (!this.canvasRenderBuffer || !this.canvasRenderBuffer.context) {
+                    this.canvasRenderer = new Egret_Egret.CanvasRenderer();
+                    this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
+                } else {
+                    this.canvasRenderBuffer.resize(width, height);
+                }
             }
-        } else {
-            if (!this.canvasRenderBuffer || !this.canvasRenderBuffer.context) {
-                this.canvasRenderer = new Egret_Egret.CanvasRenderer();
-                this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
-            } else if (node.dirtyRender) {
-                this.canvasRenderBuffer.resize(width, height);
+            const canvasBuffer: CanvasRenderBuffer = this.canvasRenderBuffer!;
+            if (!canvasBuffer.context) {
+                return;
             }
-        }
-        const canvasBuffer: CanvasRenderBuffer = this.canvasRenderBuffer!;
-        if (!canvasBuffer.context) {
-            return;
-        }
-        if (canvasScaleX != 1 || canvasScaleY != 1) {
-            canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
-        }
-        if (x || y) {
-            if (node.dirtyRender) {
+            if (x || y) {
                 canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, -x, -y);
+            } else if (canvasScaleX != 1 || canvasScaleY != 1) {
+                canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
             }
-            buffer.transform(1, 0, 0, 1, x / canvasScaleX, y / canvasScaleY);
-        } else if (canvasScaleX != 1 || canvasScaleY != 1) {
-            canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
-        }
-        if (node.dirtyRender) {
             const surface: TextureCanvas = canvasBuffer.surface;
             this.canvasRenderer!.renderText(node, canvasBuffer.context);
             if (this.wxiOS10) {
@@ -4459,17 +4463,20 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
             }
             node.$textureWidth = surface.width;
             node.$textureHeight = surface.height;
+            node.dirtyRender = false;
+        }
+        if (!node.$texture) {
+            return;
+        }
+        if (x || y) {
+            buffer.transform(1, 0, 0, 1, x / canvasScaleX, y / canvasScaleY);
         }
         const textureWidth: number = node.$textureWidth;
         const textureHeight: number = node.$textureHeight;
-        buffer.context.drawTexture(node.$texture!, 0, 0, textureWidth, textureHeight, 0, 0, textureWidth / canvasScaleX, textureHeight / canvasScaleY, textureWidth, textureHeight);
+        buffer.context.drawTexture(node.$texture, 0, 0, textureWidth, textureHeight, 0, 0, textureWidth / canvasScaleX, textureHeight / canvasScaleY, textureWidth, textureHeight);
         if (x || y) {
-            if (node.dirtyRender) {
-                canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
-            }
             buffer.transform(1, 0, 0, 1, -x / canvasScaleX, -y / canvasScaleY);
         }
-        node.dirtyRender = false;
     }
     public renderGraphics(node: Egret_Sys.GraphicsNode, buffer: WebGLRenderBuffer, forHitTest?: boolean): void {
         let width: number = node.width;
@@ -4495,54 +4502,51 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
         canvasScaleY *= height2 / height;
         width = width2;
         height = height2;
-        if (this.wxiOS10) {
-            if (!this.canvasRenderer) {
-                this.canvasRenderer = new Egret_Egret.CanvasRenderer();
-            }
-            if (node.dirtyRender) {
-                this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
-            }
-        } else {
-            if (!this.canvasRenderBuffer || !this.canvasRenderBuffer.context) {
-                this.canvasRenderer = new Egret_Egret.CanvasRenderer();
-                this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
-            } else if (node.dirtyRender) {
-                this.canvasRenderBuffer.resize(width, height);
-            }
-        }
-        const canvasBuffer: CanvasRenderBuffer = this.canvasRenderBuffer!;
-        if (!canvasBuffer.context) {
-            return;
-        }
-        if (canvasScaleX != 1 || canvasScaleY != 1) {
-            canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
-        }
-        if (node.x || node.y) {
-            if (node.dirtyRender || forHitTest) {
-                canvasBuffer.context.translate(-node.x, -node.y);
-            }
-            buffer.transform(1, 0, 0, 1, node.x, node.y);
-        }
-        const surface: TextureCanvas = canvasBuffer.surface;
-        if (forHitTest) {
-            this.canvasRenderer!.renderGraphics(node, canvasBuffer.context, true);
-            let texture: Egret_Egret.EngineWebGLTexture | null | undefined;
+        const needRender: boolean = Boolean(forHitTest) || node.dirtyRender || !node.$texture;
+        let texture: Egret_Egret.EngineWebGLTexture | null | undefined = forHitTest ? null : node.$texture;
+        let textureWidth: number = node.$textureWidth;
+        let textureHeight: number = node.$textureHeight;
+        if (needRender) {
             if (this.wxiOS10) {
-                surface.isCanvas = true;
-                texture = surface;
+                if (!this.canvasRenderer) {
+                    this.canvasRenderer = new Egret_Egret.CanvasRenderer();
+                }
+                this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
             } else {
-                Egret_Egret.WebGLUtils.deleteWebGLTexture(surface);
-                texture = buffer.context.getWebGLTexture(surface as TextureCanvas & Egret_Egret.BitmapData);
+                if (!this.canvasRenderBuffer || !this.canvasRenderBuffer.context) {
+                    this.canvasRenderer = new Egret_Egret.CanvasRenderer();
+                    this.canvasRenderBuffer = new CanvasRenderBuffer(width, height);
+                } else {
+                    this.canvasRenderBuffer.resize(width, height);
+                }
             }
-            buffer.context.drawTexture(texture!, 0, 0, width, height, 0, 0, width, height, surface.width, surface.height);
-        } else {
-            if (node.dirtyRender) {
+            const canvasBuffer: CanvasRenderBuffer = this.canvasRenderBuffer!;
+            if (!canvasBuffer.context) {
+                return;
+            }
+            if (node.x || node.y) {
+                canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, -node.x * canvasScaleX, -node.y * canvasScaleY);
+            } else if (canvasScaleX != 1 || canvasScaleY != 1) {
+                canvasBuffer.context.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
+            }
+            const surface: TextureCanvas = canvasBuffer.surface;
+            if (forHitTest) {
+                this.canvasRenderer!.renderGraphics(node, canvasBuffer.context, true);
+                if (this.wxiOS10) {
+                    surface.isCanvas = true;
+                    texture = surface;
+                } else {
+                    Egret_Egret.WebGLUtils.deleteWebGLTexture(surface);
+                    texture = buffer.context.getWebGLTexture(surface as TextureCanvas & Egret_Egret.BitmapData);
+                }
+                textureWidth = surface.width;
+                textureHeight = surface.height;
+            } else {
                 this.canvasRenderer!.renderGraphics(node, canvasBuffer.context);
                 if (this.wxiOS10) {
                     surface.isCanvas = true;
                     node.$texture = surface;
                 } else {
-                    let texture: Egret_Egret.EngineWebGLTexture | null | undefined = node.$texture;
                     if (!texture) {
                         texture = buffer.context.createTexture(surface);
                         node.$texture = texture;
@@ -4550,21 +4554,25 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
                         buffer.context.updateTexture(texture, surface);
                     }
                 }
-                node.$textureWidth = surface.width;
-                node.$textureHeight = surface.height;
+                texture = node.$texture;
+                textureWidth = node.$textureWidth = surface.width;
+                textureHeight = node.$textureHeight = surface.height;
+                node.dirtyRender = false;
             }
-            const textureWidth: number = node.$textureWidth;
-            const textureHeight: number = node.$textureHeight;
-            buffer.context.drawTexture(node.$texture!, 0, 0, textureWidth, textureHeight, 0, 0, textureWidth / canvasScaleX, textureHeight / canvasScaleY, textureWidth, textureHeight);
+        }
+        if (!texture) {
+            return;
         }
         if (node.x || node.y) {
-            if (node.dirtyRender || forHitTest) {
-                canvasBuffer.context.translate(node.x, node.y);
-            }
-            buffer.transform(1, 0, 0, 1, -node.x, -node.y);
+            buffer.transform(1, 0, 0, 1, node.x, node.y);
         }
-        if (!forHitTest) {
-            node.dirtyRender = false;
+        if (forHitTest) {
+            buffer.context.drawTexture(texture, 0, 0, width, height, 0, 0, width, height, textureWidth, textureHeight);
+        } else {
+            buffer.context.drawTexture(texture, 0, 0, textureWidth, textureHeight, 0, 0, textureWidth / canvasScaleX, textureHeight / canvasScaleY, textureWidth, textureHeight);
+        }
+        if (node.x || node.y) {
+            buffer.transform(1, 0, 0, 1, -node.x, -node.y);
         }
     }
     public renderGroup(groupNode: Egret_Sys.GroupNode, buffer: WebGLRenderBuffer): void {
