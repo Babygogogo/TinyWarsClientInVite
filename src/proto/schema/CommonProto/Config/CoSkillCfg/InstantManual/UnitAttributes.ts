@@ -5,6 +5,7 @@ import { EnemyFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitA
 import { EnemyHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp, type EnemyHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp } from "./UnitAttributes/EnemyHp.js";
 import { EnemyMaterial as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial, type EnemyMaterialJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial } from "./UnitAttributes/EnemyMaterial.js";
 import { EnemyPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo, type EnemyPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo } from "./UnitAttributes/EnemyPrimaryAmmo.js";
+import { EnemyUnitAddBuff as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff, type EnemyUnitAddBuffJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff } from "./UnitAttributes/EnemyUnitAddBuff.js";
 import { SelfFlareAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo, type SelfFlareAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo } from "./UnitAttributes/SelfFlareAmmo.js";
 import { SelfFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel, type SelfFuelJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFuel } from "./UnitAttributes/SelfFuel.js";
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
@@ -24,6 +25,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     selfMaterial?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial | null | undefined;
     enemyMaterial?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
     selfUnitAddBuff?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff | null | undefined;
+    enemyUnitAddBuff?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -38,6 +40,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _selfMaterial?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial | null | undefined;
     private _enemyMaterial?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
     private _selfUnitAddBuff?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff | null | undefined;
+    private _enemyUnitAddBuff?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -54,6 +57,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setSelfMaterial(obj.selfMaterial != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial.fromJson(obj.selfMaterial) : null);
         this.setEnemyMaterial(obj.enemyMaterial != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial.fromJson(obj.enemyMaterial) : null);
         this.setSelfUnitAddBuff(obj.selfUnitAddBuff != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff.fromJson(obj.selfUnitAddBuff) : null);
+        this.setEnemyUnitAddBuff(obj.enemyUnitAddBuff != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff.fromJson(obj.enemyUnitAddBuff) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -112,6 +116,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfUnitAddBuff();
             (value != null) && (obj.selfUnitAddBuff = value.toJson());
+        }
+
+        {
+            const value = this.getEnemyUnitAddBuff();
+            (value != null) && (obj.enemyUnitAddBuff = value.toJson());
         }
         return obj;
     }
@@ -194,6 +203,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getEnemyUnitAddBuff();
+            if (value != null) {
+                value.toWriter(writer.uint32(98).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -249,6 +265,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 11:
                     msg.setSelfUnitAddBuff($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff.decode(reader, reader.uint32()));
+                    break;
+
+                case 12:
+                    msg.setEnemyUnitAddBuff($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -409,5 +429,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfUnitAddBuff(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff {
         return this._selfUnitAddBuff ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff();
+    }
+
+    public checkHasEnemyUnitAddBuff(): boolean {
+        return this._enemyUnitAddBuff != null;
+    }
+    public getEnemyUnitAddBuff(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined {
+        return this._enemyUnitAddBuff;
+    }
+    public setEnemyUnitAddBuff(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined): void {
+        this._enemyUnitAddBuff = value;
+    }
+    public createIfNotExistsEnemyUnitAddBuff(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff {
+        return this._enemyUnitAddBuff ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff();
     }
 }
