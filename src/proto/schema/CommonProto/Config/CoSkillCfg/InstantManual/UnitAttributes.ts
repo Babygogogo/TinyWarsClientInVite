@@ -6,6 +6,7 @@ import { EnemyFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitA
 import { EnemyHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp, type EnemyHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyHp } from "./UnitAttributes/EnemyHp.js";
 import { EnemyMaterial as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial, type EnemyMaterialJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial } from "./UnitAttributes/EnemyMaterial.js";
 import { EnemyPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo, type EnemyPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyPrimaryAmmo } from "./UnitAttributes/EnemyPrimaryAmmo.js";
+import { SelfActionState as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState, type SelfActionStateJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState } from "./UnitAttributes/SelfActionState.js";
 import { SelfAddBuff as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfAddBuff, type SelfAddBuffJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfAddBuff } from "./UnitAttributes/SelfAddBuff.js";
 import { SelfCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard, type SelfCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard } from "./UnitAttributes/SelfCoOnboard.js";
 import { SelfFlareAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo, type SelfFlareAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfFlareAmmo } from "./UnitAttributes/SelfFlareAmmo.js";
@@ -30,6 +31,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     enemyAddBuff?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyAddBuff | null | undefined;
     selfPromotion?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined;
     selfCoOnboard?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard | null | undefined;
+    selfActionState?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -47,6 +49,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _enemyAddBuff?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyAddBuff | null | undefined;
     private _selfPromotion?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined;
     private _selfCoOnboard?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard | null | undefined;
+    private _selfActionState?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -66,6 +69,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setEnemyAddBuff(obj.enemyAddBuff != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyAddBuff.fromJson(obj.enemyAddBuff) : null);
         this.setSelfPromotion(obj.selfPromotion != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion.fromJson(obj.selfPromotion) : null);
         this.setSelfCoOnboard(obj.selfCoOnboard != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard.fromJson(obj.selfCoOnboard) : null);
+        this.setSelfActionState(obj.selfActionState != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState.fromJson(obj.selfActionState) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -139,6 +143,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getSelfCoOnboard();
             (value != null) && (obj.selfCoOnboard = value.toJson());
+        }
+
+        {
+            const value = this.getSelfActionState();
+            (value != null) && (obj.selfActionState = value.toJson());
         }
         return obj;
     }
@@ -242,6 +251,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSelfActionState();
+            if (value != null) {
+                value.toWriter(writer.uint32(122).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -309,6 +325,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 14:
                     msg.setSelfCoOnboard($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard.decode(reader, reader.uint32()));
+                    break;
+
+                case 15:
+                    msg.setSelfActionState($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -508,5 +528,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfCoOnboard(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard {
         return this._selfCoOnboard ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfCoOnboard();
+    }
+
+    public checkHasSelfActionState(): boolean {
+        return this._selfActionState != null;
+    }
+    public getSelfActionState(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState | null | undefined {
+        return this._selfActionState;
+    }
+    public setSelfActionState(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState | null | undefined): void {
+        this._selfActionState = value;
+    }
+    public createIfNotExistsSelfActionState(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState {
+        return this._selfActionState ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfActionState();
     }
 }

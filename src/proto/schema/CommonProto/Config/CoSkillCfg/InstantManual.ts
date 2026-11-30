@@ -5,12 +5,10 @@ import { EnemyEnergy as $Message$CommonProto$Config$CoSkillCfg$InstantManual$Ene
 import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage, type FixedAreaDamageJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage } from "./InstantManual/FixedAreaDamage.js";
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund } from "./InstantManual/SelfFund.js";
-import { SelfUnitActionState as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState, type SelfUnitActionStateJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState } from "./InstantManual/SelfUnitActionState.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
     fixedAreaDamage?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
-    selfUnitActionState?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
     selfFund?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund | null | undefined;
     enemyEnergy?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
     selfAddUnit?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit | null | undefined;
@@ -20,7 +18,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 
 export class InstantManual extends $ProtoSchemaBase {
     private _fixedAreaDamage?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
-    private _selfUnitActionState?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
     private _selfFund?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund | null | undefined;
     private _enemyEnergy?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
     private _selfAddUnit?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit | null | undefined;
@@ -32,7 +29,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override loadJson(obj: InstantManualJson): this {
         this.setFixedAreaDamage(obj.fixedAreaDamage != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.fromJson(obj.fixedAreaDamage) : null);
-        this.setSelfUnitActionState(obj.selfUnitActionState != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState.fromJson(obj.selfUnitActionState) : null);
         this.setSelfFund(obj.selfFund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund.fromJson(obj.selfFund) : null);
         this.setEnemyEnergy(obj.enemyEnergy != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy.fromJson(obj.enemyEnergy) : null);
         this.setSelfAddUnit(obj.selfAddUnit != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit.fromJson(obj.selfAddUnit) : null);
@@ -46,11 +42,6 @@ export class InstantManual extends $ProtoSchemaBase {
         {
             const value = this.getFixedAreaDamage();
             (value != null) && (obj.fixedAreaDamage = value.toJson());
-        }
-
-        {
-            const value = this.getSelfUnitActionState();
-            (value != null) && (obj.selfUnitActionState = value.toJson());
         }
 
         {
@@ -85,13 +76,6 @@ export class InstantManual extends $ProtoSchemaBase {
             const value = this.getFixedAreaDamage();
             if (value != null) {
                 value.toWriter(writer.uint32(82).fork()).ldelim();
-            }
-        }
-
-        {
-            const value = this.getSelfUnitActionState();
-            if (value != null) {
-                value.toWriter(writer.uint32(98).fork()).ldelim();
             }
         }
 
@@ -147,10 +131,6 @@ export class InstantManual extends $ProtoSchemaBase {
                     msg.setFixedAreaDamage($Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.decode(reader, reader.uint32()));
                     break;
 
-                case 12:
-                    msg.setSelfUnitActionState($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState.decode(reader, reader.uint32()));
-                    break;
-
                 case 13:
                     msg.setSelfFund($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund.decode(reader, reader.uint32()));
                     break;
@@ -199,19 +179,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public createIfNotExistsFixedAreaDamage(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage {
         return this._fixedAreaDamage ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage();
-    }
-
-    public checkHasSelfUnitActionState(): boolean {
-        return this._selfUnitActionState != null;
-    }
-    public getSelfUnitActionState(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined {
-        return this._selfUnitActionState;
-    }
-    public setSelfUnitActionState(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined): void {
-        this._selfUnitActionState = value;
-    }
-    public createIfNotExistsSelfUnitActionState(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState {
-        return this._selfUnitActionState ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState();
     }
 
     public checkHasSelfFund(): boolean {

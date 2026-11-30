@@ -141,9 +141,11 @@ async function getReachableArea({ commonParams, unit, passableGridIndex, blocked
 export function getUnitTypeSetForCoSkillSetUnitIdle(player: Players_Player.Player, coSkillType: CoSkills_Constants.SkillTypeId, gameConfig: GameConfigs_GameConfig.GameConfig): Set<number> {
     const unitTypeSet = new Set<number>();
     for (const skillId of player.getCoSkills(coSkillType)) {
-        const cfg = gameConfig.getCoSkillCfg(skillId)?.getInstantManual()?.getSelfUnitActionState();
-        if ((cfg) && (cfg.getUnitActionStateId() === Units_Constants.ActionStateId.Idle)) {
-            for (const unitType of gameConfig.getUnitTypesByCategory(cfg.getUnitCategoryId()) ?? []) {
+        const attributes = gameConfig.getCoSkillCfg(skillId)?.getInstantManual()?.getUnitAttributes();
+        const cfg        = attributes?.getSelfActionState();
+        const conditions = attributes?.getConditions();
+        if ((cfg != null) && (conditions != null) && (cfg.getActUnitActionStateId() === Units_Constants.ActionStateId.Idle)) {
+            for (const unitType of gameConfig.getUnitTypesByCategory(conditions.getUnitCategoryId()) ?? []) {
                 unitTypeSet.add(unitType);
             }
         }
