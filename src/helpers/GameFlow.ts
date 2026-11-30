@@ -674,7 +674,7 @@ function initListenerForWindowOnError(): void {
         } else if ((typeof reason === `object`) && (reason !== null)) {
             let errorText: string;
             try {
-                errorText = JSON.stringify(reason, null, 2);
+                errorText = JSON.stringify(reason);
             } catch {
                 errorText = Object.prototype.toString.call(reason);
             }

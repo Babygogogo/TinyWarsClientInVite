@@ -30,7 +30,7 @@ export class InstantPeriodic extends $ProtoSchemaBase {
         {
             const value = this.getUnitAttributes();
             if (value != null) {
-                value.toWriter(writer.uint32(586).fork()).ldelim();
+                value.toWriter(writer.uint32(10).fork()).ldelim();
             }
         }
 
@@ -47,7 +47,7 @@ export class InstantPeriodic extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 73:
+                case 1:
                     msg.setUnitAttributes($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.decode(reader, reader.uint32()));
                     break;
 
