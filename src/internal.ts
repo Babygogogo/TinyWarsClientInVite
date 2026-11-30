@@ -280,7 +280,7 @@ export * as CoSkills_Utils_InstantManual_Conditions from "./coSkills/utils/insta
 export * as CoSkills_Utils_InstantManual_SelfHp from "./coSkills/utils/instantManual/SelfHp.ts";
 export * as CoSkills_Utils_InstantManual_SelfMaterial from "./coSkills/utils/instantManual/SelfMaterial.ts";
 export * as CoSkills_Utils_InstantManual_SelfPrimaryAmmo from "./coSkills/utils/instantManual/SelfPrimaryAmmo.ts";
-export * as CoSkills_Utils_InstantManual_SelfPromotionGain from "./coSkills/utils/instantManual/SelfPromotionGain.ts";
+export * as CoSkills_Utils_InstantManual_SelfPromotion from "./coSkills/utils/instantManual/SelfPromotion.ts";
 export * as CoSkills_Utils_InstantManual_SelfUnitActionState from "./coSkills/utils/instantManual/SelfUnitActionState.ts";
 export * as CoSkills_Utils_InstantManual_SelfUnitAddBuff from "./coSkills/utils/instantManual/SelfUnitAddBuff.ts";
 export * as Common_Model_CommonModel from "./common/model/CommonModel.ts";

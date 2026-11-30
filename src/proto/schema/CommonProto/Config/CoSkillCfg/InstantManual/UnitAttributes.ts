@@ -11,6 +11,7 @@ import { SelfFuel as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAt
 import { SelfHp as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp, type SelfHpJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfHp } from "./UnitAttributes/SelfHp.js";
 import { SelfMaterial as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial, type SelfMaterialJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfMaterial } from "./UnitAttributes/SelfMaterial.js";
 import { SelfPrimaryAmmo as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo, type SelfPrimaryAmmoJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPrimaryAmmo } from "./UnitAttributes/SelfPrimaryAmmo.js";
+import { SelfPromotion as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion, type SelfPromotionJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion } from "./UnitAttributes/SelfPromotion.js";
 import { SelfUnitAddBuff as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff, type SelfUnitAddBuffJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff } from "./UnitAttributes/SelfUnitAddBuff.js";
 
 export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
@@ -26,6 +27,7 @@ export interface UnitAttributesJson extends $ProtoSchemaJsonBase {
     enemyMaterial?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
     selfUnitAddBuff?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff | null | undefined;
     enemyUnitAddBuff?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined;
+    selfPromotion?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined;
 }
 
 export class UnitAttributes extends $ProtoSchemaBase {
@@ -41,6 +43,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
     private _enemyMaterial?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial | null | undefined;
     private _selfUnitAddBuff?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff | null | undefined;
     private _enemyUnitAddBuff?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff | null | undefined;
+    private _selfPromotion?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined;
 
     public static fromJson(obj: UnitAttributesJson): UnitAttributes {
         return new UnitAttributes().loadJson(obj);
@@ -58,6 +61,7 @@ export class UnitAttributes extends $ProtoSchemaBase {
         this.setEnemyMaterial(obj.enemyMaterial != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyMaterial.fromJson(obj.enemyMaterial) : null);
         this.setSelfUnitAddBuff(obj.selfUnitAddBuff != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfUnitAddBuff.fromJson(obj.selfUnitAddBuff) : null);
         this.setEnemyUnitAddBuff(obj.enemyUnitAddBuff != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff.fromJson(obj.enemyUnitAddBuff) : null);
+        this.setSelfPromotion(obj.selfPromotion != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion.fromJson(obj.selfPromotion) : null);
         return this;
     }
     public override toJson(obj?: UnitAttributesJson): UnitAttributesJson {
@@ -121,6 +125,11 @@ export class UnitAttributes extends $ProtoSchemaBase {
         {
             const value = this.getEnemyUnitAddBuff();
             (value != null) && (obj.enemyUnitAddBuff = value.toJson());
+        }
+
+        {
+            const value = this.getSelfPromotion();
+            (value != null) && (obj.selfPromotion = value.toJson());
         }
         return obj;
     }
@@ -210,6 +219,13 @@ export class UnitAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSelfPromotion();
+            if (value != null) {
+                value.toWriter(writer.uint32(106).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -269,6 +285,10 @@ export class UnitAttributes extends $ProtoSchemaBase {
 
                 case 12:
                     msg.setEnemyUnitAddBuff($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff.decode(reader, reader.uint32()));
+                    break;
+
+                case 13:
+                    msg.setSelfPromotion($Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -442,5 +462,18 @@ export class UnitAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsEnemyUnitAddBuff(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff {
         return this._enemyUnitAddBuff ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$EnemyUnitAddBuff();
+    }
+
+    public checkHasSelfPromotion(): boolean {
+        return this._selfPromotion != null;
+    }
+    public getSelfPromotion(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined {
+        return this._selfPromotion;
+    }
+    public setSelfPromotion(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion | null | undefined): void {
+        this._selfPromotion = value;
+    }
+    public createIfNotExistsSelfPromotion(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion {
+        return this._selfPromotion ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes$SelfPromotion();
     }
 }

@@ -6,13 +6,11 @@ import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
 import { SelfCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard, type SelfCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard } from "./InstantManual/SelfCoOnboard.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund } from "./InstantManual/SelfFund.js";
-import { SelfPromotionGain as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain, type SelfPromotionGainJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain } from "./InstantManual/SelfPromotionGain.js";
 import { SelfUnitActionState as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState, type SelfUnitActionStateJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState } from "./InstantManual/SelfUnitActionState.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
 
 export interface InstantManualJson extends $ProtoSchemaJsonBase {
     fixedAreaDamage?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
-    selfPromotionGain?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
     selfUnitActionState?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
     selfFund?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund | null | undefined;
     enemyEnergy?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
@@ -24,7 +22,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
 
 export class InstantManual extends $ProtoSchemaBase {
     private _fixedAreaDamage?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage | null | undefined;
-    private _selfPromotionGain?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined;
     private _selfUnitActionState?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState | null | undefined;
     private _selfFund?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund | null | undefined;
     private _enemyEnergy?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
@@ -38,7 +35,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public override loadJson(obj: InstantManualJson): this {
         this.setFixedAreaDamage(obj.fixedAreaDamage != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.fromJson(obj.fixedAreaDamage) : null);
-        this.setSelfPromotionGain(obj.selfPromotionGain != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain.fromJson(obj.selfPromotionGain) : null);
         this.setSelfUnitActionState(obj.selfUnitActionState != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState.fromJson(obj.selfUnitActionState) : null);
         this.setSelfFund(obj.selfFund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund.fromJson(obj.selfFund) : null);
         this.setEnemyEnergy(obj.enemyEnergy != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy.fromJson(obj.enemyEnergy) : null);
@@ -54,11 +50,6 @@ export class InstantManual extends $ProtoSchemaBase {
         {
             const value = this.getFixedAreaDamage();
             (value != null) && (obj.fixedAreaDamage = value.toJson());
-        }
-
-        {
-            const value = this.getSelfPromotionGain();
-            (value != null) && (obj.selfPromotionGain = value.toJson());
         }
 
         {
@@ -103,13 +94,6 @@ export class InstantManual extends $ProtoSchemaBase {
             const value = this.getFixedAreaDamage();
             if (value != null) {
                 value.toWriter(writer.uint32(82).fork()).ldelim();
-            }
-        }
-
-        {
-            const value = this.getSelfPromotionGain();
-            if (value != null) {
-                value.toWriter(writer.uint32(90).fork()).ldelim();
             }
         }
 
@@ -179,10 +163,6 @@ export class InstantManual extends $ProtoSchemaBase {
                     msg.setFixedAreaDamage($Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage.decode(reader, reader.uint32()));
                     break;
 
-                case 11:
-                    msg.setSelfPromotionGain($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain.decode(reader, reader.uint32()));
-                    break;
-
                 case 12:
                     msg.setSelfUnitActionState($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState.decode(reader, reader.uint32()));
                     break;
@@ -239,19 +219,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public createIfNotExistsFixedAreaDamage(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage {
         return this._fixedAreaDamage ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage();
-    }
-
-    public checkHasSelfPromotionGain(): boolean {
-        return this._selfPromotionGain != null;
-    }
-    public getSelfPromotionGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined {
-        return this._selfPromotionGain;
-    }
-    public setSelfPromotionGain(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain | null | undefined): void {
-        this._selfPromotionGain = value;
-    }
-    public createIfNotExistsSelfPromotionGain(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain {
-        return this._selfPromotionGain ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfPromotionGain();
     }
 
     public checkHasSelfUnitActionState(): boolean {

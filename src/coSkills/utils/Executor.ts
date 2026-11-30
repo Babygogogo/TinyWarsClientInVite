@@ -16,7 +16,7 @@ import {
     CoSkills_Utils_InstantManual_SelfHp,
     CoSkills_Utils_InstantManual_SelfMaterial,
     CoSkills_Utils_InstantManual_SelfPrimaryAmmo,
-    CoSkills_Utils_InstantManual_SelfPromotionGain,
+    CoSkills_Utils_InstantManual_SelfPromotion,
     CoSkills_Utils_InstantManual_SelfUnitActionState,
     CoSkills_Utils_InstantManual_SelfUnitAddBuff,
     Helpers_Misc,
@@ -58,7 +58,7 @@ export function executeInstantSkillAsOuterWar({ player, skillId, skillData, targ
         targetGridIndexes : targetGridIndexes,
         isFastExecute     : isFastExecute,
     });
-    CoSkills_Utils_InstantManual_SelfPromotionGain.executeAsOuterWar({ isFastExecute : isFastExecute });
+    CoSkills_Utils_InstantManual_SelfPromotion.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_SelfUnitActionState.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_SelfFlareAmmo.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_ChangeWeather.executeAsOuterWar({
@@ -208,7 +208,7 @@ export function executeInstantSkillAsLocalWar({ player, skillId, dataForUseCoSki
             targetGridIndexes : targetGridIndexes,
             isFastExecute     : isFastExecute,
         }))
-        .mergeFrom(CoSkills_Utils_InstantManual_SelfPromotionGain.executeAsLocalWar({
+        .mergeFrom(CoSkills_Utils_InstantManual_SelfPromotion.executeAsLocalWar({
             skillCfg                 : skillCfg,
             player                   : player,
             skillUserCoGridIndexList : skillUserCoGridIndexList,
