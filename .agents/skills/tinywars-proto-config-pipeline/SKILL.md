@@ -2,12 +2,13 @@
 name: tinywars-proto-config-pipeline
 description: >-
   Use when modifying CommonProto.proto, Excel game config workbooks (FullConfig*.xlsx),
-  CO skills, or client/server error codes, or when running ProtoGenerator, ConfigGenerator,
-  or ErrorCodeGenerator and verifying generated outputs across TinyWarsClientInVite,
-  TinyWarsGameServerCs, and TinyWarsExternals.
+  CO skills, client/server error codes, or client UI skins (.exml / AllSkins.json),
+  or when running ProtoGenerator, ConfigGenerator, ErrorCodeGenerator, or UiSkinGenerator
+  and verifying generated outputs across TinyWarsClientInVite, TinyWarsGameServerCs,
+  and TinyWarsExternals.
 ---
 
-# TinyWars Proto, Config, and Error Code Pipeline
+# TinyWars Proto, Config, Error Code, and UI Skin Pipeline
 
 Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsClientInVite`, `TinyWarsGameServerCs`, and `TinyWarsExternals`. Inspect each worktree before editing and preserve unrelated staged/unstaged changes.
 
@@ -37,6 +38,13 @@ Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsCli
   - `TinyWarsGameServerCs/Twgs.Common/src/Helpers/ServerErrorCode.cs`
   - `TinyWarsClientInVite/src/utils/ServerErrorCode.ts`
   - `TinyWarsClientInVite/src/utils/ClientErrorCode.ts`
+
+### `UiSkinGenerator` (`../TinyWarsExternals/utils/UiSkinGenerator/`)
+- **Authoritative sources**: `resource/skins/**/*.exml` (do not place stray or backup files inside `resource/skins/`, as the converter recursively reads every file in that directory).
+- **Locating skins from client code**: Find panel skin paths via `skinName` in `TinyWarsClientInVite/src/gamePanels/Dict.ts` (and non-panel pages, item renderers, or subcomponents via `Ui_Utils_UiSkinHelpers.loadSkinByPath(...)` or nested `skinName`/`itemRendererSkinName` attributes in `.exml`).
+- **Generator source & execution**: `publish.bat` runs `cd utils\skinConverter` then `node index.js` (does **not** run `tsc` on `utils/skinConverter/index.ts`; rebuild `index.js` first if `index.ts` changes). Ignore unrelated legacy Egret subdirectories inside `UiSkinGenerator/` (`node_modules/`, `bin-debug/`, `bin-release/`, `libs/`, `src/`, `scripts/`, and `utils/*` other than `utils/skinConverter/`) unless explicitly requested.
+- **Output**: Overwrites `TinyWarsClientInVite/src/assets/resource/AllSkins.json` (never hand-edit this file).
+- **Verification**: Confirm `publish.bat` completes with `fail: 0` (the converter throws if `failCount > 0`) and inspect the targeted skin entry diff in `AllSkins.json`.
 
 ## 2. Execution & Schema Migration Rules
 - **Run from each generator's own directory**: From Windows PowerShell, invoke `& $env:ComSpec /c publish.bat` (working-directory changes do not persist across separate tool calls).

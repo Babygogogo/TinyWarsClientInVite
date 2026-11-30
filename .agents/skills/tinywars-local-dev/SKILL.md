@@ -26,7 +26,7 @@ description: >-
 
 ## External Generator Scripts (Windows PowerShell)
 - Run each `publish.bat` from its own directory using `& $env:ComSpec /c publish.bat` (working-directory changes do not persist across separate tool calls).
-- `ProtoGenerator/publish.bat` and `ConfigGenerator/publish.bat` execute `node index.js` directly — rebuild via `tsc` first if `index.ts` changed. `ErrorCodeGenerator/publish.bat` runs `call tsc` automatically.
+- `ProtoGenerator/publish.bat`, `ConfigGenerator/publish.bat`, and `UiSkinGenerator/publish.bat` (`utils/skinConverter/index.js`) execute `node index.js` directly — rebuild via `tsc` first if `index.ts` changed. `ErrorCodeGenerator/publish.bat` runs `call tsc` automatically.
 
 ## Workspace Hygiene
 - Inspect `git status` across touched repos before editing; preserve unrelated staged and unstaged changes.
