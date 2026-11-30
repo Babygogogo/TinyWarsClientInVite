@@ -1,13 +1,14 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     CoSkills_Utils_InstantManual_ChangeWeather,
+    CoSkills_Utils_InstantManual_EnemyAddBuff,
     CoSkills_Utils_InstantManual_EnemyEnergy,
     CoSkills_Utils_InstantManual_EnemyFuel,
     CoSkills_Utils_InstantManual_EnemyHp,
     CoSkills_Utils_InstantManual_EnemyMaterial,
     CoSkills_Utils_InstantManual_EnemyPrimaryAmmo,
-    CoSkills_Utils_InstantManual_EnemyUnitAddBuff,
     CoSkills_Utils_InstantManual_FixedAreaDamage,
+    CoSkills_Utils_InstantManual_SelfAddBuff,
     CoSkills_Utils_InstantManual_SelfAddUnit,
     CoSkills_Utils_InstantManual_SelfCoOnboard,
     CoSkills_Utils_InstantManual_SelfFlareAmmo,
@@ -18,7 +19,6 @@ import {
     CoSkills_Utils_InstantManual_SelfPrimaryAmmo,
     CoSkills_Utils_InstantManual_SelfPromotion,
     CoSkills_Utils_InstantManual_SelfUnitActionState,
-    CoSkills_Utils_InstantManual_SelfUnitAddBuff,
     Helpers_Misc,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Players_Player,
@@ -49,8 +49,8 @@ export function executeInstantSkillAsOuterWar({ player, skillId, skillData, targ
     CoSkills_Utils_InstantManual_EnemyMaterial.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_SelfPrimaryAmmo.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_EnemyPrimaryAmmo.executeAsOuterWar({ isFastExecute : isFastExecute });
-    CoSkills_Utils_InstantManual_SelfUnitAddBuff.executeAsOuterWar({ isFastExecute : isFastExecute });
-    CoSkills_Utils_InstantManual_EnemyUnitAddBuff.executeAsOuterWar({ isFastExecute : isFastExecute });
+    CoSkills_Utils_InstantManual_SelfAddBuff.executeAsOuterWar({ isFastExecute : isFastExecute });
+    CoSkills_Utils_InstantManual_EnemyAddBuff.executeAsOuterWar({ isFastExecute : isFastExecute });
     CoSkills_Utils_InstantManual_FixedAreaDamage.executeAsOuterWar({
         skillCfg          : skillCfg,
         player            : player,
@@ -187,14 +187,14 @@ export function executeInstantSkillAsLocalWar({ player, skillId, dataForUseCoSki
             skillUserCoZoneRadius    : skillUserCoZoneRadius,
             isFastExecute            : isFastExecute,
         }))
-        .mergeFrom(CoSkills_Utils_InstantManual_SelfUnitAddBuff.executeAsLocalWar({
+        .mergeFrom(CoSkills_Utils_InstantManual_SelfAddBuff.executeAsLocalWar({
             skillCfg                 : skillCfg,
             player                   : player,
             skillUserCoGridIndexList : skillUserCoGridIndexList,
             skillUserCoZoneRadius    : skillUserCoZoneRadius,
             isFastExecute            : isFastExecute,
         }))
-        .mergeFrom(CoSkills_Utils_InstantManual_EnemyUnitAddBuff.executeAsLocalWar({
+        .mergeFrom(CoSkills_Utils_InstantManual_EnemyAddBuff.executeAsLocalWar({
             skillCfg                 : skillCfg,
             player                   : player,
             skillUserCoGridIndexList : skillUserCoGridIndexList,

@@ -34,7 +34,7 @@ function loadExecutor() {
     return exports
   }
   internal.CoSkills_Utils_InstantManual_Conditions = load('Conditions')
-  return load('EnemyUnitAddBuff')
+  return load('EnemyAddBuff')
 }
 
 function createUnit({
@@ -72,7 +72,7 @@ function createWar({ units, weather = 3, turnIndex = 5 }) {
   }
 }
 
-test('manual enemy unit add buff uses shared conditions, filters by teamIndex, skips CO onboard exemption, handles positive/negative turns, and requires unitBuffTypeId', async () => {
+test('manual enemy add buff uses shared conditions, filters by teamIndex, skips CO onboard exemption, handles positive/negative turns, and requires unitBuffTypeId', async () => {
   const { executeAsLocalWar } = loadExecutor()
   const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
   const { CoSkillCfg } = await (await loadModules(schema))(schema)
@@ -99,7 +99,7 @@ test('manual enemy unit add buff uses shared conditions, filters by teamIndex, s
     const skillCfg = CoSkillCfg.fromJson(
       turns === undefined
         ? { instantManual: { unitAttributes: { conditions } } }
-        : { instantManual: { unitAttributes: { conditions, enemyUnitAddBuff: { unitBuffTypeId: 8, turns } } } },
+        : { instantManual: { unitAttributes: { conditions, enemyAddBuff: { unitBuffTypeId: 8, turns } } } },
     )
     const result = executeAsLocalWar({
       skillCfg,
@@ -141,7 +141,7 @@ test('manual enemy unit add buff uses shared conditions, filters by teamIndex, s
         instantManual: {
           unitAttributes: {
             conditions: { coSkillAreaTypeId: 2, unitCategoryId: 1, tileCategoryId: 2, weatherCategoryId: 3, unitLoadedStateId: 0 },
-            enemyUnitAddBuff: { unitBuffTypeId: 8, turns: 3 },
+            enemyAddBuff: { unitBuffTypeId: 8, turns: 3 },
           },
         },
       }),
@@ -166,7 +166,7 @@ test('manual enemy unit add buff uses shared conditions, filters by teamIndex, s
         instantManual: {
           unitAttributes: {
             conditions,
-            enemyUnitAddBuff: { turns: 2 },
+            enemyAddBuff: { turns: 2 },
           },
         },
       }),
@@ -183,7 +183,7 @@ test('manual enemy unit add buff uses shared conditions, filters by teamIndex, s
       skillCfg: CoSkillCfg.fromJson({
         instantManual: {
           unitAttributes: {
-            enemyUnitAddBuff: { unitBuffTypeId: 8, turns: 3 },
+            enemyAddBuff: { unitBuffTypeId: 8, turns: 3 },
           },
         },
       }),

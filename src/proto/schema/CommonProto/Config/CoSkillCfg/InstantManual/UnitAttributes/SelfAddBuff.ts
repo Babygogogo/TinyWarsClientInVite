@@ -1,25 +1,25 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../../$runtime.js";
 
-export interface SelfUnitAddBuffJson extends $ProtoSchemaJsonBase {
+export interface SelfAddBuffJson extends $ProtoSchemaJsonBase {
     unitBuffTypeId?: number | null | undefined;
     turns?: number | null | undefined;
 }
 
-export class SelfUnitAddBuff extends $ProtoSchemaBase {
+export class SelfAddBuff extends $ProtoSchemaBase {
     private _unitBuffTypeId?: number | null | undefined;
     private _turns?: number | null | undefined;
 
-    public static fromJson(obj: SelfUnitAddBuffJson): SelfUnitAddBuff {
-        return new SelfUnitAddBuff().loadJson(obj);
+    public static fromJson(obj: SelfAddBuffJson): SelfAddBuff {
+        return new SelfAddBuff().loadJson(obj);
     }
-    public override loadJson(obj: SelfUnitAddBuffJson): this {
+    public override loadJson(obj: SelfAddBuffJson): this {
         this.setUnitBuffTypeId(obj.unitBuffTypeId);
         this.setTurns(obj.turns);
         return this;
     }
-    public override toJson(obj?: SelfUnitAddBuffJson): SelfUnitAddBuffJson {
-        obj ??= ({} as SelfUnitAddBuffJson);
+    public override toJson(obj?: SelfAddBuffJson): SelfAddBuffJson {
+        obj ??= ({} as SelfAddBuffJson);
 
         {
             const value = this.getUnitBuffTypeId();
@@ -51,13 +51,13 @@ export class SelfUnitAddBuff extends $ProtoSchemaBase {
         return writer;
     }
 
-    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): SelfUnitAddBuff {
+    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): SelfAddBuff {
         if (!(reader instanceof protobuf.Reader)) {
             reader = protobuf.Reader.create(reader);
         }
 
         const end = length == null ? reader.len : reader.pos + length;
-        const msg = new SelfUnitAddBuff();
+        const msg = new SelfAddBuff();
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
@@ -78,12 +78,12 @@ export class SelfUnitAddBuff extends $ProtoSchemaBase {
         return msg;
     }
 
-    public override clone(): SelfUnitAddBuff {
-        return SelfUnitAddBuff.decode(this.encode());
+    public override clone(): SelfAddBuff {
+        return SelfAddBuff.decode(this.encode());
     }
 
-    public override getSchemaName(): "SelfUnitAddBuff" {
-        return "SelfUnitAddBuff";
+    public override getSchemaName(): "SelfAddBuff" {
+        return "SelfAddBuff";
     }
 
     public checkHasUnitBuffTypeId(): boolean {

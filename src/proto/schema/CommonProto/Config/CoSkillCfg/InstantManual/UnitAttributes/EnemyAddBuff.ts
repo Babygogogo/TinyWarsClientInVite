@@ -1,25 +1,25 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../../$runtime.js";
 
-export interface EnemyUnitAddBuffJson extends $ProtoSchemaJsonBase {
+export interface EnemyAddBuffJson extends $ProtoSchemaJsonBase {
     unitBuffTypeId?: number | null | undefined;
     turns?: number | null | undefined;
 }
 
-export class EnemyUnitAddBuff extends $ProtoSchemaBase {
+export class EnemyAddBuff extends $ProtoSchemaBase {
     private _unitBuffTypeId?: number | null | undefined;
     private _turns?: number | null | undefined;
 
-    public static fromJson(obj: EnemyUnitAddBuffJson): EnemyUnitAddBuff {
-        return new EnemyUnitAddBuff().loadJson(obj);
+    public static fromJson(obj: EnemyAddBuffJson): EnemyAddBuff {
+        return new EnemyAddBuff().loadJson(obj);
     }
-    public override loadJson(obj: EnemyUnitAddBuffJson): this {
+    public override loadJson(obj: EnemyAddBuffJson): this {
         this.setUnitBuffTypeId(obj.unitBuffTypeId);
         this.setTurns(obj.turns);
         return this;
     }
-    public override toJson(obj?: EnemyUnitAddBuffJson): EnemyUnitAddBuffJson {
-        obj ??= ({} as EnemyUnitAddBuffJson);
+    public override toJson(obj?: EnemyAddBuffJson): EnemyAddBuffJson {
+        obj ??= ({} as EnemyAddBuffJson);
 
         {
             const value = this.getUnitBuffTypeId();
@@ -51,13 +51,13 @@ export class EnemyUnitAddBuff extends $ProtoSchemaBase {
         return writer;
     }
 
-    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): EnemyUnitAddBuff {
+    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): EnemyAddBuff {
         if (!(reader instanceof protobuf.Reader)) {
             reader = protobuf.Reader.create(reader);
         }
 
         const end = length == null ? reader.len : reader.pos + length;
-        const msg = new EnemyUnitAddBuff();
+        const msg = new EnemyAddBuff();
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
@@ -78,12 +78,12 @@ export class EnemyUnitAddBuff extends $ProtoSchemaBase {
         return msg;
     }
 
-    public override clone(): EnemyUnitAddBuff {
-        return EnemyUnitAddBuff.decode(this.encode());
+    public override clone(): EnemyAddBuff {
+        return EnemyAddBuff.decode(this.encode());
     }
 
-    public override getSchemaName(): "EnemyUnitAddBuff" {
-        return "EnemyUnitAddBuff";
+    public override getSchemaName(): "EnemyAddBuff" {
+        return "EnemyAddBuff";
     }
 
     public checkHasUnitBuffTypeId(): boolean {

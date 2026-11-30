@@ -264,13 +264,14 @@ export * as CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAt
 export * as CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets from "./coSkills/utils/persistent/selfUnitCommonAttributes/OffensePercentOffsets.ts";
 export * as CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions from "./coSkills/utils/persistent/selfUnitCommonAttributes/Visions.ts";
 export * as CoSkills_Utils_InstantManual_ChangeWeather from "./coSkills/utils/instantManual/ChangeWeather.ts";
+export * as CoSkills_Utils_InstantManual_EnemyAddBuff from "./coSkills/utils/instantManual/EnemyAddBuff.ts";
 export * as CoSkills_Utils_InstantManual_EnemyEnergy from "./coSkills/utils/instantManual/EnemyEnergy.ts";
 export * as CoSkills_Utils_InstantManual_EnemyFuel from "./coSkills/utils/instantManual/EnemyFuel.ts";
 export * as CoSkills_Utils_InstantManual_EnemyHp from "./coSkills/utils/instantManual/EnemyHp.ts";
 export * as CoSkills_Utils_InstantManual_EnemyMaterial from "./coSkills/utils/instantManual/EnemyMaterial.ts";
 export * as CoSkills_Utils_InstantManual_EnemyPrimaryAmmo from "./coSkills/utils/instantManual/EnemyPrimaryAmmo.ts";
-export * as CoSkills_Utils_InstantManual_EnemyUnitAddBuff from "./coSkills/utils/instantManual/EnemyUnitAddBuff.ts";
 export * as CoSkills_Utils_InstantManual_FixedAreaDamage from "./coSkills/utils/instantManual/FixedAreaDamage.ts";
+export * as CoSkills_Utils_InstantManual_SelfAddBuff from "./coSkills/utils/instantManual/SelfAddBuff.ts";
 export * as CoSkills_Utils_InstantManual_SelfAddUnit from "./coSkills/utils/instantManual/SelfAddUnit.ts";
 export * as CoSkills_Utils_InstantManual_SelfCoOnboard from "./coSkills/utils/instantManual/SelfCoOnboard.ts";
 export * as CoSkills_Utils_InstantManual_SelfFlareAmmo from "./coSkills/utils/instantManual/SelfFlareAmmo.ts";
@@ -282,7 +283,6 @@ export * as CoSkills_Utils_InstantManual_SelfMaterial from "./coSkills/utils/ins
 export * as CoSkills_Utils_InstantManual_SelfPrimaryAmmo from "./coSkills/utils/instantManual/SelfPrimaryAmmo.ts";
 export * as CoSkills_Utils_InstantManual_SelfPromotion from "./coSkills/utils/instantManual/SelfPromotion.ts";
 export * as CoSkills_Utils_InstantManual_SelfUnitActionState from "./coSkills/utils/instantManual/SelfUnitActionState.ts";
-export * as CoSkills_Utils_InstantManual_SelfUnitAddBuff from "./coSkills/utils/instantManual/SelfUnitAddBuff.ts";
 export * as Common_Model_CommonModel from "./common/model/CommonModel.ts";
 export * as Common_Model_CommonProxy from "./common/model/CommonProxy.ts";
 export * as Common_View_CommonAlertPanel from "./common/view/CommonAlertPanel.ts";

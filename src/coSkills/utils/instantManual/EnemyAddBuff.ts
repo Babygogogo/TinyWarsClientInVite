@@ -24,7 +24,7 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
 }): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const changedThings     = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     const attributes        = skillCfg.getInstantManual()?.getUnitAttributes();
-    const cfg               = attributes?.getEnemyUnitAddBuff();
+    const cfg               = attributes?.getEnemyAddBuff();
     const unitBuffTypeId    = cfg?.getUnitBuffTypeId();
     const conditions        = attributes?.getConditions();
     if ((cfg != null) && (unitBuffTypeId != null) && (conditions != null)) {

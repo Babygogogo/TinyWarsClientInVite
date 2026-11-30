@@ -34,7 +34,7 @@ function loadExecutor() {
     return exports
   }
   internal.CoSkills_Utils_InstantManual_Conditions = load('Conditions')
-  return load('SelfUnitAddBuff')
+  return load('SelfAddBuff')
 }
 
 function createUnit({
@@ -70,7 +70,7 @@ function createWar({ units, weather = 3, turnIndex = 5 }) {
   }
 }
 
-test('manual self unit add buff uses shared conditions, handles positive/negative turns, requires unitBuffTypeId, and respects CO onboard exemption', async () => {
+test('manual self add buff uses shared conditions, handles positive/negative turns, requires unitBuffTypeId, and respects CO onboard exemption', async () => {
   const { executeAsLocalWar } = loadExecutor()
   const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
   const { CoSkillCfg } = await (await loadModules(schema))(schema)
@@ -96,7 +96,7 @@ test('manual self unit add buff uses shared conditions, handles positive/negativ
     const skillCfg = CoSkillCfg.fromJson(
       turns === undefined
         ? { instantManual: { unitAttributes: { conditions } } }
-        : { instantManual: { unitAttributes: { conditions, selfUnitAddBuff: { unitBuffTypeId: 8, turns } } } },
+        : { instantManual: { unitAttributes: { conditions, selfAddBuff: { unitBuffTypeId: 8, turns } } } },
     )
     const result = executeAsLocalWar({
       skillCfg,
@@ -140,7 +140,7 @@ test('manual self unit add buff uses shared conditions, handles positive/negativ
         instantManual: {
           unitAttributes: {
             conditions: { coSkillAreaTypeId: 2, unitCategoryId: 1, tileCategoryId: 2, weatherCategoryId: 3, unitLoadedStateId: 0 },
-            selfUnitAddBuff: { unitBuffTypeId: 8, turns: 3 },
+            selfAddBuff: { unitBuffTypeId: 8, turns: 3 },
           },
         },
       }),
@@ -165,7 +165,7 @@ test('manual self unit add buff uses shared conditions, handles positive/negativ
         instantManual: {
           unitAttributes: {
             conditions,
-            selfUnitAddBuff: { turns: 2 },
+            selfAddBuff: { turns: 2 },
           },
         },
       }),
@@ -182,7 +182,7 @@ test('manual self unit add buff uses shared conditions, handles positive/negativ
       skillCfg: CoSkillCfg.fromJson({
         instantManual: {
           unitAttributes: {
-            selfUnitAddBuff: { unitBuffTypeId: 8, turns: 3 },
+            selfAddBuff: { unitBuffTypeId: 8, turns: 3 },
           },
         },
       }),
