@@ -1633,12 +1633,18 @@ export class DisplayObject extends EventDispatcher {
         this.$stage = stage;
         this.$nestLevel = nestLevel;
         this.$hasAddToStage = true;
+        if (this.$cacheAsBitmap && !this.$displayList) {
+            this.$setHasDisplayList(true);
+        }
         Sprite.$EVENT_ADD_TO_STAGE_LIST.push(this);
     }
 
     public $onRemoveFromStage(): void {
 
         this.$nestLevel = 0;
+        if (this.$cacheAsBitmap && this.$displayList && !this.$displayList.isStage) {
+            this.$setHasDisplayList(false);
+        }
         Sprite.$EVENT_REMOVE_FROM_STAGE_LIST.push(this);
     }
 
@@ -2128,6 +2134,7 @@ export class DisplayObject extends EventDispatcher {
                 this.$cacheDirty = true;
             }
         } else {
+            this.$displayList!.dispose();
             this.$displayList = null;
         }
     }
@@ -4793,6 +4800,9 @@ export class BitmapData extends HashObject {
         const index: number = tempList.indexOf(displayObject);
         if (index >= 0) {
             tempList.splice(index, 1);
+            if (tempList.length === 0) {
+                delete BitmapData._displayList[hashCode];
+            }
         }
     }
 
@@ -6540,6 +6550,12 @@ export class CanvasRenderer {
             }
             for (let i: number = 0; i < CanvasRenderer.renderBufferPool.length; i++) {
                 CanvasRenderer.renderBufferPool[i]!.resize(0, 0);
+            }
+            while (CanvasRenderer.renderBufferPool_Filters.length > 6) {
+                CanvasRenderer.renderBufferPool_Filters.pop()!.resize(0, 0);
+            }
+            for (let i: number = 0; i < CanvasRenderer.renderBufferPool_Filters.length; i++) {
+                CanvasRenderer.renderBufferPool_Filters[i]!.resize(0, 0);
             }
         }
         return drawCall;

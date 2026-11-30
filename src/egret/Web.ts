@@ -2359,6 +2359,31 @@ export class WebGLDrawCmdManager {
         data.count = count * 2;
         this.drawData[this.drawDataLen++] = data;
     }
+    private static resetData(data: WebGLDrawData): void {
+        data.type = 0;
+        data.count = 0;
+        data.texture = null;
+        data.filter = null;
+        data.value = "";
+        data.buffer = null;
+        data.width = 0;
+        data.height = 0;
+        data.textureWidth = 0;
+        data.textureHeight = 0;
+        data.smoothing = false;
+        data.x = 0;
+        data.y = 0;
+    }
+    private removeAt(index: number): void {
+        const lastIndex: number = this.drawDataLen - 1;
+        const removed: WebGLDrawData = this.drawData[index]!;
+        for (let i: number = index; i < lastIndex; i++) {
+            this.drawData[i] = this.drawData[i + 1]!;
+        }
+        WebGLDrawCmdManager.resetData(removed);
+        this.drawData[lastIndex] = removed;
+        this.drawDataLen = lastIndex;
+    }
     public pushSetBlend(value: string): void {
         const len: number = this.drawDataLen;
         let drawState: boolean = false;
@@ -2369,8 +2394,7 @@ export class WebGLDrawCmdManager {
                     drawState = true;
                 }
                 if (!drawState && data.type == 4) {
-                    this.drawData.splice(i, 1);
-                    this.drawDataLen--;
+                    this.removeAt(i);
                     continue;
                 }
                 if (data.type == 4) {
@@ -2402,17 +2426,14 @@ export class WebGLDrawCmdManager {
     }
     public pushActivateBuffer(buffer: WebGLRenderBuffer): void {
         const len: number = this.drawDataLen;
-        let drawState: boolean = false;
         for (let i: number = len - 1; i >= 0; i--) {
             const data: WebGLDrawData | undefined = this.drawData[i];
             if (data) {
                 if (data.type != 4 && data.type != 7) {
-                    drawState = true;
+                    break;
                 }
-                if (!drawState && data.type == 7) {
-                    this.drawData.splice(i, 1);
-                    this.drawDataLen--;
-                    continue;
+                if (data.type == 7) {
+                    this.removeAt(i);
                 }
             }
         }
@@ -2439,20 +2460,7 @@ export class WebGLDrawCmdManager {
     }
     public clear(): void {
         for (let i: number = 0; i < this.drawDataLen; i++) {
-            const data: WebGLDrawData = this.drawData[i]!;
-            data.type = 0;
-            data.count = 0;
-            data.texture = null;
-            data.filter = null;
-            data.value = "";
-            data.buffer = null;
-            data.width = 0;
-            data.height = 0;
-            data.textureWidth = 0;
-            data.textureHeight = 0;
-            data.smoothing = false;
-            data.x = 0;
-            data.y = 0;
+            WebGLDrawCmdManager.resetData(this.drawData[i]!);
         }
         this.drawDataLen = 0;
     }
@@ -2475,8 +2483,6 @@ export class WebGLVertexArrayObject {
     public _verticesFloat32View: Float32Array;
     public _verticesUint32View: Uint32Array;
     public constructor() {
-        const numVerts: number = this.maxVertexCount * this.vertSize;
-        this.vertices = new Float32Array(numVerts);
         this._vertices = new ArrayBuffer(this.maxVertexCount * this.vertByteSize);
         this._verticesFloat32View = new Float32Array(this._vertices);
         this._verticesUint32View = new Uint32Array(this._vertices);
@@ -2776,6 +2782,8 @@ export class WebGLRenderContext {
     public _supportedCompressedTextureInfo: CompressedTextureInfo[] = [];
     public $scissorState: boolean = false;
     public vertSize: number = 5;
+    private readonly projectionVector: UniformVector2 = { x : 0, y : 0 };
+    private readonly textureSizeVector: UniformVector2 = { x : 0, y : 0 };
     public surface: HTMLCanvasElement;
     public declare context: WebGLRenderingContext;
     public declare $bufferStack: WebGLRenderBuffer[];
@@ -3385,15 +3393,13 @@ export class WebGLRenderContext {
         let key: string;
         for (key in uniforms) {
             if (key === "projectionVector") {
- uniforms[key]!.setValue({
-     x : this.projectionX,
-     y : this.projectionY,
- });
+                this.projectionVector.x = this.projectionX;
+                this.projectionVector.y = this.projectionY;
+                uniforms[key]!.setValue(this.projectionVector);
             } else if (key === "uTextureSize") {
- uniforms[key]!.setValue({
-     x : textureWidth!,
-     y : textureHeight!,
- });
+                this.textureSizeVector.x = textureWidth!;
+                this.textureSizeVector.y = textureHeight!;
+                uniforms[key]!.setValue(this.textureSizeVector);
             } else if (key === "uSampler") {
  uniforms[key]!.setValue(0);
             } else if (key === "uSamplerAlphaMask") {
@@ -3781,6 +3787,18 @@ export class WebGLRenderBuffer extends Egret_Egret.HashObject implements Egret_S
     public static release(buffer: WebGLRenderBuffer): void {
         WebGLRenderBuffer.bufferPool.push(buffer);
     }
+    public static shrinkBufferPool(): void {
+        while (WebGLRenderBuffer.bufferPool.length > 6) {
+            WebGLRenderBuffer.bufferPool.pop()!.rootRenderTarget?.dispose();
+        }
+        const length: number = WebGLRenderBuffer.bufferPool.length;
+        for (let i: number = 0; i < length; i++) {
+            const poolBuffer: WebGLRenderBuffer = WebGLRenderBuffer.bufferPool[i]!;
+            if (poolBuffer.width > 1 || poolBuffer.height > 1) {
+                poolBuffer.resize(0, 0);
+            }
+        }
+    }
 }
 Egret_Egret.__reflect(WebGLRenderBuffer.prototype, "egret.web.WebGLRenderBuffer", ["egret.sys.RenderBuffer"]);
 
@@ -3794,6 +3812,7 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
     public nestLevel: number = 0;
     public declare canvasRenderer: Egret_Egret.CanvasRenderer | undefined;
     public declare canvasRenderBuffer: CanvasRenderBuffer | undefined;
+    private hitTestTexture: Egret_Egret.EngineWebGLTexture | null | undefined = null;
     public render(displayObject: Egret_Egret.DisplayObject, buffer: Egret_Sys.RenderBuffer, matrix: Egret_Egret.Matrix, _forRenderTexture?: boolean): number {
         void _forRenderTexture;
 
@@ -3818,8 +3837,12 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
             }
             const length: number = WebGLRenderer.rendererBufferPool.length;
             for (let i: number = 0; i < length; i++) {
-                WebGLRenderer.rendererBufferPool[i]!.resize(0, 0);
+                const poolBuffer: WebGLRenderBuffer = WebGLRenderer.rendererBufferPool[i]!;
+                if (poolBuffer.width > 1 || poolBuffer.height > 1) {
+                    poolBuffer.resize(0, 0);
+                }
             }
+            WebGLRenderBuffer.shrinkBufferPool();
         }
         return drawCall;
     }
@@ -4536,8 +4559,12 @@ export class WebGLRenderer implements Egret_Sys.SystemRenderer {
                     surface.isCanvas = true;
                     texture = surface;
                 } else {
-                    Egret_Egret.WebGLUtils.deleteWebGLTexture(surface);
-                    texture = buffer.context.getWebGLTexture(surface as TextureCanvas & Egret_Egret.BitmapData);
+                    if (!this.hitTestTexture) {
+                        this.hitTestTexture = buffer.context.createTexture(surface);
+                    } else {
+                        buffer.context.updateTexture(this.hitTestTexture, surface);
+                    }
+                    texture = this.hitTestTexture;
                 }
                 textureWidth = surface.width;
                 textureHeight = surface.height;
