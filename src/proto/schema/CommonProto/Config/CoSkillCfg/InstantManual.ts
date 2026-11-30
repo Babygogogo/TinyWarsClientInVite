@@ -4,7 +4,6 @@ import { ChangeWeather as $Message$CommonProto$Config$CoSkillCfg$InstantManual$C
 import { EnemyEnergy as $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy, type EnemyEnergyJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy } from "./InstantManual/EnemyEnergy.js";
 import { FixedAreaDamage as $Message$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage, type FixedAreaDamageJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$FixedAreaDamage } from "./InstantManual/FixedAreaDamage.js";
 import { SelfAddUnit as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit, type SelfAddUnitJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit } from "./InstantManual/SelfAddUnit.js";
-import { SelfCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard, type SelfCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard } from "./InstantManual/SelfCoOnboard.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfFund } from "./InstantManual/SelfFund.js";
 import { SelfUnitActionState as $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState, type SelfUnitActionStateJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfUnitActionState } from "./InstantManual/SelfUnitActionState.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes } from "./InstantManual/UnitAttributes.js";
@@ -16,7 +15,6 @@ export interface InstantManualJson extends $ProtoSchemaJsonBase {
     enemyEnergy?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
     selfAddUnit?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit | null | undefined;
     changeWeather?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather | null | undefined;
-    selfCoOnboard?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard | null | undefined;
     unitAttributes?: $Json$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes | null | undefined;
 }
 
@@ -27,7 +25,6 @@ export class InstantManual extends $ProtoSchemaBase {
     private _enemyEnergy?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy | null | undefined;
     private _selfAddUnit?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit | null | undefined;
     private _changeWeather?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather | null | undefined;
-    private _selfCoOnboard?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard | null | undefined;
     private _unitAttributes?: $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes | null | undefined;
 
     public static fromJson(obj: InstantManualJson): InstantManual {
@@ -40,7 +37,6 @@ export class InstantManual extends $ProtoSchemaBase {
         this.setEnemyEnergy(obj.enemyEnergy != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$EnemyEnergy.fromJson(obj.enemyEnergy) : null);
         this.setSelfAddUnit(obj.selfAddUnit != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfAddUnit.fromJson(obj.selfAddUnit) : null);
         this.setChangeWeather(obj.changeWeather != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather.fromJson(obj.changeWeather) : null);
-        this.setSelfCoOnboard(obj.selfCoOnboard != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard.fromJson(obj.selfCoOnboard) : null);
         this.setUnitAttributes(obj.unitAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual$UnitAttributes.fromJson(obj.unitAttributes) : null);
         return this;
     }
@@ -75,11 +71,6 @@ export class InstantManual extends $ProtoSchemaBase {
         {
             const value = this.getChangeWeather();
             (value != null) && (obj.changeWeather = value.toJson());
-        }
-
-        {
-            const value = this.getSelfCoOnboard();
-            (value != null) && (obj.selfCoOnboard = value.toJson());
         }
 
         {
@@ -133,13 +124,6 @@ export class InstantManual extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfCoOnboard();
-            if (value != null) {
-                value.toWriter(writer.uint32(138).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getUnitAttributes();
             if (value != null) {
                 value.toWriter(writer.uint32(162).fork()).ldelim();
@@ -181,10 +165,6 @@ export class InstantManual extends $ProtoSchemaBase {
 
                 case 16:
                     msg.setChangeWeather($Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather.decode(reader, reader.uint32()));
-                    break;
-
-                case 17:
-                    msg.setSelfCoOnboard($Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard.decode(reader, reader.uint32()));
                     break;
 
                 case 20:
@@ -284,19 +264,6 @@ export class InstantManual extends $ProtoSchemaBase {
     }
     public createIfNotExistsChangeWeather(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather {
         return this._changeWeather ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$ChangeWeather();
-    }
-
-    public checkHasSelfCoOnboard(): boolean {
-        return this._selfCoOnboard != null;
-    }
-    public getSelfCoOnboard(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard | null | undefined {
-        return this._selfCoOnboard;
-    }
-    public setSelfCoOnboard(value: $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard | null | undefined): void {
-        this._selfCoOnboard = value;
-    }
-    public createIfNotExistsSelfCoOnboard(): $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard {
-        return this._selfCoOnboard ??= new $Message$CommonProto$Config$CoSkillCfg$InstantManual$SelfCoOnboard();
     }
 
     public checkHasUnitAttributes(): boolean {
