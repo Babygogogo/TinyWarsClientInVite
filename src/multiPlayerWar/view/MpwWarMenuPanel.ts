@@ -4,7 +4,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_GameFlow,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwProxy,
@@ -198,7 +198,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwSpectatePanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwSpectatePanel, { war : war });
     }
 
     private async _onTouchedBtnSimulation(): Promise<void> {
@@ -220,9 +220,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
                 const playerLoggedIn = war.getPlayerLoggedIn();
                 Helpers_GameFlow.gotoSinglePlayerWar({
-                    warData       : warData,
-                    slotIndex     : null,
-                    slotExtraData : SpmWarSaveSlotExtraData.fromJson({
+                    warData                     : warData,
+                    slotIndex                   : null,
+                    initialBoardViewTransformId : war.getView()?.getBoardViewTransformId(),
+                    slotExtraData               : SpmWarSaveSlotExtraData.fromJson({
                         mpwWarId              : war.getWarId(),
                         overridingSkinIdArray : [],
                         gridMarkData          : GridMarkData.fromJson({

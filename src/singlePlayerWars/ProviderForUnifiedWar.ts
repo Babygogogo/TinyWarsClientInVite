@@ -1,5 +1,6 @@
 import {
     GameConfigs_Provider,
+    type Geometries_Constants,
     Helpers_Misc,
     Logger,
     SingleCustomWars_War,
@@ -20,10 +21,11 @@ export function init(): void {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for managing war.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function loadWar({ warData, slotIndex, slotExtraData }: {
-    warData         : SerialWar;
-    slotIndex       : number | null;
-    slotExtraData   : SpmWarSaveSlotExtraData | null;
+export async function loadWar({ warData, slotIndex, slotExtraData, initialBoardViewTransformId }: {
+    warData                         : SerialWar;
+    slotIndex                       : number | null;
+    slotExtraData                   : SpmWarSaveSlotExtraData | null;
+    initialBoardViewTransformId?    : Geometries_Constants.BoardViewTransformId | null;
 }): Promise<SinglePlayerWars_War.War> {
     if (getWar()) {
         Logger.warn(`SpwModel.loadWar() another war has been loaded already!`);
@@ -34,6 +36,9 @@ export async function loadWar({ warData, slotIndex, slotExtraData }: {
     const war   = createWarByWarData(data);
     war.setSaveSlotIndex(slotIndex);
     war.setSaveSlotExtraData(slotExtraData?.clone());
+    if (initialBoardViewTransformId != null) {
+        war.getView()?.setInitialBoardViewTransformId(initialBoardViewTransformId);
+    }
     war.init(data, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(data.getSettingsForCommon()?.getConfigVersion())));
     war.startRunning().startRunningView();
     setWar(war);

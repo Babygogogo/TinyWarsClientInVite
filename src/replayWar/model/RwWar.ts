@@ -95,6 +95,9 @@ export class RwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // The other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public getRawReplayId(): number | undefined {
+        return this._replayId;
+    }
     public getReplayId(): number {
         return Helpers_Misc.getExisted(this._replayId);
     }

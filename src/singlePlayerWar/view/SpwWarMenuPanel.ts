@@ -6,7 +6,7 @@ import {
     GamePanels_Manager,
     Helpers_GameFlow,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     SinglePlayerMode_Model_SpmModel,
@@ -264,9 +264,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
                 const saveSlotExtraData = war.getSaveSlotExtraData();
                 Helpers_GameFlow.gotoSinglePlayerWar({
-                    warData       : warData,
-                    slotIndex     : null,
-                    slotExtraData : SpmWarSaveSlotExtraData.fromJson({
+                    warData                     : warData,
+                    slotIndex                   : null,
+                    initialBoardViewTransformId : war.getView()?.getBoardViewTransformId(),
+                    slotExtraData               : SpmWarSaveSlotExtraData.fromJson({
                         mpwWarId              : saveSlotExtraData.getMpwWarId(),
                         overridingSkinIdArray : [],
                         gridMarkData          : saveSlotExtraData.getGridMarkData()?.toJson(),

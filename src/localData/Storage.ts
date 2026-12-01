@@ -1,5 +1,7 @@
 import {
     Egret_LocalStorage,
+    Geometries_BoardViewTransform,
+    Geometries_Constants,
     Helpers_Cookies,
     Helpers_Gzip,
     Helpers_Misc,
@@ -49,6 +51,9 @@ const KEY_REPLAY_PAUSE_TIME                     = "ReplayPauseTime";
 const KEY_SHOW_REPLAY_TURN_START_POPUP          = "ShowReplayTurnStartPopup";
 const KEY_MPW_OVERRIDING_SKIN_ID_ARRAY          = "MpwOverridingSkinIdArray";
 const KEY_RW_OVERRIDING_SKIN_ID_ARRAY           = "RwOverridingSkinIdArray";
+const KEY_MPW_BOARD_VIEW_TRANSFORM_ID           = "MpwBoardViewTransformId";
+const KEY_RW_BOARD_VIEW_TRANSFORM_ID            = "RwBoardViewTransformId";
+const KEY_SPW_BOARD_VIEW_TRANSFORM_ID           = "SpwBoardViewTransformId";
 
 const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
@@ -249,6 +254,44 @@ export function setRwOverridingSkinIdArray(replayId: number, skinIdArray: Auxili
     setValue(`${KEY_RW_OVERRIDING_SKIN_ID_ARRAY}${replayId}`, skinIdArray?.join(`,`) ?? ``);
 }
 
+export function getMpwBoardViewTransformId(warId: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_MPW_BOARD_VIEW_TRANSFORM_ID}_${warId}`);
+}
+export function setMpwBoardViewTransformId(warId: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_MPW_BOARD_VIEW_TRANSFORM_ID}_${warId}`, transformId);
+}
+
+export function getRwBoardViewTransformId(replayId: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_RW_BOARD_VIEW_TRANSFORM_ID}_${replayId}`);
+}
+export function setRwBoardViewTransformId(replayId: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_RW_BOARD_VIEW_TRANSFORM_ID}_${replayId}`, transformId);
+}
+
+export function getSpwBoardViewTransformId(userId: number, slotIndex: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_SPW_BOARD_VIEW_TRANSFORM_ID}_${userId}_${slotIndex}`);
+}
+export function setSpwBoardViewTransformId(userId: number, slotIndex: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_SPW_BOARD_VIEW_TRANSFORM_ID}_${userId}_${slotIndex}`, transformId);
+}
+
+function getBoardViewTransformId(key: string): Geometries_Constants.BoardViewTransformId {
+    const value = getInt(key);
+    return (value != null) && (Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(value))
+        ? value
+        : Geometries_Constants.BoardViewTransformId.Identity;
+}
+function setBoardViewTransformId(key: string, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    if ((transformId == null)                                                           ||
+        (!Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+        (transformId === Geometries_Constants.BoardViewTransformId.Identity)
+    ) {
+        deleteValue(key);
+    } else {
+        setValue(key, `${transformId}`);
+    }
+}
+
 // export function setStageCanRotate(canRotate: boolean): void {
 //     setValue(KEY_STAGE_CAN_ROTATE, canRotate ? VALUE_TRUE : VALUE_FALSE);
 // }
@@ -377,9 +420,19 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
 function setValue(key: string, value: string): void {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        Egret_LocalStorage.setItem(key, value);
+        if (!Egret_LocalStorage.setItem(key, value)) {
+            Helpers_Cookies.setValue(key, value);
+        }
     } catch {
         Helpers_Cookies.setValue(key, value);
+    }
+}
+function deleteValue(key: string): void {
+    key = LocalData_Utils.getKeyPrefix() + key;
+    try {
+        Egret_LocalStorage.removeItem(key);
+    } catch {
+        Helpers_Cookies.removeValue(key);
     }
 }
 function getInt(key: string): number | null {

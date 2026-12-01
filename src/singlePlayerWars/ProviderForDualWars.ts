@@ -1,6 +1,7 @@
 import {
     Campaigns_Wars_War,
     GameConfigs_Provider,
+    type Geometries_Constants,
     Helpers_Misc,
     SinglePlayerWars_War,
     SingleRankedWars_War,
@@ -19,10 +20,11 @@ export function init(): void {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for managing war.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function loadWar({ warData, slotIndex, slotExtraData }: {
-    warData         : SerialWar;
-    slotIndex       : number | null;
-    slotExtraData   : SpmWarSaveSlotExtraData | null;
+export async function loadWar({ warData, slotIndex, slotExtraData, initialBoardViewTransformId }: {
+    warData                         : SerialWar;
+    slotIndex                       : number | null;
+    slotExtraData                   : SpmWarSaveSlotExtraData | null;
+    initialBoardViewTransformId?    : Geometries_Constants.BoardViewTransformId | null;
 }): Promise<SinglePlayerWars_War.War> {
     unloadWar();
 
@@ -47,6 +49,9 @@ export async function loadWar({ warData, slotIndex, slotExtraData }: {
         outerWar        = createWarByWarData(outerData, true);
         outerWar.setSaveSlotIndex(slotIndex);
         outerWar.setSaveSlotExtraData(slotExtraData?.clone());
+        if (initialBoardViewTransformId != null) {
+            outerWar.getView()?.setInitialBoardViewTransformId(initialBoardViewTransformId);
+        }
         outerWar.init(outerData, gameConfig);
         outerWar.startRunning().startRunningView();
 

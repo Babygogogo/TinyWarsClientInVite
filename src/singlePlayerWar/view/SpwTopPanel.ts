@@ -228,6 +228,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const data = (Helpers_Misc.getExisted(e.data)).msg;
         if (war.getSaveSlotIndex() == null) {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
+            war.getView()?.saveBoardViewTransformId();
 
             if (war.getSaveSlotExtraData() == null) {
                 war.setSaveSlotExtraData(data.getExtraData() ?? null);

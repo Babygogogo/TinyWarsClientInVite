@@ -18,6 +18,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    type Geometries_Constants,
     Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
     Helpers_Compatibility,
@@ -296,17 +297,18 @@ export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
         coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
     });
 }
-export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, overridingBgmCode }: {
-    slotIndex           : number | null;
-    slotExtraData       : SpmWarSaveSlotExtraData | null;
-    warData             : SerialWar;
-    overridingBgmCode?  : number | null;
+export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, overridingBgmCode, initialBoardViewTransformId }: {
+    slotIndex                       : number | null;
+    slotExtraData                   : SpmWarSaveSlotExtraData | null;
+    warData                         : SerialWar;
+    overridingBgmCode?              : number | null;
+    initialBoardViewTransformId?    : Geometries_Constants.BoardViewTransformId | null;
 }): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw())
-        ? await SinglePlayerWars_ProviderForDualWars.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData })
-        : await SinglePlayerWars_ProviderForUnifiedWar.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData });
+        ? await SinglePlayerWars_ProviderForDualWars.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData, initialBoardViewTransformId : initialBoardViewTransformId })
+        : await SinglePlayerWars_ProviderForUnifiedWar.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData, initialBoardViewTransformId : initialBoardViewTransformId });
     war.setOverridingBgmCode(overridingBgmCode ?? null);
 
     MultiPlayerWar_Model_MpwModel.unloadWar();

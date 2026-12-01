@@ -188,9 +188,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     const warData = war.serializeForCreateSfw();
                     warData.createIfNotExistsSettingsForSfw();
                     Helpers_GameFlow.gotoSinglePlayerWar({
-                        warData       : warData,
-                        slotIndex     : null,
-                        slotExtraData : null,
+                        warData                     : warData,
+                        slotIndex                   : null,
+                        slotExtraData               : null,
+                        initialBoardViewTransformId : war.getView()?.getBoardViewTransformId(),
                     });
                 },
             });

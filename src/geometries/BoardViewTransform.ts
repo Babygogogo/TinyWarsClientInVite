@@ -63,6 +63,13 @@ const FLIP_V_MAP: Record<Geometries_Constants.BoardViewTransformId, Geometries_C
     [Geometries_Constants.BoardViewTransformId.Transpose]     : Geometries_Constants.BoardViewTransformId.Rotate270,
 };
 
+/** Returns true if the given numeric id is a valid BoardViewTransformId. */
+export function checkIsValidBoardViewTransformId(transformId: number): transformId is Geometries_Constants.BoardViewTransformId {
+    return (Number.isInteger(transformId))
+        && (transformId >= Geometries_Constants.BoardViewTransformId.Identity)
+        && (transformId <= Geometries_Constants.BoardViewTransformId.AntiTranspose);
+}
+
 /** Returns true if the transform swaps map width and height. */
 export function checkIsSwappingWidthAndHeight(transformId: Geometries_Constants.BoardViewTransformId): boolean {
     return (transformId === Geometries_Constants.BoardViewTransformId.Rotate90)
