@@ -3,6 +3,8 @@ import {
     Helpers_Misc,
     Helpers_Compatibility,
     Helpers_PointerInput,
+    Lang_TextType,
+    Lang_Utils,
     Ui_Types_UiCommonEventType,
     Ui_Components_UiContainerBase,
     Ui_Types_UiHorizontalAlign,
@@ -24,11 +26,24 @@ interface CanvasBounds {
     width   : number;
     height  : number;
 }
+export interface MobileViewportBounds {
+    top     : number;
+    left    : number;
+    width   : number;
+    height  : number;
+}
+export interface MobileInputCardLayout {
+    cardLeft    : number;
+    cardTop     : number;
+    cardWidth   : number;
+    fieldHeight : number;
+}
 interface PreviousAttrs {
-    canvasBounds?   : CanvasBounds;
-    transform?      : Egret_Egret.Matrix; // dom related world transform
-    worldAlpha?     : number;
-    isDomVisible?   : boolean;
+    canvasBounds?           : CanvasBounds;
+    mobileViewportBounds?   : MobileViewportBounds;
+    transform?              : Egret_Egret.Matrix; // dom related world transform
+    worldAlpha?             : number;
+    isDomVisible?           : boolean;
 }
 
 const KeyMaxLength                      = "maxlength";
@@ -36,6 +51,76 @@ const DefaultWidth                      = 100;
 const DefaultHeight                     = 30;
 const ApkLandscapeDomHeightMultiplier   = 0.3;
 const ApkPortraitDomHeightMultiplier    = 0.55;
+const MobileBackdropActiveClassName     = "tw-mobile-input-active";
+const MobileCardClassName               = "tw-mobile-input-card";
+const MobileFieldClassName              = "tw-mobile-input-field";
+const MobileFooterClassName             = "tw-mobile-input-footer";
+const MobileCounterClassName            = "tw-mobile-input-counter";
+const MobileCounterLimitClassName       = "is-limit";
+const MobileConfirmBtnClassName         = "tw-mobile-input-confirm-btn";
+const MobileFieldFontSize               = 16;
+const MobileCardHorizontalMargin        = 16;
+const MobileCardVerticalMargin          = 8;
+const MobileCardMinTopMargin            = 4;
+const MobileCardMaxWidth                = 560;
+const MobileCardMinWidth                = 120;
+const MobileCardWidthRatio              = 0.84;
+const MobileCardChromeHeight            = 62;
+const MobileSingleLineFieldHeight       = 38;
+const MobileMinMultilineFieldHeight     = 44;
+const MobileMaxMultilineFieldHeight     = 220;
+const MobileMultilineHeightRatio        = 0.55;
+
+let _activeFocusedInput: UiTextInput | undefined;
+
+export function calculateMobileInputCardLayout(viewport: MobileViewportBounds, isMultiline: boolean): MobileInputCardLayout {
+    const maxCardWidth  = Math.max(MobileCardMinWidth, Math.floor(viewport.width - MobileCardHorizontalMargin * 2));
+    const cardWidth     = Math.min(Math.floor(viewport.width * MobileCardWidthRatio), MobileCardMaxWidth, maxCardWidth);
+    const cardLeft      = Math.floor(viewport.left + Math.max(0, (viewport.width - cardWidth) / 2));
+
+    let fieldHeight: number;
+    if (!isMultiline) {
+        fieldHeight = MobileSingleLineFieldHeight;
+    } else {
+        const maxAvailableFieldHeight   = Math.max(MobileMinMultilineFieldHeight, Math.floor(viewport.height - MobileCardVerticalMargin * 2 - MobileCardChromeHeight));
+        const desiredFieldHeight        = Math.floor(viewport.height * MobileMultilineHeightRatio);
+        fieldHeight                     = Math.max(MobileMinMultilineFieldHeight, Math.min(desiredFieldHeight, MobileMaxMultilineFieldHeight, maxAvailableFieldHeight));
+    }
+
+    const estimatedCardHeight   = fieldHeight + MobileCardChromeHeight;
+    const centeredOffset        = Math.floor((viewport.height - estimatedCardHeight) / 2);
+    const cardTop               = Math.floor(viewport.top + Math.max(MobileCardMinTopMargin, centeredOffset));
+
+    return {
+        cardLeft    : cardLeft,
+        cardTop     : cardTop,
+        cardWidth   : cardWidth,
+        fieldHeight : fieldHeight,
+    };
+}
+
+function _activateTextInputContainer(input: UiTextInput): void {
+    _activeFocusedInput = input;
+
+    const container                 = window.TEXT_INPUT_CONTAINER;
+    container.style.pointerEvents   = "auto";
+    if (!Helpers_Compatibility.isPc) {
+        container.classList.add(MobileBackdropActiveClassName);
+    } else {
+        container.classList.remove(MobileBackdropActiveClassName);
+    }
+}
+
+function _deactivateTextInputContainer(input: UiTextInput): void {
+    if ((_activeFocusedInput != null) && (_activeFocusedInput !== input)) {
+        return;
+    }
+    _activeFocusedInput = undefined;
+
+    const container                 = window.TEXT_INPUT_CONTAINER;
+    container.style.pointerEvents   = "none";
+    container.classList.remove(MobileBackdropActiveClassName);
+}
 
 export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiTextInput.IUiTextInput {
     private readonly _boundOnDomKeyDown = (e: KeyboardEvent) => {
@@ -49,6 +134,16 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
 
         // this.emit('keydown', e.keyCode);
         this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.KeyDown, undefined, e);
+
+        if ((!Helpers_Compatibility.isPc) &&
+            (!this.getIsMultiline()) &&
+            (!e.isComposing) &&
+            (e.keyCode !== 229) &&
+            (e.key === "Enter")
+        ) {
+            e.preventDefault();
+            this.blur();
+        }
     };
     private readonly _boundOnDomInput = () => {
         const maxLength     = this.getMaxLength() ?? Number.MAX_SAFE_INTEGER;
@@ -67,44 +162,65 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
             this._applyDomText(text);
             this._applyDomSelectionRange(this._selectionRange);
         }
+        this._updateMobileCounter();
         this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.KeyInput, undefined, text);
     };
     private readonly _boundOnDomKeyUp = (e: KeyboardEvent) => {
         this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.KeyUp, undefined, e);
     };
     private readonly _boundOnDomFocus = () => {
-        window.TEXT_INPUT_CONTAINER.style.pointerEvents = "auto";
+        _activateTextInputContainer(this);
+        this._attachMobileViewportListeners();
+        this._refreshMobileCardUi();
         this._setIsFocused(true);
         this._applyLabelVisible(false);
-        this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.FocusIn, undefined);
+        this._dispatchFocusInOnce();
     };
     private readonly _boundOnDomBlur = () => {
-        window.TEXT_INPUT_CONTAINER.style.pointerEvents = "none";
-        this._setIsFocused(false);
-        this._syncDomRenderAttrs();
-        this._applyLabelVisible(true);
-        if (this._applyLabelText(this.getText(), this.getIsDisplayAsPassword())) {
-            this._updateInnerWidth();
-            this._updateInnerHeight();
-            Ui_Utils_UiSizerHelpers.checkAndAddAutoSizerInfo(this, true);
+        if (!Helpers_Compatibility.isPc) {
+            return;
         }
 
-        this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.FocusOut, undefined);
+        const shouldDispatchFocusOut = (this._getIsFocused()) || (this._hasDispatchedFocusIn);
+        _deactivateTextInputContainer(this);
+        this._detachMobileViewportListeners();
+        this._setIsFocused(false);
+        this._hasDispatchedFocusIn = false;
+        this._syncDomRenderAttrs();
+        this._applyLabelVisible(true);
+        this._syncLabelAndDispatchFocusOut(shouldDispatchFocusOut);
     };
     private readonly _boundOnBodyPointerDown = (e: Event) => {
         const target = e.target;
-        if ((target != null) && (target !== this._getDomInput())) {
-            this.blur();
+        if ((target != null) && (target !== this._getDomInput()) && (!this._isTargetInsideMobileCard(target))) {
+            if (Helpers_Compatibility.isPc) {
+                this.blur();
+            } else if (this._getIsFocused()) {
+                this._getDomInput()?.blur();
+            }
         }
     };
     private readonly _boundOnContainerMouseDown = (e: Event) => {
         const target = e.target;
         if ((this._getIsFocused()) && (target != null) && (target !== this._getDomInput())) {
-            e.preventDefault();
+            if ((Helpers_Compatibility.isPc) || (this._isTargetInsideMobileCard(target))) {
+                e.preventDefault();
+            }
         }
+    };
+    private readonly _boundOnMobileConfirmClick = () => {
+        this.blur();
+    };
+    private readonly _boundOnVisualViewportChange = () => {
+        this._syncDomRenderAttrs();
     };
 
     private _domInput?                  : HTMLTextAreaElement | HTMLInputElement;
+    private _mobileCard?                : HTMLDivElement;
+    private _mobileFooter?              : HTMLDivElement;
+    private _mobileCounter?             : HTMLSpanElement;
+    private _mobileConfirmBtn?          : HTMLButtonElement;
+    private _isListeningVisualViewport  = false;
     private readonly _labelInput                 = new Ui_Components_UiLabel.UiLabel();
 
     private _previousAttrs              : PreviousAttrs = {};
@@ -112,6 +228,7 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     private _text                       = "";
     private _domPlaceholder             = "";
     private _isFocused                  = false;
+    private _hasDispatchedFocusIn       = false;
     private _isMultiline                = false;
     private _isDisplayAsPassword        = false;
     private _selectionRange             : (number | null)[] = [0, 0];
@@ -144,21 +261,22 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         container.addEventListener("pointerdown", this._boundOnBodyPointerDown);
         container.addEventListener("mousedown", this._boundOnContainerMouseDown);
 
-        const dom = this._getDomInput();
-        if (dom) {
-            container.appendChild(dom);
+        const root = this._getMountedDomRoot();
+        if ((root != null) && (root.parentNode !== container)) {
+            container.appendChild(root);
         }
     }
     private _onRemovedFromStage(): void {
         this.blur();
+        this._detachMobileViewportListeners();
 
         const container = window.TEXT_INPUT_CONTAINER;
         container.removeEventListener("pointerdown", this._boundOnBodyPointerDown);
         container.removeEventListener("mousedown", this._boundOnContainerMouseDown);
 
-        const dom = this._getDomInput();
-        if (dom) {
-            container.removeChild(dom);
+        const root = this._getMountedDomRoot();
+        if ((root != null) && (root.parentNode === container)) {
+            container.removeChild(root);
         }
     }
     private _onEnterFrame(): void {
@@ -172,10 +290,13 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
             this._applyDomVisible(isDomVisible);
         }
         if (!isDomVisible) {
+            if (this._getIsFocused()) {
+                this.blur();
+            }
             return;
         }
 
-        {
+        if (Helpers_Compatibility.isPc) {
             const canvasBounds  = _calculateCanvasBounds();
             const transform     = this._calculateDomRelativeWorldTransform();
             if ((!_compareClientRects(canvasBounds, previousAttrs.canvasBounds))    ||
@@ -184,6 +305,14 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
                 previousAttrs.canvasBounds  = canvasBounds;
                 previousAttrs.transform     = transform;
                 this._applyDomTransform(canvasBounds, transform);
+            }
+        } else {
+            const canvasBounds          = _calculateCanvasBounds();
+            const mobileViewportBounds  = _calculateMobileViewportBounds(canvasBounds);
+            if (!_compareClientRects(mobileViewportBounds, previousAttrs.mobileViewportBounds)) {
+                previousAttrs.canvasBounds          = canvasBounds;
+                previousAttrs.mobileViewportBounds  = mobileViewportBounds;
+                this._applyMobileCardLayout(mobileViewportBounds);
             }
         }
 
@@ -270,26 +399,46 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     }
 
     public focus(): void {
-        if ((this._getIsFocused()) || (!Ui_Utils_UiHelpers.getWorldVisible(this))) {
+        if (!Ui_Utils_UiHelpers.getWorldVisible(this)) {
             return;
         }
+        if (this._getIsFocused()) {
+            if (!Helpers_Compatibility.isPc) {
+                this._getDomInput()?.focus();
+            }
+            return;
+        }
+        if ((_activeFocusedInput != null) && (_activeFocusedInput !== this)) {
+            _activeFocusedInput.blur();
+        }
+
         this._setIsFocused(true);
 
         this._resetDomInput();
         this._syncDomRenderAttrs();
         this._applyLabelVisible(false);
+        if (!Helpers_Compatibility.isPc) {
+            _activateTextInputContainer(this);
+            this._attachMobileViewportListeners();
+            this._refreshMobileCardUi();
+            this._dispatchFocusInOnce();
+        }
         this._getDomInput()?.focus();
     }
     public blur(): void {
         if (!this._getIsFocused()) {
             return;
         }
+        const hadDispatchedFocusIn  = this._hasDispatchedFocusIn;
         this._setIsFocused(false);
+        this._hasDispatchedFocusIn  = false;
 
         this._getDomInput()?.blur();
-        window.TEXT_INPUT_CONTAINER.style.pointerEvents = "none";   // 用于兜底，防止异常情况下界面完全卡死
+        _deactivateTextInputContainer(this);    // 用于兜底，防止异常情况下界面完全卡死
+        this._detachMobileViewportListeners();
         this._syncDomRenderAttrs();
         this._applyLabelVisible(true);
+        this._syncLabelAndDispatchFocusOut(hadDispatchedFocusIn);
     }
     public select(): void {
         this.focus();
@@ -344,6 +493,7 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         this._maxLength = maxLength;
 
         this._applyDomMaxLength(maxLength);
+        this._updateMobileCounter();
     }
     public getRestrict(): RegExp | undefined {
         return this._restrictRegex;
@@ -402,6 +552,7 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         }
 
         this._applyDomText(text);
+        this._updateMobileCounter();
         if (this._applyLabelText(text, this.getIsDisplayAsPassword())) {
             this._updateInnerWidth();
             this._updateInnerHeight();
@@ -570,6 +721,98 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     private _getDomInput(): HTMLTextAreaElement | HTMLInputElement | undefined {
         return this._domInput;
     }
+    private _getMountedDomRoot(): HTMLElement | undefined {
+        return Helpers_Compatibility.isPc ? this._domInput : this._mobileCard;
+    }
+    private _isTargetInsideMobileCard(target: EventTarget): boolean {
+        const card = this._mobileCard;
+        if (card == null) {
+            return false;
+        }
+        if (target === card) {
+            return true;
+        }
+        return (typeof card.contains === "function") && (card.contains(target as Node));
+    }
+    private _ensureMobileCard(): HTMLDivElement {
+        if (this._mobileCard != null) {
+            return this._mobileCard;
+        }
+
+        const card      = document.createElement("div");
+        card.className  = MobileCardClassName;
+        card.style.display = "none";
+
+        const footer    = document.createElement("div");
+        footer.className = MobileFooterClassName;
+
+        const counter   = document.createElement("span");
+        counter.className = MobileCounterClassName;
+
+        const confirmBtn = document.createElement("button");
+        confirmBtn.type = "button";
+        confirmBtn.className = MobileConfirmBtnClassName;
+        confirmBtn.addEventListener("click", this._boundOnMobileConfirmClick);
+
+        footer.appendChild(counter);
+        footer.appendChild(confirmBtn);
+        card.appendChild(footer);
+
+        this._mobileCard        = card;
+        this._mobileFooter      = footer;
+        this._mobileCounter     = counter;
+        this._mobileConfirmBtn  = confirmBtn;
+        return card;
+    }
+    private _attachMobileViewportListeners(): void {
+        if ((Helpers_Compatibility.isPc) || (window.TW_APK_INJECT) || (this._isListeningVisualViewport)) {
+            return;
+        }
+        const vv = window.visualViewport;
+        if (vv) {
+            this._isListeningVisualViewport = true;
+            vv.addEventListener("resize", this._boundOnVisualViewportChange);
+            vv.addEventListener("scroll", this._boundOnVisualViewportChange);
+        }
+    }
+    private _detachMobileViewportListeners(): void {
+        if (!this._isListeningVisualViewport) {
+            return;
+        }
+        this._isListeningVisualViewport = false;
+        const vv = window.visualViewport;
+        if (vv) {
+            vv.removeEventListener("resize", this._boundOnVisualViewportChange);
+            vv.removeEventListener("scroll", this._boundOnVisualViewportChange);
+        }
+    }
+    private _refreshMobileCardUi(): void {
+        if (Helpers_Compatibility.isPc) {
+            return;
+        }
+        if (this._mobileConfirmBtn) {
+            this._mobileConfirmBtn.textContent = Lang_Utils.getText(Lang_TextType.TextType.B0026);
+        }
+        this._updateMobileCounter();
+    }
+    private _updateMobileCounter(): void {
+        const counter = this._mobileCounter;
+        if (!counter) {
+            return;
+        }
+
+        const maxLength = this.getMaxLength();
+        if ((maxLength != null) && (maxLength > 0)) {
+            const length        = this.getText().length;
+            counter.textContent = `${length} / ${maxLength}`;
+            counter.style.display = "";
+            counter.classList.toggle(MobileCounterLimitClassName, length >= maxLength);
+        } else {
+            counter.textContent = "";
+            counter.style.display = "none";
+            counter.classList.remove(MobileCounterLimitClassName);
+        }
+    }
     private _getLabelInput(): Ui_Interfaces_IUiLabel.IUiLabel {
         return this._labelInput;
     }
@@ -584,15 +827,39 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     private _setIsFocused(focused: boolean): void {
         this._isFocused = focused;
     }
+    private _dispatchFocusInOnce(): void {
+        if (this._hasDispatchedFocusIn) {
+            return;
+        }
+        this._hasDispatchedFocusIn = true;
+        this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.FocusIn, undefined);
+    }
+    private _syncLabelAndDispatchFocusOut(shouldDispatchFocusOut: boolean): void {
+        if (this._applyLabelText(this.getText(), this.getIsDisplayAsPassword())) {
+            this._updateInnerWidth();
+            this._updateInnerHeight();
+            Ui_Utils_UiSizerHelpers.checkAndAddAutoSizerInfo(this, true);
+        }
+
+        if (shouldDispatchFocusOut) {
+            this.dispatchEventWith(Ui_Types_UiInputEventType.UiInputEventType.FocusOut, undefined);
+        }
+    }
 
     // RENDER & UPDATE
     private _resetDomInput(): void {
-        const isMultiline = this.getIsMultiline();
+        const isMultiline   = this.getIsMultiline();
+        const container     = window.TEXT_INPUT_CONTAINER;
 
         {
             const oldDomInput: HTMLElement | undefined = this._getDomInput();
             if (oldDomInput) {
                 if ((oldDomInput.nodeName === "TEXTAREA") === isMultiline) {
+                    const root = this._getMountedDomRoot();
+                    if ((root != null) && (root.parentNode !== container)) {
+                        container.appendChild(root);
+                    }
+                    this._refreshMobileCardUi();
                     return;
                 }
 
@@ -601,12 +868,13 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
                 oldDomInput.removeEventListener('keyup',        this._boundOnDomKeyUp);
                 oldDomInput.removeEventListener('focus',        this._boundOnDomFocus);
                 oldDomInput.removeEventListener('blur',         this._boundOnDomBlur);
-                window.TEXT_INPUT_CONTAINER.removeChild(oldDomInput);
+                oldDomInput.parentNode?.removeChild(oldDomInput);
             }
         }
 
         {
-            const newDomInput   = _createDomInput(isMultiline);
+            const isMobile      = !Helpers_Compatibility.isPc;
+            const newDomInput   = _createDomInput(isMultiline, isMobile);
             const eventTarget: HTMLElement = newDomInput;
             this._domInput      = newDomInput;
             this._previousAttrs = {};
@@ -616,7 +884,17 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
             eventTarget.addEventListener('keyup',      this._boundOnDomKeyUp);
             newDomInput.addEventListener('focus',       this._boundOnDomFocus);
             newDomInput.addEventListener('blur',        this._boundOnDomBlur);
-            window.TEXT_INPUT_CONTAINER.appendChild(newDomInput);
+
+            if (!isMobile) {
+                container.appendChild(newDomInput);
+            } else {
+                const card = this._ensureMobileCard();
+                card.insertBefore(newDomInput, this._mobileFooter ?? null);
+                if (card.parentNode !== container) {
+                    container.appendChild(card);
+                }
+                this._refreshMobileCardUi();
+            }
         }
 
         {
@@ -640,11 +918,15 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
 
     // INPUT SUBSTITUTION
     private _applyDomVisible(visible: boolean): void {
-        const domStyle = this._getDomInput()?.style;
-        if (domStyle) {
-            const targetDisplay = visible ? 'block' : 'none';
-            if (domStyle.display !== targetDisplay) {
-                domStyle.display = targetDisplay;
+        const targetStyle = Helpers_Compatibility.isPc
+            ? this._getDomInput()?.style
+            : this._mobileCard?.style;
+        if (targetStyle) {
+            const targetDisplay = visible
+                ? (Helpers_Compatibility.isPc ? 'block' : 'flex')
+                : 'none';
+            if (targetStyle.display !== targetDisplay) {
+                targetStyle.display = targetDisplay;
                 window.scrollTo(0, 0);
             }
         }
@@ -653,59 +935,47 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         this._getLabelInput().setIsVisible(visible);
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    private _applyDomTransform(canvasBounds: CanvasBounds, transform: Egret_Egret.Matrix): void {
+    private _applyDomTransform(canvasBounds: CanvasBounds, _transform: Egret_Egret.Matrix): void {
         const domStyle = this._getDomInput()?.style;
         if (domStyle) {
-            if (Helpers_Compatibility.isPc) {
-                // domStyle.top        = `${canvasBounds.top}px`;
-                // domStyle.left       = `${canvasBounds.left}px`;
-                // domStyle.transform  = _matrixToCSS(transform);
+            // domStyle.top        = `${canvasBounds.top}px`;
+            // domStyle.left       = `${canvasBounds.left}px`;
+            // domStyle.transform  = _matrixToCSS(transform);
 
-                // TODO: transform会导致PC上鼠标拖选文字的行为变得很奇怪，因此改为不使用它
-                // 缺点是如果输入框存在旋转、skew之类的操作，则会导致dom的位置对不上
-                const point         = this.localToGlobal(0, 0);
-                const stage         = Stages_StageManager.getStage();
-                const outerScaleX   = canvasBounds.width / stage.stageWidth;
-                const outerScaleY   = canvasBounds.height / stage.stageHeight;
-                domStyle.left       = `${canvasBounds.left + point.x * outerScaleX}px`;
-                domStyle.top        = `${canvasBounds.top + point.y * outerScaleY}px`;
-                domStyle.scale      = `${outerScaleX} ${outerScaleY}`;
-
-            } else {
-                const domWidth          = this._calculateDomWidth();
-                const domHeight         = this._calculateDomHeight();
-                const canvasWidth       = canvasBounds.width;
-                const canvasHeight      = canvasBounds.height;
-                const borderWidth       = 3;
-                domStyle.left           = `${(canvasWidth - domWidth - borderWidth * 2) / 2}px`;
-                if (!window.TW_APK_INJECT) {
-                    domStyle.top    = `${(canvasHeight - domHeight - borderWidth * 2) / 2}px`;
-                } else {
-                    const stage         = Stages_StageManager.getStage();
-                    const multiplier    = (stage.stageWidth > stage.stageHeight) ? ApkLandscapeDomHeightMultiplier : ApkPortraitDomHeightMultiplier;
-                    domStyle.top        = `${(canvasHeight * multiplier - domHeight - borderWidth * 2) / 2}px`;
-                }
-
-                domStyle.minHeight      = `${domHeight}px`;
-                domStyle.maxHeight      = `${domHeight}px`;
-                domStyle.minWidth       = `${domWidth}px`;
-                domStyle.maxWidth       = `${domWidth}px`;
-                domStyle.borderRadius   = "5px";
-                domStyle.border         = `${borderWidth}px solid #3F4D66`;
-                // domStyle.boxShadow      = "1px 1px 1px #999";
-                domStyle.background     = "#4F607F";
-                domStyle.transform      = "none";
-                this._applyDomWidth(domWidth);
-                this._applyDomHeight(domHeight);
-            }
+            // TODO: transform会导致PC上鼠标拖选文字的行为变得很奇怪，因此改为不使用它
+            // 缺点是如果输入框存在旋转、skew之类的操作，则会导致dom的位置对不上
+            const point         = this.localToGlobal(0, 0);
+            const stage         = Stages_StageManager.getStage();
+            const outerScaleX   = canvasBounds.width / stage.stageWidth;
+            const outerScaleY   = canvasBounds.height / stage.stageHeight;
+            domStyle.left       = `${canvasBounds.left + point.x * outerScaleX}px`;
+            domStyle.top        = `${canvasBounds.top + point.y * outerScaleY}px`;
+            domStyle.scale      = `${outerScaleX} ${outerScaleY}`;
 
             // console.log(`_applyDomTransform`, canvasBounds, transform);
         }
     }
+    private _applyMobileCardLayout(viewport: MobileViewportBounds): void {
+        const cardStyle = this._mobileCard?.style;
+        const domStyle  = this._getDomInput()?.style;
+        if ((!cardStyle) || (!domStyle)) {
+            return;
+        }
+
+        const layout        = calculateMobileInputCardLayout(viewport, this.getIsMultiline());
+        cardStyle.left      = `${layout.cardLeft}px`;
+        cardStyle.top       = `${layout.cardTop}px`;
+        cardStyle.width     = `${layout.cardWidth}px`;
+
+        domStyle.width      = "100%";
+        domStyle.height     = `${layout.fieldHeight}px`;
+        domStyle.minHeight  = `${layout.fieldHeight}px`;
+        domStyle.maxHeight  = `${layout.fieldHeight}px`;
+    }
     private _applyDomAlpha(worldAlpha: number): void {
-        const domStyle = this._getDomInput()?.style;
-        if (domStyle) {
-            domStyle.opacity = `${worldAlpha}`;
+        const rootStyle = this._getMountedDomRoot()?.style;
+        if (rootStyle) {
+            rootStyle.opacity = `${worldAlpha}`;
         }
     }
     private _applyDomDisplayAsPassword(asPassword: boolean): void {
@@ -715,12 +985,18 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
         }
     }
     private _applyDomWidth(width: number): void {
+        if (!Helpers_Compatibility.isPc) {
+            return;
+        }
         const domStyle = this._getDomInput()?.style;
         if (domStyle) {
             domStyle.width = `${width}px`;
         }
     }
     private _applyDomHeight(height: number): void {
+        if (!Helpers_Compatibility.isPc) {
+            return;
+        }
         const domStyle = this._getDomInput()?.style;
         if (domStyle) {
             domStyle.height = `${height}px`;
@@ -900,7 +1176,7 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     private _calculateDomFontSize(): number {
         return Helpers_Compatibility.isPc
             ? this.getFontSize()
-            : 14;
+            : MobileFieldFontSize;
     }
     private _calculateDomTextColor(): number {
         return Helpers_Compatibility.isPc
@@ -965,17 +1241,29 @@ export class UiTextInput extends Ui_Components_UiContainerBase.UiContainerBase i
     }
 }
 
-function _createDomInput(isMultiline: boolean): HTMLTextAreaElement | HTMLInputElement {
+function _createDomInput(isMultiline: boolean, isMobile: boolean): HTMLTextAreaElement | HTMLInputElement {
     let domInput: HTMLTextAreaElement | HTMLInputElement;
     if (isMultiline) {
         domInput                = document.createElement('textarea');
         domInput.style.resize   = 'none';
     } else {
         domInput = document.createElement('input');
+        if (isMobile) {
+            domInput.enterKeyHint = "done";
+        }
         // domInput.type  = 'text';
     }
 
-    {
+    if (isMobile) {
+        domInput.className = MobileFieldClassName;
+        const style = domInput.style;
+        style.pointerEvents = "auto";
+        if (isMultiline) {
+            style.overflowY = "auto";
+        } else {
+            style.overflow = "hidden";
+        }
+    } else {
         const style             = domInput.style;
         style.pointerEvents     = "auto";
         style.display           = "none";
@@ -1006,6 +1294,37 @@ function _calculateCanvasBounds(): CanvasBounds {
         top    : rect.top + window.scrollY,
         width  : rect.width,
         height : rect.height,
+    };
+}
+function _calculateMobileViewportBounds(canvasBounds: CanvasBounds): MobileViewportBounds {
+    if (window.TW_APK_INJECT) {
+        const stage         = Stages_StageManager.getStage();
+        const multiplier    = (stage.stageWidth > stage.stageHeight)
+            ? ApkLandscapeDomHeightMultiplier
+            : ApkPortraitDomHeightMultiplier;
+        return {
+            left   : canvasBounds.left,
+            top    : canvasBounds.top,
+            width  : canvasBounds.width,
+            height : Math.floor(canvasBounds.height * multiplier),
+        };
+    }
+
+    const vv = window.visualViewport;
+    if (vv) {
+        return {
+            left   : vv.offsetLeft,
+            top    : vv.offsetTop,
+            width  : vv.width,
+            height : vv.height,
+        };
+    }
+
+    return {
+        left   : canvasBounds.left,
+        top    : canvasBounds.top,
+        width  : canvasBounds.width,
+        height : canvasBounds.height,
     };
 }
 function _compareMatrices(m1: Egret_Egret.Matrix | undefined, m2: Egret_Egret.Matrix | undefined): boolean {

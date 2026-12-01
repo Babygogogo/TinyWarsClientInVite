@@ -116,6 +116,95 @@
       position: fixed;
       pointer-events: none;
       touch-action: none;
+      background-color: rgba(0, 0, 0, 0);
+      transition: background-color 0.12s ease;
+    }
+
+    #TextInputContainer.tw-mobile-input-active {
+      background-color: rgba(0, 0, 0, 0.65);
+    }
+
+    .tw-mobile-input-card {
+      position: absolute;
+      display: none;
+      flex-direction: column;
+      box-sizing: border-box;
+      padding: 10px;
+      border-radius: 10px;
+      background: #232E42;
+      border: 1.5px solid #6F88B2;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+
+    .tw-mobile-input-field {
+      position: static;
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1.5px solid #597099;
+      background: #364560;
+      color: #FFFFFF;
+      caret-color: #FBD067;
+      outline: none;
+      line-height: 1.4;
+      touch-action: pan-y;
+    }
+
+    .tw-mobile-input-field:focus {
+      border-color: #8FB3F0;
+      box-shadow: 0 0 0 2px rgba(143, 179, 240, 0.25);
+    }
+
+    .tw-mobile-input-field::placeholder {
+      color: rgba(215, 228, 250, 0.55);
+    }
+
+    .tw-mobile-input-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 8px;
+      min-height: 30px;
+    }
+
+    .tw-mobile-input-counter {
+      font-size: 12px;
+      line-height: 1;
+      color: rgba(215, 228, 250, 0.78);
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    .tw-mobile-input-counter.is-limit {
+      color: #FBD067;
+      font-weight: bold;
+    }
+
+    .tw-mobile-input-confirm-btn {
+      margin-left: auto;
+      padding: 6px 16px;
+      min-height: 30px;
+      border: 1px solid #8FB3F0;
+      border-radius: 6px;
+      background: #4B6FA8;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      font-family: system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tw-mobile-input-confirm-btn:active {
+      background: #3A5A8C;
+      transform: scale(0.97);
     }
 
     #TransparentTouchLayer {
