@@ -1,22 +1,22 @@
 import {
-    Helpers_Misc,
-    type Notifications_Mapping,
     FloatText,
-    TestWar_Model_TwWar,
-    Users_Model,
-    ReplayWars_Constants,
     GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_GameFlow,
+    Helpers_Misc,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Model_MeModel,
-    ReplayWar_Model_RwModel,
-    Helpers_GameFlow,
-    GamePanels_Manager,
     MapEditor_Model_MeProxy,
+    ReplayWar_Model_RwModel,
     ReplayWar_Model_RwProxy,
-    Users_Proxy,
-    Lang_Constants, Lang_TextType,
+    ReplayWars_Constants,
+    TestWar_Model_TwWar,
     Ui_Components_UiPanel,
+    Users_Model,
+    Users_Proxy,
     type Egret_Egret,
+    type Notifications_Mapping,
     type ReplayWar_Model_RwWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -43,6 +43,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnFreeMode!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnEditMap!           : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnOverrideSkin!      : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRotation!          : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _btnReplayList!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnLobby!             : Ui_Interfaces_IUiButton.IUiButton;
@@ -65,6 +66,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnFreeMode,        callback : this._onTouchedBtnFreeMode },
             { ui : this._btnEditMap,         callback : this._onTouchedBtnEditMap },
             { ui : this._btnOverrideSkin,    callback : this._onTouchedBtnOverrideSkin },
+            { ui : this._btnRotation,        callback : this._onTouchedBtnRotation },
 
             { ui : this._btnReplayList,      callback : this._onTouchedBtnReplayList },
             { ui : this._btnLobby,           callback : this._onTouchedBtnLobby },
@@ -245,7 +247,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war : war });
+    }
+    private _onTouchedBtnRotation(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBoardTransformPanel, { war : war });
+        this.closePanel();
     }
     private _onTouchedBtnReplayList(): void {
         const war = this.getOpenData()?.war;
@@ -289,6 +300,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnFreeMode.setLangText(Lang_TextType.TextType.B0557);
         this._btnEditMap.setLangText(Lang_TextType.TextType.B0458);
         this._btnOverrideSkin.setLangText(Lang_TextType.TextType.B0609);
+        this._btnRotation.setLangText(Lang_TextType.TextType.B1482);
 
         this._updateBtnRate();
         this._updateBtnFavorite();

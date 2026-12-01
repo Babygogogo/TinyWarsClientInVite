@@ -4,7 +4,7 @@ import {
     GamePanels_Manager,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_GameFlow,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     TestWar_Model_TwWar,
@@ -31,6 +31,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnSimulation!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnFreeMode!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnOverrideSkin!      : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRotation!          : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _btnOngoingWar!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnLobby!             : Ui_Interfaces_IUiButton.IUiButton;
@@ -46,6 +47,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnSimulation,              callback : this._onTouchedBtnSimulation },
             { ui : this._btnFreeMode,                callback : this._onTouchedBtnFreeMode },
             { ui : this._btnOverrideSkin,            callback : this._onTouchedBtnOverrideSkin },
+            { ui : this._btnRotation,                callback : this._onTouchedBtnRotation },
 
             { ui : this._btnOngoingWar,              callback : this._onTouchedBtnOngoingWar },
             { ui : this._btnLobby,                   callback : this._onTouchedBtnLobby },
@@ -143,7 +145,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war : war });
+    }
+    private _onTouchedBtnRotation(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBoardTransformPanel, { war : war });
+        this.closePanel();
     }
     private _onTouchedBtnOngoingWar(): void {
         const war = this.getOpenData()?.war;
@@ -193,5 +204,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
         this._btnFreeMode.setLangText(Lang_TextType.TextType.B0557);
         this._btnOverrideSkin.setLangText(Lang_TextType.TextType.B0609);
+        this._btnRotation.setLangText(Lang_TextType.TextType.B1482);
     }
 }

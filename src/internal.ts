@@ -137,6 +137,7 @@ export * as BaseWar_Model_BwWarStatisticsManager from "./baseWar/model/BwWarStat
 export * as BaseWar_View_BwBackgroundPanel from "./baseWar/view/BwBackgroundPanel.ts";
 export * as BaseWar_View_BwBeginTurnPanel from "./baseWar/view/BwBeginTurnPanel.ts";
 export * as BaseWar_View_BwBigDialoguePanel from "./baseWar/view/BwBigDialoguePanel.ts";
+export * as BaseWar_View_BwBoardTransformPanel from "./baseWar/view/BwBoardTransformPanel.ts";
 export * as BaseWar_View_BwCaptureProgressPanel from "./baseWar/view/BwCaptureProgressPanel.ts";
 export * as BaseWar_View_BwCursorView from "./baseWar/view/BwCursorView.ts";
 export * as BaseWar_View_BwCustomCounterListPanel from "./baseWar/view/BwCustomCounterListPanel.ts";

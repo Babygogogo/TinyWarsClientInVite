@@ -8,7 +8,7 @@ import {
     GamePanels_Manager,
     Helpers_GameFlow,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Model_MeModel,
     MapEditor_Model_MeProxy,
@@ -49,6 +49,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnFreeMode!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnEditMap!           : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnOverrideSkin!      : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRotation!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnCustomCounter!     : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _btnSetDraw!           : Ui_Interfaces_IUiButton.IUiButton;
@@ -73,6 +74,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMarkGrid,                                callback : this._onTouchedBtnMarkGrid },
             { ui : this._btnEditMap,                                 callback : this._onTouchedBtnEditMap },
             { ui : this._btnOverrideSkin,                            callback : this._onTouchedBtnOverrideSkin },
+            { ui : this._btnRotation,                                callback : this._onTouchedBtnRotation },
             { ui : this._btnCustomCounter,                           callback : this._onTouchedBtnCustomCounter },
 
             { ui : this._btnSetDraw,                                 callback : this._onTouchedBtnSetDraw },
@@ -252,8 +254,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
             getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0363),
             currentValue : Users_Model.getMapRating(normalMapId) || 0,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 Users_Proxy.reqUserSetMapRating(normalMapId, value);
             },
@@ -297,7 +299,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseOverridingSkinIdPanel, { war : war });
+    }
+
+    private _onTouchedBtnRotation(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBoardTransformPanel, { war : war });
+        this.closePanel();
     }
 
     private _onTouchedBtnCustomCounter(): void {
@@ -306,7 +318,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCustomCounterListPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCustomCounterListPanel, { war : war });
     }
 
     private _onTouchedBtnSetDraw(): void {
@@ -404,6 +416,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnSurrender.setLangText(Lang_TextType.TextType.B0055);
         this._btnEditMap.setLangText(Lang_TextType.TextType.B0458);
         this._btnOverrideSkin.setLangText(Lang_TextType.TextType.B0609);
+        this._btnRotation.setLangText(Lang_TextType.TextType.B1482);
         this._btnCustomCounter.setLangText(Lang_TextType.TextType.B1143);
         this._updateBtnUnitOpacity();
         this._updateBtnMapRating();
@@ -438,6 +451,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         group.addItem(this._btnFreeMode, false);
         group.addItem(this._btnOverrideSkin, false);
+        group.addItem(this._btnRotation, false);
         group.addItem(this._btnDeleteUnit, false);
         group.addItem(this._btnDeleteGame, false);
         group.addItem(this._btnUnitOpacity, false);
