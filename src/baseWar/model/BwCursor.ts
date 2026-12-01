@@ -4,8 +4,6 @@ import {
     BaseWar_View_BwCursorView,
     AuxiliaryTypes_GridIndex,
     ReplayWar_Model_RwWarBase,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwCursorView,
     type AuxiliaryTypes_MapSize,
     Notifications_Dispatcher,
     Helpers_Misc,
@@ -15,7 +13,7 @@ import {
     type Notifications_Types,
 } from "../../internal.ts";
 
-export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
+export class BwCursor {
     private _gridX              = 0;
     private _gridY              = 0;
     private _previousGridIndex  : AuxiliaryTypes_GridIndex.GridIndex | null = null;
@@ -92,7 +90,7 @@ export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
         return this._war;
     }
 
-    public getView(): BaseWar_Interface_IBwCursorView.IBwCursorView {
+    public getView(): BaseWar_View_BwCursorView.BwCursorView {
         return this._view;
     }
     public updateView(): void {

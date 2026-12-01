@@ -1,7 +1,7 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
-    type BaseWar_Interface_IBwCursor,
+    type BaseWar_Model_BwCursor,
     type BaseWar_Model_War,
     type Helpers_PointerInput,
     type PlayerRules_Constants,
@@ -325,7 +325,7 @@ export type Mapping = {
     BwCursorTapped: { current: AuxiliaryTypes_GridIndex.GridIndex, tappedOn: AuxiliaryTypes_GridIndex.GridIndex };
     BwCursorDragged: { current: AuxiliaryTypes_GridIndex.GridIndex, draggedTo: AuxiliaryTypes_GridIndex.GridIndex };
     BwCursorDragEnded: undefined;
-    BwCursorGridIndexChanged: { cursor: BaseWar_Interface_IBwCursor.IBwCursor };
+    BwCursorGridIndexChanged: { cursor: BaseWar_Model_BwCursor.BwCursor };
 
     BwFieldZoomedByTouch: { previous: AuxiliaryTypes_AuxiliaryTypes.TouchPoints, current: AuxiliaryTypes_AuxiliaryTypes.TouchPoints };
     BwFieldDragged: { previous: AuxiliaryTypes_AuxiliaryTypes.Point, current: AuxiliaryTypes_AuxiliaryTypes.Point };

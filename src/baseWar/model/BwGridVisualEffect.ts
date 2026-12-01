@@ -1,14 +1,12 @@
 import {
     BaseWar_View_BwGridVisualEffectView,
     type AuxiliaryTypes_GridIndex,
-    type BaseWar_Interface_IBwGridVisualEffect,
-    type BaseWar_Interface_IBwGridVisualEffectView,
     Notifications_Dispatcher,
     type BaseWar_Model_War,
     type Notifications_Types,
 } from "../../internal.ts";
 
-export class BwGridVisualEffect implements BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect {
+export class BwGridVisualEffect {
     private readonly _view = new BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView();
     private _war? : BaseWar_Model_War.War;
 
@@ -45,7 +43,7 @@ export class BwGridVisualEffect implements BaseWar_Interface_IBwGridVisualEffect
     public getWar(): BaseWar_Model_War.War | undefined {
         return this._war;
     }
-    public getView(): BaseWar_Interface_IBwGridVisualEffectView.IBwGridVisualEffectView {
+    public getView(): BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView {
         return this._view;
     }
 

@@ -10,8 +10,6 @@ import {
     Units_UnitMap,
     Utils_ClientErrorCode,
     type ActionPlanners_IActionPlanner,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwGridVisualEffect,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
 } from "../internal.ts";
@@ -184,11 +182,11 @@ export class Field {
         return this._view;
     }
 
-    public getCursor(): BaseWar_Interface_IBwCursor.IBwCursor | undefined {
+    public getCursor(): BaseWar_Model_BwCursor.BwCursor | undefined {
         return this._cursor;
     }
 
-    public getGridVisualEffect(): BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect | undefined {
+    public getGridVisualEffect(): BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect | undefined {
         return this._gridVisualEffect;
     }
 

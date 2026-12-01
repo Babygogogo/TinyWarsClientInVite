@@ -47,9 +47,8 @@ import {
     Weathers_Manager,
     type ActionPlanners_IActionPlanner,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type BaseWar_Interface_IBwCommonSettingManager,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwGridVisualEffect,
+    type BaseWar_Model_BwCursor,
+    type BaseWar_Model_BwGridVisualEffect,
     type GameConfigs_GameConfig,
     type Tiles_TileMap,
     type Turns_Constants,
@@ -577,10 +576,10 @@ export abstract class War {
     public getActionPlanner(): ActionPlanners_IActionPlanner.IActionPlanner | undefined {
         return this.getField().getActionPlanner();
     }
-    public getGridVisualEffect(): BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect | undefined {
+    public getGridVisualEffect(): BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect | undefined {
         return this.getField().getGridVisualEffect();
     }
-    public getCursor(): BaseWar_Interface_IBwCursor.IBwCursor | undefined {
+    public getCursor(): BaseWar_Model_BwCursor.BwCursor | undefined {
         return this.getField().getCursor();
     }
 
@@ -612,7 +611,7 @@ export abstract class War {
     public getWarStatisticsManager(): BaseWar_Model_BwWarStatisticsManager.BwWarStatisticsManager {
         return this._warStatisticsManager;
     }
-    public getCommonSettingManager(): BaseWar_Interface_IBwCommonSettingManager.IBwCommonSettingManager {
+    public getCommonSettingManager(): BaseWar_Model_BwCommonSettingManager.BwCommonSettingManager {
         return this._commonSettingManager;
     }
     public getPlayerManager(): Players_PlayerManager.PlayerManager {

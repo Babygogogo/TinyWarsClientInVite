@@ -2,7 +2,6 @@ import {
     MapEditor_Model_MeWar,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type BaseWar_Interface_IBwCommonSettingManager,
     type AuxiliaryTypes_MapSize,
     Turns_Utils,
     WarOperations_Utils,
@@ -23,7 +22,7 @@ import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/Tem
 import type { WarRuleCommonData } from "../../proto/schema/CommonProto/WarRule/WarRuleCommonData.ts";
 import { SettingsForCommon } from "../../proto/schema/CommonProto/WarSettings/SettingsForCommon.ts";
 
-export class BwCommonSettingManager implements BaseWar_Interface_IBwCommonSettingManager.IBwCommonSettingManager {
+export class BwCommonSettingManager {
     private _war?               : BaseWar_Model_War.War;
     private _settingsForCommon? : SettingsForCommon;
 

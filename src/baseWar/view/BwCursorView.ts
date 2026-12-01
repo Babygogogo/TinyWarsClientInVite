@@ -30,8 +30,7 @@ import {
     Ui_Components_UiImage,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_MapSize,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwCursorView,
+    type BaseWar_Model_BwCursor,
     type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiImage,
@@ -66,8 +65,8 @@ const getLowerRightCornerOuterY     = Helpers_Misc.createLazyFunc(() => getGridH
 const getLowerRightCornerInnerX     = Helpers_Misc.createLazyFunc(() => getGridWidth()  - getInLength());
 const getLowerRightCornerInnerY     = Helpers_Misc.createLazyFunc(() => getGridHeight() - getInLength());
 
-export class BwCursorView extends Ui_Components_UiContainer.UiContainer implements BaseWar_Interface_IBwCursorView.IBwCursorView {
-    private _cursor?                : BaseWar_Interface_IBwCursor.IBwCursor;
+export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
+    private _cursor?                : BaseWar_Model_BwCursor.BwCursor;
     private _frameIndexForImgTarget = 0;
 
     private readonly _currGlobalTouchPoints      = new Map<number, AuxiliaryTypes_AuxiliaryTypes.Point>();
@@ -100,11 +99,11 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
         this._initConForTargetArea();
     }
 
-    public init(cursor: BaseWar_Interface_IBwCursor.IBwCursor): void {
+    public init(cursor: BaseWar_Model_BwCursor.BwCursor): void {
         this._cursor = cursor;
         this._updateHitAreaSize();
     }
-    public fastInit(cursor: BaseWar_Interface_IBwCursor.IBwCursor): void {
+    public fastInit(cursor: BaseWar_Model_BwCursor.BwCursor): void {
         this._cursor = cursor;
     }
 
@@ -176,7 +175,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
     //     this._conForSiloArea.visible = visible;
     // }
 
-    private _getCursor(): BaseWar_Interface_IBwCursor.IBwCursor {
+    private _getCursor(): BaseWar_Model_BwCursor.BwCursor {
         return Helpers_Misc.getExisted(this._cursor);
     }
 

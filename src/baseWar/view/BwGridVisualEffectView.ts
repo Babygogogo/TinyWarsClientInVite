@@ -6,8 +6,7 @@ import {
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     type AuxiliaryTypes_GridIndex,
-    type BaseWar_Interface_IBwGridVisualEffect,
-    type BaseWar_Interface_IBwGridVisualEffectView,
+    type BaseWar_Model_BwGridVisualEffect,
     type Ui_Interfaces_IUiComponent,
     type Egret_Egret,
 } from "../../internal.ts";
@@ -32,8 +31,8 @@ const getCoSuperPowerActivationOffsetX  = Helpers_Misc.createLazyFunc(() => - ge
 const getCoSuperPowerActivationOffsetY  = Helpers_Misc.createLazyFunc(() => - getGridHeight() / 6 * 11);
 const getAimingFrameDuration            = Helpers_Misc.createLazyFunc(() => 100);
 
-export class BwGridVisualEffectView extends Ui_Components_UiContainer.UiContainer implements BaseWar_Interface_IBwGridVisualEffectView.IBwGridVisualEffectView {
-    private _gridVisualEffect!          : BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect;
+export class BwGridVisualEffectView extends Ui_Components_UiContainer.UiContainer {
+    private _gridVisualEffect!          : BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect;
 
     private readonly _layerForBlock              = new Ui_Components_UiContainer.UiContainer();
     private readonly _layerForDive               = new Ui_Components_UiContainer.UiContainer();
@@ -65,10 +64,10 @@ export class BwGridVisualEffectView extends Ui_Components_UiContainer.UiContaine
         this.setIsTouchChildrenEnabled(false);
     }
 
-    public init(gridVisualEffect: BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect): void {
+    public init(gridVisualEffect: BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect): void {
         this._gridVisualEffect = gridVisualEffect;
     }
-    public fastInit(gridVisualEffect: BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect): void {
+    public fastInit(gridVisualEffect: BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect): void {
         this._gridVisualEffect = gridVisualEffect;
     }
 

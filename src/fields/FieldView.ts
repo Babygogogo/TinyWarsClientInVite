@@ -3,8 +3,8 @@ import {
     Helpers_Misc,
     Ui_Components_UiContainer,
     type ActionPlanners_IActionPlannerView,
-    type BaseWar_Interface_IBwCursorView,
-    type BaseWar_Interface_IBwGridVisualEffectView,
+    type BaseWar_View_BwCursorView,
+    type BaseWar_View_BwGridVisualEffectView,
     type Tiles_TileMapView,
     type Units_UnitMapView,
 } from "../internal.ts";
@@ -15,8 +15,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
     private _tileMapView?           : Tiles_TileMapView.TileMapView;
     private _actionPlannerView?     : ActionPlanners_IActionPlannerView.IActionPlannerView;
     private _unitMapView?           : Units_UnitMapView.UnitMapView;
-    private _cursorView?            : BaseWar_Interface_IBwCursorView.IBwCursorView;
-    private _gridVisualEffectView?  : BaseWar_Interface_IBwGridVisualEffectView.IBwGridVisualEffectView;
+    private _cursorView?            : BaseWar_View_BwCursorView.BwCursorView;
+    private _gridVisualEffectView?  : BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView;
 
     public init(field: Fields_Field.Field): void {
         if (!this._field) {
