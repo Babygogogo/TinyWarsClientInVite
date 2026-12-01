@@ -8,7 +8,7 @@ import {
     GamePanels_Manager,
     Graphics_Utils,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
@@ -20,6 +20,8 @@ import {
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
+    type Egret_Egret,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -63,6 +65,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "UnitAndTileTextureVersionChanged",    callback : this._onNotifyUnitAndTileTextureVersionChanged },
             { type : "BwCursorGridIndexChanged",            callback : this._onNotifyBwCursorGridIndexChanged },
             { type : "ActionPlannerMovePathChanged",        callback : this._onNotifyActionPlannerMovePathChanged },
+            { type : "BwBoardViewTransformChanged",         callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._groupCalculator,            callback : this._onTouchedGroupCalculator },
@@ -98,6 +101,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyActionPlannerMovePathChanged(): void {
         this._updateView();
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+            this._updatePosition();
+        }
     }
 
     private _onTouchedGroupCalculator(): void {
@@ -469,8 +477,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const container = war.getView()?.getFieldContainer();
-        if (container == null) {
+        const warView = war.getView();
+        if (warView == null) {
             return;
         }
 
@@ -479,13 +487,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const stage         = Stages_StageManager.getStage();
-        const group         = this._group;
-        const groupWidth    = group.getUnscaledWidth();
-        const groupHeight   = group.getUnscaledHeight();
-        const point         = container.getContentsContainerLocalToGlobal({
-            x : (gridIndex.getX() + 0.5) * getGridWidth(),
-            y : (gridIndex.getY()) * getGridHeight(),
+        const visualGridIndex   = warView.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize());
+        const stage             = Stages_StageManager.getStage();
+        const group             = this._group;
+        const groupWidth        = group.getUnscaledWidth();
+        const groupHeight       = group.getUnscaledHeight();
+        const point             = warView.getFieldContainer().getContentsContainerLocalToGlobal({
+            x : (visualGridIndex.getX() + 0.5) * getGridWidth(),
+            y : (visualGridIndex.getY()) * getGridHeight(),
         });
         group.setX(Math.max(0, Math.min(point.x - groupWidth / 2, stage.stageWidth - groupWidth)));
         // 原本设计为预览框永远位于画面内，但有玩家反馈会导致操作阻挡，因此改成可以超出屏幕上沿

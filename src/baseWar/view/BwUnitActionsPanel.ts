@@ -2,6 +2,8 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
+    type Egret_Egret,
+    type Notifications_Mapping,
     Graphics_Utils,
     Helpers_Misc,
     Keyboard_KbTypes,
@@ -40,7 +42,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "ZoomableContentsMoved",      callback : this._onNotifyZoomableContentsMoved },
+            { type : "ZoomableContentsMoved",       callback : this._onNotifyZoomableContentsMoved },
+            { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setKeyboardListener({
             callback   : this._onKeyboard,
@@ -63,6 +66,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyZoomableContentsMoved(): void {
         this._updatePosition();
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+            this._updatePosition();
+        }
     }
 
     private _onKeyboard(eventData: Keyboard_KbTypes.EventData): void {
@@ -122,7 +130,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const produceUnitType = data.produceUnitType;
             if (produceUnitType == null) {
                 dataArray.push({
-                    war,
+                    war                : war,
                     actionType         : data.actionType,
                     callback           : data.callback,
                     unit               : data.unitForDrop || data.unitForLaunch,
@@ -140,7 +148,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 unitForProduce.startRunning(war);
 
                 dataArray.push({
-                    war,
+                    war                : war,
                     actionType         : data.actionType,
                     callback           : data.callback,
                     unit               : unitForProduce,
@@ -166,12 +174,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const gridIndex = openData.destination;
-        const stage     = Stages_StageManager.getStage();
-        const group     = this._group;
-        const point     = container.getContentsContainerLocalToGlobal({
-            x : (gridIndex.getX() + 1) * getGridWidth(),
-            y : (gridIndex.getY() + 1) * getGridHeight(),
+        const gridIndex         = openData.destination;
+        const war               = openData.war;
+        const visualGridIndex   = war.getView()?.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) ?? gridIndex;
+        const stage             = Stages_StageManager.getStage();
+        const group             = this._group;
+        const point             = container.getContentsContainerLocalToGlobal({
+            x : (visualGridIndex.getX() + 1) * getGridWidth(),
+            y : (visualGridIndex.getY() + 1) * getGridHeight(),
         });
         group.setX(Math.max(0, Math.min(point.x, stage.stageWidth - 140)));
         group.setY(Math.max(40, Math.min(point.y, stage.stageHeight - group.getScaledHeight())));

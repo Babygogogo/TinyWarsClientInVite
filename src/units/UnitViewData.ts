@@ -4,6 +4,8 @@ import {
     ForceSkins_Constants,
     ForceSkins_Utils,
     GameConfigs_GameConfig,
+    Geometries_BoardViewTransform,
+    Geometries_Constants,
     Helpers_Collection,
     Numbers_Constants,
     Players_Constants,
@@ -67,11 +69,19 @@ export class UnitViewData implements IUnitViewData {
         const player            = unit.getPlayer();
         const playerIndex       = unit.getPlayerIndex();
         const coUsingSkillType  = player.getCoUsingSkillType();
+        const visualGridXY      = ignorePosition
+            ? { x : 0, y : 0 }
+            : Geometries_BoardViewTransform.getVisualGridXY(
+                unit.getGridX(),
+                unit.getGridY(),
+                war.getTileMap().getMapSize(),
+                war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity,
+            );
 
         return new UnitViewData({
             unitTypeId           : unit.getUnitTypeId(),
-            gridX                : ignorePosition ? 0 : unit.getGridX(),
-            gridY                : ignorePosition ? 0 : unit.getGridY(),
+            gridX                : visualGridXY.x,
+            gridY                : visualGridXY.y,
             playerIndex          : playerIndex,
             skinId               : ForceSkins_Utils.getFinalSkinId(war, playerIndex),
             normalizedHp         : unit.getNormalizedCurrentHp(),

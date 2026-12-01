@@ -2,12 +2,14 @@ import {
     BaseWar_Model_War,
     ForceSkins_Constants,
     ForceSkins_Utils,
+    Geometries_BoardViewTransform,
+    Geometries_Constants,
     Helpers_Collection,
     Players_Constants,
     ReplayWar_Model_RwWar,
     Tiles_Constants_Common,
     Tiles_Tile,
-} from "../internal";
+} from "../internal.ts";
 
 export interface ITileViewData {
     baseTypeId          : number;
@@ -57,16 +59,21 @@ export class TileViewData implements ITileViewData {
             hasFog       : hasFog,
             skinId       : tile.getSkinId(),
         });
+        const transformId   = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
+        const visualObject  = Geometries_BoardViewTransform.getVisualTileObjectTypeAndShapeId(objectTypeId, tile.getObjectShapeId(), transformId);
+        const visualGridXY  = ignorePosition
+            ? { x : 0, y : 0 }
+            : Geometries_BoardViewTransform.getVisualGridXY(tile.getGridX(), tile.getGridY(), war.getTileMap().getMapSize(), transformId);
 
         return new TileViewData({
             baseTypeId        : baseTypeId,
-            baseShapeId       : tile.getBaseShapeId(),
-            objectTypeId      : objectTypeId,
-            objectShapeId     : tile.getObjectShapeId(),
+            baseShapeId       : Geometries_BoardViewTransform.getVisualTileBaseShapeId(baseTypeId, tile.getBaseShapeId(), transformId),
+            objectTypeId      : visualObject.objectTypeId,
+            objectShapeId     : visualObject.objectShapeId,
             decorationTypeId  : tile.getDecorationTypeId(),
-            decorationShapeId : tile.getDecorationShapeId(),
-            gridX             : ignorePosition ? 0 : tile.getGridX(),
-            gridY             : ignorePosition ? 0 : tile.getGridY(),
+            decorationShapeId : Geometries_BoardViewTransform.getVisualTileDecorationShapeId(tile.getDecorationTypeId(), tile.getDecorationShapeId(), transformId),
+            gridX             : visualGridXY.x,
+            gridY             : visualGridXY.y,
 
             playerIndex    : playerIndex,
             themeTypeId    : tile.getThemeTypeId(),

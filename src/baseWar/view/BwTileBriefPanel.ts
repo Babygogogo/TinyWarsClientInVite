@@ -65,6 +65,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
             { type : "BwTileCustomNameArrayChanged",    callback : this._onNotifyBwTileCustomNameArrayChanged },
             { type : "BwTileCustomNameIdChanged",       callback : this._onNotifyBwTileCustomNameIdChanged },
+            { type : "BwBoardViewTransformChanged",     callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._group, callback : this._onTouchedGroup },
@@ -190,6 +191,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         this._updateLabelName();
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const war = this.getOpenData()?.war;
+        if ((!war?.getIsRunning()) || (Helpers_Misc.getExisted(e.data).war !== war)) {
+            return;
+        }
+
+        this._updateTileView();
     }
 
     private _onTouchedGroup(): void {

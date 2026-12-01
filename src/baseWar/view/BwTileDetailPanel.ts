@@ -109,6 +109,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwTileBuffChanged",               callback : this._onNotifyTileBuffChanged },
             { type : "BwTileCustomNameIdChanged",       callback : this._onNotifyTileCustomNameIdChanged },
             { type : "MsgMpwCommonMarkTile",            callback : this._onNotifyMsgMpwCommonMarkGrid },
+            { type : "BwBoardViewTransformChanged",     callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnModifyType,                          callback : this._onTouchedBtnModifyType },
@@ -183,6 +184,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyTileCustomNameIdChanged(): void {
         this._updateLabelName();
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.tile.getWar()) {
+            this._updateTileView();
+        }
+    }
     private _onNotifyMsgMpwCommonMarkGrid(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwCommonMarkTile"]>): void {
         const tile = this.getOpenData()?.tile;
         if (tile == null) {
@@ -255,7 +261,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 tile.flushDataToView();
 
                 war.updateTilesAndUnitsOnVisibilityChanged(false);
-                Notifications_Dispatcher.dispatch("BwTileChanged", { gridIndex });
+                Notifications_Dispatcher.dispatch("BwTileChanged", { gridIndex : gridIndex });
 
                 this._updateView();
             },
@@ -3679,8 +3685,8 @@ function createInfoIncome(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): Da
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.Income,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoVision(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3689,8 +3695,8 @@ function createInfoVision(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): Da
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.Vision,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoHideUnitCategory(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3709,8 +3715,8 @@ function createInfoIsDefeatOnCapture(war: BaseWar_Model_War.War, tile: Tiles_Til
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.IsDefeatedOnCapture,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoProduceUnitCategory(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3719,8 +3725,8 @@ function createInfoProduceUnitCategory(war: BaseWar_Model_War.War, tile: Tiles_T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.ProduceUnitCategory,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoGlobalBonus(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3739,8 +3745,8 @@ function createInfoRepairUnitCategory(war: BaseWar_Model_War.War, tile: Tiles_Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.RepairUnitCategory,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoBlockEnemyUnit(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3749,8 +3755,8 @@ function createInfoBlockEnemyUnit(war: BaseWar_Model_War.War, tile: Tiles_Tile.T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.BlockEnemyUnit,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCoBoardUnit(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3759,8 +3765,8 @@ function createInfoCoBoardUnit(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CoBoardUnit,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3769,8 +3775,8 @@ function createInfoHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataFo
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.Hp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCapturePoint(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3779,8 +3785,8 @@ function createInfoCapturePoint(war: BaseWar_Model_War.War, tile: Tiles_Tile.Til
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CapturePoint,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoBuildPoint(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3789,16 +3795,16 @@ function createInfoBuildPoint(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile)
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.BuildPoint,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoIsHighlighted(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
     return {
         index    : 0,
         infoType : Tiles_Constants_Common.InfoTypeId.IsHighlighted,
-        war,
-        tile,
+        war      : war,
+        tile     : tile,
     };
 }
 function createInfoBuff(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3815,8 +3821,8 @@ function createInfoCrystalRadius(war: BaseWar_Model_War.War, tile: Tiles_Tile.Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalRadius,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalPriority(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3825,8 +3831,8 @@ function createInfoCrystalPriority(war: BaseWar_Model_War.War, tile: Tiles_Tile.
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalPriority,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalCanAffectSelf(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3835,8 +3841,8 @@ function createInfoCrystalCanAffectSelf(war: BaseWar_Model_War.War, tile: Tiles_
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalCanAffectSelf,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalCanAffectAlly(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3845,8 +3851,8 @@ function createInfoCrystalCanAffectAlly(war: BaseWar_Model_War.War, tile: Tiles_
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalCanAffectAlly,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalCanAffectEnemy(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3855,8 +3861,8 @@ function createInfoCrystalCanAffectEnemy(war: BaseWar_Model_War.War, tile: Tiles
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalCanAffectEnemy,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalDeltaFund(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3865,8 +3871,8 @@ function createInfoCrystalDeltaFund(war: BaseWar_Model_War.War, tile: Tiles_Tile
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalDeltaFund,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalDeltaEnergyPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3875,8 +3881,8 @@ function createInfoCrystalDeltaEnergyPercentage(war: BaseWar_Model_War.War, tile
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalDeltaEnergyPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3885,8 +3891,8 @@ function createInfoCrystalDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalDeltaHp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalDeltaFuelPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3895,8 +3901,8 @@ function createInfoCrystalDeltaFuelPercentage(war: BaseWar_Model_War.War, tile: 
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalDeltaFuelPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCrystalDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3905,8 +3911,8 @@ function createInfoCrystalDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.War,
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CrystalDeltaPrimaryAmmoPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonRangeForUp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3916,8 +3922,8 @@ function createInfoCannonRangeForUp(war: BaseWar_Model_War.War, tile: Tiles_Tile
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonRangeForUp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonRangeForDown(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3927,8 +3933,8 @@ function createInfoCannonRangeForDown(war: BaseWar_Model_War.War, tile: Tiles_Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonRangeForDown,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonRangeForLeft(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3938,8 +3944,8 @@ function createInfoCannonRangeForLeft(war: BaseWar_Model_War.War, tile: Tiles_Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonRangeForLeft,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonRangeForRight(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3949,8 +3955,8 @@ function createInfoCannonRangeForRight(war: BaseWar_Model_War.War, tile: Tiles_T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonRangeForRight,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonPriority(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3959,8 +3965,8 @@ function createInfoCannonPriority(war: BaseWar_Model_War.War, tile: Tiles_Tile.T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonPriority,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonMaxTargetCount(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3969,8 +3975,8 @@ function createInfoCannonMaxTargetCount(war: BaseWar_Model_War.War, tile: Tiles_
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonMaxTargetCount,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonCanAffectSelf(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3979,8 +3985,8 @@ function createInfoCannonCanAffectSelf(war: BaseWar_Model_War.War, tile: Tiles_T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonCanAffectSelf,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonCanAffectAlly(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3989,8 +3995,8 @@ function createInfoCannonCanAffectAlly(war: BaseWar_Model_War.War, tile: Tiles_T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonCanAffectAlly,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonCanAffectEnemy(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -3999,8 +4005,8 @@ function createInfoCannonCanAffectEnemy(war: BaseWar_Model_War.War, tile: Tiles_
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonCanAffectEnemy,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4009,8 +4015,8 @@ function createInfoCannonDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonDeltaHp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonDeltaFuelPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4019,8 +4025,8 @@ function createInfoCannonDeltaFuelPercentage(war: BaseWar_Model_War.War, tile: T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonDeltaFuelPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoCannonDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4029,8 +4035,8 @@ function createInfoCannonDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.War, 
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.CannonDeltaPrimaryAmmoPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretRangeForUp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4040,8 +4046,8 @@ function createInfoLaserTurretRangeForUp(war: BaseWar_Model_War.War, tile: Tiles
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretRangeForUp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretRangeForDown(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4051,8 +4057,8 @@ function createInfoLaserTurretRangeForDown(war: BaseWar_Model_War.War, tile: Til
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretRangeForDown,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretRangeForLeft(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4062,8 +4068,8 @@ function createInfoLaserTurretRangeForLeft(war: BaseWar_Model_War.War, tile: Til
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretRangeForLeft,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretRangeForRight(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4073,8 +4079,8 @@ function createInfoLaserTurretRangeForRight(war: BaseWar_Model_War.War, tile: Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretRangeForRight,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretPriority(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4083,8 +4089,8 @@ function createInfoLaserTurretPriority(war: BaseWar_Model_War.War, tile: Tiles_T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretPriority,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretCanAffectSelf(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4093,8 +4099,8 @@ function createInfoLaserTurretCanAffectSelf(war: BaseWar_Model_War.War, tile: Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretCanAffectSelf,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretCanAffectAlly(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4103,8 +4109,8 @@ function createInfoLaserTurretCanAffectAlly(war: BaseWar_Model_War.War, tile: Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretCanAffectAlly,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretCanAffectEnemy(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4113,8 +4119,8 @@ function createInfoLaserTurretCanAffectEnemy(war: BaseWar_Model_War.War, tile: T
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretCanAffectEnemy,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4123,8 +4129,8 @@ function createInfoLaserTurretDeltaHp(war: BaseWar_Model_War.War, tile: Tiles_Ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretDeltaHp,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretDeltaFuelPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4133,8 +4139,8 @@ function createInfoLaserTurretDeltaFuelPercentage(war: BaseWar_Model_War.War, ti
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretDeltaFuelPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }
 function createInfoLaserTurretDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.War, tile: Tiles_Tile.Tile): DataForInfoRenderer | null {
@@ -4143,7 +4149,7 @@ function createInfoLaserTurretDeltaPrimaryAmmoPercentage(war: BaseWar_Model_War.
         : {
             index    : 0,
             infoType : Tiles_Constants_Common.InfoTypeId.LaserTurretDeltaPrimaryAmmoPercentage,
-            war,
-            tile,
+            war      : war,
+            tile     : tile,
         };
 }

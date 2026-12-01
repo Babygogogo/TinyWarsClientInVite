@@ -483,6 +483,7 @@ export * as GameVersions_Constants from "./gameVersions/Constants.ts";
 export * as GameVersions_Types from "./gameVersions/Types.ts";
 export * as GameVersions_Utils from "./gameVersions/Utils.ts";
 export * as Geometries_Utils from "./geometries/Utils.ts";
+export * as Geometries_BoardViewTransform from "./geometries/BoardViewTransform.ts";
 export * as Gm_Model_GmProxy from "./gm/model/GmProxy.ts";
 export * as Gm_View_GmSetUserFullPrivilegePanel from "./gm/view/GmSetUserFullPrivilegePanel.ts";
 export * as Graphics_Types from "./graphics/Types.ts";

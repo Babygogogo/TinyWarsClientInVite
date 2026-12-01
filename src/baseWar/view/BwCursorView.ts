@@ -13,7 +13,7 @@ import {
     Helpers_PointerInput,
     Keyboard_KbManager,
     Keyboard_KbTypes,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Model_MeHelpers,
     MapEditor_Model_MeModel,
@@ -29,9 +29,11 @@ import {
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Interface_IBwCursor,
     type BaseWar_Interface_IBwCursorView,
     type Egret_Egret,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiImage,
 } from "../../internal.ts";
 
@@ -100,17 +102,15 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
 
     public init(cursor: BaseWar_Interface_IBwCursor.IBwCursor): void {
         this._cursor = cursor;
-
-        const mapSize = cursor.getMapSize();
-        this.setUnscaledManualWidth(mapSize.getWidth() * getGridWidth());
-        this.setUnscaledManualHeight(mapSize.getHeight() * getGridHeight());
+        this._updateHitAreaSize();
     }
     public fastInit(cursor: BaseWar_Interface_IBwCursor.IBwCursor): void {
         this._cursor = cursor;
     }
 
     public startRunningView(): void {
-        Notifications_Dispatcher.addEventListener("ZoomableContentsMoved", this._onNotifyZoomableContentsMoved, this);
+        Notifications_Dispatcher.addEventListener("ZoomableContentsMoved",          this._onNotifyZoomableContentsMoved,        this);
+        Notifications_Dispatcher.addEventListener("BwBoardViewTransformChanged",    this._onNotifyBwBoardViewTransformChanged,  this);
         Keyboard_KbManager.addListener(this._onKeyboard, this);
 
         {
@@ -121,6 +121,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
             agent.addPointerEventListener(Helpers_PointerInput.PointerEventType.PressMove,    this._onPointerPressMove,   this);
         }
 
+        this._updateHitAreaSize();
         this.updateView();
 
         this._startNormalAnimation();
@@ -132,7 +133,8 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
         this._stopNormalAnimation();
         this._stopTargetAnimation();
 
-        Notifications_Dispatcher.removeEventListener("ZoomableContentsMoved",        this._onNotifyZoomableContentsMoved,    this);
+        Notifications_Dispatcher.removeEventListener("ZoomableContentsMoved",        this._onNotifyZoomableContentsMoved,        this);
+        Notifications_Dispatcher.removeEventListener("BwBoardViewTransformChanged",  this._onNotifyBwBoardViewTransformChanged,  this);
         Keyboard_KbManager.deleteListener(this._onKeyboard, this);
 
         {
@@ -195,6 +197,21 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
                 });
             }
         }
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const cursor = this._cursor;
+        if ((cursor == null) || (Helpers_Misc.getExisted(e.data).war !== cursor.getRawWar())) {
+            return;
+        }
+
+        this._currGlobalTouchPoints.clear();
+        this._prevGlobalTouchPoints.clear();
+        this._touchIdForTouchingCursor = null;
+        delete this._initialGlobalTouchPoint;
+        delete this._isTouchMovedOrMultiple;
+
+        this._updateHitAreaSize();
+        this.updateView();
     }
 
     private _onPointerPress(e: Egret_Egret.Event<Helpers_PointerInput.PointerUnifiedEventData>): void {
@@ -477,20 +494,24 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
                     this._lastNewDirectionKeyTime = time;
                 }
 
-                const mapSize       = war.getTileMap().getMapSize();
-                const keys          = hasNewDirectionKey ? newKeys : allKeys;
-                const newGridIndex  = new AuxiliaryTypes_GridIndex.GridIndex(
+                const mapSize           = war.getTileMap().getMapSize();
+                const warView           = war.getView();
+                const visualMapSize     = warView?.getVisualMapSize(mapSize) ?? mapSize;
+                const visualCursor      = warView?.getVisualGridIndex(cursorGridIndex, mapSize) ?? cursorGridIndex;
+                const keys              = hasNewDirectionKey ? newKeys : allKeys;
+                const newVisualIndex    = new AuxiliaryTypes_GridIndex.GridIndex(
                     Numbers_Utils.getValueInRange({
                         minValue : 0,
-                        maxValue : mapSize.getWidth() - 1,
-                        rawValue : cursorGridIndex.getX() + (keys.has(Keyboard_KbTypes.KeyCode.A) ? -1 : 0) + (keys.has(Keyboard_KbTypes.KeyCode.D) ? 1 : 0),
+                        maxValue : visualMapSize.getWidth() - 1,
+                        rawValue : visualCursor.getX() + (keys.has(Keyboard_KbTypes.KeyCode.A) ? -1 : 0) + (keys.has(Keyboard_KbTypes.KeyCode.D) ? 1 : 0),
                     }),
                     Numbers_Utils.getValueInRange({
                         minValue : 0,
-                        maxValue : mapSize.getHeight() - 1,
-                        rawValue : cursorGridIndex.getY() + (keys.has(Keyboard_KbTypes.KeyCode.W) ? -1 : 0) + (keys.has(Keyboard_KbTypes.KeyCode.S) ? 1 : 0),
+                        maxValue : visualMapSize.getHeight() - 1,
+                        rawValue : visualCursor.getY() + (keys.has(Keyboard_KbTypes.KeyCode.W) ? -1 : 0) + (keys.has(Keyboard_KbTypes.KeyCode.S) ? 1 : 0),
                     }),
                 );
+                const newGridIndex = warView?.getLogicalGridIndex(newVisualIndex, mapSize) ?? newVisualIndex;
 
                 if (!newGridIndex.checkIsEqual(cursorGridIndex)) {
                     Notifications_Dispatcher.dispatch("BwCursorDragged", {
@@ -506,9 +527,11 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updatePos(): void {
-        const cursor = this._getCursor();
-        this._conForAll.setX(cursor.getGridX() * getGridWidth());
-        this._conForAll.setY(cursor.getGridY() * getGridHeight());
+        const cursor            = this._getCursor();
+        const warView           = cursor.getRawWar()?.getView();
+        const visualGridIndex   = warView ? warView.getVisualGridIndex(cursor.getGridIndex(), cursor.getMapSize()) : cursor.getGridIndex();
+        this._conForAll.setX(visualGridIndex.getX() * getGridWidth());
+        this._conForAll.setY(visualGridIndex.getY() * getGridHeight());
     }
 
     private _updateConForNormal(): void {
@@ -762,11 +785,15 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
         }
 
         const cursor                    = this._getCursor();
+        const mapSize                   = cursor.getMapSize();
+        const warView                   = cursor.getRawWar()?.getView();
         const gridIndex                 = cursor.getGridIndex();
-        const { x: gridX, y: gridY }    = gridIndex.getXY();
+        const visualCursor              = warView ? warView.getVisualGridIndex(gridIndex, mapSize) : gridIndex;
+        const { x: gridX, y: gridY }    = visualCursor.getXY();
         let index                       = 0;
-        for (const g of gridIndex.getGridsWithinDistance({ minDistance : radius, maxDistance : radius, mapSize : cursor.getMapSize() })) {
-            const { x, y }  = g.getXY();
+        for (const g of gridIndex.getGridsWithinDistance({ minDistance : radius, maxDistance : radius, mapSize : mapSize })) {
+            const visualG   = warView ? warView.getVisualGridIndex(g, mapSize) : g;
+            const { x, y }  = visualG.getXY();
             const deltaX    = x - gridX;
             const deltaY    = y - gridY;
             if (deltaX <= 0) {
@@ -870,20 +897,33 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer implemen
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Utils.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    private _getVisualMapSize(): AuxiliaryTypes_MapSize.MapSize {
+        const cursor    = this._getCursor();
+        const mapSize   = cursor.getMapSize();
+        return cursor.getRawWar()?.getView()?.getVisualMapSize(mapSize) ?? mapSize;
+    }
+    private _updateHitAreaSize(): void {
+        const visualMapSize = this._getVisualMapSize();
+        this.setUnscaledManualWidth(visualMapSize.getWidth() * getGridWidth());
+        this.setUnscaledManualHeight(visualMapSize.getHeight() * getGridHeight());
+    }
+
     private _getGridXByLocalX(localX: number): number {
         let gridX = Math.floor(localX / getGridWidth());
         gridX = Math.max(gridX, 0);
-        gridX = Math.min(gridX, this._getCursor().getMapSize().getWidth() - 1);
+        gridX = Math.min(gridX, this._getVisualMapSize().getWidth() - 1);
         return gridX;
     }
     private _getGridYByLocalY(localY: number): number {
         let gridY = Math.floor(localY / getGridHeight());
         gridY = Math.max(gridY, 0);
-        gridY = Math.min(gridY, this._getCursor().getMapSize().getHeight() - 1);
+        gridY = Math.min(gridY, this._getVisualMapSize().getHeight() - 1);
         return gridY;
     }
     private _getGridIndexByLocalXY(localX: number, localY: number): AuxiliaryTypes_GridIndex.GridIndex {
-        return new AuxiliaryTypes_GridIndex.GridIndex(this._getGridXByLocalX(localX), this._getGridYByLocalY(localY));
+        const cursor            = this._getCursor();
+        const visualGridIndex   = new AuxiliaryTypes_GridIndex.GridIndex(this._getGridXByLocalX(localX), this._getGridYByLocalY(localY));
+        return cursor.getRawWar()?.getView()?.getLogicalGridIndex(visualGridIndex, cursor.getMapSize()) ?? visualGridIndex;
     }
     private _getGridIndexByGlobalXY(globalX: number, globalY: number): AuxiliaryTypes_GridIndex.GridIndex {
         const point = this.globalToLocal(globalX, globalY);

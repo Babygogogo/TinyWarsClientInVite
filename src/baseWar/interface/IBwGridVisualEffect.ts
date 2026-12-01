@@ -12,6 +12,7 @@ export interface IBwGridVisualEffect {
     startRunningView(): void;
     stopRunning(): void;
 
+    getWar(): BaseWar_Model_War.War | undefined;
     getView(): BaseWar_Interface_IBwGridVisualEffectView.IBwGridVisualEffectView;
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////

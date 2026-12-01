@@ -4,6 +4,8 @@ import {
     Common_Model_CommonModel,
     CoSkills_Constants,
     ForceSkins_Utils,
+    Geometries_BoardViewTransform,
+    Geometries_Constants,
     Graphics_Utils,
     Helpers_Collection,
     Helpers_ImageSource,
@@ -230,14 +232,16 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
     }): Promise<void> {
         this.showAnimation(Units_Constants.AnimationTypeId.MoveHorizontal);
 
-        const startingPoint = path[0].createPointByGridIndex();
+        const war                   = unit.getWar();
+        const mapSize               = war.getTileMap().getMapSize();
+        const transformId           = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
+        const startingPoint         = Geometries_BoardViewTransform.getVisualGridIndex(path[0], mapSize, transformId).createPointByGridIndex();
         this.setX(startingPoint.x);
         this.setY(startingPoint.y);
 
         const viewData              = this.getViewData();
         const playerIndex           = viewData.playerIndex;
         const unitType              = viewData.unitTypeId;
-        const war                   = unit.getWar();
         const watcherTeamIndexes    = war.getPlayerManager().getWatcherTeamIndexesForSelf();
         const gameConfig            = war.getGcData();
         const isAlwaysVisible       = watcherTeamIndexes.has(unit.getTeamIndex());
@@ -252,10 +256,12 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         }
 
         for (let i = 1; i < path.length; ++i) {
-            const gridIndex     = path[i];
-            const prevGridIndex = path[i - 1];
-            const currentX      = gridIndex.getX();
-            const previousX     = prevGridIndex.getX();
+            const gridIndex             = path[i];
+            const prevGridIndex         = path[i - 1];
+            const visualGridIndex       = Geometries_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
+            const prevVisualGridIndex   = Geometries_BoardViewTransform.getVisualGridIndex(prevGridIndex, mapSize, transformId);
+            const currentX              = visualGridIndex.getX();
+            const previousX             = prevVisualGridIndex.getX();
             if (currentX < previousX) {
                 tween.call(() => {
                     this._setImgUnitFlippedX(true);
@@ -267,8 +273,8 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                     this.showAnimation(Units_Constants.AnimationTypeId.MoveHorizontal);
                 });
             } else {
-                const currentY  = gridIndex.getY();
-                const previousY = prevGridIndex.getY();
+                const currentY  = visualGridIndex.getY();
+                const previousY = prevVisualGridIndex.getY();
                 if (currentY < previousY) {
                     tween.call(() => {
                         this._refreshImgUnitFlippedX();
@@ -326,7 +332,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                 }
             }
 
-            const point = gridIndex.createPointByGridIndex();
+            const point = visualGridIndex.createPointByGridIndex();
             tween.to(
                 { customX : point.x, customY : point.y },
                 20000 / Math.max(100, Users_Model.getSelfSettingsUnitMoveAniSpeedMultiplierPct()),
@@ -357,10 +363,11 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                     Sounds_SoundPlayer.fadeoutLongSfxForMoveUnit(moveSfxCfg);
 
                     if (updateViewAfterMove) {
+                        const visualEndingGridIndex = Geometries_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
                         this.loadViewData({
                             animationTypeId : Units_Constants.AnimationTypeId.Stand,
-                            gridX           : endingGridIndex.getX(),
-                            gridY           : endingGridIndex.getY(),
+                            gridX           : visualEndingGridIndex.getX(),
+                            gridY           : visualEndingGridIndex.getY(),
                         });
                         this.refreshAllViews();
                     }
@@ -398,10 +405,11 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                         Sounds_SoundPlayer.fadeoutLongSfxForMoveUnit(moveSfxCfg);
 
                         if (updateViewAfterMove) {
+                            const visualEndingGridIndex = Geometries_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
                             this.loadViewData({
                                 animationTypeId : Units_Constants.AnimationTypeId.Stand,
-                                gridX           : endingGridIndex.getX(),
-                                gridY           : endingGridIndex.getY(),
+                                gridX           : visualEndingGridIndex.getX(),
+                                gridY           : visualEndingGridIndex.getY(),
                             });
                             this.refreshAllViews();
                         }
@@ -418,7 +426,10 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
     }): Promise<void> {
         this.showAnimation(Units_Constants.AnimationTypeId.MoveHorizontal);
 
-        const startingPoint = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(path[0].getGridIndex())).createPointByGridIndex();
+        const mapSize       = war.getTileMap().getMapSize();
+        const transformId   = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
+        const startingGrid  = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(path[0].getGridIndex()));
+        const startingPoint = Geometries_BoardViewTransform.getVisualGridIndex(startingGrid, mapSize, transformId).createPointByGridIndex();
         this.setX(startingPoint.x);
         this.setY(startingPoint.y);
 
@@ -432,12 +443,16 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         }
 
         for (let i = 1; i < path.length; ++i) {
-            const node          = path[i];
-            const gridIndex     = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(node.getGridIndex()), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_01);
-            const currentX      = gridIndex.getX();
-            const previousNode  = path[i - 1];
-            const prevGridIndex = Helpers_Misc.getExisted(previousNode.getGridIndex(),  Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_02);
-            const previousX     = Helpers_Misc.getExisted(prevGridIndex.getX(), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_03);
+            const node              = path[i];
+            const gridIndex         = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(node.getGridIndex()), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_01);
+            const previousNode      = path[i - 1];
+            const prevGridIndex     = Helpers_Misc.getExisted(previousNode.getGridIndex(),  Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_02);
+            const prevRawX          = Helpers_Misc.getExisted(prevGridIndex.getX(), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_03);
+            const prevRawY          = Helpers_Misc.getExisted(prevGridIndex.getY(), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_04);
+            const visualGridIndex   = Geometries_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
+            const prevVisualXY      = Geometries_BoardViewTransform.getVisualGridXY(prevRawX, prevRawY, mapSize, transformId);
+            const currentX          = visualGridIndex.getX();
+            const previousX         = prevVisualXY.x;
             if (currentX < previousX) {
                 tween.call(() => {
                     this._setImgUnitFlippedX(true);
@@ -449,8 +464,8 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                     this.showAnimation(Units_Constants.AnimationTypeId.MoveHorizontal);
                 });
             } else {
-                const currentY  = gridIndex.getY();
-                const previousY = Helpers_Misc.getExisted(prevGridIndex.getY(),  Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_04);
+                const currentY  = visualGridIndex.getY();
+                const previousY = prevVisualXY.y;
                 if (currentY < previousY) {
                     tween.call(() => {
                         this._refreshImgUnitFlippedX();
@@ -470,7 +485,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                 this.setIsVisible((!!previousNode.getIsVisible()) || (!!node.getIsVisible()));
             });
 
-            const point = gridIndex.createPointByGridIndex();
+            const point = visualGridIndex.createPointByGridIndex();
             tween.to(
                 { customX : point.x, customY : point.y },
                 20000 / Math.max(100, Users_Model.getSelfSettingsUnitMoveAniSpeedMultiplierPct()),

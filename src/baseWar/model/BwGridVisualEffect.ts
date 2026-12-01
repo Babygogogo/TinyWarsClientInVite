@@ -10,6 +10,7 @@ import {
 
 export class BwGridVisualEffect implements BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect {
     private readonly _view = new BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView();
+    private _war? : BaseWar_Model_War.War;
 
     private readonly _notifyListeners: Notifications_Types.Listener[] = [
         // { type: NotifyType.BwUnitBeAttacked,   callback: this._onNotifyBwUnitBeAttacked },
@@ -28,8 +29,8 @@ export class BwGridVisualEffect implements BaseWar_Interface_IBwGridVisualEffect
         this.getView().fastInit(this);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     public startRunning(war: BaseWar_Model_War.War): void {
+        this._war = war;
         Notifications_Dispatcher.addEventListeners(this._notifyListeners, this, false, 1);
     }
     public startRunningView(): void {
@@ -41,6 +42,9 @@ export class BwGridVisualEffect implements BaseWar_Interface_IBwGridVisualEffect
         this.getView().stopRunningView();
     }
 
+    public getWar(): BaseWar_Model_War.War | undefined {
+        return this._war;
+    }
     public getView(): BaseWar_Interface_IBwGridVisualEffectView.IBwGridVisualEffectView {
         return this._view;
     }

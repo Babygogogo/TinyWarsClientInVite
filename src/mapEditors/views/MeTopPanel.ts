@@ -22,7 +22,7 @@ import {
     Helpers_GameFlow,
     Helpers_Misc,
     Helpers_PointerInput,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
     MapEditor_Model_MeHelpers,
@@ -420,11 +420,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.createGridIndexByPoint(warView.getFieldContainer().getContentsContainerGlobalToLocal({ x : x, y : y }));
+        const mapSize           = war.getTileMap().getMapSize();
+        const visualGridIndex   = AuxiliaryTypes_GridIndex.GridIndex.createGridIndexByPoint(warView.getFieldContainer().getContentsContainerGlobalToLocal({ x : x, y : y }));
         label.setIsVisible(true);
-        if (!gridIndex.checkIsInsideMap(war.getTileMap().getMapSize())) {
+        if (!visualGridIndex.checkIsInsideMap(warView.getVisualMapSize(mapSize))) {
             label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: --`);
         } else {
+            const gridIndex         = warView.getLogicalGridIndex(visualGridIndex, mapSize);
             const locationIdArray   = war.getTileMap().getTile(gridIndex).getLocationIdList(true);
             const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
             const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;

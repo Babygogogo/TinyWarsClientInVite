@@ -319,6 +319,7 @@ export type Mapping = {
     BwCoIdChanged: { player: Players_Player.Player };
     BwForceWeatherTypeChanged: undefined;
     BwOverridingSkinIdChanged: { war: BaseWar_Model_War.War };
+    BwBoardViewTransformChanged: { war: BaseWar_Model_War.War };
     BwCustomCountersChanged: undefined;
 
     BwCursorTapped: { current: AuxiliaryTypes_GridIndex.GridIndex, tappedOn: AuxiliaryTypes_GridIndex.GridIndex };

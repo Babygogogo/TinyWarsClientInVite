@@ -5,12 +5,15 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     AuxiliaryTypes_GridIndex,
     Common_Model_CommonModel,
+    Geometries_BoardViewTransform,
     Geometries_Constants,
     Graphics_Utils,
     Helpers_Collection,
     Helpers_ImageSource,
     Helpers_Misc,
     Notifications_Dispatcher,
+    type Egret_Egret,
+    type Notifications_Mapping,
     type Notifications_Types,
     ReplayWar_Model_RwWarBase,
     Ui_Components_UiContainer,
@@ -103,7 +106,8 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     private readonly _tempUnitViews         = new Map<number, Units_UnitView.UnitView>();
 
     private readonly _notifyEvents: Notifications_Types.Listener[] = [
-        { type : "GridAnimationTick",       callback : this._onNotifyGridAnimationTick },
+        { type : "GridAnimationTick",           callback : this._onNotifyGridAnimationTick },
+        { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
     ];
 
     public constructor() {
@@ -139,8 +143,8 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
         Notifications_Dispatcher.removeEventListeners(this._notifyEvents, this);
     }
 
-    private _getActionPlanner(): ActionPlanners_IActionPlanner.IActionPlanner {
-        return Helpers_Misc.getExisted(this._actionPlanner);
+    private _getActionPlanner(): ActionPlanners_IActionPlanner.IActionPlanner | undefined {
+        return this._actionPlanner;
     }
 
     public getContainerForGrids(): Ui_Interfaces_IUiContainer.IUiContainer {
@@ -164,11 +168,16 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _initConForMovableGrids(): void {
+        const actionPlanner = this._getActionPlanner();
+        if (actionPlanner == null) {
+            return;
+        }
+
         const con = this._conForMovableGrids;
         con.removeUiChildren();
         con.setAlpha(ALPHA_FOR_MOVABLE_GRIDS);
 
-        const { width, height } = this._getActionPlanner().getMapSize().getWH();
+        const { width, height } = actionPlanner.getMapSize().getWH();
         const images            = Helpers_Collection.createEmptyMap<Ui_Interfaces_IUiImage.IUiImage>(width, height);
         for (let x = 0; x < width; ++x) {
             for (let y = 0; y < height; ++y) {
@@ -177,13 +186,12 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
                 });
                 images[x][y]    = image;
                 image.setIsSmoothing(false);
-                image.setX(x * getGridWidth());
-                image.setY(y * getGridHeight());
                 image.setIsVisible(false);
                 con.addUiChild(image);
             }
         }
         this._imgsForMovableGrids = images;
+        this._repositionOverlayGrid(images);
     }
     private _initConForMoveDestination(): void {
         const img = this._imgForMoveDestination;
@@ -194,11 +202,16 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
         container.addUiChild(img);
     }
     private _initConForAttackableGrids(): void {
+        const actionPlanner = this._getActionPlanner();
+        if (actionPlanner == null) {
+            return;
+        }
+
         const con = this._conForAttackableGrids;
         con.removeUiChildren();
         con.setAlpha(ALPHA_FOR_ATTACKABLE_GRIDS_NORMAL);
 
-        const { width, height } = this._getActionPlanner().getMapSize().getWH();
+        const { width, height } = actionPlanner.getMapSize().getWH();
         const images            = Helpers_Collection.createEmptyMap<Ui_Interfaces_IUiImage.IUiImage>(width, height);
         for (let x = 0; x < width; ++x) {
             for (let y = 0; y < height; ++y) {
@@ -207,23 +220,27 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
                 });
                 images[x][y]    = image;
                 image.setIsSmoothing(false);
-                image.setX(x * getGridWidth());
-                image.setY(y * getGridHeight());
                 image.setIsVisible(false);
                 con.addUiChild(image);
             }
         }
         this._imgsForAttackableGrids = images;
+        this._repositionOverlayGrid(images);
     }
     private _initConForMovePath(): void {
         this._conForMovePath.removeUiChildren();
     }
     private _initConForVisibleGrids(): void {
+        const actionPlanner = this._getActionPlanner();
+        if (actionPlanner == null) {
+            return;
+        }
+
         const con = this._conForVisibleGrids;
         con.removeUiChildren();
         con.setAlpha(ALPHA_FOR_VISIBLE_GRIDS_NORMAL);
 
-        const { width, height } = this._getActionPlanner().getMapSize().getWH();
+        const { width, height } = actionPlanner.getMapSize().getWH();
         const images            = Helpers_Collection.createEmptyMap<Ui_Interfaces_IUiImage.IUiImage>(width, height);
         for (let x = 0; x < width; ++x) {
             for (let y = 0; y < height; ++y) {
@@ -232,13 +249,12 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
                 });
                 images[x][y]    = image;
                 image.setIsSmoothing(false);
-                image.setX(x * getGridWidth());
-                image.setY(y * getGridHeight());
                 image.setIsVisible(false);
                 con.addUiChild(image);
             }
         }
         this._imgsForVisibleGrids = images;
+        this._repositionOverlayGrid(images);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -246,7 +262,11 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyGridAnimationTick(): void {
         const actionPlanner = this._getActionPlanner();
-        const war           = actionPlanner.getWar();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const war = actionPlanner.getWar();
         if ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (war.getIsBatchExecuteAction())){
             return;
         }
@@ -268,6 +288,17 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
         }
         this._getImgForMoveDestination().loadSource(sourceForMovable);
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const actionPlanner = this._getActionPlanner();
+        if ((actionPlanner == null) || (Helpers_Misc.getExisted(e.data).war !== actionPlanner.getWar())) {
+            return;
+        }
+
+        this._repositionOverlayGrid(this._imgsForMovableGrids);
+        this._repositionOverlayGrid(this._imgsForAttackableGrids);
+        this._repositionOverlayGrid(this._imgsForVisibleGrids);
+        this.updateView();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
@@ -282,9 +313,13 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _resetConForAttackableGrids(): void {
-        const con           = this._conForAttackableGrids;
         const actionPlanner = this._getActionPlanner();
-        const state         = actionPlanner.getStateId();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const con   = this._conForAttackableGrids;
+        const state = actionPlanner.getStateId();
 
         if (state === ActionPlanners_Constants.StateId.Idle) {
             con.setIsVisible(false);
@@ -439,9 +474,13 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _resetConForMovableGrids(): void {
-        const con           = this._conForMovableGrids;
         const actionPlanner = this._getActionPlanner();
-        const state         = actionPlanner.getStateId();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const con   = this._conForMovableGrids;
+        const state = actionPlanner.getStateId();
 
         if (state === ActionPlanners_Constants.StateId.Idle) {
             con.setIsVisible(false);
@@ -535,9 +574,13 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _resetConForVisibleGrids(): void {
-        const con           = this._conForVisibleGrids;
         const actionPlanner = this._getActionPlanner();
-        const state         = actionPlanner.getStateId();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const con   = this._conForVisibleGrids;
+        const state = actionPlanner.getStateId();
 
         if (state === ActionPlanners_Constants.StateId.Idle) {
             con.setIsVisible(false);
@@ -656,9 +699,13 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _resetConForMovePath(): void {
-        const con           = this._conForMovePath;
         const actionPlanner = this._getActionPlanner();
-        const state         = actionPlanner.getStateId();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const con   = this._conForMovePath;
+        const state = actionPlanner.getStateId();
 
         if (state == ActionPlanners_Constants.StateId.Idle) {
             con.removeUiChildren();
@@ -748,9 +795,13 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _resetConForUnits(): void {
-        const con           = this.getContainerForUnits();
         const actionPlanner = this._getActionPlanner();
-        const state         = actionPlanner.getStateId();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const con   = this.getContainerForUnits();
+        const state = actionPlanner.getStateId();
 
         if (state === ActionPlanners_Constants.StateId.Idle) {
             con.setIsVisible(false);
@@ -939,13 +990,45 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    private _getVisualGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): AuxiliaryTypes_GridIndex.GridIndex {
+        const actionPlanner = this._getActionPlanner();
+        return actionPlanner?.getWar().getView()?.getVisualGridIndex(gridIndex, actionPlanner.getMapSize()) ?? gridIndex;
+    }
+    private _repositionOverlayGrid(images: Ui_Interfaces_IUiImage.IUiImage[][] | undefined): void {
+        if (images == null) {
+            return;
+        }
+
+        const actionPlanner = this._getActionPlanner();
+        if (actionPlanner == null) {
+            return;
+        }
+
+        const mapSize           = actionPlanner.getMapSize();
+        const transformId       = actionPlanner.getWar().getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
+        const { width, height } = mapSize.getWH();
+        const gridWidth         = getGridWidth();
+        const gridHeight        = getGridHeight();
+        for (let x = 0; x < width; ++x) {
+            for (let y = 0; y < height; ++y) {
+                const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                const image             = images[x]?.[y];
+                if (image) {
+                    image.setX(vx * gridWidth);
+                    image.setY(vy * gridHeight);
+                }
+            }
+        }
+    }
+
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private _addTempUnitView(unit: Units_Unit.Unit, gridIndex: AuxiliaryTypes_GridIndex.GridIndex, _alpha = 1): void {
-        const view = Units_UnitViewPool.UnitViewPool.getInstance().acquire();
+        const view              = Units_UnitViewPool.UnitViewPool.getInstance().acquire();
+        const visualGridIndex   = this._getVisualGridIndex(gridIndex);
         view.loadViewDataFromUnit(unit, unit.getWar());
         view.loadViewData({
-            gridX           : gridIndex.getX(),
-            gridY           : gridIndex.getY(),
+            gridX           : visualGridIndex.getX(),
+            gridY           : visualGridIndex.getY(),
             animationTypeId : Units_Constants.AnimationTypeId.MoveHorizontal,
         });
         view.refreshAllViews();
@@ -966,10 +1049,15 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
     }
 
     private _addMovePathView(): void {
-        const con   = this._conForMovePath;
-        const path  = this._getActionPlanner().getMovePath();
-        for (let i = 0; i < path.length; ++i) {
-            const img = _createImgForMovePathGrid(path[i - 1]?.getGridIndex(), path[i].getGridIndex(), path[i + 1]?.getGridIndex());
+        const path = this._getActionPlanner()?.getMovePath();
+        if (path == null) {
+            return;
+        }
+
+        const con           = this._conForMovePath;
+        const visualPath    = path.map(v => this._getVisualGridIndex(v.getGridIndex()));
+        for (let i = 0; i < visualPath.length; ++i) {
+            const img = _createImgForMovePathGrid(visualPath[i - 1], visualPath[i], visualPath[i + 1]);
             if (img) {
                 con.addUiChild(img);
             }

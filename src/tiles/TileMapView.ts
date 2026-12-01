@@ -1,4 +1,5 @@
 import {
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Model_War,
     type Egret_Egret,
     type Notifications_Mapping,
@@ -8,6 +9,8 @@ import {
     type Ui_Interfaces_IUiImage,
     AuxiliaryTypes_GridIndex,
     ForceSkins_Utils,
+    Geometries_BoardViewTransform,
+    Geometries_Constants,
     Graphics_Utils,
     Helpers_ImageSource,
     Helpers_Misc,
@@ -59,6 +62,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         { type : "HiddenGridMarkTypeIdListChanged",                     callback : this._onNotifyHiddenGridMarkTypeIdListChanged },
         { type : "BwPlayerPlayerIndexArrayForShowMarkedGridUpdated",    callback : this._onNotifyBwPlayerPlayerIndexArrayForShowMarkedGridUpdated },
         { type : "UserSettingsOpacitySettingsChanged",                  callback : this._onNotifyUserSettingsOpacitySettingsChanged },
+        { type : "BwBoardViewTransformChanged",                         callback : this._onNotifyBwBoardViewTransformChanged },
     ];
 
     private _tileMap?: Tiles_TileMap.TileMap;
@@ -144,7 +148,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         }
 
         const mapSize = tileMap.getMapSize();
-        this._gridBorder.refresh(mapSize);
+        this._gridBorder.refresh(this._getVisualMapSize());
         this._updateGridBorderLayerVisible();
 
         const { width: mapWidth, height: mapHeight } = mapSize.getWH();
@@ -182,6 +186,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             }
         }
 
+        this._repositionLocationAndMarkLayers();
         this._updateBorderLayer();
     }
     public fastInit(tileMap: Tiles_TileMap.TileMap): void {
@@ -191,6 +196,10 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
     public startRunning(): void {
         Notifications_Dispatcher.addEventListeners(this._notifyListeners, this);
 
+        this._updateBorderLayer();
+        this._gridBorder.refresh(this._getVisualMapSize());
+        this._repositionLocationAndMarkLayers();
+        this._resetObjectLayerZOrder();
         this.resetLocationLayer();
         this.resetMarkLayer();
         this._initCoZoneContainer();
@@ -292,6 +301,10 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         const mapSize       = tileMap.getMapSize();
         const mapWidth      = mapSize.getWidth();
         const mapHeight     = mapSize.getHeight();
+        const transformId   = this._getBoardViewTransformId();
+        const visualMapSize = this._getVisualMapSize();
+        const visualWidth   = visualMapSize.getWidth();
+        const visualHeight  = visualMapSize.getHeight();
         const playerManager = tileMap.getWar().getPlayerManager();
         const playersCount  = playerManager.getTotalPlayersCount(false);
 
@@ -314,12 +327,13 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
                         if (column[y] == null) {
                             const img       = new Ui_Components_UiImage.UiImage({ textureSourceName : imgSource });
                             img.setIsSmoothing(false);
-                            img.setX(getGridWidth() * x);
-                            img.setY(getGridHeight() * y);
                             container.addUiChild(img);
 
                             column[y] = img;
                         }
+                        const { x: vx, y: vy } = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                        column[y].setX(getGridWidth() * vx);
+                        column[y].setY(getGridHeight() * vy);
                         column[y].loadSource(imgSource);
                     }
 
@@ -350,7 +364,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
 
         {
             const imgArray  = this._coZoneBorderImageArray;
-            const imgsCount = (mapWidth + 1) * mapHeight + (mapHeight + 1) * mapWidth;
+            const imgsCount = (visualWidth + 1) * visualHeight + (visualHeight + 1) * visualWidth;
             for (let i = imgsCount; i < imgArray.length; ++i) {
                 const img = imgArray[i];
                 img?.getParent()?.removeChild(img as unknown as Egret_Egret.DisplayObject);
@@ -358,8 +372,8 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             imgArray.length = imgsCount;
 
             let i = 0;
-            for (let y = 0; y <= mapHeight; ++y) {
-                for (let x = 0; x < mapWidth; ++x) {
+            for (let y = 0; y <= visualHeight; ++y) {
+                for (let x = 0; x < visualWidth; ++x) {
                     if (imgArray[i] == null) {
                         const img       = new Ui_Components_UiImage.UiImage({ textureSourceName : `uncompressedColorWhite0000` });
                         imgArray[i]     = img;
@@ -376,8 +390,8 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
                     ++i;
                 }
             }
-            for (let y = 0; y < mapHeight; ++y) {
-                for (let x = 0; x <= mapWidth; ++x) {
+            for (let y = 0; y < visualHeight; ++y) {
+                for (let x = 0; x <= visualWidth; ++x) {
                     if (imgArray[i] == null) {
                         const img       = new Ui_Components_UiImage.UiImage({ textureSourceName : `uncompressedColorWhite0000` });
                         imgArray[i]     = img;
@@ -402,6 +416,10 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         const mapSize               = tileMap.getMapSize();
         const mapWidth              = mapSize.getWidth();
         const mapHeight             = mapSize.getHeight();
+        const transformId           = this._getBoardViewTransformId();
+        const visualMapSize         = this._getVisualMapSize();
+        const visualWidth           = visualMapSize.getWidth();
+        const visualHeight          = visualMapSize.getHeight();
         const playerManager         = war.getPlayerManager();
         const unitMap               = war.getUnitMap();
         const areaImgDict           = this._coZoneAreaImageDict;
@@ -450,23 +468,23 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             }
 
             for (const coGridIndex of gridIndexList) {
-                const { x: coX, y: coY } = coGridIndex.getXY();
-                for (const gridIndex of coGridIndex.getGridsWithinDistance({ minDistance : radius, maxDistance : radius, mapSize })) {
-                    const { x, y }  = gridIndex.getXY();
-                    const deltaX    = x - coX;
+                const { x: coVx, y: coVy } = Geometries_BoardViewTransform.getVisualGridXY(coGridIndex.getX(), coGridIndex.getY(), mapSize, transformId);
+                for (const gridIndex of coGridIndex.getGridsWithinDistance({ minDistance : radius, maxDistance : radius, mapSize : mapSize })) {
+                    const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(gridIndex.getX(), gridIndex.getY(), mapSize, transformId);
+                    const deltaX            = vx - coVx;
                     if (deltaX >= 0) {
-                        borderImgArray[y * (mapWidth + 1) + x + 1 + (mapHeight + 1) * mapWidth].setIsVisible(true);
+                        borderImgArray[vy * (visualWidth + 1) + vx + 1 + (visualHeight + 1) * visualWidth].setIsVisible(true);
                     }
                     if (deltaX <= 0) {
-                        borderImgArray[y * (mapWidth + 1) + x + (mapHeight + 1) * mapWidth].setIsVisible(true);
+                        borderImgArray[vy * (visualWidth + 1) + vx + (visualHeight + 1) * visualWidth].setIsVisible(true);
                     }
 
-                    const deltaY = y - coY;
+                    const deltaY = vy - coVy;
                     if (deltaY >= 0) {
-                        borderImgArray[(y + 1) * mapWidth + x].setIsVisible(true);
+                        borderImgArray[(vy + 1) * visualWidth + vx].setIsVisible(true);
                     }
                     if (deltaY <= 0) {
-                        borderImgArray[y * mapWidth + x].setIsVisible(true);
+                        borderImgArray[vy * visualWidth + vx].setIsVisible(true);
                     }
                 }
             }
@@ -539,6 +557,74 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
     private _onNotifyUserSettingsOpacitySettingsChanged(): void {
         this._updateOpacityForTileLayers();
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const tileMap = this._tileMap;
+        if ((tileMap == null) || (Helpers_Misc.getExisted(e.data).war !== tileMap.getRawWar())) {
+            return;
+        }
+
+        tileMap.forEachTile(tile => tile.flushDataToView());
+        this._updateBorderLayer();
+        this._gridBorder.refresh(this._getVisualMapSize());
+        this._repositionLocationAndMarkLayers();
+        this._resetObjectLayerZOrder();
+        this._initCoZoneContainer();
+        this.updateCoZone();
+    }
+
+    private _getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId {
+        return this._tileMap?.getRawWar()?.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
+    }
+    private _getVisualMapSize(): AuxiliaryTypes_MapSize.MapSize {
+        const mapSize = Helpers_Misc.getExisted(this._tileMap).getMapSize();
+        return Geometries_BoardViewTransform.getVisualMapSize(mapSize, this._getBoardViewTransformId());
+    }
+    private _resetObjectLayerZOrder(): void {
+        const sorted = [...this._tileViewArray].sort((v1, v2) => {
+            const d1 = v1.getViewData();
+            const d2 = v2.getViewData();
+            return (d1.gridY - d2.gridY) || (d1.gridX - d2.gridX);
+        });
+        const objectLayer = this._objectLayer;
+        for (let i = 0; i < sorted.length; ++i) {
+            objectLayer.setUiChildIndex(sorted[i].getImgObject(), i);
+        }
+    }
+    private _repositionLocationAndMarkLayers(): void {
+        const tileMap = this._tileMap;
+        if (tileMap == null) {
+            return;
+        }
+
+        const mapSize       = tileMap.getMapSize();
+        const mapWidth      = mapSize.getWidth();
+        const mapHeight     = mapSize.getHeight();
+        const transformId   = this._getBoardViewTransformId();
+        const locationLayer = this._locationLayer;
+        const markLayer     = this._markLayer;
+        const gridWidth     = getGridWidth();
+        const gridHeight    = getGridHeight();
+        for (let y = 0; y < mapHeight; ++y) {
+            for (let x = 0; x < mapWidth; ++x) {
+                const gridId            = y * mapWidth + x;
+                const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                const pixelX            = vx * gridWidth;
+                const pixelY            = vy * gridHeight;
+
+                const imgLocation = locationLayer.getUiChildAt(gridId);
+                if (imgLocation) {
+                    imgLocation.setX(pixelX);
+                    imgLocation.setY(pixelY);
+                }
+
+                const imgMark = markLayer.getUiChildAt(gridId);
+                if (imgMark) {
+                    imgMark.setX(pixelX);
+                    imgMark.setY(pixelY);
+                }
+            }
+        }
+    }
 
     private _updateGridBorderLayerVisible(): void {
         this._gridBorder.setIsVisible(Users_Model.getSelfSettingsIsShowGridBorder());
@@ -557,7 +643,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             return;
         }
 
-        this._mapBorder.refresh(tileMap.getMapSize());
+        this._mapBorder.refresh(this._getVisualMapSize());
     }
 }
 

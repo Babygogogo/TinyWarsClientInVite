@@ -82,56 +82,61 @@ export class BwGridVisualEffectView extends Ui_Components_UiContainer.UiContaine
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // The public functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    private _getVisualGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): AuxiliaryTypes_GridIndex.GridIndex {
+        const war = this._gridVisualEffect?.getWar();
+        return war?.getView()?.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) ?? gridIndex;
+    }
+
     public showEffectBlock(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForBlock.addUiChild(createEffectBlock(gridIndex));
+        this._layerForBlock.addUiChild(createEffectBlock(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectDive(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForDive.addUiChild(createEffectDive(gridIndex));
+        this._layerForDive.addUiChild(createEffectDive(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectExplosion(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForExplosion.addUiChild(createEffectExplosion(gridIndex));
+        this._layerForExplosion.addUiChild(createEffectExplosion(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectFlare(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForFlare.addUiChild(createEffectFlare(gridIndex));
+        this._layerForFlare.addUiChild(createEffectFlare(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectDamage(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForDamage.addUiChild(createEffectDamage(gridIndex));
+        this._layerForDamage.addUiChild(createEffectDamage(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectSupply(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForSupply.addUiChild(createEffectSupply(gridIndex));
+        this._layerForSupply.addUiChild(createEffectSupply(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectRepair(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForRepair.addUiChild(createEffectRepair(gridIndex));
+        this._layerForRepair.addUiChild(createEffectRepair(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectSiloExplosion(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForExplosion.addUiChild(createEffectSiloExplosion(gridIndex));
+        this._layerForExplosion.addUiChild(createEffectSiloExplosion(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectCoPowerActivation(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForSkillActivation.addUiChild(createEffectCoPowerActivation(gridIndex));
+        this._layerForSkillActivation.addUiChild(createEffectCoPowerActivation(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectCoSuperPowerActivation(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForSkillActivation.addUiChild(createEffectCoSuperPowerActivation(gridIndex));
+        this._layerForSkillActivation.addUiChild(createEffectCoSuperPowerActivation(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectCharge(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForCharge.addUiChild(createEffectCharge(gridIndex));
+        this._layerForCharge.addUiChild(createEffectCharge(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectSurface(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        this._layerForSurface.addUiChild(createEffectSurface(gridIndex));
+        this._layerForSurface.addUiChild(createEffectSurface(this._getVisualGridIndex(gridIndex)));
     }
 
     public showEffectAiming(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, timeMs: number): void {
-        this._layerForAiming.addUiChild(createEffectAiming(gridIndex, timeMs));
+        this._layerForAiming.addUiChild(createEffectAiming(this._getVisualGridIndex(gridIndex), timeMs));
     }
 }
 

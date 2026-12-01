@@ -123,8 +123,8 @@ export class TileMap {
         this.forEachTile(tile => tile.startRunning(war));
     }
     public startRunningView(): void {
-        this.getView()?.startRunning();
         this.forEachTile(tile => tile.flushDataToView());
+        this.getView()?.startRunning();
     }
     public stopRunning(): void {
         this.getView()?.stopRunning();
@@ -214,6 +214,9 @@ export class TileMap {
     }
     public getWar(): BaseWar_Model_War.War {
         return Helpers_Misc.getExisted(this._war);
+    }
+    public getRawWar(): BaseWar_Model_War.War | undefined {
+        return this._war;
     }
 
     private _setMap(newMap: Tiles_Tile.Tile[][]): void {

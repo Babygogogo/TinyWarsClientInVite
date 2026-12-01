@@ -17,6 +17,7 @@ export interface IBwCursor {
     // Other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     getWar(): BaseWar_Model_War.War;
+    getRawWar(): BaseWar_Model_War.War | undefined;
 
     getView(): BaseWar_Interface_IBwCursorView.IBwCursorView;
     updateView(): void;

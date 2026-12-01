@@ -1,13 +1,16 @@
 import {
     type BaseWar_Model_War,
     Common_Model_CommonModel,
+    Egret_Egret,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwWar,
+    Notifications_Mapping,
     ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
     Sounds_Constants,
@@ -73,7 +76,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateChanged", callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateChanged",   callback : this._onNotifyBwPlannerStateChanged },
+            { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,           callback : this.closePanel },
@@ -135,6 +139,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwPlannerStateChanged(): void {
         this._updateComponentsForUnits();
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+            this._updateView();
+        }
     }
 
     private _onTouchedBtnAddAlpha(): void {

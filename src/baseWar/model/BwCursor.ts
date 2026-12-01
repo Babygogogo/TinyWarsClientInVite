@@ -88,6 +88,9 @@ export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
     public getWar(): BaseWar_Model_War.War {
         return Helpers_Misc.getExisted(this._war);
     }
+    public getRawWar(): BaseWar_Model_War.War | undefined {
+        return this._war;
+    }
 
     public getView(): BaseWar_Interface_IBwCursorView.IBwCursorView {
         return this._view;
@@ -121,7 +124,7 @@ export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
 
         this._gridX = gridIndex.getX();
         this._gridY = gridIndex.getY();
-        Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor: this });
+        Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor : this });
     }
     public getGridIndex(): AuxiliaryTypes_GridIndex.GridIndex {
         return new AuxiliaryTypes_GridIndex.GridIndex(this.getGridX(), this.getGridY());
