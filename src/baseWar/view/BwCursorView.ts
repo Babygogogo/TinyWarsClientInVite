@@ -6,7 +6,7 @@ import {
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Geometries_Utils,
+    Geometries_Utils_Common,
     Graphics_Utils,
     Helpers_ImageSource,
     Helpers_Misc,
@@ -253,7 +253,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
         if (currGlobalTouchPoints.has(touchId)) {
             const initialGlobalTouchPoint   = Helpers_Misc.getExisted(this._initialGlobalTouchPoint);
             this._isTouchMovedOrMultiple    = (this._isTouchMovedOrMultiple)
-                || (Geometries_Utils.getSquaredPointDistance(stageX, stageY, initialGlobalTouchPoint.x, initialGlobalTouchPoint.y) > _DRAG_FIELD_SQUARED_TRIGGER_DISTANCE);
+                || (Geometries_Utils_Common.getSquaredPointDistance(stageX, stageY, initialGlobalTouchPoint.x, initialGlobalTouchPoint.y) > _DRAG_FIELD_SQUARED_TRIGGER_DISTANCE);
             currGlobalTouchPoints.set(touchId, { x : stageX, y : stageY });
 
             if (currGlobalTouchPoints.size > 1) {

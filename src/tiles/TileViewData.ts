@@ -2,7 +2,7 @@ import {
     BaseWar_Model_War,
     ForceSkins_Constants,
     ForceSkins_Utils,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Helpers_Collection,
     Players_Constants,
@@ -60,18 +60,18 @@ export class TileViewData implements ITileViewData {
             skinId       : tile.getSkinId(),
         });
         const transformId   = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
-        const visualObject  = Geometries_BoardViewTransform.getVisualTileObjectTypeAndShapeId(objectTypeId, tile.getObjectShapeId(), transformId);
+        const visualObject  = Geometries_Utils_BoardViewTransform.getVisualTileObjectTypeAndShapeId(objectTypeId, tile.getObjectShapeId(), transformId);
         const visualGridXY  = ignorePosition
             ? { x : 0, y : 0 }
-            : Geometries_BoardViewTransform.getVisualGridXY(tile.getGridX(), tile.getGridY(), war.getTileMap().getMapSize(), transformId);
+            : Geometries_Utils_BoardViewTransform.getVisualGridXY(tile.getGridX(), tile.getGridY(), war.getTileMap().getMapSize(), transformId);
 
         return new TileViewData({
             baseTypeId        : baseTypeId,
-            baseShapeId       : Geometries_BoardViewTransform.getVisualTileBaseShapeId(baseTypeId, tile.getBaseShapeId(), transformId),
+            baseShapeId       : Geometries_Utils_BoardViewTransform.getVisualTileBaseShapeId(baseTypeId, tile.getBaseShapeId(), transformId),
             objectTypeId      : visualObject.objectTypeId,
             objectShapeId     : visualObject.objectShapeId,
             decorationTypeId  : tile.getDecorationTypeId(),
-            decorationShapeId : Geometries_BoardViewTransform.getVisualTileDecorationShapeId(tile.getDecorationTypeId(), tile.getDecorationShapeId(), transformId),
+            decorationShapeId : Geometries_Utils_BoardViewTransform.getVisualTileDecorationShapeId(tile.getDecorationTypeId(), tile.getDecorationShapeId(), transformId),
             gridX             : visualGridXY.x,
             gridY             : visualGridXY.y,
 

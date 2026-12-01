@@ -3,6 +3,8 @@ import {
     Campaigns_Mains_Provider,
     ForceSkins_Utils,
     GameConfigs_Provider,
+    Geometries_Utils_BoardViewTransform,
+    Geometries_Constants,
     Graphics_Utils,
     Helpers_Collection,
     Helpers_Misc,
@@ -40,6 +42,8 @@ const getGridHeight = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurren
 export class CommonMapView extends Ui_Components_UiContainerBase.UiContainerBase {
     private readonly _tileMapView   = new TileMapView();
     private readonly _unitMapView   = new WarMapUnitMapView();
+    private _mapSize                : AuxiliaryTypes_MapSize.MapSize | null = null;
+    private _boardViewTransformId   = Geometries_Constants.BoardViewTransformId.Identity;
 
     public constructor() {
         super();
@@ -50,18 +54,54 @@ export class CommonMapView extends Ui_Components_UiContainerBase.UiContainerBase
         this.setIsTouchChildrenEnabled(false);
     }
 
+    public getMapSize(): AuxiliaryTypes_MapSize.MapSize | null {
+        return this._mapSize;
+    }
+    public getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId {
+        return this._boardViewTransformId;
+    }
+    public setBoardViewTransformId(transformId: Geometries_Constants.BoardViewTransformId): boolean {
+        const mapSize = this._mapSize;
+        if ((mapSize == null)                                                               ||
+            (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+            (transformId === this._boardViewTransformId)
+        ) {
+            return false;
+        }
+
+        this._boardViewTransformId = transformId;
+
+        const visualMapSize = Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, transformId);
+        this.setUnscaledManualWidth(getGridWidth() * visualMapSize.getWidth());
+        this.setUnscaledManualHeight(getGridHeight() * visualMapSize.getHeight());
+        this._tileMapView.applyBoardViewTransform(mapSize, transformId);
+        this._unitMapView.applyBoardViewTransform(mapSize, transformId);
+        return true;
+    }
+
     public showMapByMapData({ mapRawData, gameConfig, overridingPlayers }: {
         mapRawData          : MapRawData;
         gameConfig          : GameConfigs_GameConfig.GameConfig;
         overridingPlayers   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
     }): void {
-        this.setUnscaledManualWidth(getGridWidth()  * mapRawData.getMapWidth());
-        this.setUnscaledManualHeight(getGridHeight() * mapRawData.getMapHeight());
-        this._tileMapView.showTileMap(mapRawData.getTileDataArray(), overridingPlayers);
+        const mapSize               = new AuxiliaryTypes_MapSize.MapSize(mapRawData.getMapWidth(), mapRawData.getMapHeight());
+        this._mapSize               = mapSize;
+        this._boardViewTransformId  = Geometries_Constants.BoardViewTransformId.Identity;
+
+        this.setUnscaledManualWidth(getGridWidth()  * mapSize.getWidth());
+        this.setUnscaledManualHeight(getGridHeight() * mapSize.getHeight());
+        this._tileMapView.showTileMap({
+            tileDataList : mapRawData.getTileDataArray(),
+            players      : overridingPlayers,
+            mapSize      : mapSize,
+            transformId  : this._boardViewTransformId,
+        });
         this._unitMapView.showUnitMap({
             unitDataArray : mapRawData.getUnitDataArray(),
             players       : overridingPlayers,
             gameConfig    : gameConfig,
+            mapSize       : mapSize,
+            transformId   : this._boardViewTransformId,
         });
     }
     public async showMapByWarData({ warData, showInitialWarData, overridingPlayers }: {
@@ -124,26 +164,51 @@ export class CommonMapView extends Ui_Components_UiContainerBase.UiContainerBase
         await this._showMapByWarData(warData, overridingPlayers);
     }
     private async _showMapByWarData(warData: SerialWar, overridingPlayers: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>): Promise<void> {
-        const gameConfig    = await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion()));
-        const field         = Helpers_Misc.getExisted(warData.getField());
-        const tileMap       = Helpers_Misc.getExisted(field.getTileMap());
-        const mapSize       = AuxiliaryTypes_MapSize.MapSize.createWithSerialTileMap(tileMap);
+        const gameConfig            = await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion()));
+        const field                 = Helpers_Misc.getExisted(warData.getField());
+        const tileMap               = Helpers_Misc.getExisted(field.getTileMap());
+        const mapSize               = AuxiliaryTypes_MapSize.MapSize.createWithSerialTileMap(tileMap);
+        this._mapSize               = mapSize;
+        this._boardViewTransformId  = Geometries_Constants.BoardViewTransformId.Identity;
         this.setUnscaledManualWidth(getGridWidth() * mapSize.getWidth());
         this.setUnscaledManualHeight(getGridHeight() * mapSize.getHeight());
 
         overridingPlayers ??= Helpers_Misc.getExisted(warData.getPlayerManager()?.getPlayers());
-        this._tileMapView.showTileMap(tileMap.getTiles(), overridingPlayers);
+        this._tileMapView.showTileMap({
+            tileDataList : tileMap.getTiles(),
+            players      : overridingPlayers,
+            mapSize      : mapSize,
+            transformId  : this._boardViewTransformId,
+        });
         this._unitMapView.showUnitMap({
             unitDataArray : field.getUnitMap()?.getUnits() ?? [],
             players       : overridingPlayers,
             gameConfig    : gameConfig,
+            mapSize       : mapSize,
+            transformId   : this._boardViewTransformId,
         });
     }
 
     public clear(): void {
+        this._mapSize               = null;
+        this._boardViewTransformId  = Geometries_Constants.BoardViewTransformId.Identity;
+        this.setUnscaledManualWidth(0);
+        this.setUnscaledManualHeight(0);
         this._tileMapView.clear();
         this._unitMapView.clear();
     }
+}
+
+interface TileEntry {
+    tileView          : Tiles_TileView.TileView;
+    logicalGridX      : number;
+    logicalGridY      : number;
+    baseTypeId        : number;
+    baseShapeId       : number;
+    decorationTypeId  : number;
+    decorationShapeId : number;
+    objectTypeId      : number;
+    objectShapeId     : number;
 }
 
 class TileMapView extends Ui_Components_UiContainer.UiContainer {
@@ -153,7 +218,7 @@ class TileMapView extends Ui_Components_UiContainer.UiContainer {
     private readonly _gridBorder            = new Maps_Views_GridBorder.GridBorder();
     private readonly _objectLayer           = new Ui_Components_UiContainer.UiContainer();
 
-    private readonly _tileViewList          = new Array<Tiles_TileView.TileView>();
+    private readonly _tileEntryList         = new Array<TileEntry>();
 
     private readonly _notifyListenerArray   : Notifications_Types.Listener[] = [
         { type : "UserSettingsIsShowGridBorderChanged", callback : this._onNotifyIsShowGridBorderChanged },
@@ -175,15 +240,48 @@ class TileMapView extends Ui_Components_UiContainer.UiContainer {
         }
     }
 
-    public showTileMap(tileDataList: SerialTile[], players?: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>): void {
-        this._resetTileViews(tileDataList, players);
-        this._resetGridBorderLayer(tileDataList);
-        this._updateBorderLayer(tileDataList);
+    public showTileMap({ tileDataList, players, mapSize, transformId }: {
+        tileDataList : SerialTile[];
+        players      : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
+        mapSize      : AuxiliaryTypes_MapSize.MapSize;
+        transformId  : Geometries_Constants.BoardViewTransformId;
+    }): void {
+        this._resetTileViews(tileDataList, players, mapSize, transformId);
+        this._resetObjectLayerZOrder();
+
+        const visualMapSize = Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, transformId);
+        this._resetGridBorderLayer(visualMapSize);
+        this._updateBorderLayer(visualMapSize);
+    }
+    public applyBoardViewTransform(mapSize: AuxiliaryTypes_MapSize.MapSize, transformId: Geometries_Constants.BoardViewTransformId): void {
+        for (const entry of this._tileEntryList) {
+            const tileView      = entry.tileView;
+            const visualGridXY  = Geometries_Utils_BoardViewTransform.getVisualGridXY(entry.logicalGridX, entry.logicalGridY, mapSize, transformId);
+            const visualObject  = Geometries_Utils_BoardViewTransform.getVisualTileObjectTypeAndShapeId(entry.objectTypeId, entry.objectShapeId, transformId);
+            tileView.loadViewData({
+                baseTypeId        : entry.baseTypeId,
+                baseShapeId       : Geometries_Utils_BoardViewTransform.getVisualTileBaseShapeId(entry.baseTypeId, entry.baseShapeId, transformId),
+                decorationTypeId  : entry.decorationTypeId,
+                decorationShapeId : Geometries_Utils_BoardViewTransform.getVisualTileDecorationShapeId(entry.decorationTypeId, entry.decorationShapeId, transformId),
+                objectTypeId      : visualObject.objectTypeId,
+                objectShapeId     : visualObject.objectShapeId,
+                gridX             : visualGridXY.x,
+                gridY             : visualGridXY.y,
+            });
+            tileView.refreshAllViews();
+        }
+        this._resetObjectLayerZOrder();
+
+        const visualMapSize = Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, transformId);
+        this._resetGridBorderLayer(visualMapSize);
+        this._updateBorderLayer(visualMapSize);
     }
     public clear(): void {
-        this._resetTileViews([], undefined);
-        this._resetGridBorderLayer([]);
-        this._updateBorderLayer([]);
+        this._clearTileViews();
+
+        const emptySize = new AuxiliaryTypes_MapSize.MapSize(0, 0);
+        this._resetGridBorderLayer(emptySize);
+        this._updateBorderLayer(emptySize);
     }
 
     private _onAddedToStage(): void {
@@ -197,35 +295,57 @@ class TileMapView extends Ui_Components_UiContainer.UiContainer {
         this._updateGridBorderLayerVisible();
     }
 
-    private _resetTileViews(tileDataArray: SerialTile[], players: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>): void {
-        const tileViewList = this._tileViewList;
-        const tileViewPool = Tiles_TileViewPool.TileViewPool.getInstance();
-        for (const tileView of tileViewList) {
-            tileView.dispose();
-            tileViewPool.release(tileView);
+    private _clearTileViews(): void {
+        const tileEntryList = this._tileEntryList;
+        const tileViewPool  = Tiles_TileViewPool.TileViewPool.getInstance();
+        for (const entry of tileEntryList) {
+            entry.tileView.dispose();
+            tileViewPool.release(entry.tileView);
         }
-        tileViewList.length = 0;
+        tileEntryList.length = 0;
 
+        this._baseLayer.removeUiChildren();
+        this._decorationLayer.removeUiChildren();
+        this._objectLayer.removeUiChildren();
+    }
+
+    private _resetTileViews(
+        tileDataArray : SerialTile[],
+        players       : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>,
+        mapSize       : AuxiliaryTypes_MapSize.MapSize,
+        transformId   : Geometries_Constants.BoardViewTransformId,
+    ): void {
+        this._clearTileViews();
+
+        const tileEntryList     = this._tileEntryList;
+        const tileViewPool      = Tiles_TileViewPool.TileViewPool.getInstance();
         const baseLayer         = this._baseLayer;
         const decorationLayer   = this._decorationLayer;
         const objectLayer       = this._objectLayer;
-        baseLayer.removeUiChildren();
-        decorationLayer.removeUiChildren();
-        objectLayer.removeUiChildren();
 
         for (const tileData of tileDataArray) {
-            const tileView      = tileViewPool.acquire();
-            const gridIndex     = tileData.getGridIndex();
-            const playerIndex   = tileData.getPlayerIndex();
+            const tileView          = tileViewPool.acquire();
+            const gridIndex         = tileData.getGridIndex();
+            const logicalGridX      = gridIndex?.getX() ?? 0;
+            const logicalGridY      = gridIndex?.getY() ?? 0;
+            const baseTypeId        = tileData.getBaseType();
+            const baseShapeId       = tileData.getBaseShapeId();
+            const decorationTypeId  = tileData.getDecorationType();
+            const decorationShapeId = tileData.getDecorationShapeId();
+            const objectTypeId      = tileData.getObjectType();
+            const objectShapeId     = tileData.getObjectShapeId();
+            const playerIndex       = tileData.getPlayerIndex();
+            const visualGridXY      = Geometries_Utils_BoardViewTransform.getVisualGridXY(logicalGridX, logicalGridY, mapSize, transformId);
+            const visualObject      = Geometries_Utils_BoardViewTransform.getVisualTileObjectTypeAndShapeId(objectTypeId, objectShapeId, transformId);
             tileView.loadViewData({
-                baseTypeId        : tileData.getBaseType(),
-                baseShapeId       : tileData.getBaseShapeId(),
-                decorationTypeId  : tileData.getDecorationType(),
-                decorationShapeId : tileData.getDecorationShapeId(),
-                objectTypeId      : tileData.getObjectType(),
-                objectShapeId     : tileData.getObjectShapeId(),
-                gridX             : gridIndex?.getX() ?? 0,
-                gridY             : gridIndex?.getY() ?? 0,
+                baseTypeId        : baseTypeId,
+                baseShapeId       : Geometries_Utils_BoardViewTransform.getVisualTileBaseShapeId(baseTypeId, baseShapeId, transformId),
+                decorationTypeId  : decorationTypeId,
+                decorationShapeId : Geometries_Utils_BoardViewTransform.getVisualTileDecorationShapeId(decorationTypeId, decorationShapeId, transformId),
+                objectTypeId      : visualObject.objectTypeId,
+                objectShapeId     : visualObject.objectShapeId,
+                gridX             : visualGridXY.x,
+                gridY             : visualGridXY.y,
 
                 playerIndex : playerIndex,
                 skinId      : players?.find(v => v.getPlayerIndex() === playerIndex)?.getUnitAndTileSkinId() ?? ForceSkins_Utils.getDefaultSkinId(playerIndex),
@@ -236,25 +356,53 @@ class TileMapView extends Ui_Components_UiContainer.UiContainer {
             decorationLayer.addUiChild(tileView.getImgDecoration());
             objectLayer.addUiChild(tileView.getImgObject());
 
-            tileViewList.push(tileView);
+            tileEntryList.push({
+                tileView          : tileView,
+                logicalGridX      : logicalGridX,
+                logicalGridY      : logicalGridY,
+                baseTypeId        : baseTypeId,
+                baseShapeId       : baseShapeId,
+                decorationTypeId  : decorationTypeId,
+                decorationShapeId : decorationShapeId,
+                objectTypeId      : objectTypeId,
+                objectShapeId     : objectShapeId,
+            });
         }
     }
 
-    private _resetGridBorderLayer(tileDataArray: SerialTile[]): void {
-        this._gridBorder.refresh(AuxiliaryTypes_MapSize.MapSize.createWithTileArray(tileDataArray));
+    private _resetObjectLayerZOrder(): void {
+        const sorted = [...this._tileEntryList].sort((e1, e2) => {
+            const d1 = e1.tileView.getViewData();
+            const d2 = e2.tileView.getViewData();
+            return (d1.gridY - d2.gridY) || (d1.gridX - d2.gridX);
+        });
+        const objectLayer = this._objectLayer;
+        for (let i = 0; i < sorted.length; ++i) {
+            objectLayer.setUiChildIndex(sorted[i].tileView.getImgObject(), i);
+        }
+    }
+
+    private _resetGridBorderLayer(visualMapSize: AuxiliaryTypes_MapSize.MapSize): void {
+        this._gridBorder.refresh(visualMapSize);
         this._updateGridBorderLayerVisible();
     }
     private _updateGridBorderLayerVisible(): void {
         this._gridBorder.setIsVisible(Users_Model.getSelfSettingsIsShowGridBorder());
     }
 
-    private _updateBorderLayer(tileDataArray: SerialTile[]): void {
-        this._mapBorder.refresh(AuxiliaryTypes_MapSize.MapSize.createWithTileArray(tileDataArray));
+    private _updateBorderLayer(visualMapSize: AuxiliaryTypes_MapSize.MapSize): void {
+        this._mapBorder.refresh(visualMapSize);
     }
 }
 
+interface UnitEntry {
+    unitView     : Units_UnitView.UnitView;
+    logicalGridX : number;
+    logicalGridY : number;
+}
+
 class WarMapUnitMapView extends Ui_Components_UiContainer.UiContainer {
-    private readonly _unitViews     : Units_UnitView.UnitView[] = [];
+    private readonly _unitEntryList : UnitEntry[] = [];
     private readonly _airLayer      = new Ui_Components_UiContainer.UiContainer();
     private readonly _groundLayer   = new Ui_Components_UiContainer.UiContainer();
     private readonly _seaLayer      = new Ui_Components_UiContainer.UiContainer();
@@ -267,28 +415,52 @@ class WarMapUnitMapView extends Ui_Components_UiContainer.UiContainer {
         this.addUiChild(this._airLayer);
     }
 
-    public showUnitMap({ unitDataArray, players, gameConfig }: {
+    public showUnitMap({ unitDataArray, players, gameConfig, mapSize, transformId }: {
         unitDataArray   : SerialUnit[];
         players         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
         gameConfig      : GameConfigs_GameConfig.GameConfig;
+        mapSize         : AuxiliaryTypes_MapSize.MapSize;
+        transformId     : Geometries_Constants.BoardViewTransformId;
     }): void {
-        this._initWithDataList(_createUnitViewDataList({ unitDataArray, players, gameConfig }), gameConfig);
+        this._initWithDataList(
+            _createUnitViewDataList({ unitDataArray : unitDataArray, players : players, gameConfig : gameConfig }),
+            gameConfig,
+            mapSize,
+            transformId,
+        );
     }
-    private _initWithDataList(dataList: Units_UnitViewData.UnitViewData[], gameConfig: GameConfigs_GameConfig.GameConfig): void {
+    private _initWithDataList(
+        dataList    : Units_UnitViewData.UnitViewData[],
+        gameConfig  : GameConfigs_GameConfig.GameConfig,
+        mapSize     : AuxiliaryTypes_MapSize.MapSize,
+        transformId : Geometries_Constants.BoardViewTransformId,
+    ): void {
         this.clear();
 
         for (const data of dataList) {
-            this._addUnit(data, gameConfig);
+            this._addUnit(data, gameConfig, mapSize, transformId);
+        }
+        this._reviseZOrderForAllUnits();
+    }
+    public applyBoardViewTransform(mapSize: AuxiliaryTypes_MapSize.MapSize, transformId: Geometries_Constants.BoardViewTransformId): void {
+        for (const entry of this._unitEntryList) {
+            const visualGridXY = Geometries_Utils_BoardViewTransform.getVisualGridXY(entry.logicalGridX, entry.logicalGridY, mapSize, transformId);
+            entry.unitView.loadViewData({
+                gridX : visualGridXY.x,
+                gridY : visualGridXY.y,
+            });
+            entry.unitView.refreshAllViews();
         }
         this._reviseZOrderForAllUnits();
     }
     public clear(): void {
         const pool = Units_UnitViewPool.UnitViewPool.getInstance();
-        for (const view of this._unitViews) {
+        for (const entry of this._unitEntryList) {
+            const view = entry.unitView;
             view.getParent()?.removeChild(view as unknown as Egret_Egret.DisplayObject);
             pool.release(view);
         }
-        this._unitViews.length = 0;
+        this._unitEntryList.length = 0;
     }
 
     private _reviseZOrderForAllUnits(): void {
@@ -317,11 +489,26 @@ class WarMapUnitMapView extends Ui_Components_UiContainer.UiContainer {
         }
     }
 
-    private _addUnit(viewData: Units_UnitViewData.UnitViewData, gameConfig: GameConfigs_GameConfig.GameConfig): void {
+    private _addUnit(
+        viewData    : Units_UnitViewData.UnitViewData,
+        gameConfig  : GameConfigs_GameConfig.GameConfig,
+        mapSize     : AuxiliaryTypes_MapSize.MapSize,
+        transformId : Geometries_Constants.BoardViewTransformId,
+    ): void {
+        const logicalGridX  = viewData.gridX;
+        const logicalGridY  = viewData.gridY;
+        const visualGridXY  = Geometries_Utils_BoardViewTransform.getVisualGridXY(logicalGridX, logicalGridY, mapSize, transformId);
+        viewData.gridX      = visualGridXY.x;
+        viewData.gridY      = visualGridXY.y;
+
         const view = Units_UnitViewPool.UnitViewPool.getInstance().acquire();
         view.loadViewData(viewData);
         view.refreshAllViews();
-        this._unitViews.push(view);
+        this._unitEntryList.push({
+            unitView     : view,
+            logicalGridX : logicalGridX,
+            logicalGridY : logicalGridY,
+        });
 
         const layerId = gameConfig.getUnitTemplateCfg(viewData.unitTypeId)?.getLayer();
         if (layerId === Units_Constants.DisplayLayerId.Air) {

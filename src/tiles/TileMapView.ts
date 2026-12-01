@@ -9,7 +9,7 @@ import {
     type Ui_Interfaces_IUiImage,
     AuxiliaryTypes_GridIndex,
     ForceSkins_Utils,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Graphics_Utils,
     Helpers_ImageSource,
@@ -331,7 +331,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
 
                             column[y] = img;
                         }
-                        const { x: vx, y: vy } = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                        const { x: vx, y: vy } = Geometries_Utils_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
                         column[y].setX(getGridWidth() * vx);
                         column[y].setY(getGridHeight() * vy);
                         column[y].loadSource(imgSource);
@@ -468,9 +468,9 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
             }
 
             for (const coGridIndex of gridIndexList) {
-                const { x: coVx, y: coVy } = Geometries_BoardViewTransform.getVisualGridXY(coGridIndex.getX(), coGridIndex.getY(), mapSize, transformId);
+                const { x: coVx, y: coVy } = Geometries_Utils_BoardViewTransform.getVisualGridXY(coGridIndex.getX(), coGridIndex.getY(), mapSize, transformId);
                 for (const gridIndex of coGridIndex.getGridsWithinDistance({ minDistance : radius, maxDistance : radius, mapSize : mapSize })) {
-                    const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(gridIndex.getX(), gridIndex.getY(), mapSize, transformId);
+                    const { x: vx, y: vy }  = Geometries_Utils_BoardViewTransform.getVisualGridXY(gridIndex.getX(), gridIndex.getY(), mapSize, transformId);
                     const deltaX            = vx - coVx;
                     if (deltaX >= 0) {
                         borderImgArray[vy * (visualWidth + 1) + vx + 1 + (visualHeight + 1) * visualWidth].setIsVisible(true);
@@ -577,7 +577,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
     }
     private _getVisualMapSize(): AuxiliaryTypes_MapSize.MapSize {
         const mapSize = Helpers_Misc.getExisted(this._tileMap).getMapSize();
-        return Geometries_BoardViewTransform.getVisualMapSize(mapSize, this._getBoardViewTransformId());
+        return Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, this._getBoardViewTransformId());
     }
     private _resetObjectLayerZOrder(): void {
         const sorted = [...this._tileViewArray].sort((v1, v2) => {
@@ -607,7 +607,7 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         for (let y = 0; y < mapHeight; ++y) {
             for (let x = 0; x < mapWidth; ++x) {
                 const gridId            = y * mapWidth + x;
-                const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                const { x: vx, y: vy }  = Geometries_Utils_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
                 const pixelX            = vx * gridWidth;
                 const pixelY            = vy * gridHeight;
 

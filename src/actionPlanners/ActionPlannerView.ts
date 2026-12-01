@@ -5,7 +5,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     AuxiliaryTypes_GridIndex,
     Common_Model_CommonModel,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Graphics_Utils,
     Helpers_Collection,
@@ -1011,7 +1011,7 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
         const gridHeight        = getGridHeight();
         for (let x = 0; x < width; ++x) {
             for (let y = 0; y < height; ++y) {
-                const { x: vx, y: vy }  = Geometries_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
+                const { x: vx, y: vy }  = Geometries_Utils_BoardViewTransform.getVisualGridXY(x, y, mapSize, transformId);
                 const image             = images[x]?.[y];
                 if (image) {
                     image.setX(vx * gridWidth);

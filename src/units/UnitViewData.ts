@@ -4,7 +4,7 @@ import {
     ForceSkins_Constants,
     ForceSkins_Utils,
     GameConfigs_GameConfig,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Helpers_Collection,
     Numbers_Constants,
@@ -71,7 +71,7 @@ export class UnitViewData implements IUnitViewData {
         const coUsingSkillType  = player.getCoUsingSkillType();
         const visualGridXY      = ignorePosition
             ? { x : 0, y : 0 }
-            : Geometries_BoardViewTransform.getVisualGridXY(
+            : Geometries_Utils_BoardViewTransform.getVisualGridXY(
                 unit.getGridX(),
                 unit.getGridY(),
                 war.getTileMap().getMapSize(),

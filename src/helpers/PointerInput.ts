@@ -1,7 +1,7 @@
 import {
     Egret_Egret,
     Egret_Web,
-    Geometries_Utils,
+    Geometries_Utils_Common,
     Helpers_Compatibility,
     Helpers_Misc,
     Notifications_Dispatcher,
@@ -319,7 +319,7 @@ export function enable(): void {
         const stageY        = point.y;
         const pressStatus   = getPointerPressStatus(pointerId);
         if (pressStatus != null) {
-            pressStatus.hasMoved ||= Geometries_Utils.getSquaredPointDistance(pressStatus.originX, pressStatus.originY, stageX, stageY) > 100;
+            pressStatus.hasMoved ||= Geometries_Utils_Common.getSquaredPointDistance(pressStatus.originX, pressStatus.originY, stageX, stageY) > 100;
         }
 
         const lastHoverObject   = getPointerHoverObject(pointerId);

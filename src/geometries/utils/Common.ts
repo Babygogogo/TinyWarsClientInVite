@@ -1,7 +1,7 @@
 import {
     Numbers_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../internal.ts";
+} from "../../internal.ts";
 
 export function getPointDistance(x1: number, y1: number, x2: number, y2: number): number {
     return Math.sqrt((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2));

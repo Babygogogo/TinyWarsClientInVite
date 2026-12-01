@@ -7,7 +7,7 @@ import {
     Helpers_GameFlow,
     Helpers_Misc,
     Helpers_ProtoSchema_WarSerialization_SerialWar,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Model_MeModel,
     MapEditor_Model_MeProxy,
@@ -57,6 +57,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnPlay!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnDesigner!      : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnEdit!          : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRotate!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnClose!         : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _uiZoomMap!        : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
@@ -69,6 +70,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setUiListenerArray([
             { ui : this._btnClose,       callback : this.closePanel },
             { ui : this._btnEdit,        callback : this._onTouchedBtnEdit },
+            { ui : this._btnRotate,      callback : this._onTouchedBtnRotate },
             { ui : this._btnPlay,        callback : this._onTouchedBtnPlay },
             { ui : this._btnDesigner,    callback : this._onTouchedBtnDesigner },
             { ui : this._btnReplay,      callback : this._onTouchedBtnReplay },
@@ -138,6 +140,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 }),
             });
         }
+    }
+    private _onTouchedBtnRotate(): void {
+        this._uiZoomMap.rotateBoardClockwise90();
     }
     private async _onTouchedBtnPlay(): Promise<void> {
         const mapRawData = this._revisedMapRawData;
@@ -284,6 +289,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         layout.addItem(this._btnEdit, false);
+        layout.addItem(this._btnRotate, false);
         layout.addItem(this._btnClose, false);
 
         layout.arrangeItems();

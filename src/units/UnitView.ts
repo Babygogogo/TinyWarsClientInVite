@@ -4,7 +4,7 @@ import {
     Common_Model_CommonModel,
     CoSkills_Constants,
     ForceSkins_Utils,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Graphics_Utils,
     Helpers_Collection,
@@ -235,7 +235,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         const war                   = unit.getWar();
         const mapSize               = war.getTileMap().getMapSize();
         const transformId           = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
-        const startingPoint         = Geometries_BoardViewTransform.getVisualGridIndex(path[0], mapSize, transformId).createPointByGridIndex();
+        const startingPoint         = Geometries_Utils_BoardViewTransform.getVisualGridIndex(path[0], mapSize, transformId).createPointByGridIndex();
         this.setX(startingPoint.x);
         this.setY(startingPoint.y);
 
@@ -258,8 +258,8 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         for (let i = 1; i < path.length; ++i) {
             const gridIndex             = path[i];
             const prevGridIndex         = path[i - 1];
-            const visualGridIndex       = Geometries_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
-            const prevVisualGridIndex   = Geometries_BoardViewTransform.getVisualGridIndex(prevGridIndex, mapSize, transformId);
+            const visualGridIndex       = Geometries_Utils_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
+            const prevVisualGridIndex   = Geometries_Utils_BoardViewTransform.getVisualGridIndex(prevGridIndex, mapSize, transformId);
             const currentX              = visualGridIndex.getX();
             const previousX             = prevVisualGridIndex.getX();
             if (currentX < previousX) {
@@ -363,7 +363,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                     Sounds_SoundPlayer.fadeoutLongSfxForMoveUnit(moveSfxCfg);
 
                     if (updateViewAfterMove) {
-                        const visualEndingGridIndex = Geometries_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
+                        const visualEndingGridIndex = Geometries_Utils_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
                         this.loadViewData({
                             animationTypeId : Units_Constants.AnimationTypeId.Stand,
                             gridX           : visualEndingGridIndex.getX(),
@@ -405,7 +405,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
                         Sounds_SoundPlayer.fadeoutLongSfxForMoveUnit(moveSfxCfg);
 
                         if (updateViewAfterMove) {
-                            const visualEndingGridIndex = Geometries_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
+                            const visualEndingGridIndex = Geometries_Utils_BoardViewTransform.getVisualGridIndex(endingGridIndex, mapSize, transformId);
                             this.loadViewData({
                                 animationTypeId : Units_Constants.AnimationTypeId.Stand,
                                 gridX           : visualEndingGridIndex.getX(),
@@ -429,7 +429,7 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         const mapSize       = war.getTileMap().getMapSize();
         const transformId   = war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity;
         const startingGrid  = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(path[0].getGridIndex()));
-        const startingPoint = Geometries_BoardViewTransform.getVisualGridIndex(startingGrid, mapSize, transformId).createPointByGridIndex();
+        const startingPoint = Geometries_Utils_BoardViewTransform.getVisualGridIndex(startingGrid, mapSize, transformId).createPointByGridIndex();
         this.setX(startingPoint.x);
         this.setY(startingPoint.y);
 
@@ -449,8 +449,8 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
             const prevGridIndex     = Helpers_Misc.getExisted(previousNode.getGridIndex(),  Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_02);
             const prevRawX          = Helpers_Misc.getExisted(prevGridIndex.getX(), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_03);
             const prevRawY          = Helpers_Misc.getExisted(prevGridIndex.getY(), Utils_ClientErrorCode.ClientErrorCode.BwUnitView_MoveAlongExtraPath_04);
-            const visualGridIndex   = Geometries_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
-            const prevVisualXY      = Geometries_BoardViewTransform.getVisualGridXY(prevRawX, prevRawY, mapSize, transformId);
+            const visualGridIndex   = Geometries_Utils_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, transformId);
+            const prevVisualXY      = Geometries_Utils_BoardViewTransform.getVisualGridXY(prevRawX, prevRawY, mapSize, transformId);
             const currentX          = visualGridIndex.getX();
             const previousX         = prevVisualXY.x;
             if (currentX < previousX) {

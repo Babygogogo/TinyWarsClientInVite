@@ -1,21 +1,33 @@
 import {
     Common_View_CommonMapView,
+    Geometries_Utils_BoardViewTransform,
+    Geometries_Constants,
+    Graphics_Utils,
+    Helpers_Misc,
+    Tween_Executor,
     Ui_Components_UiContainer,
+    Ui_Components_UiZoomableComponent,
     Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
-    Ui_Components_UiZoomableComponent,
-    type GameConfigs_GameConfig,
-    type Ui_Interfaces_IUiZoomableMap,
-    type Helpers_PointerInput,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type GameConfigs_GameConfig,
+    type Helpers_PointerInput,
+    type Ui_Interfaces_IUiZoomableMap,
 } from "../../internal.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
+const getGridWidth  = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
+const getGridHeight = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
+
 export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer implements Ui_Interfaces_IUiZoomableMap.IUiZoomableMap {
     private readonly _mapView           = new Common_View_CommonMapView.CommonMapView();
     private readonly _zoomableComponent = new Ui_Components_UiZoomableComponent.UiZoomableComponent();
+    private _spacingForLeft             = 0;
+    private _spacingForRight            = 0;
+    private _spacingForTop              = 0;
+    private _spacingForBottom           = 0;
 
     public constructor() {
         super();
@@ -37,9 +49,10 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         overridingPlayers   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
     }): void {
         const mapView = this._mapView;
-        mapView.showMapByMapData({ mapRawData, gameConfig, overridingPlayers });
+        mapView.showMapByMapData({ mapRawData : mapRawData, gameConfig : gameConfig, overridingPlayers : overridingPlayers });
 
         const zoom = this._zoomableComponent;
+        Tween_Executor.Executor.removeTweens(zoom);
         zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
         zoom.setContentScale(0, true);
     }
@@ -49,15 +62,94 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         showInitialWarData  : boolean;
     }): Promise<void> {
         const mapView = this._mapView;
-        await mapView.showMapByWarData({ warData, showInitialWarData, overridingPlayers });
+        await mapView.showMapByWarData({ warData : warData, showInitialWarData : showInitialWarData, overridingPlayers : overridingPlayers });
 
         const zoom = this._zoomableComponent;
+        Tween_Executor.Executor.removeTweens(zoom);
         zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
         zoom.setContentScale(0, true);
     }
 
     public clearMap(): void {
+        const zoom = this._zoomableComponent;
+        Tween_Executor.Executor.removeTweens(zoom);
         this._mapView.clear();
+        zoom.setContentSize(0, 0);
+    }
+
+    public getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId {
+        return this._mapView.getBoardViewTransformId();
+    }
+    public setBoardViewTransformId(transformId: Geometries_Constants.BoardViewTransformId): boolean {
+        const mapView           = this._mapView;
+        const mapSize           = mapView.getMapSize();
+        const oldTransformId    = mapView.getBoardViewTransformId();
+        if ((mapSize == null)                                                               ||
+            (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+            (transformId === oldTransformId)
+        ) {
+            return false;
+        }
+
+        const zoom = this._zoomableComponent;
+        Tween_Executor.Executor.removeTweens(zoom);
+
+        const gridWidth         = getGridWidth();
+        const gridHeight        = getGridHeight();
+        const boundaryWidth     = zoom.getUnscaledWidth() - this._spacingForLeft - this._spacingForRight;
+        const boundaryHeight    = zoom.getUnscaledHeight() - this._spacingForTop - this._spacingForBottom;
+        const oldContentWidth   = zoom.getContentWidth();
+        const oldContentHeight  = zoom.getContentHeight();
+        const oldScale          = zoom.getContentScale();
+        const hasValidViewport  = (boundaryWidth > 0) && (boundaryHeight > 0) && (oldContentWidth > 0) && (oldContentHeight > 0) && (oldScale > 0);
+        const oldMinScale       = hasValidViewport ? Math.min(boundaryWidth / oldContentWidth, boundaryHeight / oldContentHeight) : 0;
+        const wasAtMinScale     = (!hasValidViewport) || (oldScale <= oldMinScale + 1e-6);
+        const centerX           = this._spacingForLeft + boundaryWidth / 2;
+        const centerY           = this._spacingForTop + boundaryHeight / 2;
+        const logicalCenter     = wasAtMinScale
+            ? null
+            : Geometries_Utils_BoardViewTransform.getLogicalContinuousGridPoint(
+                ((centerX - zoom.getContentX()) / oldScale) / gridWidth,
+                ((centerY - zoom.getContentY()) / oldScale) / gridHeight,
+                mapSize,
+                oldTransformId,
+            );
+
+        if (!mapView.setBoardViewTransformId(transformId)) {
+            return false;
+        }
+
+        zoom.setContentSize(mapView.getScaledWidth(), mapView.getScaledHeight());
+        if (logicalCenter == null) {
+            zoom.setContentScale(0, true);
+        } else {
+            const newScale          = zoom.getContentScale();
+            const newVisualCenter   = Geometries_Utils_BoardViewTransform.getVisualContinuousGridPoint(
+                logicalCenter.x,
+                logicalCenter.y,
+                mapSize,
+                transformId,
+            );
+            zoom.setContentX(zoom.getRevisedContentX(centerX - newVisualCenter.x * gridWidth * newScale), false);
+            zoom.setContentY(zoom.getRevisedContentY(centerY - newVisualCenter.y * gridHeight * newScale), false);
+        }
+
+        return true;
+    }
+    public rotateBoardClockwise90(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateClockwise90(this.getBoardViewTransformId()));
+    }
+    public rotateBoardCounterClockwise90(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateCounterClockwise90(this.getBoardViewTransformId()));
+    }
+    public flipBoardHorizontal(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipHorizontal(this.getBoardViewTransformId()));
+    }
+    public flipBoardVertical(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipVertical(this.getBoardViewTransformId()));
+    }
+    public resetBoardViewTransform(): boolean {
+        return this.setBoardViewTransformId(Geometries_Constants.BoardViewTransformId.Identity);
     }
 
     public setContentCursor(style: Helpers_PointerInput.MouseStyleType): void {
@@ -70,6 +162,10 @@ export class UiZoomableMap extends Ui_Components_UiContainer.UiContainer impleme
         this._zoomableComponent.setTouchListenerEnabled(enabled);
     }
     public setBoundarySpacings(left = 0, right = 0, top = 0, bottom = 0): void {
+        this._spacingForLeft    = left;
+        this._spacingForRight   = right;
+        this._spacingForTop     = top;
+        this._spacingForBottom  = bottom;
         this._zoomableComponent.setBoundarySpacings(left, right, top, bottom);
     }
 }

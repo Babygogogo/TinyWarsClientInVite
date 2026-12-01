@@ -1,6 +1,6 @@
 import {
     Egret_LocalStorage,
-    Geometries_BoardViewTransform,
+    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Helpers_Cookies,
     Helpers_Gzip,
@@ -277,13 +277,13 @@ export function setSpwBoardViewTransformId(userId: number, slotIndex: number, tr
 
 function getBoardViewTransformId(key: string): Geometries_Constants.BoardViewTransformId {
     const value = getInt(key);
-    return (value != null) && (Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(value))
+    return (value != null) && (Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(value))
         ? value
         : Geometries_Constants.BoardViewTransformId.Identity;
 }
 function setBoardViewTransformId(key: string, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
     if ((transformId == null)                                                           ||
-        (!Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+        (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
         (transformId === Geometries_Constants.BoardViewTransformId.Identity)
     ) {
         deleteValue(key);

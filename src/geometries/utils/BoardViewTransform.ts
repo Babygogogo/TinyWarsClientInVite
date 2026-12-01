@@ -1,12 +1,19 @@
 import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MapSize,
+    BaseWar_Model_War,
     Geometries_Constants,
+    HalfwayReplayWar_Model_HrwWar,
+    LocalData_Storage,
+    MultiPlayerWar_Model_MpwWar,
+    ReplayWar_Model_RwWar,
+    SinglePlayerWars_War,
     TileBases_Utils,
     TileDecorations_Utils,
     TileObjects_Utils,
+    Users_Model,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../internal.ts";
+} from "../../internal.ts";
 
 const SYMMETRY_SEQUENCE_MAP: Record<Geometries_Constants.BoardViewTransformId, readonly Geometries_Constants.SymmetryTypeId[]> = {
     [Geometries_Constants.BoardViewTransformId.Identity]      : [],
@@ -261,4 +268,58 @@ export function getVisualTileObjectTypeAndShapeId(
         objectTypeId  : curTypeId,
         objectShapeId : curShapeId,
     };
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export function loadBoardViewTransformId(war: BaseWar_Model_War.War): Geometries_Constants.BoardViewTransformId {
+    if ((war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) || (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar)) {
+        const warId = war.getWarId();
+        return warId == null
+            ? Geometries_Constants.BoardViewTransformId.Identity
+            : LocalData_Storage.getMpwBoardViewTransformId(warId);
+    }
+
+    if (war instanceof ReplayWar_Model_RwWar.RwWar) {
+        const replayId = war.getRawReplayId();
+        return (replayId != null) && (replayId >= 0)
+            ? LocalData_Storage.getRwBoardViewTransformId(replayId)
+            : Geometries_Constants.BoardViewTransformId.Identity;
+    }
+
+    if (war instanceof SinglePlayerWars_War.War) {
+        const slotIndex = war.getSaveSlotIndex();
+        const userId    = Users_Model.getSelfUserId();
+        return (slotIndex != null) && (userId != null)
+            ? LocalData_Storage.getSpwBoardViewTransformId(userId, slotIndex)
+            : Geometries_Constants.BoardViewTransformId.Identity;
+    }
+
+    return Geometries_Constants.BoardViewTransformId.Identity;
+}
+
+export function saveBoardViewTransformId(war: BaseWar_Model_War.War, transformId: Geometries_Constants.BoardViewTransformId): void {
+    if ((war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) || (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar)) {
+        const warId = war.getWarId();
+        if (warId != null) {
+            LocalData_Storage.setMpwBoardViewTransformId(warId, transformId);
+        }
+        return;
+    }
+
+    if (war instanceof ReplayWar_Model_RwWar.RwWar) {
+        const replayId = war.getRawReplayId();
+        if ((replayId != null) && (replayId >= 0)) {
+            LocalData_Storage.setRwBoardViewTransformId(replayId, transformId);
+        }
+        return;
+    }
+
+    if (war instanceof SinglePlayerWars_War.War) {
+        const slotIndex = war.getSaveSlotIndex();
+        const userId    = Users_Model.getSelfUserId();
+        if ((slotIndex != null) && (userId != null)) {
+            LocalData_Storage.setSpwBoardViewTransformId(userId, slotIndex, transformId);
+        }
+        return;
+    }
 }

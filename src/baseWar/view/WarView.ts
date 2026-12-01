@@ -8,21 +8,16 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiZoomableComponent,
     Egret_Egret,
-    Geometries_BoardViewTransform,
     Geometries_Constants,
+    Geometries_Utils_BoardViewTransform,
     Graphics_Utils,
-    HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
     Lang_Constants,
     Lang_Utils,
-    LocalData_Storage,
     MapEditor_Model_MeWar,
-    MultiPlayerWar_Model_MpwWar,
     Notifications_Dispatcher,
     Numbers_Utils,
-    ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
-    SinglePlayerWars_War,
     Stages_StageManager,
     Tween_Executor,
     Ui_Components_UiContainer,
@@ -124,7 +119,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         const fieldContainer    = this._fieldContainer;
         const padding           = getPadding(war);
         this._war                           = war;
-        this._boardViewTransformId          = this._initialBoardViewTransformId ?? loadBoardViewTransformId(war);
+        this._boardViewTransformId          = this._initialBoardViewTransformId ?? Geometries_Utils_BoardViewTransform.loadBoardViewTransformId(war);
         this._initialBoardViewTransformId   = null;
         const visualMapSize                 = this.getVisualMapSize(mapSize);
         fieldContainer.setBoundarySpacings(padding.left, padding.right, padding.top, padding.bottom);
@@ -179,7 +174,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     }
 
     public setInitialBoardViewTransformId(transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
-        this._initialBoardViewTransformId = (transformId != null) && (Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))
+        this._initialBoardViewTransformId = (transformId != null) && (Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))
             ? transformId
             : null;
     }
@@ -190,7 +185,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     public saveBoardViewTransformId(): void {
         const war = this._war;
         if (war != null) {
-            saveBoardViewTransformId(war, this._boardViewTransformId);
+            Geometries_Utils_BoardViewTransform.saveBoardViewTransformId(war, this._boardViewTransformId);
         }
     }
     public setBoardViewTransformId(transformId: Geometries_Constants.BoardViewTransformId): boolean {
@@ -198,7 +193,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         if ((war == null)                                                                   ||
             (war.getIsExecutingAction())                                                    ||
             (war.getActionPlanner()?.checkIsStateRequesting())                              ||
-            (!Geometries_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+            (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
             (transformId === this._boardViewTransformId)
         ) {
             return false;
@@ -214,7 +209,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         const gridHeight        = getGridHeight();
         const mapSize           = war.getTileMap().getMapSize();
         const oldLocalCenter    = container.getContentsContainerGlobalToLocal({ x : centerStageX, y : centerStageY });
-        const logicalCenter     = Geometries_BoardViewTransform.getLogicalContinuousGridPoint(
+        const logicalCenter     = Geometries_Utils_BoardViewTransform.getLogicalContinuousGridPoint(
             oldLocalCenter.x / gridWidth,
             oldLocalCenter.y / gridHeight,
             mapSize,
@@ -229,7 +224,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
             visualMapSize.getHeight() * gridHeight,
         );
 
-        const newVisualCenter   = Geometries_BoardViewTransform.getVisualContinuousGridPoint(
+        const newVisualCenter   = Geometries_Utils_BoardViewTransform.getVisualContinuousGridPoint(
             logicalCenter.x,
             logicalCenter.y,
             mapSize,
@@ -247,35 +242,35 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         return true;
     }
     public rotateBoardClockwise90(): boolean {
-        return this.setBoardViewTransformId(Geometries_BoardViewTransform.rotateClockwise90(this._boardViewTransformId));
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateClockwise90(this._boardViewTransformId));
     }
     public rotateBoardCounterClockwise90(): boolean {
-        return this.setBoardViewTransformId(Geometries_BoardViewTransform.rotateCounterClockwise90(this._boardViewTransformId));
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateCounterClockwise90(this._boardViewTransformId));
     }
     public flipBoardHorizontal(): boolean {
-        return this.setBoardViewTransformId(Geometries_BoardViewTransform.flipHorizontal(this._boardViewTransformId));
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipHorizontal(this._boardViewTransformId));
     }
     public flipBoardVertical(): boolean {
-        return this.setBoardViewTransformId(Geometries_BoardViewTransform.flipVertical(this._boardViewTransformId));
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipVertical(this._boardViewTransformId));
     }
     public resetBoardViewTransform(): boolean {
         return this.setBoardViewTransformId(Geometries_Constants.BoardViewTransformId.Identity);
     }
 
     public getVisualMapSize(mapSize: AuxiliaryTypes_MapSize.MapSize): AuxiliaryTypes_MapSize.MapSize {
-        return Geometries_BoardViewTransform.getVisualMapSize(mapSize, this._boardViewTransformId);
+        return Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, this._boardViewTransformId);
     }
     public getVisualGridIndex(
         gridIndex   : AuxiliaryTypes_GridIndex.GridIndex,
         mapSize     : AuxiliaryTypes_MapSize.MapSize,
     ): AuxiliaryTypes_GridIndex.GridIndex {
-        return Geometries_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, this._boardViewTransformId);
+        return Geometries_Utils_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, this._boardViewTransformId);
     }
     public getLogicalGridIndex(
         visualGridIndex : AuxiliaryTypes_GridIndex.GridIndex,
         mapSize         : AuxiliaryTypes_MapSize.MapSize,
     ): AuxiliaryTypes_GridIndex.GridIndex {
-        return Geometries_BoardViewTransform.getLogicalGridIndex(visualGridIndex, mapSize, this._boardViewTransformId);
+        return Geometries_Utils_BoardViewTransform.getLogicalGridIndex(visualGridIndex, mapSize, this._boardViewTransformId);
     }
 
     public tweenGridToCentralArea(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
@@ -427,58 +422,5 @@ function getPadding(war: BaseWar_Model_War.War): Padding {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.MapEditor));
     } else {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));
-    }
-}
-
-export function loadBoardViewTransformId(war: BaseWar_Model_War.War): Geometries_Constants.BoardViewTransformId {
-    if ((war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) || (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar)) {
-        const warId = war.getWarId();
-        return warId == null
-            ? Geometries_Constants.BoardViewTransformId.Identity
-            : LocalData_Storage.getMpwBoardViewTransformId(warId);
-    }
-
-    if (war instanceof ReplayWar_Model_RwWar.RwWar) {
-        const replayId = war.getRawReplayId();
-        return (replayId != null) && (replayId >= 0)
-            ? LocalData_Storage.getRwBoardViewTransformId(replayId)
-            : Geometries_Constants.BoardViewTransformId.Identity;
-    }
-
-    if (war instanceof SinglePlayerWars_War.War) {
-        const slotIndex = war.getSaveSlotIndex();
-        const userId    = Users_Model.getSelfUserId();
-        return (slotIndex != null) && (userId != null)
-            ? LocalData_Storage.getSpwBoardViewTransformId(userId, slotIndex)
-            : Geometries_Constants.BoardViewTransformId.Identity;
-    }
-
-    return Geometries_Constants.BoardViewTransformId.Identity;
-}
-
-export function saveBoardViewTransformId(war: BaseWar_Model_War.War, transformId: Geometries_Constants.BoardViewTransformId): void {
-    if ((war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) || (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar)) {
-        const warId = war.getWarId();
-        if (warId != null) {
-            LocalData_Storage.setMpwBoardViewTransformId(warId, transformId);
-        }
-        return;
-    }
-
-    if (war instanceof ReplayWar_Model_RwWar.RwWar) {
-        const replayId = war.getRawReplayId();
-        if ((replayId != null) && (replayId >= 0)) {
-            LocalData_Storage.setRwBoardViewTransformId(replayId, transformId);
-        }
-        return;
-    }
-
-    if (war instanceof SinglePlayerWars_War.War) {
-        const slotIndex = war.getSaveSlotIndex();
-        const userId    = Users_Model.getSelfUserId();
-        if ((slotIndex != null) && (userId != null)) {
-            LocalData_Storage.setSpwBoardViewTransformId(userId, slotIndex, transformId);
-        }
-        return;
     }
 }

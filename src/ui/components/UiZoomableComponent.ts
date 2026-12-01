@@ -2,7 +2,7 @@ import {
     Notifications_Dispatcher,
     Tween_Executor,
     Helpers_Misc,
-    Geometries_Utils,
+    Geometries_Utils_Common,
     Helpers_PointerInput,
     Ui_Components_UiContainer,
     Ui_Components_UiContainerBase,
@@ -313,8 +313,8 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
             oldPoints.push(contents.globalToLocal(point.x, point.y));
         }
 
-        return Geometries_Utils.getPointDistance(newPoints[0].x, newPoints[0].y, newPoints[1].x, newPoints[1].y)
-            /  Geometries_Utils.getPointDistance(oldPoints[0].x, oldPoints[0].y, oldPoints[1].x, oldPoints[1].y);
+        return Geometries_Utils_Common.getPointDistance(newPoints[0].x, newPoints[0].y, newPoints[1].x, newPoints[1].y)
+            /  Geometries_Utils_Common.getPointDistance(oldPoints[0].x, oldPoints[0].y, oldPoints[1].x, oldPoints[1].y);
     }
 
     private _getCenterPoint(touches: AuxiliaryTypes_AuxiliaryTypes.TouchPoints): AuxiliaryTypes_AuxiliaryTypes.Point {
