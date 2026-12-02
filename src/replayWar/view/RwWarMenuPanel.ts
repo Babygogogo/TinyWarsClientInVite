@@ -6,8 +6,8 @@ import {
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
     ReplayWar_Model_RwModel,
     ReplayWar_Model_RwProxy,
     ReplayWars_Constants,
@@ -100,7 +100,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0872),
             callback   : async () => {
-                const mapEditorData             = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                const mapEditorData             = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                 const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent ?? null;
                 if (srcNormalMapIdForAddEvent == null) {
                     Helpers_GameFlow.gotoMapEditorWar({
@@ -233,7 +233,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             needConfirmOverwrite : true,
             needNonEmptySlot     : false,
             getHelpText          : null,
-            callback             : async slotIndex => MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+            callback             : async slotIndex => MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                 slotIndex                 : slotIndex,
                 mapRawData                : await war.serializeForMap(),
                 needReview                : false,

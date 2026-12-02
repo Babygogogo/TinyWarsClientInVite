@@ -8,7 +8,7 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -20,7 +20,7 @@ import type { WarEventCondition } from "../../proto/schema/CommonProto/WarEvent/
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
 export interface OpenData {
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     fullData    : WarEventFullData;
     condition   : WarEventCondition;
 }
@@ -92,7 +92,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForTypeRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    war             : MapEditor_Model_MeWar.MeWar;
+    war             : MapEditor_Models_MeWar.MeWar;
     fullData        : WarEventFullData;
     newConditionType: WarEvents_Conditions_Constants.ConditionTypeId;
     condition       : WarEventCondition;

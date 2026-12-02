@@ -9,7 +9,7 @@ import {
     Helpers_Text,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     SinglePlayerWars_War,
     Sounds_Constants,
@@ -149,7 +149,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const war       = this.getOpenData()?.war;
         const canDelete = (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar)
             || (war instanceof SinglePlayerWars_War.War)
-            || (war instanceof MapEditor_Model_MeWar.MeWar);
+            || (war instanceof MapEditor_Models_MeWar.MeWar);
         for (let i = 0; i < this._cellList.length; ++i) {
             if (this._cellList[i] === dispatcher) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitDetailPanel, {

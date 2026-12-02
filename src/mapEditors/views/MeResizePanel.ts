@@ -1,11 +1,11 @@
 import {
-    MapEditor_Model_MeHelpers,
+    MapEditor_Models_MeHelpers,
     Maps_Constants,
     Notifications_Dispatcher,
     GamePanels_Dict,
     Helpers_Misc,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MapSize,
     GamePanels_Manager,
@@ -116,7 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const war               = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar());
+        const war               = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
         const { width, height } = war.getTileMap().getMapSize().getWH();
         const newWidth          = width + deltaLeft + deltaRight;
         const newHeight         = height + deltaTop + deltaBottom;
@@ -126,7 +126,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const gameConfig    = war.getGcData();
-        const tempData      = MapEditor_Model_MeHelpers.resizeMap({
+        const tempData      = MapEditor_Models_MeHelpers.resizeMap({
             mapRawData : await war.serializeForMap(),
             newWidth   : width + Math.max(0, deltaLeft) + Math.max(0, deltaRight),
             newHeight  : height + Math.max(0, deltaTop) + Math.max(0, deltaBottom),
@@ -134,8 +134,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
         war.stopRunning();
         await war.initWithMapRawData({
-            mapRawData : MapEditor_Model_MeHelpers.resizeMap({
-                mapRawData : MapEditor_Model_MeHelpers.addOffset({
+            mapRawData : MapEditor_Models_MeHelpers.resizeMap({
+                mapRawData : MapEditor_Models_MeHelpers.addOffset({
                     mapRawData : tempData,
                     offsetX    : deltaLeft,
                     offsetY    : deltaTop,
@@ -258,7 +258,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForData(): void {
-        const war                   = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar());
+        const war                   = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
         const { width, height }     = war.getTileMap().getMapSize().getWH();
         this._labelCurrWidth.setText("" + width);
         this._labelCurrHeight.setText("" + height);

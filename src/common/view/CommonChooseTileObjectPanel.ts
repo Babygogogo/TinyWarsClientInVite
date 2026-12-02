@@ -14,7 +14,7 @@ import {
     Ui_Components_UiPanel,
     Users_Model,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -223,7 +223,7 @@ class PlayerIndexRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 }
 
 interface DataForTileObjectRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileObject   : MapEditor_Model_MeTypes.DataForDrawTileObject;
+    dataForDrawTileObject   : MapEditor_Models_MeTypes.DataForDrawTileObject;
     skinId                  : number;
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     panel                   : Panel;

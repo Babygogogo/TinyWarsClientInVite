@@ -10,7 +10,7 @@ import {
     GameConfigs_Provider,
     Helpers_Collection,
     Helpers_GameFlow,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeProxy,
     NormalMap_Model_NormalMapProxy,
     FloatText,
     Lang_Constants, Lang_TextType,
@@ -166,7 +166,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 needNonEmptySlot     : false,
                 getHelpText          : null,
                 callback             : slotIndex => {
-                    MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                    MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,
                         mapRawData                : mapRawData,
                         needReview                : false,

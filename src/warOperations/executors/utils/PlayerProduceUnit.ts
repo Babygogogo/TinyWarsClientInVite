@@ -8,7 +8,7 @@ import {
     Helpers_Team,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Numbers_Utils,
     Players_Player,
@@ -184,7 +184,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
 async function getDesc(war: BaseWar_Model_War.War, action: WoPlayerProduceUnit, gcData: GameConfigs_GameConfig.GameConfig): Promise<string | null> {
     if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
         return `${Lang_Utils.getText(Lang_TextType.TextType.B0095)} ${war.getWarOperationDescSuffix()}`;
-    } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
         return null;

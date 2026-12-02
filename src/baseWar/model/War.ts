@@ -15,7 +15,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     NormalMap_Model_NormalMapModel,
     Players_Constants,
@@ -359,7 +359,7 @@ export abstract class War {
                     tile.flushDataToView();
                 }
 
-            } else if (this instanceof MapEditor_Model_MeWar.MeWar) {
+            } else if (this instanceof MapEditor_Models_MeWar.MeWar) {
                 for (const tile of this.getTileMap().getAllTiles()) {
                     tile.setHasFog(false);
                     tile.flushDataToView();

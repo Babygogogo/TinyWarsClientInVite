@@ -7,7 +7,7 @@ import {
     GameConfigs_Provider,
     Geometries_Constants,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Maps_Constants,
     PlayerRules_Utils,
     Players_Constants,
@@ -25,7 +25,7 @@ import {
     WarRules_Utils_Template,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_MapSize,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeTypes,
     type Tiles_Tile,
     type Tiles_TileMap,
     type Units_Unit,
@@ -566,7 +566,7 @@ export function reviseAllUnitIds(unitMap: Units_UnitMap.UnitMap): void {
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export function getAsymmetricalCounters(war: MapEditor_Model_MeWar.MeWar): MapEditor_Model_MeTypes.AsymmetricalCounters {
+export function getAsymmetricalCounters(war: MapEditor_Models_MeWar.MeWar): MapEditor_Models_MeTypes.AsymmetricalCounters {
     const tileMap               = war.getTileMap();
     const mapSize               = tileMap.getMapSize();
     const { width, height }     = mapSize.getWH();
@@ -991,7 +991,7 @@ export async function getCriticalErrorCodeForMapRawData(mapRawData: MapRawData):
         return Utils_ClientErrorCode.ClientErrorCode.MeUtility_GetSevereErrorCodeForMapRawData_00;
     }
 
-    const war = new MapEditor_Model_MeWar.MeWar(false);
+    const war = new MapEditor_Models_MeWar.MeWar(false);
     try {
         await war.initWithMapRawData({
             mapRawData                : mapRawData,

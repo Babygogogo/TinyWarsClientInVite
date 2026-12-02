@@ -18,8 +18,8 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Users_Model,
-    type MapEditor_Model_MeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -32,7 +32,7 @@ import {
 const MAX_RECENT_COUNT = 10;
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -102,7 +102,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateListTileObject();
     }
 
-    public async updateOnChooseTileObject(data: MapEditor_Model_MeTypes.DataForDrawTileObject): Promise<void> {
+    public async updateOnChooseTileObject(data: MapEditor_Models_MeTypes.DataForDrawTileObject): Promise<void> {
         const war = this.getOpenData()?.war;
         if (war == null) {
             return;
@@ -311,10 +311,10 @@ class PlayerIndexRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 }
 
 interface DataForTileObjectRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileObject   : MapEditor_Model_MeTypes.DataForDrawTileObject;
+    dataForDrawTileObject   : MapEditor_Models_MeTypes.DataForDrawTileObject;
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     panel                   : Panel;
-    war                     : MapEditor_Model_MeWar.MeWar;
+    war                     : MapEditor_Models_MeWar.MeWar;
 }
 class TileObjectRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForTileObjectRenderer> {
     private readonly _group!        : Ui_Interfaces_IUiContainer.IUiContainer;

@@ -2,7 +2,7 @@ import {
     Tiles_Utils_Serialization,
     GamePanels_Dict,
     Helpers_Misc,
-    MapEditor_Model_MeHelpers,
+    MapEditor_Models_MeHelpers,
     TileBases_Utils,
     TileDecorations_Utils,
     TileObjects_Utils,
@@ -13,7 +13,7 @@ import {
     Geometries_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -22,7 +22,7 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -525,12 +525,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 }
 
-function autoFillTile(war: MapEditor_Model_MeWar.MeWar, dstGridIndex: AuxiliaryTypes_GridIndex.GridIndex, symmetryType: Geometries_Constants.SymmetryTypeId): void {
+function autoFillTile(war: MapEditor_Models_MeWar.MeWar, dstGridIndex: AuxiliaryTypes_GridIndex.GridIndex, symmetryType: Geometries_Constants.SymmetryTypeId): void {
     const tileMap           = war.getTileMap();
     const gameConfig        = war.getGcData();
     const drawer            = war.getDrawer();
     const dstTile           = tileMap.getTile(dstGridIndex);
-    const srcTile           = tileMap.getTile(Helpers_Misc.getExisted(MapEditor_Model_MeHelpers.getSymmetricalGridIndex(dstGridIndex, symmetryType, tileMap.getMapSize())));
+    const srcTile           = tileMap.getTile(Helpers_Misc.getExisted(MapEditor_Models_MeHelpers.getSymmetricalGridIndex(dstGridIndex, symmetryType, tileMap.getMapSize())));
     const decorationType    = srcTile.getDecorationTypeId();
     const decorationShapeId = srcTile.getDecorationShapeId();
     const objectType        = srcTile.getObjectTypeId();

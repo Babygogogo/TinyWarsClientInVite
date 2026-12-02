@@ -4,7 +4,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
     SinglePlayerWars_War,
@@ -82,7 +82,7 @@ async function getDesc(war: BaseWar_Model_War.War, action: WoSystemDestroyPlayer
     if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
         const playerIndex = Helpers_Misc.getExisted(action.getExtraData()?.getTargetPlayerIndex());
         return `P${playerIndex} ${await war.getPlayer(playerIndex).getNickname()} ${Lang_Utils.getText(Lang_TextType.TextType.B0450)} ${war.getWarOperationDescSuffix()}`;
-    } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
         const playerIndex = Helpers_Misc.getExisted(action.getExtraData()?.getTargetPlayerIndex());

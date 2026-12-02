@@ -74,7 +74,7 @@ import {
     Units_Constants,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type AuxiliaryTypes_MapSize,
 } from "../../../internal.ts";
 import { WarEventAction } from "../../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
@@ -244,7 +244,7 @@ export function checkIsPersistentAction(action: WarEventAction): boolean {
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export function openActionModifyPanel(war: MapEditor_Model_MeWar.MeWar, fullData: WarEventFullData, action: WarEventAction): void {
+export function openActionModifyPanel(war: MapEditor_Models_MeWar.MeWar, fullData: WarEventFullData, action: WarEventAction): void {
     // todo: handle more action types.
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaAddUnitOnMapSimplePanel);
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaSetViewpointExprPanel);

@@ -6,7 +6,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Players_Constants,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -14,8 +14,8 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     type GameConfigs_GameConfig,
-    type MapEditor_Model_MeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -27,7 +27,7 @@ import {
 const MAX_RECENT_COUNT = 10;
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -88,7 +88,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateListUnit();
     }
 
-    public async updateOnChooseUnit(data: MapEditor_Model_MeTypes.DataForDrawUnit): Promise<void> {
+    public async updateOnChooseUnit(data: MapEditor_Models_MeTypes.DataForDrawUnit): Promise<void> {
         const dataList      = this._dataListForRecent;
         const filteredList  = dataList.filter(v => {
             const oldData = v.dataForDrawUnit;
@@ -233,7 +233,7 @@ class PlayerIndexRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 }
 
 interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawUnit : MapEditor_Model_MeTypes.DataForDrawUnit;
+    dataForDrawUnit : MapEditor_Models_MeTypes.DataForDrawUnit;
     panel           : Panel;
     gameConfig      : GameConfigs_GameConfig.GameConfig;
 }
@@ -284,7 +284,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         const dataForDrawUnit   = openData.dataForDrawUnit;
         panel.updateOnChooseUnit(dataForDrawUnit);
         panel.closePanel();
-        Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()).getDrawer().setModeDrawUnit(dataForDrawUnit);
+        Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()).getDrawer().setModeDrawUnit(dataForDrawUnit);
     }
 
     private _updateView(): void {

@@ -15,10 +15,10 @@ import {
     Keyboard_KbTypes,
     Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Notifications_Dispatcher,
     Numbers_Utils,
@@ -351,7 +351,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
 
         } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Escape)) {
             data.isHandled = true;
-            if (war instanceof MapEditor_Model_MeWar.MeWar) {
+            if (war instanceof MapEditor_Models_MeWar.MeWar) {
                 war.getDrawer().setModePreview();
                 Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
             } else {
@@ -359,7 +359,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
             }
 
         } else if ((newKeys.has(Keyboard_KbTypes.KeyCode.S)) && (allKeys.has(Keyboard_KbTypes.KeyCode.Control))) {
-            if (war instanceof MapEditor_Model_MeWar.MeWar) {
+            if (war instanceof MapEditor_Models_MeWar.MeWar) {
                 data.isHandled = true;
 
                 const currentTime   = Date.now();
@@ -382,17 +382,17 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
                 // }
 
                 const slotIndex = war.getMapSlotIndex();
-                if (slotIndex === await MapEditor_Model_MeModel.getReviewingMapSlotIndex()) {
+                if (slotIndex === await MapEditor_Models_MeModel.getReviewingMapSlotIndex()) {
                     FloatText.showLang(Lang_TextType.TextType.A0422);
                     return;
                 }
 
                 const mapRawData = await war.serializeForMap();
-                MapEditor_Model_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData).then(errorCode => {
+                MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData).then(errorCode => {
                     if (errorCode) {
                         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0304));
                     } else {
-                        MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                        MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                             slotIndex                 : slotIndex,
                             mapRawData                : mapRawData,
                             needReview                : false,

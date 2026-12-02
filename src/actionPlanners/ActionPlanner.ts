@@ -55,7 +55,7 @@ import {
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     Logger,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Notifications_Dispatcher,
     ReplayWar_Model_RwWar,
@@ -166,7 +166,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
             return new Set();
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             return new Set();
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
@@ -198,7 +198,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
             return false;
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             return false;
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
@@ -353,7 +353,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
                 GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwDamagePreviewPanel);
             }
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             // nothing to do
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {

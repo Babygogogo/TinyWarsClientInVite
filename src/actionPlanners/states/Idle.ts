@@ -1,6 +1,6 @@
 import {
     HalfwayReplayWar_Model_HrwWar,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
     ActionPlanners_Constants,
@@ -54,7 +54,7 @@ export class Idle implements ActionPlanners_States_IState.IState {
                 }
             }
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             return ActionPlanners_Constants.StateId.Idle;
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {

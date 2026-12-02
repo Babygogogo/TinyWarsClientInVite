@@ -1,22 +1,21 @@
 import {
     BaseWar_Model_War,
-    WarEvents_Manager,
-    MapEditor_Model_MeDrawer,
     BootTimers_Constants,
-    type GameConfigs_GameConfig,
-    type AuxiliaryTypes_AuxiliaryTypes,
-    WarRules_Utils_Template,
-    MapEditor_Model_MeHelpers,
-    WarEvents_Actions_Utils_Common,
-    Helpers_Misc,
-    PlayerRules_Utils,
-    Users_Model,
-    Timer_TimerModel,
     Helpers_Collection,
+    Helpers_Misc,
+    MapEditor_Models_MeDrawer,
+    MapEditor_Models_MeHelpers,
+    PlayerRules_Utils,
     Players_Constants,
+    Timer_TimerModel,
+    Users_Model,
+    WarEvents_Actions_Utils_Common,
+    WarEvents_Manager,
+    WarRules_Utils_Template,
     WarTypes_Constants,
-    type MapEditor_Interface_IMeDrawer,
-    type MapEditor_Model_MeWar,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type GameConfigs_GameConfig,
+    type MapEditor_Models_MeWar,
 } from "../../internal.ts";
 
 import type { CampaignMapData } from "../../proto/schema/CommonProto/Map/CampaignMapData.ts";
@@ -29,8 +28,8 @@ import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/Tem
 import { SerialDrawVoteManager } from "../../proto/schema/CommonProto/WarSerialization/SerialDrawVoteManager.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
-export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWar.MeWar {
-    private readonly _drawer                = new MapEditor_Model_MeDrawer.MeDrawer();
+export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeWar.MeWar {
+    private readonly _drawer                = new MapEditor_Models_MeDrawer.MeDrawer();
     private readonly _warEventManager       = new WarEvents_Manager.Manager();
 
     private _srcNormalMapIdForAddEvent      : number | null = null;
@@ -66,7 +65,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWa
         srcNormalMapIdForAddEvent   : number | null;
         gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
     }): Promise<void> {
-        this.init((await MapEditor_Model_MeHelpers.createISerialWar(mapRawData)).clone(), gameConfig);
+        this.init((await MapEditor_Models_MeHelpers.createISerialWar(mapRawData)).clone(), gameConfig);
 
         this.setSrcNormalMapIdForAddEvent(srcNormalMapIdForAddEvent);
         this.setMapSlotIndex(slotIndex);
@@ -75,7 +74,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWa
         this.setMapDesignerName(mapRawData.getDesignerName() ?? `??`);
         this.setMapNameArray(mapRawData.getMapNameArray());
         this.setMapDescArray(mapRawData.getMapExtraText()?.getMapDescription() ?? []);
-        this._setTemplateWarRuleArray(MapEditor_Model_MeHelpers.createRevisedTemplateWarRuleArrayForMeWar(mapRawData.getTemplateWarRuleArray(), gameConfig));
+        this._setTemplateWarRuleArray(MapEditor_Models_MeHelpers.createRevisedTemplateWarRuleArrayForMeWar(mapRawData.getTemplateWarRuleArray(), gameConfig));
         this.setGroupedMapTagId(mapRawData.getMapTagIdFlags());
         this.setMapSimpleDialogueArray(mapRawData.getMapSimpleDialogueArray());
         this._setCampaignMapData(mapRawData.getCampaignMapData() ?? null);
@@ -83,14 +82,14 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWa
         this._setGridMarkData(gridMarkData);
     }
 
-    public startRunning(): MapEditor_Model_MeWar.MeWar {
+    public startRunning(): MapEditor_Models_MeWar.MeWar {
         super.startRunning();
 
         this.getDrawer().startRunning(this);
 
         return this;
     }
-    public stopRunning(): MapEditor_Model_MeWar.MeWar {
+    public stopRunning(): MapEditor_Models_MeWar.MeWar {
         super.stopRunning();
 
         this.getDrawer().stopRunning();
@@ -182,7 +181,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWa
     }
     public override async serializeForMap(): Promise<MapRawData> {
         const unitMap = this.getUnitMap();
-        MapEditor_Model_MeHelpers.reviseAllUnitIds(unitMap);
+        MapEditor_Models_MeHelpers.reviseAllUnitIds(unitMap);
 
         const mapSize               = unitMap.getMapSize();
         const playersCountUnneutral = this.getPlayersCountUnneutral();
@@ -238,7 +237,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Model_MeWa
         // nothing to do.
     }
 
-    public getDrawer(): MapEditor_Interface_IMeDrawer.IMeDrawer {
+    public getDrawer(): MapEditor_Models_MeDrawer.MeDrawer {
         return this._drawer;
     }
 

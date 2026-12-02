@@ -1,8 +1,8 @@
 import {
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     Players_Player,
@@ -122,11 +122,11 @@ export class PlayerManager {
     }
     public serializeForCreateSfw(): SerialPlayerManager {
         const war = this._getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const maxPlayerIndex    = war.getField().getMaxPlayerIndex();
             const players           : SerialPlayer[] = [];
             for (let playerIndex = Players_Constants.PlayerIndex.Neutral; playerIndex <= maxPlayerIndex; ++playerIndex) {
-                players.push(MapEditor_Model_MeHelpers.createDefaultISerialPlayer(playerIndex));
+                players.push(MapEditor_Models_MeHelpers.createDefaultISerialPlayer(playerIndex));
             }
 
             return SerialPlayerManager.fromJson({
@@ -146,7 +146,7 @@ export class PlayerManager {
     }
     public serializeForCreateMfr(): SerialPlayerManager {
         const war = this._getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const maxPlayerIndex    = war.getField().getMaxPlayerIndex();
             const players           : SerialPlayer[] = [];
             for (let playerIndex = Players_Constants.PlayerIndex.Neutral; playerIndex <= maxPlayerIndex; ++playerIndex) {
@@ -356,7 +356,7 @@ export class PlayerManager {
         if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
             return Helpers_Misc.getExisted(this._watcherTeamIndexesForHrw, Utils_ClientErrorCode.ClientErrorCode.HrwPlayerManager_GetAliveWatcherTeamIndexesForSelf_00);
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             return this.getAliveTeamIndexes(false);
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {

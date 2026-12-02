@@ -1,7 +1,7 @@
 import {
     DeprecatedPositionFilter_Utils,
     Common_Model_CommonModel,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWarBase,
     FloatText,
@@ -152,7 +152,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
                 MultiPlayerWar_Model_MpwProxy.reqMpwCommonSetGridMarkList(Helpers_Misc.getExisted(war.getWarId()), data.getGridIdAndMarkTypeIdList());
 
-            } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+            } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
                 war.getGridMarkData().setGridIdAndMarkTypeIdList(data.getGridIdAndMarkTypeIdList());
 
                 Notifications_Dispatcher.dispatch("GridMarkListChanged", {
@@ -209,7 +209,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
                     data.setGridIdAndMarkTypeIdList(war.getPlayerLoggedIn()?.getGridMarkList() ?? []);
 
-                } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+                } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
                     data.setGridIdAndMarkTypeIdList(war.getGridMarkData().getGridIdAndMarkTypeIdList());
 
                 } else if (war instanceof SinglePlayerWars_War.War) {
@@ -261,7 +261,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonSetHiddenGridMarkTypeIdList(Helpers_Misc.getExisted(war.getWarId()), hiddenMarkTypeIdList);
 
-        } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+        } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
             const data = war.getGridMarkData();
             if (!Helpers_Collection.checkIsSameSet(new Set(data.getHiddenMarkTypeIdList()), new Set(hiddenMarkTypeIdList))) {
                 data.setHiddenMarkTypeIdList(hiddenMarkTypeIdList);
@@ -381,7 +381,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
                         MultiPlayerWar_Model_MpwProxy.reqMpwCommonMarkGrid(Helpers_Misc.getExisted(war.getWarId()), addGridIdArray, [], _selectedMarkTypeId);
 
-                    } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+                    } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
                         GridMarks_Utils.updateGridMarkList(war.getGridMarkData().getGridIdAndMarkTypeIdList(), addGridIdArray, [], _selectedMarkTypeId);
 
                         Notifications_Dispatcher.dispatch("GridMarkListChanged", {
@@ -428,7 +428,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
                         MultiPlayerWar_Model_MpwProxy.reqMpwCommonMarkGrid(Helpers_Misc.getExisted(war.getWarId()), [], deleteGridIdArray, _selectedMarkTypeId);
 
-                    } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+                    } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
                         GridMarks_Utils.updateGridMarkList(war.getGridMarkData().getGridIdAndMarkTypeIdList(), [], deleteGridIdArray, _selectedMarkTypeId);
 
                         Notifications_Dispatcher.dispatch("GridMarkListChanged", {
@@ -523,7 +523,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
             list.setSelectedItemIndexes(itemIndexes);
 
-        } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+        } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
             const hiddenList    = war.getGridMarkData().getHiddenMarkTypeIdList();
             const itemIndexes   : number[] = [];
             for (let index = 0; index < dataArray.length; index++) {

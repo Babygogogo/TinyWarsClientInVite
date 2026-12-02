@@ -11,17 +11,17 @@ import {
     Helpers_Misc,
     NormalMap_Model_NormalMapModel,
     Helpers_Collection,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     GamePanels_Manager,
     Sounds_SoundPlayer,
     Campaigns_Managements_Gateway,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeProxy,
     Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type Egret_Egret,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -29,7 +29,7 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                              : Ui_Interfaces_IUiImage.IUiImage;
@@ -502,14 +502,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             const slotIndex = war.getMapSlotIndex();
-            if (await MapEditor_Model_MeModel.getReviewingMapSlotIndex() === slotIndex) {
+            if (await MapEditor_Models_MeModel.getReviewingMapSlotIndex() === slotIndex) {
                 FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0315));
                 return;
             }
 
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0314),
-                callback   : () => MapEditor_Model_MeProxy.reqMeDeleteSlot(slotIndex),
+                callback   : () => MapEditor_Models_MeProxy.reqMeDeleteSlot(slotIndex),
             });
         }
     }

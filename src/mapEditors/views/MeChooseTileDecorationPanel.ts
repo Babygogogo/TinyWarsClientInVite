@@ -5,7 +5,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -15,8 +15,8 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -29,7 +29,7 @@ import {
 const MAX_RECENT_COUNT = 10;
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -99,7 +99,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    public async updateOnChooseTileDecoration(data: MapEditor_Model_MeTypes.DataForDrawTileDecoration): Promise<void> {
+    public async updateOnChooseTileDecoration(data: MapEditor_Models_MeTypes.DataForDrawTileDecoration): Promise<void> {
         const dataList      = this._dataListForRecent;
         const filteredList  = dataList.filter(v => {
             const oldData = v.dataForDrawTileDecoration;
@@ -110,7 +110,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         dataList[0]         = {
             dataForDrawTileDecoration : data,
             panel                     : this,
-            gameConfig                : Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData()),
+            gameConfig                : Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData()),
         };
         for (const v of filteredList) {
             if (dataList.length < MAX_RECENT_COUNT) {
@@ -173,7 +173,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _createDataForListTileDecoration(): DataForTileDecorationRenderer[] {
-        const gameConfig        = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData());
+        const gameConfig        = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData());
         const decorationType    = this._listType.getFirstSelectedData()?.decorationType;
         const dataList          : DataForTileDecorationRenderer[] = [];
         if (decorationType != null) {
@@ -194,7 +194,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateListType(selectedType: number | undefined): Promise<void> {
-        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData());
+        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData());
         const dataArray     : DataForTypeRenderer[] = [];
         for (const cfg of TileDecorations_Utils.getAllTileDecorationCfgArray()) {
             dataArray.push({
@@ -270,7 +270,7 @@ class TypeRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 }
 
 interface DataForTileDecorationRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileDecoration   : MapEditor_Model_MeTypes.DataForDrawTileDecoration;
+    dataForDrawTileDecoration   : MapEditor_Models_MeTypes.DataForDrawTileDecoration;
     panel                       : Panel;
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
 }
@@ -321,7 +321,7 @@ class TileDecorationRenderer extends Ui_Components_UiListItemRenderer.UiListItem
         const dataForDrawTileDecoration = openData.dataForDrawTileDecoration;
         panel.updateOnChooseTileDecoration(dataForDrawTileDecoration);
         panel.closePanel();
-        Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()).getDrawer().setModeDrawTileDecoration(dataForDrawTileDecoration);
+        Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()).getDrawer().setModeDrawTileDecoration(dataForDrawTileDecoration);
     }
 
     private _updateView(): void {

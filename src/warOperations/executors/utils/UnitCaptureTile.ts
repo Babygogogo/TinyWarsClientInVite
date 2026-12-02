@@ -6,7 +6,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     ReplayWar_Model_RwWarBase,
@@ -225,7 +225,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function getDesc(war: BaseWar_Model_War.War, action: WoUnitCaptureTile): Promise<string | null> {
-    if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
         return null;

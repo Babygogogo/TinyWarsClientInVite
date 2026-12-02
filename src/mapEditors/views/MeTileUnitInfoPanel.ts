@@ -3,7 +3,7 @@ import {
     GamePanels_Manager,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Tiles_Constants_Common,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
@@ -12,8 +12,8 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     type GameConfigs_GameConfig,
-    type MapEditor_Model_MeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -25,7 +25,7 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -267,7 +267,7 @@ class TileRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 
 interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
     count           : number;
-    dataForDrawUnit : MapEditor_Model_MeTypes.DataForDrawUnit;
+    dataForDrawUnit : MapEditor_Models_MeTypes.DataForDrawUnit;
 }
 class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForUnitRenderer> {
     private readonly _group!        : Ui_Interfaces_IUiContainer.IUiContainer;
@@ -313,7 +313,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         }
 
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MeChooseUnitPanel);
-        Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()).getDrawer().setModeDrawUnit(openData.dataForDrawUnit);
+        Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()).getDrawer().setModeDrawUnit(openData.dataForDrawUnit);
     }
 
     private _updateView(): void {

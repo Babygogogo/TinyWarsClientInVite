@@ -2,7 +2,7 @@ import {
     ActionPlanners_Constants,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
     SinglePlayerWars_War,
@@ -50,7 +50,7 @@ export class ChoosingUnitDropDestination implements ActionPlanners_States_IState
                 return ActionPlanners_Constants.StateId.ChoosingUnitAction;
             }
 
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             return ActionPlanners_Constants.StateId.Idle;
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {

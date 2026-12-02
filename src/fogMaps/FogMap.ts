@@ -3,7 +3,7 @@ import {
     FogMaps_Constants,
     Helpers_Collection,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Players_Constants,
     Utils_ClientErrorCode,
     Visibilities_Constants,
@@ -145,7 +145,7 @@ export class FogMap {
     }
     public serializeForCreateSfw(): SerialFogMap {
         const war = this.getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const mapSize           = this.getMapSize();
             const maxPlayerIndex    = war.getField().getMaxPlayerIndex();
             const serialMapsFromPath: DataForFogMapFromPath[] = [];

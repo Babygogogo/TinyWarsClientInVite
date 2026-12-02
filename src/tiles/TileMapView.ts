@@ -16,7 +16,7 @@ import {
     Helpers_Misc,
     Helpers_Text,
     Locations_Constants,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Maps_Views_GridBorder,
     Maps_Views_MapBorder,
     MultiPlayerWar_Model_MpwWar,
@@ -657,7 +657,7 @@ function getGridMarkDataArray(war: BaseWar_Model_War.War): GridIdAndMarkTypeId[]
         const hiddenGridMarkTypeIdList = player.getHiddenGridMarkTypeIdList();
         return player.getGridMarkList().filter(v => !hiddenGridMarkTypeIdList.includes(v.getMarkTypeId()));
 
-    } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+    } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
         const data                      = war.getGridMarkData();
         const hiddenGridMarkTypeIdList  = data.getHiddenMarkTypeIdList();
         return data.getGridIdAndMarkTypeIdList().filter(v => !hiddenGridMarkTypeIdList.includes(v.getMarkTypeId()));

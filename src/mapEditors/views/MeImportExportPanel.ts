@@ -5,14 +5,14 @@ import {
     NormalMap_Model_NormalMapModel,
     Helpers_Misc,
     Common_Model_CommonModel,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Lang_Utils,
     GamePanels_Manager,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type GameConfigs_GameConfig,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -22,7 +22,7 @@ import {
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                              : Ui_Interfaces_IUiImage.IUiImage;
@@ -197,7 +197,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             callback             : async slotIndex => {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeImportContentPanel, {
                     war           : war,
-                    srcMapRawData : Helpers_Misc.getExisted((await MapEditor_Model_MeModel.getMapEditorData(slotIndex))?.mapRawData),
+                    srcMapRawData : Helpers_Misc.getExisted((await MapEditor_Models_MeModel.getMapEditorData(slotIndex))?.mapRawData),
                 });
             },
         });

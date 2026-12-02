@@ -1,9 +1,8 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
-    type MapEditor_Interface_IMeDrawer,
-    type MapEditor_Model_MeTypes,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeTypes,
+    type MapEditor_Models_MeWar,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -25,9 +24,10 @@ import {
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeDrawer,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
     MapEditors_Constants,
     Maps_Constants,
     NormalMap_Model_NormalMapProxy,
@@ -231,10 +231,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelMouseHover.setAutoShrinkWidth(width);
     }
 
-    private _getWar(): MapEditor_Model_MeWar.MeWar {
-        return Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar());
+    private _getWar(): MapEditor_Models_MeWar.MeWar {
+        return Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
     }
-    private _getDrawer(): MapEditor_Interface_IMeDrawer.IMeDrawer {
+    private _getDrawer(): MapEditor_Models_MeDrawer.MeDrawer {
         return this._getWar().getDrawer();
     }
 
@@ -250,21 +250,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const war = MapEditor_Model_MeModel.getWar();
+        const war = MapEditor_Models_MeModel.getWar();
         if ((war == null) || (!war.getIsMapModified()) || (war.getIsReviewingMap())) {
             return;
         }
 
         const slotIndex = war.getMapSlotIndex();
-        if (slotIndex === await MapEditor_Model_MeModel.getReviewingMapSlotIndex()) {
+        if (slotIndex === await MapEditor_Models_MeModel.getReviewingMapSlotIndex()) {
             return;
         }
 
         const mapRawData = await war.serializeForMap();
-        if (await MapEditor_Model_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData)) {
+        if (await MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData)) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0304));
         } else {
-            MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+            MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                 slotIndex                 : slotIndex,
                 mapRawData                : mapRawData,
                 needReview                : false,
@@ -584,10 +584,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             callback   : async () => {
                 const slotIndex     = war.getMapSlotIndex();
                 const gameConfig    = war.getGcData();
-                const mapEditorData = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                const mapEditorData = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                 war.stopRunning();
                 await war.initWithMapRawData({
-                    mapRawData                : mapEditorData?.mapRawData ?? await MapEditor_Model_MeHelpers.createDefaultMapRawData(slotIndex, gameConfig),
+                    mapRawData                : mapEditorData?.mapRawData ?? await MapEditor_Models_MeHelpers.createDefaultMapRawData(slotIndex, gameConfig),
                     slotIndex                 : slotIndex,
                     gameConfig                : gameConfig,
                     srcNormalMapIdForAddEvent : mapEditorData?.srcNormalMapIdForAddEvent ?? null,
@@ -1008,12 +1008,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForRecentRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    war                         : MapEditor_Model_MeWar.MeWar;
+    war                         : MapEditor_Models_MeWar.MeWar;
     panel                       : Panel;
-    dataForDrawUnit             : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Model_MeTypes.DataForDrawUnit>;
-    dataForDrawTileBase         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Model_MeTypes.DataForDrawTileBase>;
-    dataForDrawTileDecoration   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Model_MeTypes.DataForDrawTileDecoration>;
-    dataForDrawTileObject       : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Model_MeTypes.DataForDrawTileObject>;
+    dataForDrawUnit             : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Models_MeTypes.DataForDrawUnit>;
+    dataForDrawTileBase         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Models_MeTypes.DataForDrawTileBase>;
+    dataForDrawTileDecoration   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Models_MeTypes.DataForDrawTileDecoration>;
+    dataForDrawTileObject       : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapEditor_Models_MeTypes.DataForDrawTileObject>;
 }
 class RecentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRecentRenderer> {
     private readonly _conUnitView!  : Ui_Interfaces_IUiContainer.IUiContainer;

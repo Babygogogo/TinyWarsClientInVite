@@ -1,5 +1,5 @@
 import {
-    MapEditor_Model_MeHelpers,
+    MapEditor_Models_MeHelpers,
     GamePanels_Dict,
     Helpers_ImageSource,
     Lang_Utils,
@@ -11,8 +11,8 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeTypes,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeTypes,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -22,7 +22,7 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar
+    war     : MapEditor_Models_MeWar.MeWar
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -75,7 +75,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelFillTile!                : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnFillTile!                  : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _asymmetricalCounters   : MapEditor_Model_MeTypes.AsymmetricalCounters | null = null;
+    private _asymmetricalCounters   : MapEditor_Models_MeTypes.AsymmetricalCounters | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -116,7 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        this._asymmetricalCounters  = MapEditor_Model_MeHelpers.getAsymmetricalCounters(war);
+        this._asymmetricalCounters  = MapEditor_Models_MeHelpers.getAsymmetricalCounters(war);
 
         this._updateGroupLeftRight();
         this._updateGroupUpDown();

@@ -9,7 +9,7 @@ import {
     Lang_Constants, Lang_TextType,
     Turns_Constants,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -22,7 +22,7 @@ import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/W
 import type { WeaSetForceFogCodeSimple } from "../../proto/schema/CommonProto/WarEvent/WeaSetForceFogCodeSimple.ts";
 
 export interface OpenData {
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     fullData    : WarEventFullData;
     action      : WarEventAction;
 }

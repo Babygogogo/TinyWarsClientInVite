@@ -2,7 +2,7 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
@@ -72,7 +72,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function getDesc(war: BaseWar_Model_War.War, action: WoSystemEndWar): Promise<string | null> {
-    if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
         return `${Lang_Utils.getText(Lang_TextType.TextType.B0087)}`;

@@ -1,5 +1,5 @@
 import {
-    MapEditor_Model_MeHelpers,
+    MapEditor_Models_MeHelpers,
     Maps_Constants,
     Notifications_Dispatcher,
     GamePanels_Dict,
@@ -8,7 +8,7 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -16,7 +16,7 @@ import {
 } from "../../internal.ts";
 
 export type OpenData = {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 };
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -98,7 +98,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const gameConfig    = war.getGcData();
         war.stopRunning();
         await war.initWithMapRawData({
-            mapRawData : MapEditor_Model_MeHelpers.clearMap({
+            mapRawData : MapEditor_Models_MeHelpers.clearMap({
                 mapRawData : await war.serializeForMap(),
                 newWidth   : width,
                 newHeight  : height,

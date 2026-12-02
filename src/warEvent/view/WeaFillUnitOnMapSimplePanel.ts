@@ -7,7 +7,7 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Notifications_Dispatcher,
     Players_Constants,
     Tiles_Utils_Filter,
@@ -36,7 +36,7 @@ import type { WeaFillUnitOnMapSimple } from "../../proto/schema/CommonProto/WarE
 import type { SerialUnit } from "../../proto/schema/CommonProto/WarSerialization/SerialUnit.ts";
 
 export interface OpenData {
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     fullData    : WarEventFullData;
     action      : WarEventAction;
 }
@@ -179,7 +179,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             playersCountUnneutral : war.getPlayersCountUnneutral(),
             gameConfig            : war.getGcData(),
             mapSize               : war.getTileMap().getMapSize(),
-            callback              : ((war instanceof MapEditor_Model_MeWar.MeWar) && (!war.getIsReviewingMap()))
+            callback              : ((war instanceof MapEditor_Models_MeWar.MeWar) && (!war.getIsReviewingMap()))
                 ? tileFilter => {
                     action.setConTileFilter(tileFilter);
                     Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
@@ -290,7 +290,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     unitData    : SerialUnit;
 }
 class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForUnitRenderer> {
@@ -932,7 +932,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 
 function getErrorTipsForAddUnit({ unitData, war }: {
     unitData    : SerialUnit;
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
 }): string | null {
     const gameConfig    = war.getGcData();
     const unitCfg       = gameConfig.getUnitTemplateCfg(unitData.getUnitType());

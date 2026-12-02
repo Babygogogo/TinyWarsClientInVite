@@ -5,8 +5,8 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeModel,
     Notifications_Dispatcher,
     Players_Constants,
     Sounds_Constants,
@@ -18,8 +18,8 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -32,7 +32,7 @@ import {
 const MAX_RECENT_COUNT = 8;
 
 export interface OpenData {
-    war     : MapEditor_Model_MeWar.MeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -115,7 +115,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateListTileBase();
     }
 
-    public async updateOnChooseTileBase(data: MapEditor_Model_MeTypes.DataForDrawTileBase): Promise<void> {
+    public async updateOnChooseTileBase(data: MapEditor_Models_MeTypes.DataForDrawTileBase): Promise<void> {
         const dataList      = this._dataListForRecent;
         const filteredList  = dataList.filter(v => {
             const oldData = v.dataForDrawTileBase;
@@ -126,7 +126,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         dataList[0]         = {
             dataForDrawTileBase : data,
             panel               : this,
-            gameConfig          : Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData()),
+            gameConfig          : Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData()),
         };
         for (const v of filteredList) {
             if (dataList.length < MAX_RECENT_COUNT) {
@@ -159,7 +159,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnRandomize(): void {
-        const war = MapEditor_Model_MeModel.getWar();
+        const war = MapEditor_Models_MeModel.getWar();
         if ((war == null) || (war.getIsReviewingMap())) {
             return;
         }
@@ -173,13 +173,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     tile.setBaseTypeId(Math.floor(Math.random() * 4) + 1);
                 }
                 for (const tile of allTiles) {
-                    const shapeId = MapEditor_Model_MeHelpers.getAutoTileBaseShapeId(tileMap, tile) ?? 0;
+                    const shapeId = MapEditor_Models_MeHelpers.getAutoTileBaseShapeId(tileMap, tile) ?? 0;
                     if (shapeId != tile.getBaseShapeId()) {
                         tile.setBaseShapeId(shapeId);
                     }
                 }
                 for (const tile of allTiles) {
-                    const { decorationType, shapeId } = MapEditor_Model_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, tile.getGridIndex());
+                    const { decorationType, shapeId } = MapEditor_Models_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, tile.getGridIndex());
                     if ((tile.getDecorationTypeId() !== decorationType) || (tile.getDecorationShapeId() !== shapeId)) {
                         tile.setDecorationTypeId(decorationType);
                         tile.setDecorationShapeId(shapeId);
@@ -243,7 +243,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _createDataForListTileBase(): DataForTileBaseRenderer[] {
-        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData());
+        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData());
         const baseType      = this._listType.getFirstSelectedData()?.baseType;
         const dataList      : DataForTileBaseRenderer[] = [];
         if (baseType != null) {
@@ -264,7 +264,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateListType(selectedType: number | undefined): Promise<void> {
-        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()?.getGcData());
+        const gameConfig    = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()?.getGcData());
         const dataArray     : DataForTypeRenderer[] = [];
         for (const cfg of TileBases_Utils.getAllEnabledTileBaseCfgArray()) {
             dataArray.push({
@@ -338,7 +338,7 @@ class TypeRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 }
 
 interface DataForTileBaseRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileBase : MapEditor_Model_MeTypes.DataForDrawTileBase;
+    dataForDrawTileBase : MapEditor_Models_MeTypes.DataForDrawTileBase;
     panel               : Panel;
     gameConfig          : GameConfigs_GameConfig.GameConfig;
 }
@@ -389,12 +389,12 @@ class TileBaseRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
         if (!panel.getNeedFill()) {
             panel.updateOnChooseTileBase(dataForDrawTileBase);
             panel.closePanel();
-            Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()).getDrawer().setModeDrawTileBase(dataForDrawTileBase);
+            Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()).getDrawer().setModeDrawTileBase(dataForDrawTileBase);
         } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0089),
                 callback   : () => {
-                    const war           = Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar());
+                    const war           = Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
                     const gameConfig    = war.getGcData();
                     const baseType      = dataForDrawTileBase.baseType;
                     const baseShapeId   = dataForDrawTileBase.shapeId;

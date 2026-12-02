@@ -1,6 +1,6 @@
 import {
     ActionPlanners_States_Idle,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     ActionPlanners_Constants,
     TestWar_Model_TwWar,
     type AuxiliaryTypes_GridIndex,
@@ -27,7 +27,7 @@ export class PreviewingUnitVisibleArea implements ActionPlanners_States_IState.I
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     public getNextStateIdOnTap(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): ActionPlanners_Constants.StateId {
         const war = actionPlanner.getWar();
-        if ((war instanceof MapEditor_Model_MeWar.MeWar) ||
+        if ((war instanceof MapEditor_Models_MeWar.MeWar) ||
             (war instanceof TestWar_Model_TwWar.TwWar)
         ) {
             return ActionPlanners_Constants.StateId.Idle;

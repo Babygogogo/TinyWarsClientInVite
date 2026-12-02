@@ -21,7 +21,7 @@ import {
     Lang_Constants, Lang_TextType,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type AuxiliaryTypes_MapSize,
 } from "../../../internal.ts";
 import { ConditionIdAndFlags } from "../../../proto/schema/CommonProto/WarEvent/ConditionIdAndFlags.ts";
@@ -153,7 +153,7 @@ export function resetCondition(condition: WarEventCondition, conditionType: WarE
 export function openConditionModifyPanel({ fullData, condition, war }: {
     fullData    : WarEventFullData;
     condition   : WarEventCondition;
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
 }): void {
     // todo: handle more condition types.
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecPlayerPresencePanel);

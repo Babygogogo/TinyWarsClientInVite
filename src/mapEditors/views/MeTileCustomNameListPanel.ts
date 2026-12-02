@@ -1,5 +1,5 @@
 import {
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Tiles_Constants_Common,
     Notifications_Dispatcher,
     Tween_Executor,
@@ -150,7 +150,7 @@ class NameRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         }
 
         const war = openData.war;
-        if ((war instanceof MapEditor_Model_MeWar.MeWar) &&
+        if ((war instanceof MapEditor_Models_MeWar.MeWar) &&
             (war.getIsReviewingMap())
         ) {
             return;

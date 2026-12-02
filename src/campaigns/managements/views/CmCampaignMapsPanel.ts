@@ -4,11 +4,11 @@ import {
     Campaigns_Mains_Provider,
     GamePanels_Dict,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Helpers_GameFlow,
     GamePanels_Manager,
     Campaigns_Managements_Gateway,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeProxy,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
@@ -97,7 +97,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0440),
             callback   : async () => {
-                const mapEditorData = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                const mapEditorData = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                 Helpers_GameFlow.gotoMapEditorWar({
                     mapRawData                : mapEditorData?.mapRawData,
                     slotIndex                 : slotIndex,
@@ -216,7 +216,7 @@ class CampaignMapRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
                     needNonEmptySlot     : false,
                     getHelpText          : null,
                     callback             : slotIndex => {
-                        MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                        MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                             slotIndex                 : slotIndex,
                             mapRawData                : mapRawData,
                             needReview                : false,
@@ -249,7 +249,7 @@ class CampaignMapRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
                 needNonEmptySlot     : true,
                 getHelpText          : () => Lang_Utils.getText(Lang_TextType.TextType.A0441),
                 callback             : async slotIndex => {
-                    const existingData = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                    const existingData = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                     if (existingData == null) {
                         return;
                     }
@@ -273,7 +273,7 @@ class CampaignMapRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
                         }
                     }
 
-                    MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                    MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,
                         mapRawData                : existingMapRawData,
                         needReview                : false,

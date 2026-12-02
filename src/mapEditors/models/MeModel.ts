@@ -4,9 +4,9 @@ import {
     Helpers_Misc,
     LocalData_Storage,
     Logger,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeProxy,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeProxy,
+    MapEditor_Models_MeWar,
     MapEditors_Constants,
     Maps_Constants,
     NormalMap_Model_NormalMapModel,
@@ -25,16 +25,16 @@ import type { GridMarkData } from "../../proto/schema/CommonProto/Structure/Grid
 import { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
 const _allDataTimestampsAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, Map<number, number | null>>({
-    reqData : () => MapEditor_Model_MeProxy.reqMeGetAllMapDataTimestamps(),
+    reqData : () => MapEditor_Models_MeProxy.reqMeGetAllMapDataTimestamps(),
 });
 /** 只用于保证收到过消息 */
 const _dataArrayAccessor            = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
     reqData : () => { /** nothing to do */},
 });
 const _mapEditorDataAccessor        = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>({
-    reqData : slotIndex => MapEditor_Model_MeProxy.reqMeGetMapData(slotIndex),
+    reqData : slotIndex => MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex),
 });
-let _war                        : MapEditor_Model_MeWar.MeWar | null = null;
+let _war                        : MapEditor_Models_MeWar.MeWar | null = null;
 
 export function init(): void {
     // nothing to do.
@@ -97,7 +97,7 @@ export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapData
         }
     }
 
-    MapEditor_Model_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
+    MapEditor_Models_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
     await _dataArrayAccessor.getData(null);
 
     setAllDataTimestamps(resultDict);
@@ -162,16 +162,16 @@ export async function loadWar({ mapRawData, slotIndex, isReview, srcNormalMapIdF
     isReview                    : boolean;
     srcNormalMapIdForAddEvent   : number | null;
     gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
-}): Promise<MapEditor_Model_MeWar.MeWar> {
+}): Promise<MapEditor_Models_MeWar.MeWar> {
     if (_war) {
         Logger.warn(`MeManager.loadWar() another war has been loaded already!`);
         unloadWar();
     }
 
     const gameConfig    = await GameConfigs_Provider.getLatestGameConfig();
-    _war                = new MapEditor_Model_MeWar.MeWar(true);
+    _war                = new MapEditor_Models_MeWar.MeWar(true);
     await _war.initWithMapRawData({
-        mapRawData                : mapRawData ?? await MapEditor_Model_MeHelpers.createDefaultMapRawData(slotIndex, gameConfig),
+        mapRawData                : mapRawData ?? await MapEditor_Models_MeHelpers.createDefaultMapRawData(slotIndex, gameConfig),
         slotIndex                 : slotIndex,
         gameConfig                : gameConfig,
         srcNormalMapIdForAddEvent : srcNormalMapIdForAddEvent,
@@ -192,7 +192,7 @@ export function unloadWar(): void {
     }
 }
 
-export function getWar(): MapEditor_Model_MeWar.MeWar | null {
+export function getWar(): MapEditor_Models_MeWar.MeWar | null {
     return _war;
 }
 

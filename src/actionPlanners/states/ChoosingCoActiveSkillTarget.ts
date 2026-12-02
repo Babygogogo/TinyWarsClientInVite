@@ -4,7 +4,7 @@ import {
     CoSkills_Constants,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
     SinglePlayerWars_War,
@@ -36,7 +36,7 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             return ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget;
 
         } else if (
-            (war instanceof MapEditor_Model_MeWar.MeWar)  ||
+            (war instanceof MapEditor_Models_MeWar.MeWar)  ||
             (war instanceof TestWar_Model_TwWar.TwWar)
         ) {
             return ActionPlanners_Constants.StateId.Idle;

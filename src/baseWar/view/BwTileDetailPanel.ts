@@ -24,7 +24,7 @@ import {
     Helpers_Text,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwProxy,
     MultiPlayerWar_Model_MpwWar,
     Notifications_Dispatcher,
@@ -326,7 +326,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonMarkGrid(Helpers_Misc.getExisted(war.getWarId()), [gridId], [], _selectedMarkTypeId);
 
-        } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+        } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
             if (GridMarks_Utils.addGridMark(war.getGridMarkData().getGridIdAndMarkTypeIdList(), gridId, _selectedMarkTypeId)) {
                 Notifications_Dispatcher.dispatch("GridMarkAdded", {
                     war    : war,
@@ -382,7 +382,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonMarkGrid(Helpers_Misc.getExisted(war.getWarId()), [], [gridId], _selectedMarkTypeId);
 
-        } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+        } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
             if (GridMarks_Utils.deleteGridMark(war.getGridMarkData().getGridIdAndMarkTypeIdList(), gridId)) {
                 Notifications_Dispatcher.dispatch("GridMarkDeleted", {
                     war    : war,
@@ -520,7 +520,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             btnMark.setIsVisible(canMark);
             btnUnmark.setIsVisible(!canMark);
 
-        } else if ((war instanceof MapEditor_Model_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
+        } else if ((war instanceof MapEditor_Models_MeWar.MeWar) || (war instanceof ReplayWar_Model_RwWarBase.RwWarBase)) {
             const canMark = war.getGridMarkData().getGridIdAndMarkTypeIdList().find(v => v.getGridId() === gridId)?.getMarkTypeId() !== _selectedMarkTypeId;
             btnMark.setIsVisible(canMark);
             btnUnmark.setIsVisible(!canMark);

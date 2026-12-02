@@ -14,7 +14,7 @@ import {
     Helpers_Misc,
     Lang_Constants,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Notifications_Dispatcher,
     Numbers_Utils,
     ReplayWar_Model_RwWarBase,
@@ -418,7 +418,7 @@ function resetContainer(container: Ui_Interfaces_IUiComponent.IUiComponent): voi
 function getPadding(war: BaseWar_Model_War.War): Padding {
     if (war instanceof ReplayWar_Model_RwWarBase.RwWarBase) {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Replay));
-    } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.MapEditor));
     } else {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));

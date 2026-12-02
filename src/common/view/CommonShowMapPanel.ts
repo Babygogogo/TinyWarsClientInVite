@@ -9,8 +9,8 @@ import {
     Helpers_ProtoSchema_WarSerialization_SerialWar,
     Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
     Maps_Constants,
     Maps_Utils_MapRawData,
     NormalMap_Model_NormalMapModel,
@@ -131,7 +131,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 needNonEmptySlot     : false,
                 getHelpText          : null,
                 getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B1454),
-                callback             : slotIndex => MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                callback             : slotIndex => MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                     slotIndex                 : slotIndex,
                     mapRawData                : mapRawData,
                     needReview                : false,
@@ -228,7 +228,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0872),
             callback   : async () => {
-                const mapEditorData             = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                const mapEditorData             = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                 const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent ?? null;
                 if (srcNormalMapIdForAddEvent == null) {
                     Helpers_GameFlow.gotoMapEditorWar({

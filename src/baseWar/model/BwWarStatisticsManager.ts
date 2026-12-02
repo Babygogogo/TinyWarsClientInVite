@@ -1,7 +1,7 @@
 import {
     Helpers_Misc,
     Helpers_Team,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Players_Constants,
     Players_Utils_Common,
     Teams_Utils,
@@ -51,7 +51,7 @@ export class BwWarStatisticsManager {
     }
 
     public serialize(): SerialWarStatisticsManager {
-        if (this._getWar() instanceof MapEditor_Model_MeWar.MeWar) {
+        if (this._getWar() instanceof MapEditor_Models_MeWar.MeWar) {
             return new SerialWarStatisticsManager();
         } else {
             return SerialWarStatisticsManager.fromJson({
@@ -70,7 +70,7 @@ export class BwWarStatisticsManager {
         });
     }
     public serializeForCreateSfw(): SerialWarStatisticsManager {
-        if (this._getWar() instanceof MapEditor_Model_MeWar.MeWar) {
+        if (this._getWar() instanceof MapEditor_Models_MeWar.MeWar) {
             return new SerialWarStatisticsManager();
         } else {
             return SerialWarStatisticsManager.fromJson({
@@ -81,7 +81,7 @@ export class BwWarStatisticsManager {
         }
     }
     public serializeForCreateMfr(): SerialWarStatisticsManager {
-        if (this._getWar() instanceof MapEditor_Model_MeWar.MeWar) {
+        if (this._getWar() instanceof MapEditor_Models_MeWar.MeWar) {
             return new SerialWarStatisticsManager();
         } else {
             return SerialWarStatisticsManager.fromJson({

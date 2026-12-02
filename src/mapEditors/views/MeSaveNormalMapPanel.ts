@@ -6,16 +6,16 @@ import {
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeHelpers,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
+    MapEditor_Models_MeHelpers,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
     Maps_Utils_MapRawData,
     NormalMap_Model_NormalMapModel,
     NormalMap_Model_NormalMapProxy,
     Ui_Components_UiPanel,
     Utils_ClientErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -28,7 +28,7 @@ import { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEve
 import type { RuleAvailability } from "../../proto/schema/CommonProto/WarRule/RuleAvailability.ts";
 
 export interface OpenData {
-    war : MapEditor_Model_MeWar.MeWar;
+    war : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                  : Ui_Interfaces_IUiImage.IUiImage;
@@ -98,12 +98,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const slotIndex                 = war.getMapSlotIndex();
         const srcNormalMapIdForAddEvent = war.getSrcNormalMapIdForAddEvent();
-        const reviewingSlotIndex        = await MapEditor_Model_MeModel.getReviewingMapSlotIndex();
+        const reviewingSlotIndex        = await MapEditor_Models_MeModel.getReviewingMapSlotIndex();
         if (reviewingSlotIndex === slotIndex) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0245),
                 callback   : () => {
-                    MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                    MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,
                         mapRawData                : mapRawData,
                         needReview                : false,
@@ -114,7 +114,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 },
             });
         } else {
-            MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+            MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                 slotIndex                 : slotIndex,
                 mapRawData                : mapRawData,
                 needReview                : false,
@@ -252,12 +252,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const slotIndex                 = war.getMapSlotIndex();
         const srcNormalMapIdForAddEvent = war.getSrcNormalMapIdForAddEvent();
-        const reviewingSlotIndex        = await MapEditor_Model_MeModel.getReviewingMapSlotIndex();
+        const reviewingSlotIndex        = await MapEditor_Models_MeModel.getReviewingMapSlotIndex();
         if (reviewingSlotIndex === slotIndex) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0245),
                 callback   : () => {
-                    MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                    MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,
                         mapRawData                : mapRawData,
                         needReview                : true,
@@ -269,7 +269,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             });
         } else {
             if (reviewingSlotIndex == null) {
-                MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                     slotIndex                 : slotIndex,
                     mapRawData                : mapRawData,
                     needReview                : true,
@@ -281,7 +281,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                     getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0084),
                     callback   : () => {
-                        MapEditor_Model_MeProxy.reqMeSubmitNormalMap({
+                        MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                             slotIndex                 : slotIndex,
                             mapRawData                : mapRawData,
                             needReview                : true,
@@ -334,7 +334,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         groupCommand.arrangeItems();
 
         const mapRawData            = await war.serializeForMap();
-        const criticalErrorCode     = await MapEditor_Model_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData);
+        const criticalErrorCode     = await MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData);
         const labelReviewDescTitle  = this._labelReviewDescTitle;
         const labelReviewDesc       = this._labelReviewDesc;
         if (criticalErrorCode) {

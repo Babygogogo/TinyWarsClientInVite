@@ -6,7 +6,7 @@ import {
     Tiles_Utils_Serialization,
     Destructions_Utils,
     WarEvents_Actions_Constants_SetTileTypeExpr,
-    MapEditor_Model_MeHelpers,
+    MapEditor_Models_MeHelpers,
     Helpers_Misc,
     Lang_Utils,
     ExpressionParsers_Results_NullableUnit,
@@ -506,10 +506,10 @@ function checkShouldDestroyUnit(
 function getAutoTileObjectShapeId(tileMap: Tiles_TileMap.TileMap, tile: Tiles_Tile.Tile): number | null {
     const gridIndex = tile.getGridIndex();
     switch (tile.getObjectTypeId()) {
-        case Tiles_Constants_Common.ObjectTypeId.Bridge    : return MapEditor_Model_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, BridgeConnectTileTypeArray);
-        case Tiles_Constants_Common.ObjectTypeId.Road      : return MapEditor_Model_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, RoadConnectTileTypeArray);
-        case Tiles_Constants_Common.ObjectTypeId.Plasma    : return MapEditor_Model_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
-        case Tiles_Constants_Common.ObjectTypeId.Pipe      : return MapEditor_Model_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
+        case Tiles_Constants_Common.ObjectTypeId.Bridge    : return MapEditor_Models_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, BridgeConnectTileTypeArray);
+        case Tiles_Constants_Common.ObjectTypeId.Road      : return MapEditor_Models_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, RoadConnectTileTypeArray);
+        case Tiles_Constants_Common.ObjectTypeId.Plasma    : return MapEditor_Models_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
+        case Tiles_Constants_Common.ObjectTypeId.Pipe      : return MapEditor_Models_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
         default                         : return null;
     }
 }
@@ -631,7 +631,7 @@ function applyNewTileDataDict(dict: Map<Tiles_Tile.Tile, NewTileData>, war: Base
     const tileMap = war.getTileMap();
     for (const [tile, newTileData] of dict) {
         if (newTileData.autoAdjustBase) {
-            const shapeId = MapEditor_Model_MeHelpers.getAutoTileBaseShapeId(tileMap, tile);
+            const shapeId = MapEditor_Models_MeHelpers.getAutoTileBaseShapeId(tileMap, tile);
             if ((shapeId != null) && (shapeId != tile.getBaseShapeId())) {
                 tile.setBaseShapeId(shapeId);
                 affectedTiles.add(tile);
@@ -653,7 +653,7 @@ function applyNewTileDataDict(dict: Map<Tiles_Tile.Tile, NewTileData>, war: Base
             continue;
         }
 
-        const { decorationType, shapeId } = MapEditor_Model_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, tile.getGridIndex());
+        const { decorationType, shapeId } = MapEditor_Models_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, tile.getGridIndex());
         if ((tile.getDecorationTypeId() == decorationType) && (tile.getDecorationShapeId() == shapeId)) {
             continue;
         }

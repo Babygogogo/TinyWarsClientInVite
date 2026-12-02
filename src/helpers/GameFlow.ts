@@ -33,11 +33,11 @@ import {
     LocalData_DeprecatedStorage,
     LocalData_Storage,
     Mail_Model_MailProxy,
-    MapEditor_Model_MeMfwModel,
-    MapEditor_Model_MeModel,
-    MapEditor_Model_MeProxy,
-    MapEditor_Model_MeSimModel,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeMfwModel,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
+    MapEditor_Models_MeSimModel,
+    MapEditor_Models_MeWar,
     Maps_Constants,
     MultiCustomRoom_Model_McrProxy,
     MultiFreeRoom_Model_MfrProxy,
@@ -148,8 +148,8 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     SinglePlayerMode_Model_SpmModel.init();
     SinglePlayerWars_ProviderForUnifiedWar.init();
     SinglePlayerWars_ProviderForDualWars.init();
-    MapEditor_Model_MeProxy.init();
-    MapEditor_Model_MeModel.init();
+    MapEditor_Models_MeProxy.init();
+    MapEditor_Models_MeModel.init();
     Chat_Proxy.init();
     Common_Model_CommonProxy.init();
     Common_Model_CommonModel.init();
@@ -178,7 +178,7 @@ export function gotoLogin(): void {
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().UserLoginBackgroundPanel,
@@ -199,7 +199,7 @@ export function gotoLobby(): void {
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BroadcastPanel,
         GamePanels_Dict.getDict().LobbyBackgroundPanel,
@@ -224,7 +224,7 @@ export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BwBackgroundPanel,
@@ -251,7 +251,7 @@ export async function gotoReplayWar(warData: SerialWar, replayId: number): Promi
     MultiPlayerWar_Model_MpwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BwBackgroundPanel,
@@ -277,7 +277,7 @@ export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BwBackgroundPanel,
@@ -314,7 +314,7 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BwBackgroundPanel,
@@ -344,7 +344,7 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
     srcNormalMapIdForAddEvent   : number | null;
     gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
  }): Promise<void> {
-    const war = await MapEditor_Model_MeModel.loadWar({
+    const war = await MapEditor_Models_MeModel.loadWar({
         mapRawData                : mapRawData,
         slotIndex                 : slotIndex,
         isReview                  : isReview,
@@ -396,7 +396,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
             allowPlay            : true,
             getHelpText          : null,
             callback             : async slotIndex => {
-                const mapEditorData             = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+                const mapEditorData             = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
                 const reviewStatus              = mapEditorData?.reviewStatus;
                 const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent ?? null;
                 if (reviewStatus === Maps_Constants.ReviewStatus.Rejected) {
@@ -489,7 +489,7 @@ export async function gotoMfrCreateSettingsPanel(warData: SerialWar): Promise<vo
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BroadcastPanel,
@@ -613,7 +613,7 @@ export function unloadAllWarsAndOpenCommonPanels(): void {
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Model_MeModel.unloadWar();
+    MapEditor_Models_MeModel.unloadWar();
 
     GamePanels_Manager.closeAllPanelsExcept([
         GamePanels_Dict.getDict().BroadcastPanel,
@@ -642,7 +642,7 @@ export function getOngoingWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseW
         ?? (HalfwayReplayWar_Model_HrwModel.getWar())
         ?? (SinglePlayerWars_ProviderForUnifiedWar.getWar())
         ?? (SinglePlayerWars_ProviderForDualWars.getOuterWar())
-        ?? (MapEditor_Model_MeModel.getWar());
+        ?? (MapEditor_Models_MeModel.getWar());
 }
 
 async function initLangCommonText(): Promise<void> {
@@ -699,7 +699,7 @@ function showErrorText(text: string): void {
 }
 
 export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>): Promise<void> {
-    const war = new MapEditor_Model_MeWar.MeWar(false);
+    const war = new MapEditor_Models_MeWar.MeWar(false);
     await war.initWithMapRawData({
         mapRawData                : mapRawData,
         slotIndex                 : 0,
@@ -712,7 +712,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
     const callbackForChosenWarRule = async () => {
         war.dispose();
 
-        const warData   = MapEditor_Model_MeSimModel.getWarData();
+        const warData   = MapEditor_Models_MeSimModel.getWarData();
         const errorCode = TestWar_Model_TwWar.TwWar.getErrorCodeForInitForSfw(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
         if (errorCode) {
             FloatText.show(Lang_Utils.getErrorText(errorCode));
@@ -737,7 +737,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
 
     const templateWarRuleArray = mapRawData.getTemplateWarRuleArray();
     if (templateWarRuleArray.length <= 1) {
-        MapEditor_Model_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(templateWarRuleArray[0]));
+        MapEditor_Models_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(templateWarRuleArray[0]));
         callbackForChosenWarRule();
     } else {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
@@ -749,7 +749,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
             callbackOnConfirm    : ruleId => {
                 const warRule = templateWarRuleArray.find(v => (v.getRuleId()) === ruleId);
                 if (warRule) {
-                    MapEditor_Model_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(warRule));
+                    MapEditor_Models_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(warRule));
                     callbackForChosenWarRule();
                 }
             },
@@ -757,7 +757,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
     }
 }
 export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promise<void> {
-    const war = new MapEditor_Model_MeWar.MeWar(false);
+    const war = new MapEditor_Models_MeWar.MeWar(false);
     await war.initWithMapRawData({
         mapRawData                : mapRawData,
         slotIndex                 : 0,
@@ -770,8 +770,8 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
     const callbackForChosenWarRule = async () => {
         war.dispose();
 
-        MapEditor_Model_MeMfwModel.reviseInstanceWarRuleForAi();
-        const warData   = MapEditor_Model_MeMfwModel.getWarData();
+        MapEditor_Models_MeMfwModel.reviseInstanceWarRuleForAi();
+        const warData   = MapEditor_Models_MeMfwModel.getWarData();
         const errorCode = TestWar_Model_TwWar.TwWar.getErrorCodeForInitForMfw(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
         if (errorCode) {
             FloatText.show(Lang_Utils.getErrorText(errorCode));
@@ -785,7 +785,7 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
 
     const templateWarRuleArray = mapRawData.getTemplateWarRuleArray();
     if (templateWarRuleArray.length <= 1) {
-        MapEditor_Model_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(templateWarRuleArray[0]));
+        MapEditor_Models_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(templateWarRuleArray[0]));
         callbackForChosenWarRule();
     } else {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
@@ -797,7 +797,7 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
             callbackOnConfirm    : ruleId => {
                 const warRule = templateWarRuleArray.find(v => (v.getRuleId()) === ruleId);
                 if (warRule) {
-                    MapEditor_Model_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(warRule));
+                    MapEditor_Models_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(warRule));
                     callbackForChosenWarRule();
                 }
             },

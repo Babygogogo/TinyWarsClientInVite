@@ -2,7 +2,7 @@ import {
     MapEditors_Constants,
     Helpers_Misc,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Locations_Constants,
     Sounds_SoundPlayer,
     Sounds_Constants,
@@ -10,7 +10,7 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -82,8 +82,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await super._onClosed();
     }
 
-    private _getWar(): MapEditor_Model_MeWar.MeWar {
-        return Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar());
+    private _getWar(): MapEditor_Models_MeWar.MeWar {
+        return Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
     }
 
     private _onTouchedGroupTileBase(): void {
@@ -212,7 +212,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForLocationRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    war         : MapEditor_Model_MeWar.MeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     locationId  : number;
     panel       : Panel;
 }

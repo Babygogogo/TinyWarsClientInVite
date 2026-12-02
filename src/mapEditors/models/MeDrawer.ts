@@ -1,30 +1,29 @@
 import {
-    type Notifications_Mapping,
     Destructions_Utils,
-    GameConfigs_GameConfig,
     FloatText,
-    Units_Unit,
-    type AuxiliaryTypes_GridIndex,
-    Notifications_Dispatcher,
-    Tiles_Constants_Common,
-    Tiles_Utils_Serialization,
-    Units_Utils_Serialization,
-    MapEditors_Constants,
-    MapEditor_Model_MeHelpers,
+    GameConfigs_GameConfig,
+    Geometries_Constants,
     Helpers_Misc,
+    Lang_TextType,
     Lang_Utils,
+    MapEditor_Models_MeHelpers,
+    MapEditors_Constants,
+    Notifications_Dispatcher,
+    Players_Constants,
     TileBases_Utils,
     TileDecorations_Utils,
     TileObjects_Utils,
-    Players_Constants,
-    Geometries_Constants,
-    Lang_Constants, Lang_TextType,
-    type MapEditor_Model_MeTypes,
+    Tiles_Constants_Common,
+    Tiles_Utils_Serialization,
+    Units_Unit,
+    Units_Utils_Serialization,
+    type AuxiliaryTypes_GridIndex,
     type Egret_Egret,
-    type MapEditor_Interface_IMeDrawer,
-    type MapEditor_Model_MeWar,
-    type Tiles_Tile,
+    type MapEditor_Models_MeTypes,
+    type MapEditor_Models_MeWar,
+    type Notifications_Mapping,
     type Notifications_Types,
+    type Tiles_Tile,
 } from "../../internal.ts";
 
 import type { SerialField } from "../../proto/schema/CommonProto/WarSerialization/SerialField.ts";
@@ -33,17 +32,17 @@ import type { SerialTile } from "../../proto/schema/CommonProto/WarSerialization
 const MaxCheckpointCount            = 1000;
 const SymmetricalPlayerIndexArray   = [0, 2, 1, 4, 3, 6, 5, 8, 7];
 
-export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
-    private _war?                               : MapEditor_Model_MeWar.MeWar;
+export class MeDrawer {
+    private _war?                               : MapEditor_Models_MeWar.MeWar;
     private _mode                               = MapEditors_Constants.DrawerMode.Preview;
-    private _dataForDrawTileObject              : MapEditor_Model_MeTypes.DataForDrawTileObject | null = null;
-    private _dataForDrawTileBase                : MapEditor_Model_MeTypes.DataForDrawTileBase | null = null;
-    private _dataForDrawTileDecoration          : MapEditor_Model_MeTypes.DataForDrawTileDecoration | null = null;
+    private _dataForDrawTileObject              : MapEditor_Models_MeTypes.DataForDrawTileObject | null = null;
+    private _dataForDrawTileBase                : MapEditor_Models_MeTypes.DataForDrawTileBase | null = null;
+    private _dataForDrawTileDecoration          : MapEditor_Models_MeTypes.DataForDrawTileDecoration | null = null;
     private _dataForPasteTile                   : SerialTile | null = null;
     private _dataForPasteUnit                   : Units_Unit.Unit[] | null = null;
     private _drawTargetUnit                     : Units_Unit.Unit | null = null;
-    private _dataForAddTileToLocation           : MapEditor_Model_MeTypes.DataForAddTileToLocation | null = null;
-    private _dataForDeleteTileFromLocation      : MapEditor_Model_MeTypes.DataForDeleteTileFromLocation | null = null;
+    private _dataForAddTileToLocation           : MapEditor_Models_MeTypes.DataForAddTileToLocation | null = null;
+    private _dataForDeleteTileFromLocation      : MapEditor_Models_MeTypes.DataForDeleteTileFromLocation | null = null;
     private _symmetricalDrawType                = Geometries_Constants.SymmetryTypeId.None;
     private _isRealTimeAdjust                   = true;
     private _isSymmetricalPlayerIndexEnabled    = true;
@@ -80,7 +79,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         Tiles_Constants_Common.TileTypeId.TempSeaport,
     ];
 
-    private readonly _checkpointArray                    : SerialField[] = [];
+    private readonly _checkpointArray           : SerialField[] = [];
     private _currentCheckpointIndex             = 0;
 
     private readonly _notifyListeners: Notifications_Types.Listener[] = [
@@ -88,11 +87,11 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         { type : "BwCursorDragged",    callback : this._onNotifyBwCursorDragged },
     ];
 
-    public init(): MapEditor_Interface_IMeDrawer.IMeDrawer {
+    public init(): this {
         return this;
     }
 
-    public startRunning(war: MapEditor_Model_MeWar.MeWar): void {
+    public startRunning(war: MapEditor_Models_MeWar.MeWar): void {
         this._setWar(war);
 
         Notifications_Dispatcher.addEventListeners(this._notifyListeners, this);
@@ -113,10 +112,10 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         this._handleAction(data.draggedTo);
     }
 
-    private _setWar(war: MapEditor_Model_MeWar.MeWar): void {
+    private _setWar(war: MapEditor_Models_MeWar.MeWar): void {
         this._war = war;
     }
-    private _getWar(): MapEditor_Model_MeWar.MeWar {
+    private _getWar(): MapEditor_Models_MeWar.MeWar {
         return Helpers_Misc.getExisted(this._war);
     }
 
@@ -140,40 +139,40 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         return this._mode;
     }
 
-    public setModeDrawTileObject(data: MapEditor_Model_MeTypes.DataForDrawTileObject): void {
+    public setModeDrawTileObject(data: MapEditor_Models_MeTypes.DataForDrawTileObject): void {
         this._setDrawTargetTileObjectData(data);
         this._setDrawTargetTileBaseData(null);
         this._setDrawTargetTileDecorationData(null);
         this._setMode(MapEditors_Constants.DrawerMode.DrawTileObject);
     }
-    public setModeDrawTileBase(data: MapEditor_Model_MeTypes.DataForDrawTileBase): void {
+    public setModeDrawTileBase(data: MapEditor_Models_MeTypes.DataForDrawTileBase): void {
         this._setDrawTargetTileObjectData(null);
         this._setDrawTargetTileBaseData(data);
         this._setDrawTargetTileDecorationData(null);
         this._setMode(MapEditors_Constants.DrawerMode.DrawTileBase);
     }
-    public setModeDrawTileDecoration(data: MapEditor_Model_MeTypes.DataForDrawTileDecoration): void {
+    public setModeDrawTileDecoration(data: MapEditor_Models_MeTypes.DataForDrawTileDecoration): void {
         this._setDrawTargetTileObjectData(null);
         this._setDrawTargetTileBaseData(null);
         this._setDrawTargetTileDecorationData(data);
         this._setMode(MapEditors_Constants.DrawerMode.DrawTileDecoration);
     }
-    private _setDrawTargetTileObjectData(data: MapEditor_Model_MeTypes.DataForDrawTileObject | null): void {
+    private _setDrawTargetTileObjectData(data: MapEditor_Models_MeTypes.DataForDrawTileObject | null): void {
         this._dataForDrawTileObject = data;
     }
-    public getDrawTargetTileObjectData(): MapEditor_Model_MeTypes.DataForDrawTileObject | null {
+    public getDrawTargetTileObjectData(): MapEditor_Models_MeTypes.DataForDrawTileObject | null {
         return this._dataForDrawTileObject;
     }
-    private _setDrawTargetTileBaseData(data: MapEditor_Model_MeTypes.DataForDrawTileBase | null): void {
+    private _setDrawTargetTileBaseData(data: MapEditor_Models_MeTypes.DataForDrawTileBase | null): void {
         this._dataForDrawTileBase = data;
     }
-    public getDrawTargetTileBaseData(): MapEditor_Model_MeTypes.DataForDrawTileBase | null {
+    public getDrawTargetTileBaseData(): MapEditor_Models_MeTypes.DataForDrawTileBase | null {
         return this._dataForDrawTileBase;
     }
-    private _setDrawTargetTileDecorationData(data: MapEditor_Model_MeTypes.DataForDrawTileDecoration | null): void {
+    private _setDrawTargetTileDecorationData(data: MapEditor_Models_MeTypes.DataForDrawTileDecoration | null): void {
         this._dataForDrawTileDecoration = data;
     }
-    public getDrawTargetTileDecorationData(): MapEditor_Model_MeTypes.DataForDrawTileDecoration | null {
+    public getDrawTargetTileDecorationData(): MapEditor_Models_MeTypes.DataForDrawTileDecoration | null {
         return this._dataForDrawTileDecoration;
     }
     public setDataForPasteTile(data: SerialTile): void {
@@ -189,7 +188,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         return this._dataForPasteUnit;
     }
 
-    public setModeDrawUnit(data: MapEditor_Model_MeTypes.DataForDrawUnit): void {
+    public setModeDrawUnit(data: MapEditor_Models_MeTypes.DataForDrawUnit): void {
         const war           = this._getWar();
         const unit          = new Units_Unit.Unit(false);
         const gameConfig    = war.getGcData();
@@ -212,25 +211,25 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         return this._drawTargetUnit;
     }
 
-    public setModeAddTileToLocation(data: MapEditor_Model_MeTypes.DataForAddTileToLocation): void {
+    public setModeAddTileToLocation(data: MapEditor_Models_MeTypes.DataForAddTileToLocation): void {
         this._setDataForAddTileToLocation(data);
         this._setMode(MapEditors_Constants.DrawerMode.AddTileToLocation);
     }
-    private _setDataForAddTileToLocation(data: MapEditor_Model_MeTypes.DataForAddTileToLocation): void {
+    private _setDataForAddTileToLocation(data: MapEditor_Models_MeTypes.DataForAddTileToLocation): void {
         this._dataForAddTileToLocation = data;
     }
-    public getDataForAddTileToLocation(): MapEditor_Model_MeTypes.DataForAddTileToLocation | null {
+    public getDataForAddTileToLocation(): MapEditor_Models_MeTypes.DataForAddTileToLocation | null {
         return this._dataForAddTileToLocation;
     }
 
-    public setModeDeleteTileFromLocation(data: MapEditor_Model_MeTypes.DataForDeleteTileFromLocation): void {
+    public setModeDeleteTileFromLocation(data: MapEditor_Models_MeTypes.DataForDeleteTileFromLocation): void {
         this._setDataForDeleteTileFromLocation(data);
         this._setMode(MapEditors_Constants.DrawerMode.DeleteTileFromLocation);
     }
-    private _setDataForDeleteTileFromLocation(data: MapEditor_Model_MeTypes.DataForDeleteTileFromLocation): void {
+    private _setDataForDeleteTileFromLocation(data: MapEditor_Models_MeTypes.DataForDeleteTileFromLocation): void {
         this._dataForDeleteTileFromLocation = data;
     }
-    public getDataForDeleteTileFromLocation(): MapEditor_Model_MeTypes.DataForDeleteTileFromLocation | null {
+    public getDataForDeleteTileFromLocation(): MapEditor_Models_MeTypes.DataForDeleteTileFromLocation | null {
         return this._dataForDeleteTileFromLocation;
     }
 
@@ -292,7 +291,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoRiverShapeId(tileMap, gridIndex);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoRiverShapeId(tileMap, gridIndex);
             if (shapeId !== tile.getBaseShapeId()) {
                 ++adjustCount;
                 tile.setBaseShapeId(shapeId);
@@ -316,7 +315,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoBeachShapeId(tileMap, gridIndex);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoBeachShapeId(tileMap, gridIndex);
             if (shapeId !== tile.getBaseShapeId()) {
                 ++adjustCount;
                 tile.setBaseShapeId(shapeId);
@@ -340,7 +339,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoSeaShapeId(tileMap, gridIndex);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoSeaShapeId(tileMap, gridIndex);
             if (shapeId !== tile.getBaseShapeId()) {
                 ++adjustCount;
                 tile.setBaseShapeId(shapeId);
@@ -366,7 +365,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, connectTileTypeArray);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, connectTileTypeArray);
             if (shapeId !== tile.getObjectShapeId()) {
                 ++adjustCount;
                 tile.setObjectShapeId(shapeId);
@@ -392,7 +391,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, connectTileTypeArray);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, connectTileTypeArray);
             if (shapeId !== tile.getObjectShapeId()) {
                 ++adjustCount;
                 tile.setObjectShapeId(shapeId);
@@ -415,7 +414,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
             if (shapeId !== tile.getObjectShapeId()) {
                 ++adjustCount;
                 tile.setObjectShapeId(shapeId);
@@ -438,7 +437,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
             }
 
             const gridIndex = tile.getGridIndex();
-            const shapeId   = MapEditor_Model_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
+            const shapeId   = MapEditor_Models_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
             if (shapeId !== tile.getObjectShapeId()) {
                 ++adjustCount;
                 tile.setObjectShapeId(shapeId);
@@ -457,7 +456,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         let adjustCount     = 0;
         for (const tile of tileMap.getAllTiles()) {
             const gridIndex             = tile.getGridIndex();
-            const targetDecorationData  = MapEditor_Model_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, gridIndex);
+            const targetDecorationData  = MapEditor_Models_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, gridIndex);
             const decorationType        = targetDecorationData.decorationType;
             const decorationShapeId     = targetDecorationData.shapeId;
 
@@ -592,7 +591,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
 
         {
             const symmetryType = this.getSymmetricalDrawType();
-            const symGridIndex = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
+            const symGridIndex = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
             if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
                 const tile          = tileMap.getTile(symGridIndex);
                 const objectType    = tile.getObjectTypeId();
@@ -676,7 +675,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
 
         {
             const symmetryType = this.getSymmetricalDrawType();
-            const symGridIndex = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, mapSize);
+            const symGridIndex = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, mapSize);
             if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
                 const tile = tileMap.getTile(symGridIndex);
                 tile.setDecorationTypeId(decorationType);
@@ -764,7 +763,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
 
         {
             const symmetryType  = this.getSymmetricalDrawType();
-            const symGridIndex  = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
+            const symGridIndex  = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
             if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
                 const tile          = tileMap.getTile(symGridIndex);
                 const baseType      = tile.getBaseTypeId();
@@ -858,7 +857,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         Notifications_Dispatcher.dispatch("BwTileChanged", { gridIndex : gridIndex });
 
         const symmetryType = this.getSymmetricalDrawType();
-        const symGridIndex = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
+        const symGridIndex = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
         if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
             const t2 = tileMap.getTile(symGridIndex);
             t2.deleteTileDecoration();
@@ -883,7 +882,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
 
         {
             const symmetryType = this.getSymmetricalDrawType();
-            const symGridIndex = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
+            const symGridIndex = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
             if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
                 const tile = tileMap.getTile(symGridIndex);
                 tile.init(generateSerialTileForDeleteTileObject(tile, gcData), gcData);
@@ -947,7 +946,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
 
         {
             const symmetryType = this.getSymmetricalDrawType();
-            const symGridIndex = MapEditor_Model_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
+            const symGridIndex = MapEditor_Models_MeHelpers.getSymmetricalGridIndex(gridIndex, symmetryType, tileMap.getMapSize());
             if ((symGridIndex) && (!symGridIndex.checkIsEqual(gridIndex))) {
                 const newBaseType   = srcBaseType;
                 const newObjectType = TileObjects_Utils.getSymmetricalTileObjectType(srcObjectType, symmetryType);
@@ -1047,11 +1046,11 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         const oldBaseShapeId    = tile.getBaseShapeId();
         let newBaseShapeId      = oldBaseShapeId;
         if (baseType === Tiles_Constants_Common.BaseTypeId.River) {
-            newBaseShapeId = MapEditor_Model_MeHelpers.getAutoRiverShapeId(tileMap, gridIndex);
+            newBaseShapeId = MapEditor_Models_MeHelpers.getAutoRiverShapeId(tileMap, gridIndex);
         } else if (baseType === Tiles_Constants_Common.BaseTypeId.Beach) {
-            newBaseShapeId = MapEditor_Model_MeHelpers.getAutoBeachShapeId(tileMap, gridIndex);
+            newBaseShapeId = MapEditor_Models_MeHelpers.getAutoBeachShapeId(tileMap, gridIndex);
         } else if (baseType === Tiles_Constants_Common.BaseTypeId.Sea) {
-            newBaseShapeId = MapEditor_Model_MeHelpers.getAutoSeaShapeId(tileMap, gridIndex);
+            newBaseShapeId = MapEditor_Models_MeHelpers.getAutoSeaShapeId(tileMap, gridIndex);
         }
         tile.setBaseShapeId(newBaseShapeId);
 
@@ -1059,13 +1058,13 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         const oldObjectShapeId  = tile.getObjectShapeId();
         let newObjectShapeId    = oldObjectShapeId;
         if (objectType === Tiles_Constants_Common.ObjectTypeId.Road) {
-            newObjectShapeId = MapEditor_Model_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, this.getRoadConnectTileTypeArray());
+            newObjectShapeId = MapEditor_Models_MeHelpers.getAutoRoadShapeId(tileMap, gridIndex, this.getRoadConnectTileTypeArray());
         } else if (objectType === Tiles_Constants_Common.ObjectTypeId.Bridge) {
-            newObjectShapeId = MapEditor_Model_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, this.getBridgeConnectTileTypeArray());
+            newObjectShapeId = MapEditor_Models_MeHelpers.getAutoBridgeShapeId(tileMap, gridIndex, this.getBridgeConnectTileTypeArray());
         } else if (objectType === Tiles_Constants_Common.ObjectTypeId.Plasma) {
-            newObjectShapeId = MapEditor_Model_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
+            newObjectShapeId = MapEditor_Models_MeHelpers.getAutoPlasmaShapeId(tileMap, gridIndex);
         } else if (objectType === Tiles_Constants_Common.ObjectTypeId.Pipe) {
-            newObjectShapeId = MapEditor_Model_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
+            newObjectShapeId = MapEditor_Models_MeHelpers.getAutoPipeShapeId(tileMap, gridIndex);
         }
         tile.setObjectShapeId(newObjectShapeId);
 
@@ -1074,7 +1073,7 @@ export class MeDrawer implements MapEditor_Interface_IMeDrawer.IMeDrawer {
         const {
             decorationType  : newDecorationType,
             shapeId         : newDecorationShapeId,
-        } = MapEditor_Model_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, gridIndex);
+        } = MapEditor_Models_MeHelpers.getAutoTileDecorationTypeAndShapeId(tileMap, gridIndex);
         tile.setDecorationTypeId(newDecorationType);
         tile.setDecorationShapeId(newDecorationShapeId);
 
