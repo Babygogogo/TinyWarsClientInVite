@@ -1,15 +1,15 @@
 import {
-    GamePanels_Manager,
-    Tween_Executor,
     GamePanels_Dict,
-    Helpers_Misc,
+    GamePanels_Manager,
     Helpers_ImageSource,
-    Users_Model,
-    Sounds_SoundPlayer,
+    Helpers_Misc,
+    Lang_Constants,
     Sounds_Constants,
-    Ui_Components_UiPanel,
-    Lang_Constants, Lang_TextType,
+    Sounds_SoundPlayer,
     Timer_TimerModel,
+    Tween_Executor,
+    Ui_Components_UiPanel,
+    Users_Model,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
@@ -23,6 +23,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupUserInfo!    : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _imgAvatar!        : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelUserId!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _imgRed!           : Ui_Interfaces_IUiImage.IUiImage;
 
     private readonly _layoutNickname!   : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _imgMedal!         : Ui_Interfaces_IUiImage.IUiImage;
@@ -32,7 +33,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
             { type : "MsgUserLogin",                callback : this._onMsgUserLogin },
-            { type : "MsgUserLoginAsGuest",         callback : this._onMsgUserLoginAsGuest },
+            { type : "MsgUserSilentLogin",          callback : this._onMsgUserSilentLogin },
+            { type : "MsgUserCompleteAccount",      callback : this._onMsgUserCompleteAccount },
             { type : "MsgUserLogout",               callback : this._onMsgUserLogout },
             { type : "MsgUserSetNickname",          callback : this._onMsgUserSetNickname },
             { type : "MsgUserSetAvatarId",          callback : this._onNotifyMsgUserSetAvatarId },
@@ -49,8 +51,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogin(): void {
         this._updateView();
     }
-    private _onMsgUserLoginAsGuest(): void {
+    private _onMsgUserSilentLogin(): void {
         this._updateView();
+    }
+    private _onMsgUserCompleteAccount(): void {
+        this._updateLabelNickname();
+        this._updateImgRed();
     }
 
     private _onMsgUserLogout(): void {
@@ -105,7 +111,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelNickname();
         this._updateImgAvatar();
         this._updateImgMedal();
+        this._updateImgRed();
         this._labelUserId.setText(`ID: ${Users_Model.getSelfUserId()}`);
+    }
+
+    private _updateImgRed(): void {
+        this._imgRed.setIsVisible(Users_Model.getIsSelfSilentAccount());
     }
 
     private _updateLabelNickname(): void {

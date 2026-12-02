@@ -225,6 +225,7 @@ import { MsgSpmSaveScw as $Message$CommonProto$NetMessage$MsgSpmSaveScw, type Ms
 import { MsgSpmSaveSfw as $Message$CommonProto$NetMessage$MsgSpmSaveSfw, type MsgSpmSaveSfwJson as $Json$CommonProto$NetMessage$MsgSpmSaveSfw } from "./MsgSpmSaveSfw.js";
 import { MsgSpmSaveSrw as $Message$CommonProto$NetMessage$MsgSpmSaveSrw, type MsgSpmSaveSrwJson as $Json$CommonProto$NetMessage$MsgSpmSaveSrw } from "./MsgSpmSaveSrw.js";
 import { MsgSpmValidateSrw as $Message$CommonProto$NetMessage$MsgSpmValidateSrw, type MsgSpmValidateSrwJson as $Json$CommonProto$NetMessage$MsgSpmValidateSrw } from "./MsgSpmValidateSrw.js";
+import { MsgUserCompleteAccount as $Message$CommonProto$NetMessage$MsgUserCompleteAccount, type MsgUserCompleteAccountJson as $Json$CommonProto$NetMessage$MsgUserCompleteAccount } from "./MsgUserCompleteAccount.js";
 import { MsgUserGetBriefInfo as $Message$CommonProto$NetMessage$MsgUserGetBriefInfo, type MsgUserGetBriefInfoJson as $Json$CommonProto$NetMessage$MsgUserGetBriefInfo } from "./MsgUserGetBriefInfo.js";
 import { MsgUserGetOnlineState as $Message$CommonProto$NetMessage$MsgUserGetOnlineState, type MsgUserGetOnlineStateJson as $Json$CommonProto$NetMessage$MsgUserGetOnlineState } from "./MsgUserGetOnlineState.js";
 import { MsgUserGetOnlineUserIdArray as $Message$CommonProto$NetMessage$MsgUserGetOnlineUserIdArray, type MsgUserGetOnlineUserIdArrayJson as $Json$CommonProto$NetMessage$MsgUserGetOnlineUserIdArray } from "./MsgUserGetOnlineUserIdArray.js";
@@ -232,7 +233,6 @@ import { MsgUserGetPublicInfo as $Message$CommonProto$NetMessage$MsgUserGetPubli
 import { MsgUserGetPublicInfoArray as $Message$CommonProto$NetMessage$MsgUserGetPublicInfoArray, type MsgUserGetPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgUserGetPublicInfoArray } from "./MsgUserGetPublicInfoArray.js";
 import { MsgUserGetUsersByNickname as $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname, type MsgUserGetUsersByNicknameJson as $Json$CommonProto$NetMessage$MsgUserGetUsersByNickname } from "./MsgUserGetUsersByNickname.js";
 import { MsgUserLogin as $Message$CommonProto$NetMessage$MsgUserLogin, type MsgUserLoginJson as $Json$CommonProto$NetMessage$MsgUserLogin } from "./MsgUserLogin.js";
-import { MsgUserLoginAsGuest as $Message$CommonProto$NetMessage$MsgUserLoginAsGuest, type MsgUserLoginAsGuestJson as $Json$CommonProto$NetMessage$MsgUserLoginAsGuest } from "./MsgUserLoginAsGuest.js";
 import { MsgUserLogout as $Message$CommonProto$NetMessage$MsgUserLogout, type MsgUserLogoutJson as $Json$CommonProto$NetMessage$MsgUserLogout } from "./MsgUserLogout.js";
 import { MsgUserModifyFavoriteReplayIdArray as $Message$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray, type MsgUserModifyFavoriteReplayIdArrayJson as $Json$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray } from "./MsgUserModifyFavoriteReplayIdArray.js";
 import { MsgUserRegister as $Message$CommonProto$NetMessage$MsgUserRegister, type MsgUserRegisterJson as $Json$CommonProto$NetMessage$MsgUserRegister } from "./MsgUserRegister.js";
@@ -250,6 +250,7 @@ import { MsgUserSetRelation as $Message$CommonProto$NetMessage$MsgUserSetRelatio
 import { MsgUserSetSceneBgmSettings as $Message$CommonProto$NetMessage$MsgUserSetSceneBgmSettings, type MsgUserSetSceneBgmSettingsJson as $Json$CommonProto$NetMessage$MsgUserSetSceneBgmSettings } from "./MsgUserSetSceneBgmSettings.js";
 import { MsgUserSetSettings as $Message$CommonProto$NetMessage$MsgUserSetSettings, type MsgUserSetSettingsJson as $Json$CommonProto$NetMessage$MsgUserSetSettings } from "./MsgUserSetSettings.js";
 import { MsgUserSetShowMedalIdArray as $Message$CommonProto$NetMessage$MsgUserSetShowMedalIdArray, type MsgUserSetShowMedalIdArrayJson as $Json$CommonProto$NetMessage$MsgUserSetShowMedalIdArray } from "./MsgUserSetShowMedalIdArray.js";
+import { MsgUserSilentLogin as $Message$CommonProto$NetMessage$MsgUserSilentLogin, type MsgUserSilentLoginJson as $Json$CommonProto$NetMessage$MsgUserSilentLogin } from "./MsgUserSilentLogin.js";
 import { MsgUserVerifyEmail as $Message$CommonProto$NetMessage$MsgUserVerifyEmail, type MsgUserVerifyEmailJson as $Json$CommonProto$NetMessage$MsgUserVerifyEmail } from "./MsgUserVerifyEmail.js";
 
 export interface MessageContainerJson extends $ProtoSchemaJsonBase {
@@ -277,7 +278,6 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgUserSetMapRating?: $Json$CommonProto$NetMessage$MsgUserSetMapRating | null | undefined;
     MsgUserSetAvatarId?: $Json$CommonProto$NetMessage$MsgUserSetAvatarId | null | undefined;
     MsgUserSetMapEditorAutoSaveTime?: $Json$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime | null | undefined;
-    MsgUserLoginAsGuest?: $Json$CommonProto$NetMessage$MsgUserLoginAsGuest | null | undefined;
     MsgUserGetUsersByNickname?: $Json$CommonProto$NetMessage$MsgUserGetUsersByNickname | null | undefined;
     MsgUserSetRelation?: $Json$CommonProto$NetMessage$MsgUserSetRelation | null | undefined;
     MsgUserSetShowMedalIdArray?: $Json$CommonProto$NetMessage$MsgUserSetShowMedalIdArray | null | undefined;
@@ -286,6 +286,8 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgUserVerifyEmail?: $Json$CommonProto$NetMessage$MsgUserVerifyEmail | null | undefined;
     MsgUserRequestPasswordVerificationCode?: $Json$CommonProto$NetMessage$MsgUserRequestPasswordVerificationCode | null | undefined;
     MsgUserResetPasswordWithEmail?: $Json$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
+    MsgUserSilentLogin?: $Json$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
+    MsgUserCompleteAccount?: $Json$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
     MsgMeGetAllMapDataTimestamps?: $Json$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     MsgMeGetMapDataTimestamp?: $Json$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     MsgMeGetMapDataArray?: $Json$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -531,7 +533,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgUserSetMapRating?: $Message$CommonProto$NetMessage$MsgUserSetMapRating | null | undefined;
     private _MsgUserSetAvatarId?: $Message$CommonProto$NetMessage$MsgUserSetAvatarId | null | undefined;
     private _MsgUserSetMapEditorAutoSaveTime?: $Message$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime | null | undefined;
-    private _MsgUserLoginAsGuest?: $Message$CommonProto$NetMessage$MsgUserLoginAsGuest | null | undefined;
     private _MsgUserGetUsersByNickname?: $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname | null | undefined;
     private _MsgUserSetRelation?: $Message$CommonProto$NetMessage$MsgUserSetRelation | null | undefined;
     private _MsgUserSetShowMedalIdArray?: $Message$CommonProto$NetMessage$MsgUserSetShowMedalIdArray | null | undefined;
@@ -540,6 +541,8 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgUserVerifyEmail?: $Message$CommonProto$NetMessage$MsgUserVerifyEmail | null | undefined;
     private _MsgUserRequestPasswordVerificationCode?: $Message$CommonProto$NetMessage$MsgUserRequestPasswordVerificationCode | null | undefined;
     private _MsgUserResetPasswordWithEmail?: $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
+    private _MsgUserSilentLogin?: $Message$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
+    private _MsgUserCompleteAccount?: $Message$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
     private _MsgMeGetAllMapDataTimestamps?: $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     private _MsgMeGetMapDataTimestamp?: $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     private _MsgMeGetMapDataArray?: $Message$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -787,7 +790,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgUserSetMapRating(obj.MsgUserSetMapRating != null ? $Message$CommonProto$NetMessage$MsgUserSetMapRating.fromJson(obj.MsgUserSetMapRating) : null);
         this.setMsgUserSetAvatarId(obj.MsgUserSetAvatarId != null ? $Message$CommonProto$NetMessage$MsgUserSetAvatarId.fromJson(obj.MsgUserSetAvatarId) : null);
         this.setMsgUserSetMapEditorAutoSaveTime(obj.MsgUserSetMapEditorAutoSaveTime != null ? $Message$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime.fromJson(obj.MsgUserSetMapEditorAutoSaveTime) : null);
-        this.setMsgUserLoginAsGuest(obj.MsgUserLoginAsGuest != null ? $Message$CommonProto$NetMessage$MsgUserLoginAsGuest.fromJson(obj.MsgUserLoginAsGuest) : null);
         this.setMsgUserGetUsersByNickname(obj.MsgUserGetUsersByNickname != null ? $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname.fromJson(obj.MsgUserGetUsersByNickname) : null);
         this.setMsgUserSetRelation(obj.MsgUserSetRelation != null ? $Message$CommonProto$NetMessage$MsgUserSetRelation.fromJson(obj.MsgUserSetRelation) : null);
         this.setMsgUserSetShowMedalIdArray(obj.MsgUserSetShowMedalIdArray != null ? $Message$CommonProto$NetMessage$MsgUserSetShowMedalIdArray.fromJson(obj.MsgUserSetShowMedalIdArray) : null);
@@ -796,6 +798,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgUserVerifyEmail(obj.MsgUserVerifyEmail != null ? $Message$CommonProto$NetMessage$MsgUserVerifyEmail.fromJson(obj.MsgUserVerifyEmail) : null);
         this.setMsgUserRequestPasswordVerificationCode(obj.MsgUserRequestPasswordVerificationCode != null ? $Message$CommonProto$NetMessage$MsgUserRequestPasswordVerificationCode.fromJson(obj.MsgUserRequestPasswordVerificationCode) : null);
         this.setMsgUserResetPasswordWithEmail(obj.MsgUserResetPasswordWithEmail != null ? $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail.fromJson(obj.MsgUserResetPasswordWithEmail) : null);
+        this.setMsgUserSilentLogin(obj.MsgUserSilentLogin != null ? $Message$CommonProto$NetMessage$MsgUserSilentLogin.fromJson(obj.MsgUserSilentLogin) : null);
+        this.setMsgUserCompleteAccount(obj.MsgUserCompleteAccount != null ? $Message$CommonProto$NetMessage$MsgUserCompleteAccount.fromJson(obj.MsgUserCompleteAccount) : null);
         this.setMsgMeGetAllMapDataTimestamps(obj.MsgMeGetAllMapDataTimestamps != null ? $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps.fromJson(obj.MsgMeGetAllMapDataTimestamps) : null);
         this.setMsgMeGetMapDataTimestamp(obj.MsgMeGetMapDataTimestamp != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp.fromJson(obj.MsgMeGetMapDataTimestamp) : null);
         this.setMsgMeGetMapDataArray(obj.MsgMeGetMapDataArray != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataArray.fromJson(obj.MsgMeGetMapDataArray) : null);
@@ -1140,11 +1144,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMsgUserLoginAsGuest();
-            (value != null) && (obj.MsgUserLoginAsGuest = value.toJson());
-        }
-
-        {
             const value = this.getMsgUserGetUsersByNickname();
             (value != null) && (obj.MsgUserGetUsersByNickname = value.toJson());
         }
@@ -1182,6 +1181,16 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgUserResetPasswordWithEmail();
             (value != null) && (obj.MsgUserResetPasswordWithEmail = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserSilentLogin();
+            (value != null) && (obj.MsgUserSilentLogin = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserCompleteAccount();
+            (value != null) && (obj.MsgUserCompleteAccount = value.toJson());
         }
 
         {
@@ -2446,13 +2455,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMsgUserLoginAsGuest();
-            if (value != null) {
-                value.toWriter(writer.uint32(298).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getMsgUserGetUsersByNickname();
             if (value != null) {
                 value.toWriter(writer.uint32(306).fork()).ldelim();
@@ -2505,6 +2507,20 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgUserResetPasswordWithEmail();
             if (value != null) {
                 value.toWriter(writer.uint32(362).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserSilentLogin();
+            if (value != null) {
+                value.toWriter(writer.uint32(370).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserCompleteAccount();
+            if (value != null) {
+                value.toWriter(writer.uint32(378).fork()).ldelim();
             }
         }
 
@@ -4143,10 +4159,6 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgUserSetMapEditorAutoSaveTime($Message$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime.decode(reader, reader.uint32()));
                     break;
 
-                case 37:
-                    msg.setMsgUserLoginAsGuest($Message$CommonProto$NetMessage$MsgUserLoginAsGuest.decode(reader, reader.uint32()));
-                    break;
-
                 case 38:
                     msg.setMsgUserGetUsersByNickname($Message$CommonProto$NetMessage$MsgUserGetUsersByNickname.decode(reader, reader.uint32()));
                     break;
@@ -4177,6 +4189,14 @@ export class MessageContainer extends $ProtoSchemaBase {
 
                 case 45:
                     msg.setMsgUserResetPasswordWithEmail($Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail.decode(reader, reader.uint32()));
+                    break;
+
+                case 46:
+                    msg.setMsgUserSilentLogin($Message$CommonProto$NetMessage$MsgUserSilentLogin.decode(reader, reader.uint32()));
+                    break;
+
+                case 47:
+                    msg.setMsgUserCompleteAccount($Message$CommonProto$NetMessage$MsgUserCompleteAccount.decode(reader, reader.uint32()));
                     break;
 
                 case 60:
@@ -5095,7 +5115,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgUserSetMapRating |
         $Message$CommonProto$NetMessage$MsgUserSetAvatarId |
         $Message$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime |
-        $Message$CommonProto$NetMessage$MsgUserLoginAsGuest |
         $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname |
         $Message$CommonProto$NetMessage$MsgUserSetRelation |
         $Message$CommonProto$NetMessage$MsgUserSetShowMedalIdArray |
@@ -5104,6 +5123,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgUserVerifyEmail |
         $Message$CommonProto$NetMessage$MsgUserRequestPasswordVerificationCode |
         $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail |
+        $Message$CommonProto$NetMessage$MsgUserSilentLogin |
+        $Message$CommonProto$NetMessage$MsgUserCompleteAccount |
         $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataArray |
@@ -5347,7 +5368,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgUserSetMapRating
             ?? this._MsgUserSetAvatarId
             ?? this._MsgUserSetMapEditorAutoSaveTime
-            ?? this._MsgUserLoginAsGuest
             ?? this._MsgUserGetUsersByNickname
             ?? this._MsgUserSetRelation
             ?? this._MsgUserSetShowMedalIdArray
@@ -5356,6 +5376,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgUserVerifyEmail
             ?? this._MsgUserRequestPasswordVerificationCode
             ?? this._MsgUserResetPasswordWithEmail
+            ?? this._MsgUserSilentLogin
+            ?? this._MsgUserCompleteAccount
             ?? this._MsgMeGetAllMapDataTimestamps
             ?? this._MsgMeGetMapDataTimestamp
             ?? this._MsgMeGetMapDataArray
@@ -5888,19 +5910,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         return this._MsgUserSetMapEditorAutoSaveTime ??= new $Message$CommonProto$NetMessage$MsgUserSetMapEditorAutoSaveTime();
     }
 
-    public checkHasMsgUserLoginAsGuest(): boolean {
-        return this._MsgUserLoginAsGuest != null;
-    }
-    public getMsgUserLoginAsGuest(): $Message$CommonProto$NetMessage$MsgUserLoginAsGuest | null | undefined {
-        return this._MsgUserLoginAsGuest;
-    }
-    public setMsgUserLoginAsGuest(value: $Message$CommonProto$NetMessage$MsgUserLoginAsGuest | null | undefined): void {
-        this._MsgUserLoginAsGuest = value;
-    }
-    public createIfNotExistsMsgUserLoginAsGuest(): $Message$CommonProto$NetMessage$MsgUserLoginAsGuest {
-        return this._MsgUserLoginAsGuest ??= new $Message$CommonProto$NetMessage$MsgUserLoginAsGuest();
-    }
-
     public checkHasMsgUserGetUsersByNickname(): boolean {
         return this._MsgUserGetUsersByNickname != null;
     }
@@ -6003,6 +6012,32 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgUserResetPasswordWithEmail(): $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail {
         return this._MsgUserResetPasswordWithEmail ??= new $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail();
+    }
+
+    public checkHasMsgUserSilentLogin(): boolean {
+        return this._MsgUserSilentLogin != null;
+    }
+    public getMsgUserSilentLogin(): $Message$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined {
+        return this._MsgUserSilentLogin;
+    }
+    public setMsgUserSilentLogin(value: $Message$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined): void {
+        this._MsgUserSilentLogin = value;
+    }
+    public createIfNotExistsMsgUserSilentLogin(): $Message$CommonProto$NetMessage$MsgUserSilentLogin {
+        return this._MsgUserSilentLogin ??= new $Message$CommonProto$NetMessage$MsgUserSilentLogin();
+    }
+
+    public checkHasMsgUserCompleteAccount(): boolean {
+        return this._MsgUserCompleteAccount != null;
+    }
+    public getMsgUserCompleteAccount(): $Message$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined {
+        return this._MsgUserCompleteAccount;
+    }
+    public setMsgUserCompleteAccount(value: $Message$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined): void {
+        this._MsgUserCompleteAccount = value;
+    }
+    public createIfNotExistsMsgUserCompleteAccount(): $Message$CommonProto$NetMessage$MsgUserCompleteAccount {
+        return this._MsgUserCompleteAccount ??= new $Message$CommonProto$NetMessage$MsgUserCompleteAccount();
     }
 
     public checkHasMsgMeGetAllMapDataTimestamps(): boolean {

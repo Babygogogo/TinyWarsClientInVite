@@ -229,6 +229,7 @@ import {
     SingleRankRoom_View_SrrCreateSettingsPanel,
     Sounds_Panels_ChooseSingleBgmPanel,
     Sounds_Panels_SettingsPanel,
+    Users_Views_UserCompleteAccountPanel,
     Users_Views_UserGameManagementPanel,
     Users_Views_UserGraphicSettingsPanel,
     Users_Views_UserLoginBackgroundPanel,
@@ -603,6 +604,7 @@ type DictType = {
     SrrCreateQuickSettingsPanel                             : GamePanels_Types.PanelConfig<SingleRankRoom_View_SrrCreateQuickSettingsPanel.OpenData>;
     SrrCreateSettingsPanel                                  : GamePanels_Types.PanelConfig<SingleRankRoom_View_SrrCreateSettingsPanel.OpenData>;
 
+    UserCompleteAccountPanel                                : GamePanels_Types.PanelConfig<Users_Views_UserCompleteAccountPanel.OpenData>;
     UserGameManagementPanel                                 : GamePanels_Types.PanelConfig<Users_Views_UserGameManagementPanel.OpenData>;
     UserGraphicSettingsPanel                                : GamePanels_Types.PanelConfig<Users_Views_UserGraphicSettingsPanel.OpenData>;
     UserLoginBackgroundPanel                                : GamePanels_Types.PanelConfig<Users_Views_UserLoginBackgroundPanel.OpenData>;
@@ -2176,6 +2178,12 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            UserCompleteAccountPanel : {
+                cls      : Users_Views_UserCompleteAccountPanel.Panel,
+                skinName : `users/UserCompleteAccountPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             UserGameManagementPanel : {
                 cls      : Users_Views_UserGameManagementPanel.Panel,
                 skinName : `users/UserGameManagementPanel.exml`,

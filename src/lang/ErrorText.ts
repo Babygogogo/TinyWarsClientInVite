@@ -48,6 +48,86 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         "此账号已被禁止登陆",
         "The account is forbidden.",
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000] : [
+        "您已处于登陆状态，不可再次登陆",
+        "You have logged in already.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001] : [
+        "本地快速登录凭证无效，请重试或注册账号",
+        "Invalid local quick-login token. Please retry or register.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002] : [
+        "本地快速登录凭证无效，请重新登录",
+        "Invalid local quick-login token. Please log in again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003] : [
+        "快速登录账号不存在或已绑定正式账号，请使用账号密码登录",
+        "Quick-login account not found or already bound. Please log in with your account and password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0004] : [
+        "请不要频繁创建账号",
+        "Please do not create accounts too often.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0005] : [
+        "快速登录失败，请重试",
+        "Quick login failed. Please retry.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000] : [
+        "本地快速登录凭证已失效，请重新登录",
+        "Local quick-login token is invalid. Please try again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0001] : [
+        "此账号已被禁止登陆",
+        "The account is forbidden.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0002] : [
+        "该账号已绑定正式登录信息，请使用账号密码登录",
+        "This account is already bound. Please log in with your account and password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0000] : [
+        "账号不符合要求，请检查后重试",
+        "Invalid account.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0001] : [
+        "该账号已被注册，请修改后再试",
+        "The account has been registered.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0002] : [
+        "密码不符合要求，请检查后重试",
+        "Invalid password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0003] : [
+        "昵称不符合要求，请检查后重试",
+        "Invalid nickname.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0004] : [
+        "该昵称已被使用，请修改后再试",
+        "The nickname has been used.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0005] : [
+        "您已经补充过登录信息",
+        "Your login info has already been set.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0006] : [
+        "该账号已被注册，请修改后再试",
+        "The account has been registered.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0007] : [
+        "该昵称已被使用，请修改后再试",
+        "The nickname has been used.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserCompleteAccount_0000] : [
+        "您已经补充过登录信息",
+        "Your login info has already been set.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserCompleteAccount_0001] : [
+        "补充登录信息失败，请重试",
+        "Failed to save login info. Please retry.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.MsgUserSetPassword0003] : [
+        "请先补充登录信息",
+        "Please set your login info first.",
+    ],
     [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserRequestEmailVerificationCode_0000] : [
         `您的请求过于频繁，请稍后重试。`,
         `Your query requests are too frequent. Please retry later.`,

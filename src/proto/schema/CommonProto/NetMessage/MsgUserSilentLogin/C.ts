@@ -2,19 +2,19 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
 
 export interface CJson extends $ProtoSchemaJsonBase {
-    userId?: number | null | undefined;
+    silentToken?: string | null | undefined;
     isAutoRelogin?: boolean | null | undefined;
 }
 
 export class C extends $ProtoSchemaBase {
-    private _userId?: number | null | undefined;
+    private _silentToken?: string | null | undefined;
     private _isAutoRelogin?: boolean | null | undefined;
 
     public static fromJson(obj: CJson): C {
         return new C().loadJson(obj);
     }
     public override loadJson(obj: CJson): this {
-        this.setUserId(obj.userId);
+        this.setSilentToken(obj.silentToken);
         this.setIsAutoRelogin(obj.isAutoRelogin);
         return this;
     }
@@ -22,8 +22,8 @@ export class C extends $ProtoSchemaBase {
         obj ??= ({} as CJson);
 
         {
-            const value = this.getUserId();
-            (value != null) && (obj.userId = value);
+            const value = this.getSilentToken();
+            (value != null) && (obj.silentToken = value);
         }
 
         {
@@ -35,9 +35,9 @@ export class C extends $ProtoSchemaBase {
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
         {
-            const value = this.getUserId();
+            const value = this.getSilentToken();
             if (value != null) {
-                writer.uint32(8).int32(value);
+                writer.uint32(10).string(value);
             }
         }
 
@@ -62,7 +62,7 @@ export class C extends $ProtoSchemaBase {
             const tag = reader.uint32();
             switch (tag >>> 3) {
                 case 1:
-                    msg.setUserId(reader.int32());
+                    msg.setSilentToken(reader.string());
                     break;
 
                 case 2:
@@ -86,14 +86,14 @@ export class C extends $ProtoSchemaBase {
         return "C";
     }
 
-    public checkHasUserId(): boolean {
-        return this._userId != null;
+    public checkHasSilentToken(): boolean {
+        return this._silentToken != null;
     }
-    public getUserId(): number | null | undefined {
-        return this._userId;
+    public getSilentToken(): string | null | undefined {
+        return this._silentToken;
     }
-    public setUserId(value: number | null | undefined): void {
-        this._userId = value;
+    public setSilentToken(value: string | null | undefined): void {
+        this._silentToken = value;
     }
 
     public checkHasIsAutoRelogin(): boolean {

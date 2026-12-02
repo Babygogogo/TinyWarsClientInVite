@@ -1,35 +1,36 @@
 import {
-    type Notifications_Mapping,
+    AutoTourneys_Constants,
+    AuxiliaryTypes_CachedDataAccessor,
+    Chat_Proxy,
+    Common_Model_CommonModel,
+    FloatText,
+    GameVersions_Constants,
+    GameVersions_Utils,
+    Graphics_Constants,
     Helpers_Collection,
+    Helpers_Compatibility,
+    Helpers_Misc,
+    Lang_TextType,
+    LocalData_Storage,
     Notifications_Dispatcher,
     Sounds_Constants,
-    AuxiliaryTypes_CachedDataAccessor,
-    Utils_ClientErrorCode,
-    AutoTourneys_Constants,
-    GameVersions_Utils,
-    Helpers_Misc,
     Users_Constants,
-    Chat_Proxy,
-    WatchWar_Model_WwProxy,
     Users_Proxy,
-    Helpers_Compatibility,
-    FloatText,
-    Lang_Constants, Lang_TextType,
-    Graphics_Constants,
-    GameVersions_Constants,
-    Common_Model_CommonModel,
+    Utils_ClientErrorCode,
     WarTypes_Constants,
-    type Egret_Egret,
+    WatchWar_Model_WwProxy,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type Egret_Egret,
+    type Notifications_Mapping,
 } from "../internal.ts";
 import type { S as CampaignGetScoreResponse } from "../proto/schema/CommonProto/NetMessage/MsgCampaignGetScore/S.ts";
 import type { S as CampaignValidateWarResponse } from "../proto/schema/CommonProto/NetMessage/MsgCampaignValidateWar/S.ts";
 import type { S as GmSetUserPrivilegeResponse } from "../proto/schema/CommonProto/NetMessage/MsgGmSetUserPrivilege/S.ts";
+import type { S as UserCompleteAccountResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserCompleteAccount/S.ts";
 import type { S as UserGetBriefInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetBriefInfo/S.ts";
 import type { S as UserGetOnlineStateResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineState/S.ts";
 import type { S as UserGetPublicInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetPublicInfo/S.ts";
 import type { S as UserLoginResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
-import type { S as UserLoginAsGuestResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLoginAsGuest/S.ts";
 import type { S as UserModifyFavoriteReplayIdArrayResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserModifyFavoriteReplayIdArray/S.ts";
 import type { S as UserRequestEmailVerificationCodeResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserRequestEmailVerificationCode/S.ts";
 import type { S as UserSetAvatarIdResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetAvatarId/S.ts";
@@ -42,6 +43,7 @@ import type { S as UserSetRelationResponse } from "../proto/schema/CommonProto/N
 import type { S as UserSetSceneBgmSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSceneBgmSettings/S.ts";
 import type { S as UserSetSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSettings/S.ts";
 import type { S as UserSetShowMedalIdArrayResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetShowMedalIdArray/S.ts";
+import type { S as UserSilentLoginResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSilentLogin/S.ts";
 import type { S as UserVerifyEmailResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserVerifyEmail/S.ts";
 import type { UserBriefInfo } from "../proto/schema/CommonProto/User/UserBriefInfo.ts";
 import type { UserComplexInfo } from "../proto/schema/CommonProto/User/UserComplexInfo.ts";
@@ -61,7 +63,7 @@ let _isLoggedIn                 = false;
 let _selfInfo                   : UserSelfInfo | null = null;
 let _selfAccount                : string;
 let _selfPassword               : string | null = null;
-let _selfGuestUserId            : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+let _selfSilentLoginToken       : string | null = null;
 const _userPublicInfoAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
     reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
 });
@@ -84,6 +86,7 @@ export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
     setSelfPassword(null);
+    setSelfSilentLoginToken(null);
 }
 
 function setIsLoggedIn(isLoggedIn: boolean): void {
@@ -121,11 +124,15 @@ export function getSelfPassword(): string | null {
     return _selfPassword;
 }
 
-export function getSelfGuestUserId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<number> {
-    return _selfGuestUserId;
+export function getSelfSilentLoginToken(): string | null {
+    return _selfSilentLoginToken;
 }
-function setSelfGuestUserId(guestUserId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>) {
-    _selfGuestUserId = guestUserId;
+export function setSelfSilentLoginToken(token: string | null): void {
+    _selfSilentLoginToken = token;
+}
+
+export function getIsSelfSilentAccount(): boolean {
+    return !!getSelfInfo()?.getIsSilentAccount();
 }
 
 export function getSelfUserPrivilege(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPrivilege> {
@@ -388,27 +395,58 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
 
 export function updateOnMsgUserLogin(data: UserLoginResponse): void {
     setIsLoggedIn(true);
+    setSelfSilentLoginToken(null);
 
     const userSelfInfo = data.getUserSelfInfo();
-    (userSelfInfo) && (setSelfInfo(userSelfInfo));
+    if (userSelfInfo) {
+        setSelfInfo(userSelfInfo);
+    }
 
     _updateDocumentTitle();
     Chat_Proxy.reqGetAllMessages();
     Chat_Proxy.reqGetAllReadProgressList();
     WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
 }
-export function updateOnMsgUserLoginAsGuest(data: UserLoginAsGuestResponse): void {
+export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
     setIsLoggedIn(true);
+    setSelfPassword(null);
 
     const userSelfInfo = data.getUserSelfInfo();
     if (userSelfInfo) {
         setSelfInfo(userSelfInfo);
-        setSelfGuestUserId(userSelfInfo.getUserId());
+    }
+
+    const silentToken = data.getSilentToken();
+    if (silentToken) {
+        LocalData_Storage.setSilentLoginToken(silentToken);
+        setSelfSilentLoginToken(silentToken);
     }
 
     _updateDocumentTitle();
     Chat_Proxy.reqGetAllMessages();
     Chat_Proxy.reqGetAllReadProgressList();
+    WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
+}
+export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse): void {
+    const selfInfo = getSelfInfo();
+    if (selfInfo) {
+        selfInfo.setIsSilentAccount(false);
+    }
+
+    const nickname = data.getNickname();
+    if (nickname) {
+        setSelfNickname(nickname);
+        _updateDocumentTitle();
+    }
+
+    const account = data.getAccount();
+    if (account) {
+        setSelfAccount(account);
+        LocalData_Storage.setAccount(account);
+    }
+
+    setSelfSilentLoginToken(null);
+    LocalData_Storage.clearSilentLoginToken();
 }
 
 export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
@@ -489,7 +527,9 @@ export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void 
 
     {
         const opacitySettings = newSettings.getOpacitySettings();
-        (opacitySettings != null) && (mergeSelfSettingsOpacitySettings(opacitySettings));
+        if (opacitySettings != null) {
+            mergeSelfSettingsOpacitySettings(opacitySettings);
+        }
     }
 
     if (oldVersion !== getSelfSettingsTextureVersion()) {

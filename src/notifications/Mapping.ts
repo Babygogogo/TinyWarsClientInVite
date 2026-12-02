@@ -224,6 +224,7 @@ import type { S as MsgSpmSaveScwS } from "../proto/schema/CommonProto/NetMessage
 import type { S as MsgSpmSaveSfwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmSaveSfw/S.ts";
 import type { S as MsgSpmSaveSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmSaveSrw/S.ts";
 import type { S as MsgSpmValidateSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmValidateSrw/S.ts";
+import type { S as MsgUserCompleteAccountS } from "../proto/schema/CommonProto/NetMessage/MsgUserCompleteAccount/S.ts";
 import type { S as MsgUserGetBriefInfoS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetBriefInfo/S.ts";
 import type { S as MsgUserGetOnlineStateS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineState/S.ts";
 import type { S as MsgUserGetOnlineUserIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineUserIdArray/S.ts";
@@ -231,7 +232,6 @@ import type { S as MsgUserGetPublicInfoS } from "../proto/schema/CommonProto/Net
 import type { S as MsgUserGetPublicInfoArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetPublicInfoArray/S.ts";
 import type { S as MsgUserGetUsersByNicknameS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetUsersByNickname/S.ts";
 import type { S as MsgUserLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
-import type { S as MsgUserLoginAsGuestS } from "../proto/schema/CommonProto/NetMessage/MsgUserLoginAsGuest/S.ts";
 import type { S as MsgUserLogoutS } from "../proto/schema/CommonProto/NetMessage/MsgUserLogout/S.ts";
 import type { S as MsgUserModifyFavoriteReplayIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserModifyFavoriteReplayIdArray/S.ts";
 import type { S as MsgUserRegisterS } from "../proto/schema/CommonProto/NetMessage/MsgUserRegister/S.ts";
@@ -249,6 +249,7 @@ import type { S as MsgUserSetRelationS } from "../proto/schema/CommonProto/NetMe
 import type { S as MsgUserSetSceneBgmSettingsS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSceneBgmSettings/S.ts";
 import type { S as MsgUserSetSettingsS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSettings/S.ts";
 import type { S as MsgUserSetShowMedalIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetShowMedalIdArray/S.ts";
+import type { S as MsgUserSilentLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserSilentLogin/S.ts";
 import type { S as MsgUserVerifyEmailS } from "../proto/schema/CommonProto/NetMessage/MsgUserVerifyEmail/S.ts";
 
 export type Mapping = {
@@ -395,7 +396,8 @@ export type Mapping = {
     MsgMailSetIsNew: { msg: MsgMailSetIsNewS };
 
     MsgUserLogin: { msg: MsgUserLoginS };
-    MsgUserLoginAsGuest: { msg: MsgUserLoginAsGuestS };
+    MsgUserSilentLogin: { msg: MsgUserSilentLoginS };
+    MsgUserCompleteAccount: { msg: MsgUserCompleteAccountS };
     MsgUserRegister: { msg: MsgUserRegisterS };
     MsgUserLogout: { msg: MsgUserLogoutS };
 

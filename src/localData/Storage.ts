@@ -1,14 +1,14 @@
 import {
     Egret_LocalStorage,
-    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
+    Geometries_Utils_BoardViewTransform,
     Helpers_Cookies,
     Helpers_Gzip,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_Constants,
     Lang_Utils,
-    LocalData_Utils,
     LocalData_IndexedDbAccessor,
+    LocalData_Utils,
     Logger,
     Stages_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -30,6 +30,7 @@ import { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWa
 const KEY_ACCOUNT                               = "Account";
 const KEY_PASSWORD                              = "Password";
 const KEY_REMEMBER_PASSWORD                     = "RememberPassword";
+const KEY_SILENT_LOGIN_TOKEN                    = "SilentLoginToken";
 const KEY_LANGUAGE                              = "Language";
 const KEY_SCREEN_ORIENTATION                    = "ScreenOrientation";
 const KEY_SHOW_TILE_ANIMATION                   = "ShowTileAnimation";
@@ -102,6 +103,16 @@ export function setIsRememberPassword(remember: boolean): void {
 export function getIsRememberPassword(): boolean {
     const value = getString(KEY_REMEMBER_PASSWORD);
     return (value == null) || (value === VALUE_TRUE);
+}
+
+export function setSilentLoginToken(token: string): void {
+    setValue(KEY_SILENT_LOGIN_TOKEN, token);
+}
+export function getSilentLoginToken(): string | null {
+    return getString(KEY_SILENT_LOGIN_TOKEN);
+}
+export function clearSilentLoginToken(): void {
+    deleteValue(KEY_SILENT_LOGIN_TOKEN);
 }
 
 export function setLanguageType(language: Lang_Constants.LanguageType): void {

@@ -5,12 +5,14 @@ import { UserSelfInfo as $Message$CommonProto$User$UserSelfInfo, type UserSelfIn
 export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
     userSelfInfo?: $Json$CommonProto$User$UserSelfInfo | null | undefined;
+    silentToken?: string | null | undefined;
     isAutoRelogin?: boolean | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
     private _userSelfInfo?: $Message$CommonProto$User$UserSelfInfo | null | undefined;
+    private _silentToken?: string | null | undefined;
     private _isAutoRelogin?: boolean | null | undefined;
 
     public static fromJson(obj: SJson): S {
@@ -19,6 +21,7 @@ export class S extends $ProtoSchemaBase {
     public override loadJson(obj: SJson): this {
         this.setErrorCode(obj.errorCode);
         this.setUserSelfInfo(obj.userSelfInfo != null ? $Message$CommonProto$User$UserSelfInfo.fromJson(obj.userSelfInfo) : null);
+        this.setSilentToken(obj.silentToken);
         this.setIsAutoRelogin(obj.isAutoRelogin);
         return this;
     }
@@ -33,6 +36,11 @@ export class S extends $ProtoSchemaBase {
         {
             const value = this.getUserSelfInfo();
             (value != null) && (obj.userSelfInfo = value.toJson());
+        }
+
+        {
+            const value = this.getSilentToken();
+            (value != null) && (obj.silentToken = value);
         }
 
         {
@@ -58,9 +66,16 @@ export class S extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getSilentToken();
+            if (value != null) {
+                writer.uint32(26).string(value);
+            }
+        }
+
+        {
             const value = this.getIsAutoRelogin();
             if (value != null) {
-                writer.uint32(24).bool(value);
+                writer.uint32(32).bool(value);
             }
         }
 
@@ -86,6 +101,10 @@ export class S extends $ProtoSchemaBase {
                     break;
 
                 case 3:
+                    msg.setSilentToken(reader.string());
+                    break;
+
+                case 4:
                     msg.setIsAutoRelogin(reader.bool());
                     break;
 
@@ -127,6 +146,16 @@ export class S extends $ProtoSchemaBase {
     }
     public createIfNotExistsUserSelfInfo(): $Message$CommonProto$User$UserSelfInfo {
         return this._userSelfInfo ??= new $Message$CommonProto$User$UserSelfInfo();
+    }
+
+    public checkHasSilentToken(): boolean {
+        return this._silentToken != null;
+    }
+    public getSilentToken(): string | null | undefined {
+        return this._silentToken;
+    }
+    public setSilentToken(value: string | null | undefined): void {
+        this._silentToken = value;
     }
 
     public checkHasIsAutoRelogin(): boolean {

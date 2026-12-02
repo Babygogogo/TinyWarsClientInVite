@@ -87,7 +87,7 @@ const _NET_EVENTS: Networks_Manager.MsgListener[] = [
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "NetworkConnected",                callback : _onNotifyNetworkConnected },
     { type : "MsgUserLogin",                    callback : _onMsgUserLogin },
-    { type : "MsgUserLoginAsGuest",             callback : _onMsgUserLoginAsGuest },
+    { type : "MsgUserSilentLogin",              callback : _onMsgUserSilentLogin },
     { type : "MsgUserLogout",                   callback : _onMsgUserLogout },
     { type : "MsgCommonLatestConfigVersion",    callback : _onMsgCommonLatestConfigVersion },
 ];
@@ -307,8 +307,18 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw())
-        ? await SinglePlayerWars_ProviderForDualWars.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData, initialBoardViewTransformId : initialBoardViewTransformId })
-        : await SinglePlayerWars_ProviderForUnifiedWar.loadWar({ warData : warData, slotIndex : slotIndex, slotExtraData : slotExtraData, initialBoardViewTransformId : initialBoardViewTransformId });
+        ? await SinglePlayerWars_ProviderForDualWars.loadWar({
+            warData                     : warData,
+            slotIndex                   : slotIndex,
+            slotExtraData               : slotExtraData,
+            initialBoardViewTransformId : initialBoardViewTransformId,
+        })
+        : await SinglePlayerWars_ProviderForUnifiedWar.loadWar({
+            warData                     : warData,
+            slotIndex                   : slotIndex,
+            slotExtraData               : slotExtraData,
+            initialBoardViewTransformId : initialBoardViewTransformId,
+        });
     war.setOverridingBgmCode(overridingBgmCode ?? null);
 
     MultiPlayerWar_Model_MpwModel.unloadWar();
@@ -542,9 +552,9 @@ function _onNotifyNetworkConnected(): void {
         }
 
         {
-            const guestUserId = Users_Model.getSelfGuestUserId();
-            if (guestUserId != null) {
-                Users_Proxy.reqUserLoginAsGuest(guestUserId, true);
+            const silentToken = Users_Model.getSelfSilentLoginToken();
+            if (silentToken != null) {
+                Users_Proxy.reqUserSilentLogin(silentToken, true);
                 return;
             }
         }
@@ -572,7 +582,7 @@ function _onMsgUserLogin(): void {
         }
     }
 }
-function _onMsgUserLoginAsGuest(): void {
+function _onMsgUserSilentLogin(): void {
     _onMsgUserLogin();
 }
 

@@ -41,6 +41,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _layoutProfile!    : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _labelProfile1!    : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelProfile2!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _imgProfileRed!    : Ui_Interfaces_IUiImage.IUiImage;
 
     private readonly _groupChat!        : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _layoutChat!       : Ui_Interfaces_IUiLayout.IUiLayout;
@@ -71,6 +72,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
             { type : "TimeTick",                        callback : this._onNotifyTimeTick },
             { type : "MsgUserLogout",                   callback : this._onMsgUserLogout },
+            { type : "MsgUserCompleteAccount",          callback : this._onMsgUserCompleteAccount },
             { type : "MsgChatGetAllReadProgressList",   callback : this._onMsgChatGetAllReadProgressList },
             { type : "MsgChatUpdateReadProgress",       callback : this._onMsgChatUpdateReadProgress },
             { type : "MsgChatGetAllMessages",           callback : this._onMsgChatGetAllMessages },
@@ -96,6 +98,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
 
         this._updateImgStart();
+        this._updateImgProfileRed();
         this._updateBtnChat();
     }
     protected override async _onClosed(): Promise<void> {
@@ -119,6 +122,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelGameChart2.setLangText(Lang_TextType.TextType.B0900, languageType2);
         this._labelVersion.setText(Lang_Utils.getGameVersionName(window.GAME_VERSION) ?? Lang_Constants.UndefinedError);
 
+        this._imgProfileRed.setX(this._layoutProfile.getX() + this._labelProfile1.getScaledWidth());
         this._imgChatRed.setX(this._layoutChat.getX() + this._labelChat1.getScaledWidth());
 
         this._layoutProfile.arrangeItems();
@@ -185,6 +189,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
+    private _onMsgUserCompleteAccount(): void {
+        this._updateImgProfileRed();
+    }
     private _onMsgChatGetAllReadProgressList(): void {
         this._updateBtnChat();
     }
@@ -203,6 +210,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////
     private async _updateImgStart(): Promise<void> {
         this._imgStart.setIsVisible(await Lobby_Model_LobbyModel.checkIsRedForStartButton());
+    }
+
+    private _updateImgProfileRed(): void {
+        this._imgProfileRed.setIsVisible(Users_Model.getIsSelfSilentAccount());
     }
 
     private _updateBtnChat(): void {

@@ -18,7 +18,6 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    Users_Proxy,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -35,7 +34,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgBackground!        : Ui_Interfaces_IUiImage.IUiImage;
 
     private readonly _groupTopLeft!         : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _btnGuest!             : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnTutorial!          : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupTopRight!        : Ui_Interfaces_IUiContainer.IUiContainer;
@@ -64,7 +62,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ]);
         this._setUiListenerArray([
             { ui : this._group,              callback : this._onTouchedSelf,          mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
-            { ui : this._btnGuest,           callback : this._onTouchedBtnGuest },
             { ui : this._btnTutorial,        callback : this._onTouchedBtnTutorial },
             { ui : this._btnLandscape,       callback : this._onTouchedBtnLandscape },
             { ui : this._btnExportMapCache,  callback : this._onTouchedBtnExportMapCache },
@@ -116,9 +113,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onTouchedSelf(): void {
         Sounds_SoundPlayer.init();
-    }
-    private _onTouchedBtnGuest(): void {
-        Users_Proxy.reqUserLoginAsGuest(null, false);
     }
     private _onTouchedBtnTutorial(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonTutorialPanel, void 0);
@@ -173,7 +167,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._btnGuest.setLangText(Lang_TextType.TextType.B0982);
         this._btnLandscape.setLangText(Lang_TextType.TextType.B0159);
         this._btnExportMapCache.setLangText(Lang_TextType.TextType.B1470);
         this._btnVersion.setLangText(Lang_TextType.TextType.B0620);

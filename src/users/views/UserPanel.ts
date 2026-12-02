@@ -88,6 +88,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserGetPublicInfo",        callback : this._onNotifyMsgUserGetPublicInfo },
             { type : "MsgUserSetNickname",          callback : this._onNotifyMsgUserSetNickname },
             { type : "MsgUserSetAvatarId",          callback : this._onNotifyMsgUserSetAvatarId },
+            { type : "MsgUserCompleteAccount",      callback : this._onNotifyMsgUserCompleteAccount },
         ]);
         this._setUiListenerArray([
             { ui : this._labelTitle,             callback : this._onTouchedLabelTitle },
@@ -135,6 +136,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((userId != null) && (userId === Users_Model.getSelfUserId())) {
             Users_Proxy.reqUserGetPublicInfo(userId);
         }
+    }
+    private _onNotifyMsgUserCompleteAccount(): void {
+        this._updateBtnSetProfile();
     }
 
     private async _onTouchedLabelTitle(): Promise<void> {
@@ -352,7 +356,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnSetProfile(): void {
-        this._btnSetProfile.setIsVisible(this.getOpenData()?.userId === Users_Model.getSelfUserId());
+        const isSelf = this.getOpenData()?.userId === Users_Model.getSelfUserId();
+        this._btnSetProfile.setIsVisible(isSelf);
+        this._btnSetProfile.setRedVisible(isSelf && Users_Model.getIsSelfSilentAccount());
     }
 
     private _updateComponentsForLanguage(): void {
