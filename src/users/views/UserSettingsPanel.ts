@@ -1,18 +1,18 @@
 import {
     AuxiliaryTypes_ChatToTarget,
-    Mail_Model_MailModel,
-    NormalMap_Model_NormalMapModel,
-    Utils_ClientErrorCode,
-    Users_Constants,
     Campaigns_Managements_Provider,
     GamePanels_Dict,
-    Helpers_Misc,
-    Lang_Utils,
-    Users_Model,
     GamePanels_Manager,
-    Users_Proxy,
-    Lang_Constants, Lang_TextType,
+    Helpers_Misc,
+    Lang_TextType,
+    Lang_Utils,
+    Mail_Model_MailModel,
+    NormalMap_Model_NormalMapModel,
     Ui_Components_UiPanel,
+    Users_Constants,
+    Users_Model,
+    Users_Proxy,
+    Utils_ClientErrorCode,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -37,6 +37,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnComplaint!                 : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnGameChart!                 : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnGameManagement!            : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnLogout!                    : Ui_Interfaces_IUiButton.IUiButton;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -59,12 +60,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnComplaint,               callback : this._onTouchedBtnComplaint },
             { ui : this._btnGameChart,               callback : this._onTouchedBtnGameChart },
             { ui : this._btnGameManagement,          callback : this._onTouchedBtnGameManagement },
+            { ui : this._btnLogout,                  callback : this._onTouchedBtnLogout },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
         this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
-
+    }
+    protected override _doApplyOpenData(): void {
         const selfUserId = Helpers_Misc.getExisted(Users_Model.getSelfUserId(), Utils_ClientErrorCode.ClientErrorCode.UserSettingsPanel_OnOpened_00);
         Users_Proxy.reqUserGetPublicInfo(selfUserId);
 
@@ -132,6 +135,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onTouchedBtnGameManagement(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserGameManagementPanel, void 0);
     }
+    private _onTouchedBtnLogout(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            getContent     : () => Lang_Utils.getText(Lang_TextType.TextType.A1002),
+            showRedConfirm : true,
+            callback       : () => {
+                Users_Proxy.reqLogout();
+            },
+        });
+    }
 
     private async _updateView(): Promise<void> {
         this._updateComponentsForLanguage();
@@ -149,8 +161,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnGameChart.setLangText(Lang_TextType.TextType.B0900);
         this._btnGameManagement.setLangText(Lang_TextType.TextType.B0878);
         this._btnComplaint.setLangText(Lang_TextType.TextType.B0453);
+        this._btnLogout.setLangText(Lang_TextType.TextType.B1488);
     }
     private async _updateGroupButtons(): Promise<void> {
+        const canManageGame = (Users_Model.getIsSelfAdmin())
+            || (Users_Model.getIsSelfMapCommittee())
+            || (Users_Model.getIsSelfAutoTourneyCommittee())
+            || (Users_Model.getIsSelfCampaignManager())
+            || (!!(await Campaigns_Managements_Provider.getDesigningCampaignIdArray())?.length);
+
         const group = this._groupButtons;
         group.removeAllItems(false);
         group.addItem(this._btnGraphicSettings, false);
@@ -158,15 +177,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         group.addItem(this._btnMiscSettings, false);
         group.addItem(this._btnGameChart, false);
         group.addItem(this._btnComplaint, false);
-        group.addItem(this._btnChangeGameVersion, true);
-        if ((Users_Model.getIsSelfAdmin())                                           ||
-            (Users_Model.getIsSelfMapCommittee())                                    ||
-            (Users_Model.getIsSelfAutoTourneyCommittee())                            ||
-            (Users_Model.getIsSelfCampaignManager())                                 ||
-            ((await Campaigns_Managements_Provider.getDesigningCampaignIdArray())?.length)
-        ) {
-            group.addItem(this._btnGameManagement, true);
+        group.addItem(this._btnChangeGameVersion, false);
+        if (canManageGame) {
+            group.addItem(this._btnGameManagement, false);
         }
+        group.addItem(this._btnLogout, true);
     }
     private _updateRedForBtnMail(): void {
         this._btnMail.setRedVisible(Mail_Model_MailModel.checkIsRed());
