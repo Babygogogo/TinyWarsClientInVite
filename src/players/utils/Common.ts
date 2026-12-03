@@ -34,6 +34,19 @@ export function getValidFund(fund: number): number {
     });
 }
 
+export function checkIsValidCoMaxBoardCountOffset(offset: number): boolean {
+    return (Math.floor(offset) === offset)
+        && (offset >= Players_Constants.CoMaxBoardCountOffset.Min)
+        && (offset <= Players_Constants.CoMaxBoardCountOffset.Max);
+}
+export function getValidCoMaxBoardCountOffset(offset: number): number {
+    return Numbers_Utils.getValueInRange({
+        minValue : Players_Constants.CoMaxBoardCountOffset.Min,
+        maxValue : Players_Constants.CoMaxBoardCountOffset.Max,
+        rawValue : Math.floor(offset),
+    });
+}
+
 export function getPlayersCountUnneutral(playerManagerData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayerManager>): number {
     const playerIndexSet = new Set<number>();
     for (const playerData of playerManagerData ? playerManagerData.getPlayers() : []) {

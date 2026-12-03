@@ -24,3 +24,8 @@ export const enum Fund {
     MaxFund     = 1000000000,
     MinFund     = -1000000000,
 }
+
+export const enum CoMaxBoardCountOffset {
+    Min = -1000,
+    Max = 1000,
+}

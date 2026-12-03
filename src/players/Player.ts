@@ -11,6 +11,7 @@ import {
     Numbers_Constants,
     Numbers_Utils,
     Players_Constants,
+    Players_Utils_Common,
     Users_Model,
     Utils_ClientErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -22,6 +23,7 @@ import {
 
 import type { CoBasicCfg } from "../proto/schema/CommonProto/Config/CoBasicCfg.ts";
 import type { GridIdAndMarkTypeId } from "../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
+import type { PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 import { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 
 export class Player implements Players_Player.Player {
@@ -42,6 +44,7 @@ export class Player implements Players_Player.Player {
     private readonly _markedGridList            = new Array<GridIdAndMarkTypeId>();
     private readonly _hiddenGridMarkTypeIdList  = new Array<number>();
     private _isSkipTurn                         = false;
+    private _coMaxBoardCountOffset              = 0;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -119,6 +122,7 @@ export class Player implements Players_Player.Player {
         this.setGridMarkList(data.getMarkedGridArray());
         this._setHiddenGridMarkTypeIdList(data.getHiddenGridMarkTypeIdArray());
         this.setIsSkipTurn(data.getIsSkipTurn());
+        this.setCoMaxBoardCountOffset(data.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset() ?? 0);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -145,6 +149,7 @@ export class Player implements Players_Player.Player {
             hiddenGridMarkTypeIdArray   : this.getHiddenGridMarkTypeIdList().concat(),
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
+            playerAttributeBonus        : this._serializePlayerAttributeBonus(),
         });
     }
     public serializeForTeamIndexes(teamIndexes: Set<number>): SerialPlayer {
@@ -167,6 +172,7 @@ export class Player implements Players_Player.Player {
             hiddenGridMarkTypeIdArray   : this.getHiddenGridMarkTypeIdListForTeams(teamIndexes).concat(),
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
+            playerAttributeBonus        : this._serializePlayerAttributeBonus(),
         });
     }
     public serializeForCreateSfw(): SerialPlayer {
@@ -193,6 +199,7 @@ export class Player implements Players_Player.Player {
             hiddenGridMarkTypeIdArray   : this.getHiddenGridMarkTypeIdList().concat(),
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
+            playerAttributeBonus        : this._serializePlayerAttributeBonus(),
         });
     }
     public serializeForCreateMfr(): SerialPlayer {
@@ -219,7 +226,14 @@ export class Player implements Players_Player.Player {
             hiddenGridMarkTypeIdArray   : this.getHiddenGridMarkTypeIdList().concat(),
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
+            playerAttributeBonus        : this._serializePlayerAttributeBonus(),
         });
+    }
+    private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
+        const coMaxBoardCountOffset = this.getCoMaxBoardCountOffset();
+        return coMaxBoardCountOffset === 0
+            ? null
+            : { coMaxBoardCountOffset : coMaxBoardCountOffset };
     }
 
     public getWar(): BaseWar_Model_War.War {
@@ -646,8 +660,33 @@ export class Player implements Players_Player.Player {
         this._coIsDestroyedInTurn = isDestroyed;
     }
 
+    public getCoMaxBoardCountOffset(): number {
+        return this._coMaxBoardCountOffset;
+    }
+    public setCoMaxBoardCountOffset(offset: number): void {
+        if (!Players_Utils_Common.checkIsValidCoMaxBoardCountOffset(offset)) {
+            throw Helpers_Misc.newError(`Invalid coMaxBoardCountOffset: ${offset}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_12);
+        }
+
+        this._coMaxBoardCountOffset = offset;
+    }
+    public setAndValidateCoMaxBoardCountOffset(offset: number): void {
+        this.setCoMaxBoardCountOffset(Players_Utils_Common.getValidCoMaxBoardCountOffset(offset));
+    }
+    public addCoMaxBoardCountOffset(delta: number): void {
+        this.setAndValidateCoMaxBoardCountOffset(this.getCoMaxBoardCountOffset() + delta);
+    }
+
     public getCoMaxBoardCount(): number {
-        return this.getCoBasicCfg().getMaxBoardCount();
+        if (this.getCoEnergyType() === Cos_Constants.EnergyTypeId.Trilogy) {
+            return 0;
+        }
+
+        return Numbers_Utils.getValueInRange({
+            minValue : 0,
+            maxValue : Numbers_Constants.MaxInt32,
+            rawValue : this.getCoBasicCfg().getMaxBoardCount() + this.getCoMaxBoardCountOffset(),
+        });
     }
 
     public getUnitCostModifier(unitTypeId: number): number {

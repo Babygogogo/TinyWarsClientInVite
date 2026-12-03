@@ -1944,7 +1944,6 @@ export class Unit {
         if ((maxBoardCount <= 0)                                                        ||
             (movePath.length !== 1)                                                     ||
             (this.getLoaderUnitId() != null)                                            ||
-            (player.getCoId() == Cos_Constants.CoId.Empty)                              ||
             (!war.getCommonSettingManager().getPlayerRule(playerIndex).getCanCoBoard()) ||
             (war.getUnitMap().getAllCoUnits(playerIndex).length >= maxBoardCount)       ||
             (player.getCoIsDestroyedInTurn())                                           ||
