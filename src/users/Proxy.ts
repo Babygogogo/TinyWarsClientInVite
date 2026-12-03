@@ -73,6 +73,8 @@ function _onMsgUserLogin(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserLogin(data);
         Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : data });
+    } else {
+        Notifications_Dispatcher.dispatch("MsgUserLoginFailed", { msg : data });
     }
 }
 
@@ -92,15 +94,18 @@ function _onMsgUserSilentLogin(e: Egret_Egret.Event<Networks_Manager.ResponseMap
     if (!errorCode) {
         Users_Model.updateOnMsgUserSilentLogin(data);
         Notifications_Dispatcher.dispatch("MsgUserSilentLogin", { msg : data });
-    } else if (
-        (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001)           ||
-        (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002)           ||
-        (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003)           ||
-        (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000) ||
-        (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0002)
-    ) {
-        LocalData_Storage.clearSilentLoginToken();
-        Users_Model.setSelfSilentLoginToken(null);
+    } else {
+        if (
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001)           ||
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002)           ||
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003)           ||
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000) ||
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0002)
+        ) {
+            LocalData_Storage.clearSilentLoginToken();
+            Users_Model.setSelfSilentLoginToken(null);
+        }
+        Notifications_Dispatcher.dispatch("MsgUserSilentLoginFailed", { msg : data });
     }
 }
 

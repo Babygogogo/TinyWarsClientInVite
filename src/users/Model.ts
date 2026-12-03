@@ -61,7 +61,7 @@ import type { UserMpwStatistics } from "../proto/schema/CommonProto/User/UserWar
 
 let _isLoggedIn                 = false;
 let _selfInfo                   : UserSelfInfo | null = null;
-let _selfAccount                : string;
+let _selfAccount                : string | null = null;
 let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
 const _userPublicInfoAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
@@ -85,6 +85,7 @@ export function init(): void {
 export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
+    setSelfAccount(null);
     setSelfPassword(null);
     setSelfSilentLoginToken(null);
 }
@@ -110,10 +111,10 @@ export function getSelfUserId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
     return getSelfInfo()?.getUserId();
 }
 
-export function setSelfAccount(account: string): void {
+export function setSelfAccount(account: string | null): void {
     _selfAccount = account;
 }
-export function getSelfAccount(): string {
+export function getSelfAccount(): string | null {
     return _selfAccount;
 }
 
@@ -409,6 +410,7 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
 }
 export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
     setIsLoggedIn(true);
+    setSelfAccount(null);
     setSelfPassword(null);
 
     const userSelfInfo = data.getUserSelfInfo();

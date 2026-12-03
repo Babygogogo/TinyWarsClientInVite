@@ -51,6 +51,7 @@ import {
     NormalMap_Model_NormalMapModel,
     NormalMap_Model_NormalMapProxy,
     Notifications_Dispatcher,
+    type Notifications_Mapping,
     type Notifications_Types,
     ReplayWar_Model_RwModel,
     ReplayWar_Model_RwProxy,
@@ -70,6 +71,7 @@ import {
     Users_Model,
     Users_Proxy,
     Utils_ClientErrorCode,
+    Utils_ServerErrorCode,
     WarOperations_AutoWarOpManager,
     Wars_Constants,
     WarTypes_Constants,
@@ -87,7 +89,9 @@ const _NET_EVENTS: Networks_Manager.MsgListener[] = [
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "NetworkConnected",                callback : _onNotifyNetworkConnected },
     { type : "MsgUserLogin",                    callback : _onMsgUserLogin },
+    { type : "MsgUserLoginFailed",              callback : _onMsgUserLoginFailed },
     { type : "MsgUserSilentLogin",              callback : _onMsgUserSilentLogin },
+    { type : "MsgUserSilentLoginFailed",        callback : _onMsgUserSilentLoginFailed },
     { type : "MsgUserLogout",                   callback : _onMsgUserLogout },
     { type : "MsgCommonLatestConfigVersion",    callback : _onMsgCommonLatestConfigVersion },
 ];
@@ -542,22 +546,24 @@ export function gotoCampaignCreateMapsPanel(campaignId: number): void {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 function _onNotifyNetworkConnected(): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        {
-            const account   = Users_Model.getSelfAccount();
-            const password  = Users_Model.getSelfPassword();
-            if ((account != null) && (password != null)) {
+        const account = Users_Model.getSelfAccount();
+        if ((account != null) && (account.length > 0)) {
+            const password = Users_Model.getSelfPassword()
+                ?? (LocalData_Storage.getAccount() === account ? (LocalData_Storage.getPassword() || null) : null);
+            if ((password != null) && (password.length > 0)) {
+                Users_Model.setSelfPassword(password);
                 Users_Proxy.reqLogin(account, password, true);
                 return;
             }
-        }
-
-        {
+        } else {
             const silentToken = Users_Model.getSelfSilentLoginToken();
             if (silentToken != null) {
                 Users_Proxy.reqUserSilentLogin(silentToken, true);
                 return;
             }
         }
+
+        _resetToLogin();
     }
 }
 
@@ -585,8 +591,27 @@ function _onMsgUserLogin(): void {
 function _onMsgUserSilentLogin(): void {
     _onMsgUserLogin();
 }
+function _onMsgUserLoginFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserLoginFailed"]>): void {
+    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        const errorCode = e.data?.msg.getErrorCode();
+        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004) {
+            _resetToLogin();
+        }
+    }
+}
+function _onMsgUserSilentLoginFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]>): void {
+    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        const errorCode = e.data?.msg.getErrorCode();
+        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000) {
+            _resetToLogin();
+        }
+    }
+}
 
 function _onMsgUserLogout(): void {
+    _resetToLogin();
+}
+function _resetToLogin(): void {
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
     gotoLogin();

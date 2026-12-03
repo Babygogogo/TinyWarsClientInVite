@@ -63,8 +63,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onMsgUserCompleteAccount(): void {
         const password = this._inputPassword0.trimInputText() ?? ``;
-        LocalData_Storage.setPassword(password);
-        Users_Model.setSelfPassword(password);
+        if (password.length > 0) {
+            LocalData_Storage.setPassword(password);
+            Users_Model.setSelfPassword(password);
+        }
 
         FloatText.showLang(Lang_TextType.TextType.A1000);
         this.closePanel();

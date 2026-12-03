@@ -396,7 +396,9 @@ export type Mapping = {
     MsgMailSetIsNew: { msg: MsgMailSetIsNewS };
 
     MsgUserLogin: { msg: MsgUserLoginS };
+    MsgUserLoginFailed: { msg: MsgUserLoginS };
     MsgUserSilentLogin: { msg: MsgUserSilentLoginS };
+    MsgUserSilentLoginFailed: { msg: MsgUserSilentLoginS };
     MsgUserCompleteAccount: { msg: MsgUserCompleteAccountS };
     MsgUserRegister: { msg: MsgUserRegisterS };
     MsgUserLogout: { msg: MsgUserLogoutS };
