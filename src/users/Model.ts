@@ -1,7 +1,7 @@
 import {
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
-    Chat_Proxy,
+    Chat_Gateway,
     Common_Model_CommonModel,
     FloatText,
     GameVersions_Constants,
@@ -404,8 +404,8 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
     }
 
     _updateDocumentTitle();
-    Chat_Proxy.reqGetAllMessages();
-    Chat_Proxy.reqGetAllReadProgressList();
+    Chat_Gateway.reqGetAllMessages();
+    Chat_Gateway.reqGetAllReadProgressList();
     WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
 }
 export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
@@ -425,8 +425,8 @@ export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void 
     }
 
     _updateDocumentTitle();
-    Chat_Proxy.reqGetAllMessages();
-    Chat_Proxy.reqGetAllReadProgressList();
+    Chat_Gateway.reqGetAllMessages();
+    Chat_Gateway.reqGetAllReadProgressList();
     WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
 }
 export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse): void {

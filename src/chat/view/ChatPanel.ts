@@ -1,11 +1,11 @@
 import {
     type Notifications_Mapping,
     AuxiliaryTypes_ChatToTarget,
-    Chat_Model,
+    Chat_Provider,
     Chat_Constants,
     CoopCustomRoom_Model_CcrModel,
     MultiPlayerWar_Model_MpwWar,
-    Chat_Proxy,
+    Chat_Gateway,
     FloatText,
     type AuxiliaryTypes_AuxiliaryTypes,
     Users_Model,
@@ -156,11 +156,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             if (targetData != null) {
                 const selectedToCategory    = targetData.toCategory;
                 const selectedToTarget      = targetData.toTarget;
-                if (Chat_Model.checkHasUnreadMessageForTarget(selectedToCategory, selectedToTarget)) {
-                    Chat_Proxy.reqUpdateReadProgress(
+                if (Chat_Provider.checkHasUnreadMessageForTarget(selectedToCategory, selectedToTarget)) {
+                    Chat_Gateway.reqUpdateReadProgress(
                         selectedToCategory,
                         selectedToTarget,
-                        Chat_Model.getLatestMessageTimestamp(selectedToCategory, selectedToTarget),
+                        Chat_Provider.getLatestMessageTimestamp(selectedToCategory, selectedToTarget),
                     );
                 }
 
@@ -228,12 +228,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedBtnRefresh(): void {
         const currTime  = Timer_TimerModel.getServerTimestamp();
-        const cdTime    = Chat_Model.getTimestampForNextReqAllMessages() - currTime;
+        const cdTime    = Chat_Provider.getTimestampForNextReqAllMessages() - currTime;
         if (cdTime > 0) {
             FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0026, cdTime));
         } else {
-            Chat_Model.setTimestampForNextReqAllMessages(currTime + 30);
-            Chat_Proxy.reqGetAllMessages();
+            Chat_Provider.setTimestampForNextReqAllMessages(currTime + 30);
+            Chat_Gateway.reqGetAllMessages();
         }
     }
 
@@ -251,7 +251,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             } else {
                 const data = this._listTarget.getFirstSelectedData();
                 if (data != null) {
-                    Chat_Proxy.reqChatAddMessage(content, data.toCategory, data.toTarget);
+                    Chat_Gateway.reqChatAddMessage(content, data.toCategory, data.toTarget);
                 }
             }
         }
@@ -313,7 +313,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const dataArray : DataForMessageRenderer[] = [];
-        for (const message of Chat_Model.getMessagesForCategory(chatData.toCategory).get(chatData.toTarget) || []) {
+        for (const message of Chat_Provider.getMessagesForCategory(chatData.toCategory).get(chatData.toTarget) || []) {
             dataArray.push({ message });
         }
         labelNoMessage.setIsVisible(!dataArray.length);
@@ -367,7 +367,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const mainCategory  = Helpers_Misc.getExisted(this._listMainCategory.getFirstSelectedData()?.mainCategory);
         let indexForSort    = 0;
         if (mainCategory === Chat_Constants.MainCategoryId.PublicChannel) {
-            for (const [toChannelId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.PublicChannel)) {
+            for (const [toChannelId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.PublicChannel)) {
                 dataDict.set(indexForSort, {
                     index      : indexForSort,
                     panel      : this,
@@ -400,7 +400,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
         } else if (mainCategory === Chat_Constants.MainCategoryId.War) {
-            for (const [toWarAndTeam, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.WarAndTeam)) {
+            for (const [toWarAndTeam, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.WarAndTeam)) {
                 dataDict.set(indexForSort, {
                     index      : indexForSort,
                     panel      : this,
@@ -410,7 +410,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 timestampList.push(getLatestTimestamp(indexForSort, msgList));
                 ++indexForSort;
             }
-            for (const [toWarAndSelf, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.WarAndSelf)) {
+            for (const [toWarAndSelf, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.WarAndSelf)) {
                 dataDict.set(indexForSort, {
                     index      : indexForSort,
                     panel      : this,
@@ -473,7 +473,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
         } else if (mainCategory === Chat_Constants.MainCategoryId.Room) {
-            for (const [toRoomId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.McrRoom)) {
+            for (const [toRoomId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.McrRoom)) {
                 if (await MultiCustomRoom_Model_McrModel.getRoomStaticInfo(toRoomId)) {
                     dataDict.set(indexForSort, {
                         index      : indexForSort,
@@ -485,7 +485,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     ++indexForSort;
                 }
             }
-            for (const [toRoomId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.CcrRoom)) {
+            for (const [toRoomId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.CcrRoom)) {
                 if (await CoopCustomRoom_Model_CcrModel.getRoomStaticInfo(toRoomId)) {
                     dataDict.set(indexForSort, {
                         index      : indexForSort,
@@ -497,7 +497,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     ++indexForSort;
                 }
             }
-            for (const [toRoomId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.MfrRoom)) {
+            for (const [toRoomId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.MfrRoom)) {
                 if (await MultiFreeRoom_Model_MfrModel.getRoomStaticInfo(toRoomId)) {
                     dataDict.set(indexForSort, {
                         index      : indexForSort,
@@ -554,7 +554,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
         } else if (mainCategory === Chat_Constants.MainCategoryId.MapReview) {
-            for (const [toMapReviewTarget, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.MapReview)) {
+            for (const [toMapReviewTarget, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.MapReview)) {
                 dataDict.set(indexForSort, {
                     index      : indexForSort,
                     panel      : this,
@@ -594,7 +594,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
         } else if (mainCategory === Chat_Constants.MainCategoryId.Following) {
-            for (const [toUserId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.Private)) {
+            for (const [toUserId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.Private)) {
                 if ((Users_Model.checkIsFollowingUser(toUserId)) &&
                     (!Users_Model.checkIsBlockingUser(toUserId))
                 ) {
@@ -625,7 +625,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
         } else if (mainCategory === Chat_Constants.MainCategoryId.Stranger) {
-            for (const [toUserId, msgList] of Chat_Model.getMessagesForCategory(Chat_Constants.ToCategoryId.Private)) {
+            for (const [toUserId, msgList] of Chat_Provider.getMessagesForCategory(Chat_Constants.ToCategoryId.Private)) {
                 if ((!Users_Model.checkIsFollowingUser(toUserId))    &&
                     (!Users_Model.checkIsBlockingUser(toUserId))
                 ) {
@@ -829,7 +829,7 @@ class MainCategoryRenderer
 
     private _updateImgRed(): void {
         const openData = this.getOpenData();
-        this._imgRed.setIsVisible(openData == null ? false : Chat_Model.checkHasUnreadMessageForMainCategory(openData.mainCategory));
+        this._imgRed.setIsVisible(openData == null ? false : Chat_Provider.checkHasUnreadMessageForMainCategory(openData.mainCategory));
     }
 }
 
@@ -1031,7 +1031,7 @@ class TargetRenderer
             return;
         }
 
-        this._imgRed.setIsVisible(Chat_Model.checkHasUnreadMessageForTarget(openData.toCategory, openData.toTarget));
+        this._imgRed.setIsVisible(Chat_Provider.checkHasUnreadMessageForTarget(openData.toCategory, openData.toTarget));
     }
 }
 

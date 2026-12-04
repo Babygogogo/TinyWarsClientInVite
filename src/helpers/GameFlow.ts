@@ -8,7 +8,7 @@ import {
     Campaigns_Managements_Gateway,
     ChangeLogs_Gateway,
     Chat_Constants,
-    Chat_Proxy,
+    Chat_Gateway,
     Common_Model_CommonModel,
     Common_Model_CommonProxy,
     CoopCustomRoom_Model_CcrProxy,
@@ -154,7 +154,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.init();
     MapEditor_Models_MeProxy.init();
     MapEditor_Models_MeModel.init();
-    Chat_Proxy.init();
+    Chat_Gateway.init();
     Common_Model_CommonProxy.init();
     Common_Model_CommonModel.init();
     Broadcasts_Gateway.init();
@@ -726,7 +726,7 @@ function showErrorText(text: string): void {
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, {
         content : text,
     });
-    Chat_Proxy.reqChatAddMessage(
+    Chat_Gateway.reqChatAddMessage(
         text.substring(0, Chat_Constants.Common.MaxErrorLength),
         Chat_Constants.ToCategoryId.Private,
         Users_Constants.Common.AdminUserId,

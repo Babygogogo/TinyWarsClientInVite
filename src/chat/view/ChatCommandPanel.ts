@@ -2,10 +2,10 @@ import {
     AuxiliaryTypes_ChatToTarget,
     GamePanels_Dict,
     Users_Model,
-    Chat_Model,
+    Chat_Provider,
     Lang_Utils,
     GamePanels_Manager,
-    Chat_Proxy,
+    Chat_Gateway,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
@@ -87,7 +87,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0286),
             callback   : () => {
-                Chat_Proxy.reqChatDeleteMessage(messageId);
+                Chat_Gateway.reqChatDeleteMessage(messageId);
                 this.closePanel();
             },
         });
@@ -104,7 +104,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         try {
-            const text = Chat_Model.getMessage(messageId)?.getContent();
+            const text = Chat_Provider.getMessage(messageId)?.getContent();
             await navigator.clipboard.writeText(text ?? ``);
 
             FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
@@ -139,7 +139,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
         if ((Users_Model.getIsSelfAdmin())                                               ||
             (Users_Model.getIsSelfChatManager())                                         ||
-            ((Chat_Model.getMessage(openData.messageId)?.getFromUserId() ?? 0) === selfUserId)
+            ((Chat_Provider.getMessage(openData.messageId)?.getFromUserId() ?? 0) === selfUserId)
         ) {
             group.addItem(this._btnDeleteMessage, false);
         }

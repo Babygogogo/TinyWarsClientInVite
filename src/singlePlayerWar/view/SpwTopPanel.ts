@@ -3,7 +3,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
-    Chat_Model,
+    Chat_Provider,
     CoSkills_Constants,
     FloatText,
     ForceSkins_Utils,
@@ -604,7 +604,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 
     private _setPanelSkinState(state: PanelSkinState): void {

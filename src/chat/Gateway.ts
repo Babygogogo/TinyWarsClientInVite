@@ -1,12 +1,12 @@
 import {
-    Networks_Manager,
-    Notifications_Dispatcher,
+    Chat_Provider,
     Helpers_Misc,
-    Timer_TimerModel,
+    Networks_Manager,
     Networks_MessageCodes,
-    Chat_Model,
-    type Egret_Egret,
+    Notifications_Dispatcher,
+    Timer_TimerModel,
     type Chat_Constants,
+    type Egret_Egret,
 } from "../internal.ts";
 
 export function init(): void {
@@ -27,18 +27,18 @@ export function reqChatAddMessage(
     Networks_Manager.send({
         MsgChatAddMessage : {
             c : {
-                toCategory,
-                toTarget,
-                content,
-            }, 
-        }, 
+                toCategory : toCategory,
+                toTarget   : toTarget,
+                content    : content,
+            },
+        },
     });
 }
 function _onMsgChatAddMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatAddMessage"]>): void {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        Chat_Model.updateOnAddMessage(Helpers_Misc.getExisted(data.getMessage()), true);
-        Notifications_Dispatcher.dispatch("MsgChatAddMessage", { msg: data });
+        Chat_Provider.updateOnAddMessage(Helpers_Misc.getExisted(data.getMessage()), true);
+        Notifications_Dispatcher.dispatch("MsgChatAddMessage", { msg : data });
     }
 }
 
@@ -48,8 +48,8 @@ export function reqGetAllMessages(): void {
 function _onMsgChatGetAllMessages(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatGetAllMessages"]>): void {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        Chat_Model.setAllMessages(data.getMessageList());
-        Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg: data });
+        Chat_Provider.setAllMessages(data.getMessageList());
+        Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg : data });
     }
 }
 
@@ -62,19 +62,19 @@ export function reqUpdateReadProgress(
         MsgChatUpdateReadProgress : {
             c : {
                 progress : {
-                    toCategory,
-                    toTarget,
-                    timestamp,
-                }, 
+                    toCategory : toCategory,
+                    toTarget   : toTarget,
+                    timestamp  : timestamp,
+                },
             },
-        }, 
+        },
     });
 }
 function _onMsgChatUpdateReadProgress(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatUpdateReadProgress"]>): void {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        Chat_Model.setReadProgress(Helpers_Misc.getExisted(data.getProgress()));
-        Notifications_Dispatcher.dispatch("MsgChatUpdateReadProgress", { msg: data });
+        Chat_Provider.setReadProgress(Helpers_Misc.getExisted(data.getProgress()));
+        Notifications_Dispatcher.dispatch("MsgChatUpdateReadProgress", { msg : data });
     }
 }
 
@@ -84,18 +84,18 @@ export function reqGetAllReadProgressList(): void {
 function _onMsgChatGetAllReadProgressList(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatGetAllReadProgressList"]>): void {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        Chat_Model.resetAllReadProgress(data.getList());
-        Notifications_Dispatcher.dispatch("MsgChatGetAllReadProgressList", { msg: data });
+        Chat_Provider.resetAllReadProgress(data.getList());
+        Notifications_Dispatcher.dispatch("MsgChatGetAllReadProgressList", { msg : data });
     }
 }
 
 export function reqChatDeleteMessage(messageId: number): void {
-    Networks_Manager.send({ MsgChatDeleteMessage : { c : { messageId } } });
+    Networks_Manager.send({ MsgChatDeleteMessage : { c : { messageId : messageId } } });
 }
 function _onMsgChatDeleteMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatDeleteMessage"]>): void {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        Chat_Model.updateOnDeleteMessage(Helpers_Misc.getExisted(data.getMessageId()));
-        Notifications_Dispatcher.dispatch("MsgChatDeleteMessage", { msg: data });
+        Chat_Provider.updateOnDeleteMessage(Helpers_Misc.getExisted(data.getMessageId()));
+        Notifications_Dispatcher.dispatch("MsgChatDeleteMessage", { msg : data });
     }
 }

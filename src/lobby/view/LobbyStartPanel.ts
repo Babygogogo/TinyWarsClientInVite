@@ -2,7 +2,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     AutoTourneys_Rooms_Provider,
     CoopCustomRoom_Model_CcrModel,
-    Chat_Model,
+    Chat_Provider,
     Helpers_Misc,
     Lobby_Model_LobbyModel,
     MultiPlayerWar_Model_MpwModel,
@@ -542,7 +542,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     this.closePanel();
                     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ChatPanel, { toTarget : new AuxiliaryTypes_ChatToTarget.ChatToTarget({}) });
                 },
-                checkIsRed : async () => Chat_Model.checkHasUnreadMessage(),
+                checkIsRed : async () => Chat_Provider.checkHasUnreadMessage(),
             },
             {
                 commandType     : CommandType.C0_MyProfile,

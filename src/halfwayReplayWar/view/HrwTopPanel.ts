@@ -1,7 +1,7 @@
 import {
     ActionPlanners_States_Idle,
     AuxiliaryTypes_ChatToTarget,
-    Chat_Model,
+    Chat_Provider,
     Common_Model_CommonModel,
     Cos_Constants,
     CoSkills_Constants,
@@ -676,7 +676,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 }
 

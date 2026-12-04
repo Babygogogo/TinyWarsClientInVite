@@ -1,6 +1,6 @@
 import {
     AuxiliaryTypes_ChatToTarget,
-    Chat_Model,
+    Chat_Provider,
     Lobby_Model_LobbyModel,
     GamePanels_Manager,
     Tween_Executor,
@@ -217,7 +217,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._imgChatRed.setIsVisible(Chat_Model.checkHasUnreadMessage());
+        this._imgChatRed.setIsVisible(Chat_Provider.checkHasUnreadMessage());
     }
 
     protected async _showOpenAnimation(): Promise<void> {

@@ -1,11 +1,12 @@
 import {
-    Users_Model,
-    GamePanels_Dict,
-    Helpers_Misc,
-    GamePanels_Manager,
     Chat_Constants,
     FloatText,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_Collection,
+    Helpers_Misc,
     Logger,
+    Users_Model,
 } from "../internal.ts";
 import type { ChatMessage } from "../proto/schema/CommonProto/Chat/ChatMessage.ts";
 import type { ChatReadProgress } from "../proto/schema/CommonProto/Chat/ChatReadProgress.ts";
@@ -108,8 +109,7 @@ export function updateOnAddMessage(msg: ChatMessage, showFloatText: boolean): vo
 export function updateOnDeleteMessage(messageId: number): void {
     for (const [, messageDict] of _allMessageDict) {
         for (const [, messageArray] of messageDict) {
-            const index = messageArray.findIndex(v => v.getMessageId() === messageId);
-            (index >= 0) && (messageArray.splice(index, 1));
+            Helpers_Collection.deleteElementFromList2(messageArray, v => v.getMessageId() === messageId);
         }
     }
 }

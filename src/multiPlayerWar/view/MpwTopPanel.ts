@@ -10,7 +10,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     AuxiliaryTypes_ChatToTarget,
-    Chat_Model,
+    Chat_Provider,
     CoSkills_Constants,
     ForceSkins_Utils,
     GamePanels_Dict,
@@ -512,7 +512,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 
     private _setPanelSkinState(state: PanelSkinState): void {

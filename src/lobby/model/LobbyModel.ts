@@ -1,7 +1,7 @@
 import {
     AutoTourneys_Rooms_Provider,
     CoopCustomRoom_Model_CcrModel,
-    Chat_Model,
+    Chat_Provider,
     Helpers_Misc,
     NormalMap_Model_NormalMapModel,
     MultiPlayerWar_Model_MpwModel,
@@ -20,7 +20,7 @@ import {
 } from "../../internal.ts";
 
 export async function checkIsRedForStartButton(): Promise<boolean> {
-    if (Chat_Model.checkHasUnreadMessage()) {
+    if (Chat_Provider.checkHasUnreadMessage()) {
         return true;
     }
 
