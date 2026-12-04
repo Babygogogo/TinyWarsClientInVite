@@ -14,31 +14,34 @@ export class PlayerDataForWeaSetPlayerState {
     private readonly _aliveState            : number | null;
     private readonly _coId                  : number | null;
     private readonly _coEnergy              : number | null;
-    private readonly _coMaxBoardCountOffset : number | null;
-    private readonly _isSkipTurn            : boolean | null;
+    private readonly _coMaxBoardCountOffset       : number | null;
+    private readonly _coBoardCostPercentageOffset : number | null;
+    private readonly _isSkipTurn                  : boolean | null;
     private readonly _coUsingSkillType      : number | null;
     private readonly _activateCoSkillType   : number | null;
 
-    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
-        playerIndex             : number;
-        fund                    : number | null;
-        aliveState              : number | null;
-        coId                    : number | null;
-        coEnergy                : number | null;
-        coMaxBoardCountOffset   : number | null;
-        isSkipTurn              : boolean | null;
-        coUsingSkillType        : number | null;
-        activateCoSkillType     : number | null;
+    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, coBoardCostPercentageOffset, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
+        playerIndex                 : number;
+        fund                        : number | null;
+        aliveState                  : number | null;
+        coId                        : number | null;
+        coEnergy                    : number | null;
+        coMaxBoardCountOffset       : number | null;
+        coBoardCostPercentageOffset : number | null;
+        isSkipTurn                  : boolean | null;
+        coUsingSkillType            : number | null;
+        activateCoSkillType         : number | null;
     }) {
-        this._playerIndex           = playerIndex;
-        this._fund                  = fund;
-        this._aliveState            = aliveState;
-        this._coId                  = coId;
-        this._coEnergy              = coEnergy;
-        this._coMaxBoardCountOffset = coMaxBoardCountOffset;
-        this._isSkipTurn            = isSkipTurn;
-        this._coUsingSkillType      = coUsingSkillType;
-        this._activateCoSkillType   = activateCoSkillType;
+        this._playerIndex                 = playerIndex;
+        this._fund                        = fund;
+        this._aliveState                  = aliveState;
+        this._coId                        = coId;
+        this._coEnergy                    = coEnergy;
+        this._coMaxBoardCountOffset       = coMaxBoardCountOffset;
+        this._coBoardCostPercentageOffset = coBoardCostPercentageOffset;
+        this._isSkipTurn                  = isSkipTurn;
+        this._coUsingSkillType            = coUsingSkillType;
+        this._activateCoSkillType         = activateCoSkillType;
     }
 
     public async apply(war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
@@ -71,6 +74,12 @@ export class PlayerDataForWeaSetPlayerState {
         {
             if (this._coMaxBoardCountOffset != null) {
                 player.setAndValidateCoMaxBoardCountOffset(this._coMaxBoardCountOffset);
+                changedThings.addPlayer(player);
+            }
+        }
+        {
+            if (this._coBoardCostPercentageOffset != null) {
+                player.setAndValidateCoBoardCostPercentageOffset(this._coBoardCostPercentageOffset);
                 changedThings.addPlayer(player);
             }
         }

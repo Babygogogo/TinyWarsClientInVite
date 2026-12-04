@@ -72,6 +72,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelActCoMaxBoardCountOffset!            : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnActCoMaxBoardCountOffset!              : Ui_Interfaces_IUiButton.IUiButton;
 
+    private readonly _groupActCoBoardCostPercentageOffset!      : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _groupModifyActCoBoardCostPercentageOffset!: Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelActCoBoardCostPercentageOffset!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnActCoBoardCostPercentageOffset!        : Ui_Interfaces_IUiButton.IUiButton;
+
     private readonly _groupActCoUsingSkillType!                 : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _groupModifyActCoUsingSkillType!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelActCoUsingSkillType!                 : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -117,6 +122,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._groupModifyActCoMaxBoardCountOffset,        callback : this._onTouchedGroupModifyActCoMaxBoardCountOffset },
             { ui : this._btnActCoMaxBoardCountOffset,                callback : this._onTouchedBtnActCoMaxBoardCountOffset },
+
+            { ui : this._groupModifyActCoBoardCostPercentageOffset,  callback : this._onTouchedGroupModifyActCoBoardCostPercentageOffset },
+            { ui : this._btnActCoBoardCostPercentageOffset,          callback : this._onTouchedBtnActCoBoardCostPercentageOffset },
 
             { ui : this._groupModifyActCoUsingSkillType,             callback : this._onTouchedGroupModifyActCoUsingSkillType },
             { ui : this._btnActCoUsingSkillType,                     callback : this._onTouchedBtnActCoUsingSkillType },
@@ -331,6 +339,37 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
+    private _onTouchedBtnActCoBoardCostPercentageOffset(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset.getHelpText(),
+        });
+    }
+    private _onTouchedGroupModifyActCoBoardCostPercentageOffset(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const action = this.getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputExpressionPanel, {
+            currentValue   : action.getActCoBoardCostPercentageOffset(),
+            expressionInfo : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset,
+            fullData       : openData.fullData,
+            isReviewingMap : openData.war.getIsReviewingMap(),
+            callback       : text => {
+                if (action.getActCoBoardCostPercentageOffset() != text) {
+                    action.setActCoBoardCostPercentageOffset(text);
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                }
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
     private _onTouchedBtnActCoUsingSkillType(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
             getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getHelpText(),
@@ -473,6 +512,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActCoId.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoId.getTitleText());
         this._btnActCoEnergy.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText());
         this._btnActCoMaxBoardCountOffset.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getTitleText());
+        this._btnActCoBoardCostPercentageOffset.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset.getTitleText());
         this._btnActCoUsingSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText());
         this._btnActActivateCoSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActActivateCoSkillType.getTitleText());
         this._btnActAliveState.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText());
@@ -527,6 +567,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const label = this._labelActCoMaxBoardCountOffset;
             label.setText(action.getActCoMaxBoardCountOffset() ?? ``);
             this._groupActCoMaxBoardCountOffset.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
+        }
+        {
+            const label = this._labelActCoBoardCostPercentageOffset;
+            label.setText(action.getActCoBoardCostPercentageOffset() ?? ``);
+            this._groupActCoBoardCostPercentageOffset.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
         }
         {
             const label = this._labelActCoUsingSkillType;

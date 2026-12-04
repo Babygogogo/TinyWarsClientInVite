@@ -11,6 +11,7 @@ export interface WeaSetPlayerStateExprJson extends $ProtoSchemaJsonBase {
     actActivateCoSkillType?: string | null | undefined;
     actCoId?: string | null | undefined;
     actCoMaxBoardCountOffset?: string | null | undefined;
+    actCoBoardCostPercentageOffset?: string | null | undefined;
 }
 
 export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
@@ -23,6 +24,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     private _actActivateCoSkillType?: string | null | undefined;
     private _actCoId?: string | null | undefined;
     private _actCoMaxBoardCountOffset?: string | null | undefined;
+    private _actCoBoardCostPercentageOffset?: string | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateExprJson): WeaSetPlayerStateExpr {
         return new WeaSetPlayerStateExpr().loadJson(obj);
@@ -37,6 +39,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         this.setActActivateCoSkillType(obj.actActivateCoSkillType);
         this.setActCoId(obj.actCoId);
         this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset);
+        this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateExprJson): WeaSetPlayerStateExprJson {
@@ -85,6 +88,11 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         {
             const value = this.getActCoMaxBoardCountOffset();
             (value != null) && (obj.actCoMaxBoardCountOffset = value);
+        }
+
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            (value != null) && (obj.actCoBoardCostPercentageOffset = value);
         }
         return obj;
     }
@@ -153,6 +161,13 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            if (value != null) {
+                writer.uint32(82).string(value);
+            }
+        }
+
         return writer;
     }
 
@@ -200,6 +215,10 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
 
                 case 9:
                     msg.setActCoMaxBoardCountOffset(reader.string());
+                    break;
+
+                case 10:
+                    msg.setActCoBoardCostPercentageOffset(reader.string());
                     break;
 
                 default:
@@ -307,5 +326,15 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     }
     public setActCoMaxBoardCountOffset(value: string | null | undefined): void {
         this._actCoMaxBoardCountOffset = value;
+    }
+
+    public checkHasActCoBoardCostPercentageOffset(): boolean {
+        return this._actCoBoardCostPercentageOffset != null;
+    }
+    public getActCoBoardCostPercentageOffset(): string | null | undefined {
+        return this._actCoBoardCostPercentageOffset;
+    }
+    public setActCoBoardCostPercentageOffset(value: string | null | undefined): void {
+        this._actCoBoardCostPercentageOffset = value;
     }
 }

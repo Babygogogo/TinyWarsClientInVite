@@ -20,6 +20,7 @@ export interface WeaSetPlayerStateSimpleJson extends $ProtoSchemaJsonBase {
     actActivateCoSkillType?: number | null | undefined;
     actCoId?: number | null | undefined;
     actCoMaxBoardCountOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    actCoBoardCostPercentageOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 }
 
 export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
@@ -36,6 +37,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     private _actActivateCoSkillType?: number | null | undefined;
     private _actCoId?: number | null | undefined;
     private _actCoMaxBoardCountOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    private _actCoBoardCostPercentageOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimple {
         return new WeaSetPlayerStateSimple().loadJson(obj);
@@ -54,6 +56,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         this.setActActivateCoSkillType(obj.actActivateCoSkillType);
         this.setActCoId(obj.actCoId);
         this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoMaxBoardCountOffset) : null);
+        this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoBoardCostPercentageOffset) : null);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimpleJson {
@@ -122,6 +125,11 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         {
             const value = this.getActCoMaxBoardCountOffset();
             (value != null) && (obj.actCoMaxBoardCountOffset = value.toJson());
+        }
+
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            (value != null) && (obj.actCoBoardCostPercentageOffset = value.toJson());
         }
         return obj;
     }
@@ -218,6 +226,13 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            if (value != null) {
+                value.toWriter(writer.uint32(146).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -281,6 +296,10 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
 
                 case 17:
                     msg.setActCoMaxBoardCountOffset($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
+                    break;
+
+                case 18:
+                    msg.setActCoBoardCostPercentageOffset($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -452,5 +471,18 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     }
     public createIfNotExistsActCoMaxBoardCountOffset(): $Message$CommonProto$Structure$MultiplierAndOffset {
         return this._actCoMaxBoardCountOffset ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
+    }
+
+    public checkHasActCoBoardCostPercentageOffset(): boolean {
+        return this._actCoBoardCostPercentageOffset != null;
+    }
+    public getActCoBoardCostPercentageOffset(): $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined {
+        return this._actCoBoardCostPercentageOffset;
+    }
+    public setActCoBoardCostPercentageOffset(value: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined): void {
+        this._actCoBoardCostPercentageOffset = value;
+    }
+    public createIfNotExistsActCoBoardCostPercentageOffset(): $Message$CommonProto$Structure$MultiplierAndOffset {
+        return this._actCoBoardCostPercentageOffset ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
     }
 }

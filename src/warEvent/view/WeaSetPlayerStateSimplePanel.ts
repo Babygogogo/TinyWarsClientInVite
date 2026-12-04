@@ -85,6 +85,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnActCoMaxBoardCountOffset!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _labelActCoMaxBoardCountOffset!            : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _btnActCoBoardCostPercentageOffset!        : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelActCoBoardCostPercentageOffset!      : Ui_Interfaces_IUiLabel.IUiLabel;
+
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnType,                                callback : this._onTouchedBtnType },
@@ -104,6 +107,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnActCoUsingSkillType,                 callback : this._onTouchedBtnActCoUsingSkillType },
             { ui : this._btnActActivateCoSkillType,              callback : this._onTouchedBtnActActivateCoSkillType },
             { ui : this._btnActCoMaxBoardCountOffset,            callback : this._onTouchedBtnActCoMaxBoardCountOffset },
+            { ui : this._btnActCoBoardCostPercentageOffset,      callback : this._onTouchedBtnActCoBoardCostPercentageOffset },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
@@ -532,6 +536,39 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedBtnActCoBoardCostPercentageOffset(): void {
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        const act = action.getActCoBoardCostPercentageOffset();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Multiplier),
+            minValue     : -WarEvents_Constants.Event.MaxMultiplier,
+            maxValue     : WarEvents_Constants.Event.MaxMultiplier,
+            currentValue : act?.getMultiplierPct() ?? 100,
+            callback     : newMultiplierPct => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+                getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Offset),
+                minValue     : -WarEvents_Constants.Event.MaxOffset,
+                maxValue     : WarEvents_Constants.Event.MaxOffset,
+                currentValue : act?.getOffset() ?? 0,
+                callback     : newOffset => {
+                    const multiplierAndOffset = MultiplierAndOffset.fromJson({
+                        multiplierPct : newMultiplierPct,
+                        offset        : newOffset,
+                    });
+                    if (MultiplierAndOffsets_Utils.checkIsDefault(multiplierAndOffset)) {
+                        action.setActCoBoardCostPercentageOffset(null);
+                    } else {
+                        action.setActCoBoardCostPercentageOffset(multiplierAndOffset);
+                    }
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                },
+            }),
+        });
+    }
+
     ////////////////////////////////////////////////////////////////////////////////
     // View functions.
     ////////////////////////////////////////////////////////////////////////////////
@@ -557,6 +594,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActCoUsingSkillType.setLangText(Lang_TextType.TextType.ActivatingCoSkillType);
         this._btnActActivateCoSkillType.setLangText(Lang_TextType.TextType.TriggerCoSkillType);
         this._btnActCoMaxBoardCountOffset.setLangText(Lang_TextType.TextType.CoMaxBoardCountOffset);
+        this._btnActCoBoardCostPercentageOffset.setLangText(Lang_TextType.TextType.CoBoardCostPercentageOffset);
 
         this._updateLabelDescAndLabelError();
 
@@ -574,6 +612,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelActCoUsingSkillType();
         this._updateLabelActActivateCoSkillType();
         this._updateLabelActCoMaxBoardCountOffset();
+        this._updateLabelActCoBoardCostPercentageOffset();
     }
 
     private _updateLabelDescAndLabelError(): void {
@@ -680,6 +719,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateLabelActCoMaxBoardCountOffset(): void {
         const act = this._getAction()?.getActCoMaxBoardCountOffset();
         this._labelActCoMaxBoardCountOffset.setText(act == null
+            ? ``
+            : MultiplierAndOffsets_Utils.getBriefDesc(act),
+        );
+    }
+
+    private _updateLabelActCoBoardCostPercentageOffset(): void {
+        const act = this._getAction()?.getActCoBoardCostPercentageOffset();
+        this._labelActCoBoardCostPercentageOffset.setText(act == null
             ? ``
             : MultiplierAndOffsets_Utils.getBriefDesc(act),
         );

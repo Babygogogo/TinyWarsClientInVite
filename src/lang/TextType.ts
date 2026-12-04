@@ -3454,6 +3454,7 @@ export const TextType = {
     CanBeFatal : 2529,
     CapturePoint : 1461,
     CoBoardableUnit : 2224,
+    CoBoardCostPercentageOffset : 2590,
     CoEnergy : 1909,
     CoEnergyOffset$ : 1830,
     CoMaxBoardCountOffset : 2589,
