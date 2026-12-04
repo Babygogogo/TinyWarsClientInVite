@@ -693,6 +693,7 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
     const commonSettingManager    = war.getCommonSettingManager();
     const gameConfig              = war.getGcData();
     const warEventManager         = war.getWarEventManager();
+    const unitMap                 = war.getUnitMap();
     if (attackerPlayer.checkCanGetEnergyWithBattle()) {
         const coEnergyType1   = attackerPlayer.getCoEnergyType();
         const playerIndex1    = attackerPlayer.getPlayerIndex();
@@ -720,9 +721,13 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
                     }
                 }
 
-                const multiplier1 = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
+                const coUnitsCount1 = unitMap.getAllCoUnits(playerIndex1).length;
+                const multiplier1   = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
                     + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1);
-                attackerPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * multiplier1 * gameConfig.getDorEnergyGainRateForAttacker() / 100, !isEstimated);
+                attackerPlayer.addAndValidateCoCurrentEnergy(
+                    targetLostNormalizedHp * multiplier1 * gameConfig.getDorEnergyGainRateForAttacker() / 100 / Math.max(1, coUnitsCount1),
+                    !isEstimated,
+                );
             }
 
         } else {
@@ -757,9 +762,13 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
                     }
                 }
 
-                const multiplier2 = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
+                const coUnitsCount2 = unitMap.getAllCoUnits(playerIndex2).length;
+                const multiplier2   = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
                     + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2);
-                targetPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * multiplier2 * gameConfig.getDorEnergyGainRateForDefender() / 100, !isEstimated);
+                targetPlayer.addAndValidateCoCurrentEnergy(
+                    targetLostNormalizedHp * multiplier2 * gameConfig.getDorEnergyGainRateForDefender() / 100 / Math.max(1, coUnitsCount2),
+                    !isEstimated,
+                );
             }
 
         } else {
