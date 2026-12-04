@@ -4,7 +4,7 @@ import {
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_PromotionOffsetsWhenProduced,
     Helpers_Misc,
     Helpers_Team,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -118,7 +118,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUn
         producedUnit.startRunning(war);
         changedThings.addUnit(producedUnit);
 
-        playerInTurn.setFund(playerInTurn.getFund() - cost, false);
+        playerInTurn.addAndValidateFund(-cost, false);
         unitMap.setNextUnitId(producedUnitId + 1);
         unitMap.setUnitLoaded(producedUnit);
         focusUnit.addAndValidateCurrentProduceMaterial(-1);
@@ -224,7 +224,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
         }
 
         const player = war.getPlayerInTurn();
-        player.setFund(player.getFund() - focusUnit.getProduceUnitCost(), !isFast);
+        player.addAndValidateFund(-focusUnit.getProduceUnitCost(), !isFast);
         unitMap.setNextUnitId(producedUnitId + 1);
         unitMap.setUnitLoaded(producedUnit);
         focusUnit.addAndValidateCurrentProduceMaterial(-1);
@@ -309,5 +309,9 @@ function getPromotionForUnitProduceUnit(war: BaseWar_Model_War.War, producerUnit
         });
     }
 
-    return Numbers_Utils.getValueInRange({ rawValue: promotion, minValue: 0, maxValue: gameConfig.getUnitMaxPromotion() });
+    return Numbers_Utils.getValueInRange({
+        rawValue : promotion,
+        minValue : 0,
+        maxValue : gameConfig.getUnitMaxPromotion(),
+    });
 }

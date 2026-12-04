@@ -47,6 +47,19 @@ export function getValidCoMaxBoardCountOffset(offset: number): number {
     });
 }
 
+export function checkIsValidCoBoardCostPercentageOffset(offset: number): boolean {
+    return (Math.floor(offset) === offset)
+        && (offset >= Players_Constants.CoBoardCostPercentageOffset.Min)
+        && (offset <= Players_Constants.CoBoardCostPercentageOffset.Max);
+}
+export function getValidCoBoardCostPercentageOffset(offset: number): number {
+    return Numbers_Utils.getValueInRange({
+        minValue : Players_Constants.CoBoardCostPercentageOffset.Min,
+        maxValue : Players_Constants.CoBoardCostPercentageOffset.Max,
+        rawValue : Math.floor(offset),
+    });
+}
+
 export function getPlayersCountUnneutral(playerManagerData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayerManager>): number {
     const playerIndexSet = new Set<number>();
     for (const playerData of playerManagerData ? playerManagerData.getPlayers() : []) {

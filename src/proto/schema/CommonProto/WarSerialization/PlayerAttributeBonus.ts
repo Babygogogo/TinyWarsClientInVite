@@ -3,16 +3,19 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 
 export interface PlayerAttributeBonusJson extends $ProtoSchemaJsonBase {
     coMaxBoardCountOffset?: number | null | undefined;
+    coBoardCostPercentageOffset?: number | null | undefined;
 }
 
 export class PlayerAttributeBonus extends $ProtoSchemaBase {
     private _coMaxBoardCountOffset?: number | null | undefined;
+    private _coBoardCostPercentageOffset?: number | null | undefined;
 
     public static fromJson(obj: PlayerAttributeBonusJson): PlayerAttributeBonus {
         return new PlayerAttributeBonus().loadJson(obj);
     }
     public override loadJson(obj: PlayerAttributeBonusJson): this {
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
+        this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         return this;
     }
     public override toJson(obj?: PlayerAttributeBonusJson): PlayerAttributeBonusJson {
@@ -22,6 +25,11 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             const value = this.getCoMaxBoardCountOffset();
             (value != null) && (obj.coMaxBoardCountOffset = value);
         }
+
+        {
+            const value = this.getCoBoardCostPercentageOffset();
+            (value != null) && (obj.coBoardCostPercentageOffset = value);
+        }
         return obj;
     }
 
@@ -30,6 +38,13 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             const value = this.getCoMaxBoardCountOffset();
             if ((value != null) && (value != 0)) {
                 writer.uint32(8).int32(value);
+            }
+        }
+
+        {
+            const value = this.getCoBoardCostPercentageOffset();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(16).int32(value);
             }
         }
 
@@ -48,6 +63,10 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             switch (tag >>> 3) {
                 case 1:
                     msg.setCoMaxBoardCountOffset(reader.int32());
+                    break;
+
+                case 2:
+                    msg.setCoBoardCostPercentageOffset(reader.int32());
                     break;
 
                 default:
@@ -78,6 +97,20 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             this._coMaxBoardCountOffset = null;
         } else {
             this._coMaxBoardCountOffset = value;
+        }
+    }
+
+    public checkHasCoBoardCostPercentageOffset(): boolean {
+        return this._coBoardCostPercentageOffset != null;
+    }
+    public getCoBoardCostPercentageOffset(): number {
+        return this._coBoardCostPercentageOffset ?? 0;
+    }
+    public setCoBoardCostPercentageOffset(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._coBoardCostPercentageOffset = null;
+        } else {
+            this._coBoardCostPercentageOffset = value;
         }
     }
 }

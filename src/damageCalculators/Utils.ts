@@ -668,11 +668,7 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
             }
         }
 
-        attackerPlayer.setFund(Numbers_Utils.getValueInRange({
-            maxValue : Players_Constants.Fund.MaxFund,
-            minValue : Players_Constants.Fund.MinFund,
-            rawValue : attackerPlayer.getFund() + addFund,
-        }), !isEstimated);
+        attackerPlayer.addAndValidateFund(addFund, !isEstimated);
     }
 }
 function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlayer, targetPlayer, targetLostNormalizedHp, targetCfgEnergyValue, isAttackerInAttackerCoZone, isTargetInTargetCoZone }: {

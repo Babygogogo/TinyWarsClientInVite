@@ -3,7 +3,7 @@ import {
     AuxiliaryTypes_ThingsForMovePath,
     Helpers_Misc,
     Helpers_Team,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -131,7 +131,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUn
 
         const joinIncome = focusUnit.getJoinIncome(targetUnit);
         if (joinIncome !== 0) {
-            player.setFund(player.getFund() + joinIncome, false);
+            player.addAndValidateFund(joinIncome, false);
             changedThings.addPlayer(player);
         }
 
@@ -252,7 +252,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
 
         const joinIncome = focusUnit.getJoinIncome(targetUnit);
         if (joinIncome !== 0) {
-            player.setFund(player.getFund() + joinIncome, !isFast);
+            player.addAndValidateFund(joinIncome, !isFast);
         }
 
         focusUnit.setCurrentHp(Math.min(

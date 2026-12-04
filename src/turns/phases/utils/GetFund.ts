@@ -25,6 +25,6 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, isFastExecute:
     }
 
     const player = war.getPlayer(playerIndex);
-    player.setFund(player.getFund() + totalIncome, !isFastExecute);
+    player.addAndValidateFund(totalIncome, !isFastExecute);
     return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ players : [player] });
 }

@@ -6,7 +6,7 @@ import {
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
     Helpers_Team,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -133,7 +133,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     unit.startRunning(war);
     unitMap.setNextUnitId(unitData.getUnitId() + 1);
     unitMap.setUnitOnMap(unit);
-    playerInTurn.setFund(playerInTurn.getFund() - finalCost, false);
+    playerInTurn.addAndValidateFund(-finalCost, false);
 
     {
         const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
@@ -305,7 +305,7 @@ function handlePlayerProduceUnit(war: BaseWar_Model_War.War, action: WoPlayerPro
         unit.flushDataToView();
         unitMap.setUnitOnMap(unit);
         unitMap.setNextUnitId(unitId + 1);
-        playerInTurn.setFund(playerInTurn.getFund() - cost, !isFastExecute);
+        playerInTurn.addAndValidateFund(-cost, !isFastExecute);
 
         {
             const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : unit.getGridIndex() });
@@ -354,7 +354,11 @@ function getPromotionForPlayerProduceUnit(war: BaseWar_Model_War.War, gridIndex:
         });
     }
 
-    return Numbers_Utils.getValueInRange({ rawValue: promotion, minValue: 0, maxValue: gameConfig.getUnitMaxPromotion() });
+    return Numbers_Utils.getValueInRange({
+        rawValue : promotion,
+        minValue : 0,
+        maxValue : gameConfig.getUnitMaxPromotion(),
+    });
 }
 
 function getTeleportDestinationForPlayerProduceUnit(war: BaseWar_Model_War.War, player: Players_Player.Player, unitTypeId: number, tileGridIndex: AuxiliaryTypes_GridIndex.GridIndex, conCoUnitActionStateId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): AuxiliaryTypes_GridIndex.GridIndex | null {

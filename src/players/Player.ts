@@ -45,6 +45,7 @@ export class Player implements Players_Player.Player {
     private readonly _hiddenGridMarkTypeIdList  = new Array<number>();
     private _isSkipTurn                         = false;
     private _coMaxBoardCountOffset              = 0;
+    private _coBoardCostPercentageOffset        = 0;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -105,7 +106,7 @@ export class Player implements Players_Player.Player {
         //     throw Helpers.newError(`The neutral player is not alive.`, ClientErrorCode.BwPlayer_Init_11);
         // }
 
-        this.setFund(fund, needUpdateView);
+        this._setFund(fund, needUpdateView);
         this.setHasVotedForDraw(hasVotedForDraw);
         this.setAliveState(aliveState);
         this._setPlayerIndex(playerIndex);
@@ -123,6 +124,7 @@ export class Player implements Players_Player.Player {
         this._setHiddenGridMarkTypeIdList(data.getHiddenGridMarkTypeIdArray());
         this.setIsSkipTurn(data.getIsSkipTurn());
         this.setCoMaxBoardCountOffset(data.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset() ?? 0);
+        this.setCoBoardCostPercentageOffset(data.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset() ?? 0);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -230,10 +232,20 @@ export class Player implements Players_Player.Player {
         });
     }
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
-        const coMaxBoardCountOffset = this.getCoMaxBoardCountOffset();
-        return coMaxBoardCountOffset === 0
-            ? null
-            : { coMaxBoardCountOffset : coMaxBoardCountOffset };
+        const coMaxBoardCountOffset         = this.getCoMaxBoardCountOffset();
+        const coBoardCostPercentageOffset   = this.getCoBoardCostPercentageOffset();
+        if ((coMaxBoardCountOffset === 0) && (coBoardCostPercentageOffset === 0)) {
+            return null;
+        }
+
+        const bonus: PlayerAttributeBonusJson = {};
+        if (coMaxBoardCountOffset !== 0) {
+            bonus.coMaxBoardCountOffset = coMaxBoardCountOffset;
+        }
+        if (coBoardCostPercentageOffset !== 0) {
+            bonus.coBoardCostPercentageOffset = coBoardCostPercentageOffset;
+        }
+        return bonus;
     }
 
     public getWar(): BaseWar_Model_War.War {
@@ -246,7 +258,16 @@ export class Player implements Players_Player.Player {
         this._war = war;
     }
 
-    public setFund(fund: number, needUpdateView: boolean): void {
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public getFund(): number {
+        return this._fund;
+    }
+
+    private _setFund(fund: number, needUpdateView: boolean): void {
+        if (!Players_Utils_Common.checkIsValidFund(fund)) {
+            throw Helpers_Misc.newError(`Invalid fund: ${fund}`);
+        }
+
         if (this.getFund() !== fund) {
             this._fund = fund;
 
@@ -255,10 +276,31 @@ export class Player implements Players_Player.Player {
             }
         }
     }
-    public getFund(): number {
-        return this._fund;
+
+    public setAndValidateFund(fund: number, needUpdateView: boolean): void {
+        this._setFund(Players_Utils_Common.getValidFund(fund), needUpdateView);
     }
 
+    public addAndValidateFund(offset: number, needUpdateView: boolean): void {
+        if (offset == 0) {
+            return;
+        }
+
+        const minFund       = Players_Constants.Fund.MinFund;
+        const maxFund       = Players_Constants.Fund.MaxFund;
+        const currentFund   = this.getFund();
+        if (((offset > 0) && (currentFund < maxFund)) ||
+            ((offset < 0) && (currentFund > minFund))
+        ) {
+            this.setAndValidateFund(Numbers_Utils.getValueInRange({
+                minValue : minFund,
+                maxValue : maxFund,
+                rawValue : currentFund + offset,
+            }), needUpdateView);
+        }
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
     public setHasVotedForDraw(voted: boolean): void {
         this._hasVotedForDraw = voted;
     }
@@ -687,6 +729,27 @@ export class Player implements Players_Player.Player {
             maxValue : Numbers_Constants.MaxInt32,
             rawValue : this.getCoBasicCfg().getMaxBoardCount() + this.getCoMaxBoardCountOffset(),
         });
+    }
+
+    public getCoBoardCostPercentageOffset(): number {
+        return this._coBoardCostPercentageOffset;
+    }
+    public setCoBoardCostPercentageOffset(offset: number): void {
+        if (!Players_Utils_Common.checkIsValidCoBoardCostPercentageOffset(offset)) {
+            throw Helpers_Misc.newError(`Invalid coBoardCostPercentageOffset: ${offset}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_13);
+        }
+
+        this._coBoardCostPercentageOffset = offset;
+    }
+    public setAndValidateCoBoardCostPercentageOffset(offset: number): void {
+        this.setCoBoardCostPercentageOffset(Players_Utils_Common.getValidCoBoardCostPercentageOffset(offset));
+    }
+    public addCoBoardCostPercentageOffset(delta: number): void {
+        this.setAndValidateCoBoardCostPercentageOffset(this.getCoBoardCostPercentageOffset() + delta);
+    }
+
+    public getCoBoardCostPercentage(): number {
+        return Numbers_Utils.getValueInInt32(this.getCoBasicCfg().getBoardCostPercentage() + this.getCoBoardCostPercentageOffset());
     }
 
     public getUnitCostModifier(unitTypeId: number): number {

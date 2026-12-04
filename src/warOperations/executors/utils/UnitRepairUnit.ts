@@ -69,7 +69,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUn
             const player     = focusUnit.getPlayer();
             const fund       = player.getFund();
             if (fund >= repairCost) {
-                player.setFund(fund - repairCost, false);
+                player.addAndValidateFund(-repairCost, false);
                 targetUnit.setCurrentHp((normalizedCurrentHp + 1) * Units_Constants.Hp.Normalizer);
 
                 const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : targetGridIndex });
@@ -164,7 +164,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
             const player      = focusUnit.getPlayer();
             const fund        = player.getFund();
             if (fund >= repairCost) {
-                player.setFund(fund - repairCost, !isFast);
+                player.addAndValidateFund(-repairCost, !isFast);
                 targetUnit.setCurrentHp((normalizedCurrentHp + 1) * Units_Constants.Hp.Normalizer);
 
                 if (!isFast) {

@@ -38,7 +38,6 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, isFastExecute:
         const tile          = tileMap.getTile(gridIndex);
         const repairData    = tile.getRepairHpAndCostForUnit(unit);
         if (repairData) {
-            const fund                      = player.getFund();
             const offsetHp                  = repairData.hp;
             const offsetFuel                = unit.getUsedFuel();
             const offsetPrimaryWeaponAmmo   = unit.getPrimaryWeaponUsedAmmo() ?? 0;
@@ -50,7 +49,7 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, isFastExecute:
             unit.addFlareCurrentAmmo(offsetFlareAmmo);
 
             const offsetFund = -repairData.cost;
-            player.setFund(fund + offsetFund, !isFastExecute);
+            player.addAndValidateFund(offsetFund, !isFastExecute);
 
             {
                 const offsetNormalizedHp = unit.getNormalizedCurrentHp() - oldNormalizedHp;

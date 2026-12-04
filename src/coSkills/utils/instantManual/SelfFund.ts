@@ -27,7 +27,7 @@ export function executeAsLocalWar({ skillCfg, player, isFastExecute }: {
         ? 0
         : player.getWar().getTileMap().getTotalIncomeForPlayer(player.getPlayerIndex()) * (cfg.getIncomeConversionPct()) / 100;
 
-    player.setFund(Players_Utils_Common.getValidFund(player.getFund() * (cfg.getMultiplierPct()) / 100 + (cfg.getOffset()) + offsetByIncome), !isFastExecute);
+    player.setAndValidateFund(Players_Utils_Common.getValidFund(player.getFund() * (cfg.getMultiplierPct()) / 100 + (cfg.getOffset()) + offsetByIncome), !isFastExecute);
 
     changedThings.addPlayer(player);
     return changedThings;

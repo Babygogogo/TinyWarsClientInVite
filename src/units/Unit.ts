@@ -2041,16 +2041,16 @@ export class Unit {
     }
 
     public getCoBoardingCost(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number {
-        const player        = this.getPlayer();
-        const gameConfig    = this.getGcData();
-        const war           = this.getWar();
-        const tileTypeId    = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
-        const weatherTypeId = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
-        const unitTypeId    = this.getUnitTypeId();
-        const isCoOnboard   = this.getIsCoOnboard();
-        const coZoneRadius  = player.getCoZoneRadius();
-        const getCoGridIndexArrayOnMap = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-        let percentage      = player.getCoBasicCfg().getBoardCostPercentage();
+        const player                    = this.getPlayer();
+        const gameConfig                = this.getGcData();
+        const war                       = this.getWar();
+        const tileTypeId                = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const unitTypeId                = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        let percentage                  = player.getCoBoardCostPercentage();
         for (const skillId of player.getCoCurrentSkills()) {
             percentage *= CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingCosts.getMultiplierPct({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),

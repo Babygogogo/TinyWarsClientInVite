@@ -3,7 +3,6 @@ import {
     CoSkills_Utils_InstantPeriodic_Conditions,
     Helpers_Misc,
     Helpers_Team,
-    Players_Utils_Common,
     ReplayWar_Model_RwWarBase,
     Turns_Phases_Utils_SortRepairUnits,
     Units_Constants,
@@ -53,11 +52,11 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
                     if ((unit.getPlayerIndex() !== playerIndex)                                                             ||
                         ((conUnitActionStateId != null) && (unit.getActionState() !== conUnitActionStateId))                ||
                         (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeet({
-                            conditions,
-                            timing,
-                            unit,
-                            tileMap,
-                            gameConfig,
+                            conditions                  : conditions,
+                            timing                      : timing,
+                            unit                        : unit,
+                            tileMap                     : tileMap,
+                            gameConfig                  : gameConfig,
                             getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
                             skillUserCoZoneRadius       : coZoneRadius,
                             isSkillUserCoOnboard        : unit.getIsCoOnboard(),
@@ -96,7 +95,7 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
                         unit.addCurrentHp(repairAmount);
 
                         const offsetFund = - Math.floor(normalizedRepairHp * revisedProductionCost / normalizedMaxHp);
-                        player.setFund(Players_Utils_Common.getValidFund(currentFund + offsetFund), !isFastExecute);
+                        player.addAndValidateFund(offsetFund, !isFastExecute);
 
                         {
                             const offsetNormalizedHp = unit.getNormalizedCurrentHp() - normalizedCurrentHp;
@@ -138,11 +137,11 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
                 for (const unit of unitMap.getAllUnits()) {
                     if ((unit.getPlayerIndex() !== playerIndex) ||
                         (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeet({
-                            conditions,
-                            timing,
-                            unit,
-                            tileMap,
-                            gameConfig,
+                            conditions                  : conditions,
+                            timing                      : timing,
+                            unit                        : unit,
+                            tileMap                     : tileMap,
+                            gameConfig                  : gameConfig,
                             getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
                             skillUserCoZoneRadius       : coZoneRadius,
                             isSkillUserCoOnboard        : unit.getIsCoOnboard(),
@@ -178,11 +177,11 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
                 for (const unit of unitMap.getAllUnits()) {
                     if ((unit.getPlayerIndex() !== playerIndex) ||
                         (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeet({
-                            conditions,
-                            timing,
-                            unit,
-                            tileMap,
-                            gameConfig,
+                            conditions                  : conditions,
+                            timing                      : timing,
+                            unit                        : unit,
+                            tileMap                     : tileMap,
+                            gameConfig                  : gameConfig,
                             getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
                             skillUserCoZoneRadius       : coZoneRadius,
                             isSkillUserCoOnboard        : unit.getIsCoOnboard(),

@@ -29,3 +29,8 @@ export const enum CoMaxBoardCountOffset {
     Min = -1000,
     Max = 1000,
 }
+
+export const enum CoBoardCostPercentageOffset {
+    Min = -1000,
+    Max = 1000,
+}

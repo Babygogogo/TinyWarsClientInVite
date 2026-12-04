@@ -274,7 +274,7 @@ async function handleMapWeaponTileCrystalForLocalWar(war: BaseWar_Model_War.War,
                     ((canAffectEnemy) && (teamIndex !== teamIndexInTurn))
                 ) {
                     if (deltaFund) {
-                        player.setFund(Math.max(0, player.getFund() + deltaFund), !isFastExecute);
+                        player.addAndValidateFund(deltaFund, !isFastExecute);
                         changedThings.addPlayer(player);
                     }
 

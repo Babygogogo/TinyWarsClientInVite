@@ -46,7 +46,7 @@ export class PlayerDataForWeaSetPlayerState {
         const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
         {
             if (this._fund != null) {
-                player.setFund(this._fund, !isFastExecute);
+                player.setAndValidateFund(this._fund, !isFastExecute);
                 changedThings.addPlayer(player);
             }
         }

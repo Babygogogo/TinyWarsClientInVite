@@ -6,7 +6,6 @@ import {
     AuxiliaryTypes_TileAppearanceInfo,
     AuxiliaryTypes_VisibleThings,
     Helpers_Misc,
-    Players_Utils_Common,
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -516,7 +515,7 @@ export function handlePostOperationPlunder(focusUnit: Units_Unit.Unit, isFastExe
             continue;
         }
 
-        focusPlayer.setFund(Players_Utils_Common.getValidFund(focusPlayer.getFund() + tile.getIncomeForPlayer(tilePlayerIndex) * multiple), !isFastExecute);
+        focusPlayer.addAndValidateFund(tile.getIncomeForPlayer(tilePlayerIndex) * multiple, !isFastExecute);
         tile.addUnfixedBuff(TileBuff.fromJson({
             buffTypeId          : TileBuffs_Constants.BuffTypeId.NoIncome,
             expiringTurnIndex   : turnIndex + multiple,

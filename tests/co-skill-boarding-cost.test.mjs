@@ -87,7 +87,7 @@ test('unit boarding costs stack multiplicatively, retain zero effects, filter te
   } } }))
   let unitTypeId = 10, tileTypeId = 10, weatherTypeId = 10, distance = 0, isCoOnboard = false
   const player = {
-    getCoBasicCfg: () => ({ getBoardCostPercentage: () => 50 }),
+    getCoBoardCostPercentage: () => 50,
     getCoCurrentSkills: () => [0, 1, 2], getCoZoneRadius: () => 1,
     getCoGridIndexListOnMap: () => [new GridIndex(0, 0)],
   }
@@ -100,22 +100,22 @@ test('unit boarding costs stack multiplicatively, retain zero effects, filter te
       getWeatherManager: () => ({ getCurrentWeatherType: () => weatherTypeId }),
     }),
   })
-  assert.equal(unit.getCoBoardCost(), 375)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 375)
   distance = 5
-  assert.equal(unit.getCoBoardCost(), 500)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
   isCoOnboard = true
-  assert.equal(unit.getCoBoardCost(), 375)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 375)
   unitTypeId = 20
-  assert.equal(unit.getCoBoardCost(), 500)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
   unitTypeId = 10; tileTypeId = 20
-  assert.equal(unit.getCoBoardCost(), 500)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
   tileTypeId = 10; weatherTypeId = 20
-  assert.equal(unit.getCoBoardCost(), 500)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
   weatherTypeId = 10
   skills[0].getPersistent().getSelfUnitCommonAttributes().getCoBoardingCosts().setMultiplierPct(0)
-  assert.equal(unit.getCoBoardCost(), 0)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 0)
   skills.length = 0
-  assert.equal(unit.getCoBoardCost(), 500)
+  assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
 })
 
 test('all generated configurations retain Cyrus free boarding with unrestricted conditions and wire-preserved explicit zero', async () => {

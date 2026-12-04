@@ -6,7 +6,6 @@ import {
     Helpers_Team,
     Numbers_Utils,
     Players_Player,
-    Players_Utils_Common,
     Units_Constants,
     Visibilities_Utils,
 } from "../../../internal";
@@ -108,7 +107,7 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
         }
 
         if (totalCost !== 0) {
-            player.setFund(Players_Utils_Common.getValidFund(player.getFund() - totalCost), !isFastExecute);
+            player.addAndValidateFund(-totalCost, !isFastExecute);
             changedThings.addPlayer(player);
         }
     }

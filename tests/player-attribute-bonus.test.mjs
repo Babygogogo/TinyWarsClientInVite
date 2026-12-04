@@ -137,6 +137,31 @@ test('SerialPlayer protobuf and JSON round-trip preserve playerAttributeBonus.co
   assert.equal(absentDecoded.getPlayerAttributeBonus(), undefined)
 })
 
+test('SerialPlayer protobuf and JSON round-trip preserve playerAttributeBonus.coBoardCostPercentageOffset', async () => {
+  const { SerialPlayer } = await runtime
+  for (const offset of [-1000, -150, 25, 1000]) {
+    const encoded = makeBaseSerialPlayer(SerialPlayer, 1, { coBoardCostPercentageOffset: offset }).encode()
+    const decoded = SerialPlayer.decode(encoded)
+    assert.equal(decoded.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset(), offset)
+    const jsonRoundTrip = SerialPlayer.fromJson(decoded.toJson())
+    assert.equal(jsonRoundTrip.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset(), offset)
+  }
+
+  const zeroDecoded = SerialPlayer.decode(makeBaseSerialPlayer(SerialPlayer, 1, { coBoardCostPercentageOffset: 0 }).encode())
+  assert.equal(zeroDecoded.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset() ?? 0, 0)
+
+  const combinedEncoded = makeBaseSerialPlayer(SerialPlayer, 1, {
+    coMaxBoardCountOffset: -2,
+    coBoardCostPercentageOffset: 75,
+  }).encode()
+  const combinedDecoded = SerialPlayer.decode(combinedEncoded)
+  assert.equal(combinedDecoded.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset(), -2)
+  assert.equal(combinedDecoded.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset(), 75)
+  const combinedJson = SerialPlayer.fromJson(combinedDecoded.toJson())
+  assert.equal(combinedJson.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset(), -2)
+  assert.equal(combinedJson.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset(), 75)
+})
+
 test('Player validates coMaxBoardCountOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {
   const { SerialPlayer, CoBasicCfg, internal } = await runtime
   const gcData = makeGcData(CoBasicCfg, new Map([
@@ -261,4 +286,179 @@ test('getCoMaxBoardCount and Unit.checkCanCoBoardAfterMovePath enforce DoR, Empt
   player.startRunning(war)
   assert.equal(player.getCoMaxBoardCount(), 0)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
+})
+
+test('Player validates coBoardCostPercentageOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {
+  const { SerialPlayer, CoBasicCfg, internal } = await runtime
+  const gcData = makeGcData(CoBasicCfg, new Map([
+    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+  ]))
+
+  const player = new internal.Players_Player.Player()
+  player.init(makeBaseSerialPlayer(SerialPlayer, 1, { coBoardCostPercentageOffset: 25 }), gcData, false)
+  player.startRunning(makeFakeWar(gcData, { hasFog: true, teamIndex: 1, watcherTeams: new Set([1]) }))
+  assert.equal(player.getCoBoardCostPercentageOffset(), 25)
+
+  // Boundary values
+  player.setCoBoardCostPercentageOffset(-1000)
+  assert.equal(player.getCoBoardCostPercentageOffset(), -1000)
+  player.setCoBoardCostPercentageOffset(1000)
+  assert.equal(player.getCoBoardCostPercentageOffset(), 1000)
+
+  // Reject out-of-range and non-integer
+  for (const bad of [-1001, 1001, 1.5, NaN]) {
+    assert.throws(
+      () => player.setCoBoardCostPercentageOffset(bad),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_13,
+    )
+    assert.throws(
+      () => player.init(makeBaseSerialPlayer(SerialPlayer, 1, { coBoardCostPercentageOffset: bad }), gcData, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_13,
+    )
+  }
+
+  // Clamping and delta addition
+  player.setAndValidateCoBoardCostPercentageOffset(1500.9)
+  assert.equal(player.getCoBoardCostPercentageOffset(), 1000)
+  player.addCoBoardCostPercentageOffset(50)
+  assert.equal(player.getCoBoardCostPercentageOffset(), 1000)
+  player.setAndValidateCoBoardCostPercentageOffset(-1500.2)
+  assert.equal(player.getCoBoardCostPercentageOffset(), -1000)
+  player.addCoBoardCostPercentageOffset(-5)
+  assert.equal(player.getCoBoardCostPercentageOffset(), -1000)
+  player.setCoBoardCostPercentageOffset(20)
+  player.addCoBoardCostPercentageOffset(-70)
+  assert.equal(player.getCoBoardCostPercentageOffset(), -50)
+
+  // Serialization preserves only non-zero fields (including under fog for enemy team)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([2])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    const bonus = serial.getPlayerAttributeBonus()
+    assert.equal(bonus?.getCoBoardCostPercentageOffset(), -50)
+    assert.equal(bonus?.checkHasCoMaxBoardCountOffset(), false)
+    assert.equal(bonus?.getCoMaxBoardCountOffset(), 0)
+  }
+
+  // Both offsets non-zero preserves both fields
+  player.setCoMaxBoardCountOffset(2)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([2])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    const bonus = serial.getPlayerAttributeBonus()
+    assert.equal(bonus?.getCoMaxBoardCountOffset(), 2)
+    assert.equal(bonus?.getCoBoardCostPercentageOffset(), -50)
+  }
+
+  // Zero offsets omit playerAttributeBonus
+  player.setCoMaxBoardCountOffset(0)
+  player.setCoBoardCostPercentageOffset(0)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([1])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    assert.equal(serial.getPlayerAttributeBonus(), null)
+  }
+})
+
+test('getCoBoardCostPercentage, Unit.getCoBoardingCost, boarding checks, skills, and fund clamping handle positive and negative offsets', async () => {
+  const { SerialPlayer, CoBasicCfg, CoSkillCfg, GridIndex, internal } = await runtime
+  const matches = () => true
+  const skills = new Map([
+    [1, CoSkillCfg.fromJson({
+      skillId: 1,
+      persistent: {
+        selfUnitCommonAttributes: {
+          conditions: { coSkillAreaTypeId: 1, unitCategoryId: 1, tileCategoryId: 1, weatherCategoryId: 1 },
+          coBoardingCosts: { multiplierPct: 150 },
+        },
+      },
+    })],
+  ])
+  let activeSkills = []
+  const gcData = {
+    getCoBasicCfg: id => id === 1
+      ? CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })
+      : null,
+    getCoSkillCfg: id => skills.get(id) ?? null,
+    checkIsUnitTypeInCategory: matches,
+    checkIsTileTypeInCategory: matches,
+    checkIsWeatherTypeInCategory: matches,
+  }
+
+  const player = new internal.Players_Player.Player()
+  player.init(makeBaseSerialPlayer(SerialPlayer, 1), gcData, false)
+  const war = makeFakeWar(gcData)
+  war.getPlayer = () => player
+  player.startRunning(war)
+  player.getCoCurrentSkills = () => activeSkills
+  player.getCoZoneRadius = () => 1
+  player.getCoGridIndexListOnMap = () => [new GridIndex(0, 0)]
+
+  const destination = new GridIndex(0, 0)
+  const unit = Object.assign(Object.create(internal.Units_Unit.Unit.prototype), {
+    getWar: () => war,
+    getPlayer: () => player,
+    getPlayerIndex: () => 1,
+    getLoaderUnitId: () => null,
+    getIsCoOnboard: () => false,
+    getGcData: () => gcData,
+    getUnitTypeId: () => 1,
+    getProductionCfgCost: () => 1000,
+  })
+
+  // Base 50% -> cost 500
+  assert.equal(player.getCoBoardCostPercentage(), 50)
+  assert.equal(unit.getCoBoardingCost(destination), 500)
+
+  // Positive offset: 50 + 30 = 80% -> cost 800, blocked if fund = 700, allowed if fund = 800
+  player.setCoBoardCostPercentageOffset(30)
+  assert.equal(player.getCoBoardCostPercentage(), 80)
+  assert.equal(unit.getCoBoardingCost(destination), 800)
+  player.setFund(700, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
+  player.setFund(800, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
+
+  // Offset reducing cost to 0%: 50 + (-50) = 0% -> cost 0
+  player.setCoBoardCostPercentageOffset(-50)
+  assert.equal(player.getCoBoardCostPercentage(), 0)
+  assert.equal(unit.getCoBoardingCost(destination), 0)
+  player.setFund(0, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
+
+  // Negative percentage and negative cost allowed: 50 + (-100) = -50% -> cost -500
+  player.setCoBoardCostPercentageOffset(-100)
+  assert.equal(player.getCoBoardCostPercentage(), -50)
+  assert.equal(unit.getCoBoardingCost(destination), -500)
+  player.setFund(0, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
+  player.setFund(-300, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
+  player.setFund(-600, false)
+  assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
+
+  // Multiplicative stacking with CO skills: -50% * 150% = -75% -> cost -750
+  activeSkills = [1]
+  assert.equal(unit.getCoBoardingCost(destination), -750)
+
+  // 0% skill multiplier still yields 0 even with positive or negative offset
+  skills.get(1).getPersistent().getSelfUnitCommonAttributes().getCoBoardingCosts().setMultiplierPct(0)
+  assert.equal(unit.getCoBoardingCost(destination), 0)
+  player.setCoBoardCostPercentageOffset(50)
+  assert.equal(unit.getCoBoardingCost(destination), 0)
+
+  // Fund clamping when negative boarding cost adds funds near MaxFund
+  activeSkills = []
+  player.setCoBoardCostPercentageOffset(-100)
+  const maxFund = internal.Players_Constants.Fund.MaxFund
+  assert.equal(internal.Players_Utils_Common.getValidFund(maxFund - unit.getCoBoardingCost(destination)), maxFund)
 })

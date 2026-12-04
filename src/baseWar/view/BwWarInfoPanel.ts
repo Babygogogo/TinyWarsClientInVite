@@ -746,7 +746,7 @@ class InfoRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
             minValue     : minValue,
             maxValue     : maxValue,
             callback     : value => {
-                player.setFund(value, true);
+                player.setAndValidateFund(value, true);
                 this._updateView();
             },
         });
