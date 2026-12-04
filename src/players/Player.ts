@@ -637,7 +637,7 @@ export class Player implements Players_Player.Player {
     public checkCanUseCoSkill(skillType: CoSkills_Constants.SkillTypeId): boolean {
         const war = this.getWar();
         if ((this.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                                                                                           ||
-            (CoSkills_Utils_Common.getPowerSkillTargetsCount(this.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
+            (CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), this.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }

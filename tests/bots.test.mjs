@@ -115,7 +115,10 @@ test('CO skill targets match C#: empty list without targets, otherwise value and
   const player = {
     getCoBasicCfg: () => ({}),
     getTeamIndex: () => 1,
-    getWar: () => ({ getUnitMap: () => ({ getAllUnitsOnMap: predicate => units.filter(predicate) }) }),
+    getWar: () => ({
+      getGcData: () => ({}),
+      getUnitMap: () => ({ getAllUnitsOnMap: predicate => units.filter(predicate) }),
+    }),
   }
   const params = { getMapSize: () => ({}) }
   assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1)), [])

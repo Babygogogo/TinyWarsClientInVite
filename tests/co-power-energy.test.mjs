@@ -84,8 +84,6 @@ function makeBaseCoBasicCfg(CoBasicCfg, overrides = {}) {
     passiveSkillIds: [],
     powerSkillIds: [],
     superPowerSkillIds: [],
-    powerSkillTargetsCountArray: [],
-    powerSkillTargetsRadiusArray: [],
     aiBoardUnitTypeAndScore: [],
     ...overrides,
   })

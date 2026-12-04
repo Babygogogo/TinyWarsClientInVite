@@ -8,6 +8,8 @@ import { Persistent as $Message$CommonProto$Config$CoSkillCfg$Persistent, type P
 export interface CoSkillCfgJson extends $ProtoSchemaJsonBase {
     skillId?: number | null | undefined;
     showZone?: boolean | null | undefined;
+    targetsCount?: number | null | undefined;
+    targetRadius?: number | null | undefined;
     persistent?: $Json$CommonProto$Config$CoSkillCfg$Persistent | null | undefined;
     instantManual?: $Json$CommonProto$Config$CoSkillCfg$InstantManual | null | undefined;
     instantPeriodic?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic | null | undefined;
@@ -17,6 +19,8 @@ export interface CoSkillCfgJson extends $ProtoSchemaJsonBase {
 export class CoSkillCfg extends $ProtoSchemaBase {
     private _skillId?: number | null | undefined;
     private _showZone?: boolean | null | undefined;
+    private _targetsCount?: number | null | undefined;
+    private _targetRadius?: number | null | undefined;
     private _persistent?: $Message$CommonProto$Config$CoSkillCfg$Persistent | null | undefined;
     private _instantManual?: $Message$CommonProto$Config$CoSkillCfg$InstantManual | null | undefined;
     private _instantPeriodic?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic | null | undefined;
@@ -28,6 +32,8 @@ export class CoSkillCfg extends $ProtoSchemaBase {
     public override loadJson(obj: CoSkillCfgJson): this {
         this.setSkillId(obj.skillId);
         this.setShowZone(obj.showZone);
+        this.setTargetsCount(obj.targetsCount);
+        this.setTargetRadius(obj.targetRadius);
         this.setPersistent(obj.persistent != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent.fromJson(obj.persistent) : null);
         this.setInstantManual(obj.instantManual != null ? $Message$CommonProto$Config$CoSkillCfg$InstantManual.fromJson(obj.instantManual) : null);
         this.setInstantPeriodic(obj.instantPeriodic != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic.fromJson(obj.instantPeriodic) : null);
@@ -45,6 +51,16 @@ export class CoSkillCfg extends $ProtoSchemaBase {
         {
             const value = this.getShowZone();
             (value != null) && (obj.showZone = value);
+        }
+
+        {
+            const value = this.getTargetsCount();
+            (value != null) && (obj.targetsCount = value);
+        }
+
+        {
+            const value = this.getTargetRadius();
+            (value != null) && (obj.targetRadius = value);
         }
 
         {
@@ -81,6 +97,20 @@ export class CoSkillCfg extends $ProtoSchemaBase {
             const value = this.getShowZone();
             if ((value != null) && (value != false)) {
                 writer.uint32(16).bool(value);
+            }
+        }
+
+        {
+            const value = this.getTargetsCount();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(24).int32(value);
+            }
+        }
+
+        {
+            const value = this.getTargetRadius();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(32).int32(value);
             }
         }
 
@@ -131,6 +161,14 @@ export class CoSkillCfg extends $ProtoSchemaBase {
 
                 case 2:
                     msg.setShowZone(reader.bool());
+                    break;
+
+                case 3:
+                    msg.setTargetsCount(reader.int32());
+                    break;
+
+                case 4:
+                    msg.setTargetRadius(reader.int32());
                     break;
 
                 case 10:
@@ -191,6 +229,34 @@ export class CoSkillCfg extends $ProtoSchemaBase {
             this._showZone = null;
         } else {
             this._showZone = value;
+        }
+    }
+
+    public checkHasTargetsCount(): boolean {
+        return this._targetsCount != null;
+    }
+    public getTargetsCount(): number {
+        return this._targetsCount ?? 0;
+    }
+    public setTargetsCount(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._targetsCount = null;
+        } else {
+            this._targetsCount = value;
+        }
+    }
+
+    public checkHasTargetRadius(): boolean {
+        return this._targetRadius != null;
+    }
+    public getTargetRadius(): number {
+        return this._targetRadius ?? 0;
+    }
+    public setTargetRadius(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._targetRadius = null;
+        } else {
+            this._targetRadius = value;
         }
     }
 

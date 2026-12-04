@@ -30,7 +30,7 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoPlayerUseCoSkill
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_02);
     }
 
-    const count                 = CoSkills_Utils_Common.getPowerSkillTargetsCount(playerInTurn.getCoBasicCfg(), skillType);
+    const count                 = CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), playerInTurn.getCoBasicCfg(), skillType);
     const targetGridIndexArray  = rawAction.getTargetGridIndexArray();
     if (count != targetGridIndexArray.length) {
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_03);

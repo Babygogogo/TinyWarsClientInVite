@@ -1,8 +1,9 @@
 import {
     ActionPlanners_Constants,
     ActionPlanners_States_Idle,
-    CoSkills_Constants,
+    CoSkills_Utils_Common,
     HalfwayReplayWar_Model_HrwWar,
+    type CoSkills_Constants,
     Helpers_Misc,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -126,9 +127,13 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             throw Helpers_Misc.newError(`Invalid currState: ${currState}`);
         }
 
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[actionPlanner.getCoActiveSkillTypeId() === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        const war       = actionPlanner.getWar();
+        const skillType = Helpers_Misc.getExisted(actionPlanner.getCoActiveSkillTypeId());
+        war.getCursor()?.getView().setTargetAreaRadius(CoSkills_Utils_Common.getPowerSkillTargetRadius(
+            war.getGcData(),
+            war.getPlayerInTurn().getCoBasicCfg(),
+            skillType,
+        ));
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
@@ -143,9 +148,13 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             throw Helpers_Misc.newError(`Invalid currState: ${currState}`);
         }
 
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[actionPlanner.getCoActiveSkillTypeId() === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        const war       = actionPlanner.getWar();
+        const skillType = Helpers_Misc.getExisted(actionPlanner.getCoActiveSkillTypeId());
+        war.getCursor()?.getView().setTargetAreaRadius(CoSkills_Utils_Common.getPowerSkillTargetRadius(
+            war.getGcData(),
+            war.getPlayerInTurn().getCoBasicCfg(),
+            skillType,
+        ));
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
@@ -164,8 +173,11 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
         }
 
         const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[coSkillTypeId === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        war.getCursor()?.getView().setTargetAreaRadius(CoSkills_Utils_Common.getPowerSkillTargetRadius(
+            war.getGcData(),
+            war.getPlayerInTurn().getCoBasicCfg(),
+            coSkillTypeId,
+        ));
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
@@ -173,8 +185,11 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
 
     public doApplyOnTouchButton(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, coSkillTypeId: CoSkills_Constants.SkillTypeId): void {
         const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[coSkillTypeId === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        war.getCursor()?.getView().setTargetAreaRadius(CoSkills_Utils_Common.getPowerSkillTargetRadius(
+            war.getGcData(),
+            war.getPlayerInTurn().getCoBasicCfg(),
+            coSkillTypeId,
+        ));
 
         actionPlanner.setCoActiveSkillSkillType(coSkillTypeId);
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);

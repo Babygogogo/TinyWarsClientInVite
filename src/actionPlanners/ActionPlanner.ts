@@ -52,7 +52,7 @@ import {
     GamePanels_Manager,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     Logger,
     MapEditor_Models_MeWar,
@@ -598,10 +598,8 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
             return null;
         }
 
-        const cfg = this.getFocusUnitOnMap()?.getPlayer().getCoBasicCfg();
-        return (cfg == null)
-            ? null
-            : CoSkills_Utils_Common.getPowerSkillTargetsCount(cfg, skillType);
+        const player = this.getFocusUnitOnMap()?.getPlayer() ?? this.getWar().getPlayerInTurn();
+        return CoSkills_Utils_Common.getPowerSkillTargetsCount(this.getWar().getGcData(), player.getCoBasicCfg(), skillType);
     }
 
     public getCoActiveSkillTargetGridIndexArray(): AuxiliaryTypes_GridIndex.GridIndex[] | null {
@@ -1287,7 +1285,7 @@ function getActionUnitUseCoSuperPower(actionPlanner: ActionPlanners_IActionPlann
             : [{
                 actionType : Units_Constants.ActionTypeId.UseCoSuperPower,
                 callback   : () => {
-                    const targetsCount = CoSkills_Utils_Common.getPowerSkillTargetsCount(focusUnit.getPlayer().getCoBasicCfg(), skillType);
+                    const targetsCount = CoSkills_Utils_Common.getPowerSkillTargetsCount(actionPlanner.getWar().getGcData(), focusUnit.getPlayer().getCoBasicCfg(), skillType);
                     if (targetsCount <= 0) {
                         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0058),
@@ -1317,7 +1315,7 @@ function getActionUnitUseCoPower(actionPlanner: ActionPlanners_IActionPlanner.IA
             : [{
                 actionType : Units_Constants.ActionTypeId.UseCoPower,
                 callback   : () => {
-                    const targetsCount = CoSkills_Utils_Common.getPowerSkillTargetsCount(focusUnit.getPlayer().getCoBasicCfg(), skillType);
+                    const targetsCount = CoSkills_Utils_Common.getPowerSkillTargetsCount(actionPlanner.getWar().getGcData(), focusUnit.getPlayer().getCoBasicCfg(), skillType);
                     if (targetsCount <= 0) {
                         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0054),

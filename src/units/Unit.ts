@@ -2010,7 +2010,7 @@ export class Unit {
             (player.checkCoIsUsingActiveSkill())                                                                                                        ||
             (!player.getCoSkills(skillType))                                                                                                            ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Dor)                                                                             ||
-            (CoSkills_Utils_Common.getPowerSkillTargetsCount(player.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
+            (CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), player.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }

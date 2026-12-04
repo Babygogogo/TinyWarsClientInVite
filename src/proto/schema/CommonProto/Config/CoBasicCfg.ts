@@ -14,8 +14,6 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     isEnabledForDialogue?: boolean | null | undefined;
     artDesigner?: string | null | undefined;
     dataDesigner?: string | null | undefined;
-    powerSkillTargetsCountArray: number[];
-    powerSkillTargetsRadiusArray: number[];
     image?: number | null | undefined;
     maxBoardCount?: number | null | undefined;
     coEnergyTypeId?: number | null | undefined;
@@ -44,8 +42,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _isEnabledForDialogue?: boolean | null | undefined;
     private _artDesigner?: string | null | undefined;
     private _dataDesigner?: string | null | undefined;
-    private _powerSkillTargetsCountArray: number[] = [];
-    private _powerSkillTargetsRadiusArray: number[] = [];
     private _image?: number | null | undefined;
     private _maxBoardCount?: number | null | undefined;
     private _coEnergyTypeId?: number | null | undefined;
@@ -76,8 +72,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setIsEnabledForDialogue(obj.isEnabledForDialogue);
         this.setArtDesigner(obj.artDesigner);
         this.setDataDesigner(obj.dataDesigner);
-        this.setPowerSkillTargetsCountArray(obj.powerSkillTargetsCountArray?.concat() ?? []);
-        this.setPowerSkillTargetsRadiusArray(obj.powerSkillTargetsRadiusArray?.concat() ?? []);
         this.setImage(obj.image);
         this.setMaxBoardCount(obj.maxBoardCount);
         this.setCoEnergyTypeId(obj.coEnergyTypeId);
@@ -153,14 +147,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         {
             const value = this.getDataDesigner();
             (value != null) && (obj.dataDesigner = value);
-        }
-
-        {
-            obj.powerSkillTargetsCountArray = this.getPowerSkillTargetsCountArray().concat();
-        }
-
-        {
-            obj.powerSkillTargetsRadiusArray = this.getPowerSkillTargetsRadiusArray().concat();
         }
 
         {
@@ -312,30 +298,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             const value = this.getDataDesigner();
             if (value != null) {
                 writer.uint32(106).string(value);
-            }
-        }
-
-        {
-            const value = this.getPowerSkillTargetsCountArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(114).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getPowerSkillTargetsRadiusArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(122).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
             }
         }
 
@@ -524,34 +486,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
 
                 case 13:
                     msg.setDataDesigner(reader.string());
-                    break;
-
-                case 14:
-                    {
-                        const arr = msg._powerSkillTargetsCountArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 15:
-                    {
-                        const arr = msg._powerSkillTargetsRadiusArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
                     break;
 
                 case 16:
@@ -824,20 +758,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setDataDesigner(value: string | null | undefined): void {
         this._dataDesigner = value;
-    }
-
-    public getPowerSkillTargetsCountArray(): number[] {
-        return this._powerSkillTargetsCountArray;
-    }
-    public setPowerSkillTargetsCountArray(value: number[]): void {
-        this._powerSkillTargetsCountArray = value;
-    }
-
-    public getPowerSkillTargetsRadiusArray(): number[] {
-        return this._powerSkillTargetsRadiusArray;
-    }
-    public setPowerSkillTargetsRadiusArray(value: number[]): void {
-        this._powerSkillTargetsRadiusArray = value;
     }
 
     public checkHasImage(): boolean {
