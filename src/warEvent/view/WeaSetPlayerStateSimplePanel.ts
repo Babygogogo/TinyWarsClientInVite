@@ -82,6 +82,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnActActivateCoSkillType!                : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _labelActActivateCoSkillType!              : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _btnActCoMaxBoardCountOffset!              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelActCoMaxBoardCountOffset!            : Ui_Interfaces_IUiLabel.IUiLabel;
+
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnType,                                callback : this._onTouchedBtnType },
@@ -100,6 +103,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnActIsSkipTurn,                       callback : this._onTouchedBtnActIsSkipTurn },
             { ui : this._btnActCoUsingSkillType,                 callback : this._onTouchedBtnActCoUsingSkillType },
             { ui : this._btnActActivateCoSkillType,              callback : this._onTouchedBtnActActivateCoSkillType },
+            { ui : this._btnActCoMaxBoardCountOffset,            callback : this._onTouchedBtnActCoMaxBoardCountOffset },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
@@ -495,6 +499,39 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedBtnActCoMaxBoardCountOffset(): void {
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        const act = action.getActCoMaxBoardCountOffset();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Multiplier),
+            minValue     : -WarEvents_Constants.Event.MaxMultiplier,
+            maxValue     : WarEvents_Constants.Event.MaxMultiplier,
+            currentValue : act?.getMultiplierPct() ?? 100,
+            callback     : newMultiplierPct => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+                getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Offset),
+                minValue     : -WarEvents_Constants.Event.MaxOffset,
+                maxValue     : WarEvents_Constants.Event.MaxOffset,
+                currentValue : act?.getOffset() ?? 0,
+                callback     : newOffset => {
+                    const multiplierAndOffset = MultiplierAndOffset.fromJson({
+                        multiplierPct : newMultiplierPct,
+                        offset        : newOffset,
+                    });
+                    if (MultiplierAndOffsets_Utils.checkIsDefault(multiplierAndOffset)) {
+                        action.setActCoMaxBoardCountOffset(null);
+                    } else {
+                        action.setActCoMaxBoardCountOffset(multiplierAndOffset);
+                    }
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                },
+            }),
+        });
+    }
+
     ////////////////////////////////////////////////////////////////////////////////
     // View functions.
     ////////////////////////////////////////////////////////////////////////////////
@@ -519,6 +556,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActIsSkipTurn.setLangText(Lang_TextType.TextType.SkipATurn);
         this._btnActCoUsingSkillType.setLangText(Lang_TextType.TextType.ActivatingCoSkillType);
         this._btnActActivateCoSkillType.setLangText(Lang_TextType.TextType.TriggerCoSkillType);
+        this._btnActCoMaxBoardCountOffset.setLangText(Lang_TextType.TextType.CoMaxBoardCountOffset);
 
         this._updateLabelDescAndLabelError();
 
@@ -535,6 +573,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelActIsSkipTurn();
         this._updateLabelActCoUsingSkillType();
         this._updateLabelActActivateCoSkillType();
+        this._updateLabelActCoMaxBoardCountOffset();
     }
 
     private _updateLabelDescAndLabelError(): void {
@@ -635,6 +674,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelActActivateCoSkillType.setText(act == null
             ? ``
             : (Lang_Utils.getCoSkillTypeName(act) ?? Lang_Constants.UndefinedError),
+        );
+    }
+
+    private _updateLabelActCoMaxBoardCountOffset(): void {
+        const act = this._getAction()?.getActCoMaxBoardCountOffset();
+        this._labelActCoMaxBoardCountOffset.setText(act == null
+            ? ``
+            : MultiplierAndOffsets_Utils.getBriefDesc(act),
         );
     }
 

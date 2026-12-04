@@ -19,6 +19,7 @@ export interface WeaSetPlayerStateSimpleJson extends $ProtoSchemaJsonBase {
     actCoUsingSkillType?: number | null | undefined;
     actActivateCoSkillType?: number | null | undefined;
     actCoId?: number | null | undefined;
+    actCoMaxBoardCountOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 }
 
 export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
@@ -34,6 +35,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     private _actCoUsingSkillType?: number | null | undefined;
     private _actActivateCoSkillType?: number | null | undefined;
     private _actCoId?: number | null | undefined;
+    private _actCoMaxBoardCountOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimple {
         return new WeaSetPlayerStateSimple().loadJson(obj);
@@ -51,6 +53,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         this.setActCoUsingSkillType(obj.actCoUsingSkillType);
         this.setActActivateCoSkillType(obj.actActivateCoSkillType);
         this.setActCoId(obj.actCoId);
+        this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoMaxBoardCountOffset) : null);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimpleJson {
@@ -114,6 +117,11 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         {
             const value = this.getActCoId();
             (value != null) && (obj.actCoId = value);
+        }
+
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            (value != null) && (obj.actCoMaxBoardCountOffset = value.toJson());
         }
         return obj;
     }
@@ -203,6 +211,13 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            if (value != null) {
+                value.toWriter(writer.uint32(138).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -262,6 +277,10 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
 
                 case 16:
                     msg.setActCoId(reader.int32());
+                    break;
+
+                case 17:
+                    msg.setActCoMaxBoardCountOffset($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -420,5 +439,18 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     }
     public setActCoId(value: number | null | undefined): void {
         this._actCoId = value;
+    }
+
+    public checkHasActCoMaxBoardCountOffset(): boolean {
+        return this._actCoMaxBoardCountOffset != null;
+    }
+    public getActCoMaxBoardCountOffset(): $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined {
+        return this._actCoMaxBoardCountOffset;
+    }
+    public setActCoMaxBoardCountOffset(value: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined): void {
+        this._actCoMaxBoardCountOffset = value;
+    }
+    public createIfNotExistsActCoMaxBoardCountOffset(): $Message$CommonProto$Structure$MultiplierAndOffset {
+        return this._actCoMaxBoardCountOffset ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
     }
 }

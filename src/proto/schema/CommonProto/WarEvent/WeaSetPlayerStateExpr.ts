@@ -10,6 +10,7 @@ export interface WeaSetPlayerStateExprJson extends $ProtoSchemaJsonBase {
     actCoUsingSkillType?: string | null | undefined;
     actActivateCoSkillType?: string | null | undefined;
     actCoId?: string | null | undefined;
+    actCoMaxBoardCountOffset?: string | null | undefined;
 }
 
 export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
@@ -21,6 +22,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     private _actCoUsingSkillType?: string | null | undefined;
     private _actActivateCoSkillType?: string | null | undefined;
     private _actCoId?: string | null | undefined;
+    private _actCoMaxBoardCountOffset?: string | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateExprJson): WeaSetPlayerStateExpr {
         return new WeaSetPlayerStateExpr().loadJson(obj);
@@ -34,6 +36,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         this.setActCoUsingSkillType(obj.actCoUsingSkillType);
         this.setActActivateCoSkillType(obj.actActivateCoSkillType);
         this.setActCoId(obj.actCoId);
+        this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateExprJson): WeaSetPlayerStateExprJson {
@@ -77,6 +80,11 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         {
             const value = this.getActCoId();
             (value != null) && (obj.actCoId = value);
+        }
+
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            (value != null) && (obj.actCoMaxBoardCountOffset = value);
         }
         return obj;
     }
@@ -138,6 +146,13 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            if (value != null) {
+                writer.uint32(74).string(value);
+            }
+        }
+
         return writer;
     }
 
@@ -181,6 +196,10 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
 
                 case 8:
                     msg.setActCoId(reader.string());
+                    break;
+
+                case 9:
+                    msg.setActCoMaxBoardCountOffset(reader.string());
                     break;
 
                 default:
@@ -278,5 +297,15 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     }
     public setActCoId(value: string | null | undefined): void {
         this._actCoId = value;
+    }
+
+    public checkHasActCoMaxBoardCountOffset(): boolean {
+        return this._actCoMaxBoardCountOffset != null;
+    }
+    public getActCoMaxBoardCountOffset(): string | null | undefined {
+        return this._actCoMaxBoardCountOffset;
+    }
+    public setActCoMaxBoardCountOffset(value: string | null | undefined): void {
+        this._actCoMaxBoardCountOffset = value;
     }
 }

@@ -3456,6 +3456,7 @@ export const TextType = {
     CoBoardableUnit : 2224,
     CoEnergy : 1909,
     CoEnergyOffset$ : 1830,
+    CoMaxBoardCountOffset : 2589,
     Comparator : 1874,
     CoOnboard : 1521,
     CustomNameId : 2532,

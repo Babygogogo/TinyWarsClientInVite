@@ -67,6 +67,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelActCoEnergy!                         : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnActCoEnergy!                           : Ui_Interfaces_IUiButton.IUiButton;
 
+    private readonly _groupActCoMaxBoardCountOffset!            : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _groupModifyActCoMaxBoardCountOffset!      : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelActCoMaxBoardCountOffset!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnActCoMaxBoardCountOffset!              : Ui_Interfaces_IUiButton.IUiButton;
+
     private readonly _groupActCoUsingSkillType!                 : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _groupModifyActCoUsingSkillType!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelActCoUsingSkillType!                 : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -109,6 +114,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._groupModifyActCoEnergy,                     callback : this._onTouchedGroupModifyActCoEnergy },
             { ui : this._btnActCoEnergy,                             callback : this._onTouchedBtnActCoEnergy },
+
+            { ui : this._groupModifyActCoMaxBoardCountOffset,        callback : this._onTouchedGroupModifyActCoMaxBoardCountOffset },
+            { ui : this._btnActCoMaxBoardCountOffset,                callback : this._onTouchedBtnActCoMaxBoardCountOffset },
 
             { ui : this._groupModifyActCoUsingSkillType,             callback : this._onTouchedGroupModifyActCoUsingSkillType },
             { ui : this._btnActCoUsingSkillType,                     callback : this._onTouchedBtnActCoUsingSkillType },
@@ -292,6 +300,37 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
+    private _onTouchedBtnActCoMaxBoardCountOffset(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getHelpText(),
+        });
+    }
+    private _onTouchedGroupModifyActCoMaxBoardCountOffset(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const action = this.getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputExpressionPanel, {
+            currentValue   : action.getActCoMaxBoardCountOffset(),
+            expressionInfo : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset,
+            fullData       : openData.fullData,
+            isReviewingMap : openData.war.getIsReviewingMap(),
+            callback       : text => {
+                if (action.getActCoMaxBoardCountOffset() != text) {
+                    action.setActCoMaxBoardCountOffset(text);
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                }
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
     private _onTouchedBtnActCoUsingSkillType(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
             getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getHelpText(),
@@ -433,6 +472,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActFund.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund.getTitleText());
         this._btnActCoId.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoId.getTitleText());
         this._btnActCoEnergy.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText());
+        this._btnActCoMaxBoardCountOffset.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getTitleText());
         this._btnActCoUsingSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText());
         this._btnActActivateCoSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActActivateCoSkillType.getTitleText());
         this._btnActAliveState.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText());
@@ -482,6 +522,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const label = this._labelActCoEnergy;
             label.setText(action.getActCoEnergy() ?? ``);
             this._groupActCoEnergy.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
+        }
+        {
+            const label = this._labelActCoMaxBoardCountOffset;
+            label.setText(action.getActCoMaxBoardCountOffset() ?? ``);
+            this._groupActCoMaxBoardCountOffset.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
         }
         {
             const label = this._labelActCoUsingSkillType;

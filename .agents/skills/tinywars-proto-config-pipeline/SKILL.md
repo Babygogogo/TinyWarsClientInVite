@@ -2,8 +2,8 @@
 name: tinywars-proto-config-pipeline
 description: >-
   Use when modifying CommonProto.proto, Excel game config workbooks (FullConfig*.xlsx),
-  CO skills, client/server error codes, or client UI skins (.exml / AllSkins.json),
-  or when running ProtoGenerator, ConfigGenerator, ErrorCodeGenerator, or UiSkinGenerator
+  CO skills, client/server error codes, multilingual texts (langTextGenerator), or client UI skins (.exml / AllSkins.json),
+  or when running ProtoGenerator, ConfigGenerator, ErrorCodeGenerator, langTextGenerator, or UiSkinGenerator
   and verifying generated outputs across TinyWarsClientInVite, TinyWarsGameServerCs,
   and TinyWarsExternals.
 ---
@@ -38,6 +38,13 @@ Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsCli
   - `TinyWarsGameServerCs/Twgs.Common/src/Helpers/ServerErrorCode.cs`
   - `TinyWarsClientInVite/src/utils/ServerErrorCode.ts`
   - `TinyWarsClientInVite/src/utils/ClientErrorCode.ts`
+
+### `langTextGenerator` (`../TinyWarsExternals/utils/langTextGenerator/`)
+- **Authoritative sources**: `src/TextType.ts`, `src/CommonText.ts` (huge manual multilingual source — never read `src/CommonText.ts` whole; use targeted search or line-range reads near the end of `A`/`B`/`F` sections).
+- **Execution**: `publish.bat` runs `call tsc` then `call node ./dist/index.js`.
+- **Outputs**:
+  - `TinyWarsClientInVite/src/lang/TextType.ts`
+  - `TinyWarsClientInVite/src/lang/CommonText.json`
 
 ### `UiSkinGenerator` (`../TinyWarsExternals/utils/UiSkinGenerator/`)
 - **Authoritative sources**: `resource/skins/**/*.exml` (do not place stray or backup files inside `resource/skins/`, as the converter recursively reads every file in that directory).

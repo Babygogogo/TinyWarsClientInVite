@@ -65,6 +65,16 @@ export function checkIsValid(action: AuxiliaryTypes_AuxiliaryTypes.Undefinable<W
 
     {
         if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
+            str                  : action.getActCoMaxBoardCountOffset(),
+            expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset,
+            customCounterNameSet : customCounterNameSet,
+        })) {
+            return false;
+        }
+    }
+
+    {
+        if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
             str                  : action.getActFund(),
             expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund,
             customCounterNameSet : customCounterNameSet,
@@ -122,6 +132,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActAliveState()             ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText()}: ${data.getActAliveState()}`                      : null,
         data.getActCoId()                   ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoId.getTitleText()}: ${data.getActCoId()}`                                  : null,
         data.getActCoEnergy()               ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText()}: ${data.getActCoEnergy()}`                          : null,
+        data.getActCoMaxBoardCountOffset()  ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getTitleText()}: ${data.getActCoMaxBoardCountOffset()}` : null,
         data.getActFund()                   ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund.getTitleText()}: ${data.getActFund()}`                                  : null,
         data.getActIsSkipTurn()             ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActSkipTurn.getTitleText()}: ${data.getActIsSkipTurn()}`                        : null,
         data.getActCoUsingSkillType()       ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText()}: ${data.getActCoUsingSkillType()}`          : null,
@@ -172,6 +183,18 @@ export function getErrorTip(data: WeaSetPlayerStateExpr, customCounterNameSet: S
         const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy;
         const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
             str                  : data.getActCoEnergy(),
+            expressionInfo       : info,
+            customCounterNameSet : customCounterNameSet,
+        });
+        if (errorData.errorCode) {
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+        }
+    }
+
+    {
+        const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset;
+        const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
+            str                  : data.getActCoMaxBoardCountOffset(),
             expressionInfo       : info,
             customCounterNameSet : customCounterNameSet,
         });
@@ -253,20 +276,35 @@ export async function executeAsLocalWar(action: WeaSetPlayerStateExpr, war: Base
     }
 
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
-    for (const newPlayerData of playerList.map(player => new AuxiliaryTypes_PlayerDataForWeaSetPlayerState.PlayerDataForWeaSetPlayerState({
-        playerIndex         : player.getPlayerIndex(),
-        fund                : evalActFundForPlayer(action, player),
-        aliveState          : evalActAliveStateForPlayer(action, player),
-        coId                : evalActCoId(action, player),
-        coEnergy            : evalActCoEnergyForPlayer(action, player),
-        isSkipTurn          : evalActIsSkipTurnForPlayer(action, player),
-        coUsingSkillType    : evalActCoUsingSkillTypeForPlayer(action, player),
-        activateCoSkillType : evalActActivateCoSkillTypeForPlayer(action, player),
-    }))) {
+    for (const newPlayerData of playerList.map(player => generatePlayerDataForWeaSetPlayerState(action, player))) {
         changedThings.mergeFrom(await newPlayerData.apply(war, isFastExecute));
     }
 
     return changedThings;
+}
+
+function generatePlayerDataForWeaSetPlayerState(action: WeaSetPlayerStateExpr, player: Players_Player.Player): AuxiliaryTypes_PlayerDataForWeaSetPlayerState.PlayerDataForWeaSetPlayerState {
+    const playerIndex           = player.getPlayerIndex();
+    const fund                  = evalActFundForPlayer(action, player);
+    const aliveState            = evalActAliveStateForPlayer(action, player);
+    const coId                  = evalActCoId(action, player);
+    const coEnergy              = evalActCoEnergyForPlayer(action, player);
+    const coMaxBoardCountOffset = evalActCoMaxBoardCountOffsetForPlayer(action, player);
+    const isSkipTurn            = evalActIsSkipTurnForPlayer(action, player);
+    const coUsingSkillType      = evalActCoUsingSkillTypeForPlayer(action, player);
+    const activateCoSkillType   = evalActActivateCoSkillTypeForPlayer(action, player);
+
+    return new AuxiliaryTypes_PlayerDataForWeaSetPlayerState.PlayerDataForWeaSetPlayerState({
+        playerIndex           : playerIndex,
+        fund                  : fund,
+        aliveState            : aliveState,
+        coId                  : coId,
+        coEnergy              : coEnergy,
+        coMaxBoardCountOffset : coMaxBoardCountOffset,
+        isSkipTurn            : isSkipTurn,
+        coUsingSkillType      : coUsingSkillType,
+        activateCoSkillType   : activateCoSkillType,
+    });
 }
 
 function evalActFundForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): number | null {
@@ -339,6 +377,24 @@ function evalActCoEnergyForPlayer(action: WeaSetPlayerStateExpr, player: Players
         const epResult = ExpressionParsers_Parser.Parser.getParseResult(act).eval(new ExpressionParsers_Contexts_Player.Player(player), false);
         if (epResult instanceof ExpressionParsers_Results_Num.Num) {
             return Cos_Utils.getValidEnergy(epResult.num);
+        } else {
+            return null;
+        }
+    } catch {
+        return null;
+    }
+}
+
+function evalActCoMaxBoardCountOffsetForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): number | null {
+    const act = action.getActCoMaxBoardCountOffset();
+    if (!act) {
+        return null;
+    }
+
+    try {
+        const epResult = ExpressionParsers_Parser.Parser.getParseResult(act).eval(new ExpressionParsers_Contexts_Player.Player(player), false);
+        if (epResult instanceof ExpressionParsers_Results_Num.Num) {
+            return Players_Utils_Common.getValidCoMaxBoardCountOffset(epResult.num);
         } else {
             return null;
         }

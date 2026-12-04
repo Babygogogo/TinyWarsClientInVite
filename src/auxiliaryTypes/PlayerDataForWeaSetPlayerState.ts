@@ -14,25 +14,28 @@ export class PlayerDataForWeaSetPlayerState {
     private readonly _aliveState            : number | null;
     private readonly _coId                  : number | null;
     private readonly _coEnergy              : number | null;
+    private readonly _coMaxBoardCountOffset : number | null;
     private readonly _isSkipTurn            : boolean | null;
     private readonly _coUsingSkillType      : number | null;
     private readonly _activateCoSkillType   : number | null;
 
-    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
-        playerIndex         : number;
-        fund                : number | null;
-        aliveState          : number | null;
-        coId                : number | null;
-        coEnergy            : number | null;
-        isSkipTurn          : boolean | null;
-        coUsingSkillType    : number | null;
-        activateCoSkillType : number | null;
+    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
+        playerIndex             : number;
+        fund                    : number | null;
+        aliveState              : number | null;
+        coId                    : number | null;
+        coEnergy                : number | null;
+        coMaxBoardCountOffset   : number | null;
+        isSkipTurn              : boolean | null;
+        coUsingSkillType        : number | null;
+        activateCoSkillType     : number | null;
     }) {
         this._playerIndex           = playerIndex;
         this._fund                  = fund;
         this._aliveState            = aliveState;
         this._coId                  = coId;
         this._coEnergy              = coEnergy;
+        this._coMaxBoardCountOffset = coMaxBoardCountOffset;
         this._isSkipTurn            = isSkipTurn;
         this._coUsingSkillType      = coUsingSkillType;
         this._activateCoSkillType   = activateCoSkillType;
@@ -62,6 +65,12 @@ export class PlayerDataForWeaSetPlayerState {
         {
             if (this._coEnergy != null) {
                 player.setAndValidateCoCurrentEnergy(this._coEnergy, !isFastExecute);
+                changedThings.addPlayer(player);
+            }
+        }
+        {
+            if (this._coMaxBoardCountOffset != null) {
+                player.setAndValidateCoMaxBoardCountOffset(this._coMaxBoardCountOffset);
                 changedThings.addPlayer(player);
             }
         }

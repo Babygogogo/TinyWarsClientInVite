@@ -1,19 +1,20 @@
 import {
     ExpressionParsers_Enums,
+    Lang_TextType,
     Lang_Utils,
-    Lang_Constants, Lang_TextType,
     type ExpressionParsers_Types,
 } from "../../../internal.ts";
 
 export const ExpressionInfoDict: {
-    ConPlayerFilter         : ExpressionParsers_Types.EpExpressionInfo;
-    ActAliveState           : ExpressionParsers_Types.EpExpressionInfo;
-    ActFund                 : ExpressionParsers_Types.EpExpressionInfo;
-    ActCoId                 : ExpressionParsers_Types.EpExpressionInfo;
-    ActCoEnergy             : ExpressionParsers_Types.EpExpressionInfo;
-    ActSkipTurn             : ExpressionParsers_Types.EpExpressionInfo;
-    ActCoUsingSkillType     : ExpressionParsers_Types.EpExpressionInfo;
-    ActActivateCoSkillType  : ExpressionParsers_Types.EpExpressionInfo;
+    ConPlayerFilter             : ExpressionParsers_Types.EpExpressionInfo;
+    ActAliveState               : ExpressionParsers_Types.EpExpressionInfo;
+    ActFund                     : ExpressionParsers_Types.EpExpressionInfo;
+    ActCoId                     : ExpressionParsers_Types.EpExpressionInfo;
+    ActCoEnergy                 : ExpressionParsers_Types.EpExpressionInfo;
+    ActCoMaxBoardCountOffset    : ExpressionParsers_Types.EpExpressionInfo;
+    ActSkipTurn                 : ExpressionParsers_Types.EpExpressionInfo;
+    ActCoUsingSkillType         : ExpressionParsers_Types.EpExpressionInfo;
+    ActActivateCoSkillType      : ExpressionParsers_Types.EpExpressionInfo;
 } = {
     ConPlayerFilter : {
         contextType  : ExpressionParsers_Enums.ContextType.Player,
@@ -49,6 +50,13 @@ export const ExpressionInfoDict: {
         isRequired   : false,
         getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.CoEnergy),
         getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A0551),
+    },
+    ActCoMaxBoardCountOffset : {
+        contextType  : ExpressionParsers_Enums.ContextType.Player,
+        resultTypes  : [ExpressionParsers_Enums.ResultType.Number],
+        isRequired   : false,
+        getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.CoMaxBoardCountOffset),
+        getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1003),
     },
     ActSkipTurn : {
         contextType  : ExpressionParsers_Enums.ContextType.Player,
