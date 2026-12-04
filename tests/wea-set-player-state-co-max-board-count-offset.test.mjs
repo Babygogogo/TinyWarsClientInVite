@@ -161,7 +161,6 @@ function makeFakeWar(Player, SerialPlayer, CoBasicCfg, initialOffsets = [0, 0]) 
       coEnergyTypeId: 1,
       maxBoardCount: 1,
       coCategoryId: 1,
-      powerEnergyList: [],
       zoneExpansionEnergyList: [],
       coEnergyRequirementParams: [0, 0],
       passiveSkillIds: [],

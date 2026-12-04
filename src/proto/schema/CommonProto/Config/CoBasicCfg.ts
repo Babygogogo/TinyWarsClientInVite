@@ -8,7 +8,6 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     zoneRadius?: number | null | undefined;
     boardCostPercentage?: number | null | undefined;
     zoneExpansionEnergyList: number[];
-    powerEnergyList: number[];
     isEnabled?: boolean | null | undefined;
     isEnabledForMrwAndAtw?: boolean | null | undefined;
     isEnabledForAi?: boolean | null | undefined;
@@ -28,6 +27,8 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     passiveSkillIds: number[];
     powerSkillIds: number[];
     superPowerSkillIds: number[];
+    powerEnergy?: number | null | undefined;
+    superPowerEnergy?: number | null | undefined;
 }
 
 export class CoBasicCfg extends $ProtoSchemaBase {
@@ -37,7 +38,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _zoneRadius?: number | null | undefined;
     private _boardCostPercentage?: number | null | undefined;
     private _zoneExpansionEnergyList: number[] = [];
-    private _powerEnergyList: number[] = [];
     private _isEnabled?: boolean | null | undefined;
     private _isEnabledForMrwAndAtw?: boolean | null | undefined;
     private _isEnabledForAi?: boolean | null | undefined;
@@ -57,6 +57,8 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _passiveSkillIds: number[] = [];
     private _powerSkillIds: number[] = [];
     private _superPowerSkillIds: number[] = [];
+    private _powerEnergy?: number | null | undefined;
+    private _superPowerEnergy?: number | null | undefined;
 
     public static fromJson(obj: CoBasicCfgJson): CoBasicCfg {
         return new CoBasicCfg().loadJson(obj);
@@ -68,7 +70,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setZoneRadius(obj.zoneRadius);
         this.setBoardCostPercentage(obj.boardCostPercentage);
         this.setZoneExpansionEnergyList(obj.zoneExpansionEnergyList?.concat() ?? []);
-        this.setPowerEnergyList(obj.powerEnergyList?.concat() ?? []);
         this.setIsEnabled(obj.isEnabled);
         this.setIsEnabledForMrwAndAtw(obj.isEnabledForMrwAndAtw);
         this.setIsEnabledForAi(obj.isEnabledForAi);
@@ -88,6 +89,8 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setPassiveSkillIds(obj.passiveSkillIds?.concat() ?? []);
         this.setPowerSkillIds(obj.powerSkillIds?.concat() ?? []);
         this.setSuperPowerSkillIds(obj.superPowerSkillIds?.concat() ?? []);
+        this.setPowerEnergy(obj.powerEnergy);
+        this.setSuperPowerEnergy(obj.superPowerEnergy);
         return this;
     }
     public override toJson(obj?: CoBasicCfgJson): CoBasicCfgJson {
@@ -120,10 +123,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
 
         {
             obj.zoneExpansionEnergyList = this.getZoneExpansionEnergyList().concat();
-        }
-
-        {
-            obj.powerEnergyList = this.getPowerEnergyList().concat();
         }
 
         {
@@ -213,6 +212,16 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         {
             obj.superPowerSkillIds = this.getSuperPowerSkillIds().concat();
         }
+
+        {
+            const value = this.getPowerEnergy();
+            (value != null) && (obj.powerEnergy = value);
+        }
+
+        {
+            const value = this.getSuperPowerEnergy();
+            (value != null) && (obj.superPowerEnergy = value);
+        }
         return obj;
     }
 
@@ -257,18 +266,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             const length = value.length;
             if (length) {
                 writer.uint32(50).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getPowerEnergyList();
-            const length = value.length;
-            if (length) {
-                writer.uint32(58).fork();
                 for (let i = 0; i < length; ++i) {
                     writer.int32(value[i]!);
                 }
@@ -444,6 +441,20 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPowerEnergy();
+            if (value != null) {
+                writer.uint32(216).int32(value);
+            }
+        }
+
+        {
+            const value = this.getSuperPowerEnergy();
+            if (value != null) {
+                writer.uint32(224).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -480,20 +491,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
                 case 6:
                     {
                         const arr = msg._zoneExpansionEnergyList;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 7:
-                    {
-                        const arr = msg._powerEnergyList;
                         if ((tag & 7) === 2) {
                             const end2 = reader.uint32() + reader.pos;
                             while (reader.pos < end2) {
@@ -651,6 +648,14 @@ export class CoBasicCfg extends $ProtoSchemaBase {
                     }
                     break;
 
+                case 27:
+                    msg.setPowerEnergy(reader.int32());
+                    break;
+
+                case 28:
+                    msg.setSuperPowerEnergy(reader.int32());
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -743,13 +748,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setZoneExpansionEnergyList(value: number[]): void {
         this._zoneExpansionEnergyList = value;
-    }
-
-    public getPowerEnergyList(): number[] {
-        return this._powerEnergyList;
-    }
-    public setPowerEnergyList(value: number[]): void {
-        this._powerEnergyList = value;
     }
 
     public checkHasIsEnabled(): boolean {
@@ -959,5 +957,25 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setSuperPowerSkillIds(value: number[]): void {
         this._superPowerSkillIds = value;
+    }
+
+    public checkHasPowerEnergy(): boolean {
+        return this._powerEnergy != null;
+    }
+    public getPowerEnergy(): number | null | undefined {
+        return this._powerEnergy;
+    }
+    public setPowerEnergy(value: number | null | undefined): void {
+        this._powerEnergy = value;
+    }
+
+    public checkHasSuperPowerEnergy(): boolean {
+        return this._superPowerEnergy != null;
+    }
+    public getSuperPowerEnergy(): number | null | undefined {
+        return this._superPowerEnergy;
+    }
+    public setSuperPowerEnergy(value: number | null | undefined): void {
+        this._superPowerEnergy = value;
     }
 }

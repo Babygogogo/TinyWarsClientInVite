@@ -557,15 +557,17 @@ export class UiCoInfo extends Ui_Components_UiOpenableComponent.UiOpenableCompon
                 groupEnergyCost.setIsVisible(false);
             } else {
                 const labelEnergyCost = this._labelEnergyCost;
-                const powerEnergyList = gameConfig.getCoBasicCfg(coId)?.getPowerEnergyList() ?? [];
+                const coBasicCfg      = gameConfig.getCoBasicCfg(coId);
                 if (skillType === CoSkills_Constants.SkillTypeId.Passive) {
                     groupEnergyCost.setIsVisible(false);
                 } else if (skillType === CoSkills_Constants.SkillTypeId.Power) {
-                    groupEnergyCost.setIsVisible(true);
-                    labelEnergyCost.setText(`${powerEnergyList[0]}`);
+                    const powerEnergy = coBasicCfg?.getPowerEnergy();
+                    groupEnergyCost.setIsVisible(powerEnergy != null);
+                    labelEnergyCost.setText(`${powerEnergy ?? `--`}`);
                 } else if (skillType === CoSkills_Constants.SkillTypeId.SuperPower) {
-                    groupEnergyCost.setIsVisible(true);
-                    labelEnergyCost.setText(`${powerEnergyList[1]}`);
+                    const superPowerEnergy = coBasicCfg?.getSuperPowerEnergy();
+                    groupEnergyCost.setIsVisible(superPowerEnergy != null);
+                    labelEnergyCost.setText(`${superPowerEnergy ?? `--`}`);
                 }
             }
         }

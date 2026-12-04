@@ -165,7 +165,7 @@ test('SerialPlayer protobuf and JSON round-trip preserve playerAttributeBonus.co
 test('Player validates coMaxBoardCountOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {
   const { SerialPlayer, CoBasicCfg, internal } = await runtime
   const gcData = makeGcData(CoBasicCfg, new Map([
-    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, coCategoryId: 1, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
   ]))
 
   const player = new internal.Players_Player.Player()
@@ -233,9 +233,9 @@ test('getCoMaxBoardCount and Unit.checkCanCoBoardAfterMovePath enforce DoR, Empt
   const dorCoId = 101
   const trilogyCoId = 201
   const gcData = makeGcData(CoBasicCfg, new Map([
-    [emptyCoId, CoBasicCfg.fromJson({ coId: emptyCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 0, boardCostPercentage: 100, coCategoryId: 0, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
-    [dorCoId, CoBasicCfg.fromJson({ coId: dorCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 1, boardCostPercentage: 100, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
-    [trilogyCoId, CoBasicCfg.fromJson({ coId: trilogyCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Trilogy, maxBoardCount: 0, boardCostPercentage: 100, coCategoryId: 2, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+    [emptyCoId, CoBasicCfg.fromJson({ coId: emptyCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 0, boardCostPercentage: 100, coCategoryId: 0, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+    [dorCoId, CoBasicCfg.fromJson({ coId: dorCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 1, boardCostPercentage: 100, coCategoryId: 1, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+    [trilogyCoId, CoBasicCfg.fromJson({ coId: trilogyCoId, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Trilogy, maxBoardCount: 0, boardCostPercentage: 100, coCategoryId: 2, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
   ]))
 
   const coUnits = []
@@ -291,7 +291,7 @@ test('getCoMaxBoardCount and Unit.checkCanCoBoardAfterMovePath enforce DoR, Empt
 test('Player validates coBoardCostPercentageOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {
   const { SerialPlayer, CoBasicCfg, internal } = await runtime
   const gcData = makeGcData(CoBasicCfg, new Map([
-    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
   ]))
 
   const player = new internal.Players_Player.Player()
@@ -386,7 +386,7 @@ test('getCoBoardCostPercentage, Unit.getCoBoardingCost, boarding checks, skills,
   let activeSkills = []
   const gcData = {
     getCoBasicCfg: id => id === 1
-      ? CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, powerEnergyList: [], zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })
+      ? CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor, maxBoardCount: 1, boardCostPercentage: 50, coCategoryId: 1, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })
       : null,
     getCoSkillCfg: id => skills.get(id) ?? null,
     checkIsUnitTypeInCategory: matches,

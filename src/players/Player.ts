@@ -535,8 +535,7 @@ export class Player implements Players_Player.Player {
         return cfg ? cfg.getZoneExpansionEnergyList() : null;
     }
     public getCoPowerEnergy(): number | null {
-        const energyList    = this.getCoBasicCfg().getPowerEnergyList();
-        const energy        = energyList ? energyList[0] : null;
+        const energy = this.getCoBasicCfg().getPowerEnergy();
         if ((energy == null) || (energy < 0)) {
             return null;
         } else {
@@ -544,8 +543,7 @@ export class Player implements Players_Player.Player {
         }
     }
     public getCoSuperPowerEnergy(): number | null {
-        const energyList    = this.getCoBasicCfg().getPowerEnergyList();
-        const energy        = energyList ? energyList[1] : null;
+        const energy = this.getCoBasicCfg().getSuperPowerEnergy();
         if ((energy == null) || (energy < 0)) {
             return null;
         } else {
