@@ -49,3 +49,7 @@ export const enum CoZoneRadiusOffset {
     Min = -1000,
     Max = 1000,
 }
+
+export const enum AdditionalCoSkillIdList {
+    MaxCount = 100,
+}

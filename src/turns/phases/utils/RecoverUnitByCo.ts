@@ -22,7 +22,8 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
     const war           = Helpers_Misc.getExisted(turnManager.getWar());
     const player        = war.getPlayer(playerIndex);
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
-    if (!player.getCoId()) {
+    const currentSkills = player.getCoCurrentSkills();
+    if (!currentSkills.length) {
         return changedThings;
     }
 
@@ -36,7 +37,7 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
     const visibleUnits              = ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (war.getIsBatchExecuteAction()))
         ? null
         : Visibilities_Utils.getAllUnitsOnMapVisibleToTeams(war, war.getPlayerManager().getWatcherTeamIndexesForSelf());
-    for (const skillId of player.getCoCurrentSkills() || []) {
+    for (const skillId of currentSkills) {
         const skillCfg = gameConfig.getCoSkillCfg(skillId);
 
         {

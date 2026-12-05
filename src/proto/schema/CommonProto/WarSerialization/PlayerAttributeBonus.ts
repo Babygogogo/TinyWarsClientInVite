@@ -7,6 +7,9 @@ export interface PlayerAttributeBonusJson extends $ProtoSchemaJsonBase {
     copOverridingBaseEnergy?: number | null | undefined;
     scopOverridingBaseEnergy?: number | null | undefined;
     coZoneRadiusOffset?: number | null | undefined;
+    additionalPassiveSkillIdList: number[];
+    additionalCopSkillIdList: number[];
+    additionalScopSkillIdList: number[];
 }
 
 export class PlayerAttributeBonus extends $ProtoSchemaBase {
@@ -15,6 +18,9 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
     private _copOverridingBaseEnergy?: number | null | undefined;
     private _scopOverridingBaseEnergy?: number | null | undefined;
     private _coZoneRadiusOffset?: number | null | undefined;
+    private _additionalPassiveSkillIdList: number[] = [];
+    private _additionalCopSkillIdList: number[] = [];
+    private _additionalScopSkillIdList: number[] = [];
 
     public static fromJson(obj: PlayerAttributeBonusJson): PlayerAttributeBonus {
         return new PlayerAttributeBonus().loadJson(obj);
@@ -25,6 +31,9 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
         this.setScopOverridingBaseEnergy(obj.scopOverridingBaseEnergy);
         this.setCoZoneRadiusOffset(obj.coZoneRadiusOffset);
+        this.setAdditionalPassiveSkillIdList(obj.additionalPassiveSkillIdList?.concat() ?? []);
+        this.setAdditionalCopSkillIdList(obj.additionalCopSkillIdList?.concat() ?? []);
+        this.setAdditionalScopSkillIdList(obj.additionalScopSkillIdList?.concat() ?? []);
         return this;
     }
     public override toJson(obj?: PlayerAttributeBonusJson): PlayerAttributeBonusJson {
@@ -53,6 +62,18 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         {
             const value = this.getCoZoneRadiusOffset();
             (value != null) && (obj.coZoneRadiusOffset = value);
+        }
+
+        {
+            obj.additionalPassiveSkillIdList = this.getAdditionalPassiveSkillIdList().concat();
+        }
+
+        {
+            obj.additionalCopSkillIdList = this.getAdditionalCopSkillIdList().concat();
+        }
+
+        {
+            obj.additionalScopSkillIdList = this.getAdditionalScopSkillIdList().concat();
         }
         return obj;
     }
@@ -93,6 +114,42 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getAdditionalPassiveSkillIdList();
+            const length = value.length;
+            if (length) {
+                writer.uint32(50).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
+            }
+        }
+
+        {
+            const value = this.getAdditionalCopSkillIdList();
+            const length = value.length;
+            if (length) {
+                writer.uint32(58).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
+            }
+        }
+
+        {
+            const value = this.getAdditionalScopSkillIdList();
+            const length = value.length;
+            if (length) {
+                writer.uint32(66).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -124,6 +181,48 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
 
                 case 5:
                     msg.setCoZoneRadiusOffset(reader.int32());
+                    break;
+
+                case 6:
+                    {
+                        const arr = msg._additionalPassiveSkillIdList;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
+                    }
+                    break;
+
+                case 7:
+                    {
+                        const arr = msg._additionalCopSkillIdList;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
+                    }
+                    break;
+
+                case 8:
+                    {
+                        const arr = msg._additionalScopSkillIdList;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
+                    }
                     break;
 
                 default:
@@ -203,5 +302,26 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         } else {
             this._coZoneRadiusOffset = value;
         }
+    }
+
+    public getAdditionalPassiveSkillIdList(): number[] {
+        return this._additionalPassiveSkillIdList;
+    }
+    public setAdditionalPassiveSkillIdList(value: number[]): void {
+        this._additionalPassiveSkillIdList = value;
+    }
+
+    public getAdditionalCopSkillIdList(): number[] {
+        return this._additionalCopSkillIdList;
+    }
+    public setAdditionalCopSkillIdList(value: number[]): void {
+        this._additionalCopSkillIdList = value;
+    }
+
+    public getAdditionalScopSkillIdList(): number[] {
+        return this._additionalScopSkillIdList;
+    }
+    public setAdditionalScopSkillIdList(value: number[]): void {
+        this._additionalScopSkillIdList = value;
     }
 }

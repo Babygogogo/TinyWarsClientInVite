@@ -594,12 +594,13 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
         }
     }
 
-    if (player1.getCoId() !== Cos_Constants.CoId.Empty) {
+    const currentSkills = player1.getCoCurrentSkills();
+    if (currentSkills.length > 0) {
         const attackerCoZoneRadius      = player1.getCoZoneRadius();
         const isAttackerCoOnBoard       = unit1.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
         let offset                      = 0;
-        for (const skillId of player1.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             offset += CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle.getTotalOffset({
                 cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfUnitPromotionAfterBattle(),
                 gameConfig               : gcData,
@@ -635,7 +636,12 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
     targetLostNormalizedHp      : number;
     isAttackerInAttackerCoZone  : boolean;
 }): void {
-    if ((targetLostNormalizedHp == 0) || (attackerPlayer.getCoId() == Cos_Constants.CoId.Empty)) {
+    if (targetLostNormalizedHp == 0) {
+        return;
+    }
+
+    const currentSkills = attackerPlayer.getCoCurrentSkills();
+    if (!currentSkills.length) {
         return;
     }
 
@@ -645,7 +651,7 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
     const targetUnitCost        = targetUnit.getProductionFinalCost();
     const targetNormalizedMaxHp = targetUnit.getNormalizedMaxHp();
     let addFund                 = 0;
-    for (const skillId of attackerPlayer.getCoCurrentSkills()) {
+    for (const skillId of currentSkills) {
         addFund += CoSkills_Utils_InstantMisc_SelfFundAfterBattle.getTotalOffset({
             cfg                      : gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfFundAfterBattle(),
             gameConfig               : gameConfig,

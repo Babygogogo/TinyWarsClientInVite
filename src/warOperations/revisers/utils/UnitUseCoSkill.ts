@@ -2,7 +2,6 @@ import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MovePath,
     CoSkills_Constants,
-    CoSkills_Utils_Common,
     Helpers_Misc,
     Players_Constants,
     Turns_Constants,
@@ -51,7 +50,7 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoUnitUseCoSkill, 
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_05);
     }
 
-    const count                 = CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), playerInTurn.getCoBasicCfg(), skillType);
+    const count                 = playerInTurn.getPowerSkillTargetsCount(skillType);
     const targetGridIndexArray  = rawAction.getTargetGridIndexArray();
     if (count != targetGridIndexArray.length) {
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_06);

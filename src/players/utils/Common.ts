@@ -2,6 +2,7 @@ import {
     Players_Constants,
     Numbers_Utils,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type GameConfigs_GameConfig,
 } from "../../internal.ts";
 import type { SerialPlayerManager } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayerManager.ts";
 
@@ -103,6 +104,24 @@ export function getValidCoZoneRadiusOffset(offset: number): number {
         maxValue : Players_Constants.CoZoneRadiusOffset.Max,
         rawValue : Math.floor(offset),
     });
+}
+
+export function checkIsValidAdditionalCoSkillIdList(skillIdList: readonly number[], gcData: GameConfigs_GameConfig.GameConfig): boolean {
+    return (skillIdList.length <= Players_Constants.AdditionalCoSkillIdList.MaxCount)
+        && (skillIdList.every(v => (Math.floor(v) === v) && (gcData.getCoSkillCfg(v) != null)));
+}
+export function getValidAdditionalCoSkillIdList(skillIdList: readonly number[], gcData: GameConfigs_GameConfig.GameConfig): number[] {
+    const result: number[] = [];
+    const maxCount = Players_Constants.AdditionalCoSkillIdList.MaxCount;
+    for (const v of skillIdList) {
+        if (result.length >= maxCount) {
+            break;
+        }
+        if ((Math.floor(v) === v) && (gcData.getCoSkillCfg(v) != null)) {
+            result.push(v);
+        }
+    }
+    return result;
 }
 
 export function getPlayersCountUnneutral(playerManagerData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayerManager>): number {

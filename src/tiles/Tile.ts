@@ -1038,9 +1038,14 @@ export class Tile {
     // Functions for produce unit.
     ////////////////////////////////////////////////////////////////////////////////
     public getEffectiveSelfUnitProductionSkillCfg(playerIndex: number): AuxiliaryTypes_AuxiliaryTypes.Undefinable<UnitProductionPermissions> {
-        const war       = this.getWar();
-        const player    = war.getPlayerManager().getPlayer(playerIndex);
-        if ((!player.getCoId()) || (this.getPlayerIndex() !== playerIndex)) {
+        if (this.getPlayerIndex() !== playerIndex) {
+            return null;
+        }
+
+        const war           = this.getWar();
+        const player        = war.getPlayerManager().getPlayer(playerIndex);
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return null;
         }
 
@@ -1050,7 +1055,7 @@ export class Tile {
         const coZoneRadius              = player.getCoZoneRadius();
         const selfGridIndex             = this.getGridIndex();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileCommonAttributes();
             if (CoSkills_Utils_Persistent_SelfTileCommonAttributes_UnitProductionPermissions.checkIsEffective({
                 cfg                      : cfg,

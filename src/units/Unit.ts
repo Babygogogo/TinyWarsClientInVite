@@ -8,7 +8,6 @@ import {
     type BaseWar_Model_War,
     Cos_Constants,
     CoSkills_Constants,
-    CoSkills_Utils_Common,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AttackRangeOffsets,
@@ -431,8 +430,9 @@ export class Unit {
         observerTeamIndexSet        : Set<number> | null;
         useDamagePreviewSettings    : boolean;
     }): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
@@ -473,7 +473,7 @@ export class Unit {
         });
 
         let modifier = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets.getTotalOffsetPct({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -551,9 +551,10 @@ export class Unit {
         return modifier;
     }
     public getEffectiveOffensePierce(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number[] {
-        const result    = new Array<number>(6).fill(0);
-        const player    = this.getPlayer();
-        if (player.getCoId() == Cos_Constants.CoId.Empty) {
+        const result        = new Array<number>(6).fill(0);
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return result;
         }
 
@@ -565,7 +566,7 @@ export class Unit {
         const coZoneRadius              = player.getCoZoneRadius();
         const isCoOnboard               = this.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const values = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations.getPenetrationValues({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -592,8 +593,9 @@ export class Unit {
         observerTeamIndexSet        : Set<number> | null;
         useDamagePreviewSettings    : boolean;
     }): number {
-        const player = this.getPlayer();
-        if (!player.getCoId()) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
@@ -634,7 +636,7 @@ export class Unit {
         });
 
         let modifier = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_DefensePercentOffsets.getTotalDefensePercentOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -660,8 +662,9 @@ export class Unit {
     }
 
     public checkCanBeCounterAttackedByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return true;
         }
 
@@ -672,7 +675,7 @@ export class Unit {
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const skillCfg = Helpers_Misc.getExisted(gameConfig.getCoSkillCfg(skillId));
 
             if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToCounterAttacks.checkIsImmune({
@@ -693,8 +696,9 @@ export class Unit {
         return true;
     }
     public checkCanCounterAttackByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return true;
         }
 
@@ -705,7 +709,7 @@ export class Unit {
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const skillCfg = Helpers_Misc.getExisted(gameConfig.getCoSkillCfg(skillId));
 
             if (!CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks.checkIsAble({
@@ -801,8 +805,9 @@ export class Unit {
         );
     }
     private _getMaxAttackRangeModifierByCo(): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
@@ -816,7 +821,7 @@ export class Unit {
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills() || []) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AttackRangeOffsets.getTotalUpperOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -1007,8 +1012,9 @@ export class Unit {
             return null;
         }
 
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return cfgAmount;
         }
 
@@ -1021,7 +1027,7 @@ export class Unit {
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
         let modifier                    = 100;
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CaptureAmounts.getTotalOffsetPct({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 unitTypeId               : selfUnitTypeId,
@@ -1342,8 +1348,9 @@ export class Unit {
         }
     }
     private _getMoveRangeModifierByCo(): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
@@ -1357,7 +1364,7 @@ export class Unit {
         const isCoOnboard               = this.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets.getTotalOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -1831,8 +1838,9 @@ export class Unit {
     }
 
     private _getVisionRangeModifierByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
@@ -1844,7 +1852,7 @@ export class Unit {
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills() || []) {
+        for (const skillId of currentSkills) {
             modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions.getTotalRangeOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
@@ -1869,8 +1877,9 @@ export class Unit {
             }
         }
 
-        const player = this.getPlayer();
-        if (!player.getCoId()) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return false;
         }
 
@@ -1882,7 +1891,7 @@ export class Unit {
         const selfGridIndex             = this.getGridIndex();
         const tileTypeId                = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
         const weatherTypeId             = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
-        return player.getCoCurrentSkills().some(skillId => CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions.checkCanSeeThrough({
+        return currentSkills.some(skillId => CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions.checkCanSeeThrough({
             cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
             gameConfig               : gameConfig,
             gridIndex                : selfGridIndex,
@@ -2003,6 +2012,12 @@ export class Unit {
     }
 
     public checkCanUseCoSkill(skillType: CoSkills_Constants.SkillTypeId): boolean {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power)        &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            return false;
+        }
+
         const player        = this.getPlayer();
         const war           = this.getWar();
         const playerIndex   = this.getPlayerIndex();
@@ -2010,7 +2025,7 @@ export class Unit {
             (player.checkCoIsUsingActiveSkill())                                                                                                        ||
             (!player.getCoSkills(skillType).length)                                                                                                     ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Dor)                                                                               ||
-            (CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), player.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
+            (player.getPowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }

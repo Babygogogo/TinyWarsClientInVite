@@ -6,7 +6,6 @@ import {
     ActionPlanners_States_RequestingPlayerUseCoActiveSkill,
     Cos_Constants,
     CoSkills_Constants,
-    CoSkills_Utils_Common,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
@@ -185,7 +184,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 return;
             }
 
-            const targetsCount  = CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), playerInTurn.getCoBasicCfg(), skillType);
+            const targetsCount  = playerInTurn.getPowerSkillTargetsCount(skillType);
             if (targetsCount <= 0) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                     getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0142),
@@ -218,7 +217,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 return;
             }
 
-            const targetsCount  = CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), playerInTurn.getCoBasicCfg(), skillType);
+            const targetsCount  = playerInTurn.getPowerSkillTargetsCount(skillType);
             if (targetsCount <= 0) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                     getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0144),

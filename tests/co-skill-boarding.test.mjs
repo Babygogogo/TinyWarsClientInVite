@@ -90,7 +90,8 @@ test('unit capture uses destination terrain and weather, stacks percentages and 
     persistent: { selfUnitCommonAttributes: { conditions, captureAmounts: { offsetPct } } },
   }))
   let tileTypeId = 12, weatherTypeId = 13, unitTypeId = 11, onboard = false, capturer = true, coId = 1
-  const player = { getCoId: () => coId, getCoZoneRadius: () => 0, getCoCurrentSkills: () => [0, 1],
+  let skillIds = [0, 1]
+  const player = { getCoId: () => coId, getCoZoneRadius: () => 0, getCoCurrentSkills: () => skillIds,
     getCoGridIndexListOnMap: () => [new GridIndex(0, 0)] }
   const unit = Object.assign(Object.create(internal.Units_Unit.Unit.prototype), {
     checkIsCapturer: () => capturer, getNormalizedCurrentHp: () => 9,
@@ -122,6 +123,8 @@ test('unit capture uses destination terrain and weather, stacks percentages and 
   skills[1].getPersistent().getSelfUnitCommonAttributes().setCaptureAmounts(null)
   assert.equal(unit.getFinalCaptureAmount(destination), 909)
   coId = internal.Cos_Constants.CoId.Empty
+  assert.equal(unit.getFinalCaptureAmount(destination), 909, 'CoId.Empty still applies active skillIds')
+  skillIds = []
   assert.equal(unit.getFinalCaptureAmount(destination), 9)
   capturer = false
   assert.equal(unit.getFinalCaptureAmount(destination), null)

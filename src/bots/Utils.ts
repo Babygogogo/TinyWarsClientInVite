@@ -24,7 +24,6 @@ import {
     Bots_Phases_Phase09,
     Bots_Phases_Phase11,
     Bots_Phases_Phase12,
-    CoSkills_Utils_Common,
     DamageCalculators_Utils,
     Helpers_Collection,
     Helpers_Misc,
@@ -155,7 +154,7 @@ export function getUnitTypeSetForCoSkillSetUnitIdle(player: Players_Player.Playe
 }
 
 export function getCoPowerSkillTargetGridIndexArray(commonParams: Bots_CommonParams.CommonParams, player: Players_Player.Player, coSkillType: CoSkills_Constants.SkillTypeId): AuxiliaryTypes_GridIndex.GridIndex[] {
-    const count = CoSkills_Utils_Common.getPowerSkillTargetsCount(player.getWar().getGcData(), player.getCoBasicCfg(), coSkillType);
+    const count = player.getPowerSkillTargetsCount(coSkillType);
     if (count <= 0) {
         return [];
     }

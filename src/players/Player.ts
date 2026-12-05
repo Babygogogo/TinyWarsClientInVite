@@ -27,28 +27,31 @@ import type { PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSe
 import { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 
 export class Player implements Players_Player.Player {
-    private _playerIndex?                       : number;
-    private _fund                               = 0;
-    private _hasVotedForDraw?                   : boolean;
-    private _aliveState?                        : Players_Constants.AliveStateId;
-    private _restTimeToBoot?                    : number;
-    private _userId?                            : number | null;
-    private _unitAndTileSkinId?                 : number;
-    private _coId                               = 0;
-    private _coCurrentEnergy                    = 0;
-    private _coUsingSkillType                   = CoSkills_Constants.SkillTypeId.Passive;
-    private _coIsDestroyedInTurn?               : boolean;
-    private _coPowerActivatedCount?             : number;
-    private _watchOngoingSrcUserIds?            : Set<number>;
-    private _watchRequestSrcUserIds?            : Set<number>;
-    private readonly _markedGridList            = new Array<GridIdAndMarkTypeId>();
-    private readonly _hiddenGridMarkTypeIdList  = new Array<number>();
-    private _isSkipTurn                         = false;
-    private _coMaxBoardCountOffset              = 0;
-    private _coBoardCostPercentageOffset        = 0;
-    private _copOverridingBaseEnergy            : number | null = null;
-    private _scopOverridingBaseEnergy           : number | null = null;
-    private _coZoneRadiusOffset                 = 0;
+    private _playerIndex?                           : number;
+    private _fund                                   = 0;
+    private _hasVotedForDraw?                       : boolean;
+    private _aliveState?                            : Players_Constants.AliveStateId;
+    private _restTimeToBoot?                        : number;
+    private _userId?                                : number | null;
+    private _unitAndTileSkinId?                     : number;
+    private _coId                                   = 0;
+    private _coCurrentEnergy                        = 0;
+    private _coUsingSkillType                       = CoSkills_Constants.SkillTypeId.Passive;
+    private _coIsDestroyedInTurn?                   : boolean;
+    private _coPowerActivatedCount?                 : number;
+    private _watchOngoingSrcUserIds?                : Set<number>;
+    private _watchRequestSrcUserIds?                : Set<number>;
+    private readonly _markedGridList                = new Array<GridIdAndMarkTypeId>();
+    private readonly _hiddenGridMarkTypeIdList      = new Array<number>();
+    private _isSkipTurn                             = false;
+    private _coMaxBoardCountOffset                  = 0;
+    private _coBoardCostPercentageOffset            = 0;
+    private _copOverridingBaseEnergy                : number | null = null;
+    private _scopOverridingBaseEnergy               : number | null = null;
+    private _coZoneRadiusOffset                     = 0;
+    private readonly _additionalPassiveSkillIdList  = new Array<number>();
+    private readonly _additionalCopSkillIdList      = new Array<number>();
+    private readonly _additionalScopSkillIdList     = new Array<number>();
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -133,6 +136,9 @@ export class Player implements Players_Player.Player {
         this.setCopOverridingBaseEnergy(playerAttributeBonus?.getCopOverridingBaseEnergy() ?? null, needUpdateView);
         this.setScopOverridingBaseEnergy(playerAttributeBonus?.getScopOverridingBaseEnergy() ?? null, needUpdateView);
         this.setCoZoneRadiusOffset(playerAttributeBonus?.getCoZoneRadiusOffset() ?? 0);
+        this.setAdditionalPassiveSkillIdList(playerAttributeBonus?.getAdditionalPassiveSkillIdList() ?? [], gcData);
+        this.setAdditionalCopSkillIdList(playerAttributeBonus?.getAdditionalCopSkillIdList() ?? [], needUpdateView, gcData);
+        this.setAdditionalScopSkillIdList(playerAttributeBonus?.getAdditionalScopSkillIdList() ?? [], needUpdateView, gcData);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -245,16 +251,26 @@ export class Player implements Players_Player.Player {
         const copOverridingBaseEnergy       = this.getCopOverridingBaseEnergy();
         const scopOverridingBaseEnergy      = this.getScopOverridingBaseEnergy();
         const coZoneRadiusOffset            = this.getCoZoneRadiusOffset();
-        if ((coMaxBoardCountOffset === 0)       &&
-            (coBoardCostPercentageOffset === 0) &&
-            (copOverridingBaseEnergy == null)   &&
-            (scopOverridingBaseEnergy == null)  &&
-            (coZoneRadiusOffset === 0)
+        const additionalPassiveSkillIdList  = this._additionalPassiveSkillIdList;
+        const additionalCopSkillIdList      = this._additionalCopSkillIdList;
+        const additionalScopSkillIdList     = this._additionalScopSkillIdList;
+        if ((coMaxBoardCountOffset === 0)               &&
+            (coBoardCostPercentageOffset === 0)         &&
+            (copOverridingBaseEnergy == null)           &&
+            (scopOverridingBaseEnergy == null)          &&
+            (coZoneRadiusOffset === 0)                  &&
+            (!additionalPassiveSkillIdList.length)      &&
+            (!additionalCopSkillIdList.length)          &&
+            (!additionalScopSkillIdList.length)
         ) {
             return null;
         }
 
-        const bonus: PlayerAttributeBonusJson = {};
+        const bonus: PlayerAttributeBonusJson = {
+            additionalPassiveSkillIdList : additionalPassiveSkillIdList.concat(),
+            additionalCopSkillIdList     : additionalCopSkillIdList.concat(),
+            additionalScopSkillIdList    : additionalScopSkillIdList.concat(),
+        };
         if (coMaxBoardCountOffset !== 0) {
             bonus.coMaxBoardCountOffset = coMaxBoardCountOffset;
         }
@@ -642,11 +658,34 @@ export class Player implements Players_Player.Player {
     public getCoSkills(skillType: CoSkills_Constants.SkillTypeId): number[] {
         const cfg = this.getCoBasicCfg();
         switch (skillType) {
-            case CoSkills_Constants.SkillTypeId.Passive      : return cfg.getPassiveSkillIds() || [];
-            case CoSkills_Constants.SkillTypeId.Power        : return cfg.getPowerSkillIds() || [];
-            case CoSkills_Constants.SkillTypeId.SuperPower   : return cfg.getSuperPowerSkillIds() || [];
-            default                             : throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+            case CoSkills_Constants.SkillTypeId.Passive      : return this._mergeCoSkills(cfg.getPassiveSkillIds() || [], this._additionalPassiveSkillIdList);
+            case CoSkills_Constants.SkillTypeId.Power        : return this._mergeCoSkills(cfg.getPowerSkillIds() || [], this._additionalCopSkillIdList);
+            case CoSkills_Constants.SkillTypeId.SuperPower   : return this._mergeCoSkills(cfg.getSuperPowerSkillIds() || [], this._additionalScopSkillIdList);
+            default                                          : throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
         }
+    }
+    private _mergeCoSkills(baseSkills: number[], additionalSkills: number[]): number[] {
+        return additionalSkills.length
+            ? [...baseSkills, ...additionalSkills].reverse()
+            : baseSkills.toReversed();
+    }
+    public getPowerSkillTargetsCount(skillType: CoSkills_Constants.SkillTypeId): number {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+        }
+
+        return CoSkills_Utils_Common.getPowerSkillTargetsCountBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
+    }
+    public getPowerSkillTargetRadius(skillType: CoSkills_Constants.SkillTypeId): number {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+        }
+
+        return CoSkills_Utils_Common.getPowerSkillTargetRadiusBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
     }
     public checkCoIsUsingActiveSkill(): boolean {
         const t = this.getCoUsingSkillType();
@@ -667,9 +706,15 @@ export class Player implements Players_Player.Player {
         }
     }
     public checkCanUseCoSkill(skillType: CoSkills_Constants.SkillTypeId): boolean {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power)        &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            return false;
+        }
+
         const war = this.getWar();
-        if ((this.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                                                                                           ||
-            (CoSkills_Utils_Common.getPowerSkillTargetsCount(war.getGcData(), this.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
+        if ((this.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                        ||
+            (this.getPowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }
@@ -841,15 +886,79 @@ export class Player implements Players_Player.Player {
         this.setAndValidateCoZoneRadiusOffset(this.getCoZoneRadiusOffset() + delta);
     }
 
+    public getAdditionalPassiveSkillIdList(): number[] {
+        return this._additionalPassiveSkillIdList.concat();
+    }
+    public setAdditionalPassiveSkillIdList(skillIdList: readonly number[], gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        if (!Players_Utils_Common.checkIsValidAdditionalCoSkillIdList(skillIdList, resolvedGcData)) {
+            throw Helpers_Misc.newError(`Invalid additionalPassiveSkillIdList: ${skillIdList}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_17);
+        }
+
+        this._additionalPassiveSkillIdList.length = 0;
+        this._additionalPassiveSkillIdList.push(...skillIdList);
+    }
+    public setAndValidateAdditionalPassiveSkillIdList(skillIdList: readonly number[], gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        this.setAdditionalPassiveSkillIdList(Players_Utils_Common.getValidAdditionalCoSkillIdList(skillIdList, resolvedGcData), resolvedGcData);
+    }
+
+    public getAdditionalCopSkillIdList(): number[] {
+        return this._additionalCopSkillIdList.concat();
+    }
+    public setAdditionalCopSkillIdList(skillIdList: readonly number[], needUpdateView: boolean, gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        if (!Players_Utils_Common.checkIsValidAdditionalCoSkillIdList(skillIdList, resolvedGcData)) {
+            throw Helpers_Misc.newError(`Invalid additionalCopSkillIdList: ${skillIdList}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_18);
+        }
+
+        if (!Helpers_Collection.checkIsSameList(this._additionalCopSkillIdList, skillIdList)) {
+            this._additionalCopSkillIdList.length = 0;
+            this._additionalCopSkillIdList.push(...skillIdList);
+
+            if ((needUpdateView) && (this.getWar2()?.getView())) {
+                Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            }
+        }
+    }
+    public setAndValidateAdditionalCopSkillIdList(skillIdList: readonly number[], needUpdateView: boolean, gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        this.setAdditionalCopSkillIdList(Players_Utils_Common.getValidAdditionalCoSkillIdList(skillIdList, resolvedGcData), needUpdateView, resolvedGcData);
+    }
+
+    public getAdditionalScopSkillIdList(): number[] {
+        return this._additionalScopSkillIdList.concat();
+    }
+    public setAdditionalScopSkillIdList(skillIdList: readonly number[], needUpdateView: boolean, gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        if (!Players_Utils_Common.checkIsValidAdditionalCoSkillIdList(skillIdList, resolvedGcData)) {
+            throw Helpers_Misc.newError(`Invalid additionalScopSkillIdList: ${skillIdList}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_19);
+        }
+
+        if (!Helpers_Collection.checkIsSameList(this._additionalScopSkillIdList, skillIdList)) {
+            this._additionalScopSkillIdList.length = 0;
+            this._additionalScopSkillIdList.push(...skillIdList);
+
+            if ((needUpdateView) && (this.getWar2()?.getView())) {
+                Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            }
+        }
+    }
+    public setAndValidateAdditionalScopSkillIdList(skillIdList: readonly number[], needUpdateView: boolean, gcData?: GameConfigs_GameConfig.GameConfig): void {
+        const resolvedGcData = gcData ?? this.getWar().getGcData();
+        this.setAdditionalScopSkillIdList(Players_Utils_Common.getValidAdditionalCoSkillIdList(skillIdList, resolvedGcData), needUpdateView, resolvedGcData);
+    }
+
     public getUnitCostModifier(unitTypeId: number): number {
-        if (this.getCoId() === Cos_Constants.CoId.Empty) {
+        const currentSkills = this.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 1;
         }
 
         // const getCoGridIndexArrayOnMap  = Helpers.createLazyFunc(() => this.getCoGridIndexListOnMap());
         const gameConfig                = this.getWar().getGcData();
         let modifier                    = 1;
-        for (const skillId of this.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             modifier *= CoSkills_Utils_Persistent_SelfUnitCost.getTotalMultiplier({
                 gameConfig : gameConfig,
                 cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCost(),

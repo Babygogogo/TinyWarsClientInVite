@@ -610,6 +610,8 @@ test('counterattack permission only disables on explicit false with matching sha
     assert.equal(unit.checkCanCounterAttackByCo(args.gridIndex), false, 'true does not override a disabling skill')
   }
   coId = internal.Cos_Constants.CoId.Empty
+  assert.equal(unit.checkCanCounterAttackByCo(args.gridIndex), false, 'CoId.Empty still applies active skillIds')
+  skillIds = []
   assert.equal(unit.checkCanCounterAttackByCo(args.gridIndex), true)
 })
 
@@ -651,7 +653,8 @@ test('counterattack immunity requires its flag and all shared filters in the hel
   const skill = CoSkillCfg.fromJson({ persistent: {} })
   const config = Object.assign(Object.create(gameConfig), { getCoSkillCfg: () => skill })
   let coId = 49000
-  const player = { getCoId: () => coId, getCoCurrentSkills: () => [0], getCoZoneRadius: () => 1,
+  let skillIds = [0]
+  const player = { getCoId: () => coId, getCoCurrentSkills: () => skillIds, getCoZoneRadius: () => 1,
     getCoGridIndexListOnMap: () => [origin] }
   const check = internal.CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToCounterAttacks.checkIsImmune
   let args
@@ -700,6 +703,8 @@ test('counterattack immunity requires its flag and all shared filters in the hel
   }
   skill.getPersistent().setSelfUnitCommonAttributes(args.cfg)
   coId = internal.Cos_Constants.CoId.Empty
+  assert.equal(unit.checkCanBeCounterAttackedByCo(args.gridIndex), false, 'CoId.Empty still applies active skillIds')
+  skillIds = []
   assert.equal(unit.checkCanBeCounterAttackedByCo(args.gridIndex), true)
 })
 

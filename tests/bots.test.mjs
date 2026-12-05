@@ -114,6 +114,7 @@ test('CO skill targets match C#: empty list without targets, otherwise value and
   })
   const player = {
     getCoBasicCfg: () => ({}),
+    getPowerSkillTargetsCount: () => count,
     getTeamIndex: () => 1,
     getWar: () => ({
       getGcData: () => ({}),
