@@ -1,6 +1,7 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     CoSkills_Constants,
+    CoSkills_Utils_Common,
     CoSkills_Utils_DataGeneratorForUseCoSkill,
     CoSkills_Utils_Executor,
     Helpers_Collection,
@@ -18,17 +19,18 @@ import type { WoPlayerUseCoSkill } from "../../../proto/schema/CommonProto/WarOp
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPlayerUseCoSkill, isFast: boolean): Promise<void> {
-    const playerInTurn      = war.getPlayerInTurn();
-    const actionExtraData   = Helpers_Misc.getExisted(action.getExtraData());
-    const skillType         = Helpers_Misc.getExisted(actionExtraData.getSkillType());
-    const skillDataArray    = actionExtraData.getSkillDataArray();
-    const skillIdArray      = playerInTurn.getCoSkills(skillType);
+    const playerInTurn          = war.getPlayerInTurn();
+    const actionExtraData       = Helpers_Misc.getExisted(action.getExtraData());
+    const skillType             = Helpers_Misc.getExisted(actionExtraData.getSkillType());
+    const skillDataArray        = actionExtraData.getSkillDataArray();
+    const skillIdArray          = playerInTurn.getCoSkills(skillType);
+    const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdArray, action.getTargetGridIndexArray());
     for (let skillIndex = 0; skillIndex < skillIdArray.length; ++skillIndex) {
         CoSkills_Utils_Executor.executeInstantSkillAsOuterWar({
             player            : playerInTurn,
             skillId           : skillIdArray[skillIndex],
             skillData         : skillDataArray.find(v => v.getSkillIndex() === skillIndex),
-            targetGridIndexes : action.getTargetGridIndexArray(),
+            targetGridIndexes : targetGridIndexSlices[skillIndex],
             isFastExecute     : isFast,
         });
     }
@@ -64,7 +66,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     const unitMap                               = war.getUnitMap();
     const playerManager                         = war.getPlayerManager();
     const playerIndexArray                      = Helpers_Collection.createRange(Players_Constants.PlayerIndex.First, playerManager.getTotalPlayersCount(false) + 1, 1);
-    const oldHasUnitFlags                       = playerIndexArray.map(unitMap.checkHasUnitForPlayer);
+    const oldHasUnitFlags                       = playerIndexArray.map(v => unitMap.checkHasUnitForPlayer(v));
     const allTileAppearanceInfosBeforeAction    = war.getTileMap().generateAllTileAppearanceInfos();
     const playerInTurn                          = war.getPlayerInTurn();
     const visibleThingsForEachTeamBeforeAction  = war.getVisibleThingsForEachTeam();
@@ -74,8 +76,9 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     playerInTurn.updateOnUseCoSkill(skillType, false);
     changedThings.addPlayer(playerInTurn);
 
-    const skillDataArray : DataForUseCoSkill[] = [];
-    const skillIdList    = playerInTurn.getCoCurrentSkills();
+    const skillDataArray        : DataForUseCoSkill[] = [];
+    const skillIdList           = playerInTurn.getCoCurrentSkills();
+    const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdList, targetGridIndexes);
     for (let skillIndex = 0; skillIndex < skillIdList.length; ++skillIndex) {
         const dataForUseCoSkill = CoSkills_Utils_DataGeneratorForUseCoSkill.generate({
             war        : war,
@@ -85,7 +88,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
         });
         changedThings.mergeFrom(CoSkills_Utils_Executor.executeInstantSkillAsInnerWar({
             player            : playerInTurn,
-            targetGridIndexes : targetGridIndexes,
+            targetGridIndexes : targetGridIndexSlices[skillIndex],
             skillId           : skillIdList[skillIndex],
             dataForUseCoSkill : dataForUseCoSkill,
         }));
@@ -94,8 +97,8 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
 
     if (playerInTurn.getUserId() == null) {
         const playerIndex = playerInTurn.getPlayerIndex();
-        for (const unit of war.getUnitMap().getAllUnits()) {
-            if (unit.getPlayerIndex() == playerIndex) {
+        for (const unit of unitMap.getAllUnits()) {
+            if (unit.getPlayerIndex() === playerIndex) {
                 if (unit.checkAndUpdateAiMode()) {
                     changedThings.addUnit(unit);
                 }
@@ -109,7 +112,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
         }
 
         const player = playerManager.getPlayer(playerIndex);
-        if ((player.getAliveState() != Players_Constants.AliveStateId.Dead) &&
+        if ((player.getAliveState() !== Players_Constants.AliveStateId.Dead) &&
             (!unitMap.checkHasUnitForPlayer(playerIndex))
         ) {
             player.setAliveState(Players_Constants.AliveStateId.Dying);
@@ -128,10 +131,10 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
             const woContainer = new WoContainer();
             woContainer.setOperationId(operationId);
 
-            const actionData = woContainer.createIfNotExistsWoPlayerUseCoSkill();
-            actionData.setTargetGridIndexArray(targetGridIndexes);
+            const warOp = woContainer.createIfNotExistsWoPlayerUseCoSkill();
+            warOp.setTargetGridIndexArray(targetGridIndexes);
 
-            const extraData = actionData.createIfNotExistsExtraData();
+            const extraData = warOp.createIfNotExistsExtraData();
             extraData.setCommonExtraData(commonExtraData);
             extraData.setSkillType(skillType);
             extraData.setSkillDataArray(skillDataArray);
@@ -143,7 +146,6 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: WoPlayerUseCoSkill, isFast: boolean): Promise<void> {
-    const gridVisualEffect  = isFast ? undefined : war.getGridVisualEffect();
     const unitMap           = war.getUnitMap();
     const playerInTurn      = war.getPlayerInTurn();
     const playerIndex       = playerInTurn.getPlayerIndex();
@@ -151,10 +153,10 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     const playerIndexArray  = Helpers_Collection.createRange(Players_Constants.PlayerIndex.First, playerManager.getTotalPlayersCount(true), 1);
     const oldHasUnitFlags   = playerIndexArray.map(v => unitMap.checkHasUnitForPlayer(v));
     const skillType         = Helpers_Misc.getExisted(action.getSkillType(), isFast ? Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_FastExePlayerUseCoSkill_04 : Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_NormalExePlayerUseCoSkill_04);
-    const skillIdArrayBeforeActivation = isFast ? playerInTurn.getCoSkills(skillType) : undefined;
     playerInTurn.updateOnUseCoSkill(skillType, !isFast);
 
-    const skillIdArray = skillIdArrayBeforeActivation ?? playerInTurn.getCoSkills(skillType);
+    const skillIdArray          = playerInTurn.getCoSkills(skillType);
+    const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdArray, action.getTargetGridIndexArray());
     for (let skillIndex = 0; skillIndex < skillIdArray.length; ++skillIndex) {
         CoSkills_Utils_Executor.executeInstantSkillAsUnifiedWar({
             player            : playerInTurn,
@@ -165,7 +167,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
                 skillType  : skillType,
                 skillIndex : skillIndex,
             }),
-            targetGridIndexes : action.getTargetGridIndexArray(),
+            targetGridIndexes : targetGridIndexSlices[skillIndex],
             isFastExecute     : isFast,
         });
     }
@@ -190,6 +192,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     }
 
     if (!isFast) {
+        const gridVisualEffect = war.getGridVisualEffect();
         for (const unit of unitMap.getAllUnitsOnMap()) {
             if (unit.getPlayerIndex() === playerIndex) {
                 unit.flushDataToView();

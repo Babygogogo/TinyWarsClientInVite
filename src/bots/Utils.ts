@@ -154,10 +154,12 @@ export function getUnitTypeSetForCoSkillSetUnitIdle(player: Players_Player.Playe
 }
 
 export function getCoPowerSkillTargetGridIndexArray(commonParams: Bots_CommonParams.CommonParams, player: Players_Player.Player, coSkillType: CoSkills_Constants.SkillTypeId): AuxiliaryTypes_GridIndex.GridIndex[] {
-    const count = player.getPowerSkillTargetsCount(coSkillType);
-    if (count <= 0) {
+    const targetsCountList = player.getPowerSkillTargetsCountList(coSkillType);
+    if (!targetsCountList.length) {
         return [];
     }
+
+    const maxSingleCount = Math.max(...targetsCountList);
 
     // TODO 计算合适的位置
     const teamIndex         = player.getTeamIndex();
@@ -176,14 +178,18 @@ export function getCoPowerSkillTargetGridIndexArray(commonParams: Bots_CommonPar
 
     let gridId      = 0;
     const mapSize   = commonParams.getMapSize();
-    while (gridIndexArray.length < count) {
+    while (gridIndexArray.length < maxSingleCount) {
         const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.getGridIndexByGridId(gridId++, mapSize);
         if (!gridIndexArray.some(v => v.checkIsEqual(gridIndex))) {
             gridIndexArray.push(gridIndex);
         }
     }
 
-    return gridIndexArray.slice(0, count);
+    const result: AuxiliaryTypes_GridIndex.GridIndex[] = [];
+    for (const count of targetsCountList) {
+        result.push(...gridIndexArray.slice(0, count));
+    }
+    return result;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,8 +1,9 @@
 import {
-    Players_Constants,
-    Utils_ClientErrorCode,
     AuxiliaryTypes_GridIndex,
+    CoSkills_Utils_Common,
+    Players_Constants,
     Turns_Constants,
+    Utils_ClientErrorCode,
     WarOperations_Revisers_Result,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
@@ -35,20 +36,23 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoPlayerUseCoSkill
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_03);
     }
 
-    const mapSize     = war.getTileMap().getMapSize();
-    const gridIdSet   = new Set<number>();
-    for (const protoGridIndex of targetGridIndexArray) {
-        const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(protoGridIndex);
-        if ((gridIndex == null) || (!gridIndex.checkIsInsideMap(mapSize))) {
-            return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_04);
-        }
+    const mapSize               = war.getTileMap().getMapSize();
+    const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), playerInTurn.getCoSkills(skillType), targetGridIndexArray);
+    for (const slice of targetGridIndexSlices) {
+        const gridIdSet = new Set<number>();
+        for (const protoGridIndex of slice) {
+            const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(protoGridIndex);
+            if ((gridIndex == null) || (!gridIndex.checkIsInsideMap(mapSize))) {
+                return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_04);
+            }
 
-        const gridId = gridIndex.getGridId(mapSize);
-        if (gridIdSet.has(gridId)) {
-            return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_04);
-        }
+            const gridId = gridIndex.getGridId(mapSize);
+            if (gridIdSet.has(gridId)) {
+                return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerUseCoSkill_04);
+            }
 
-        gridIdSet.add(gridId);
+            gridIdSet.add(gridId);
+        }
     }
 
     return WarOperations_Revisers_Result.Result.create2(WoContainer.fromJson({

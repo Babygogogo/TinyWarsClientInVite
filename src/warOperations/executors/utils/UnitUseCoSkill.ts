@@ -2,6 +2,7 @@ import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_ThingsForMovePath,
     CoSkills_Constants,
+    CoSkills_Utils_Common,
     CoSkills_Utils_DataGeneratorForUseCoSkill,
     CoSkills_Utils_Executor,
     Helpers_Collection,
@@ -41,14 +42,15 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoUn
 
     const skillType: AuxiliaryTypes_AuxiliaryTypes.Undefinable<CoSkills_Constants.SkillTypeId> = actionExtraData.getSkillType();
     if (skillType != null) {
-        const skillIdArray      = playerInTurn.getCoSkills(skillType);
-        const skillDataArray    = actionExtraData.getSkillDataArray();
+        const skillIdArray          = playerInTurn.getCoSkills(skillType);
+        const skillDataArray        = actionExtraData.getSkillDataArray();
+        const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdArray, action.getTargetGridIndexArray());
         for (let skillIndex = 0; skillIndex < skillIdArray.length; ++skillIndex) {
             CoSkills_Utils_Executor.executeInstantSkillAsOuterWar({
                 player            : playerInTurn,
                 skillId           : skillIdArray[skillIndex],
                 skillData         : skillDataArray.find(v => v.getSkillIndex() === skillIndex),
-                targetGridIndexes : action.getTargetGridIndexArray(),
+                targetGridIndexes : targetGridIndexSlices[skillIndex],
                 isFastExecute     : isFast,
             });
         }
@@ -136,8 +138,9 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUn
         player.updateOnUseCoSkill(skillType, false);
         changedThings.addPlayer(player);
 
-        const skillDataArray: DataForUseCoSkill[] = [];
-        const skillIdArray = player.getCoCurrentSkills();
+        const skillDataArray        : DataForUseCoSkill[] = [];
+        const skillIdArray          = player.getCoCurrentSkills();
+        const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdArray, targetGridIndexes);
         for (let skillIndex = 0; skillIndex < skillIdArray.length; ++skillIndex) {
             const dataForUseCoSkill = CoSkills_Utils_DataGeneratorForUseCoSkill.generate({
                 war        : war,
@@ -148,7 +151,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUn
             changedThings.mergeFrom(CoSkills_Utils_Executor.executeInstantSkillAsInnerWar({
                 player            : player,
                 skillId           : skillIdArray[skillIndex],
-                targetGridIndexes : targetGridIndexes,
+                targetGridIndexes : targetGridIndexSlices[skillIndex],
                 dataForUseCoSkill : dataForUseCoSkill,
             }));
             skillDataArray.push(dataForUseCoSkill);
@@ -240,7 +243,8 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
         const skillType         = Helpers_Misc.getExisted(action.getSkillType());
         playerInTurn.updateOnUseCoSkill(skillType, !isFast);
 
-        const skillIdArray = playerInTurn.getCoCurrentSkills();
+        const skillIdArray          = playerInTurn.getCoCurrentSkills();
+        const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), skillIdArray, action.getTargetGridIndexArray());
         for (let skillIndex = 0; skillIndex < skillIdArray.length; ++skillIndex) {
             CoSkills_Utils_Executor.executeInstantSkillAsUnifiedWar({
                 player            : playerInTurn,
@@ -251,7 +255,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
                     skillType  : skillType,
                     skillIndex : skillIndex,
                 }),
-                targetGridIndexes : action.getTargetGridIndexArray(),
+                targetGridIndexes : targetGridIndexSlices[skillIndex],
                 isFastExecute     : isFast,
             });
         }

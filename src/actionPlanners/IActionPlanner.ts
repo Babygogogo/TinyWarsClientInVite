@@ -1,16 +1,17 @@
 import {
-    type AuxiliaryTypes_AttackableArea,
-    type ActionPlanners_Types,
-    type AuxiliaryTypes_GridIndex,
+    type ActionPlanners_Constants,
     type ActionPlanners_IActionPlannerView,
-    type BaseWar_Model_War,
-    type Tiles_Tile,
-    type Units_Unit,
+    type ActionPlanners_Types,
+    type AuxiliaryTypes_AttackableArea,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_GridIndex,
     type AuxiliaryTypes_MapSize,
     type AuxiliaryTypes_MovableArea,
     type AuxiliaryTypes_MovePathNode,
-    type ActionPlanners_Constants,
-    type AuxiliaryTypes_AuxiliaryTypes,
+    type BaseWar_Model_War,
+    type Tiles_Tile,
+    type Units_Unit,
+    CoSkills_Types,
 } from "../internal.ts";
 import type { MovePath } from "../proto/schema/CommonProto/Structure/MovePath.ts";
 
@@ -93,11 +94,12 @@ export interface IActionPlanner {
     clearCoActiveSkillSkillType(): void;
 
     getMaxCoActiveSkillTargetsCount(): number | null;
+    getCurrentCoActiveSkillTargetRange(): CoSkills_Types.PowerSkillTargetRange | null;
 
     getCoActiveSkillTargetGridIndexArray(): AuxiliaryTypes_GridIndex.GridIndex[] | null;
     checkHasCoActiveSkillTargetGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean;
     addCoActiveSkillTargetGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void;
-    deleteCoActiveSkillTargetGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void;
+    popCoActiveSkillTargetGridIndex(): void;
     clearCoActiveSkillTargetGridIndexArray(): void;
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////

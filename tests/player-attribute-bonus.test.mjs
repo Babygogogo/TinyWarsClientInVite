@@ -25,6 +25,7 @@ const runtime = (async () => {
     Users_Model: { getSelfUserId: () => 42 },
     Notifications_Dispatcher: { dispatch(type, data) { dispatchedEvents.push({ type, data }) } },
     Helpers_Collection: {
+      checkIsSameList: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
       checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)),
       pickRandomElement: arr => arr[0],
     },
@@ -1163,8 +1164,10 @@ test('Additional skill lists concatenate with base skills, affect zone/targets/r
   // 0.8 * 0.5 * 0.5 = 0.2 (base + two duplicate additional skills stack)
   assert.ok(Math.abs(player.getUnitCostModifier(1) - 0.2) < 1e-9)
 
-  assert.equal(player.getPowerSkillTargetsCount(SkillTypeId.Power), 2)
-  assert.equal(player.getPowerSkillTargetRadius(SkillTypeId.Power), 3)
+  assert.equal(player.getPowerSkillTargetsCount(SkillTypeId.Power), 3)
+  assert.equal(player.getPowerSkillTargetRadius(SkillTypeId.Power, 0), 3)
+  assert.equal(player.getPowerSkillTargetRadius(SkillTypeId.Power, 1), 3)
+  assert.equal(player.getPowerSkillTargetRadius(SkillTypeId.Power, 2), 1)
   assert.equal(player.getPowerSkillTargetsCount(SkillTypeId.SuperPower), 0)
   assert.equal(player.getPowerSkillTargetRadius(SkillTypeId.SuperPower), 0)
 

@@ -228,6 +228,7 @@ export * as Chat_Gateway from "./chat/Gateway.ts";
 export * as Chat_View_ChatCommandPanel from "./chat/view/ChatCommandPanel.ts";
 export * as Chat_View_ChatPanel from "./chat/view/ChatPanel.ts";
 export * as CoSkills_Constants from "./coSkills/Constants.ts";
+export * as CoSkills_Types from "./coSkills/Types.ts";
 export * as CoSkills_Utils_Common from "./coSkills/utils/Common.ts";
 export * as CoSkills_Utils_DataGeneratorForUseCoSkill from "./coSkills/utils/DataGeneratorForUseCoSkill.ts";
 export * as CoSkills_Utils_Executor from "./coSkills/utils/Executor.ts";

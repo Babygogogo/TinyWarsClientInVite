@@ -2,6 +2,7 @@ import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MovePath,
     CoSkills_Constants,
+    CoSkills_Utils_Common,
     Helpers_Misc,
     Players_Constants,
     Turns_Constants,
@@ -56,20 +57,23 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoUnitUseCoSkill, 
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_06);
     }
 
-    const mapSize     = war.getTileMap().getMapSize();
-    const gridIdSet   = new Set<number>();
-    for (const protoGridIndex of targetGridIndexArray) {
-        const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(protoGridIndex);
-        if ((gridIndex == null) || (!gridIndex.checkIsInsideMap(mapSize))) {
-            return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_07);
-        }
+    const mapSize               = war.getTileMap().getMapSize();
+    const targetGridIndexSlices = CoSkills_Utils_Common.sliceTargetGridIndexesBySkillIds(war.getGcData(), playerInTurn.getCoSkills(skillType), targetGridIndexArray);
+    for (const slice of targetGridIndexSlices) {
+        const gridIdSet = new Set<number>();
+        for (const protoGridIndex of slice) {
+            const gridIndex = AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(protoGridIndex);
+            if ((gridIndex == null) || (!gridIndex.checkIsInsideMap(mapSize))) {
+                return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_07);
+            }
 
-        const gridId = gridIndex.getGridId(mapSize);
-        if (gridIdSet.has(gridId)) {
-            return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_08);
-        }
+            const gridId = gridIndex.getGridId(mapSize);
+            if (gridIdSet.has(gridId)) {
+                return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitUseCoSkill_08);
+            }
 
-        gridIdSet.add(gridId);
+            gridIdSet.add(gridId);
+        }
     }
 
     return WarOperations_Revisers_Result.Result.create2(WoContainer.fromJson({

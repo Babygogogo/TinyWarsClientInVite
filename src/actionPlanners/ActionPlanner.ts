@@ -46,6 +46,7 @@ import {
     AuxiliaryTypes_MovableArea,
     AuxiliaryTypes_MovePathNode,
     CoSkills_Constants,
+    CoSkills_Types,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
@@ -600,6 +601,16 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         const player = this.getFocusUnitOnMap()?.getPlayer() ?? this.getWar().getPlayerInTurn();
         return player.getPowerSkillTargetsCount(skillType);
     }
+    public getCurrentCoActiveSkillTargetRange(): CoSkills_Types.PowerSkillTargetRange | null {
+        const skillType = this.getCoActiveSkillTypeId();
+        if (skillType == null) {
+            return null;
+        }
+
+        const player        = this.getFocusUnitOnMap()?.getPlayer() ?? this.getWar().getPlayerInTurn();
+        const selectedCount = this.getCoActiveSkillTargetGridIndexArray()?.length ?? 0;
+        return player.getPowerSkillTargetRange(skillType, selectedCount);
+    }
 
     public getCoActiveSkillTargetGridIndexArray(): AuxiliaryTypes_GridIndex.GridIndex[] | null {
         return this._coActiveSkillTargetGridIndexArray;
@@ -610,15 +621,8 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
     public addCoActiveSkillTargetGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
         (this._coActiveSkillTargetGridIndexArray ??= []).push(gridIndex);
     }
-    public deleteCoActiveSkillTargetGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-        const arr = this._coActiveSkillTargetGridIndexArray;
-        if (arr) {
-            for (let i = 0; i < arr.length; ++i) {
-                if (arr[i].checkIsEqual(gridIndex)) {
-                    arr.splice(i--, 1);
-                }
-            }
-        }
+    public popCoActiveSkillTargetGridIndex(): void {
+        this._coActiveSkillTargetGridIndexArray?.pop();
     }
     public clearCoActiveSkillTargetGridIndexArray(): void {
         this._coActiveSkillTargetGridIndexArray = null;

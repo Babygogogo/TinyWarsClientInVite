@@ -73,6 +73,7 @@ function fixture({ visible = false, blocked = true, skillType = 1, vibrated = fa
     getUnitMap: () => unitMap,
     getTileMap: () => ({ getMapSize: () => ({}) }),
     getGcData: () => ({
+      getCoSkillCfg: () => null,
       getTileTemplateCfgDict: () => new Map([[0, { getLaunchSiloParams: () => [0, 0, 2] }]]),
     }),
     getGridVisualEffect: () => new Proxy({}, {
@@ -107,8 +108,24 @@ function fixture({ visible = false, blocked = true, skillType = 1, vibrated = fa
     },
     Users_Model: { getSelfUserId: () => 'self' },
     CoSkills_Constants: { SkillTypeId: { Power: 1 } },
+    CoSkills_Utils_Common: {
+      sliceTargetGridIndexesBySkillIds(gcData, skillIdList, targetGridIndexes) {
+        const slices = []
+        let offset = 0
+        for (const skillId of skillIdList) {
+          const count = gcData.getCoSkillCfg(skillId)?.getTargetsCount() ?? 0
+          if (count > 0) {
+            slices.push(targetGridIndexes ? targetGridIndexes.slice(offset, offset + count) : [])
+            offset += count
+          } else {
+            slices.push([])
+          }
+        }
+        return slices
+      },
+    },
     CoSkills_Utils_Executor: {
-      executeInstantSkillAsOuterWar: ({ skillId, isFastExecute }) => events.push(['skill', skillId, isFastExecute]),
+      executeInstantSkillAsOuterWar: ({ skillId, targetGridIndexes, isFastExecute }) => events.push(['skill', skillId, isFastExecute, targetGridIndexes]),
     },
     Sounds_Constants: { ShortSfxCode: { Explode: 'explode', Block: 'block', UnitProduction: 'produce' } },
     Sounds_SoundPlayer: { playShortSfx: sound => events.push(['sound', sound]) },
@@ -249,7 +266,7 @@ test('CO skills execute in both modes but activate allied unit views only in nor
         const state = fixture({ skillType: skillType ?? null })
         await loadExecutor(name, state.dependencies)(state.war, state.action, isFast)
         const expected = name === 'UnitUseCoSkill' && !isFast ? [['move', null]] : []
-        if (skillType != null) expected.push(['skill', 11, isFast])
+        if (skillType != null) expected.push(['skill', 11, isFast, []])
         expected.push(['common', isFast, false])
         if (!isFast && skillType != null) {
           expected.push(['flush'], [skillType === 1 ? 'showEffectCoPowerActivation' : 'showEffectCoSuperPowerActivation'])
@@ -258,6 +275,33 @@ test('CO skills execute in both modes but activate allied unit views only in nor
         assert.deepEqual(state.events, expected)
       }
     }
+  }
+})
+
+test('CO skill outer-war executors slice targetGridIndexes per skill in group', async () => {
+  for (const name of ['PlayerUseCoSkill', 'UnitUseCoSkill']) {
+    const state = fixture({ skillType: 1 })
+    const skills = new Map([
+      [11, { getTargetsCount: () => 1 }],
+      [12, { getTargetsCount: () => 0 }],
+      [13, { getTargetsCount: () => 2 }],
+    ])
+    state.war.getPlayerInTurn().getCoSkills = () => [11, 12, 13]
+    state.war.getGcData = () => ({ getCoSkillCfg: id => skills.get(id) ?? null })
+    const g0 = { x: 0, y: 0 }
+    const g1 = { x: 1, y: 1 }
+    const g2 = { x: 2, y: 2 }
+    state.action.getTargetGridIndexArray = () => [g0, g1, g2]
+
+    await loadExecutor(name, state.dependencies)(state.war, state.action, true)
+    assert.deepEqual(
+      state.events.filter(e => e[0] === 'skill'),
+      [
+        ['skill', 11, true, [g0]],
+        ['skill', 12, true, []],
+        ['skill', 13, true, [g1, g2]],
+      ],
+    )
   }
 })
 

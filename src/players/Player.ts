@@ -2,6 +2,7 @@ import {
     Cos_Constants,
     Cos_Utils,
     CoSkills_Constants,
+    CoSkills_Types,
     CoSkills_Utils_Common,
     CoSkills_Utils_Persistent_SelfUnitCost,
     GridMarks_Utils,
@@ -678,14 +679,41 @@ export class Player implements Players_Player.Player {
 
         return CoSkills_Utils_Common.getPowerSkillTargetsCountBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
     }
-    public getPowerSkillTargetRadius(skillType: CoSkills_Constants.SkillTypeId): number {
+    public getMaxSinglePowerSkillTargetsCount(skillType: CoSkills_Constants.SkillTypeId): number {
         if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
             (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
         ) {
             throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
         }
 
-        return CoSkills_Utils_Common.getPowerSkillTargetRadiusBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
+        return CoSkills_Utils_Common.getMaxSinglePowerSkillTargetsCountBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
+    }
+    public getPowerSkillTargetsCountList(skillType: CoSkills_Constants.SkillTypeId): number[] {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+        }
+
+        return CoSkills_Utils_Common.getPowerSkillTargetsCountListBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType));
+    }
+    public getPowerSkillTargetRadius(skillType: CoSkills_Constants.SkillTypeId, targetIndex = 0): number {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+        }
+
+        return CoSkills_Utils_Common.getPowerSkillTargetRadiusBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType), targetIndex);
+    }
+    public getPowerSkillTargetRange(skillType: CoSkills_Constants.SkillTypeId, targetIndex: number): CoSkills_Types.PowerSkillTargetRange | null {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power) &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            throw Helpers_Misc.newError(`Invalid skillType: ${skillType}`);
+        }
+
+        return CoSkills_Utils_Common.getPowerSkillTargetRangeBySkillIds(this.getWar().getGcData(), this.getCoSkills(skillType), targetIndex);
     }
     public checkCoIsUsingActiveSkill(): boolean {
         const t = this.getCoUsingSkillType();
@@ -713,8 +741,8 @@ export class Player implements Players_Player.Player {
         }
 
         const war = this.getWar();
-        if ((this.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                        ||
-            (this.getPowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
+        if ((this.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                                ||
+            (this.getMaxSinglePowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }

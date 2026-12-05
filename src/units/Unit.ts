@@ -2025,7 +2025,7 @@ export class Unit {
             (player.checkCoIsUsingActiveSkill())                                                                                                        ||
             (!player.getCoSkills(skillType).length)                                                                                                     ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Dor)                                                                               ||
-            (player.getPowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
+            (player.getMaxSinglePowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }

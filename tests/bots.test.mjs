@@ -99,7 +99,7 @@ function grid(x) {
 }
 
 test('CO skill targets match C#: empty list without targets, otherwise value and unit-ID order', () => {
-  let count = 0
+  let countList = []
   const units = [[5, 1000, false], [3, 1000, false], [8, 600, true]].map(([id, cost, onboard]) => ({
     getUnitId: () => id,
     getProductionCfgCost: () => cost,
@@ -110,11 +110,17 @@ test('CO skill targets match C#: empty list without targets, otherwise value and
     getGridIndex: () => grid(id),
   }))
   const utils = loadBot('Utils', {
-    CoSkills_Utils_Common: { getPowerSkillTargetsCount: () => count },
+    AuxiliaryTypes_GridIndex: {
+      GridIndex: {
+        getGridIndexByGridId: id => grid(id),
+      },
+    },
+    CoSkills_Utils_Common: { getPowerSkillTargetsCount: () => countList.reduce((a, b) => a + b, 0) },
   })
   const player = {
     getCoBasicCfg: () => ({}),
-    getPowerSkillTargetsCount: () => count,
+    getPowerSkillTargetsCount: () => countList.reduce((a, b) => a + b, 0),
+    getPowerSkillTargetsCountList: () => countList,
     getTeamIndex: () => 1,
     getWar: () => ({
       getGcData: () => ({}),
@@ -123,8 +129,16 @@ test('CO skill targets match C#: empty list without targets, otherwise value and
   }
   const params = { getMapSize: () => ({}) }
   assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1)), [])
-  count = 2
+  countList = [2]
   assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1), value => value.getX()), [8, 3])
+  countList = [2, 1]
+  assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1), value => value.getX()), [8, 3, 8])
+  countList = [3, 2]
+  assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1), value => value.getX()), [8, 3, 5, 8, 3])
+  // Sum (4) exceeds 3-unit map size while max single skill count (2) <= 3: pads only up to maxSingleCount without infinite loop
+  units.pop()
+  countList = [2, 2]
+  assert.deepEqual(Array.from(utils.getCoPowerSkillTargetGridIndexArray(params, player, 1), value => value.getX()), [3, 5, 3, 5])
 })
 
 test('production scoring reuses enemy pathfinding across factories and unit types', async () => {
