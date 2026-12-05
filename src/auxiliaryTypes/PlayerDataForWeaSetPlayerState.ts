@@ -18,11 +18,12 @@ export class PlayerDataForWeaSetPlayerState {
     private readonly _coBoardCostPercentageOffset   : number | null;
     private readonly _copOverridingBaseEnergy       : { value: number | null } | null;
     private readonly _scopOverridingBaseEnergy      : { value: number | null } | null;
+    private readonly _coZoneRadiusOffset            : number | null;
     private readonly _isSkipTurn                    : boolean | null;
     private readonly _coUsingSkillType              : number | null;
     private readonly _activateCoSkillType           : number | null;
 
-    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, coBoardCostPercentageOffset, copOverridingBaseEnergy, scopOverridingBaseEnergy, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
+    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, coBoardCostPercentageOffset, copOverridingBaseEnergy, scopOverridingBaseEnergy, coZoneRadiusOffset, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
         playerIndex                 : number;
         fund                        : number | null;
         aliveState                  : number | null;
@@ -32,6 +33,7 @@ export class PlayerDataForWeaSetPlayerState {
         coBoardCostPercentageOffset : number | null;
         copOverridingBaseEnergy     : { value: number | null } | null;
         scopOverridingBaseEnergy    : { value: number | null } | null;
+        coZoneRadiusOffset          : number | null;
         isSkipTurn                  : boolean | null;
         coUsingSkillType            : number | null;
         activateCoSkillType         : number | null;
@@ -45,6 +47,7 @@ export class PlayerDataForWeaSetPlayerState {
         this._coBoardCostPercentageOffset = coBoardCostPercentageOffset;
         this._copOverridingBaseEnergy     = copOverridingBaseEnergy;
         this._scopOverridingBaseEnergy    = scopOverridingBaseEnergy;
+        this._coZoneRadiusOffset          = coZoneRadiusOffset;
         this._isSkipTurn                  = isSkipTurn;
         this._coUsingSkillType            = coUsingSkillType;
         this._activateCoSkillType         = activateCoSkillType;
@@ -98,6 +101,12 @@ export class PlayerDataForWeaSetPlayerState {
         {
             if (this._scopOverridingBaseEnergy != null) {
                 player.setScopOverridingBaseEnergy(this._scopOverridingBaseEnergy.value, !isFastExecute);
+                changedThings.addPlayer(player);
+            }
+        }
+        {
+            if (this._coZoneRadiusOffset != null) {
+                player.setAndValidateCoZoneRadiusOffset(this._coZoneRadiusOffset);
                 changedThings.addPlayer(player);
             }
         }

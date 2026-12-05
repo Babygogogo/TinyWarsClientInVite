@@ -14,6 +14,7 @@ export interface WeaSetPlayerStateExprJson extends $ProtoSchemaJsonBase {
     actCoBoardCostPercentageOffset?: string | null | undefined;
     actCopOverridingBaseEnergy?: string | null | undefined;
     actScopOverridingBaseEnergy?: string | null | undefined;
+    actCoZoneRadiusOffset?: string | null | undefined;
 }
 
 export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
@@ -29,6 +30,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     private _actCoBoardCostPercentageOffset?: string | null | undefined;
     private _actCopOverridingBaseEnergy?: string | null | undefined;
     private _actScopOverridingBaseEnergy?: string | null | undefined;
+    private _actCoZoneRadiusOffset?: string | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateExprJson): WeaSetPlayerStateExpr {
         return new WeaSetPlayerStateExpr().loadJson(obj);
@@ -46,6 +48,7 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset);
         this.setActCopOverridingBaseEnergy(obj.actCopOverridingBaseEnergy);
         this.setActScopOverridingBaseEnergy(obj.actScopOverridingBaseEnergy);
+        this.setActCoZoneRadiusOffset(obj.actCoZoneRadiusOffset);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateExprJson): WeaSetPlayerStateExprJson {
@@ -109,6 +112,11 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         {
             const value = this.getActScopOverridingBaseEnergy();
             (value != null) && (obj.actScopOverridingBaseEnergy = value);
+        }
+
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            (value != null) && (obj.actCoZoneRadiusOffset = value);
         }
         return obj;
     }
@@ -198,6 +206,13 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            if (value != null) {
+                writer.uint32(106).string(value);
+            }
+        }
+
         return writer;
     }
 
@@ -257,6 +272,10 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
 
                 case 12:
                     msg.setActScopOverridingBaseEnergy(reader.string());
+                    break;
+
+                case 13:
+                    msg.setActCoZoneRadiusOffset(reader.string());
                     break;
 
                 default:
@@ -394,5 +413,15 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     }
     public setActScopOverridingBaseEnergy(value: string | null | undefined): void {
         this._actScopOverridingBaseEnergy = value;
+    }
+
+    public checkHasActCoZoneRadiusOffset(): boolean {
+        return this._actCoZoneRadiusOffset != null;
+    }
+    public getActCoZoneRadiusOffset(): string | null | undefined {
+        return this._actCoZoneRadiusOffset;
+    }
+    public setActCoZoneRadiusOffset(value: string | null | undefined): void {
+        this._actCoZoneRadiusOffset = value;
     }
 }

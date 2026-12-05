@@ -112,6 +112,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnActScopOverridingBaseEnergy!           : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _labelActScopOverridingBaseEnergy!         : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupModifyActCoZoneRadiusOffset!         : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _btnActCoZoneRadiusOffset!                 : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelActCoZoneRadiusOffset!               : Ui_Interfaces_IUiLabel.IUiLabel;
+
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnType,                                       callback : this._onTouchedBtnType },
@@ -164,6 +168,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._groupModifyActScopOverridingBaseEnergy,        callback : this._onTouchedGroupModifyActScopOverridingBaseEnergy },
             { ui : this._btnActScopOverridingBaseEnergy,                callback : this._onTouchedBtnActScopOverridingBaseEnergy },
+
+            { ui : this._groupModifyActCoZoneRadiusOffset,              callback : this._onTouchedGroupModifyActCoZoneRadiusOffset },
+            { ui : this._btnActCoZoneRadiusOffset,                      callback : this._onTouchedBtnActCoZoneRadiusOffset },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
@@ -787,6 +794,45 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
+    private _onTouchedBtnActCoZoneRadiusOffset(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1029),
+        });
+    }
+    private _onTouchedGroupModifyActCoZoneRadiusOffset(): void {
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        const act = action.getActCoZoneRadiusOffset();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Multiplier),
+            minValue     : -WarEvents_Constants.Event.MaxMultiplier,
+            maxValue     : WarEvents_Constants.Event.MaxMultiplier,
+            currentValue : act?.getMultiplierPct() ?? 100,
+            callback     : newMultiplierPct => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+                getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Offset),
+                minValue     : -WarEvents_Constants.Event.MaxOffset,
+                maxValue     : WarEvents_Constants.Event.MaxOffset,
+                currentValue : act?.getOffset() ?? 0,
+                callback     : newOffset => {
+                    const multiplierAndOffset = MultiplierAndOffset.fromJson({
+                        multiplierPct : newMultiplierPct,
+                        offset        : newOffset,
+                    });
+                    if (MultiplierAndOffsets_Utils.checkIsDefault(multiplierAndOffset)) {
+                        action.setActCoZoneRadiusOffset(null);
+                    } else {
+                        action.setActCoZoneRadiusOffset(multiplierAndOffset);
+                    }
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                },
+            }),
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
     ////////////////////////////////////////////////////////////////////////////////
     // View functions.
     ////////////////////////////////////////////////////////////////////////////////
@@ -815,6 +861,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActCoBoardCostPercentageOffset.setLangText(Lang_TextType.TextType.CoBoardCostPercentageOffset);
         this._btnActCopOverridingBaseEnergy.setLangText(Lang_TextType.TextType.CopOverridingBaseEnergy);
         this._btnActScopOverridingBaseEnergy.setLangText(Lang_TextType.TextType.ScopOverridingBaseEnergy);
+        this._btnActCoZoneRadiusOffset.setLangText(Lang_TextType.TextType.CoZoneRadiusOffset);
 
         this._updateLabelDescAndLabelError();
 
@@ -835,6 +882,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelActCoBoardCostPercentageOffset();
         this._updateLabelActCopOverridingBaseEnergy();
         this._updateLabelActScopOverridingBaseEnergy();
+        this._updateLabelActCoZoneRadiusOffset();
     }
 
     private _updateLabelDescAndLabelError(): void {
@@ -965,6 +1013,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateLabelActScopOverridingBaseEnergy(): void {
         const act = this._getAction()?.getActScopOverridingBaseEnergy();
         this._labelActScopOverridingBaseEnergy.setText(act == null
+            ? ``
+            : MultiplierAndOffsets_Utils.getBriefDesc(act),
+        );
+    }
+
+    private _updateLabelActCoZoneRadiusOffset(): void {
+        const act = this._getAction()?.getActCoZoneRadiusOffset();
+        this._labelActCoZoneRadiusOffset.setText(act == null
             ? ``
             : MultiplierAndOffsets_Utils.getBriefDesc(act),
         );

@@ -105,6 +105,16 @@ export function checkIsValid(action: AuxiliaryTypes_AuxiliaryTypes.Undefinable<W
 
     {
         if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
+            str                  : action.getActCoZoneRadiusOffset(),
+            expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoZoneRadiusOffset,
+            customCounterNameSet : customCounterNameSet,
+        })) {
+            return false;
+        }
+    }
+
+    {
+        if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
             str                  : action.getActFund(),
             expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund,
             customCounterNameSet : customCounterNameSet,
@@ -166,6 +176,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActCoBoardCostPercentageOffset()    ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset.getTitleText()}: ${data.getActCoBoardCostPercentageOffset()}` : null,
         data.getActCopOverridingBaseEnergy()        ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy.getTitleText()}: ${data.getActCopOverridingBaseEnergy()}`         : null,
         data.getActScopOverridingBaseEnergy()       ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy.getTitleText()}: ${data.getActScopOverridingBaseEnergy()}`       : null,
+        data.getActCoZoneRadiusOffset()             ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoZoneRadiusOffset.getTitleText()}: ${data.getActCoZoneRadiusOffset()}`                   : null,
         data.getActFund()                           ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund.getTitleText()}: ${data.getActFund()}`                                               : null,
         data.getActIsSkipTurn()                     ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActSkipTurn.getTitleText()}: ${data.getActIsSkipTurn()}`                                     : null,
         data.getActCoUsingSkillType()               ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText()}: ${data.getActCoUsingSkillType()}`                       : null,
@@ -273,6 +284,18 @@ export function getErrorTip(data: WeaSetPlayerStateExpr, customCounterNameSet: S
     }
 
     {
+        const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoZoneRadiusOffset;
+        const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
+            str                  : data.getActCoZoneRadiusOffset(),
+            expressionInfo       : info,
+            customCounterNameSet : customCounterNameSet,
+        });
+        if (errorData.errorCode) {
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+        }
+    }
+
+    {
         const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund;
         const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
             str                  : data.getActFund(),
@@ -362,6 +385,7 @@ function generatePlayerDataForWeaSetPlayerState(action: WeaSetPlayerStateExpr, p
     const coBoardCostPercentageOffset = evalActCoBoardCostPercentageOffsetForPlayer(action, player);
     const copOverridingBaseEnergy     = evalActCopOverridingBaseEnergyForPlayer(action, player);
     const scopOverridingBaseEnergy    = evalActScopOverridingBaseEnergyForPlayer(action, player);
+    const coZoneRadiusOffset          = evalActCoZoneRadiusOffsetForPlayer(action, player);
     const isSkipTurn                  = evalActIsSkipTurnForPlayer(action, player);
     const coUsingSkillType            = evalActCoUsingSkillTypeForPlayer(action, player);
     const activateCoSkillType         = evalActActivateCoSkillTypeForPlayer(action, player);
@@ -376,6 +400,7 @@ function generatePlayerDataForWeaSetPlayerState(action: WeaSetPlayerStateExpr, p
         coBoardCostPercentageOffset : coBoardCostPercentageOffset,
         copOverridingBaseEnergy     : copOverridingBaseEnergy,
         scopOverridingBaseEnergy    : scopOverridingBaseEnergy,
+        coZoneRadiusOffset          : coZoneRadiusOffset,
         isSkipTurn                  : isSkipTurn,
         coUsingSkillType            : coUsingSkillType,
         activateCoSkillType         : activateCoSkillType,
@@ -536,6 +561,24 @@ function evalActScopOverridingBaseEnergyForPlayer(action: WeaSetPlayerStateExpr,
         Players_Constants.ScopOverridingBaseEnergy.Min,
         Players_Constants.ScopOverridingBaseEnergy.Max,
     );
+}
+
+function evalActCoZoneRadiusOffsetForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): number | null {
+    const act = action.getActCoZoneRadiusOffset();
+    if (!act) {
+        return null;
+    }
+
+    try {
+        const epResult = ExpressionParsers_Parser.Parser.getParseResult(act).eval(new ExpressionParsers_Contexts_Player.Player(player), false);
+        if (epResult instanceof ExpressionParsers_Results_Num.Num) {
+            return Players_Utils_Common.getValidCoZoneRadiusOffset(epResult.num);
+        } else {
+            return null;
+        }
+    } catch {
+        return null;
+    }
 }
 
 function evalActIsSkipTurnForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): boolean | null {

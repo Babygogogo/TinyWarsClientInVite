@@ -15,6 +15,7 @@ export const ExpressionInfoDict: {
     ActCoBoardCostPercentageOffset  : ExpressionParsers_Types.EpExpressionInfo;
     ActCopOverridingBaseEnergy      : ExpressionParsers_Types.EpExpressionInfo;
     ActScopOverridingBaseEnergy     : ExpressionParsers_Types.EpExpressionInfo;
+    ActCoZoneRadiusOffset           : ExpressionParsers_Types.EpExpressionInfo;
     ActSkipTurn                     : ExpressionParsers_Types.EpExpressionInfo;
     ActCoUsingSkillType             : ExpressionParsers_Types.EpExpressionInfo;
     ActActivateCoSkillType          : ExpressionParsers_Types.EpExpressionInfo;
@@ -81,6 +82,13 @@ export const ExpressionInfoDict: {
         isRequired   : false,
         getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy),
         getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1022),
+    },
+    ActCoZoneRadiusOffset : {
+        contextType  : ExpressionParsers_Enums.ContextType.Player,
+        resultTypes  : [ExpressionParsers_Enums.ResultType.Number],
+        isRequired   : false,
+        getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset),
+        getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1027),
     },
     ActSkipTurn : {
         contextType  : ExpressionParsers_Enums.ContextType.Player,

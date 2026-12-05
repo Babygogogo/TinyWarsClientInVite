@@ -23,6 +23,7 @@ export interface WeaSetPlayerStateSimpleJson extends $ProtoSchemaJsonBase {
     actCoBoardCostPercentageOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     actCopOverridingBaseEnergy?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     actScopOverridingBaseEnergy?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    actCoZoneRadiusOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 }
 
 export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
@@ -42,6 +43,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     private _actCoBoardCostPercentageOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     private _actCopOverridingBaseEnergy?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     private _actScopOverridingBaseEnergy?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    private _actCoZoneRadiusOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimple {
         return new WeaSetPlayerStateSimple().loadJson(obj);
@@ -63,6 +65,7 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoBoardCostPercentageOffset) : null);
         this.setActCopOverridingBaseEnergy(obj.actCopOverridingBaseEnergy != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCopOverridingBaseEnergy) : null);
         this.setActScopOverridingBaseEnergy(obj.actScopOverridingBaseEnergy != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actScopOverridingBaseEnergy) : null);
+        this.setActCoZoneRadiusOffset(obj.actCoZoneRadiusOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoZoneRadiusOffset) : null);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimpleJson {
@@ -146,6 +149,11 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         {
             const value = this.getActScopOverridingBaseEnergy();
             (value != null) && (obj.actScopOverridingBaseEnergy = value.toJson());
+        }
+
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            (value != null) && (obj.actCoZoneRadiusOffset = value.toJson());
         }
         return obj;
     }
@@ -263,6 +271,13 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            if (value != null) {
+                value.toWriter(writer.uint32(170).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -338,6 +353,10 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
 
                 case 20:
                     msg.setActScopOverridingBaseEnergy($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
+                    break;
+
+                case 21:
+                    msg.setActCoZoneRadiusOffset($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -548,5 +567,18 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     }
     public createIfNotExistsActScopOverridingBaseEnergy(): $Message$CommonProto$Structure$MultiplierAndOffset {
         return this._actScopOverridingBaseEnergy ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
+    }
+
+    public checkHasActCoZoneRadiusOffset(): boolean {
+        return this._actCoZoneRadiusOffset != null;
+    }
+    public getActCoZoneRadiusOffset(): $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined {
+        return this._actCoZoneRadiusOffset;
+    }
+    public setActCoZoneRadiusOffset(value: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined): void {
+        this._actCoZoneRadiusOffset = value;
+    }
+    public createIfNotExistsActCoZoneRadiusOffset(): $Message$CommonProto$Structure$MultiplierAndOffset {
+        return this._actCoZoneRadiusOffset ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
     }
 }

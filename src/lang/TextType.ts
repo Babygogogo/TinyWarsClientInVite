@@ -3461,6 +3461,7 @@ export const TextType = {
     Comparator : 1874,
     CoOnboard : 1521,
     CopOverridingBaseEnergy : 2591,
+    CoZoneRadiusOffset : 2593,
     CustomNameId : 2532,
     DefBonus$ : 2179,
     DefeatIfCaptured : 1457,

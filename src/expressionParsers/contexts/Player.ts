@@ -30,6 +30,7 @@ export class Player extends ExpressionParsers_Contexts_Base.Base {
     private static readonly VnCoBoardCostPercentageOffset   = "coBoardCostPercentageOffset";
     private static readonly VnCopOverridingBaseEnergy       = "copOverridingBaseEnergy";
     private static readonly VnScopOverridingBaseEnergy      = "scopOverridingBaseEnergy";
+    private static readonly VnCoZoneRadiusOffset            = "coZoneRadiusOffset";
     private static readonly VnCoZoneRadius                  = "coZoneRadius";
     private static readonly VnCoZoneRadius0                 = "coZoneRadius0";
     private static readonly VnCoZoneRadius1                 = "coZoneRadius1";
@@ -55,6 +56,7 @@ export class Player extends ExpressionParsers_Contexts_Base.Base {
         variables.set(Player.VnCoBoardCostPercentageOffset, { desc : Lang_TextType.TextType.A1006, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
         variables.set(Player.VnCopOverridingBaseEnergy,     { desc : Lang_TextType.TextType.A1023, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
         variables.set(Player.VnScopOverridingBaseEnergy,    { desc : Lang_TextType.TextType.A1024, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
+        variables.set(Player.VnCoZoneRadiusOffset,          { desc : Lang_TextType.TextType.A1028, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
         variables.set(Player.VnCoZoneRadius,                { desc : Lang_TextType.TextType.A0772, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
         variables.set(Player.VnCoZoneRadius0,               { desc : Lang_TextType.TextType.A0773, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
         variables.set(Player.VnCoZoneRadius1,               { desc : Lang_TextType.TextType.A0774, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
@@ -127,6 +129,7 @@ export class Player extends ExpressionParsers_Contexts_Base.Base {
             case Player.VnCoBoardCostPercentageOffset   : return new ExpressionParsers_Results_Num.Num(war, this._player.getCoBoardCostPercentageOffset());
             case Player.VnCopOverridingBaseEnergy       : return new ExpressionParsers_Results_Num.Num(war, this._player.getCopOverridingBaseEnergy() ?? -2);
             case Player.VnScopOverridingBaseEnergy      : return new ExpressionParsers_Results_Num.Num(war, this._player.getScopOverridingBaseEnergy() ?? -2);
+            case Player.VnCoZoneRadiusOffset            : return new ExpressionParsers_Results_Num.Num(war, this._player.getCoZoneRadiusOffset());
             case Player.VnCoZoneRadius                  : return this.resolveCoZoneRadius(isRestricted);
             case Player.VnCoZoneRadius0                 : return this.resolveCoZoneRadius0();
             case Player.VnCoZoneRadius1                 : return this.resolveCoZoneRadius1();

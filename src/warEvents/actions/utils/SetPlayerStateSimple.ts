@@ -87,6 +87,11 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
             actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
         }
     }
+    {
+        if (data.getActCoZoneRadiusOffset()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset));
+        }
+    }
 
     if (!actTextArray.length) {
         actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.A0957));
@@ -187,6 +192,11 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     {
         if (data.getActScopOverridingBaseEnergy()) {
             actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
+        }
+    }
+    {
+        if (data.getActCoZoneRadiusOffset()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset));
         }
     }
 
@@ -319,6 +329,14 @@ export function getErrorTip(data: WeaSetPlayerStateSimple, mapSize: AuxiliaryTyp
             return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
         }
     }
+    {
+        const act = data.getActCoZoneRadiusOffset();
+        if ((act != null)                                       &&
+            (!MultiplierAndOffsets_Utils.checkIsValid(act))
+        ) {
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset));
+        }
+    }
 
     if (
         (data.getActFund() == null)                         &&
@@ -331,7 +349,8 @@ export function getErrorTip(data: WeaSetPlayerStateSimple, mapSize: AuxiliaryTyp
         (data.getActCoMaxBoardCountOffset() == null)        &&
         (data.getActCoBoardCostPercentageOffset() == null)  &&
         (data.getActCopOverridingBaseEnergy() == null)      &&
-        (data.getActScopOverridingBaseEnergy() == null)
+        (data.getActScopOverridingBaseEnergy() == null)     &&
+        (data.getActCoZoneRadiusOffset() == null)
     ) {
         return Lang_Utils.getText(Lang_TextType.TextType.A0957);
     }
@@ -411,6 +430,7 @@ export async function executeAsLocalWar(action: WeaSetPlayerStateSimple, war: Ba
                 coBoardCostPercentageOffset : evalActCoBoardCostPercentageOffset(action, player),
                 copOverridingBaseEnergy     : evalActCopOverridingBaseEnergy(action, player),
                 scopOverridingBaseEnergy    : evalActScopOverridingBaseEnergy(action, player),
+                coZoneRadiusOffset          : evalActCoZoneRadiusOffset(action, player),
                 isSkipTurn                  : evalActIsSkipTurn(action, player),
                 coUsingSkillType            : evalActCoUsingSkillType(action, player),
                 activateCoSkillType         : evalActActivateCoSkillType(action, player),
@@ -508,6 +528,15 @@ function evalActScopOverridingBaseEnergy(action: WeaSetPlayerStateSimple, player
         Players_Constants.ScopOverridingBaseEnergy.Min,
         Players_Constants.ScopOverridingBaseEnergy.Max,
     );
+}
+
+function evalActCoZoneRadiusOffset(action: WeaSetPlayerStateSimple, player: Players_Player.Player): number | null {
+    const act = action.getActCoZoneRadiusOffset();
+    if (act == null) {
+        return null;
+    }
+
+    return Players_Utils_Common.getValidCoZoneRadiusOffset(MultiplierAndOffsets_Utils.getResultValue(act, player.getCoZoneRadiusOffset()));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
