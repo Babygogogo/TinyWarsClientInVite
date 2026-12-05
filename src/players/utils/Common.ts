@@ -92,6 +92,19 @@ export function getValidScopOverridingBaseEnergy(energy: number | null): number 
         });
 }
 
+export function checkIsValidCoZoneRadiusOffset(offset: number): boolean {
+    return (Math.floor(offset) === offset)
+        && (offset >= Players_Constants.CoZoneRadiusOffset.Min)
+        && (offset <= Players_Constants.CoZoneRadiusOffset.Max);
+}
+export function getValidCoZoneRadiusOffset(offset: number): number {
+    return Numbers_Utils.getValueInRange({
+        minValue : Players_Constants.CoZoneRadiusOffset.Min,
+        maxValue : Players_Constants.CoZoneRadiusOffset.Max,
+        rawValue : Math.floor(offset),
+    });
+}
+
 export function getPlayersCountUnneutral(playerManagerData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayerManager>): number {
     const playerIndexSet = new Set<number>();
     for (const playerData of playerManagerData ? playerManagerData.getPlayers() : []) {

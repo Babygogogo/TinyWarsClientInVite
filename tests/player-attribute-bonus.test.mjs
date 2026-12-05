@@ -104,7 +104,7 @@ function makeGcData(CoBasicCfg, coMap) {
   }
 }
 
-function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new Set([1]), allCoUnits = [], view = null } = {}) {
+function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new Set([1]), allCoUnits = [], view = null, opaCoZoneRadiusModifier = () => 0 } = {}) {
   return {
     getGcData: () => gcData,
     getView: () => view,
@@ -124,7 +124,7 @@ function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new 
     }),
     getWeatherManager: () => ({ getCurrentWeatherType: () => 1 }),
     getWarEventManager: () => ({
-      getOpaCoZoneRadiusModifier: () => 0,
+      getOpaCoZoneRadiusModifier: opaCoZoneRadiusModifier,
       checkOpaCanActivateCoSkill: () => null,
     }),
     getUnitMap: () => ({ getAllCoUnits: () => allCoUnits, getCoGridIndexListOnMap: () => [] }),
@@ -297,6 +297,179 @@ test('getCoMaxBoardCount and Unit.checkCanCoBoardAfterMovePath enforce DoR, Empt
   player.startRunning(war)
   assert.equal(player.getCoMaxBoardCount(), 0)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
+})
+
+test('SerialPlayer protobuf and JSON round-trip preserve playerAttributeBonus.coZoneRadiusOffset', async () => {
+  const { SerialPlayer } = await runtime
+
+  for (const offset of [-1000, -3, 2, 1000]) {
+    const encoded = makeBaseSerialPlayer(SerialPlayer, 1, { coZoneRadiusOffset: offset }).encode()
+    const decoded = SerialPlayer.decode(encoded)
+    const bonus = decoded.getPlayerAttributeBonus()
+    assert.equal(bonus?.checkHasCoZoneRadiusOffset(), true)
+    assert.equal(bonus?.getCoZoneRadiusOffset(), offset)
+
+    const jsonRoundTrip = SerialPlayer.fromJson(decoded.toJson())
+    const jsonBonus = jsonRoundTrip.getPlayerAttributeBonus()
+    assert.equal(jsonBonus?.checkHasCoZoneRadiusOffset(), true)
+    assert.equal(jsonBonus?.getCoZoneRadiusOffset(), offset)
+  }
+
+  const zeroDecoded = SerialPlayer.decode(makeBaseSerialPlayer(SerialPlayer, 1, { coZoneRadiusOffset: 0 }).encode())
+  assert.equal(zeroDecoded.getPlayerAttributeBonus()?.checkHasCoZoneRadiusOffset() ?? false, false)
+  assert.equal(zeroDecoded.getPlayerAttributeBonus()?.getCoZoneRadiusOffset() ?? 0, 0)
+
+  const absentDecoded = SerialPlayer.decode(makeBaseSerialPlayer(SerialPlayer, 1).encode())
+  assert.equal(absentDecoded.getPlayerAttributeBonus(), undefined)
+
+  const combinedEncoded = makeBaseSerialPlayer(SerialPlayer, 1, {
+    coMaxBoardCountOffset: 2,
+    coBoardCostPercentageOffset: -50,
+    copOverridingBaseEnergy: 0,
+    scopOverridingBaseEnergy: 40000,
+    coZoneRadiusOffset: -3,
+  }).encode()
+  const combinedDecoded = SerialPlayer.decode(combinedEncoded)
+  const combinedBonus = combinedDecoded.getPlayerAttributeBonus()
+  assert.equal(combinedBonus?.getCoMaxBoardCountOffset(), 2)
+  assert.equal(combinedBonus?.getCoBoardCostPercentageOffset(), -50)
+  assert.equal(combinedBonus?.getCopOverridingBaseEnergy(), 0)
+  assert.equal(combinedBonus?.getScopOverridingBaseEnergy(), 40000)
+  assert.equal(combinedBonus?.getCoZoneRadiusOffset(), -3)
+
+  const combinedJson = SerialPlayer.fromJson(combinedDecoded.toJson()).getPlayerAttributeBonus()
+  assert.equal(combinedJson?.getCoMaxBoardCountOffset(), 2)
+  assert.equal(combinedJson?.getCoBoardCostPercentageOffset(), -50)
+  assert.equal(combinedJson?.getCopOverridingBaseEnergy(), 0)
+  assert.equal(combinedJson?.getScopOverridingBaseEnergy(), 40000)
+  assert.equal(combinedJson?.getCoZoneRadiusOffset(), -3)
+})
+
+test('Player validates coZoneRadiusOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {
+  const { SerialPlayer, CoBasicCfg, internal } = await runtime
+  const gcData = makeGcData(CoBasicCfg, new Map([
+    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 1, maxBoardCount: 1, coCategoryId: 1, zoneRadius: 2, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [], superPowerSkillIds: [], aiBoardUnitTypeAndScore: [] })],
+  ]))
+
+  const player = new internal.Players_Player.Player()
+  player.init(makeBaseSerialPlayer(SerialPlayer, 1, { coZoneRadiusOffset: 3 }), gcData, false)
+  player.startRunning(makeFakeWar(gcData, { hasFog: true, teamIndex: 1, watcherTeams: new Set([1]) }))
+  assert.equal(player.getCoZoneRadiusOffset(), 3)
+
+  // Boundary values
+  player.setCoZoneRadiusOffset(-1000)
+  assert.equal(player.getCoZoneRadiusOffset(), -1000)
+  player.setCoZoneRadiusOffset(1000)
+  assert.equal(player.getCoZoneRadiusOffset(), 1000)
+
+  // Reject out-of-range and non-integer
+  for (const bad of [-1001, 1001, 1.5, NaN]) {
+    assert.throws(
+      () => player.setCoZoneRadiusOffset(bad),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_16,
+    )
+    assert.throws(
+      () => player.init(makeBaseSerialPlayer(SerialPlayer, 1, { coZoneRadiusOffset: bad }), gcData, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_16,
+    )
+  }
+
+  // Clamping and delta addition
+  player.setAndValidateCoZoneRadiusOffset(1500.9)
+  assert.equal(player.getCoZoneRadiusOffset(), 1000)
+  player.addCoZoneRadiusOffset(50)
+  assert.equal(player.getCoZoneRadiusOffset(), 1000)
+  player.setAndValidateCoZoneRadiusOffset(-1500.2)
+  assert.equal(player.getCoZoneRadiusOffset(), -1000)
+  player.addCoZoneRadiusOffset(-5)
+  assert.equal(player.getCoZoneRadiusOffset(), -1000)
+  player.setCoZoneRadiusOffset(2)
+  player.addCoZoneRadiusOffset(-5)
+  assert.equal(player.getCoZoneRadiusOffset(), -3)
+
+  // Serialization preserves non-zero offset (including under fog for enemy team)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([2])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    const bonus = serial.getPlayerAttributeBonus()
+    assert.equal(bonus?.checkHasCoZoneRadiusOffset(), true)
+    assert.equal(bonus?.getCoZoneRadiusOffset(), -3)
+  }
+
+  // Zero offset omits playerAttributeBonus
+  player.setCoZoneRadiusOffset(0)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([1])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    assert.equal(serial.getPlayerAttributeBonus(), null)
+  }
+})
+
+test('getCoZoneRadius and checkIsInCoZone combine zoneRadius, energy expansion, coZoneRadiusOffset, and OPA modifier', async () => {
+  const { SerialPlayer, CoBasicCfg, GridIndex, internal } = await runtime
+  const gcData = makeGcData(CoBasicCfg, new Map([
+    [1, CoBasicCfg.fromJson({
+      coId: 1,
+      coEnergyTypeId: internal.Cos_Constants.EnergyTypeId.Dor,
+      maxBoardCount: 1,
+      coCategoryId: 1,
+      zoneRadius: 1,
+      zoneExpansionEnergyList: [30, 80],
+      coEnergyRequirementParams: [0, 0],
+      passiveSkillIds: [],
+      powerSkillIds: [],
+      superPowerSkillIds: [],
+      aiBoardUnitTypeAndScore: [],
+    })],
+  ]))
+
+  let opaModifier = 0
+  const war = makeFakeWar(gcData, { opaCoZoneRadiusModifier: () => opaModifier })
+  const player = new internal.Players_Player.Player()
+  player.init(makeBaseSerialPlayer(SerialPlayer, 1), gcData, false)
+  player.startRunning(war)
+
+  const coLocations = [new GridIndex(2, 2)]
+  assert.equal(player.getCoZoneRadius(), 1)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 3), coLocations), true)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 4), coLocations), false)
+
+  // Energy expansion (+1 at energy 30) + positive offset (+2) -> radius 4
+  player._setCoCurrentEnergy(30, false)
+  player.setCoZoneRadiusOffset(2)
+  assert.equal(player.getCoZoneRadius(), 4)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 6), coLocations), true)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 7), coLocations), false)
+
+  // Additive combination before clamping: base 1 + expansion 1 + offset -3 + opa +2 === 1
+  player.setCoZoneRadiusOffset(-3)
+  opaModifier = 2
+  assert.equal(player.getCoZoneRadius(), 1)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 3), coLocations), true)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 4), coLocations), false)
+
+  // Fractional OPA modifier floors combined sum: 1 + 1 + 1 + 0.9 = 3.9 -> 3; 1 + 1 - 1 - 0.1 = 0.9 -> 0
+  player.setCoZoneRadiusOffset(1)
+  opaModifier = 0.9
+  assert.equal(player.getCoZoneRadius(), 3)
+  player.setCoZoneRadiusOffset(-1)
+  opaModifier = -0.1
+  assert.equal(player.getCoZoneRadius(), 0)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 2), coLocations), true)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 3), coLocations), false)
+
+  // Negative combined sum clamps to 0
+  player.setCoZoneRadiusOffset(-10)
+  opaModifier = -5
+  assert.equal(player.getCoZoneRadius(), 0)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 2), coLocations), true)
+  assert.equal(player.checkIsInCoZone(new GridIndex(2, 3), coLocations), false)
 })
 
 test('Player validates coBoardCostPercentageOffset in [-1000, 1000], clamps safely, and serializes across fog/SFW/MFR', async () => {

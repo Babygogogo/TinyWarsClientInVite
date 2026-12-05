@@ -44,3 +44,8 @@ export const enum ScopOverridingBaseEnergy {
     Min = -1,
     Max = 1000000,
 }
+
+export const enum CoZoneRadiusOffset {
+    Min = -1000,
+    Max = 1000,
+}

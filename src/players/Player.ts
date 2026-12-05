@@ -48,6 +48,7 @@ export class Player implements Players_Player.Player {
     private _coBoardCostPercentageOffset        = 0;
     private _copOverridingBaseEnergy            : number | null = null;
     private _scopOverridingBaseEnergy           : number | null = null;
+    private _coZoneRadiusOffset                 = 0;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -131,6 +132,7 @@ export class Player implements Players_Player.Player {
         this.setCoBoardCostPercentageOffset(playerAttributeBonus?.getCoBoardCostPercentageOffset() ?? 0);
         this.setCopOverridingBaseEnergy(playerAttributeBonus?.getCopOverridingBaseEnergy() ?? null, needUpdateView);
         this.setScopOverridingBaseEnergy(playerAttributeBonus?.getScopOverridingBaseEnergy() ?? null, needUpdateView);
+        this.setCoZoneRadiusOffset(playerAttributeBonus?.getCoZoneRadiusOffset() ?? 0);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -242,10 +244,12 @@ export class Player implements Players_Player.Player {
         const coBoardCostPercentageOffset   = this.getCoBoardCostPercentageOffset();
         const copOverridingBaseEnergy       = this.getCopOverridingBaseEnergy();
         const scopOverridingBaseEnergy      = this.getScopOverridingBaseEnergy();
+        const coZoneRadiusOffset            = this.getCoZoneRadiusOffset();
         if ((coMaxBoardCountOffset === 0)       &&
             (coBoardCostPercentageOffset === 0) &&
             (copOverridingBaseEnergy == null)   &&
-            (scopOverridingBaseEnergy == null)
+            (scopOverridingBaseEnergy == null)  &&
+            (coZoneRadiusOffset === 0)
         ) {
             return null;
         }
@@ -262,6 +266,9 @@ export class Player implements Players_Player.Player {
         }
         if (scopOverridingBaseEnergy != null) {
             bonus.scopOverridingBaseEnergy = scopOverridingBaseEnergy;
+        }
+        if (coZoneRadiusOffset !== 0) {
+            bonus.coZoneRadiusOffset = coZoneRadiusOffset;
         }
         return bonus;
     }
@@ -603,7 +610,7 @@ export class Player implements Players_Player.Player {
         return Numbers_Utils.getValueInRange({
             minValue : 0,
             maxValue : Numbers_Constants.MaxInt32,
-            rawValue : Math.floor(radius + this.getWar().getWarEventManager().getOpaCoZoneRadiusModifier(this.getPlayerIndex())),
+            rawValue : Math.floor(radius + this.getCoZoneRadiusOffset() + this.getWar().getWarEventManager().getOpaCoZoneRadiusModifier(this.getPlayerIndex())),
         });
     }
     public getCoGridIndexListOnMap(): AuxiliaryTypes_GridIndex.GridIndex[] {
@@ -815,6 +822,23 @@ export class Player implements Players_Player.Player {
     }
     public setAndValidateScopOverridingBaseEnergy(energy: number | null, needUpdateView: boolean): void {
         this.setScopOverridingBaseEnergy(Players_Utils_Common.getValidScopOverridingBaseEnergy(energy), needUpdateView);
+    }
+
+    public getCoZoneRadiusOffset(): number {
+        return this._coZoneRadiusOffset;
+    }
+    public setCoZoneRadiusOffset(offset: number): void {
+        if (!Players_Utils_Common.checkIsValidCoZoneRadiusOffset(offset)) {
+            throw Helpers_Misc.newError(`Invalid coZoneRadiusOffset: ${offset}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_16);
+        }
+
+        this._coZoneRadiusOffset = offset;
+    }
+    public setAndValidateCoZoneRadiusOffset(offset: number): void {
+        this.setCoZoneRadiusOffset(Players_Utils_Common.getValidCoZoneRadiusOffset(offset));
+    }
+    public addCoZoneRadiusOffset(delta: number): void {
+        this.setAndValidateCoZoneRadiusOffset(this.getCoZoneRadiusOffset() + delta);
     }
 
     public getUnitCostModifier(unitTypeId: number): number {

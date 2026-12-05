@@ -6,6 +6,7 @@ export interface PlayerAttributeBonusJson extends $ProtoSchemaJsonBase {
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
     scopOverridingBaseEnergy?: number | null | undefined;
+    coZoneRadiusOffset?: number | null | undefined;
 }
 
 export class PlayerAttributeBonus extends $ProtoSchemaBase {
@@ -13,6 +14,7 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
     private _scopOverridingBaseEnergy?: number | null | undefined;
+    private _coZoneRadiusOffset?: number | null | undefined;
 
     public static fromJson(obj: PlayerAttributeBonusJson): PlayerAttributeBonus {
         return new PlayerAttributeBonus().loadJson(obj);
@@ -22,6 +24,7 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
         this.setScopOverridingBaseEnergy(obj.scopOverridingBaseEnergy);
+        this.setCoZoneRadiusOffset(obj.coZoneRadiusOffset);
         return this;
     }
     public override toJson(obj?: PlayerAttributeBonusJson): PlayerAttributeBonusJson {
@@ -45,6 +48,11 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         {
             const value = this.getScopOverridingBaseEnergy();
             (value != null) && (obj.scopOverridingBaseEnergy = value);
+        }
+
+        {
+            const value = this.getCoZoneRadiusOffset();
+            (value != null) && (obj.coZoneRadiusOffset = value);
         }
         return obj;
     }
@@ -78,6 +86,13 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getCoZoneRadiusOffset();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(40).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -105,6 +120,10 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
 
                 case 4:
                     msg.setScopOverridingBaseEnergy(reader.int32());
+                    break;
+
+                case 5:
+                    msg.setCoZoneRadiusOffset(reader.int32());
                     break;
 
                 default:
@@ -170,5 +189,19 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
     }
     public setScopOverridingBaseEnergy(value: number | null | undefined): void {
         this._scopOverridingBaseEnergy = value;
+    }
+
+    public checkHasCoZoneRadiusOffset(): boolean {
+        return this._coZoneRadiusOffset != null;
+    }
+    public getCoZoneRadiusOffset(): number {
+        return this._coZoneRadiusOffset ?? 0;
+    }
+    public setCoZoneRadiusOffset(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._coZoneRadiusOffset = null;
+        } else {
+            this._coZoneRadiusOffset = value;
+        }
     }
 }
