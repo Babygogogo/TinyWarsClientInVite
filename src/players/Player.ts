@@ -46,6 +46,8 @@ export class Player implements Players_Player.Player {
     private _isSkipTurn                         = false;
     private _coMaxBoardCountOffset              = 0;
     private _coBoardCostPercentageOffset        = 0;
+    private _copOverridingBaseEnergy            : number | null = null;
+    private _scopOverridingBaseEnergy           : number | null = null;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -123,8 +125,12 @@ export class Player implements Players_Player.Player {
         this.setGridMarkList(data.getMarkedGridArray());
         this._setHiddenGridMarkTypeIdList(data.getHiddenGridMarkTypeIdArray());
         this.setIsSkipTurn(data.getIsSkipTurn());
-        this.setCoMaxBoardCountOffset(data.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset() ?? 0);
-        this.setCoBoardCostPercentageOffset(data.getPlayerAttributeBonus()?.getCoBoardCostPercentageOffset() ?? 0);
+
+        const playerAttributeBonus = data.getPlayerAttributeBonus();
+        this.setCoMaxBoardCountOffset(playerAttributeBonus?.getCoMaxBoardCountOffset() ?? 0);
+        this.setCoBoardCostPercentageOffset(playerAttributeBonus?.getCoBoardCostPercentageOffset() ?? 0);
+        this.setCopOverridingBaseEnergy(playerAttributeBonus?.getCopOverridingBaseEnergy() ?? null, needUpdateView);
+        this.setScopOverridingBaseEnergy(playerAttributeBonus?.getScopOverridingBaseEnergy() ?? null, needUpdateView);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -234,7 +240,13 @@ export class Player implements Players_Player.Player {
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
         const coMaxBoardCountOffset         = this.getCoMaxBoardCountOffset();
         const coBoardCostPercentageOffset   = this.getCoBoardCostPercentageOffset();
-        if ((coMaxBoardCountOffset === 0) && (coBoardCostPercentageOffset === 0)) {
+        const copOverridingBaseEnergy       = this.getCopOverridingBaseEnergy();
+        const scopOverridingBaseEnergy      = this.getScopOverridingBaseEnergy();
+        if ((coMaxBoardCountOffset === 0)       &&
+            (coBoardCostPercentageOffset === 0) &&
+            (copOverridingBaseEnergy == null)   &&
+            (scopOverridingBaseEnergy == null)
+        ) {
             return null;
         }
 
@@ -244,6 +256,12 @@ export class Player implements Players_Player.Player {
         }
         if (coBoardCostPercentageOffset !== 0) {
             bonus.coBoardCostPercentageOffset = coBoardCostPercentageOffset;
+        }
+        if (copOverridingBaseEnergy != null) {
+            bonus.copOverridingBaseEnergy = copOverridingBaseEnergy;
+        }
+        if (scopOverridingBaseEnergy != null) {
+            bonus.scopOverridingBaseEnergy = scopOverridingBaseEnergy;
         }
         return bonus;
     }
@@ -528,14 +546,21 @@ export class Player implements Players_Player.Player {
         return this._coCurrentEnergy;
     }
     public getCoMaxEnergy(): number {
-        return this._getCoRevisedRequiredEnergy(Cos_Utils.getCoMaxEnergy(this.getCoBasicCfg()));
+        const cfg               = this.getCoBasicCfg();
+        const expansionArray    = cfg.getZoneExpansionEnergyList();
+        return this._getCoRevisedRequiredEnergy(Math.max(
+            0,
+            expansionArray[expansionArray.length - 1] ?? 0,
+            this.getCopOverridingBaseEnergy() ?? cfg.getPowerEnergy() ?? 0,
+            this.getScopOverridingBaseEnergy() ?? cfg.getSuperPowerEnergy() ?? 0,
+        ));
     }
     public getCoZoneExpansionEnergyList(): number[] | null {
         const cfg = this.getCoBasicCfg();
         return cfg ? cfg.getZoneExpansionEnergyList() : null;
     }
     public getCoPowerEnergy(): number | null {
-        const energy = this.getCoBasicCfg().getPowerEnergy();
+        const energy = this.getCopOverridingBaseEnergy() ?? this.getCoBasicCfg().getPowerEnergy();
         if ((energy == null) || (energy < 0)) {
             return null;
         } else {
@@ -543,7 +568,7 @@ export class Player implements Players_Player.Player {
         }
     }
     public getCoSuperPowerEnergy(): number | null {
-        const energy = this.getCoBasicCfg().getSuperPowerEnergy();
+        const energy = this.getScopOverridingBaseEnergy() ?? this.getCoBasicCfg().getSuperPowerEnergy();
         if ((energy == null) || (energy < 0)) {
             return null;
         } else {
@@ -643,7 +668,7 @@ export class Player implements Players_Player.Player {
         }
 
         if ((this.checkCoIsUsingActiveSkill())  ||
-            (!this.getCoSkills(skillType))
+            (!this.getCoSkills(skillType).length)
         ) {
             return false;
         }
@@ -748,6 +773,48 @@ export class Player implements Players_Player.Player {
 
     public getCoBoardCostPercentage(): number {
         return Numbers_Utils.getValueInInt32(this.getCoBasicCfg().getBoardCostPercentage() + this.getCoBoardCostPercentageOffset());
+    }
+
+    public getCopOverridingBaseEnergy(): number | null {
+        return this._copOverridingBaseEnergy;
+    }
+    public setCopOverridingBaseEnergy(energy: number | null, needUpdateView: boolean): void {
+        const normalizedEnergy = energy ?? null;
+        if (!Players_Utils_Common.checkIsValidCopOverridingBaseEnergy(normalizedEnergy)) {
+            throw Helpers_Misc.newError(`Invalid copOverridingBaseEnergy: ${energy}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_14);
+        }
+
+        if (this.getCopOverridingBaseEnergy() !== normalizedEnergy) {
+            this._copOverridingBaseEnergy = normalizedEnergy;
+
+            if ((needUpdateView) && (this.getWar2()?.getView())) {
+                Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            }
+        }
+    }
+    public setAndValidateCopOverridingBaseEnergy(energy: number | null, needUpdateView: boolean): void {
+        this.setCopOverridingBaseEnergy(Players_Utils_Common.getValidCopOverridingBaseEnergy(energy), needUpdateView);
+    }
+
+    public getScopOverridingBaseEnergy(): number | null {
+        return this._scopOverridingBaseEnergy;
+    }
+    public setScopOverridingBaseEnergy(energy: number | null, needUpdateView: boolean): void {
+        const normalizedEnergy = energy ?? null;
+        if (!Players_Utils_Common.checkIsValidScopOverridingBaseEnergy(normalizedEnergy)) {
+            throw Helpers_Misc.newError(`Invalid scopOverridingBaseEnergy: ${energy}`, Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_15);
+        }
+
+        if (this.getScopOverridingBaseEnergy() !== normalizedEnergy) {
+            this._scopOverridingBaseEnergy = normalizedEnergy;
+
+            if ((needUpdateView) && (this.getWar2()?.getView())) {
+                Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            }
+        }
+    }
+    public setAndValidateScopOverridingBaseEnergy(energy: number | null, needUpdateView: boolean): void {
+        this.setScopOverridingBaseEnergy(Players_Utils_Common.getValidScopOverridingBaseEnergy(energy), needUpdateView);
     }
 
     public getUnitCostModifier(unitTypeId: number): number {

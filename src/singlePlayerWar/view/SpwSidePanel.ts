@@ -514,6 +514,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (!war.checkIsHumanInTurn())                                                         ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.Power).length)                  ||
             (player.getCoPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);
@@ -535,6 +536,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (!war.checkIsHumanInTurn())                                                         ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.SuperPower).length)             ||
             (player.getCoSuperPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);

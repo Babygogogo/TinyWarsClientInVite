@@ -20,12 +20,15 @@ const runtime = (async () => {
     Object.assign(proto, await module(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
   }
 
+  const dispatchedEvents = []
   const internal = {
     Users_Model: { getSelfUserId: () => 42 },
-    Notifications_Dispatcher: { dispatch() {} },
-    Helpers_Collection: { checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)) },
+    Notifications_Dispatcher: { dispatch(type, data) { dispatchedEvents.push({ type, data }) } },
+    Helpers_Collection: {
+      checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)),
+      pickRandomElement: arr => arr[0],
+    },
     GridMarks_Utils: {},
-    CoSkills_Utils_Common: {},
     CoSkills_Utils_Persistent_SelfUnitCost: { getTotalMultiplier: () => 1 },
     Tiles_Utils_Common: { checkCanCoBoard: () => true },
   }
@@ -53,6 +56,7 @@ const runtime = (async () => {
     Cos_Constants: 'cos/Constants',
     Cos_Utils: 'cos/Utils',
     CoSkills_Constants: 'coSkills/Constants',
+    CoSkills_Utils_Common: 'coSkills/utils/Common',
     Geometries_Constants: 'geometries/Constants',
     Players_Constants: 'players/Constants',
     Players_Utils_Common: 'players/utils/Common',
@@ -66,7 +70,7 @@ const runtime = (async () => {
     internal[name] = loadSource(filename)
   }
 
-  return { ...proto, internal, GridIndex: internal.AuxiliaryTypes_GridIndex.GridIndex }
+  return { ...proto, internal, dispatchedEvents, GridIndex: internal.AuxiliaryTypes_GridIndex.GridIndex }
 })()
 
 function makeBaseSerialPlayer(SerialPlayer, coId = 1, bonus = undefined) {
@@ -100,10 +104,10 @@ function makeGcData(CoBasicCfg, coMap) {
   }
 }
 
-function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new Set([1]), allCoUnits = [] } = {}) {
+function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new Set([1]), allCoUnits = [], view = null } = {}) {
   return {
     getGcData: () => gcData,
-    getView: () => null,
+    getView: () => view,
     getShouldSerializeFullInfoForFreeModeGames: () => false,
     getFogMap: () => ({ checkHasFogCurrently: () => hasFog }),
     getPlayerManager: () => ({ getWatcherTeamIndexesForSelf: () => watcherTeams }),
@@ -111,11 +115,18 @@ function makeFakeWar(gcData, { hasFog = true, teamIndex = 1, watcherTeams = new 
       getPlayerRule: () => ({
         getTeamIndex: () => teamIndex,
         getCanCoBoard: () => true,
+        getCanActivateCoSkill: () => true,
       }),
     }),
-    getTileMap: () => ({ getTile: () => ({ getPlayerIndex: () => 1, getTileTypeId: () => 1, getTemplateCfg: () => null, getCustomBuildingData: () => null }) }),
+    getTileMap: () => ({
+      getTile: () => ({ getPlayerIndex: () => 1, getTileTypeId: () => 1, getTemplateCfg: () => null, getCustomBuildingData: () => null }),
+      getMapSize: () => ({ getGridsCount: () => 100 }),
+    }),
     getWeatherManager: () => ({ getCurrentWeatherType: () => 1 }),
-    getWarEventManager: () => ({ getOpaCoZoneRadiusModifier: () => 0 }),
+    getWarEventManager: () => ({
+      getOpaCoZoneRadiusModifier: () => 0,
+      checkOpaCanActivateCoSkill: () => null,
+    }),
     getUnitMap: () => ({ getAllCoUnits: () => allCoUnits, getCoGridIndexListOnMap: () => [] }),
   }
 }
@@ -423,27 +434,27 @@ test('getCoBoardCostPercentage, Unit.getCoBoardingCost, boarding checks, skills,
   player.setCoBoardCostPercentageOffset(30)
   assert.equal(player.getCoBoardCostPercentage(), 80)
   assert.equal(unit.getCoBoardingCost(destination), 800)
-  player.setFund(700, false)
+  player.setAndValidateFund(700, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
-  player.setFund(800, false)
+  player.setAndValidateFund(800, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
 
   // Offset reducing cost to 0%: 50 + (-50) = 0% -> cost 0
   player.setCoBoardCostPercentageOffset(-50)
   assert.equal(player.getCoBoardCostPercentage(), 0)
   assert.equal(unit.getCoBoardingCost(destination), 0)
-  player.setFund(0, false)
+  player.setAndValidateFund(0, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
 
   // Negative percentage and negative cost allowed: 50 + (-100) = -50% -> cost -500
   player.setCoBoardCostPercentageOffset(-100)
   assert.equal(player.getCoBoardCostPercentage(), -50)
   assert.equal(unit.getCoBoardingCost(destination), -500)
-  player.setFund(0, false)
+  player.setAndValidateFund(0, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
-  player.setFund(-300, false)
+  player.setAndValidateFund(-300, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), true)
-  player.setFund(-600, false)
+  player.setAndValidateFund(-600, false)
   assert.equal(unit.checkCanCoBoardAfterMovePath([destination]), false)
 
   // Multiplicative stacking with CO skills: -50% * 150% = -75% -> cost -750
@@ -452,7 +463,7 @@ test('getCoBoardCostPercentage, Unit.getCoBoardingCost, boarding checks, skills,
 
   // 0% skill multiplier still yields 0 even with positive or negative offset
   skills.get(1).getPersistent().getSelfUnitCommonAttributes().getCoBoardingCosts().setMultiplierPct(0)
-  assert.equal(unit.getCoBoardingCost(destination), 0)
+  assert.ok(unit.getCoBoardingCost(destination) === 0)
   player.setCoBoardCostPercentageOffset(50)
   assert.equal(unit.getCoBoardingCost(destination), 0)
 
@@ -461,4 +472,274 @@ test('getCoBoardCostPercentage, Unit.getCoBoardingCost, boarding checks, skills,
   player.setCoBoardCostPercentageOffset(-100)
   const maxFund = internal.Players_Constants.Fund.MaxFund
   assert.equal(internal.Players_Utils_Common.getValidFund(maxFund - unit.getCoBoardingCost(destination)), maxFund)
+})
+
+test('SerialPlayer protobuf and JSON round-trip preserve copOverridingBaseEnergy and scopOverridingBaseEnergy including 0 and -1', async () => {
+  const { SerialPlayer } = await runtime
+
+  for (const val of [-1, 0, 1, 50000, 1000000]) {
+    const encoded = makeBaseSerialPlayer(SerialPlayer, 1, {
+      copOverridingBaseEnergy: val,
+      scopOverridingBaseEnergy: val,
+    }).encode()
+    const decoded = SerialPlayer.decode(encoded)
+    const bonus = decoded.getPlayerAttributeBonus()
+    assert.equal(bonus?.checkHasCopOverridingBaseEnergy(), true)
+    assert.equal(bonus?.getCopOverridingBaseEnergy(), val)
+    assert.equal(bonus?.checkHasScopOverridingBaseEnergy(), true)
+    assert.equal(bonus?.getScopOverridingBaseEnergy(), val)
+
+    const jsonRoundTrip = SerialPlayer.fromJson(decoded.toJson())
+    const jsonBonus = jsonRoundTrip.getPlayerAttributeBonus()
+    assert.equal(jsonBonus?.checkHasCopOverridingBaseEnergy(), true)
+    assert.equal(jsonBonus?.getCopOverridingBaseEnergy(), val)
+    assert.equal(jsonBonus?.checkHasScopOverridingBaseEnergy(), true)
+    assert.equal(jsonBonus?.getScopOverridingBaseEnergy(), val)
+  }
+
+  // Absent overrides stay absent even when another field is present
+  const onlyCopEncoded = makeBaseSerialPlayer(SerialPlayer, 1, {
+    coMaxBoardCountOffset: 1,
+    copOverridingBaseEnergy: 0,
+  }).encode()
+  const onlyCopDecoded = SerialPlayer.decode(onlyCopEncoded)
+  assert.equal(onlyCopDecoded.getPlayerAttributeBonus()?.getCoMaxBoardCountOffset(), 1)
+  assert.equal(onlyCopDecoded.getPlayerAttributeBonus()?.checkHasCopOverridingBaseEnergy(), true)
+  assert.equal(onlyCopDecoded.getPlayerAttributeBonus()?.getCopOverridingBaseEnergy(), 0)
+  assert.equal(onlyCopDecoded.getPlayerAttributeBonus()?.checkHasScopOverridingBaseEnergy(), false)
+  assert.equal(onlyCopDecoded.getPlayerAttributeBonus()?.getScopOverridingBaseEnergy(), undefined)
+})
+
+test('Player validates cop/scopOverridingBaseEnergy in [-1, 1000000] + null, clamps safely, dispatches BwCoEnergyChanged, and serializes across fog/SFW/MFR', async () => {
+  const { SerialPlayer, CoBasicCfg, internal, dispatchedEvents } = await runtime
+  const gcData = makeGcData(CoBasicCfg, new Map([
+    [1, CoBasicCfg.fromJson({ coId: 1, coEnergyTypeId: 2, maxBoardCount: 0, coCategoryId: 1, zoneExpansionEnergyList: [], coEnergyRequirementParams: [0, 0], passiveSkillIds: [], powerSkillIds: [1], superPowerSkillIds: [2], powerEnergy: 30000, superPowerEnergy: 60000, aiBoardUnitTypeAndScore: [] })],
+  ]))
+
+  const player = new internal.Players_Player.Player()
+  player.init(makeBaseSerialPlayer(SerialPlayer, 1, { copOverridingBaseEnergy: 0, scopOverridingBaseEnergy: -1 }), gcData, false)
+  player.startRunning(makeFakeWar(gcData, { hasFog: true, teamIndex: 1, watcherTeams: new Set([1]), view: {} }))
+  assert.equal(player.getCopOverridingBaseEnergy(), 0)
+  assert.equal(player.getScopOverridingBaseEnergy(), -1)
+
+  // Boundary values & null
+  player.setCopOverridingBaseEnergy(-1, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), -1)
+  player.setCopOverridingBaseEnergy(1000000, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), 1000000)
+  player.setCopOverridingBaseEnergy(null, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), null)
+
+  player.setScopOverridingBaseEnergy(-1, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), -1)
+  player.setScopOverridingBaseEnergy(1000000, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), 1000000)
+  player.setScopOverridingBaseEnergy(null, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), null)
+
+  // Reject out-of-range and non-integer
+  for (const bad of [-2, -100, 1000001, 1.5, NaN]) {
+    assert.throws(
+      () => player.setCopOverridingBaseEnergy(bad, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_14,
+    )
+    assert.throws(
+      () => player.init(makeBaseSerialPlayer(SerialPlayer, 1, { copOverridingBaseEnergy: bad }), gcData, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_14,
+    )
+    assert.throws(
+      () => player.setScopOverridingBaseEnergy(bad, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_15,
+    )
+    assert.throws(
+      () => player.init(makeBaseSerialPlayer(SerialPlayer, 1, { scopOverridingBaseEnergy: bad }), gcData, false),
+      err => err.errorCode === internal.Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_15,
+    )
+  }
+
+  // Clamping via setAndValidate
+  player.setAndValidateCopOverridingBaseEnergy(-5.2, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), -1)
+  player.setAndValidateCopOverridingBaseEnergy(1500000.9, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), 1000000)
+  player.setAndValidateCopOverridingBaseEnergy(null, false)
+  assert.equal(player.getCopOverridingBaseEnergy(), null)
+
+  player.setAndValidateScopOverridingBaseEnergy(-5.2, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), -1)
+  player.setAndValidateScopOverridingBaseEnergy(1500000.9, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), 1000000)
+  player.setAndValidateScopOverridingBaseEnergy(null, false)
+  assert.equal(player.getScopOverridingBaseEnergy(), null)
+
+  // Notification dispatch
+  dispatchedEvents.length = 0
+  player.setCopOverridingBaseEnergy(123, false)
+  assert.equal(dispatchedEvents.length, 0)
+  player.setCopOverridingBaseEnergy(123, true) // unchanged -> no dispatch
+  assert.equal(dispatchedEvents.length, 0)
+  player.setCopOverridingBaseEnergy(456, true)
+  assert.equal(dispatchedEvents.filter(e => e.type === 'BwCoEnergyChanged').length, 1)
+  player.setScopOverridingBaseEnergy(0, true)
+  assert.equal(dispatchedEvents.filter(e => e.type === 'BwCoEnergyChanged').length, 2)
+
+  // Serialization preserves explicit 0 and -1 across all 4 serialization modes (including fog)
+  player.setCopOverridingBaseEnergy(0, false)
+  player.setScopOverridingBaseEnergy(-1, false)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([2])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    const bonus = serial.getPlayerAttributeBonus()
+    assert.equal(bonus?.checkHasCopOverridingBaseEnergy(), true)
+    assert.equal(bonus?.getCopOverridingBaseEnergy(), 0)
+    assert.equal(bonus?.checkHasScopOverridingBaseEnergy(), true)
+    assert.equal(bonus?.getScopOverridingBaseEnergy(), -1)
+  }
+
+  // Null overrides omit playerAttributeBonus when offsets are 0
+  player.setCopOverridingBaseEnergy(null, false)
+  player.setScopOverridingBaseEnergy(null, false)
+  for (const serial of [
+    player.serialize(),
+    player.serializeForTeamIndexes(new Set([1])),
+    player.serializeForCreateSfw(),
+    player.serializeForCreateMfr(),
+  ]) {
+    assert.equal(serial.getPlayerAttributeBonus(), null)
+  }
+})
+
+test('copOverridingBaseEnergy and scopOverridingBaseEnergy override CoBasicCfg energy, scaling, max energy, and skill checks across Trilogy and DoR', async () => {
+  const { SerialPlayer, CoBasicCfg, GridIndex, internal } = await runtime
+  const { SkillTypeId } = internal.CoSkills_Constants
+  const { EnergyTypeId } = internal.Cos_Constants
+
+  const trilogyCoId = 1
+  const dorCoId = 2
+  const noSkillCoId = 3
+  const gcData = makeGcData(CoBasicCfg, new Map([
+    [trilogyCoId, CoBasicCfg.fromJson({
+      coId: trilogyCoId,
+      coEnergyTypeId: EnergyTypeId.Trilogy,
+      maxBoardCount: 0,
+      coCategoryId: 1,
+      zoneExpansionEnergyList: [],
+      coEnergyRequirementParams: [20, 2],
+      passiveSkillIds: [],
+      powerSkillIds: [101],
+      superPowerSkillIds: [201],
+      powerEnergy: 30000,
+      superPowerEnergy: 60000,
+      aiBoardUnitTypeAndScore: [],
+    })],
+    [dorCoId, CoBasicCfg.fromJson({
+      coId: dorCoId,
+      coEnergyTypeId: EnergyTypeId.Dor,
+      maxBoardCount: 1,
+      coCategoryId: 2,
+      zoneExpansionEnergyList: [30, 80],
+      coEnergyRequirementParams: [0, 0],
+      passiveSkillIds: [],
+      powerSkillIds: [102],
+      superPowerSkillIds: [202],
+      powerEnergy: 40,
+      superPowerEnergy: 100,
+      aiBoardUnitTypeAndScore: [],
+    })],
+    [noSkillCoId, CoBasicCfg.fromJson({
+      coId: noSkillCoId,
+      coEnergyTypeId: EnergyTypeId.Trilogy,
+      maxBoardCount: 0,
+      coCategoryId: 3,
+      zoneExpansionEnergyList: [],
+      coEnergyRequirementParams: [0, 0],
+      passiveSkillIds: [],
+      powerSkillIds: [],
+      superPowerSkillIds: [],
+      aiBoardUnitTypeAndScore: [],
+    })],
+  ]))
+
+  const war = makeFakeWar(gcData)
+  const player = new internal.Players_Player.Player()
+  war.getPlayer = () => player
+
+  // 1. Trilogy CO with coPowerActivatedCount = 1 (multiplier = 1.2x)
+  player.init(makeBaseSerialPlayer(SerialPlayer, trilogyCoId), gcData, false)
+  player.startRunning(war)
+  player._setCoPowerActivatedCount(1)
+  assert.equal(player.getCoPowerEnergy(), 36000)
+  assert.equal(player.getCoSuperPowerEnergy(), 72000)
+  assert.equal(player.getCoMaxEnergy(), 72000)
+
+  // Override COP to 10000, SCOP stays from config -> 12000 / 72000
+  player.setCopOverridingBaseEnergy(10000, false)
+  assert.equal(player.getCoPowerEnergy(), 12000)
+  assert.equal(player.getCoSuperPowerEnergy(), 72000)
+  assert.equal(player.getCoMaxEnergy(), 72000)
+
+  // Override SCOP higher than config (90000 -> 108000): getCoMaxEnergy and addAndValidateCoCurrentEnergy reflect raised max
+  player.setScopOverridingBaseEnergy(90000, false)
+  assert.equal(player.getCoSuperPowerEnergy(), 108000)
+  assert.equal(player.getCoMaxEnergy(), 108000)
+  player.addAndValidateCoCurrentEnergy(200000, false)
+  assert.equal(player.getCoCurrentEnergy(), 108000)
+
+  // updateOnUseCoSkill deducts overridden revised energy (12000)
+  player.updateOnUseCoSkill(SkillTypeId.Power, false)
+  assert.equal(player.getCoCurrentEnergy(), 96000)
+  player.setCoUsingSkillType(SkillTypeId.Passive, false)
+
+  // Override COP to 0 -> usable even at 0 current energy
+  player._setCoCurrentEnergy(0, false)
+  player.setCopOverridingBaseEnergy(0, false)
+  assert.equal(player.getCoPowerEnergy(), 0)
+  assert.equal(player.checkCanUseCoSkill(SkillTypeId.Power), true)
+
+  // Override SCOP to -1 -> SCOP disabled (null, unusable) and max energy falls back to COP (0), NOT config 60000
+  player.setScopOverridingBaseEnergy(-1, false)
+  assert.equal(player.getCoSuperPowerEnergy(), null)
+  assert.equal(player.getCoMaxEnergy(), 0)
+  assert.equal(player.checkCanUseCoSkill(SkillTypeId.SuperPower), false)
+
+  // Override COP to -1 as well -> both disabled, max energy 0
+  player.setCopOverridingBaseEnergy(-1, false)
+  assert.equal(player.getCoPowerEnergy(), null)
+  assert.equal(player.getCoMaxEnergy(), 0)
+  assert.equal(player.checkCanUseCoSkill(SkillTypeId.Power), false)
+
+  // 2. DoR CO with zoneExpansionEnergyList [30, 80] and Unit.checkCanUseCoSkill
+  player.init(makeBaseSerialPlayer(SerialPlayer, dorCoId), gcData, false)
+  player.startRunning(war)
+  const unit = Object.assign(Object.create(internal.Units_Unit.Unit.prototype), {
+    getWar: () => war,
+    getPlayer: () => player,
+    getPlayerIndex: () => 1,
+    getIsCoOnboard: () => true,
+  })
+  assert.equal(player.getCoMaxEnergy(), 100)
+  player.setScopOverridingBaseEnergy(-1, false) // SCOP disabled -> max is max(80, 40, 0) = 80
+  assert.equal(player.getCoSuperPowerEnergy(), null)
+  assert.equal(player.getCoMaxEnergy(), 80)
+  assert.equal(unit.checkCanUseCoSkill(SkillTypeId.SuperPower), false)
+
+  player.setCopOverridingBaseEnergy(20, false)
+  player._setCoCurrentEnergy(20, false)
+  assert.equal(player.getCoPowerEnergy(), 20)
+  assert.equal(unit.checkCanUseCoSkill(SkillTypeId.Power), true)
+  player.setCopOverridingBaseEnergy(25, false)
+  assert.equal(unit.checkCanUseCoSkill(SkillTypeId.Power), false)
+
+  // 3. CO with no skill IDs cannot use skill even if overriding base energy >= 0
+  player.init(makeBaseSerialPlayer(SerialPlayer, noSkillCoId, { copOverridingBaseEnergy: 0, scopOverridingBaseEnergy: 0 }), gcData, false)
+  player.startRunning(war)
+  assert.equal(player.getCoPowerEnergy(), 0)
+  assert.equal(player.getCoSuperPowerEnergy(), 0)
+  assert.equal(player.checkCanUseCoSkill(SkillTypeId.Power), false)
+  assert.equal(player.checkCanUseCoSkill(SkillTypeId.SuperPower), false)
+  assert.equal(unit.checkCanUseCoSkill(SkillTypeId.Power), false)
+  assert.equal(unit.checkCanUseCoSkill(SkillTypeId.SuperPower), false)
 })

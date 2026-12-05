@@ -11,7 +11,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwWar,
@@ -339,7 +339,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (!actionPlanner.checkIsStateRequesting()) {
             ActionPlanners_States_Idle.Idle.getInstance().apply(actionPlanner);
         }
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war : war });
     }
     private _onTouchedBtnMenu(): void {
         const war = this.getOpenData()?.war;
@@ -459,6 +459,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (player.getPlayerIndex() !== war.getPlayerIndexLoggedIn())                          ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.Power).length)                  ||
             (player.getCoPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);
@@ -480,6 +481,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (player.getPlayerIndex() !== war.getPlayerIndexLoggedIn())                          ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.SuperPower).length)             ||
             (player.getCoSuperPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);

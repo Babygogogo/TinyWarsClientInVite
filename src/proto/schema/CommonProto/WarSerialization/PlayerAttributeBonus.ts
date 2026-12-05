@@ -4,11 +4,15 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 export interface PlayerAttributeBonusJson extends $ProtoSchemaJsonBase {
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
+    copOverridingBaseEnergy?: number | null | undefined;
+    scopOverridingBaseEnergy?: number | null | undefined;
 }
 
 export class PlayerAttributeBonus extends $ProtoSchemaBase {
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
+    private _copOverridingBaseEnergy?: number | null | undefined;
+    private _scopOverridingBaseEnergy?: number | null | undefined;
 
     public static fromJson(obj: PlayerAttributeBonusJson): PlayerAttributeBonus {
         return new PlayerAttributeBonus().loadJson(obj);
@@ -16,6 +20,8 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
     public override loadJson(obj: PlayerAttributeBonusJson): this {
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
+        this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
+        this.setScopOverridingBaseEnergy(obj.scopOverridingBaseEnergy);
         return this;
     }
     public override toJson(obj?: PlayerAttributeBonusJson): PlayerAttributeBonusJson {
@@ -29,6 +35,16 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         {
             const value = this.getCoBoardCostPercentageOffset();
             (value != null) && (obj.coBoardCostPercentageOffset = value);
+        }
+
+        {
+            const value = this.getCopOverridingBaseEnergy();
+            (value != null) && (obj.copOverridingBaseEnergy = value);
+        }
+
+        {
+            const value = this.getScopOverridingBaseEnergy();
+            (value != null) && (obj.scopOverridingBaseEnergy = value);
         }
         return obj;
     }
@@ -45,6 +61,20 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
             const value = this.getCoBoardCostPercentageOffset();
             if ((value != null) && (value != 0)) {
                 writer.uint32(16).int32(value);
+            }
+        }
+
+        {
+            const value = this.getCopOverridingBaseEnergy();
+            if (value != null) {
+                writer.uint32(24).int32(value);
+            }
+        }
+
+        {
+            const value = this.getScopOverridingBaseEnergy();
+            if (value != null) {
+                writer.uint32(32).int32(value);
             }
         }
 
@@ -67,6 +97,14 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
 
                 case 2:
                     msg.setCoBoardCostPercentageOffset(reader.int32());
+                    break;
+
+                case 3:
+                    msg.setCopOverridingBaseEnergy(reader.int32());
+                    break;
+
+                case 4:
+                    msg.setScopOverridingBaseEnergy(reader.int32());
                     break;
 
                 default:
@@ -112,5 +150,25 @@ export class PlayerAttributeBonus extends $ProtoSchemaBase {
         } else {
             this._coBoardCostPercentageOffset = value;
         }
+    }
+
+    public checkHasCopOverridingBaseEnergy(): boolean {
+        return this._copOverridingBaseEnergy != null;
+    }
+    public getCopOverridingBaseEnergy(): number | null | undefined {
+        return this._copOverridingBaseEnergy;
+    }
+    public setCopOverridingBaseEnergy(value: number | null | undefined): void {
+        this._copOverridingBaseEnergy = value;
+    }
+
+    public checkHasScopOverridingBaseEnergy(): boolean {
+        return this._scopOverridingBaseEnergy != null;
+    }
+    public getScopOverridingBaseEnergy(): number | null | undefined {
+        return this._scopOverridingBaseEnergy;
+    }
+    public setScopOverridingBaseEnergy(value: number | null | undefined): void {
+        this._scopOverridingBaseEnergy = value;
     }
 }

@@ -60,6 +60,38 @@ export function getValidCoBoardCostPercentageOffset(offset: number): number {
     });
 }
 
+export function checkIsValidCopOverridingBaseEnergy(energy: number | null): boolean {
+    return (energy == null)
+        || ((Math.floor(energy) === energy)
+            && (energy >= Players_Constants.CopOverridingBaseEnergy.Min)
+            && (energy <= Players_Constants.CopOverridingBaseEnergy.Max));
+}
+export function getValidCopOverridingBaseEnergy(energy: number | null): number | null {
+    return energy == null
+        ? null
+        : Numbers_Utils.getValueInRange({
+            minValue : Players_Constants.CopOverridingBaseEnergy.Min,
+            maxValue : Players_Constants.CopOverridingBaseEnergy.Max,
+            rawValue : Math.floor(energy),
+        });
+}
+
+export function checkIsValidScopOverridingBaseEnergy(energy: number | null): boolean {
+    return (energy == null)
+        || ((Math.floor(energy) === energy)
+            && (energy >= Players_Constants.ScopOverridingBaseEnergy.Min)
+            && (energy <= Players_Constants.ScopOverridingBaseEnergy.Max));
+}
+export function getValidScopOverridingBaseEnergy(energy: number | null): number | null {
+    return energy == null
+        ? null
+        : Numbers_Utils.getValueInRange({
+            minValue : Players_Constants.ScopOverridingBaseEnergy.Min,
+            maxValue : Players_Constants.ScopOverridingBaseEnergy.Max,
+            rawValue : Math.floor(energy),
+        });
+}
+
 export function getPlayersCountUnneutral(playerManagerData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayerManager>): number {
     const playerIndexSet = new Set<number>();
     for (const playerData of playerManagerData ? playerManagerData.getPlayers() : []) {

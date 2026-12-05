@@ -34,3 +34,13 @@ export const enum CoBoardCostPercentageOffset {
     Min = -1000,
     Max = 1000,
 }
+
+export const enum CopOverridingBaseEnergy {
+    Min = -1,
+    Max = 1000000,
+}
+
+export const enum ScopOverridingBaseEnergy {
+    Min = -1,
+    Max = 1000000,
+}

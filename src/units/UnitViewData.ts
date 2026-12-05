@@ -69,6 +69,8 @@ export class UnitViewData implements IUnitViewData {
         const player            = unit.getPlayer();
         const playerIndex       = unit.getPlayerIndex();
         const coUsingSkillType  = player.getCoUsingSkillType();
+        const powerEnergy       = player.getCoSkills(CoSkills_Constants.SkillTypeId.Power).length > 0 ? player.getCoPowerEnergy() : null;
+        const superPowerEnergy  = player.getCoSkills(CoSkills_Constants.SkillTypeId.SuperPower).length > 0 ? player.getCoSuperPowerEnergy() : null;
         const visualGridXY      = ignorePosition
             ? { x : 0, y : 0 }
             : Geometries_Utils_BoardViewTransform.getVisualGridXY(
@@ -88,7 +90,7 @@ export class UnitViewData implements IUnitViewData {
             animationTypeId      : Units_Constants.AnimationTypeId.Stand,
             isDark               : unit.getActionState() === Units_Constants.ActionStateId.Acted,
             isLoadedByUnit       : unit.getLoaderUnitId() != null,
-            isActiveCoSkillReady : (player.getCoCurrentEnergy() >= (player.getCoPowerEnergy() ?? player.getCoSuperPowerEnergy() ?? Numbers_Constants.MaxInt32))
+            isActiveCoSkillReady : (player.getCoCurrentEnergy() >= Math.min(powerEnergy ?? Numbers_Constants.MaxInt32, superPowerEnergy ?? Numbers_Constants.MaxInt32))
                 && (coUsingSkillType === CoSkills_Constants.SkillTypeId.Passive),
 
             promotion          : unit.getCurrentPromotion(),
