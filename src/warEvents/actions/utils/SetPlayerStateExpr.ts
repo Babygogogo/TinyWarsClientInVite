@@ -85,6 +85,26 @@ export function checkIsValid(action: AuxiliaryTypes_AuxiliaryTypes.Undefinable<W
 
     {
         if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
+            str                  : action.getActCopOverridingBaseEnergy(),
+            expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy,
+            customCounterNameSet : customCounterNameSet,
+        })) {
+            return false;
+        }
+    }
+
+    {
+        if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
+            str                  : action.getActScopOverridingBaseEnergy(),
+            expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy,
+            customCounterNameSet : customCounterNameSet,
+        })) {
+            return false;
+        }
+    }
+
+    {
+        if (!ExpressionParsers_Parser.Parser.checkIsValidString2({
             str                  : action.getActFund(),
             expressionInfo       : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund,
             customCounterNameSet : customCounterNameSet,
@@ -139,15 +159,17 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     }
 
     const additionalText = [
-        data.getActAliveState()             ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText()}: ${data.getActAliveState()}`                      : null,
-        data.getActCoId()                   ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoId.getTitleText()}: ${data.getActCoId()}`                                  : null,
-        data.getActCoEnergy()               ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText()}: ${data.getActCoEnergy()}`                          : null,
+        data.getActAliveState()                     ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText()}: ${data.getActAliveState()}`                                   : null,
+        data.getActCoId()                           ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoId.getTitleText()}: ${data.getActCoId()}`                                               : null,
+        data.getActCoEnergy()                       ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText()}: ${data.getActCoEnergy()}`                                       : null,
         data.getActCoMaxBoardCountOffset()          ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getTitleText()}: ${data.getActCoMaxBoardCountOffset()}`             : null,
         data.getActCoBoardCostPercentageOffset()    ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset.getTitleText()}: ${data.getActCoBoardCostPercentageOffset()}` : null,
-        data.getActFund()                   ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund.getTitleText()}: ${data.getActFund()}`                                  : null,
-        data.getActIsSkipTurn()             ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActSkipTurn.getTitleText()}: ${data.getActIsSkipTurn()}`                        : null,
-        data.getActCoUsingSkillType()       ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText()}: ${data.getActCoUsingSkillType()}`          : null,
-        data.getActActivateCoSkillType()    ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActActivateCoSkillType.getTitleText()}: ${data.getActActivateCoSkillType()}`    : null,
+        data.getActCopOverridingBaseEnergy()        ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy.getTitleText()}: ${data.getActCopOverridingBaseEnergy()}`         : null,
+        data.getActScopOverridingBaseEnergy()       ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy.getTitleText()}: ${data.getActScopOverridingBaseEnergy()}`       : null,
+        data.getActFund()                           ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActFund.getTitleText()}: ${data.getActFund()}`                                               : null,
+        data.getActIsSkipTurn()                     ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActSkipTurn.getTitleText()}: ${data.getActIsSkipTurn()}`                                     : null,
+        data.getActCoUsingSkillType()               ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText()}: ${data.getActCoUsingSkillType()}`                       : null,
+        data.getActActivateCoSkillType()            ? `${WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActActivateCoSkillType.getTitleText()}: ${data.getActActivateCoSkillType()}`                 : null,
     ].filter(v => v != null).join(`\n`);
 
     return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0045, data.getConPlayerFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
@@ -218,6 +240,30 @@ export function getErrorTip(data: WeaSetPlayerStateExpr, customCounterNameSet: S
         const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset;
         const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
             str                  : data.getActCoBoardCostPercentageOffset(),
+            expressionInfo       : info,
+            customCounterNameSet : customCounterNameSet,
+        });
+        if (errorData.errorCode) {
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+        }
+    }
+
+    {
+        const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy;
+        const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
+            str                  : data.getActCopOverridingBaseEnergy(),
+            expressionInfo       : info,
+            customCounterNameSet : customCounterNameSet,
+        });
+        if (errorData.errorCode) {
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+        }
+    }
+
+    {
+        const info      = WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy;
+        const errorData = ExpressionParsers_Parser.Parser.getErrorDataForString2({
+            str                  : data.getActScopOverridingBaseEnergy(),
             expressionInfo       : info,
             customCounterNameSet : customCounterNameSet,
         });
@@ -314,6 +360,8 @@ function generatePlayerDataForWeaSetPlayerState(action: WeaSetPlayerStateExpr, p
     const coEnergy                    = evalActCoEnergyForPlayer(action, player);
     const coMaxBoardCountOffset       = evalActCoMaxBoardCountOffsetForPlayer(action, player);
     const coBoardCostPercentageOffset = evalActCoBoardCostPercentageOffsetForPlayer(action, player);
+    const copOverridingBaseEnergy     = evalActCopOverridingBaseEnergyForPlayer(action, player);
+    const scopOverridingBaseEnergy    = evalActScopOverridingBaseEnergyForPlayer(action, player);
     const isSkipTurn                  = evalActIsSkipTurnForPlayer(action, player);
     const coUsingSkillType            = evalActCoUsingSkillTypeForPlayer(action, player);
     const activateCoSkillType         = evalActActivateCoSkillTypeForPlayer(action, player);
@@ -326,6 +374,8 @@ function generatePlayerDataForWeaSetPlayerState(action: WeaSetPlayerStateExpr, p
         coEnergy                    : coEnergy,
         coMaxBoardCountOffset       : coMaxBoardCountOffset,
         coBoardCostPercentageOffset : coBoardCostPercentageOffset,
+        copOverridingBaseEnergy     : copOverridingBaseEnergy,
+        scopOverridingBaseEnergy    : scopOverridingBaseEnergy,
         isSkipTurn                  : isSkipTurn,
         coUsingSkillType            : coUsingSkillType,
         activateCoSkillType         : activateCoSkillType,
@@ -444,6 +494,48 @@ function evalActCoBoardCostPercentageOffsetForPlayer(action: WeaSetPlayerStateEx
     } catch {
         return null;
     }
+}
+
+function evalActOverridingBaseEnergyForPlayer(act: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>, player: Players_Player.Player, minValue: number, maxValue: number): { value: number | null } | null {
+    if (!act) {
+        return null;
+    }
+
+    try {
+        const epResult = ExpressionParsers_Parser.Parser.getParseResult(act).eval(new ExpressionParsers_Contexts_Player.Player(player), false);
+        if (!(epResult instanceof ExpressionParsers_Results_Num.Num)) {
+            return null;
+        }
+
+        const floored = Numbers_Utils.getValueInInt32(epResult.num);
+        if (floored < minValue) {
+            return { value : null };
+        }
+        if (floored > maxValue) {
+            return { value : maxValue };
+        }
+        return { value : floored };
+    } catch {
+        return null;
+    }
+}
+
+function evalActCopOverridingBaseEnergyForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): { value: number | null } | null {
+    return evalActOverridingBaseEnergyForPlayer(
+        action.getActCopOverridingBaseEnergy(),
+        player,
+        Players_Constants.CopOverridingBaseEnergy.Min,
+        Players_Constants.CopOverridingBaseEnergy.Max,
+    );
+}
+
+function evalActScopOverridingBaseEnergyForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): { value: number | null } | null {
+    return evalActOverridingBaseEnergyForPlayer(
+        action.getActScopOverridingBaseEnergy(),
+        player,
+        Players_Constants.ScopOverridingBaseEnergy.Min,
+        Players_Constants.ScopOverridingBaseEnergy.Max,
+    );
 }
 
 function evalActIsSkipTurnForPlayer(action: WeaSetPlayerStateExpr, player: Players_Player.Player): boolean | null {

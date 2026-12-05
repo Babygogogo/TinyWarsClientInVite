@@ -77,6 +77,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelActCoBoardCostPercentageOffset!      : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnActCoBoardCostPercentageOffset!        : Ui_Interfaces_IUiButton.IUiButton;
 
+    private readonly _groupActCopOverridingBaseEnergy!          : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _groupModifyActCopOverridingBaseEnergy!    : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelActCopOverridingBaseEnergy!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnActCopOverridingBaseEnergy!            : Ui_Interfaces_IUiButton.IUiButton;
+
+    private readonly _groupActScopOverridingBaseEnergy!         : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _groupModifyActScopOverridingBaseEnergy!   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelActScopOverridingBaseEnergy!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnActScopOverridingBaseEnergy!           : Ui_Interfaces_IUiButton.IUiButton;
+
     private readonly _groupActCoUsingSkillType!                 : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _groupModifyActCoUsingSkillType!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelActCoUsingSkillType!                 : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -125,6 +135,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._groupModifyActCoBoardCostPercentageOffset,  callback : this._onTouchedGroupModifyActCoBoardCostPercentageOffset },
             { ui : this._btnActCoBoardCostPercentageOffset,          callback : this._onTouchedBtnActCoBoardCostPercentageOffset },
+
+            { ui : this._groupModifyActCopOverridingBaseEnergy,      callback : this._onTouchedGroupModifyActCopOverridingBaseEnergy },
+            { ui : this._btnActCopOverridingBaseEnergy,              callback : this._onTouchedBtnActCopOverridingBaseEnergy },
+
+            { ui : this._groupModifyActScopOverridingBaseEnergy,     callback : this._onTouchedGroupModifyActScopOverridingBaseEnergy },
+            { ui : this._btnActScopOverridingBaseEnergy,             callback : this._onTouchedBtnActScopOverridingBaseEnergy },
 
             { ui : this._groupModifyActCoUsingSkillType,             callback : this._onTouchedGroupModifyActCoUsingSkillType },
             { ui : this._btnActCoUsingSkillType,                     callback : this._onTouchedBtnActCoUsingSkillType },
@@ -370,6 +386,68 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
+    private _onTouchedBtnActCopOverridingBaseEnergy(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy.getHelpText(),
+        });
+    }
+    private _onTouchedGroupModifyActCopOverridingBaseEnergy(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const action = this.getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputExpressionPanel, {
+            currentValue   : action.getActCopOverridingBaseEnergy(),
+            expressionInfo : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy,
+            fullData       : openData.fullData,
+            isReviewingMap : openData.war.getIsReviewingMap(),
+            callback       : text => {
+                if (action.getActCopOverridingBaseEnergy() != text) {
+                    action.setActCopOverridingBaseEnergy(text);
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                }
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
+    private _onTouchedBtnActScopOverridingBaseEnergy(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy.getHelpText(),
+        });
+    }
+    private _onTouchedGroupModifyActScopOverridingBaseEnergy(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const action = this.getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputExpressionPanel, {
+            currentValue   : action.getActScopOverridingBaseEnergy(),
+            expressionInfo : WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy,
+            fullData       : openData.fullData,
+            isReviewingMap : openData.war.getIsReviewingMap(),
+            callback       : text => {
+                if (action.getActScopOverridingBaseEnergy() != text) {
+                    action.setActScopOverridingBaseEnergy(text);
+                    Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                }
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
     private _onTouchedBtnActCoUsingSkillType(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
             getContent : () => WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getHelpText(),
@@ -513,6 +591,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActCoEnergy.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoEnergy.getTitleText());
         this._btnActCoMaxBoardCountOffset.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoMaxBoardCountOffset.getTitleText());
         this._btnActCoBoardCostPercentageOffset.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoBoardCostPercentageOffset.getTitleText());
+        this._btnActCopOverridingBaseEnergy.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCopOverridingBaseEnergy.getTitleText());
+        this._btnActScopOverridingBaseEnergy.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActScopOverridingBaseEnergy.getTitleText());
         this._btnActCoUsingSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActCoUsingSkillType.getTitleText());
         this._btnActActivateCoSkillType.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActActivateCoSkillType.getTitleText());
         this._btnActAliveState.setText(WarEvents_Actions_Constants_SetPlayerStateExpr.ExpressionInfoDict.ActAliveState.getTitleText());
@@ -572,6 +652,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const label = this._labelActCoBoardCostPercentageOffset;
             label.setText(action.getActCoBoardCostPercentageOffset() ?? ``);
             this._groupActCoBoardCostPercentageOffset.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
+        }
+        {
+            const label = this._labelActCopOverridingBaseEnergy;
+            label.setText(action.getActCopOverridingBaseEnergy() ?? ``);
+            this._groupActCopOverridingBaseEnergy.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
+        }
+        {
+            const label = this._labelActScopOverridingBaseEnergy;
+            label.setText(action.getActScopOverridingBaseEnergy() ?? ``);
+            this._groupActScopOverridingBaseEnergy.setUnscaledManualHeight(Math.max(30, label.getScaledHeight()));
         }
         {
             const label = this._labelActCoUsingSkillType;

@@ -21,6 +21,8 @@ export interface WeaSetPlayerStateSimpleJson extends $ProtoSchemaJsonBase {
     actCoId?: number | null | undefined;
     actCoMaxBoardCountOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     actCoBoardCostPercentageOffset?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    actCopOverridingBaseEnergy?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    actScopOverridingBaseEnergy?: $Json$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 }
 
 export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
@@ -38,6 +40,8 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     private _actCoId?: number | null | undefined;
     private _actCoMaxBoardCountOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
     private _actCoBoardCostPercentageOffset?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    private _actCopOverridingBaseEnergy?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
+    private _actScopOverridingBaseEnergy?: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimple {
         return new WeaSetPlayerStateSimple().loadJson(obj);
@@ -57,6 +61,8 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         this.setActCoId(obj.actCoId);
         this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoMaxBoardCountOffset) : null);
         this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCoBoardCostPercentageOffset) : null);
+        this.setActCopOverridingBaseEnergy(obj.actCopOverridingBaseEnergy != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actCopOverridingBaseEnergy) : null);
+        this.setActScopOverridingBaseEnergy(obj.actScopOverridingBaseEnergy != null ? $Message$CommonProto$Structure$MultiplierAndOffset.fromJson(obj.actScopOverridingBaseEnergy) : null);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateSimpleJson): WeaSetPlayerStateSimpleJson {
@@ -130,6 +136,16 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
         {
             const value = this.getActCoBoardCostPercentageOffset();
             (value != null) && (obj.actCoBoardCostPercentageOffset = value.toJson());
+        }
+
+        {
+            const value = this.getActCopOverridingBaseEnergy();
+            (value != null) && (obj.actCopOverridingBaseEnergy = value.toJson());
+        }
+
+        {
+            const value = this.getActScopOverridingBaseEnergy();
+            (value != null) && (obj.actScopOverridingBaseEnergy = value.toJson());
         }
         return obj;
     }
@@ -233,6 +249,20 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCopOverridingBaseEnergy();
+            if (value != null) {
+                value.toWriter(writer.uint32(154).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getActScopOverridingBaseEnergy();
+            if (value != null) {
+                value.toWriter(writer.uint32(162).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -300,6 +330,14 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
 
                 case 18:
                     msg.setActCoBoardCostPercentageOffset($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
+                    break;
+
+                case 19:
+                    msg.setActCopOverridingBaseEnergy($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
+                    break;
+
+                case 20:
+                    msg.setActScopOverridingBaseEnergy($Message$CommonProto$Structure$MultiplierAndOffset.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -484,5 +522,31 @@ export class WeaSetPlayerStateSimple extends $ProtoSchemaBase {
     }
     public createIfNotExistsActCoBoardCostPercentageOffset(): $Message$CommonProto$Structure$MultiplierAndOffset {
         return this._actCoBoardCostPercentageOffset ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
+    }
+
+    public checkHasActCopOverridingBaseEnergy(): boolean {
+        return this._actCopOverridingBaseEnergy != null;
+    }
+    public getActCopOverridingBaseEnergy(): $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined {
+        return this._actCopOverridingBaseEnergy;
+    }
+    public setActCopOverridingBaseEnergy(value: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined): void {
+        this._actCopOverridingBaseEnergy = value;
+    }
+    public createIfNotExistsActCopOverridingBaseEnergy(): $Message$CommonProto$Structure$MultiplierAndOffset {
+        return this._actCopOverridingBaseEnergy ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
+    }
+
+    public checkHasActScopOverridingBaseEnergy(): boolean {
+        return this._actScopOverridingBaseEnergy != null;
+    }
+    public getActScopOverridingBaseEnergy(): $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined {
+        return this._actScopOverridingBaseEnergy;
+    }
+    public setActScopOverridingBaseEnergy(value: $Message$CommonProto$Structure$MultiplierAndOffset | null | undefined): void {
+        this._actScopOverridingBaseEnergy = value;
+    }
+    public createIfNotExistsActScopOverridingBaseEnergy(): $Message$CommonProto$Structure$MultiplierAndOffset {
+        return this._actScopOverridingBaseEnergy ??= new $Message$CommonProto$Structure$MultiplierAndOffset();
     }
 }

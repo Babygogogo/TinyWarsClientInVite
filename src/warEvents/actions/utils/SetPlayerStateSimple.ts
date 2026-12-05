@@ -77,6 +77,16 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
             actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset));
         }
     }
+    {
+        if (data.getActCopOverridingBaseEnergy()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy));
+        }
+    }
+    {
+        if (data.getActScopOverridingBaseEnergy()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
+        }
+    }
 
     if (!actTextArray.length) {
         actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.A0957));
@@ -167,6 +177,16 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     {
         if (data.getActCoBoardCostPercentageOffset()) {
             actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset));
+        }
+    }
+    {
+        if (data.getActCopOverridingBaseEnergy()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy));
+        }
+    }
+    {
+        if (data.getActScopOverridingBaseEnergy()) {
+            actTextArray.push(Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
         }
     }
 
@@ -283,6 +303,22 @@ export function getErrorTip(data: WeaSetPlayerStateSimple, mapSize: AuxiliaryTyp
             return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset));
         }
     }
+    {
+        const act = data.getActCopOverridingBaseEnergy();
+        if ((act != null)                                       &&
+            (!MultiplierAndOffsets_Utils.checkIsValid(act))
+        ) {
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy));
+        }
+    }
+    {
+        const act = data.getActScopOverridingBaseEnergy();
+        if ((act != null)                                       &&
+            (!MultiplierAndOffsets_Utils.checkIsValid(act))
+        ) {
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy));
+        }
+    }
 
     if (
         (data.getActFund() == null)                         &&
@@ -293,7 +329,9 @@ export function getErrorTip(data: WeaSetPlayerStateSimple, mapSize: AuxiliaryTyp
         (data.getActCoUsingSkillType() == null)             &&
         (data.getActActivateCoSkillType() == null)          &&
         (data.getActCoMaxBoardCountOffset() == null)        &&
-        (data.getActCoBoardCostPercentageOffset() == null)
+        (data.getActCoBoardCostPercentageOffset() == null)  &&
+        (data.getActCopOverridingBaseEnergy() == null)      &&
+        (data.getActScopOverridingBaseEnergy() == null)
     ) {
         return Lang_Utils.getText(Lang_TextType.TextType.A0957);
     }
@@ -371,6 +409,8 @@ export async function executeAsLocalWar(action: WeaSetPlayerStateSimple, war: Ba
                 coEnergy                    : evalActCoEnergy(action, player),
                 coMaxBoardCountOffset       : evalActCoMaxBoardCountOffset(action, player),
                 coBoardCostPercentageOffset : evalActCoBoardCostPercentageOffset(action, player),
+                copOverridingBaseEnergy     : evalActCopOverridingBaseEnergy(action, player),
+                scopOverridingBaseEnergy    : evalActScopOverridingBaseEnergy(action, player),
                 isSkipTurn                  : evalActIsSkipTurn(action, player),
                 coUsingSkillType            : evalActCoUsingSkillType(action, player),
                 activateCoSkillType         : evalActActivateCoSkillType(action, player),
@@ -435,6 +475,39 @@ function evalActCoBoardCostPercentageOffset(action: WeaSetPlayerStateSimple, pla
     }
 
     return Players_Utils_Common.getValidCoBoardCostPercentageOffset(MultiplierAndOffsets_Utils.getResultValue(act, player.getCoBoardCostPercentageOffset()));
+}
+
+function evalActOverridingBaseEnergy(act: ReturnType<WeaSetPlayerStateSimple["getActCopOverridingBaseEnergy"]>, rawBase: number, minValue: number, maxValue: number): { value: number | null } | null {
+    if (act == null) {
+        return null;
+    }
+
+    const result = MultiplierAndOffsets_Utils.getResultValue(act, rawBase);
+    if (result < minValue) {
+        return { value : null };
+    }
+    if (result > maxValue) {
+        return { value : maxValue };
+    }
+    return { value : result };
+}
+
+function evalActCopOverridingBaseEnergy(action: WeaSetPlayerStateSimple, player: Players_Player.Player): { value: number | null } | null {
+    return evalActOverridingBaseEnergy(
+        action.getActCopOverridingBaseEnergy(),
+        player.getCopOverridingBaseEnergy() ?? player.getCoBasicCfg().getPowerEnergy() ?? -1,
+        Players_Constants.CopOverridingBaseEnergy.Min,
+        Players_Constants.CopOverridingBaseEnergy.Max,
+    );
+}
+
+function evalActScopOverridingBaseEnergy(action: WeaSetPlayerStateSimple, player: Players_Player.Player): { value: number | null } | null {
+    return evalActOverridingBaseEnergy(
+        action.getActScopOverridingBaseEnergy(),
+        player.getScopOverridingBaseEnergy() ?? player.getCoBasicCfg().getSuperPowerEnergy() ?? -1,
+        Players_Constants.ScopOverridingBaseEnergy.Min,
+        Players_Constants.ScopOverridingBaseEnergy.Max,
+    );
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

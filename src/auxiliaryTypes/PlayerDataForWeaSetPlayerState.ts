@@ -9,18 +9,20 @@ import {
 } from "../internal.ts";
 
 export class PlayerDataForWeaSetPlayerState {
-    private readonly _playerIndex           : number;
-    private readonly _fund                  : number | null;
-    private readonly _aliveState            : number | null;
-    private readonly _coId                  : number | null;
-    private readonly _coEnergy              : number | null;
-    private readonly _coMaxBoardCountOffset       : number | null;
-    private readonly _coBoardCostPercentageOffset : number | null;
-    private readonly _isSkipTurn                  : boolean | null;
-    private readonly _coUsingSkillType      : number | null;
-    private readonly _activateCoSkillType   : number | null;
+    private readonly _playerIndex                   : number;
+    private readonly _fund                          : number | null;
+    private readonly _aliveState                    : number | null;
+    private readonly _coId                          : number | null;
+    private readonly _coEnergy                      : number | null;
+    private readonly _coMaxBoardCountOffset         : number | null;
+    private readonly _coBoardCostPercentageOffset   : number | null;
+    private readonly _copOverridingBaseEnergy       : { value: number | null } | null;
+    private readonly _scopOverridingBaseEnergy      : { value: number | null } | null;
+    private readonly _isSkipTurn                    : boolean | null;
+    private readonly _coUsingSkillType              : number | null;
+    private readonly _activateCoSkillType           : number | null;
 
-    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, coBoardCostPercentageOffset, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
+    public constructor({ playerIndex, fund, aliveState, coId, coEnergy, coMaxBoardCountOffset, coBoardCostPercentageOffset, copOverridingBaseEnergy, scopOverridingBaseEnergy, isSkipTurn, coUsingSkillType, activateCoSkillType }: {
         playerIndex                 : number;
         fund                        : number | null;
         aliveState                  : number | null;
@@ -28,6 +30,8 @@ export class PlayerDataForWeaSetPlayerState {
         coEnergy                    : number | null;
         coMaxBoardCountOffset       : number | null;
         coBoardCostPercentageOffset : number | null;
+        copOverridingBaseEnergy     : { value: number | null } | null;
+        scopOverridingBaseEnergy    : { value: number | null } | null;
         isSkipTurn                  : boolean | null;
         coUsingSkillType            : number | null;
         activateCoSkillType         : number | null;
@@ -39,6 +43,8 @@ export class PlayerDataForWeaSetPlayerState {
         this._coEnergy                    = coEnergy;
         this._coMaxBoardCountOffset       = coMaxBoardCountOffset;
         this._coBoardCostPercentageOffset = coBoardCostPercentageOffset;
+        this._copOverridingBaseEnergy     = copOverridingBaseEnergy;
+        this._scopOverridingBaseEnergy    = scopOverridingBaseEnergy;
         this._isSkipTurn                  = isSkipTurn;
         this._coUsingSkillType            = coUsingSkillType;
         this._activateCoSkillType         = activateCoSkillType;
@@ -80,6 +86,18 @@ export class PlayerDataForWeaSetPlayerState {
         {
             if (this._coBoardCostPercentageOffset != null) {
                 player.setAndValidateCoBoardCostPercentageOffset(this._coBoardCostPercentageOffset);
+                changedThings.addPlayer(player);
+            }
+        }
+        {
+            if (this._copOverridingBaseEnergy != null) {
+                player.setCopOverridingBaseEnergy(this._copOverridingBaseEnergy.value, !isFastExecute);
+                changedThings.addPlayer(player);
+            }
+        }
+        {
+            if (this._scopOverridingBaseEnergy != null) {
+                player.setScopOverridingBaseEnergy(this._scopOverridingBaseEnergy.value, !isFastExecute);
                 changedThings.addPlayer(player);
             }
         }

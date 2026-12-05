@@ -13,6 +13,8 @@ export const ExpressionInfoDict: {
     ActCoEnergy                     : ExpressionParsers_Types.EpExpressionInfo;
     ActCoMaxBoardCountOffset        : ExpressionParsers_Types.EpExpressionInfo;
     ActCoBoardCostPercentageOffset  : ExpressionParsers_Types.EpExpressionInfo;
+    ActCopOverridingBaseEnergy      : ExpressionParsers_Types.EpExpressionInfo;
+    ActScopOverridingBaseEnergy     : ExpressionParsers_Types.EpExpressionInfo;
     ActSkipTurn                     : ExpressionParsers_Types.EpExpressionInfo;
     ActCoUsingSkillType             : ExpressionParsers_Types.EpExpressionInfo;
     ActActivateCoSkillType          : ExpressionParsers_Types.EpExpressionInfo;
@@ -65,6 +67,20 @@ export const ExpressionInfoDict: {
         isRequired   : false,
         getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset),
         getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1005),
+    },
+    ActCopOverridingBaseEnergy : {
+        contextType  : ExpressionParsers_Enums.ContextType.Player,
+        resultTypes  : [ExpressionParsers_Enums.ResultType.Number],
+        isRequired   : false,
+        getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy),
+        getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1021),
+    },
+    ActScopOverridingBaseEnergy : {
+        contextType  : ExpressionParsers_Enums.ContextType.Player,
+        resultTypes  : [ExpressionParsers_Enums.ResultType.Number],
+        isRequired   : false,
+        getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy),
+        getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A1022),
     },
     ActSkipTurn : {
         contextType  : ExpressionParsers_Enums.ContextType.Player,
