@@ -18,6 +18,7 @@ import { SettingsForMcw as $Message$CommonProto$WarSettings$SettingsForMcw, type
 import { SettingsForMfw as $Message$CommonProto$WarSettings$SettingsForMfw, type SettingsForMfwJson as $Json$CommonProto$WarSettings$SettingsForMfw } from "../WarSettings/SettingsForMfw.js";
 import { SettingsForMmw as $Message$CommonProto$WarSettings$SettingsForMmw, type SettingsForMmwJson as $Json$CommonProto$WarSettings$SettingsForMmw } from "../WarSettings/SettingsForMmw.js";
 import { SettingsForMrw as $Message$CommonProto$WarSettings$SettingsForMrw, type SettingsForMrwJson as $Json$CommonProto$WarSettings$SettingsForMrw } from "../WarSettings/SettingsForMrw.js";
+import { SettingsForRlw as $Message$CommonProto$WarSettings$SettingsForRlw, type SettingsForRlwJson as $Json$CommonProto$WarSettings$SettingsForRlw } from "../WarSettings/SettingsForRlw.js";
 import { SettingsForScw as $Message$CommonProto$WarSettings$SettingsForScw, type SettingsForScwJson as $Json$CommonProto$WarSettings$SettingsForScw } from "../WarSettings/SettingsForScw.js";
 import { SettingsForSfw as $Message$CommonProto$WarSettings$SettingsForSfw, type SettingsForSfwJson as $Json$CommonProto$WarSettings$SettingsForSfw } from "../WarSettings/SettingsForSfw.js";
 import { SettingsForSrw as $Message$CommonProto$WarSettings$SettingsForSrw, type SettingsForSrwJson as $Json$CommonProto$WarSettings$SettingsForSrw } from "../WarSettings/SettingsForSrw.js";
@@ -49,6 +50,7 @@ export interface SerialWarJson extends $ProtoSchemaJsonBase {
     drawVoteManager?: $Json$CommonProto$WarSerialization$SerialDrawVoteManager | null | undefined;
     settingsForAtw?: $Json$CommonProto$WarSettings$SettingsForAtw | null | undefined;
     settingsForCaw?: $Json$CommonProto$WarSettings$SettingsForCaw | null | undefined;
+    settingsForRlw?: $Json$CommonProto$WarSettings$SettingsForRlw | null | undefined;
 }
 
 export class SerialWar extends $ProtoSchemaBase {
@@ -78,6 +80,7 @@ export class SerialWar extends $ProtoSchemaBase {
     private _drawVoteManager?: $Message$CommonProto$WarSerialization$SerialDrawVoteManager | null | undefined;
     private _settingsForAtw?: $Message$CommonProto$WarSettings$SettingsForAtw | null | undefined;
     private _settingsForCaw?: $Message$CommonProto$WarSettings$SettingsForCaw | null | undefined;
+    private _settingsForRlw?: $Message$CommonProto$WarSettings$SettingsForRlw | null | undefined;
 
     public static fromJson(obj: SerialWarJson): SerialWar {
         return new SerialWar().loadJson(obj);
@@ -109,6 +112,7 @@ export class SerialWar extends $ProtoSchemaBase {
         this.setDrawVoteManager(obj.drawVoteManager != null ? $Message$CommonProto$WarSerialization$SerialDrawVoteManager.fromJson(obj.drawVoteManager) : null);
         this.setSettingsForAtw(obj.settingsForAtw != null ? $Message$CommonProto$WarSettings$SettingsForAtw.fromJson(obj.settingsForAtw) : null);
         this.setSettingsForCaw(obj.settingsForCaw != null ? $Message$CommonProto$WarSettings$SettingsForCaw.fromJson(obj.settingsForCaw) : null);
+        this.setSettingsForRlw(obj.settingsForRlw != null ? $Message$CommonProto$WarSettings$SettingsForRlw.fromJson(obj.settingsForRlw) : null);
         return this;
     }
     public override toJson(obj?: SerialWarJson): SerialWarJson {
@@ -242,6 +246,11 @@ export class SerialWar extends $ProtoSchemaBase {
         {
             const value = this.getSettingsForCaw();
             (value != null) && (obj.settingsForCaw = value.toJson());
+        }
+
+        {
+            const value = this.getSettingsForRlw();
+            (value != null) && (obj.settingsForRlw = value.toJson());
         }
         return obj;
     }
@@ -429,6 +438,13 @@ export class SerialWar extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSettingsForRlw();
+            if (value != null) {
+                value.toWriter(writer.uint32(258).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -544,6 +560,10 @@ export class SerialWar extends $ProtoSchemaBase {
 
                 case 31:
                     msg.setSettingsForCaw($Message$CommonProto$WarSettings$SettingsForCaw.decode(reader, reader.uint32()));
+                    break;
+
+                case 32:
+                    msg.setSettingsForRlw($Message$CommonProto$WarSettings$SettingsForRlw.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -895,5 +915,18 @@ export class SerialWar extends $ProtoSchemaBase {
     }
     public createIfNotExistsSettingsForCaw(): $Message$CommonProto$WarSettings$SettingsForCaw {
         return this._settingsForCaw ??= new $Message$CommonProto$WarSettings$SettingsForCaw();
+    }
+
+    public checkHasSettingsForRlw(): boolean {
+        return this._settingsForRlw != null;
+    }
+    public getSettingsForRlw(): $Message$CommonProto$WarSettings$SettingsForRlw | null | undefined {
+        return this._settingsForRlw;
+    }
+    public setSettingsForRlw(value: $Message$CommonProto$WarSettings$SettingsForRlw | null | undefined): void {
+        this._settingsForRlw = value;
+    }
+    public createIfNotExistsSettingsForRlw(): $Message$CommonProto$WarSettings$SettingsForRlw {
+        return this._settingsForRlw ??= new $Message$CommonProto$WarSettings$SettingsForRlw();
     }
 }
