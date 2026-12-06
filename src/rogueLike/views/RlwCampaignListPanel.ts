@@ -1,0 +1,393 @@
+import {
+    FloatText,
+    GameConfigs_Provider,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_Misc,
+    Lang_Constants,
+    Lang_TextType,
+    Lang_Utils,
+    RogueLike_Constants,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    Sounds_Constants,
+    Sounds_SoundPlayer,
+    Timer_TimerModel,
+    Tween_Executor,
+    Ui_Components_UiListItemRenderer,
+    Ui_Components_UiPanel,
+    Users_Model,
+    type Ui_Interfaces_IUiButton,
+    type Ui_Interfaces_IUiContainer,
+    type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiListItemRenderer,
+    type Ui_Interfaces_IUiScrollList,
+    type Ui_Types_UiListItemData,
+} from "../../internal.ts";
+import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSave.ts";
+
+export type OpenData = void;
+export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
+    private readonly _btnBack!           : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelTitle!        : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupCampaignList! : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _listCampaign!      : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForCampaignRenderer>;
+    private readonly _labelNoCampaign!   : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupRight!        : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelCampaignName! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelLevelCount!   : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnExtraLink!      : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnLeaderboard!    : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelCampaignDesc! : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _labelSlotTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelSlotInfo!     : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnNewRun!         : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnContinueRun!    : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnAbandonRun!     : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _worldSave                  : WorldSave | null = null;
+    private _hasAutoOpenedPendingConfirm = false;
+
+    public updateOnLoadedSkin(): void {
+        this._setUiListenerArray([
+            { ui : this._btnBack,        callback : this._onTouchedBtnBack },
+            { ui : this._btnExtraLink,   callback : this._onTouchedBtnExtraLink },
+            { ui : this._btnLeaderboard, callback : this._onTouchedBtnLeaderboard },
+            { ui : this._btnNewRun,      callback : this._onTouchedBtnNewRun },
+            { ui : this._btnContinueRun, callback : this._onTouchedBtnContinueRun },
+            { ui : this._btnAbandonRun,  callback : this._onTouchedBtnAbandonRun },
+        ]);
+        this._setNotifyListenerArray([
+            { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
+            { type : "MsgRlwAbandonRun",               callback : this._onNotifySaveChanged },
+            { type : "MsgRlwStartRun",                 callback : this._onNotifySaveChanged },
+            { type : "MsgRlwConfirmLevelClear",        callback : this._onNotifySaveChanged },
+            { type : "MsgRlwDiscardPendingLevelClear", callback : this._onNotifySaveChanged },
+            { type : "MsgRlwLevelClearValidated",      callback : this._onNotifySaveChanged },
+        ]);
+        this._enableKeyEscapeToClosePanel(() => {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
+            this._onTouchedBtnBack();
+        });
+
+        this._listCampaign.setItemRendererClass(CampaignRenderer);
+    }
+    protected override async _doApplyOpenData(): Promise<void> {
+        this._hasAutoOpenedPendingConfirm = false;
+        await this._updateView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        this._hasAutoOpenedPendingConfirm = false;
+        await this._listCampaign.removeAllItems();
+        await super._onClosed();
+    }
+
+    public setAndReviseSelectedCampaignId(newCampaignId: number | null): void {
+        const listCampaign = this._listCampaign;
+        const newIndex     = listCampaign.getRevisedFirstIndex(v => v?.rlwCampaignId === newCampaignId);
+        listCampaign.setSelectedItemIndex(newIndex);
+        this._updateSelectedCampaignInfo();
+    }
+
+    private _onTouchedBtnBack(): void {
+        this.closePanel();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+    }
+
+    private async _onTouchedBtnExtraLink(): Promise<void> {
+        if ((!window) || (!window.open)) {
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+            return;
+        }
+        const rlwCampaignId = this._listCampaign.getFirstSelectedData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            return;
+        }
+        const extraLink = (await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId))?.getExtraLink() ?? ``;
+        if (extraLink.length > 0) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0269, extraLink),
+                callback   : () => window.open(extraLink),
+            });
+        }
+    }
+
+    private _onTouchedBtnLeaderboard(): void {
+        const rlwCampaignId = this._listCampaign.getFirstSelectedData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            return;
+        }
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwLeaderboardPanel, {
+            rlwCampaignId : rlwCampaignId,
+        });
+    }
+
+    private _onTouchedBtnNewRun(): void {
+        if (this._checkIsGuestUser()) {
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+            return;
+        }
+        const rlwCampaignId = this._listCampaign.getFirstSelectedData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            return;
+        }
+
+        const openSelectCo = () => {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwInitialCoSelectPanel, {
+                rlwCampaignId : rlwCampaignId,
+            });
+        };
+
+        if (this._worldSave != null) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwNewRun),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1030),
+                callback   : openSelectCo,
+            });
+        } else {
+            openSelectCo();
+        }
+    }
+
+    private _onTouchedBtnContinueRun(): void {
+        if (this._worldSave == null) {
+            return;
+        }
+        this.closePanel();
+        RogueLike_Mains_Provider.openRlwFlowForWorldSave(this._worldSave);
+    }
+
+    private _onTouchedBtnAbandonRun(): void {
+        if (this._worldSave == null) {
+            return;
+        }
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwAbandonRun),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1031),
+            callback   : () => RogueLike_Mains_Gateway.reqRlwAbandonRun(),
+        });
+    }
+
+    private _onNotifyLanguageChanged(): void {
+        this._updateComponentsForLanguage();
+        this._updateSelectedCampaignInfo();
+        this._updateSlotStatus();
+    }
+
+    private async _onNotifySaveChanged(): Promise<void> {
+        await this._refreshWorldSave();
+    }
+
+    private _checkIsGuestUser(): boolean {
+        const userId = Users_Model.getSelfUserId();
+        return (!Users_Model.getIsLoggedIn()) || (userId == null) || ((userId >= 10000) && (userId <= 10099));
+    }
+
+    private async _updateView(): Promise<void> {
+        this._updateComponentsForLanguage();
+
+        const campaignIds = (await RogueLike_Mains_Provider.getEnabledCampaignIdArray()) ?? [];
+        const dataArray   : DataForCampaignRenderer[] = campaignIds
+            .concat()
+            .sort((v1, v2) => v1 - v2)
+            .map(rlwCampaignId => ({ rlwCampaignId, panel : this }));
+
+        if (dataArray.length <= 0) {
+            this._labelNoCampaign.setIsVisible(true);
+            this._listCampaign.setIsVisible(false);
+            await this._listCampaign.removeAllItems();
+        } else {
+            this._labelNoCampaign.setIsVisible(false);
+            this._listCampaign.setIsVisible(true);
+            await this._listCampaign.bindData(dataArray);
+            this.setAndReviseSelectedCampaignId(this._worldSave?.getRlwCampaignId() ?? null);
+        }
+
+        await this._refreshWorldSave();
+    }
+
+    private _updateComponentsForLanguage(): void {
+        this._btnBack.setLangText(Lang_TextType.TextType.B0146);
+        this._labelTitle.setLangText(Lang_TextType.TextType.RogueLike);
+        this._labelNoCampaign.setLangText(Lang_TextType.TextType.B0278);
+        this._btnExtraLink.setLangText(Lang_TextType.TextType.B0423);
+        this._btnLeaderboard.setLangText(Lang_TextType.TextType.B0436);
+        this._labelSlotTitle.setLangText(Lang_TextType.TextType.RlwContinueRun);
+        this._btnNewRun.setLangText(Lang_TextType.TextType.RlwNewRun);
+        this._btnContinueRun.setLangText(Lang_TextType.TextType.RlwContinueRun);
+        this._btnAbandonRun.setLangText(Lang_TextType.TextType.RlwAbandonRun);
+    }
+
+    private async _updateSelectedCampaignInfo(): Promise<void> {
+        const rlwCampaignId = this._listCampaign.getFirstSelectedData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            this._labelCampaignName.setText(Lang_Utils.getText(Lang_TextType.TextType.None));
+            this._labelLevelCount.setText(``);
+            this._labelCampaignDesc.setText(``);
+            this._btnExtraLink.setIsVisible(false);
+            this._btnLeaderboard.setIsVisible(false);
+            this._btnNewRun.setIsVisible(false);
+            return;
+        }
+
+        this._btnLeaderboard.setIsVisible(true);
+        this._btnNewRun.setIsVisible(!this._checkIsGuestUser());
+
+        const info = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
+        if (rlwCampaignId !== this._listCampaign.getFirstSelectedData()?.rlwCampaignId) {
+            return;
+        }
+
+        const name = Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? `#${rlwCampaignId}`;
+        const desc = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? Lang_Utils.getText(Lang_TextType.TextType.None);
+        const levelCount = info?.getEnabledLevelIdArray().length ?? 0;
+        const extraLink  = info?.getExtraLink() ?? ``;
+
+        this._labelCampaignName.setText(`#${rlwCampaignId} ${name}`);
+        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwLevel)}: ${levelCount}`);
+        this._labelCampaignDesc.setText(desc);
+        this._btnExtraLink.setIsVisible(extraLink.length > 0);
+    }
+
+    private async _refreshWorldSave(): Promise<void> {
+        if (this._checkIsGuestUser()) {
+            this._worldSave = null;
+        } else {
+            this._worldSave = await RogueLike_Mains_Provider.getWorldSave(true);
+        }
+
+        await this._updateSlotStatus();
+
+        if ((!this._hasAutoOpenedPendingConfirm) && (this._worldSave?.getPendingLevelClear() != null)) {
+            this._hasAutoOpenedPendingConfirm = true;
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+        }
+    }
+
+    private async _updateSlotStatus(): Promise<void> {
+        const worldSave = this._worldSave;
+        if (worldSave == null) {
+            this._labelSlotInfo.setLangText(Lang_TextType.TextType.None);
+            this._btnContinueRun.setIsVisible(false);
+            this._btnAbandonRun.setIsVisible(false);
+            return;
+        }
+
+        this._btnContinueRun.setIsVisible(true);
+        this._btnAbandonRun.setIsVisible(true);
+
+        const configVersion = worldSave.getConfigVersion();
+        const [campaignInfo, gameConfig] = await Promise.all([
+            RogueLike_Mains_Provider.getCampaignInfo(worldSave.getRlwCampaignId()),
+            configVersion
+                ? GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
+                : GameConfigs_Provider.getLatestGameConfig(),
+        ]);
+        if (this._worldSave !== worldSave) {
+            return;
+        }
+
+        const campaignName = Lang_Utils.getLanguageText({ textArray : campaignInfo?.getNameArray() }) ?? `#${worldSave.getRlwCampaignId()}`;
+        const coName       = gameConfig.getCoBasicCfg(worldSave.getCoId())?.getName() ?? `CO#${worldSave.getCoId()}`;
+        const totalLevels  = campaignInfo?.getEnabledLevelIdArray().length ?? 0;
+        const clearedCount = worldSave.getClearedLevelRecordArray().length;
+        const phaseText    = getPhaseDisplayText(worldSave);
+
+        this._labelSlotInfo.setText([
+            `${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)}: #${worldSave.getRlwCampaignId()} ${campaignName}`,
+            `CO: ${coName} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwLevel)}: ${clearedCount}/${totalLevels} | ${phaseText}`,
+            `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()}`,
+        ].join(`\n`));
+    }
+
+    protected override async _showOpenAnimation(): Promise<void> {
+        Tween_Executor.Executor.reset({
+            obj        : this._btnBack,
+            beginProps : { customAlpha : 0, customY : -20 },
+            endProps   : { customAlpha : 1, customY : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupCampaignList,
+            beginProps : { customAlpha : 0, customX : -20 },
+            endProps   : { customAlpha : 1, customX : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupRight,
+            beginProps : { customAlpha : 0 },
+            endProps   : { customAlpha : 1 },
+        });
+        await Timer_TimerModel.wait();
+    }
+    protected override async _showCloseAnimation(): Promise<void> {
+        Tween_Executor.Executor.reset({
+            obj        : this._btnBack,
+            beginProps : { customAlpha : 1, customY : 20 },
+            endProps   : { customAlpha : 0, customY : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupCampaignList,
+            beginProps : { customAlpha : 1, customX : 20 },
+            endProps   : { customAlpha : 0, customX : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupRight,
+            beginProps : { customAlpha : 1 },
+            endProps   : { customAlpha : 0 },
+        });
+        await Timer_TimerModel.wait();
+    }
+}
+
+function getPhaseDisplayText(worldSave: WorldSave): string {
+    if (worldSave.getPendingLevelClear() != null) {
+        return Lang_Utils.getText(Lang_TextType.TextType.RlwPendingClear);
+    }
+    switch (worldSave.getPhase()) {
+        case RogueLike_Constants.RunPhase.PostBattleReward : return Lang_Utils.getText(Lang_TextType.TextType.RlwPostBattleTalent);
+        case RogueLike_Constants.RunPhase.CampShop         : return Lang_Utils.getText(Lang_TextType.TextType.RlwTalentShop);
+        case RogueLike_Constants.RunPhase.Completed        : return Lang_Utils.getText(Lang_TextType.TextType.RlwRunSummary);
+        case RogueLike_Constants.RunPhase.InWar            : return Lang_Utils.getText(Lang_TextType.TextType.RlwContinueRun);
+        case RogueLike_Constants.RunPhase.LevelReady       :
+        default                                            : return Lang_Utils.getText(Lang_TextType.TextType.RlwCamp);
+    }
+}
+
+interface DataForCampaignRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    rlwCampaignId : number;
+    panel         : Panel;
+}
+class CampaignRenderer
+    extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForCampaignRenderer>
+    implements Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForCampaignRenderer> {
+    private readonly _labelId!   : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelName! : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    public updateOnLoadedSkin(): void {
+        this._applySettingsForWholeTouch();
+    }
+    protected override _doApplyOpenData(): void {
+        this._updateLabelName();
+    }
+    public override onItemTapEvent(): void {
+        const openData = this.getOpenData();
+        openData?.panel.setAndReviseSelectedCampaignId(openData.rlwCampaignId);
+    }
+
+    private async _updateLabelName(): Promise<void> {
+        const rlwCampaignId = this.getOpenData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            return;
+        }
+        this._labelId.setText(`#${rlwCampaignId}`);
+        this._labelName.setText(``);
+        const info = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
+        if (rlwCampaignId === this.getOpenData()?.rlwCampaignId) {
+            this._labelName.setText(Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? Lang_Constants.UndefinedError);
+        }
+    }
+}

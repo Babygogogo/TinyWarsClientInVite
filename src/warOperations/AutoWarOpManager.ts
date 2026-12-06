@@ -11,6 +11,9 @@ import {
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     Players_Constants,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    RogueLike_Wars_War,
     SingleFreeWars_War,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_Constants,
@@ -160,6 +163,63 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                 }
             },
         });
+    } else if ((RogueLike_Wars_War?.War != null) && (war instanceof RogueLike_Wars_War.War)) {
+        const isDraw           = war.getDrawVoteManager().checkIsDraw();
+        const humanPlayerArray = war.getPlayerManager().getHumanPlayers();
+        const isVictory        = (!isDraw)
+            && (humanPlayerArray.length > 0)
+            && (!humanPlayerArray.every(v => v.getAliveState() === Players_Constants.AliveStateId.Dead));
+        if (isVictory) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+                title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
+                content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+            });
+            RogueLike_Mains_Gateway.reqRlwSubmitLevelClear(war);
+        } else {
+            const worldSave   = RogueLike_Mains_Provider.getCachedWorldSave();
+            const warSave     = RogueLike_Mains_Provider.getCachedWarSave();
+            const endMessage  = isDraw
+                ? Lang_Utils.getText(Lang_TextType.TextType.A0030)
+                : (humanPlayerArray.length <= 0
+                    ? Lang_Utils.getText(Lang_TextType.TextType.A0035)
+                    : Lang_Utils.getText(Lang_TextType.TextType.A0023));
+            if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                    getContent        : () => endMessage,
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwLoadWarSave),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwCamp),
+                    callback          : () => {
+                        Helpers_GameFlow.gotoSinglePlayerWar({
+                            slotIndex         : null,
+                            warData           : RogueLike_Mains_Provider.decodeWarSaveData(warSave),
+                            slotExtraData     : warSave.getExtraData() ?? null,
+                            overridingBgmCode : war.getOverridingBgmCode(),
+                        });
+                    },
+                    callbackOnCancel : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                });
+            } else {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                    getContent        : () => endMessage,
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwAbandonRun),
+                    callback          : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                    callbackOnCancel  : () => {
+                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwAbandonRun),
+                            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1031),
+                            callback   : () => {
+                                RogueLike_Mains_Gateway.reqRlwAbandonRun();
+                                Helpers_GameFlow.gotoRlwCampaignListPanel();
+                            },
+                            callbackOnCancel : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                        });
+                    },
+                });
+            }
+        }
     } else {
         if (war.getDrawVoteManager().checkIsDraw()) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {

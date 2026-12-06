@@ -1,0 +1,173 @@
+import {
+    GameConfigs_Provider,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_GameFlow,
+    Lang_TextType,
+    Lang_Utils,
+    RogueLike_Constants,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    RogueLike_Utils,
+    Ui_Components_UiListItemRenderer,
+    Ui_Components_UiPanel,
+    type GameConfigs_GameConfig,
+    type Ui_Interfaces_IUiButton,
+    type Ui_Interfaces_IUiContainer,
+    type Ui_Interfaces_IUiImage,
+    type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiListItemRenderer,
+    type Ui_Interfaces_IUiScrollList,
+    type Ui_Types_UiListItemData,
+} from "../../internal.ts";
+
+export type OpenData = void;
+export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
+    private readonly _imgMask!     : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _group!       : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelStatus! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listOffer!   : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOfferRenderer>;
+    private readonly _btnSkip!     : Ui_Interfaces_IUiButton.IUiButton;
+
+    public updateOnLoadedSkin(): void {
+        this._setUiListenerArray([
+            { ui : this._btnSkip, callback : this._onTouchedBtnSkip },
+        ]);
+        this._setNotifyListenerArray([
+            { type : "LanguageChanged",       callback : this._onNotifyLanguageChanged },
+            { type : "MsgRlwClaimTalentReward", callback : this._onNotifyMsgRlwClaimTalentReward },
+        ]);
+        this._setIsTouchMaskEnabled();
+        this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
+
+        this._listOffer.setItemRendererClass(OfferRenderer);
+    }
+    protected override async _doApplyOpenData(): Promise<void> {
+        await this._updateView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        await this._listOffer.removeAllItems();
+        await super._onClosed();
+    }
+
+    private _onTouchedBtnSkip(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSkip),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1039),
+            callback   : () => RogueLike_Mains_Gateway.reqRlwClaimTalentReward(0),
+        });
+    }
+
+    private _onNotifyLanguageChanged(): void {
+        this._updateView();
+    }
+
+    private _onNotifyMsgRlwClaimTalentReward(): void {
+        this.closePanel();
+        Helpers_GameFlow.gotoRlwCampPanel();
+    }
+
+    private async _updateView(): Promise<void> {
+        this._labelTitle.setLangText(Lang_TextType.TextType.RlwPostBattleTalent);
+        this._btnSkip.setLangText(Lang_TextType.TextType.RlwSkip);
+
+        const worldSave = await RogueLike_Mains_Provider.getWorldSave();
+        if (worldSave == null) {
+            this.closePanel();
+            return;
+        }
+        if (worldSave.getPhase() !== RogueLike_Constants.RunPhase.PostBattleReward) {
+            this.closePanel();
+            RogueLike_Mains_Provider.openRlwFlowForWorldSave(worldSave);
+            return;
+        }
+
+        const configVersion = worldSave.getConfigVersion();
+        const gameConfig = configVersion
+            ? await GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
+            : await GameConfigs_Provider.getLatestGameConfig();
+
+        this._labelStatus.setText(
+            `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${worldSave.getOwnedTalentIdArray().length}`,
+        );
+
+        const ownedByGroup = new Map<number, number>();
+        for (const ownedId of worldSave.getOwnedTalentIdArray()) {
+            const cfg = gameConfig.getRogueLikeTalentCfg(ownedId);
+            if (cfg != null) {
+                ownedByGroup.set(cfg.getGroupId(), cfg.getLevel());
+            }
+        }
+
+        const dataArray: DataForOfferRenderer[] = [];
+        for (const talentId of worldSave.getPostBattleTalentOfferArray()) {
+            if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
+                dataArray.push({
+                    talentId,
+                    gameConfig,
+                    ownedSameGroupLevel : ownedByGroup.get(gameConfig.getRogueLikeTalentCfg(talentId)!.getGroupId()) ?? 0,
+                });
+            }
+        }
+        await this._listOffer.bindData(dataArray);
+    }
+}
+
+interface DataForOfferRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    talentId            : number;
+    gameConfig          : GameConfigs_GameConfig.GameConfig;
+    ownedSameGroupLevel : number;
+}
+class OfferRenderer
+    extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOfferRenderer>
+    implements Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForOfferRenderer> {
+    private readonly _labelRarity!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelLevel!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelName!        : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelUpgradeHint! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelDesc!        : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnSelect!        : Ui_Interfaces_IUiButton.IUiButton;
+
+    public updateOnLoadedSkin(): void {
+        this._setUiListenerArray([
+            { ui : this._btnSelect, callback : this._onTouchedBtnSelect },
+        ]);
+    }
+    protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const { talentId, gameConfig, ownedSameGroupLevel } = openData;
+        const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
+        if (cfg == null) {
+            return;
+        }
+
+        const rarity      = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const rarityColor = RogueLike_Utils.getRarityColor(rarity);
+        this._labelRarity.setLangText(RogueLike_Utils.getRarityNameTextType(rarity));
+        this._labelRarity.setTextColor(rarityColor);
+        this._labelLevel.setText(`Lv.${cfg.getLevel()}`);
+        this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+        this._labelName.setTextColor(rarityColor);
+        this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
+        this._btnSelect.setLangText(Lang_TextType.TextType.B0026);
+
+        if (ownedSameGroupLevel > 0) {
+            this._labelUpgradeHint.setIsVisible(true);
+            this._labelUpgradeHint.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwUpgrade)}: Lv.${ownedSameGroupLevel} -> Lv.${cfg.getLevel()}`);
+        } else {
+            this._labelUpgradeHint.setIsVisible(false);
+        }
+    }
+
+    private _onTouchedBtnSelect(): void {
+        const talentId = this.getOpenData()?.talentId;
+        if (talentId != null) {
+            RogueLike_Mains_Gateway.reqRlwClaimTalentReward(talentId);
+        }
+    }
+}

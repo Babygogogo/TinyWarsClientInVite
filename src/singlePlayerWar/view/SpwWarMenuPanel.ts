@@ -9,6 +9,9 @@ import {
     Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    RogueLike_Wars_War,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_War,
@@ -165,6 +168,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        if (war instanceof RogueLike_Wars_War.War) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSaveWar),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwSaveWar(war, war.getSaveSlotExtraData()),
+            });
+            return;
+        }
+
         if (war.getSaveSlotIndex() == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel, {
                 currentSlotIndex     : await SinglePlayerMode_Model_SpmModel.getAvailableSlotIndex(),
@@ -206,9 +218,47 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
-    private _onTouchedBtnLoadGame(): void {
+    private async _onTouchedBtnLoadGame(): Promise<void> {
         if (!this._checkCanDoAction()) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0239));
+            return;
+        }
+
+        const war = this.getOpenData()?.war;
+        if (war instanceof RogueLike_Wars_War.War) {
+            const save      = await RogueLike_Mains_Provider.getUserSave();
+            const worldSave = save?.worldSave ?? null;
+            const warSave   = save?.warSave ?? null;
+            if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0261),
+                    getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0072),
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwLoadWarSave),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    showButtonClose   : true,
+                    callback          : () => {
+                        Helpers_GameFlow.gotoSinglePlayerWar({
+                            slotIndex         : null,
+                            warData           : RogueLike_Mains_Provider.decodeWarSaveData(warSave),
+                            slotExtraData     : warSave.getExtraData() ?? null,
+                            overridingBgmCode : war.getOverridingBgmCode(),
+                        });
+                    },
+                    callbackOnCancel : () => {
+                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                            callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                        });
+                    },
+                });
+            } else {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                    callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                });
+            }
             return;
         }
 
@@ -360,7 +410,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnAdvanced.setLangText(Lang_TextType.TextType.B0080);
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
         this._btnGotoMpw.setLangText(Lang_TextType.TextType.B0711);
-        this._btnGotoWarList.setLangText(Lang_TextType.TextType.B0652);
+        this._btnGotoWarList.setLangText(this.getOpenData()?.war instanceof RogueLike_Wars_War.War
+            ? Lang_TextType.TextType.RlwCamp
+            : Lang_TextType.TextType.B0652);
         this._btnGotoLobby.setLangText(Lang_TextType.TextType.B0054);
     }
 

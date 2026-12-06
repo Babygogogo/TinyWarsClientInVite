@@ -24,6 +24,7 @@ import {
     Players_Utils_Common,
     RandomNumbers_Manager,
     ReplayWar_Model_RwWar,
+    RogueLike_Wars_War,
     SingleCustomWars_War,
     SingleFreeWars_War,
     SinglePlayerWars_War,
@@ -390,6 +391,9 @@ export abstract class War {
                 this.updateTilesAndUnitsOnVisibilityChanged(false);
 
             } else if (this instanceof SingleRankedWars_War.War) {
+                this.updateTilesAndUnitsOnVisibilityChanged(false);
+
+            } else if (this instanceof RogueLike_Wars_War.War) {
                 this.updateTilesAndUnitsOnVisibilityChanged(false);
 
             } else if (this instanceof SinglePlayerWars_War.War) {

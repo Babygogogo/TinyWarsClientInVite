@@ -13,6 +13,7 @@ import {
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
     Maps_Constants,
+    RogueLike_Wars_War,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
@@ -449,16 +450,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const group = this._groupButtons;
         group.removeAllItems(false);
 
+        const war = this.getOpenData()?.war;
         group.addItem(this._btnFreeMode, false);
         group.addItem(this._btnOverrideSkin, false);
         group.addItem(this._btnRotation, false);
         group.addItem(this._btnDeleteUnit, false);
-        group.addItem(this._btnDeleteGame, false);
+        if (!(war instanceof RogueLike_Wars_War.War)) {
+            group.addItem(this._btnDeleteGame, false);
+        }
         group.addItem(this._btnUnitOpacity, false);
         group.addItem(this._btnMarkGrid, false);
         group.addItem(this._btnEditMap, false);
-
-        const war = this.getOpenData()?.war;
         if (war?.getNormalMapId() != null) {
             group.addItem(this._btnMapRating, false);
         }

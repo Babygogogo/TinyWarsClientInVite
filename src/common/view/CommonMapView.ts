@@ -13,6 +13,7 @@ import {
     Maps_Views_MapBorder,
     NormalMap_Model_NormalMapModel,
     Notifications_Dispatcher,
+    RogueLike_Mains_Provider,
     Tiles_TileView,
     Tiles_TileViewPool,
     Ui_Components_UiContainer,
@@ -136,6 +137,24 @@ export class CommonMapView extends Ui_Components_UiContainerBase.UiContainerBase
             if (settingsForCaw) {
                 const mapRawData = Helpers_Misc.getExisted(await Campaigns_Mains_Provider.getCampaignMapRawData(settingsForCaw.getCampaignId(), settingsForCaw.getCampaignMapId()));
                 if ((mapRawData.getCampaignMapData()?.getRevision() ?? 0) === (settingsForCaw.getCampaignMapRevision())) {
+                    this.showMapByMapData({
+                        mapRawData        : mapRawData,
+                        gameConfig        : gameConfig,
+                        overridingPlayers : overridingPlayers,
+                    });
+                } else {
+                    this.clear();
+                }
+
+                return;
+            }
+        }
+
+        {
+            const settingsForRlw = warData.getSettingsForRlw();
+            if (settingsForRlw) {
+                const mapRawData = await RogueLike_Mains_Provider.getLevelMapRawData(settingsForRlw.getRlwCampaignId(), settingsForRlw.getLevelId());
+                if ((mapRawData != null) && ((mapRawData.getRogueLikeMapData()?.getRevision() ?? 0) === (settingsForRlw.getLevelRevision()))) {
                     this.showMapByMapData({
                         mapRawData        : mapRawData,
                         gameConfig        : gameConfig,

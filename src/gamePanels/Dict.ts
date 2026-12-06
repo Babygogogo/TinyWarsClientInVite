@@ -219,6 +219,13 @@ import {
     RogueLike_Managements_Views_RmCampaignDesignersPanel,
     RogueLike_Managements_Views_RmCampaignListPanel,
     RogueLike_Managements_Views_RmCampaignMapsPanel,
+    RogueLike_Views_RlwCampPanel,
+    RogueLike_Views_RlwCampaignListPanel,
+    RogueLike_Views_RlwInitialCoSelectPanel,
+    RogueLike_Views_RlwLeaderboardPanel,
+    RogueLike_Views_RlwPostBattleConfirmPanel,
+    RogueLike_Views_RlwRunSummaryPanel,
+    RogueLike_Views_RlwTalentRewardPanel,
     ReplayWar_View_RwWarMenuPanel,
     ResManager,
     SingleCustomRoom_View_ScrCreateMapListPanel,
@@ -597,6 +604,14 @@ type DictType = {
     RmCampaignDesignersPanel                                : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignDesignersPanel.OpenData>;
     RmCampaignListPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignListPanel.OpenData>;
     RmCampaignMapsPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignMapsPanel.OpenData>;
+
+    RlwCampPanel                                            : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampPanel.OpenData>;
+    RlwCampaignListPanel                                    : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampaignListPanel.OpenData>;
+    RlwInitialCoSelectPanel                                 : GamePanels_Types.PanelConfig<RogueLike_Views_RlwInitialCoSelectPanel.OpenData>;
+    RlwLeaderboardPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Views_RlwLeaderboardPanel.OpenData>;
+    RlwPostBattleConfirmPanel                               : GamePanels_Types.PanelConfig<RogueLike_Views_RlwPostBattleConfirmPanel.OpenData>;
+    RlwRunSummaryPanel                                      : GamePanels_Types.PanelConfig<RogueLike_Views_RlwRunSummaryPanel.OpenData>;
+    RlwTalentRewardPanel                                    : GamePanels_Types.PanelConfig<RogueLike_Views_RlwTalentRewardPanel.OpenData>;
 
     ScrCreateMapListPanel                                   : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateMapListPanel.OpenData>;
     ScrCreateSettingsPanel                                  : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateSettingsPanel.OpenData>;
@@ -2122,6 +2137,48 @@ export function getDict(): DictType {
             RmCampaignMapsPanel : {
                 cls      : RogueLike_Managements_Views_RmCampaignMapsPanel.Panel,
                 skinName : `rogueLike/managements/views/RmCampaignMapsPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwCampPanel : {
+                cls      : RogueLike_Views_RlwCampPanel.Panel,
+                skinName : `rogueLike/views/RlwCampPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwCampaignListPanel : {
+                cls      : RogueLike_Views_RlwCampaignListPanel.Panel,
+                skinName : `rogueLike/views/RlwCampaignListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwInitialCoSelectPanel : {
+                cls      : RogueLike_Views_RlwInitialCoSelectPanel.Panel,
+                skinName : `rogueLike/views/RlwInitialCoSelectPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwLeaderboardPanel : {
+                cls      : RogueLike_Views_RlwLeaderboardPanel.Panel,
+                skinName : `rogueLike/views/RlwLeaderboardPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwPostBattleConfirmPanel : {
+                cls      : RogueLike_Views_RlwPostBattleConfirmPanel.Panel,
+                skinName : `rogueLike/views/RlwPostBattleConfirmPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwRunSummaryPanel : {
+                cls      : RogueLike_Views_RlwRunSummaryPanel.Panel,
+                skinName : `rogueLike/views/RlwRunSummaryPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwTalentRewardPanel : {
+                cls      : RogueLike_Views_RlwTalentRewardPanel.Panel,
+                skinName : `rogueLike/views/RlwTalentRewardPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 

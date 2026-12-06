@@ -1,6 +1,8 @@
 import {
+    ForceSkins_Constants,
     Helpers_Misc,
     Lang_TextType,
+    Lang_Utils,
     Numbers_Constants,
     Numbers_Utils,
     Players_Utils_Common,
@@ -296,4 +298,135 @@ export function getNeededLevelIdsForTimestampSync(
         }
     }
     return neededLevelIds;
+}
+
+export function getRarityNameTextType(rarity: RogueLike_Constants.RarityId): Lang_TextType.TextType {
+    switch (rarity) {
+        case RogueLike_Constants.RarityId.Common    : return Lang_TextType.TextType.RlwRarityCommon;
+        case RogueLike_Constants.RarityId.Rare      : return Lang_TextType.TextType.RlwRarityRare;
+        case RogueLike_Constants.RarityId.Epic      : return Lang_TextType.TextType.RlwRarityEpic;
+        case RogueLike_Constants.RarityId.Legendary : return Lang_TextType.TextType.RlwRarityLegendary;
+        default                                     : throw Helpers_Misc.newError(`Invalid rarity: ${rarity}`);
+    }
+}
+
+export function getRarityColor(rarity: RogueLike_Constants.RarityId): number {
+    switch (rarity) {
+        case RogueLike_Constants.RarityId.Common    : return 0xFFFFFF;
+        case RogueLike_Constants.RarityId.Rare      : return 0x4FC3F7;
+        case RogueLike_Constants.RarityId.Epic      : return 0xCE93D8;
+        case RogueLike_Constants.RarityId.Legendary : return 0xFFD54F;
+        default                                     : return 0xFFFFFF;
+    }
+}
+
+export function getTalentName(gameConfig: GameConfigs_GameConfig.GameConfig, talentCfg: RogueLikeTalentCfg): string {
+    return gameConfig.getTextArray(talentCfg.getNameTextId(), Lang_Utils.getCurrentLanguageType())?.[0]
+        ?? `#${talentCfg.getTalentId()}`;
+}
+
+export function getTalentDesc(gameConfig: GameConfigs_GameConfig.GameConfig, talentCfg: RogueLikeTalentCfg): string {
+    return gameConfig.getTextArray(talentCfg.getDescTextId(), Lang_Utils.getCurrentLanguageType())?.[0]
+        ?? ``;
+}
+
+export function formatPlayerAttributeBonusSummary(
+    gameConfig         : GameConfigs_GameConfig.GameConfig,
+    ownedTalentIdArray : readonly number[],
+): string {
+    const bonus = buildPlayerAttributeBonusFromTalents(gameConfig, ownedTalentIdArray);
+    const parts : string[] = [];
+
+    const maxBoardOffset = bonus.getCoMaxBoardCountOffset() ?? 0;
+    if (maxBoardOffset !== 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B1489)}: ${maxBoardOffset > 0 ? `+${maxBoardOffset}` : maxBoardOffset}`);
+    }
+
+    const boardCostOffset = bonus.getCoBoardCostPercentageOffset() ?? 0;
+    if (boardCostOffset !== 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset)}: ${boardCostOffset > 0 ? `+${boardCostOffset}` : boardCostOffset}%`);
+    }
+
+    const zoneRadiusOffset = bonus.getCoZoneRadiusOffset() ?? 0;
+    if (zoneRadiusOffset !== 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset)}: ${zoneRadiusOffset > 0 ? `+${zoneRadiusOffset}` : zoneRadiusOffset}`);
+    }
+
+    const copEnergy = bonus.getCopOverridingBaseEnergy();
+    if (copEnergy != null) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy)}: ${copEnergy}`);
+    }
+
+    const scopEnergy = bonus.getScopOverridingBaseEnergy();
+    if (scopEnergy != null) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy)}: ${scopEnergy}`);
+    }
+
+    const passiveSkillCount = bonus.getAdditionalPassiveSkillIdList().length;
+    if (passiveSkillCount > 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0576)} +${passiveSkillCount}`);
+    }
+
+    const copSkillCount = bonus.getAdditionalCopSkillIdList().length;
+    if (copSkillCount > 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0577)} +${copSkillCount}`);
+    }
+
+    const scopSkillCount = bonus.getAdditionalScopSkillIdList().length;
+    if (scopSkillCount > 0) {
+        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0578)} +${scopSkillCount}`);
+    }
+
+    return parts.length > 0 ? parts.join(`\n`) : Lang_Utils.getText(Lang_TextType.TextType.None);
+}
+
+export function createDefaultSkinIdArray(
+    playersCountUnneutral : number,
+    preferredSkinIdArray? : readonly number[] | null,
+): number[] {
+    const count = Math.max(0, Math.floor(playersCountUnneutral));
+    if (count === 0) {
+        return [];
+    }
+
+    const minSkin = ForceSkins_Constants.SkinId.First;
+    const maxSkin = ForceSkins_Constants.SkinId.Last;
+    if ((preferredSkinIdArray != null) && (preferredSkinIdArray.length === count)) {
+        const seen = new Set<number>();
+        let allValid = true;
+        for (const skinId of preferredSkinIdArray) {
+            if ((!Number.isInteger(skinId)) || (skinId < minSkin) || (skinId > maxSkin) || (seen.has(skinId))) {
+                allValid = false;
+                break;
+            }
+            seen.add(skinId);
+        }
+        if (allValid) {
+            return preferredSkinIdArray.concat();
+        }
+    }
+
+    const result: number[] = [];
+    for (let i = 0; i < count; ++i) {
+        result.push(((minSkin - 1 + i) % maxSkin) + 1);
+    }
+    return result;
+}
+
+export function tickDistinctSkinId(skinIdArray: readonly number[], playerIndex: number): number[] {
+    const result = skinIdArray.concat();
+    const idx    = playerIndex - 1;
+    if ((idx < 0) || (idx >= result.length)) {
+        return result;
+    }
+
+    const maxSkin    = ForceSkins_Constants.SkinId.Last;
+    const oldSkinId  = result[idx];
+    const newSkinId  = (oldSkinId % maxSkin) + 1;
+    const otherIndex = result.indexOf(newSkinId);
+    if ((otherIndex >= 0) && (otherIndex !== idx)) {
+        result[otherIndex] = oldSkinId;
+    }
+    result[idx] = newSkinId;
+    return result;
 }

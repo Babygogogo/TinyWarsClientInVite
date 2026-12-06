@@ -1,13 +1,24 @@
 import {
     AuxiliaryTypes_CachedDataAccessor,
+    GamePanels_Dict,
+    GamePanels_Manager,
     Helpers_Collection,
+    Helpers_GameFlow,
     Helpers_Gzip,
     Helpers_Misc,
+    Lang_TextType,
+    Lang_Utils,
     LocalData_Storage,
+    Notifications_Dispatcher,
+    RogueLike_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Utils,
     Users_Model,
+    Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type Egret_Egret,
+    type Notifications_Mapping,
+    type Notifications_Types,
 } from "../../internal.ts";
 import type { LbRlwCampaign } from "../../proto/schema/CommonProto/Leaderboard/LbRlwCampaign.ts";
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -73,6 +84,100 @@ let _cachedUserSaveOwnerUserId  : number | null = null;
 let _pendingWorldSaveTimestamp  = 0;
 let _pendingWarSaveTimestamp    = 0;
 let _pendingSaveWarPayload      : Uint8Array | null = null;
+let _isInitialized              = false;
+
+export function init(): void {
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized = true;
+
+    const notifyListeners: Notifications_Types.Listener[] = [
+        { type : "MsgRlwSubmitLevelClear",         callback : _onNotifyMsgRlwSubmitLevelClear },
+        { type : "MsgRlwSubmitLevelClearFailed",   callback : _onNotifyMsgRlwSubmitLevelClearFailed },
+        { type : "MsgRlwLevelClearValidated",      callback : _onNotifyMsgRlwLevelClearValidated },
+        { type : "MsgRlwLevelClearValidatedFailed",callback : _onNotifyMsgRlwLevelClearValidatedFailed },
+    ];
+    Notifications_Dispatcher.addEventListeners(notifyListeners, RogueLike_Mains_Provider_Self);
+}
+const RogueLike_Mains_Provider_Self = {};
+
+function _onNotifyMsgRlwSubmitLevelClear(): void {
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
+        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+    });
+}
+function _onNotifyMsgRlwSubmitLevelClearFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]>): void {
+    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+        getContent : () => isMapOutdated
+            ? Lang_Utils.getText(Lang_TextType.TextType.A1036)
+            : Lang_Utils.getErrorText(errorCode),
+        callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+    });
+}
+function _onNotifyMsgRlwLevelClearValidated(): void {
+    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    Helpers_GameFlow.gotoRlwCampPanel();
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+}
+function _onNotifyMsgRlwLevelClearValidatedFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]>): void {
+    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
+        || (errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024);
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+        getContent : () => isMapOutdated
+            ? Lang_Utils.getText(Lang_TextType.TextType.A1036)
+            : Lang_Utils.getErrorText(errorCode),
+        callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+    });
+}
+
+export function checkHasValidWarSave(worldSave: WorldSave | null, warSave: WarSave | null): boolean {
+    if ((worldSave == null) || (warSave == null)) {
+        return false;
+    }
+    const activeSig = worldSave.getActiveWarSignature();
+    return (activeSig != null) && (activeSig.length > 0) && (warSave.getWarSignature() === activeSig);
+}
+
+export function openRlwFlowForWorldSave(worldSave: WorldSave | null, isLeaderboardEligible?: boolean): void {
+    if (worldSave == null) {
+        Helpers_GameFlow.gotoRlwCampaignListPanel();
+        return;
+    }
+    if (worldSave.getPendingLevelClear() != null) {
+        Helpers_GameFlow.gotoRlwCampPanel();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+        return;
+    }
+
+    switch (worldSave.getPhase()) {
+        case RogueLike_Constants.RunPhase.PostBattleReward:
+            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
+            break;
+        case RogueLike_Constants.RunPhase.Completed:
+            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, {
+                worldSave             : worldSave,
+                isLeaderboardEligible : isLeaderboardEligible ?? null,
+            });
+            break;
+        case RogueLike_Constants.RunPhase.CampShop:
+        case RogueLike_Constants.RunPhase.LevelReady:
+        case RogueLike_Constants.RunPhase.InWar:
+        default:
+            Helpers_GameFlow.gotoRlwCampPanel();
+            break;
+    }
+}
 
 function setCampaignInfo(rlwCampaignId: number, campaignInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<RlwCampaignInfo>): void {
     _campaignInfoAccessor.setData(rlwCampaignId, campaignInfo);

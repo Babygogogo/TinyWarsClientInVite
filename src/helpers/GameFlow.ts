@@ -169,6 +169,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     Campaigns_Mains_Gateway.init();
     Campaigns_Managements_Gateway.init();
     RogueLike_Mains_Gateway.init();
+    RogueLike_Mains_Provider.init();
     RogueLike_Managements_Gateway.init();
     Gm_Model_GmProxy.init();
 
@@ -407,6 +408,8 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
         (warType === WarTypes_Constants.WarTypeId.CampFog) || (warType === WarTypes_Constants.WarTypeId.CampStd)
     ) {
         _gotoSpmWarListPanel();
+    } else if ((warType === WarTypes_Constants.WarTypeId.RlwFog) || (warType === WarTypes_Constants.WarTypeId.RlwStd)) {
+        gotoRlwCampPanel();
     } else if (warType === WarTypes_Constants.WarTypeId.Me) {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, {
             currentSlotIndex     : 0,
@@ -544,6 +547,16 @@ export function gotoCampaignCreateMapsPanel(campaignId: number): void {
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateMapsPanel, {
         campaignId : campaignId,
     });
+}
+
+export function gotoRlwCampaignListPanel(): void {
+    unloadAllWarsAndOpenCommonPanels();
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
+}
+
+export function gotoRlwCampPanel(): void {
+    unloadAllWarsAndOpenCommonPanels();
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampPanel, void 0);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

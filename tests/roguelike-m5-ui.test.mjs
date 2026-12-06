@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { loadModules } from './helpers/load-modules.mjs'
+
+const runtime = (async () => {
+  const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
+  const proto = {}
+  for (const name of [
+    'Config/FullConfig',
+    'Config/RogueLikeTalentCfg',
+    'Config/RogueLikeGlobalCfg',
+    'Config/TileCategoryCfg',
+    'Config/UnitCategoryCfg',
+    'Config/WeatherCategoryCfg',
+    'WarSerialization/PlayerAttributeBonus',
+  ]) {
+    Object.assign(proto, await module(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
+  }
+
+  const textMap = {
+    RlwRarityCommon: 'Common',
+    RlwRarityRare: 'Rare',
+    RlwRarityEpic: 'Epic',
+    RlwRarityLegendary: 'Legendary',
+    B1489: 'CO Max Board Count Offset',
+    CoBoardCostPercentageOffset: 'CO Board Cost Offset',
+    CoZoneRadiusOffset: 'CO Zone Radius Offset',
+    CopOverridingBaseEnergy: 'COP Base Energy',
+    ScopOverridingBaseEnergy: 'SCOP Base Energy',
+    B0576: 'Passive',
+    B0577: 'COP',
+    B0578: 'SCOP',
+    None: 'None',
+  }
+
+  const internal = {
+    Helpers_Misc: {
+      getExisted(value) {
+        if (value == null) throw new Error('Missing value')
+        return value
+      },
+      newError: (message, code) => Object.assign(new Error(message), { errorCode: code }),
+      createLazyFunc: fn => { let v; return () => v ??= fn() },
+    },
+    Lang_TextType: {
+      TextType: Object.fromEntries(Object.keys(textMap).map(k => [k, k])),
+    },
+    Lang_Utils: {
+      getText: key => textMap[key] ?? String(key),
+      getCurrentLanguageType: () => 1,
+    },
+    Urls_Utils: {
+      checkIsValidHttp: () => true,
+    },
+    Utils_ClientErrorCode: {
+      ClientErrorCode: { NoError: 0 },
+    },
+  }
+
+  const files = [
+    ['Numbers_Constants', 'numbers/Constants'],
+    ['Numbers_Utils', 'numbers/Utils'],
+    ['Helpers_Collection', 'helpers/Collection'],
+    ['ForceSkins_Constants', 'forceSkins/Constants'],
+    ['Lang_Constants', 'lang/Constants'],
+    ['WarTypes_Constants', 'warTypes/Constants'],
+    ['GameModes_Constants', 'gameModes/Constants'],
+    ['Tiles_Constants_Common', 'tiles/constants/Common'],
+    ['Units_Constants', 'units/Constants'],
+    ['Weathers_Constants', 'weathers/Constants'],
+    ['Cos_Constants', 'cos/Constants'],
+    ['CoSkills_Constants', 'coSkills/Constants'],
+    ['Players_Constants', 'players/Constants'],
+    ['Players_Utils_Common', 'players/utils/Common'],
+    ['GameConfigs_GameConfig', 'gameConfigs/GameConfig'],
+    ['RogueLike_Constants', 'rogueLike/Constants'],
+    ['RogueLike_Utils', 'rogueLike/Utils'],
+  ]
+
+  for (const [name, filename] of files) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const context = {
+      exports: {},
+      require(specifier) {
+        if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return internal
+        if (specifier.includes('/proto/schema/CommonProto/')) {
+          return proto
+        }
+        throw new Error(`Unexpected import ${specifier} in ${filename}`)
+      },
+    }
+    vm.runInNewContext(compiled, context)
+    internal[name] = context.exports
+  }
+
+  return { proto, internal }
+})()
+
+test('createDefaultSkinIdArray preserves valid distinct skins and falls back to [1..N]', async () => {
+  const { internal } = await runtime
+  const { createDefaultSkinIdArray } = internal.RogueLike_Utils
+
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(4, null)), [1, 2, 3, 4])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(3, [5, 2, 8])), [5, 2, 8])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(3, [1, 1, 2])), [1, 2, 3])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(3, [0, 2, 3])), [1, 2, 3])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(3, [1, 9, 3])), [1, 2, 3])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(3, [4, 5])), [1, 2, 3])
+  assert.deepEqual(Array.from(createDefaultSkinIdArray(0, [1])), [])
+})
+
+test('tickDistinctSkinId cycles 1..8 and swaps to keep all force skins mutually distinct', async () => {
+  const { internal } = await runtime
+  const { tickDistinctSkinId } = internal.RogueLike_Utils
+
+  // Cycling slot 1 from 1 -> 2 swaps with slot 2 (which held 2)
+  assert.deepEqual(Array.from(tickDistinctSkinId([1, 2, 3], 1)), [2, 1, 3])
+  // Cycling slot 3 from 8 -> 1 wraps cleanly
+  assert.deepEqual(Array.from(tickDistinctSkinId([2, 3, 8], 3)), [2, 3, 1])
+  // Cycling into a slot held by another player swaps them
+  assert.deepEqual(Array.from(tickDistinctSkinId([2, 3, 8], 2)), [2, 4, 8])
+  assert.deepEqual(Array.from(tickDistinctSkinId([2, 4, 8], 1)), [3, 4, 8])
+  // Out-of-bounds playerIndex leaves array intact
+  assert.deepEqual(Array.from(tickDistinctSkinId([1, 2], 0)), [1, 2])
+  assert.deepEqual(Array.from(tickDistinctSkinId([1, 2], 3)), [1, 2])
+
+  // Verify invariant over 20 cycles
+  let skins = [1, 2, 3, 4]
+  for (let i = 0; i < 20; ++i) {
+    skins = tickDistinctSkinId(skins, (i % 4) + 1)
+    assert.equal(new Set(skins).size, 4)
+    assert.ok(skins.every(s => s >= 1 && s <= 8))
+  }
+})
+
+test('getRarityNameTextType and getRarityColor cover all rarities', async () => {
+  const { internal } = await runtime
+  const { getRarityNameTextType, getRarityColor } = internal.RogueLike_Utils
+  const { RarityId } = internal.RogueLike_Constants
+
+  assert.equal(getRarityNameTextType(1), 'RlwRarityCommon')
+  assert.equal(getRarityNameTextType(2), 'RlwRarityRare')
+  assert.equal(getRarityNameTextType(3), 'RlwRarityEpic')
+  assert.equal(getRarityNameTextType(4), 'RlwRarityLegendary')
+  assert.throws(() => getRarityNameTextType(99))
+
+  const colors = [1, 2, 3, 4].map(r => getRarityColor(r))
+  assert.equal(new Set(colors).size, 4)
+})
+
+test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', async () => {
+  const { proto, internal } = await runtime
+  const { formatPlayerAttributeBonusSummary } = internal.RogueLike_Utils
+  const { GameConfig } = internal.GameConfigs_GameConfig
+
+  const rawConfig = proto.FullConfig.fromJson({
+    System: [{}],
+    CoSkill: [
+      { skillId: 101 },
+      { skillId: 102 },
+      { skillId: 103 },
+    ],
+    RogueLikeGlobal: [{
+      postBattleTalentChoiceCount: 3,
+      shopTalentSlotCount: 4,
+      rerollBasePrice: 100,
+      rerollPriceIncrement: 50,
+      easyRewardRarityWeightMultipliers: [1, 1, 1, 1],
+      normalRewardRarityWeightMultipliers: [1, 1, 1, 1],
+      hardRewardRarityWeightMultipliers: [1, 1, 1, 1],
+      nightmareRewardRarityWeightMultipliers: [1, 1, 1, 1],
+      easyShopRarityWeightMultipliers: [1, 1, 1, 1],
+      normalShopRarityWeightMultipliers: [1, 1, 1, 1],
+      hardShopRarityWeightMultipliers: [1, 1, 1, 1],
+      nightmareShopRarityWeightMultipliers: [1, 1, 1, 1],
+    }],
+    RogueLikeTalent: [
+      {
+        talentId: 1,
+        isEnabled: true,
+        groupId: 1,
+        level: 1,
+        rarity: 1,
+        buyPrice: 100,
+        sellPrice: 50,
+        coMaxBoardCountOffset: 1,
+        coBoardCostPercentageOffset: -20,
+        coZoneRadiusOffset: 1,
+        copOverridingBaseEnergy: 20000,
+        scopOverridingBaseEnergy: 45000,
+        additionalPassiveSkillIdList: [101],
+        additionalCopSkillIdList: [102],
+        additionalScopSkillIdList: [103],
+      },
+    ],
+  })
+
+  const gcData = new GameConfig('test', rawConfig)
+  assert.equal(formatPlayerAttributeBonusSummary(gcData, []), 'None')
+
+  const summary = formatPlayerAttributeBonusSummary(gcData, [1])
+  assert.match(summary, /\+1/)
+  assert.match(summary, /-20%/)
+  assert.match(summary, /20000/)
+  assert.match(summary, /45000/)
+  assert.match(summary, /Passive \+1/)
+  assert.match(summary, /COP \+1/)
+  assert.match(summary, /SCOP \+1/)
+})
+
+test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
+  const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
+  const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+
+  const expectedPanels = [
+    'RlwCampaignListPanel',
+    'RlwInitialCoSelectPanel',
+    'RlwCampPanel',
+    'RlwPostBattleConfirmPanel',
+    'RlwTalentRewardPanel',
+    'RlwRunSummaryPanel',
+    'RlwLeaderboardPanel',
+  ]
+
+  for (const panelName of expectedPanels) {
+    const skinKey = `rogueLike/views/${panelName}.exml`
+    assert.ok(skinKey in allSkins, `Missing skin entry ${skinKey} in AllSkins.json`)
+    assert.ok(dictSrc.includes(`${panelName} :`), `Missing Dict entry for ${panelName}`)
+    assert.ok(dictSrc.includes(skinKey), `Missing skinName ${skinKey} in Dict.ts`)
+    assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internal.ts`)
+  }
+
+  const spmSkinText = JSON.stringify(allSkins['singlePlayerMode/SpmMainMenuPanel.exml'])
+  assert.ok(spmSkinText.includes('_btnRogueLike'), 'SpmMainMenuPanel.exml must contain _btnRogueLike')
+})
