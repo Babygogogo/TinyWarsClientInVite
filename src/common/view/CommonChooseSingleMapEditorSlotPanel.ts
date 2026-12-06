@@ -331,11 +331,14 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         if (srcNormalMapIdForAddEvent != null) {
             labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.B1006)} #${srcNormalMapIdForAddEvent}`);
         } else {
-            const campaignMapData = mapRawData?.getCampaignMapData();
-            if (campaignMapData == null) {
-                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getMapReviewStatusText(status) ?? Lang_Constants.UndefinedError}`);
-            } else {
+            const campaignMapData  = mapRawData?.getCampaignMapData();
+            const rogueLikeMapData = mapRawData?.getRogueLikeMapData();
+            if (campaignMapData != null) {
                 labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.B1135)} ${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()}`);
+            } else if (rogueLikeMapData != null) {
+                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)} ${rogueLikeMapData.getRlwCampaignId()}-${rogueLikeMapData.getLevelId()}`);
+            } else {
+                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getMapReviewStatusText(status) ?? Lang_Constants.UndefinedError}`);
             }
         }
         this._layoutName.arrangeItems();

@@ -334,6 +334,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     rule.getRuleAvailability()?.setCanMrw(false);
                 }
                 mapRawData.setCampaignMapData(null);
+                mapRawData.setRogueLikeMapData(null);
 
                 const war = openData.war;
                 war.stopRunning();

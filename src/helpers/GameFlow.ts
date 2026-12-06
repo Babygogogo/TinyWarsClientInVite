@@ -57,6 +57,8 @@ import {
     ReplayWar_Model_RwProxy,
     type ReplayWar_View_RwReplayListPanel,
     ResManager,
+    RogueLike_Mains_Gateway,
+    RogueLike_Managements_Gateway,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_ProviderForDualWars,
@@ -165,6 +167,8 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     AutoTourneys_Rooms_Gateway.init();
     Campaigns_Mains_Gateway.init();
     Campaigns_Managements_Gateway.init();
+    RogueLike_Mains_Gateway.init();
+    RogueLike_Managements_Gateway.init();
     Gm_Model_GmProxy.init();
 
     _removeLoadingDom();

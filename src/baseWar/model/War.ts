@@ -309,6 +309,7 @@ export abstract class War {
             playersCountUnneutral : this.getPlayerManager().getTotalPlayersCount(false),
             modifiedTime          : timestamp,
             campaignMapData       : null,
+            rogueLikeMapData      : null,
             tileDataArray         : serialTileMap.getTiles().map(v => v.toJson()),
             unitDataArray         : serialUnitMap.getUnits().map(v => v.toJson()),
             templateWarRuleArray  : [{

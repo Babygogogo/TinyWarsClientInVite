@@ -71,6 +71,7 @@ export function init(): Promise<void> {
         StoreSpmWarSaveSlotFullData.initStore(database);
         StoreMeFullData.initStore(database);
         StoreCampaignMapRawData.initStore(database);
+        StoreRlwMapRawData.initStore(database);
         StoreMcrRoomStaticInfo.initStore(database);
         StoreCcrRoomStaticInfo.initStore(database);
         StoreMfrRoomStaticInfo.initStore(database);
@@ -404,6 +405,11 @@ export const StoreMeFullData = new LocalData_IndexedDbAccessor.Store2<AuxiliaryT
 });
 export const StoreCampaignMapRawData = new LocalData_IndexedDbAccessor.Store2<MapRawData, Uint8Array>({
     storeName : "CampaignMapRawData",
+    encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
+    decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
+});
+export const StoreRlwMapRawData = new LocalData_IndexedDbAccessor.Store2<MapRawData, Uint8Array>({
+    storeName : "RlwMapRawData",
     encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
     decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
 });

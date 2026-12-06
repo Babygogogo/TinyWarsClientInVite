@@ -341,6 +341,7 @@ export function clearMap({ mapRawData, newWidth, newHeight, gameConfig }: {
         playersCountUnneutral  : mapRawData.getPlayersCountUnneutral(),
         warEventFullData       : mapRawData.getWarEventFullData()?.toJson(),
         campaignMapData        : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData       : mapRawData.getRogueLikeMapData()?.toJson(),
         modifiedTime           : Timer_TimerModel.getServerTimestamp(),
         tileDataArray          : createDefaultTileDataArray(newWidth, newHeight, TileBases_Utils.getDefaultTileBaseType(), gameConfig).map(v => v.toJson()),
         unitDataArray          : [],
@@ -367,6 +368,7 @@ export function resizeMap({ mapRawData, newWidth, newHeight, gameConfig }: {
         warEventFullData       : mapRawData.getWarEventFullData()?.toJson(),
         templateWarRuleArray   : mapRawData.getTemplateWarRuleArray().map(v => v.toJson()),
         campaignMapData        : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData       : mapRawData.getRogueLikeMapData()?.toJson(),
         mapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray().map(v => v.toJson()),
         taskObjectiveFullData  : mapRawData.getTaskObjectiveFullData()?.toJson(),
         mapExtraText           : mapRawData.getMapExtraText()?.toJson(),
@@ -456,6 +458,7 @@ export function addOffset({ mapRawData, offsetX, offsetY, gameConfig }: {
         mapHeight             : mapRawData.getMapHeight(),
         playersCountUnneutral : mapRawData.getPlayersCountUnneutral(),
         campaignMapData       : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData      : mapRawData.getRogueLikeMapData()?.toJson(),
         modifiedTime          : Timer_TimerModel.getServerTimestamp(),
         tileDataArray         : getNewTileDataListForOffset({
             mapRawData, offsetX, offsetY, gameConfig,

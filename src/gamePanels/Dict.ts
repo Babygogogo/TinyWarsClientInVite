@@ -151,8 +151,10 @@ import {
     MapEditors_Views_MeMapSimpleDialogueMainPanel,
     MapEditors_Views_MeMapSimpleDialogueUtilPanel,
     MapEditors_Views_MeResizePanel,
+    MapEditors_Views_MeRlwMapDataPanel,
     MapEditors_Views_MeSaveCampaignMapPanel,
     MapEditors_Views_MeSaveNormalMapPanel,
+    MapEditors_Views_MeSaveRlwMapPanel,
     MapEditors_Views_MeSetTileCustomNamePanel,
     MapEditors_Views_MeSetUnitCustomNamePanel,
     MapEditors_Views_MeSymmetricalPlayerIndexPanel,
@@ -213,6 +215,10 @@ import {
     ReplayWar_View_RwReplayProgressPanel,
     ReplayWar_View_RwSearchReplayPanel,
     ReplayWar_View_RwTopPanel,
+    RogueLike_Managements_Views_RmCampaignCommandsPanel,
+    RogueLike_Managements_Views_RmCampaignDesignersPanel,
+    RogueLike_Managements_Views_RmCampaignListPanel,
+    RogueLike_Managements_Views_RmCampaignMapsPanel,
     ReplayWar_View_RwWarMenuPanel,
     ResManager,
     SingleCustomRoom_View_ScrCreateMapListPanel,
@@ -519,8 +525,10 @@ type DictType = {
     MeMapSimpleDialogueMainPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueMainPanel.OpenData>;
     MeMapSimpleDialogueUtilPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueUtilPanel.OpenData>;
     MeResizePanel                                           : GamePanels_Types.PanelConfig<MapEditors_Views_MeResizePanel.OpenData>;
+    MeRlwMapDataPanel                                       : GamePanels_Types.PanelConfig<MapEditors_Views_MeRlwMapDataPanel.OpenData>;
     MeSaveCampaignMapPanel                                  : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveCampaignMapPanel.OpenData>;
     MeSaveNormalMapPanel                                    : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveNormalMapPanel.OpenData>;
+    MeSaveRlwMapPanel                                       : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveRlwMapPanel.OpenData>;
     MeSetTileCustomNamePanel                                : GamePanels_Types.PanelConfig<MapEditors_Views_MeSetTileCustomNamePanel.OpenData>;
     MeSetUnitCustomNamePanel                                : GamePanels_Types.PanelConfig<MapEditors_Views_MeSetUnitCustomNamePanel.OpenData>;
     MeSymmetricalPlayerIndexPanel                           : GamePanels_Types.PanelConfig<MapEditors_Views_MeSymmetricalPlayerIndexPanel.OpenData>;
@@ -584,6 +592,11 @@ type DictType = {
     RwSearchReplayPanel                                     : GamePanels_Types.PanelConfig<ReplayWar_View_RwSearchReplayPanel.OpenData>;
     RwTopPanel                                              : GamePanels_Types.PanelConfig<ReplayWar_View_RwTopPanel.OpenData>;
     RwWarMenuPanel                                          : GamePanels_Types.PanelConfig<ReplayWar_View_RwWarMenuPanel.OpenData>;
+
+    RmCampaignCommandsPanel                                 : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignCommandsPanel.OpenData>;
+    RmCampaignDesignersPanel                                : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignDesignersPanel.OpenData>;
+    RmCampaignListPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignListPanel.OpenData>;
+    RmCampaignMapsPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignMapsPanel.OpenData>;
 
     ScrCreateMapListPanel                                   : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateMapListPanel.OpenData>;
     ScrCreateSettingsPanel                                  : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateSettingsPanel.OpenData>;
@@ -1707,6 +1720,12 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
+            MeRlwMapDataPanel : {
+                cls      : MapEditors_Views_MeRlwMapDataPanel.Panel,
+                skinName : `mapEditors/views/MeRlwMapDataPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             MeSaveCampaignMapPanel : {
                 cls      : MapEditors_Views_MeSaveCampaignMapPanel.Panel,
                 skinName : `mapEditors/views/MeSaveCampaignMapPanel.exml`,
@@ -1716,6 +1735,12 @@ export function getDict(): DictType {
             MeSaveNormalMapPanel : {
                 cls      : MapEditors_Views_MeSaveNormalMapPanel.Panel,
                 skinName : `mapEditors/views/MeSaveNormalMapPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            MeSaveRlwMapPanel : {
+                cls      : MapEditors_Views_MeSaveRlwMapPanel.Panel,
+                skinName : `mapEditors/views/MeSaveRlwMapPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
@@ -2073,6 +2098,30 @@ export function getDict(): DictType {
             RwTopPanel : {
                 cls      : ReplayWar_View_RwTopPanel.Panel,
                 skinName : `replayWar/RwTopPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignCommandsPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignCommandsPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignCommandsPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignDesignersPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignDesignersPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignDesignersPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignListPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignListPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignMapsPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignMapsPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignMapsPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 

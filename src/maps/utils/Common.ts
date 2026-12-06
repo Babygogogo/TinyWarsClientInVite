@@ -98,6 +98,7 @@ export function convertAwbwMap(text: string, gcData: GameConfigs_GameConfig.Game
         warEventFullData       : null,
         mapSimpleDialogueArray : [],
         campaignMapData        : null,
+        rogueLikeMapData       : null,
         taskObjectiveFullData  : null,
         mapExtraText           : null,
         tileCustomNameArray    : [],

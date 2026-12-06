@@ -14,6 +14,7 @@ import {
     Tiles_Utils_CustomName,
     Units_Utils_CustomName,
     Players_Constants,
+    RogueLike_Utils,
 } from "../../internal.ts";
 
 import type { MapExtraText } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
@@ -83,7 +84,11 @@ export async function getErrorCode({ mapRawData, allowRedundantWarEvents, allowR
         return Utils_ClientErrorCode.ClientErrorCode.MeHelpers_GetErrorCodeForMapRawData_03;
     }
 
-    const isCampaignMap = mapRawData.getCampaignMapData() != null;
+    const isCampaignMap  = mapRawData.getCampaignMapData() != null;
+    const isRogueLikeMap = mapRawData.getRogueLikeMapData() != null;
+    if (isCampaignMap && isRogueLikeMap) {
+        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_00;
+    }
     if ((isCampaignMap) && (!Lang_Utils.getLanguageText({ textArray : mapRawData.getMapExtraText()?.getMapDescription() }))) {
         return Utils_ClientErrorCode.ClientErrorCode.MeHelpers_GetErrorCodeForMapRawData_04;
     }
@@ -97,9 +102,17 @@ export async function getErrorCode({ mapRawData, allowRedundantWarEvents, allowR
         allMapSimpleDialogueIdArray : mapRawData.getMapSimpleDialogueArray()?.map(v => v.getDialogueId()),
         isCampaignMap               : isCampaignMap,
         allTaskObjectiveIdSet       : new Set(mapRawData.getTaskObjectiveFullData()?.getTaskObjectiveArray()?.map(v => v.getObjectiveId())),
+        isRogueLikeMap              : isRogueLikeMap,
     });
     if (warRuleError) {
         return warRuleError;
+    }
+
+    if (isRogueLikeMap) {
+        const rlwError = RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData);
+        if (rlwError) {
+            return rlwError;
+        }
     }
 
     const mapSize = AuxiliaryTypes_MapSize.MapSize.createWithMapRawData(mapRawData);

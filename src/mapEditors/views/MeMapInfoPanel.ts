@@ -4,6 +4,7 @@ import {
     Maps_Constants,
     Notifications_Dispatcher,
     Campaigns_Mains_Provider,
+    RogueLike_Mains_Provider,
     MapTags_Utils,
     GamePanels_Dict,
     Maps_Utils_MapRawData,
@@ -15,6 +16,7 @@ import {
     GamePanels_Manager,
     Sounds_SoundPlayer,
     Campaigns_Managements_Gateway,
+    RogueLike_Managements_Gateway,
     MapEditor_Models_MeProxy,
     Sounds_Constants,
     FloatText,
@@ -86,6 +88,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyUnitCustomName!            : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelUnitCustomName!                  : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupRlwMapData!                      : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelRlwMapDataTitle!                 : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyRlwMapData!                : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelRlwMapData!                      : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _btnTilesAndUnits!                     : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSimulation!                        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnFreeMode!                          : Ui_Interfaces_IUiButton.IUiButton;
@@ -109,6 +116,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserSetMapEditorAutoSaveTime",     callback : this._onNotifyMsgUserSetMapEditorAutoSaveTime },
             { type : "MsgCmSetCampaignMapName",             callback : this._onNotifyMsgCmSetCampaignMapName },
             { type : "MsgCmSetCampaignMapExtraText",        callback : this._onNotifyMsgCmSetCampaignMapExtraText },
+            { type : "MsgRmSetLevelMapName",                callback : this._onNotifyMsgRmSetLevelMapName },
+            { type : "MsgRmSetLevelMapExtraText",           callback : this._onNotifyMsgRmSetLevelMapExtraText },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,                               callback : this.closePanel },
@@ -125,6 +134,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupModifyRepeatableSimpleDialogue,    callback : this._onTouchedGroupModifyRepeatableSimpleDialogue },
             { ui : this._groupModifyTileCustomName,              callback : this._onTouchedGroupModifyTileCustomName },
             { ui : this._groupModifyUnitCustomName,              callback : this._onTouchedGroupModifyUnitCustomName },
+            { ui : this._groupModifyRlwMapData,                  callback : this._onTouchedGroupModifyRlwMapData },
 
             { ui : this._btnTilesAndUnits,                       callback : this._onTouchedBtnTilesAndUnits },
             { ui : this._btnSimulation,                          callback : this._onTouchedBtnSimulation },
@@ -153,6 +163,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
     private _onNotifyMsgCmSetCampaignMapExtraText(): void {
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
+    }
+    private _onNotifyMsgRmSetLevelMapName(): void {
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
+    }
+    private _onNotifyMsgRmSetLevelMapExtraText(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
 
@@ -237,6 +253,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             });
                         }
                     }
+
+                    const rogueLikeMapData = war.getRogueLikeMapData();
+                    if (rogueLikeMapData != null) {
+                        const rlwCampaignId = rogueLikeMapData.getRlwCampaignId();
+                        const levelId       = rogueLikeMapData.getLevelId();
+                        if ((await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId))?.getEnabledLevelIdArray().includes(levelId)) {
+                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0112),
+                                callback   : () => RogueLike_Managements_Gateway.reqRmSetLevelMapName(
+                                    rlwCampaignId,
+                                    levelId,
+                                    newMapNameArray,
+                                ),
+                            });
+                        }
+                    }
                 },
             });
         }
@@ -276,6 +308,24 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                 callback   : () => Campaigns_Managements_Gateway.reqCmSetCampaignMapExtraText(
                                     campaignId,
                                     campaignMapId,
+                                    {
+                                        mapDescription : newMapDescArray.map(v => v.toJson()),
+                                    },
+                                ),
+                            });
+                        }
+                    }
+
+                    const rogueLikeMapData = war.getRogueLikeMapData();
+                    if (rogueLikeMapData != null) {
+                        const rlwCampaignId = rogueLikeMapData.getRlwCampaignId();
+                        const levelId       = rogueLikeMapData.getLevelId();
+                        if ((await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId))?.getEnabledLevelIdArray().includes(levelId)) {
+                            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0109),
+                                callback   : () => RogueLike_Managements_Gateway.reqRmSetLevelMapExtraText(
+                                    rlwCampaignId,
+                                    levelId,
                                     {
                                         mapDescription : newMapDescArray.map(v => v.toJson()),
                                     },
@@ -537,6 +587,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
+    private _onTouchedGroupModifyRlwMapData(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (war.getRogueLikeMapData() == null)) {
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeRlwMapDataPanel, { war });
+    }
+
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -555,6 +615,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelRepeatableSimpleDialogue();
         this._updateLabelTileCustomName();
         this._updateLabelUnitCustomName();
+        this._updateGroupRlwMapData();
     }
 
     private _updateComponentsForLanguage(): void {
@@ -571,6 +632,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelRepeatableSimpleDialogueTitle.setLangText(Lang_TextType.TextType.B1095);
         this._labelTileCustomNameTitle.setLangText(Lang_TextType.TextType.B1430);
         this._labelUnitCustomNameTitle.setLangText(Lang_TextType.TextType.B1433);
+        this._labelRlwMapDataTitle.setLangText(Lang_TextType.TextType.RlwMapSettings);
 
         this._btnTilesAndUnits.setLangText(Lang_TextType.TextType.B1244);
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
@@ -633,5 +695,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _updateLabelUnitCustomName(): void {
         this._labelUnitCustomName.setText(`${this.getOpenData()?.war.getUnitMap().getUnitCustomNameArray()?.length ?? 0}`);
+    }
+
+    private _updateGroupRlwMapData(): void {
+        const rogueLikeMapData = this.getOpenData()?.war.getRogueLikeMapData();
+        if (rogueLikeMapData == null) {
+            this._groupRlwMapData.setIsVisible(false);
+        } else {
+            this._groupRlwMapData.setIsVisible(true);
+            this._labelRlwMapData.setText(`#${rogueLikeMapData.getRlwCampaignId()}-${rogueLikeMapData.getLevelId()} (rev ${rogueLikeMapData.getRevision()})`);
+        }
     }
 }

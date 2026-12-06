@@ -42,6 +42,7 @@ export function createDefaultPlayerRule(playerIndex: number, gcData: GameConfigs
         srwAiCoId                 : null,
         campaignAiCoId            : null,
         campaignSkinId            : null,
+        rlwAiCoId                 : null,
         attackPowerModifier       : PlayerRules_Constants.AttackPowerModifier.Default,
         defenseModifier           : PlayerRules_Constants.DefenseModifier.Default,
         luckLowerLimit            : PlayerRules_Constants.Luck.DefaultLowerLimit,
@@ -283,6 +284,18 @@ export function getErrorCode({ playerRule, gameConfig, playersCountUnneutral, is
     }
 
     {
+        const rlwAiCoId = playerRule.getRlwAiCoId();
+        if (rlwAiCoId != null) {
+            const cfg = gameConfig.getCoBasicCfg(rlwAiCoId);
+            if ((cfg == null)                                           ||
+                (cfg.getCoCategoryId() === Cos_Constants.CategoryId.Random)
+            ) {
+                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_16;
+            }
+        }
+    }
+
+    {
         const skinId = playerRule.getCampaignSkinId();
         if ((skinId != null)                                                &&
             (!ForceSkins_Utils.checkIsValidSkinId(skinId, false))
@@ -322,12 +335,13 @@ export function getErrorCode({ playerRule, gameConfig, playersCountUnneutral, is
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
 }
 
-export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, playersCountUnneutral, ruleAvailability, isCampaignMap }: {
+export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, playersCountUnneutral, ruleAvailability, isCampaignMap, isRogueLikeMap = false }: {
     playerRuleList          : PlayerRule[];
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     playersCountUnneutral   : number;
     ruleAvailability        : RuleAvailability | null;
     isCampaignMap           : boolean;
+    isRogueLikeMap?         : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if ((playerRuleList == null) || (playerRuleList.length !== playersCountUnneutral)) {
         return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_00;
@@ -344,6 +358,8 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
     const campaignAllSkinIdSet      = new Set<number>();
     const campaignHumanTeamIndexSet = new Set<number>();
     const campaignAiTeamIndexSet    = new Set<number>();
+    const rlwHumanTeamIndexSet      = new Set<number>();
+    const rlwAiTeamIndexSet         = new Set<number>();
 
     for (const data of playerRuleList) {
         {
@@ -416,6 +432,14 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
                 campaignAllSkinIdSet.add(skinId);
             }
         }
+
+        if (isRogueLikeMap) {
+            if (data.getRlwAiCoId() == null) {
+                rlwHumanTeamIndexSet.add(teamIndex);
+            } else {
+                rlwAiTeamIndexSet.add(teamIndex);
+            }
+        }
     }
 
     if (allPlayerIndexSet.size !== playersCountUnneutral) {
@@ -452,6 +476,15 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
         }
     }
 
+    if (isRogueLikeMap) {
+        if (rlwHumanTeamIndexSet.size !== 1) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_17;
+        }
+        if (![...rlwAiTeamIndexSet].some(t => !rlwHumanTeamIndexSet.has(t))) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_18;
+        }
+    }
+
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
 }
 
@@ -475,6 +508,7 @@ export function checkIsSame(playerRule1: PlayerRule, playerRule2: PlayerRule): b
         (playerRule1.getSrwAiCoId()                 != playerRule2.getSrwAiCoId())                  ||
         (playerRule1.getCampaignAiCoId()            != playerRule2.getCampaignAiCoId())             ||
         (playerRule1.getCampaignSkinId()            != playerRule2.getCampaignSkinId())             ||
+        (playerRule1.getRlwAiCoId()                 != playerRule2.getRlwAiCoId())                  ||
         (playerRule1.getAttackPowerModifier()       != playerRule2.getAttackPowerModifier())        ||
         (playerRule1.getDefenseModifier()           != playerRule2.getDefenseModifier())            ||
         (playerRule1.getLuckLowerLimit()            != playerRule2.getLuckLowerLimit())             ||

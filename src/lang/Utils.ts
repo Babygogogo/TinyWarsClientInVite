@@ -713,6 +713,7 @@ export function getPlayerRuleName(type: PlayerRules_Constants.RuleTypeId): strin
         case PlayerRules_Constants.RuleTypeId.CampaignAiCoId                  : return getText(Lang_TextType.TextType.B0642);
         case PlayerRules_Constants.RuleTypeId.CampaignHumanCoIdArray          : return getText(Lang_TextType.TextType.B0096);
         case PlayerRules_Constants.RuleTypeId.CampaignSkinId                  : return getText(Lang_TextType.TextType.B1266);
+        case PlayerRules_Constants.RuleTypeId.RlwAiCoId                       : return getText(Lang_TextType.TextType.RlwAiCo);
         default                                             : return null;
     }
 }
@@ -748,6 +749,7 @@ export function getPlayerRuleHelpText(ruleType: PlayerRules_Constants.RuleTypeId
         case PlayerRules_Constants.RuleTypeId.CampaignAiCoId                  : return getText(Lang_TextType.TextType.A0810);
         case PlayerRules_Constants.RuleTypeId.CampaignHumanCoIdArray          : return getText(Lang_TextType.TextType.A0811);
         case PlayerRules_Constants.RuleTypeId.CampaignSkinId                  : return getText(Lang_TextType.TextType.A0812);
+        case PlayerRules_Constants.RuleTypeId.RlwAiCoId                       : return getText(Lang_TextType.TextType.A0810);
         default                                             : return null;
     }
 }

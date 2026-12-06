@@ -39,7 +39,7 @@ export function createDefault(ruleId: number, playersCount: number, gcData: Game
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Validators.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, playersCountUnneutral, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet }: {
+export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, playersCountUnneutral, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet, isRogueLikeMap = false }: {
     templateWarRule             : TemplateWarRule;
     allWarEventIdArray          : number[];
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
@@ -47,6 +47,7 @@ export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, 
     allMapSimpleDialogueIdArray : number[];
     isCampaignMap               : boolean;
     allTaskObjectiveIdSet       : Set<number>;
+    isRogueLikeMap?             : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if (!Lang_Utils.checkIsValidLanguageTextArray({
         list          : templateWarRule.getRuleNameArray(),
@@ -64,6 +65,7 @@ export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, 
 
     const ruleAvailability = templateWarRule.getRuleAvailability();
     if ((!isCampaignMap)                                                                &&
+        (!isRogueLikeMap)                                                               &&
         ((!ruleAvailability) || (!WarRules_Utils_Availability.checkIsValid(ruleAvailability)))
     ) {
         return Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForTemplateWarRule_02;
@@ -75,6 +77,7 @@ export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, 
         playersCountUnneutral : playersCountUnneutral,
         ruleAvailability      : ruleAvailability ?? null,
         isCampaignMap         : isCampaignMap,
+        isRogueLikeMap        : isRogueLikeMap,
     });
     if (errorCodeForRuleForPlayers) {
         return errorCodeForRuleForPlayers;
@@ -119,7 +122,7 @@ export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, 
 
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
 }
-export function getErrorCodeForTemplateWarRuleArray({ templateWarRuleArray, playersCountUnneutral, allWarEventIdArray, gameConfig, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet }: {
+export function getErrorCodeForTemplateWarRuleArray({ templateWarRuleArray, playersCountUnneutral, allWarEventIdArray, gameConfig, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet, isRogueLikeMap = false }: {
     templateWarRuleArray        : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TemplateWarRule[]>;
     playersCountUnneutral       : number;
     allWarEventIdArray          : number[];
@@ -127,6 +130,7 @@ export function getErrorCodeForTemplateWarRuleArray({ templateWarRuleArray, play
     allMapSimpleDialogueIdArray : number[];
     isCampaignMap               : boolean;
     allTaskObjectiveIdSet       : Set<number>;
+    isRogueLikeMap?             : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if (templateWarRuleArray == null) {
         return Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForWarRuleArray_00;
@@ -160,12 +164,14 @@ export function getErrorCodeForTemplateWarRuleArray({ templateWarRuleArray, play
             allMapSimpleDialogueIdArray : allMapSimpleDialogueIdArray,
             isCampaignMap               : isCampaignMap,
             allTaskObjectiveIdSet       : allTaskObjectiveIdSet,
+            isRogueLikeMap              : isRogueLikeMap,
         });
         if (warRuleErrorCode) {
             return warRuleErrorCode;
         }
 
         if ((!isCampaignMap)                                                                        &&
+            (!isRogueLikeMap)                                                                       &&
             (validRuleArray.some(v => checkIsInterchangeable(v, templateWarRule)))
         ) {
             return Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForWarRuleArray_04;

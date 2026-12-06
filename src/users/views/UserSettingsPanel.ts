@@ -8,6 +8,7 @@ import {
     Lang_Utils,
     Mail_Model_MailModel,
     NormalMap_Model_NormalMapModel,
+    RogueLike_Managements_Provider,
     Ui_Components_UiPanel,
     Users_Constants,
     Users_Model,
@@ -168,7 +169,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             || (Users_Model.getIsSelfMapCommittee())
             || (Users_Model.getIsSelfAutoTourneyCommittee())
             || (Users_Model.getIsSelfCampaignManager())
-            || (!!(await Campaigns_Managements_Provider.getDesigningCampaignIdArray())?.length);
+            || (Users_Model.getIsSelfRogueLikeManager())
+            || (!!(await Campaigns_Managements_Provider.getDesigningCampaignIdArray())?.length)
+            || (!!(await RogueLike_Managements_Provider.getDesigningCampaignIdArray())?.length);
 
         const group = this._groupButtons;
         group.removeAllItems(false);

@@ -139,6 +139,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgMmReviewMap",                      callback : this._onNotifyMsgMmReviewMap },
             { type : "MsgMeDeleteSlot",                     callback : this._onNotifyMsgMeDeleteSlot },
             { type : "MsgCmSetCampaignMapRawData",          callback : this._onNotifyMsgCmSetCampaignMapRawData },
+            { type : "MsgRmSetLevelMapRawData",             callback : this._onNotifyMsgRmSetLevelMapRawData },
         ]);
         this._setUiListenerArray([
             { ui : this._groupModePreview,               callback : this._onTouchedGroupModePreview },
@@ -399,6 +400,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgCmSetCampaignMapRawData(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
+    private _onNotifyMsgRmSetLevelMapRawData(): void {
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
+    }
 
     private _onEnterFrame(): void {
         const war       = this._getWar();
@@ -569,6 +573,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const war = this._getWar();
         if (war.getCampaignMapData()) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeSaveCampaignMapPanel, {
+                war : war,
+            });
+        } else if (war.getRogueLikeMapData()) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeSaveRlwMapPanel, {
                 war : war,
             });
         } else {

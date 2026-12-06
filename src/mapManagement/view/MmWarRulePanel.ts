@@ -250,7 +250,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-        if (openData.mapRawData.getCampaignMapData()) {
+        if (openData.mapRawData.getCampaignMapData() || openData.mapRawData.getRogueLikeMapData()) {
             FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             return;
         }
@@ -468,6 +468,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const label = this._labelRuleAvailability;
         if (openData.mapRawData.getCampaignMapData()) {
             label.setLangText(Lang_TextType.TextType.B1135);
+        } else if (openData.mapRawData.getRogueLikeMapData()) {
+            label.setLangText(Lang_TextType.TextType.RogueLike);
         } else {
             const availability = openData.templateWarRule.getRuleAvailability();
             let count           = 0;

@@ -37,6 +37,8 @@ export const enum RuleTypeId {
     CampaignAiCoId,
     CampaignHumanCoIdArray,
     CampaignSkinId,
+
+    RlwAiCoId,
 }
 
  
@@ -155,6 +157,7 @@ export const NeutralPlayerRule = PlayerRule.fromJson({
     srwAiCoId                 : null,
     campaignAiCoId            : null,
     campaignSkinId            : null,
+    rlwAiCoId                 : null,
     attackPowerModifier       : AttackPowerModifier.Default,
     defenseModifier           : DefenseModifier.Default,
     luckLowerLimit            : 0,

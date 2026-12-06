@@ -123,6 +123,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 rule.getRuleAvailability()?.setCanMrw(false);
             }
             mapRawData.setCampaignMapData(null);
+            mapRawData.setRogueLikeMapData(null);
 
             GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, {
@@ -335,12 +336,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     overridingPlayers : mapInfo.overridingPlayers,
                 });
 
-                const campaignMapData   = mapRawData.getCampaignMapData();
-                const mapName           = Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? `----`;
-                labelMapName.setText(campaignMapData
-                    ? `${Lang_Utils.getText(Lang_TextType.TextType.B1135)} #${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()} ${mapName}`
-                    : `#${mapRawData.getNormalMapId()} ${mapName}`,
-                );
+                const campaignMapData  = mapRawData.getCampaignMapData();
+                const rogueLikeMapData = mapRawData.getRogueLikeMapData();
+                const mapName          = Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? `----`;
+                if (campaignMapData) {
+                    labelMapName.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1135)} #${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()} ${mapName}`);
+                } else if (rogueLikeMapData) {
+                    labelMapName.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)} #${rogueLikeMapData.getRlwCampaignId()}-${rogueLikeMapData.getLevelId()} ${mapName}`);
+                } else {
+                    labelMapName.setText(`#${mapRawData.getNormalMapId()} ${mapName}`);
+                }
                 return;
             }
         }
@@ -424,6 +429,7 @@ async function generateRevisedMapRawData(openData: OpenData): Promise<MapRawData
                 playersCountUnneutral : (warData.getPlayerManager()?.getPlayers()?.length ?? 0) - 1,
                 modifiedTime          : timestamp,
                 campaignMapData       : null,
+                rogueLikeMapData      : null,
                 tileDataArray         : tileMap?.getTiles().map(v => v.toJson()) ?? [],
                 unitDataArray         : unitMap?.getUnits().map(v => v.toJson()) ?? [],
                 templateWarRuleArray  : [{

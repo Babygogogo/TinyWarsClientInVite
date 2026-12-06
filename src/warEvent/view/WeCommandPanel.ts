@@ -10,12 +10,14 @@ import {
     Notifications_Dispatcher,
     WarEvents_FullDatas_Utils,
     Campaigns_Mains_Provider,
+    RogueLike_Mains_Provider,
     GamePanels_Dict,
     Helpers_Misc,
     Lang_Utils,
     WarEvents_Actions_Constants_Common,
     GamePanels_Manager,
     Campaigns_Managements_Gateway,
+    RogueLike_Managements_Gateway,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
@@ -137,6 +139,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
             { type : "WarEventFullDataChanged",             callback : this._onNotifyWarEventFullDataChanged },
             { type : "MsgCmSetCampaignMapWarEventAction",   callback : this._onNotifyMsgCmSetCampaignMapWarEventAction },
+            { type : "MsgRmSetLevelMapWarEventAction",      callback : this._onNotifyMsgRmSetLevelMapWarEventAction },
         ]);
         this._setIsTouchMaskEnabled(true);
         this._setIsCloseOnTouchedMask();
@@ -1000,6 +1003,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0005, actionId, campaignId, campaignMapId),
                     callback   : () => Campaigns_Managements_Gateway.reqCmSetCampaignMapWarEventAction(campaignId, campaignMapId, action),
                 });
+                return;
+            }
+        }
+
+        const rogueLikeMapData = war.getRogueLikeMapData();
+        if ((rogueLikeMapData != null) && (actionId != null)) {
+            const action = war.getWarEventManager().getWarEventFullData()?.getActionArray()?.find(v => (v.getWeaCommonData()?.getActionId() ?? 0) === actionId);
+            if (action != null) {
+                const rlwCampaignId = rogueLikeMapData.getRlwCampaignId();
+                const levelId       = rogueLikeMapData.getLevelId();
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0005, actionId, rlwCampaignId, levelId),
+                    callback   : () => RogueLike_Managements_Gateway.reqRmSetLevelMapWarEventAction(rlwCampaignId, levelId, action),
+                });
             }
         }
     }
@@ -1011,6 +1028,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelDescAndButtons();
     }
     private _onNotifyMsgCmSetCampaignMapWarEventAction(): void {
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
+    }
+    private _onNotifyMsgRmSetLevelMapWarEventAction(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
 
@@ -1252,6 +1272,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((campaignMapData != null) && (!errorTip)) {
             const mapRawData        = await Campaigns_Mains_Provider.getCampaignMapRawData(campaignMapData.getCampaignId(), campaignMapData.getCampaignMapId());
             const existingAction    = mapRawData?.getWarEventFullData()?.getActionArray().find(v => (v.getWeaCommonData()?.getActionId() ?? 0) === actionId);
+            if ((existingAction != null) && (checkIsInterchangeable(action, existingAction))) {
+                group.addItem(this._btnUpdateCampaignAction, true);
+            }
+        }
+
+        const rogueLikeMapData = war.getRogueLikeMapData();
+        if ((rogueLikeMapData != null) && (!errorTip)) {
+            const mapRawData     = await RogueLike_Mains_Provider.getLevelMapRawData(rogueLikeMapData.getRlwCampaignId(), rogueLikeMapData.getLevelId());
+            const existingAction = mapRawData?.getWarEventFullData()?.getActionArray().find(v => (v.getWeaCommonData()?.getActionId() ?? 0) === actionId);
             if ((existingAction != null) && (checkIsInterchangeable(action, existingAction))) {
                 group.addItem(this._btnUpdateCampaignAction, true);
             }

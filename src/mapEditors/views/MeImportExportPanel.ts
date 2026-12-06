@@ -290,6 +290,9 @@ function handleUnsupportedCoId(mapRawData: MapRawData, gcData: GameConfigs_GameC
                 if (checkShouldModifyCoId(data2.getCampaignAiCoId(), gcData)) {
                     data2.setCampaignAiCoId(Cos_Constants.CoId.Empty);
                 }
+                if (checkShouldModifyCoId(data2.getRlwAiCoId(), gcData)) {
+                    data2.setRlwAiCoId(Cos_Constants.CoId.Empty);
+                }
                 {
                     const arr       = data2.getCampaignHumanCoIdArray();
                     const newArr    = arr.filter(coId => !checkShouldModifyCoId(coId, gcData));

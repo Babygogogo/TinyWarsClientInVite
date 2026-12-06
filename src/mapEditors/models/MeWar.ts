@@ -19,6 +19,7 @@ import {
 } from "../../internal.ts";
 
 import type { CampaignMapData } from "../../proto/schema/CommonProto/Map/CampaignMapData.ts";
+import type { RogueLikeMapData } from "../../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import { MapSimpleDialogue } from "../../proto/schema/CommonProto/Map/MapSimpleDialogue.ts";
 import { GridMarkData } from "../../proto/schema/CommonProto/Structure/GridMarkData.ts";
@@ -45,6 +46,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
     private _groupedMapTagId                : number | null = null;
     private _mapSimpleDialogueArray         : MapSimpleDialogue[] = [];
     private _campaignMapData                : CampaignMapData | null = null;
+    private _rogueLikeMapData               : RogueLikeMapData | null = null;
     private _taskObjectiveFullData          : TaskObjectiveFullData | null = null;
     private readonly _gridMarkData          = new GridMarkData();
 
@@ -78,6 +80,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
         this.setGroupedMapTagId(mapRawData.getMapTagIdFlags());
         this.setMapSimpleDialogueArray(mapRawData.getMapSimpleDialogueArray());
         this._setCampaignMapData(mapRawData.getCampaignMapData() ?? null);
+        this.setRogueLikeMapData(mapRawData.getRogueLikeMapData() ?? null);
         this.setTaskObjectiveFullData(mapRawData.getTaskObjectiveFullData() ?? null);
         this._setGridMarkData(gridMarkData);
     }
@@ -105,9 +108,9 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
             const playerIndex   = player.getPlayerIndex();
             const playerRule    = playerRuleDataArray?.find(v => (v.getPlayerIndex()) === playerIndex);
             if (playerRule != null) {
-                const campaignAiCoId = playerRule.getCampaignAiCoId();
-                if (campaignAiCoId != null) {
-                    player.setCoId(campaignAiCoId);
+                const aiCoId = playerRule.getCampaignAiCoId() ?? playerRule.getRlwAiCoId();
+                if (aiCoId != null) {
+                    player.setCoId(aiCoId);
                 } else {
                     const campaignHumanCoIdArray = playerRule.getCampaignHumanCoIdArray();
                     if (campaignHumanCoIdArray?.length) {
@@ -202,6 +205,7 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
             warEventFullData       : this.getWarEventManager().getWarEventFullData()?.toJson(),
             mapSimpleDialogueArray : this.getMapSimpleDialogueArray().map(v => v.toJson()),
             campaignMapData        : this.getCampaignMapData()?.toJson(),
+            rogueLikeMapData       : this.getRogueLikeMapData()?.toJson(),
             taskObjectiveFullData  : this.getTaskObjectiveFullData()?.toJson(),
             mapExtraText           : {
                 mapDescription : this.getMapDescArray().map(v => v.toJson()),
@@ -441,6 +445,13 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
     }
     public getCampaignMapData(): CampaignMapData | null {
         return this._campaignMapData;
+    }
+
+    public setRogueLikeMapData(data: RogueLikeMapData | null): void {
+        this._rogueLikeMapData = data;
+    }
+    public getRogueLikeMapData(): RogueLikeMapData | null {
+        return this._rogueLikeMapData;
     }
 
     public setTaskObjectiveFullData(data: TaskObjectiveFullData | null): void {

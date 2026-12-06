@@ -11,6 +11,7 @@ import {
     Maps_Constants,
     NormalMap_Model_NormalMapModel,
     Players_Constants,
+    RogueLike_Mains_Provider,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Tiles_TileViewBox,
@@ -266,6 +267,45 @@ export class UiMapInfo extends Ui_Components_UiOpenableComponent.UiOpenableCompo
         }
 
         {
+            const rogueLikeMapData = openData.mapInfo?.mapRawData?.getRogueLikeMapData();
+            if (rogueLikeMapData) {
+                const rlwCampaignId = rogueLikeMapData.getRlwCampaignId();
+                const levelId       = rogueLikeMapData.getLevelId();
+                const mapRawData    = await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId);
+                if ((mapRawData == null) ||
+                    (mapRawData.getRogueLikeMapData()?.getRevision() ?? 0) !== rogueLikeMapData.getRevision()
+                ) {
+                    imgSetMyRating.setIsVisible(false);
+                    imgWarStatistics.setIsVisible(false);
+                    labelMapName.setText(`--`);
+                    labelMapId.setText(`--`);
+                    labelDesigner.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0163)}: --`);
+                    labelPlayersCount.setText(`--`);
+                    labelRating.setText(`--`);
+                    labelRaters.setText(`(--)`);
+                    labelPlayedTimes.setText(`--`);
+                    labelMapSize.setText(`--`);
+                    listTile.removeAllItems();
+                } else {
+                    imgSetMyRating.setIsVisible(false);
+                    imgWarStatistics.setIsVisible(false);
+                    labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? Lang_Constants.UndefinedError);
+                    labelMapId.setText(`${rlwCampaignId} - ${levelId}`);
+                    labelDesigner.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0163)}: ${mapRawData.getDesignerName() ?? Lang_Constants.UndefinedError}`);
+                    labelPlayersCount.setText(`${mapRawData.getPlayersCountUnneutral()}`);
+                    labelRating.setText(`--`);
+                    labelRaters.setText(`(--)`);
+                    labelPlayedTimes.setText(`--`);
+                    labelMapSize.setText(`${mapRawData.getMapWidth()} x ${mapRawData.getMapHeight()}`);
+                    await listTile.bindData(generateDataForListTile(mapRawData.getTileDataArray(), await GameConfigs_Provider.getLatestGameConfig()));
+                }
+
+                this._arrangeLayouts();
+                return;
+            }
+        }
+
+        {
             const warInfo = openData.warInfo;
             if (warInfo) {
                 const warData       = warInfo.warData;
@@ -282,6 +322,45 @@ export class UiMapInfo extends Ui_Components_UiOpenableComponent.UiOpenableCompo
                 labelPlayedTimes.setText(`--`);
                 labelMapSize.setText(`${mapSize.getWidth()} x ${mapSize.getHeight()}`);
                 await listTile.bindData(generateDataForListTile(tileMapData.getTiles(), await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion()))));
+
+                this._arrangeLayouts();
+                return;
+            }
+        }
+
+        {
+            const rogueLikeMapData = openData.mapInfo?.mapRawData?.getRogueLikeMapData();
+            if (rogueLikeMapData) {
+                const rlwCampaignId = rogueLikeMapData.getRlwCampaignId();
+                const levelId       = rogueLikeMapData.getLevelId();
+                const mapRawData    = await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId);
+                if ((mapRawData == null) ||
+                    (mapRawData.getRogueLikeMapData()?.getRevision() ?? 0) !== rogueLikeMapData.getRevision()
+                ) {
+                    imgSetMyRating.setIsVisible(false);
+                    imgWarStatistics.setIsVisible(false);
+                    labelMapName.setText(`--`);
+                    labelMapId.setText(`--`);
+                    labelDesigner.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0163)}: --`);
+                    labelPlayersCount.setText(`--`);
+                    labelRating.setText(`--`);
+                    labelRaters.setText(`(--)`);
+                    labelPlayedTimes.setText(`--`);
+                    labelMapSize.setText(`--`);
+                    listTile.removeAllItems();
+                } else {
+                    imgSetMyRating.setIsVisible(false);
+                    imgWarStatistics.setIsVisible(false);
+                    labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? Lang_Constants.UndefinedError);
+                    labelMapId.setText(`${rlwCampaignId} - ${levelId}`);
+                    labelDesigner.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0163)}: ${mapRawData.getDesignerName() ?? Lang_Constants.UndefinedError}`);
+                    labelPlayersCount.setText(`${mapRawData.getPlayersCountUnneutral()}`);
+                    labelRating.setText(`--`);
+                    labelRaters.setText(`(--)`);
+                    labelPlayedTimes.setText(`--`);
+                    labelMapSize.setText(`${mapRawData.getMapWidth()} x ${mapRawData.getMapHeight()}`);
+                    await listTile.bindData(generateDataForListTile(mapRawData.getTileDataArray(), await GameConfigs_Provider.getLatestGameConfig()));
+                }
 
                 this._arrangeLayouts();
                 return;

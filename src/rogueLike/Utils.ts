@@ -1,13 +1,19 @@
 import {
     Helpers_Misc,
+    Lang_TextType,
     Numbers_Constants,
     Numbers_Utils,
     Players_Utils_Common,
     RogueLike_Constants,
+    Urls_Utils,
+    Utils_ClientErrorCode,
     type GameConfigs_GameConfig,
 } from "../internal.ts";
 import type { RogueLikeGlobalCfg } from "../proto/schema/CommonProto/Config/RogueLikeGlobalCfg.ts";
 import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
+import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
+import { RlwDifficultyRuleData } from "../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
+import type { RogueLikeMapData } from "../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
 import { PlayerAttributeBonus } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 
 export function calculateLevelScore({
@@ -130,4 +136,164 @@ export function buildPlayerAttributeBonusFromTalents(
     bonus.setAdditionalCopSkillIdList(Players_Utils_Common.getValidAdditionalCoSkillIdList(additionalCopSkillIdList, gcData));
     bonus.setAdditionalScopSkillIdList(Players_Utils_Common.getValidAdditionalCoSkillIdList(additionalScopSkillIdList, gcData));
     return bonus;
+}
+
+export function checkIsValidExtraLink(extraLink: string): boolean {
+    return (extraLink !== "")
+        && (extraLink === extraLink.trim())
+        && (extraLink.length <= RogueLike_Constants.MaxExtraLinkLength)
+        && (Urls_Utils.checkIsValidHttp(extraLink));
+}
+
+export function getDifficultyNameTextType(difficultyId: RogueLike_Constants.DifficultyId): Lang_TextType.TextType {
+    switch (difficultyId) {
+        case RogueLike_Constants.DifficultyId.Easy      : return Lang_TextType.TextType.RlwDifficultyEasy;
+        case RogueLike_Constants.DifficultyId.Normal    : return Lang_TextType.TextType.RlwDifficultyNormal;
+        case RogueLike_Constants.DifficultyId.Hard      : return Lang_TextType.TextType.RlwDifficultyHard;
+        case RogueLike_Constants.DifficultyId.Nightmare : return Lang_TextType.TextType.RlwDifficultyNightmare;
+        default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
+    }
+}
+
+export function createDefaultRlwDifficultyRuleData(difficultyId: number, templateWarRuleId: number): RlwDifficultyRuleData {
+    return RlwDifficultyRuleData.fromJson({
+        difficultyId                         : difficultyId,
+        templateWarRuleId                    : templateWarRuleId,
+        standardTurns                        : 10,
+        standardOperationsCount              : 50,
+        scoreMultiplierPct                   : 100,
+        guaranteedScore                      : 1000,
+        rewardRarityWeightMultiplierOverride : [],
+        shopRarityWeightMultiplierOverride   : [],
+    });
+}
+
+export function ensureAllDifficultyRules(rogueLikeMapData: RogueLikeMapData, defaultTemplateWarRuleId: number): void {
+    const existingById = new Map<number, RlwDifficultyRuleData>();
+    for (const rule of rogueLikeMapData.getDifficultyRuleArray()) {
+        const diffId = rule.getDifficultyId() ?? 0;
+        if (!existingById.has(diffId)) {
+            existingById.set(diffId, rule);
+        }
+    }
+
+    const ordered: RlwDifficultyRuleData[] = [];
+    for (const diffId of RogueLike_Constants.AllDifficultyIdArray) {
+        ordered.push(existingById.get(diffId) ?? createDefaultRlwDifficultyRuleData(diffId, defaultTemplateWarRuleId));
+    }
+    rogueLikeMapData.setDifficultyRuleArray(ordered);
+}
+
+export function parseRarityWeightMultiplierOverride(rawText: string): number[] | null {
+    const trimmed = rawText.trim();
+    if (trimmed.length === 0) {
+        return [];
+    }
+
+    const parts = trimmed.split(",").map(v => v.trim());
+    if (parts.length !== RogueLike_Constants.AllRarityIdArray.length) {
+        return null;
+    }
+
+    const values: number[] = [];
+    for (const part of parts) {
+        if (!/^\d+$/.test(part)) {
+            return null;
+        }
+        const n = Number(part);
+        if (!Number.isSafeInteger(n) || (n < 0) || (n > Numbers_Constants.MaxInt32)) {
+            return null;
+        }
+        values.push(n);
+    }
+    return values;
+}
+
+export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_ClientErrorCode.ClientErrorCode {
+    const rogueLikeMapData = mapRawData.getRogueLikeMapData();
+    if (rogueLikeMapData == null) {
+        return Utils_ClientErrorCode.ClientErrorCode.NoError;
+    }
+
+    if ((rogueLikeMapData.getRlwCampaignId() ?? 0) <= 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_01;
+    }
+    if ((rogueLikeMapData.getLevelId() ?? -1) < 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_02;
+    }
+    if ((rogueLikeMapData.getRevision() ?? -1) < 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_03;
+    }
+
+    const difficultyRuleArray = rogueLikeMapData.getDifficultyRuleArray();
+    if (difficultyRuleArray.length !== RogueLike_Constants.AllDifficultyIdArray.length) {
+        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_04;
+    }
+
+    const validRuleIdSet  = new Set(mapRawData.getTemplateWarRuleArray().map(v => v.getRuleId()));
+    const difficultyIdSet = new Set<number>();
+    for (const rule of difficultyRuleArray) {
+        const difficultyId = rule.getDifficultyId() ?? 0;
+        if ((!RogueLike_Constants.AllDifficultyIdArray.includes(difficultyId as RogueLike_Constants.DifficultyId)) ||
+            (difficultyIdSet.has(difficultyId))
+        ) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_05;
+        }
+        difficultyIdSet.add(difficultyId);
+
+        const templateWarRuleId = rule.getTemplateWarRuleId() ?? -1;
+        if (!validRuleIdSet.has(templateWarRuleId)) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_06;
+        }
+
+        if ((rule.getStandardTurns() ?? 0) < 1) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_07;
+        }
+        if ((rule.getStandardOperationsCount() ?? -1) < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_08;
+        }
+        if ((rule.getScoreMultiplierPct() ?? -1) < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_09;
+        }
+        if ((rule.getGuaranteedScore() ?? -1) < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_10;
+        }
+
+        const rewardOverride = rule.getRewardRarityWeightMultiplierOverride();
+        if (rewardOverride.length > 0) {
+            if (rewardOverride.length !== RogueLike_Constants.AllRarityIdArray.length) {
+                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_11;
+            }
+            if (rewardOverride.some(v => v < 0)) {
+                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_12;
+            }
+        }
+
+        const shopOverride = rule.getShopRarityWeightMultiplierOverride();
+        if (shopOverride.length > 0) {
+            if (shopOverride.length !== RogueLike_Constants.AllRarityIdArray.length) {
+                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_13;
+            }
+            if (shopOverride.some(v => v < 0)) {
+                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_14;
+            }
+        }
+    }
+
+    return Utils_ClientErrorCode.ClientErrorCode.NoError;
+}
+
+export function getNeededLevelIdsForTimestampSync(
+    infoArray               : readonly { levelId: number; timestamp: number }[],
+    existingModifiedTimeMap : ReadonlyMap<number, number>,
+): number[] {
+    const neededLevelIds: number[] = [];
+    for (const info of infoArray) {
+        if ((!existingModifiedTimeMap.has(info.levelId)) ||
+            (existingModifiedTimeMap.get(info.levelId) !== info.timestamp)
+        ) {
+            neededLevelIds.push(info.levelId);
+        }
+    }
+    return neededLevelIds;
 }

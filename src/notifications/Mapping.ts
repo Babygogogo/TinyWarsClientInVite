@@ -211,6 +211,27 @@ import type { S as MsgReplayGetReplayInfoS } from "../proto/schema/CommonProto/N
 import type { S as MsgReplayGetReplayInfoArrayS } from "../proto/schema/CommonProto/NetMessage/MsgReplayGetReplayInfoArray/S.ts";
 import type { S as MsgReplayGetSelfRatingS } from "../proto/schema/CommonProto/NetMessage/MsgReplayGetSelfRating/S.ts";
 import type { S as MsgReplaySetSelfRatingS } from "../proto/schema/CommonProto/NetMessage/MsgReplaySetSelfRating/S.ts";
+import type { S as MsgRlwGetAllMapTimestampArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetAllMapTimestampArray/S.ts";
+import type { S as MsgRlwGetCampaignInfoS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetCampaignInfo/S.ts";
+import type { S as MsgRlwGetEnabledCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetEnabledCampaignIdArray/S.ts";
+import type { S as MsgRlwGetMapRawDataS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawData/S.ts";
+import type { S as MsgRlwGetMapRawDataArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawDataArray/S.ts";
+import type { S as MsgRlwGetMapTimestampS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapTimestamp/S.ts";
+import type { S as MsgRmCreateCampaignS } from "../proto/schema/CommonProto/NetMessage/MsgRmCreateCampaign/S.ts";
+import type { S as MsgRmCreateLevelS } from "../proto/schema/CommonProto/NetMessage/MsgRmCreateLevel/S.ts";
+import type { S as MsgRmGetAllCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRmGetAllCampaignIdArray/S.ts";
+import type { S as MsgRmGetDesigningCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRmGetDesigningCampaignIdArray/S.ts";
+import type { S as MsgRmSetCampaignDescS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignDesc/S.ts";
+import type { S as MsgRmSetCampaignEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignEnabled/S.ts";
+import type { S as MsgRmSetCampaignNameS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignName/S.ts";
+import type { S as MsgRmSetExtraLinkS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetExtraLink/S.ts";
+import type { S as MsgRmSetLevelEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelEnabled/S.ts";
+import type { S as MsgRmSetLevelMapExtraTextS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapExtraText/S.ts";
+import type { S as MsgRmSetLevelMapNameS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapName/S.ts";
+import type { S as MsgRmSetLevelMapRawDataS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapRawData/S.ts";
+import type { S as MsgRmSetLevelMapWarEventActionS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapWarEventAction/S.ts";
+import type { S as MsgRmSetLevelOrderS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelOrder/S.ts";
+import type { S as MsgRmUpdateCampaignDesignersS } from "../proto/schema/CommonProto/NetMessage/MsgRmUpdateCampaignDesigners/S.ts";
 import type { S as MsgSpmCreateScwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateScw/S.ts";
 import type { S as MsgSpmCreateSfwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateSfw/S.ts";
 import type { S as MsgSpmCreateSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateSrw/S.ts";
@@ -517,6 +538,29 @@ export type Mapping = {
     MsgCmSetCampaignMapWarEventAction: { msg: MsgCmSetCampaignMapWarEventActionS };
     MsgCmUpdateCampaignDesigners: { msg: MsgCmUpdateCampaignDesignersS };
     MsgCmSetExtraLink: { msg: MsgCmSetExtraLinkS };
+
+    MsgRlwGetCampaignInfo: { msg: MsgRlwGetCampaignInfoS };
+    MsgRlwGetEnabledCampaignIdArray: { msg: MsgRlwGetEnabledCampaignIdArrayS };
+    MsgRlwGetMapRawData: { msg: MsgRlwGetMapRawDataS };
+    MsgRlwGetMapRawDataArray: { msg: MsgRlwGetMapRawDataArrayS };
+    MsgRlwGetMapTimestamp: { msg: MsgRlwGetMapTimestampS };
+    MsgRlwGetAllMapTimestampArray: { msg: MsgRlwGetAllMapTimestampArrayS };
+
+    MsgRmCreateCampaign: { msg: MsgRmCreateCampaignS };
+    MsgRmCreateLevel: { msg: MsgRmCreateLevelS };
+    MsgRmGetAllCampaignIdArray: { msg: MsgRmGetAllCampaignIdArrayS };
+    MsgRmGetDesigningCampaignIdArray: { msg: MsgRmGetDesigningCampaignIdArrayS };
+    MsgRmSetCampaignDesc: { msg: MsgRmSetCampaignDescS };
+    MsgRmSetCampaignName: { msg: MsgRmSetCampaignNameS };
+    MsgRmSetCampaignEnabled: { msg: MsgRmSetCampaignEnabledS };
+    MsgRmSetLevelEnabled: { msg: MsgRmSetLevelEnabledS };
+    MsgRmSetLevelOrder: { msg: MsgRmSetLevelOrderS };
+    MsgRmSetLevelMapRawData: { msg: MsgRmSetLevelMapRawDataS };
+    MsgRmSetLevelMapExtraText: { msg: MsgRmSetLevelMapExtraTextS };
+    MsgRmSetLevelMapName: { msg: MsgRmSetLevelMapNameS };
+    MsgRmSetLevelMapWarEventAction: { msg: MsgRmSetLevelMapWarEventActionS };
+    MsgRmUpdateCampaignDesigners: { msg: MsgRmUpdateCampaignDesignersS };
+    MsgRmSetExtraLink: { msg: MsgRmSetExtraLinkS };
 
     MsgMcrCreateRoom: { msg: MsgMcrCreateRoomS };
     MsgMcrCreateRoomFailed: { msg: MsgMcrCreateRoomS };
