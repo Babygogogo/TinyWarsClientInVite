@@ -212,6 +212,44 @@ import { MsgReplayGetReplayInfo as $Message$CommonProto$NetMessage$MsgReplayGetR
 import { MsgReplayGetReplayInfoArray as $Message$CommonProto$NetMessage$MsgReplayGetReplayInfoArray, type MsgReplayGetReplayInfoArrayJson as $Json$CommonProto$NetMessage$MsgReplayGetReplayInfoArray } from "./MsgReplayGetReplayInfoArray.js";
 import { MsgReplayGetSelfRating as $Message$CommonProto$NetMessage$MsgReplayGetSelfRating, type MsgReplayGetSelfRatingJson as $Json$CommonProto$NetMessage$MsgReplayGetSelfRating } from "./MsgReplayGetSelfRating.js";
 import { MsgReplaySetSelfRating as $Message$CommonProto$NetMessage$MsgReplaySetSelfRating, type MsgReplaySetSelfRatingJson as $Json$CommonProto$NetMessage$MsgReplaySetSelfRating } from "./MsgReplaySetSelfRating.js";
+import { MsgRlwAbandonRun as $Message$CommonProto$NetMessage$MsgRlwAbandonRun, type MsgRlwAbandonRunJson as $Json$CommonProto$NetMessage$MsgRlwAbandonRun } from "./MsgRlwAbandonRun.js";
+import { MsgRlwClaimTalentReward as $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward, type MsgRlwClaimTalentRewardJson as $Json$CommonProto$NetMessage$MsgRlwClaimTalentReward } from "./MsgRlwClaimTalentReward.js";
+import { MsgRlwConfirmLevelClear as $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear, type MsgRlwConfirmLevelClearJson as $Json$CommonProto$NetMessage$MsgRlwConfirmLevelClear } from "./MsgRlwConfirmLevelClear.js";
+import { MsgRlwDiscardPendingLevelClear as $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear, type MsgRlwDiscardPendingLevelClearJson as $Json$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear } from "./MsgRlwDiscardPendingLevelClear.js";
+import { MsgRlwGetAllMapTimestampArray as $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray, type MsgRlwGetAllMapTimestampArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray } from "./MsgRlwGetAllMapTimestampArray.js";
+import { MsgRlwGetCampaignInfo as $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo, type MsgRlwGetCampaignInfoJson as $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfo } from "./MsgRlwGetCampaignInfo.js";
+import { MsgRlwGetEnabledCampaignIdArray as $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray, type MsgRlwGetEnabledCampaignIdArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray } from "./MsgRlwGetEnabledCampaignIdArray.js";
+import { MsgRlwGetLeaderboard as $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard, type MsgRlwGetLeaderboardJson as $Json$CommonProto$NetMessage$MsgRlwGetLeaderboard } from "./MsgRlwGetLeaderboard.js";
+import { MsgRlwGetMapRawData as $Message$CommonProto$NetMessage$MsgRlwGetMapRawData, type MsgRlwGetMapRawDataJson as $Json$CommonProto$NetMessage$MsgRlwGetMapRawData } from "./MsgRlwGetMapRawData.js";
+import { MsgRlwGetMapRawDataArray as $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray, type MsgRlwGetMapRawDataArrayJson as $Json$CommonProto$NetMessage$MsgRlwGetMapRawDataArray } from "./MsgRlwGetMapRawDataArray.js";
+import { MsgRlwGetMapTimestamp as $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp, type MsgRlwGetMapTimestampJson as $Json$CommonProto$NetMessage$MsgRlwGetMapTimestamp } from "./MsgRlwGetMapTimestamp.js";
+import { MsgRlwGetUserSaveFullData as $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData, type MsgRlwGetUserSaveFullDataJson as $Json$CommonProto$NetMessage$MsgRlwGetUserSaveFullData } from "./MsgRlwGetUserSaveFullData.js";
+import { MsgRlwGetUserSaveTimestamps as $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps, type MsgRlwGetUserSaveTimestampsJson as $Json$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps } from "./MsgRlwGetUserSaveTimestamps.js";
+import { MsgRlwLeaveCamp as $Message$CommonProto$NetMessage$MsgRlwLeaveCamp, type MsgRlwLeaveCampJson as $Json$CommonProto$NetMessage$MsgRlwLeaveCamp } from "./MsgRlwLeaveCamp.js";
+import { MsgRlwLevelClearValidated as $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated, type MsgRlwLevelClearValidatedJson as $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated } from "./MsgRlwLevelClearValidated.js";
+import { MsgRlwSaveWar as $Message$CommonProto$NetMessage$MsgRlwSaveWar, type MsgRlwSaveWarJson as $Json$CommonProto$NetMessage$MsgRlwSaveWar } from "./MsgRlwSaveWar.js";
+import { MsgRlwShopBuyTalent as $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent, type MsgRlwShopBuyTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopBuyTalent } from "./MsgRlwShopBuyTalent.js";
+import { MsgRlwShopReroll as $Message$CommonProto$NetMessage$MsgRlwShopReroll, type MsgRlwShopRerollJson as $Json$CommonProto$NetMessage$MsgRlwShopReroll } from "./MsgRlwShopReroll.js";
+import { MsgRlwShopSellTalent as $Message$CommonProto$NetMessage$MsgRlwShopSellTalent, type MsgRlwShopSellTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopSellTalent } from "./MsgRlwShopSellTalent.js";
+import { MsgRlwShopUpgradeTalent as $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent, type MsgRlwShopUpgradeTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopUpgradeTalent } from "./MsgRlwShopUpgradeTalent.js";
+import { MsgRlwStartLevel as $Message$CommonProto$NetMessage$MsgRlwStartLevel, type MsgRlwStartLevelJson as $Json$CommonProto$NetMessage$MsgRlwStartLevel } from "./MsgRlwStartLevel.js";
+import { MsgRlwStartRun as $Message$CommonProto$NetMessage$MsgRlwStartRun, type MsgRlwStartRunJson as $Json$CommonProto$NetMessage$MsgRlwStartRun } from "./MsgRlwStartRun.js";
+import { MsgRlwSubmitLevelClear as $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear, type MsgRlwSubmitLevelClearJson as $Json$CommonProto$NetMessage$MsgRlwSubmitLevelClear } from "./MsgRlwSubmitLevelClear.js";
+import { MsgRmCreateCampaign as $Message$CommonProto$NetMessage$MsgRmCreateCampaign, type MsgRmCreateCampaignJson as $Json$CommonProto$NetMessage$MsgRmCreateCampaign } from "./MsgRmCreateCampaign.js";
+import { MsgRmCreateLevel as $Message$CommonProto$NetMessage$MsgRmCreateLevel, type MsgRmCreateLevelJson as $Json$CommonProto$NetMessage$MsgRmCreateLevel } from "./MsgRmCreateLevel.js";
+import { MsgRmGetAllCampaignIdArray as $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray, type MsgRmGetAllCampaignIdArrayJson as $Json$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray } from "./MsgRmGetAllCampaignIdArray.js";
+import { MsgRmGetDesigningCampaignIdArray as $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray, type MsgRmGetDesigningCampaignIdArrayJson as $Json$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray } from "./MsgRmGetDesigningCampaignIdArray.js";
+import { MsgRmSetCampaignDesc as $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc, type MsgRmSetCampaignDescJson as $Json$CommonProto$NetMessage$MsgRmSetCampaignDesc } from "./MsgRmSetCampaignDesc.js";
+import { MsgRmSetCampaignEnabled as $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled, type MsgRmSetCampaignEnabledJson as $Json$CommonProto$NetMessage$MsgRmSetCampaignEnabled } from "./MsgRmSetCampaignEnabled.js";
+import { MsgRmSetCampaignName as $Message$CommonProto$NetMessage$MsgRmSetCampaignName, type MsgRmSetCampaignNameJson as $Json$CommonProto$NetMessage$MsgRmSetCampaignName } from "./MsgRmSetCampaignName.js";
+import { MsgRmSetExtraLink as $Message$CommonProto$NetMessage$MsgRmSetExtraLink, type MsgRmSetExtraLinkJson as $Json$CommonProto$NetMessage$MsgRmSetExtraLink } from "./MsgRmSetExtraLink.js";
+import { MsgRmSetLevelEnabled as $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled, type MsgRmSetLevelEnabledJson as $Json$CommonProto$NetMessage$MsgRmSetLevelEnabled } from "./MsgRmSetLevelEnabled.js";
+import { MsgRmSetLevelMapExtraText as $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText, type MsgRmSetLevelMapExtraTextJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapExtraText } from "./MsgRmSetLevelMapExtraText.js";
+import { MsgRmSetLevelMapName as $Message$CommonProto$NetMessage$MsgRmSetLevelMapName, type MsgRmSetLevelMapNameJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapName } from "./MsgRmSetLevelMapName.js";
+import { MsgRmSetLevelMapRawData as $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData, type MsgRmSetLevelMapRawDataJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapRawData } from "./MsgRmSetLevelMapRawData.js";
+import { MsgRmSetLevelMapWarEventAction as $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction, type MsgRmSetLevelMapWarEventActionJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction } from "./MsgRmSetLevelMapWarEventAction.js";
+import { MsgRmSetLevelOrder as $Message$CommonProto$NetMessage$MsgRmSetLevelOrder, type MsgRmSetLevelOrderJson as $Json$CommonProto$NetMessage$MsgRmSetLevelOrder } from "./MsgRmSetLevelOrder.js";
+import { MsgRmUpdateCampaignDesigners as $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners, type MsgRmUpdateCampaignDesignersJson as $Json$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners } from "./MsgRmUpdateCampaignDesigners.js";
 import { MsgSpmCreateScw as $Message$CommonProto$NetMessage$MsgSpmCreateScw, type MsgSpmCreateScwJson as $Json$CommonProto$NetMessage$MsgSpmCreateScw } from "./MsgSpmCreateScw.js";
 import { MsgSpmCreateSfw as $Message$CommonProto$NetMessage$MsgSpmCreateSfw, type MsgSpmCreateSfwJson as $Json$CommonProto$NetMessage$MsgSpmCreateSfw } from "./MsgSpmCreateSfw.js";
 import { MsgSpmCreateSrw as $Message$CommonProto$NetMessage$MsgSpmCreateSrw, type MsgSpmCreateSrwJson as $Json$CommonProto$NetMessage$MsgSpmCreateSrw } from "./MsgSpmCreateSrw.js";
@@ -506,6 +544,44 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgCampaignGetCampaignLeaderboard?: $Json$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard | null | undefined;
     MsgCampaignGetCampaignMapLeaderboard?: $Json$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard | null | undefined;
     MsgCampaignGetScore?: $Json$CommonProto$NetMessage$MsgCampaignGetScore | null | undefined;
+    MsgRmGetAllCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined;
+    MsgRmGetDesigningCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined;
+    MsgRmCreateCampaign?: $Json$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined;
+    MsgRmCreateLevel?: $Json$CommonProto$NetMessage$MsgRmCreateLevel | null | undefined;
+    MsgRmSetCampaignName?: $Json$CommonProto$NetMessage$MsgRmSetCampaignName | null | undefined;
+    MsgRmSetCampaignDesc?: $Json$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined;
+    MsgRmSetCampaignEnabled?: $Json$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined;
+    MsgRmSetLevelEnabled?: $Json$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined;
+    MsgRmSetLevelOrder?: $Json$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined;
+    MsgRmSetLevelMapRawData?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined;
+    MsgRmSetLevelMapExtraText?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined;
+    MsgRmSetLevelMapName?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined;
+    MsgRmSetLevelMapWarEventAction?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction | null | undefined;
+    MsgRmUpdateCampaignDesigners?: $Json$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined;
+    MsgRmSetExtraLink?: $Json$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined;
+    MsgRlwGetEnabledCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined;
+    MsgRlwGetCampaignInfo?: $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined;
+    MsgRlwGetAllMapTimestampArray?: $Json$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined;
+    MsgRlwGetMapTimestamp?: $Json$CommonProto$NetMessage$MsgRlwGetMapTimestamp | null | undefined;
+    MsgRlwGetMapRawDataArray?: $Json$CommonProto$NetMessage$MsgRlwGetMapRawDataArray | null | undefined;
+    MsgRlwGetMapRawData?: $Json$CommonProto$NetMessage$MsgRlwGetMapRawData | null | undefined;
+    MsgRlwGetLeaderboard?: $Json$CommonProto$NetMessage$MsgRlwGetLeaderboard | null | undefined;
+    MsgRlwGetUserSaveTimestamps?: $Json$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps | null | undefined;
+    MsgRlwGetUserSaveFullData?: $Json$CommonProto$NetMessage$MsgRlwGetUserSaveFullData | null | undefined;
+    MsgRlwStartRun?: $Json$CommonProto$NetMessage$MsgRlwStartRun | null | undefined;
+    MsgRlwAbandonRun?: $Json$CommonProto$NetMessage$MsgRlwAbandonRun | null | undefined;
+    MsgRlwStartLevel?: $Json$CommonProto$NetMessage$MsgRlwStartLevel | null | undefined;
+    MsgRlwSaveWar?: $Json$CommonProto$NetMessage$MsgRlwSaveWar | null | undefined;
+    MsgRlwSubmitLevelClear?: $Json$CommonProto$NetMessage$MsgRlwSubmitLevelClear | null | undefined;
+    MsgRlwConfirmLevelClear?: $Json$CommonProto$NetMessage$MsgRlwConfirmLevelClear | null | undefined;
+    MsgRlwDiscardPendingLevelClear?: $Json$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear | null | undefined;
+    MsgRlwClaimTalentReward?: $Json$CommonProto$NetMessage$MsgRlwClaimTalentReward | null | undefined;
+    MsgRlwShopBuyTalent?: $Json$CommonProto$NetMessage$MsgRlwShopBuyTalent | null | undefined;
+    MsgRlwShopUpgradeTalent?: $Json$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined;
+    MsgRlwShopSellTalent?: $Json$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined;
+    MsgRlwShopReroll?: $Json$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
+    MsgRlwLeaveCamp?: $Json$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined;
+    MsgRlwLevelClearValidated?: $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
 }
 
 export class MessageContainer extends $ProtoSchemaBase {
@@ -761,6 +837,44 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgCampaignGetCampaignLeaderboard?: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard | null | undefined;
     private _MsgCampaignGetCampaignMapLeaderboard?: $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard | null | undefined;
     private _MsgCampaignGetScore?: $Message$CommonProto$NetMessage$MsgCampaignGetScore | null | undefined;
+    private _MsgRmGetAllCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined;
+    private _MsgRmGetDesigningCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined;
+    private _MsgRmCreateCampaign?: $Message$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined;
+    private _MsgRmCreateLevel?: $Message$CommonProto$NetMessage$MsgRmCreateLevel | null | undefined;
+    private _MsgRmSetCampaignName?: $Message$CommonProto$NetMessage$MsgRmSetCampaignName | null | undefined;
+    private _MsgRmSetCampaignDesc?: $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined;
+    private _MsgRmSetCampaignEnabled?: $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined;
+    private _MsgRmSetLevelEnabled?: $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined;
+    private _MsgRmSetLevelOrder?: $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined;
+    private _MsgRmSetLevelMapRawData?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined;
+    private _MsgRmSetLevelMapExtraText?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined;
+    private _MsgRmSetLevelMapName?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined;
+    private _MsgRmSetLevelMapWarEventAction?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction | null | undefined;
+    private _MsgRmUpdateCampaignDesigners?: $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined;
+    private _MsgRmSetExtraLink?: $Message$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined;
+    private _MsgRlwGetEnabledCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined;
+    private _MsgRlwGetCampaignInfo?: $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined;
+    private _MsgRlwGetAllMapTimestampArray?: $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined;
+    private _MsgRlwGetMapTimestamp?: $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp | null | undefined;
+    private _MsgRlwGetMapRawDataArray?: $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray | null | undefined;
+    private _MsgRlwGetMapRawData?: $Message$CommonProto$NetMessage$MsgRlwGetMapRawData | null | undefined;
+    private _MsgRlwGetLeaderboard?: $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard | null | undefined;
+    private _MsgRlwGetUserSaveTimestamps?: $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps | null | undefined;
+    private _MsgRlwGetUserSaveFullData?: $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData | null | undefined;
+    private _MsgRlwStartRun?: $Message$CommonProto$NetMessage$MsgRlwStartRun | null | undefined;
+    private _MsgRlwAbandonRun?: $Message$CommonProto$NetMessage$MsgRlwAbandonRun | null | undefined;
+    private _MsgRlwStartLevel?: $Message$CommonProto$NetMessage$MsgRlwStartLevel | null | undefined;
+    private _MsgRlwSaveWar?: $Message$CommonProto$NetMessage$MsgRlwSaveWar | null | undefined;
+    private _MsgRlwSubmitLevelClear?: $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear | null | undefined;
+    private _MsgRlwConfirmLevelClear?: $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear | null | undefined;
+    private _MsgRlwDiscardPendingLevelClear?: $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear | null | undefined;
+    private _MsgRlwClaimTalentReward?: $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward | null | undefined;
+    private _MsgRlwShopBuyTalent?: $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent | null | undefined;
+    private _MsgRlwShopUpgradeTalent?: $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined;
+    private _MsgRlwShopSellTalent?: $Message$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined;
+    private _MsgRlwShopReroll?: $Message$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
+    private _MsgRlwLeaveCamp?: $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined;
+    private _MsgRlwLevelClearValidated?: $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
 
     public static fromJson(obj: MessageContainerJson): MessageContainer {
         return new MessageContainer().loadJson(obj);
@@ -1018,6 +1132,44 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgCampaignGetCampaignLeaderboard(obj.MsgCampaignGetCampaignLeaderboard != null ? $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard.fromJson(obj.MsgCampaignGetCampaignLeaderboard) : null);
         this.setMsgCampaignGetCampaignMapLeaderboard(obj.MsgCampaignGetCampaignMapLeaderboard != null ? $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard.fromJson(obj.MsgCampaignGetCampaignMapLeaderboard) : null);
         this.setMsgCampaignGetScore(obj.MsgCampaignGetScore != null ? $Message$CommonProto$NetMessage$MsgCampaignGetScore.fromJson(obj.MsgCampaignGetScore) : null);
+        this.setMsgRmGetAllCampaignIdArray(obj.MsgRmGetAllCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray.fromJson(obj.MsgRmGetAllCampaignIdArray) : null);
+        this.setMsgRmGetDesigningCampaignIdArray(obj.MsgRmGetDesigningCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray.fromJson(obj.MsgRmGetDesigningCampaignIdArray) : null);
+        this.setMsgRmCreateCampaign(obj.MsgRmCreateCampaign != null ? $Message$CommonProto$NetMessage$MsgRmCreateCampaign.fromJson(obj.MsgRmCreateCampaign) : null);
+        this.setMsgRmCreateLevel(obj.MsgRmCreateLevel != null ? $Message$CommonProto$NetMessage$MsgRmCreateLevel.fromJson(obj.MsgRmCreateLevel) : null);
+        this.setMsgRmSetCampaignName(obj.MsgRmSetCampaignName != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignName.fromJson(obj.MsgRmSetCampaignName) : null);
+        this.setMsgRmSetCampaignDesc(obj.MsgRmSetCampaignDesc != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc.fromJson(obj.MsgRmSetCampaignDesc) : null);
+        this.setMsgRmSetCampaignEnabled(obj.MsgRmSetCampaignEnabled != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled.fromJson(obj.MsgRmSetCampaignEnabled) : null);
+        this.setMsgRmSetLevelEnabled(obj.MsgRmSetLevelEnabled != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled.fromJson(obj.MsgRmSetLevelEnabled) : null);
+        this.setMsgRmSetLevelOrder(obj.MsgRmSetLevelOrder != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelOrder.fromJson(obj.MsgRmSetLevelOrder) : null);
+        this.setMsgRmSetLevelMapRawData(obj.MsgRmSetLevelMapRawData != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData.fromJson(obj.MsgRmSetLevelMapRawData) : null);
+        this.setMsgRmSetLevelMapExtraText(obj.MsgRmSetLevelMapExtraText != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText.fromJson(obj.MsgRmSetLevelMapExtraText) : null);
+        this.setMsgRmSetLevelMapName(obj.MsgRmSetLevelMapName != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapName.fromJson(obj.MsgRmSetLevelMapName) : null);
+        this.setMsgRmSetLevelMapWarEventAction(obj.MsgRmSetLevelMapWarEventAction != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction.fromJson(obj.MsgRmSetLevelMapWarEventAction) : null);
+        this.setMsgRmUpdateCampaignDesigners(obj.MsgRmUpdateCampaignDesigners != null ? $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners.fromJson(obj.MsgRmUpdateCampaignDesigners) : null);
+        this.setMsgRmSetExtraLink(obj.MsgRmSetExtraLink != null ? $Message$CommonProto$NetMessage$MsgRmSetExtraLink.fromJson(obj.MsgRmSetExtraLink) : null);
+        this.setMsgRlwGetEnabledCampaignIdArray(obj.MsgRlwGetEnabledCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray.fromJson(obj.MsgRlwGetEnabledCampaignIdArray) : null);
+        this.setMsgRlwGetCampaignInfo(obj.MsgRlwGetCampaignInfo != null ? $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo.fromJson(obj.MsgRlwGetCampaignInfo) : null);
+        this.setMsgRlwGetAllMapTimestampArray(obj.MsgRlwGetAllMapTimestampArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray.fromJson(obj.MsgRlwGetAllMapTimestampArray) : null);
+        this.setMsgRlwGetMapTimestamp(obj.MsgRlwGetMapTimestamp != null ? $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp.fromJson(obj.MsgRlwGetMapTimestamp) : null);
+        this.setMsgRlwGetMapRawDataArray(obj.MsgRlwGetMapRawDataArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray.fromJson(obj.MsgRlwGetMapRawDataArray) : null);
+        this.setMsgRlwGetMapRawData(obj.MsgRlwGetMapRawData != null ? $Message$CommonProto$NetMessage$MsgRlwGetMapRawData.fromJson(obj.MsgRlwGetMapRawData) : null);
+        this.setMsgRlwGetLeaderboard(obj.MsgRlwGetLeaderboard != null ? $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard.fromJson(obj.MsgRlwGetLeaderboard) : null);
+        this.setMsgRlwGetUserSaveTimestamps(obj.MsgRlwGetUserSaveTimestamps != null ? $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps.fromJson(obj.MsgRlwGetUserSaveTimestamps) : null);
+        this.setMsgRlwGetUserSaveFullData(obj.MsgRlwGetUserSaveFullData != null ? $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData.fromJson(obj.MsgRlwGetUserSaveFullData) : null);
+        this.setMsgRlwStartRun(obj.MsgRlwStartRun != null ? $Message$CommonProto$NetMessage$MsgRlwStartRun.fromJson(obj.MsgRlwStartRun) : null);
+        this.setMsgRlwAbandonRun(obj.MsgRlwAbandonRun != null ? $Message$CommonProto$NetMessage$MsgRlwAbandonRun.fromJson(obj.MsgRlwAbandonRun) : null);
+        this.setMsgRlwStartLevel(obj.MsgRlwStartLevel != null ? $Message$CommonProto$NetMessage$MsgRlwStartLevel.fromJson(obj.MsgRlwStartLevel) : null);
+        this.setMsgRlwSaveWar(obj.MsgRlwSaveWar != null ? $Message$CommonProto$NetMessage$MsgRlwSaveWar.fromJson(obj.MsgRlwSaveWar) : null);
+        this.setMsgRlwSubmitLevelClear(obj.MsgRlwSubmitLevelClear != null ? $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear.fromJson(obj.MsgRlwSubmitLevelClear) : null);
+        this.setMsgRlwConfirmLevelClear(obj.MsgRlwConfirmLevelClear != null ? $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear.fromJson(obj.MsgRlwConfirmLevelClear) : null);
+        this.setMsgRlwDiscardPendingLevelClear(obj.MsgRlwDiscardPendingLevelClear != null ? $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear.fromJson(obj.MsgRlwDiscardPendingLevelClear) : null);
+        this.setMsgRlwClaimTalentReward(obj.MsgRlwClaimTalentReward != null ? $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward.fromJson(obj.MsgRlwClaimTalentReward) : null);
+        this.setMsgRlwShopBuyTalent(obj.MsgRlwShopBuyTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent.fromJson(obj.MsgRlwShopBuyTalent) : null);
+        this.setMsgRlwShopUpgradeTalent(obj.MsgRlwShopUpgradeTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent.fromJson(obj.MsgRlwShopUpgradeTalent) : null);
+        this.setMsgRlwShopSellTalent(obj.MsgRlwShopSellTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopSellTalent.fromJson(obj.MsgRlwShopSellTalent) : null);
+        this.setMsgRlwShopReroll(obj.MsgRlwShopReroll != null ? $Message$CommonProto$NetMessage$MsgRlwShopReroll.fromJson(obj.MsgRlwShopReroll) : null);
+        this.setMsgRlwLeaveCamp(obj.MsgRlwLeaveCamp != null ? $Message$CommonProto$NetMessage$MsgRlwLeaveCamp.fromJson(obj.MsgRlwLeaveCamp) : null);
+        this.setMsgRlwLevelClearValidated(obj.MsgRlwLevelClearValidated != null ? $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.fromJson(obj.MsgRlwLevelClearValidated) : null);
         return this;
     }
     public override toJson(obj?: MessageContainerJson): MessageContainerJson {
@@ -2281,6 +2433,196 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgCampaignGetScore();
             (value != null) && (obj.MsgCampaignGetScore = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmGetAllCampaignIdArray();
+            (value != null) && (obj.MsgRmGetAllCampaignIdArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmGetDesigningCampaignIdArray();
+            (value != null) && (obj.MsgRmGetDesigningCampaignIdArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmCreateCampaign();
+            (value != null) && (obj.MsgRmCreateCampaign = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmCreateLevel();
+            (value != null) && (obj.MsgRmCreateLevel = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignName();
+            (value != null) && (obj.MsgRmSetCampaignName = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignDesc();
+            (value != null) && (obj.MsgRmSetCampaignDesc = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignEnabled();
+            (value != null) && (obj.MsgRmSetCampaignEnabled = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelEnabled();
+            (value != null) && (obj.MsgRmSetLevelEnabled = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelOrder();
+            (value != null) && (obj.MsgRmSetLevelOrder = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapRawData();
+            (value != null) && (obj.MsgRmSetLevelMapRawData = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapExtraText();
+            (value != null) && (obj.MsgRmSetLevelMapExtraText = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapName();
+            (value != null) && (obj.MsgRmSetLevelMapName = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapWarEventAction();
+            (value != null) && (obj.MsgRmSetLevelMapWarEventAction = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmUpdateCampaignDesigners();
+            (value != null) && (obj.MsgRmUpdateCampaignDesigners = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetExtraLink();
+            (value != null) && (obj.MsgRmSetExtraLink = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetEnabledCampaignIdArray();
+            (value != null) && (obj.MsgRlwGetEnabledCampaignIdArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetCampaignInfo();
+            (value != null) && (obj.MsgRlwGetCampaignInfo = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetAllMapTimestampArray();
+            (value != null) && (obj.MsgRlwGetAllMapTimestampArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetMapTimestamp();
+            (value != null) && (obj.MsgRlwGetMapTimestamp = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetMapRawDataArray();
+            (value != null) && (obj.MsgRlwGetMapRawDataArray = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetMapRawData();
+            (value != null) && (obj.MsgRlwGetMapRawData = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetLeaderboard();
+            (value != null) && (obj.MsgRlwGetLeaderboard = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetUserSaveTimestamps();
+            (value != null) && (obj.MsgRlwGetUserSaveTimestamps = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwGetUserSaveFullData();
+            (value != null) && (obj.MsgRlwGetUserSaveFullData = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwStartRun();
+            (value != null) && (obj.MsgRlwStartRun = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwAbandonRun();
+            (value != null) && (obj.MsgRlwAbandonRun = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwStartLevel();
+            (value != null) && (obj.MsgRlwStartLevel = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwSaveWar();
+            (value != null) && (obj.MsgRlwSaveWar = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwSubmitLevelClear();
+            (value != null) && (obj.MsgRlwSubmitLevelClear = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwConfirmLevelClear();
+            (value != null) && (obj.MsgRlwConfirmLevelClear = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwDiscardPendingLevelClear();
+            (value != null) && (obj.MsgRlwDiscardPendingLevelClear = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwClaimTalentReward();
+            (value != null) && (obj.MsgRlwClaimTalentReward = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwShopBuyTalent();
+            (value != null) && (obj.MsgRlwShopBuyTalent = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwShopUpgradeTalent();
+            (value != null) && (obj.MsgRlwShopUpgradeTalent = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwShopSellTalent();
+            (value != null) && (obj.MsgRlwShopSellTalent = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwShopReroll();
+            (value != null) && (obj.MsgRlwShopReroll = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwLeaveCamp();
+            (value != null) && (obj.MsgRlwLeaveCamp = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwLevelClearValidated();
+            (value != null) && (obj.MsgRlwLevelClearValidated = value.toJson());
         }
         return obj;
     }
@@ -4050,6 +4392,272 @@ export class MessageContainer extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getMsgRmGetAllCampaignIdArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4322).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmGetDesigningCampaignIdArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4330).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmCreateCampaign();
+            if (value != null) {
+                value.toWriter(writer.uint32(4338).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmCreateLevel();
+            if (value != null) {
+                value.toWriter(writer.uint32(4346).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignName();
+            if (value != null) {
+                value.toWriter(writer.uint32(4354).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignDesc();
+            if (value != null) {
+                value.toWriter(writer.uint32(4362).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetCampaignEnabled();
+            if (value != null) {
+                value.toWriter(writer.uint32(4370).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelEnabled();
+            if (value != null) {
+                value.toWriter(writer.uint32(4378).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelOrder();
+            if (value != null) {
+                value.toWriter(writer.uint32(4386).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapRawData();
+            if (value != null) {
+                value.toWriter(writer.uint32(4394).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapExtraText();
+            if (value != null) {
+                value.toWriter(writer.uint32(4402).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapName();
+            if (value != null) {
+                value.toWriter(writer.uint32(4410).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetLevelMapWarEventAction();
+            if (value != null) {
+                value.toWriter(writer.uint32(4418).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmUpdateCampaignDesigners();
+            if (value != null) {
+                value.toWriter(writer.uint32(4426).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRmSetExtraLink();
+            if (value != null) {
+                value.toWriter(writer.uint32(4434).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetEnabledCampaignIdArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4482).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetCampaignInfo();
+            if (value != null) {
+                value.toWriter(writer.uint32(4490).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetAllMapTimestampArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4498).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetMapTimestamp();
+            if (value != null) {
+                value.toWriter(writer.uint32(4506).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetMapRawDataArray();
+            if (value != null) {
+                value.toWriter(writer.uint32(4514).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetMapRawData();
+            if (value != null) {
+                value.toWriter(writer.uint32(4522).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetLeaderboard();
+            if (value != null) {
+                value.toWriter(writer.uint32(4530).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetUserSaveTimestamps();
+            if (value != null) {
+                value.toWriter(writer.uint32(4538).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwGetUserSaveFullData();
+            if (value != null) {
+                value.toWriter(writer.uint32(4546).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwStartRun();
+            if (value != null) {
+                value.toWriter(writer.uint32(4554).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwAbandonRun();
+            if (value != null) {
+                value.toWriter(writer.uint32(4562).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwStartLevel();
+            if (value != null) {
+                value.toWriter(writer.uint32(4570).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwSaveWar();
+            if (value != null) {
+                value.toWriter(writer.uint32(4578).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwSubmitLevelClear();
+            if (value != null) {
+                value.toWriter(writer.uint32(4586).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwConfirmLevelClear();
+            if (value != null) {
+                value.toWriter(writer.uint32(4594).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwDiscardPendingLevelClear();
+            if (value != null) {
+                value.toWriter(writer.uint32(4602).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwClaimTalentReward();
+            if (value != null) {
+                value.toWriter(writer.uint32(4610).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwShopBuyTalent();
+            if (value != null) {
+                value.toWriter(writer.uint32(4618).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwShopUpgradeTalent();
+            if (value != null) {
+                value.toWriter(writer.uint32(4626).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwShopSellTalent();
+            if (value != null) {
+                value.toWriter(writer.uint32(4634).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwShopReroll();
+            if (value != null) {
+                value.toWriter(writer.uint32(4642).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwLeaveCamp();
+            if (value != null) {
+                value.toWriter(writer.uint32(4650).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgRlwLevelClearValidated();
+            if (value != null) {
+                value.toWriter(writer.uint32(4658).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -5071,6 +5679,158 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgCampaignGetScore($Message$CommonProto$NetMessage$MsgCampaignGetScore.decode(reader, reader.uint32()));
                     break;
 
+                case 540:
+                    msg.setMsgRmGetAllCampaignIdArray($Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 541:
+                    msg.setMsgRmGetDesigningCampaignIdArray($Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 542:
+                    msg.setMsgRmCreateCampaign($Message$CommonProto$NetMessage$MsgRmCreateCampaign.decode(reader, reader.uint32()));
+                    break;
+
+                case 543:
+                    msg.setMsgRmCreateLevel($Message$CommonProto$NetMessage$MsgRmCreateLevel.decode(reader, reader.uint32()));
+                    break;
+
+                case 544:
+                    msg.setMsgRmSetCampaignName($Message$CommonProto$NetMessage$MsgRmSetCampaignName.decode(reader, reader.uint32()));
+                    break;
+
+                case 545:
+                    msg.setMsgRmSetCampaignDesc($Message$CommonProto$NetMessage$MsgRmSetCampaignDesc.decode(reader, reader.uint32()));
+                    break;
+
+                case 546:
+                    msg.setMsgRmSetCampaignEnabled($Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled.decode(reader, reader.uint32()));
+                    break;
+
+                case 547:
+                    msg.setMsgRmSetLevelEnabled($Message$CommonProto$NetMessage$MsgRmSetLevelEnabled.decode(reader, reader.uint32()));
+                    break;
+
+                case 548:
+                    msg.setMsgRmSetLevelOrder($Message$CommonProto$NetMessage$MsgRmSetLevelOrder.decode(reader, reader.uint32()));
+                    break;
+
+                case 549:
+                    msg.setMsgRmSetLevelMapRawData($Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData.decode(reader, reader.uint32()));
+                    break;
+
+                case 550:
+                    msg.setMsgRmSetLevelMapExtraText($Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText.decode(reader, reader.uint32()));
+                    break;
+
+                case 551:
+                    msg.setMsgRmSetLevelMapName($Message$CommonProto$NetMessage$MsgRmSetLevelMapName.decode(reader, reader.uint32()));
+                    break;
+
+                case 552:
+                    msg.setMsgRmSetLevelMapWarEventAction($Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction.decode(reader, reader.uint32()));
+                    break;
+
+                case 553:
+                    msg.setMsgRmUpdateCampaignDesigners($Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners.decode(reader, reader.uint32()));
+                    break;
+
+                case 554:
+                    msg.setMsgRmSetExtraLink($Message$CommonProto$NetMessage$MsgRmSetExtraLink.decode(reader, reader.uint32()));
+                    break;
+
+                case 560:
+                    msg.setMsgRlwGetEnabledCampaignIdArray($Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 561:
+                    msg.setMsgRlwGetCampaignInfo($Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo.decode(reader, reader.uint32()));
+                    break;
+
+                case 562:
+                    msg.setMsgRlwGetAllMapTimestampArray($Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 563:
+                    msg.setMsgRlwGetMapTimestamp($Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp.decode(reader, reader.uint32()));
+                    break;
+
+                case 564:
+                    msg.setMsgRlwGetMapRawDataArray($Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray.decode(reader, reader.uint32()));
+                    break;
+
+                case 565:
+                    msg.setMsgRlwGetMapRawData($Message$CommonProto$NetMessage$MsgRlwGetMapRawData.decode(reader, reader.uint32()));
+                    break;
+
+                case 566:
+                    msg.setMsgRlwGetLeaderboard($Message$CommonProto$NetMessage$MsgRlwGetLeaderboard.decode(reader, reader.uint32()));
+                    break;
+
+                case 567:
+                    msg.setMsgRlwGetUserSaveTimestamps($Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps.decode(reader, reader.uint32()));
+                    break;
+
+                case 568:
+                    msg.setMsgRlwGetUserSaveFullData($Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData.decode(reader, reader.uint32()));
+                    break;
+
+                case 569:
+                    msg.setMsgRlwStartRun($Message$CommonProto$NetMessage$MsgRlwStartRun.decode(reader, reader.uint32()));
+                    break;
+
+                case 570:
+                    msg.setMsgRlwAbandonRun($Message$CommonProto$NetMessage$MsgRlwAbandonRun.decode(reader, reader.uint32()));
+                    break;
+
+                case 571:
+                    msg.setMsgRlwStartLevel($Message$CommonProto$NetMessage$MsgRlwStartLevel.decode(reader, reader.uint32()));
+                    break;
+
+                case 572:
+                    msg.setMsgRlwSaveWar($Message$CommonProto$NetMessage$MsgRlwSaveWar.decode(reader, reader.uint32()));
+                    break;
+
+                case 573:
+                    msg.setMsgRlwSubmitLevelClear($Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear.decode(reader, reader.uint32()));
+                    break;
+
+                case 574:
+                    msg.setMsgRlwConfirmLevelClear($Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear.decode(reader, reader.uint32()));
+                    break;
+
+                case 575:
+                    msg.setMsgRlwDiscardPendingLevelClear($Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear.decode(reader, reader.uint32()));
+                    break;
+
+                case 576:
+                    msg.setMsgRlwClaimTalentReward($Message$CommonProto$NetMessage$MsgRlwClaimTalentReward.decode(reader, reader.uint32()));
+                    break;
+
+                case 577:
+                    msg.setMsgRlwShopBuyTalent($Message$CommonProto$NetMessage$MsgRlwShopBuyTalent.decode(reader, reader.uint32()));
+                    break;
+
+                case 578:
+                    msg.setMsgRlwShopUpgradeTalent($Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent.decode(reader, reader.uint32()));
+                    break;
+
+                case 579:
+                    msg.setMsgRlwShopSellTalent($Message$CommonProto$NetMessage$MsgRlwShopSellTalent.decode(reader, reader.uint32()));
+                    break;
+
+                case 580:
+                    msg.setMsgRlwShopReroll($Message$CommonProto$NetMessage$MsgRlwShopReroll.decode(reader, reader.uint32()));
+                    break;
+
+                case 581:
+                    msg.setMsgRlwLeaveCamp($Message$CommonProto$NetMessage$MsgRlwLeaveCamp.decode(reader, reader.uint32()));
+                    break;
+
+                case 582:
+                    msg.setMsgRlwLevelClearValidated($Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.decode(reader, reader.uint32()));
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -5342,7 +6102,45 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgCampaignValidateWar |
         $Message$CommonProto$NetMessage$MsgCampaignGetCampaignLeaderboard |
         $Message$CommonProto$NetMessage$MsgCampaignGetCampaignMapLeaderboard |
-        $Message$CommonProto$NetMessage$MsgCampaignGetScore
+        $Message$CommonProto$NetMessage$MsgCampaignGetScore |
+        $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray |
+        $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray |
+        $Message$CommonProto$NetMessage$MsgRmCreateCampaign |
+        $Message$CommonProto$NetMessage$MsgRmCreateLevel |
+        $Message$CommonProto$NetMessage$MsgRmSetCampaignName |
+        $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc |
+        $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelOrder |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelMapName |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction |
+        $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners |
+        $Message$CommonProto$NetMessage$MsgRmSetExtraLink |
+        $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray |
+        $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo |
+        $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray |
+        $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp |
+        $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray |
+        $Message$CommonProto$NetMessage$MsgRlwGetMapRawData |
+        $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard |
+        $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps |
+        $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData |
+        $Message$CommonProto$NetMessage$MsgRlwStartRun |
+        $Message$CommonProto$NetMessage$MsgRlwAbandonRun |
+        $Message$CommonProto$NetMessage$MsgRlwStartLevel |
+        $Message$CommonProto$NetMessage$MsgRlwSaveWar |
+        $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear |
+        $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear |
+        $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear |
+        $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward |
+        $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent |
+        $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent |
+        $Message$CommonProto$NetMessage$MsgRlwShopSellTalent |
+        $Message$CommonProto$NetMessage$MsgRlwShopReroll |
+        $Message$CommonProto$NetMessage$MsgRlwLeaveCamp |
+        $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated
     {
         return this._MsgCommonHeartbeat
             ?? this._MsgCommonError
@@ -5595,7 +6393,45 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgCampaignValidateWar
             ?? this._MsgCampaignGetCampaignLeaderboard
             ?? this._MsgCampaignGetCampaignMapLeaderboard
-            ?? this._MsgCampaignGetScore;
+            ?? this._MsgCampaignGetScore
+            ?? this._MsgRmGetAllCampaignIdArray
+            ?? this._MsgRmGetDesigningCampaignIdArray
+            ?? this._MsgRmCreateCampaign
+            ?? this._MsgRmCreateLevel
+            ?? this._MsgRmSetCampaignName
+            ?? this._MsgRmSetCampaignDesc
+            ?? this._MsgRmSetCampaignEnabled
+            ?? this._MsgRmSetLevelEnabled
+            ?? this._MsgRmSetLevelOrder
+            ?? this._MsgRmSetLevelMapRawData
+            ?? this._MsgRmSetLevelMapExtraText
+            ?? this._MsgRmSetLevelMapName
+            ?? this._MsgRmSetLevelMapWarEventAction
+            ?? this._MsgRmUpdateCampaignDesigners
+            ?? this._MsgRmSetExtraLink
+            ?? this._MsgRlwGetEnabledCampaignIdArray
+            ?? this._MsgRlwGetCampaignInfo
+            ?? this._MsgRlwGetAllMapTimestampArray
+            ?? this._MsgRlwGetMapTimestamp
+            ?? this._MsgRlwGetMapRawDataArray
+            ?? this._MsgRlwGetMapRawData
+            ?? this._MsgRlwGetLeaderboard
+            ?? this._MsgRlwGetUserSaveTimestamps
+            ?? this._MsgRlwGetUserSaveFullData
+            ?? this._MsgRlwStartRun
+            ?? this._MsgRlwAbandonRun
+            ?? this._MsgRlwStartLevel
+            ?? this._MsgRlwSaveWar
+            ?? this._MsgRlwSubmitLevelClear
+            ?? this._MsgRlwConfirmLevelClear
+            ?? this._MsgRlwDiscardPendingLevelClear
+            ?? this._MsgRlwClaimTalentReward
+            ?? this._MsgRlwShopBuyTalent
+            ?? this._MsgRlwShopUpgradeTalent
+            ?? this._MsgRlwShopSellTalent
+            ?? this._MsgRlwShopReroll
+            ?? this._MsgRlwLeaveCamp
+            ?? this._MsgRlwLevelClearValidated;
     }
 
     public checkHasMsgCommonHeartbeat(): boolean {
@@ -8872,5 +9708,499 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgCampaignGetScore(): $Message$CommonProto$NetMessage$MsgCampaignGetScore {
         return this._MsgCampaignGetScore ??= new $Message$CommonProto$NetMessage$MsgCampaignGetScore();
+    }
+
+    public checkHasMsgRmGetAllCampaignIdArray(): boolean {
+        return this._MsgRmGetAllCampaignIdArray != null;
+    }
+    public getMsgRmGetAllCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined {
+        return this._MsgRmGetAllCampaignIdArray;
+    }
+    public setMsgRmGetAllCampaignIdArray(value: $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray | null | undefined): void {
+        this._MsgRmGetAllCampaignIdArray = value;
+    }
+    public createIfNotExistsMsgRmGetAllCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray {
+        return this._MsgRmGetAllCampaignIdArray ??= new $Message$CommonProto$NetMessage$MsgRmGetAllCampaignIdArray();
+    }
+
+    public checkHasMsgRmGetDesigningCampaignIdArray(): boolean {
+        return this._MsgRmGetDesigningCampaignIdArray != null;
+    }
+    public getMsgRmGetDesigningCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined {
+        return this._MsgRmGetDesigningCampaignIdArray;
+    }
+    public setMsgRmGetDesigningCampaignIdArray(value: $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray | null | undefined): void {
+        this._MsgRmGetDesigningCampaignIdArray = value;
+    }
+    public createIfNotExistsMsgRmGetDesigningCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray {
+        return this._MsgRmGetDesigningCampaignIdArray ??= new $Message$CommonProto$NetMessage$MsgRmGetDesigningCampaignIdArray();
+    }
+
+    public checkHasMsgRmCreateCampaign(): boolean {
+        return this._MsgRmCreateCampaign != null;
+    }
+    public getMsgRmCreateCampaign(): $Message$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined {
+        return this._MsgRmCreateCampaign;
+    }
+    public setMsgRmCreateCampaign(value: $Message$CommonProto$NetMessage$MsgRmCreateCampaign | null | undefined): void {
+        this._MsgRmCreateCampaign = value;
+    }
+    public createIfNotExistsMsgRmCreateCampaign(): $Message$CommonProto$NetMessage$MsgRmCreateCampaign {
+        return this._MsgRmCreateCampaign ??= new $Message$CommonProto$NetMessage$MsgRmCreateCampaign();
+    }
+
+    public checkHasMsgRmCreateLevel(): boolean {
+        return this._MsgRmCreateLevel != null;
+    }
+    public getMsgRmCreateLevel(): $Message$CommonProto$NetMessage$MsgRmCreateLevel | null | undefined {
+        return this._MsgRmCreateLevel;
+    }
+    public setMsgRmCreateLevel(value: $Message$CommonProto$NetMessage$MsgRmCreateLevel | null | undefined): void {
+        this._MsgRmCreateLevel = value;
+    }
+    public createIfNotExistsMsgRmCreateLevel(): $Message$CommonProto$NetMessage$MsgRmCreateLevel {
+        return this._MsgRmCreateLevel ??= new $Message$CommonProto$NetMessage$MsgRmCreateLevel();
+    }
+
+    public checkHasMsgRmSetCampaignName(): boolean {
+        return this._MsgRmSetCampaignName != null;
+    }
+    public getMsgRmSetCampaignName(): $Message$CommonProto$NetMessage$MsgRmSetCampaignName | null | undefined {
+        return this._MsgRmSetCampaignName;
+    }
+    public setMsgRmSetCampaignName(value: $Message$CommonProto$NetMessage$MsgRmSetCampaignName | null | undefined): void {
+        this._MsgRmSetCampaignName = value;
+    }
+    public createIfNotExistsMsgRmSetCampaignName(): $Message$CommonProto$NetMessage$MsgRmSetCampaignName {
+        return this._MsgRmSetCampaignName ??= new $Message$CommonProto$NetMessage$MsgRmSetCampaignName();
+    }
+
+    public checkHasMsgRmSetCampaignDesc(): boolean {
+        return this._MsgRmSetCampaignDesc != null;
+    }
+    public getMsgRmSetCampaignDesc(): $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined {
+        return this._MsgRmSetCampaignDesc;
+    }
+    public setMsgRmSetCampaignDesc(value: $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined): void {
+        this._MsgRmSetCampaignDesc = value;
+    }
+    public createIfNotExistsMsgRmSetCampaignDesc(): $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc {
+        return this._MsgRmSetCampaignDesc ??= new $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc();
+    }
+
+    public checkHasMsgRmSetCampaignEnabled(): boolean {
+        return this._MsgRmSetCampaignEnabled != null;
+    }
+    public getMsgRmSetCampaignEnabled(): $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined {
+        return this._MsgRmSetCampaignEnabled;
+    }
+    public setMsgRmSetCampaignEnabled(value: $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined): void {
+        this._MsgRmSetCampaignEnabled = value;
+    }
+    public createIfNotExistsMsgRmSetCampaignEnabled(): $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled {
+        return this._MsgRmSetCampaignEnabled ??= new $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled();
+    }
+
+    public checkHasMsgRmSetLevelEnabled(): boolean {
+        return this._MsgRmSetLevelEnabled != null;
+    }
+    public getMsgRmSetLevelEnabled(): $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined {
+        return this._MsgRmSetLevelEnabled;
+    }
+    public setMsgRmSetLevelEnabled(value: $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined): void {
+        this._MsgRmSetLevelEnabled = value;
+    }
+    public createIfNotExistsMsgRmSetLevelEnabled(): $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled {
+        return this._MsgRmSetLevelEnabled ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled();
+    }
+
+    public checkHasMsgRmSetLevelOrder(): boolean {
+        return this._MsgRmSetLevelOrder != null;
+    }
+    public getMsgRmSetLevelOrder(): $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined {
+        return this._MsgRmSetLevelOrder;
+    }
+    public setMsgRmSetLevelOrder(value: $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined): void {
+        this._MsgRmSetLevelOrder = value;
+    }
+    public createIfNotExistsMsgRmSetLevelOrder(): $Message$CommonProto$NetMessage$MsgRmSetLevelOrder {
+        return this._MsgRmSetLevelOrder ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelOrder();
+    }
+
+    public checkHasMsgRmSetLevelMapRawData(): boolean {
+        return this._MsgRmSetLevelMapRawData != null;
+    }
+    public getMsgRmSetLevelMapRawData(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined {
+        return this._MsgRmSetLevelMapRawData;
+    }
+    public setMsgRmSetLevelMapRawData(value: $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined): void {
+        this._MsgRmSetLevelMapRawData = value;
+    }
+    public createIfNotExistsMsgRmSetLevelMapRawData(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData {
+        return this._MsgRmSetLevelMapRawData ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData();
+    }
+
+    public checkHasMsgRmSetLevelMapExtraText(): boolean {
+        return this._MsgRmSetLevelMapExtraText != null;
+    }
+    public getMsgRmSetLevelMapExtraText(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined {
+        return this._MsgRmSetLevelMapExtraText;
+    }
+    public setMsgRmSetLevelMapExtraText(value: $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined): void {
+        this._MsgRmSetLevelMapExtraText = value;
+    }
+    public createIfNotExistsMsgRmSetLevelMapExtraText(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText {
+        return this._MsgRmSetLevelMapExtraText ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText();
+    }
+
+    public checkHasMsgRmSetLevelMapName(): boolean {
+        return this._MsgRmSetLevelMapName != null;
+    }
+    public getMsgRmSetLevelMapName(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined {
+        return this._MsgRmSetLevelMapName;
+    }
+    public setMsgRmSetLevelMapName(value: $Message$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined): void {
+        this._MsgRmSetLevelMapName = value;
+    }
+    public createIfNotExistsMsgRmSetLevelMapName(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapName {
+        return this._MsgRmSetLevelMapName ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelMapName();
+    }
+
+    public checkHasMsgRmSetLevelMapWarEventAction(): boolean {
+        return this._MsgRmSetLevelMapWarEventAction != null;
+    }
+    public getMsgRmSetLevelMapWarEventAction(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction | null | undefined {
+        return this._MsgRmSetLevelMapWarEventAction;
+    }
+    public setMsgRmSetLevelMapWarEventAction(value: $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction | null | undefined): void {
+        this._MsgRmSetLevelMapWarEventAction = value;
+    }
+    public createIfNotExistsMsgRmSetLevelMapWarEventAction(): $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction {
+        return this._MsgRmSetLevelMapWarEventAction ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction();
+    }
+
+    public checkHasMsgRmUpdateCampaignDesigners(): boolean {
+        return this._MsgRmUpdateCampaignDesigners != null;
+    }
+    public getMsgRmUpdateCampaignDesigners(): $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined {
+        return this._MsgRmUpdateCampaignDesigners;
+    }
+    public setMsgRmUpdateCampaignDesigners(value: $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined): void {
+        this._MsgRmUpdateCampaignDesigners = value;
+    }
+    public createIfNotExistsMsgRmUpdateCampaignDesigners(): $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners {
+        return this._MsgRmUpdateCampaignDesigners ??= new $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners();
+    }
+
+    public checkHasMsgRmSetExtraLink(): boolean {
+        return this._MsgRmSetExtraLink != null;
+    }
+    public getMsgRmSetExtraLink(): $Message$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined {
+        return this._MsgRmSetExtraLink;
+    }
+    public setMsgRmSetExtraLink(value: $Message$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined): void {
+        this._MsgRmSetExtraLink = value;
+    }
+    public createIfNotExistsMsgRmSetExtraLink(): $Message$CommonProto$NetMessage$MsgRmSetExtraLink {
+        return this._MsgRmSetExtraLink ??= new $Message$CommonProto$NetMessage$MsgRmSetExtraLink();
+    }
+
+    public checkHasMsgRlwGetEnabledCampaignIdArray(): boolean {
+        return this._MsgRlwGetEnabledCampaignIdArray != null;
+    }
+    public getMsgRlwGetEnabledCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined {
+        return this._MsgRlwGetEnabledCampaignIdArray;
+    }
+    public setMsgRlwGetEnabledCampaignIdArray(value: $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined): void {
+        this._MsgRlwGetEnabledCampaignIdArray = value;
+    }
+    public createIfNotExistsMsgRlwGetEnabledCampaignIdArray(): $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray {
+        return this._MsgRlwGetEnabledCampaignIdArray ??= new $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray();
+    }
+
+    public checkHasMsgRlwGetCampaignInfo(): boolean {
+        return this._MsgRlwGetCampaignInfo != null;
+    }
+    public getMsgRlwGetCampaignInfo(): $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined {
+        return this._MsgRlwGetCampaignInfo;
+    }
+    public setMsgRlwGetCampaignInfo(value: $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined): void {
+        this._MsgRlwGetCampaignInfo = value;
+    }
+    public createIfNotExistsMsgRlwGetCampaignInfo(): $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo {
+        return this._MsgRlwGetCampaignInfo ??= new $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo();
+    }
+
+    public checkHasMsgRlwGetAllMapTimestampArray(): boolean {
+        return this._MsgRlwGetAllMapTimestampArray != null;
+    }
+    public getMsgRlwGetAllMapTimestampArray(): $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined {
+        return this._MsgRlwGetAllMapTimestampArray;
+    }
+    public setMsgRlwGetAllMapTimestampArray(value: $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined): void {
+        this._MsgRlwGetAllMapTimestampArray = value;
+    }
+    public createIfNotExistsMsgRlwGetAllMapTimestampArray(): $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray {
+        return this._MsgRlwGetAllMapTimestampArray ??= new $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray();
+    }
+
+    public checkHasMsgRlwGetMapTimestamp(): boolean {
+        return this._MsgRlwGetMapTimestamp != null;
+    }
+    public getMsgRlwGetMapTimestamp(): $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp | null | undefined {
+        return this._MsgRlwGetMapTimestamp;
+    }
+    public setMsgRlwGetMapTimestamp(value: $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp | null | undefined): void {
+        this._MsgRlwGetMapTimestamp = value;
+    }
+    public createIfNotExistsMsgRlwGetMapTimestamp(): $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp {
+        return this._MsgRlwGetMapTimestamp ??= new $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp();
+    }
+
+    public checkHasMsgRlwGetMapRawDataArray(): boolean {
+        return this._MsgRlwGetMapRawDataArray != null;
+    }
+    public getMsgRlwGetMapRawDataArray(): $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray | null | undefined {
+        return this._MsgRlwGetMapRawDataArray;
+    }
+    public setMsgRlwGetMapRawDataArray(value: $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray | null | undefined): void {
+        this._MsgRlwGetMapRawDataArray = value;
+    }
+    public createIfNotExistsMsgRlwGetMapRawDataArray(): $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray {
+        return this._MsgRlwGetMapRawDataArray ??= new $Message$CommonProto$NetMessage$MsgRlwGetMapRawDataArray();
+    }
+
+    public checkHasMsgRlwGetMapRawData(): boolean {
+        return this._MsgRlwGetMapRawData != null;
+    }
+    public getMsgRlwGetMapRawData(): $Message$CommonProto$NetMessage$MsgRlwGetMapRawData | null | undefined {
+        return this._MsgRlwGetMapRawData;
+    }
+    public setMsgRlwGetMapRawData(value: $Message$CommonProto$NetMessage$MsgRlwGetMapRawData | null | undefined): void {
+        this._MsgRlwGetMapRawData = value;
+    }
+    public createIfNotExistsMsgRlwGetMapRawData(): $Message$CommonProto$NetMessage$MsgRlwGetMapRawData {
+        return this._MsgRlwGetMapRawData ??= new $Message$CommonProto$NetMessage$MsgRlwGetMapRawData();
+    }
+
+    public checkHasMsgRlwGetLeaderboard(): boolean {
+        return this._MsgRlwGetLeaderboard != null;
+    }
+    public getMsgRlwGetLeaderboard(): $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard | null | undefined {
+        return this._MsgRlwGetLeaderboard;
+    }
+    public setMsgRlwGetLeaderboard(value: $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard | null | undefined): void {
+        this._MsgRlwGetLeaderboard = value;
+    }
+    public createIfNotExistsMsgRlwGetLeaderboard(): $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard {
+        return this._MsgRlwGetLeaderboard ??= new $Message$CommonProto$NetMessage$MsgRlwGetLeaderboard();
+    }
+
+    public checkHasMsgRlwGetUserSaveTimestamps(): boolean {
+        return this._MsgRlwGetUserSaveTimestamps != null;
+    }
+    public getMsgRlwGetUserSaveTimestamps(): $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps | null | undefined {
+        return this._MsgRlwGetUserSaveTimestamps;
+    }
+    public setMsgRlwGetUserSaveTimestamps(value: $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps | null | undefined): void {
+        this._MsgRlwGetUserSaveTimestamps = value;
+    }
+    public createIfNotExistsMsgRlwGetUserSaveTimestamps(): $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps {
+        return this._MsgRlwGetUserSaveTimestamps ??= new $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps();
+    }
+
+    public checkHasMsgRlwGetUserSaveFullData(): boolean {
+        return this._MsgRlwGetUserSaveFullData != null;
+    }
+    public getMsgRlwGetUserSaveFullData(): $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData | null | undefined {
+        return this._MsgRlwGetUserSaveFullData;
+    }
+    public setMsgRlwGetUserSaveFullData(value: $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData | null | undefined): void {
+        this._MsgRlwGetUserSaveFullData = value;
+    }
+    public createIfNotExistsMsgRlwGetUserSaveFullData(): $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData {
+        return this._MsgRlwGetUserSaveFullData ??= new $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData();
+    }
+
+    public checkHasMsgRlwStartRun(): boolean {
+        return this._MsgRlwStartRun != null;
+    }
+    public getMsgRlwStartRun(): $Message$CommonProto$NetMessage$MsgRlwStartRun | null | undefined {
+        return this._MsgRlwStartRun;
+    }
+    public setMsgRlwStartRun(value: $Message$CommonProto$NetMessage$MsgRlwStartRun | null | undefined): void {
+        this._MsgRlwStartRun = value;
+    }
+    public createIfNotExistsMsgRlwStartRun(): $Message$CommonProto$NetMessage$MsgRlwStartRun {
+        return this._MsgRlwStartRun ??= new $Message$CommonProto$NetMessage$MsgRlwStartRun();
+    }
+
+    public checkHasMsgRlwAbandonRun(): boolean {
+        return this._MsgRlwAbandonRun != null;
+    }
+    public getMsgRlwAbandonRun(): $Message$CommonProto$NetMessage$MsgRlwAbandonRun | null | undefined {
+        return this._MsgRlwAbandonRun;
+    }
+    public setMsgRlwAbandonRun(value: $Message$CommonProto$NetMessage$MsgRlwAbandonRun | null | undefined): void {
+        this._MsgRlwAbandonRun = value;
+    }
+    public createIfNotExistsMsgRlwAbandonRun(): $Message$CommonProto$NetMessage$MsgRlwAbandonRun {
+        return this._MsgRlwAbandonRun ??= new $Message$CommonProto$NetMessage$MsgRlwAbandonRun();
+    }
+
+    public checkHasMsgRlwStartLevel(): boolean {
+        return this._MsgRlwStartLevel != null;
+    }
+    public getMsgRlwStartLevel(): $Message$CommonProto$NetMessage$MsgRlwStartLevel | null | undefined {
+        return this._MsgRlwStartLevel;
+    }
+    public setMsgRlwStartLevel(value: $Message$CommonProto$NetMessage$MsgRlwStartLevel | null | undefined): void {
+        this._MsgRlwStartLevel = value;
+    }
+    public createIfNotExistsMsgRlwStartLevel(): $Message$CommonProto$NetMessage$MsgRlwStartLevel {
+        return this._MsgRlwStartLevel ??= new $Message$CommonProto$NetMessage$MsgRlwStartLevel();
+    }
+
+    public checkHasMsgRlwSaveWar(): boolean {
+        return this._MsgRlwSaveWar != null;
+    }
+    public getMsgRlwSaveWar(): $Message$CommonProto$NetMessage$MsgRlwSaveWar | null | undefined {
+        return this._MsgRlwSaveWar;
+    }
+    public setMsgRlwSaveWar(value: $Message$CommonProto$NetMessage$MsgRlwSaveWar | null | undefined): void {
+        this._MsgRlwSaveWar = value;
+    }
+    public createIfNotExistsMsgRlwSaveWar(): $Message$CommonProto$NetMessage$MsgRlwSaveWar {
+        return this._MsgRlwSaveWar ??= new $Message$CommonProto$NetMessage$MsgRlwSaveWar();
+    }
+
+    public checkHasMsgRlwSubmitLevelClear(): boolean {
+        return this._MsgRlwSubmitLevelClear != null;
+    }
+    public getMsgRlwSubmitLevelClear(): $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear | null | undefined {
+        return this._MsgRlwSubmitLevelClear;
+    }
+    public setMsgRlwSubmitLevelClear(value: $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear | null | undefined): void {
+        this._MsgRlwSubmitLevelClear = value;
+    }
+    public createIfNotExistsMsgRlwSubmitLevelClear(): $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear {
+        return this._MsgRlwSubmitLevelClear ??= new $Message$CommonProto$NetMessage$MsgRlwSubmitLevelClear();
+    }
+
+    public checkHasMsgRlwConfirmLevelClear(): boolean {
+        return this._MsgRlwConfirmLevelClear != null;
+    }
+    public getMsgRlwConfirmLevelClear(): $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear | null | undefined {
+        return this._MsgRlwConfirmLevelClear;
+    }
+    public setMsgRlwConfirmLevelClear(value: $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear | null | undefined): void {
+        this._MsgRlwConfirmLevelClear = value;
+    }
+    public createIfNotExistsMsgRlwConfirmLevelClear(): $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear {
+        return this._MsgRlwConfirmLevelClear ??= new $Message$CommonProto$NetMessage$MsgRlwConfirmLevelClear();
+    }
+
+    public checkHasMsgRlwDiscardPendingLevelClear(): boolean {
+        return this._MsgRlwDiscardPendingLevelClear != null;
+    }
+    public getMsgRlwDiscardPendingLevelClear(): $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear | null | undefined {
+        return this._MsgRlwDiscardPendingLevelClear;
+    }
+    public setMsgRlwDiscardPendingLevelClear(value: $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear | null | undefined): void {
+        this._MsgRlwDiscardPendingLevelClear = value;
+    }
+    public createIfNotExistsMsgRlwDiscardPendingLevelClear(): $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear {
+        return this._MsgRlwDiscardPendingLevelClear ??= new $Message$CommonProto$NetMessage$MsgRlwDiscardPendingLevelClear();
+    }
+
+    public checkHasMsgRlwClaimTalentReward(): boolean {
+        return this._MsgRlwClaimTalentReward != null;
+    }
+    public getMsgRlwClaimTalentReward(): $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward | null | undefined {
+        return this._MsgRlwClaimTalentReward;
+    }
+    public setMsgRlwClaimTalentReward(value: $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward | null | undefined): void {
+        this._MsgRlwClaimTalentReward = value;
+    }
+    public createIfNotExistsMsgRlwClaimTalentReward(): $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward {
+        return this._MsgRlwClaimTalentReward ??= new $Message$CommonProto$NetMessage$MsgRlwClaimTalentReward();
+    }
+
+    public checkHasMsgRlwShopBuyTalent(): boolean {
+        return this._MsgRlwShopBuyTalent != null;
+    }
+    public getMsgRlwShopBuyTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent | null | undefined {
+        return this._MsgRlwShopBuyTalent;
+    }
+    public setMsgRlwShopBuyTalent(value: $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent | null | undefined): void {
+        this._MsgRlwShopBuyTalent = value;
+    }
+    public createIfNotExistsMsgRlwShopBuyTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent {
+        return this._MsgRlwShopBuyTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent();
+    }
+
+    public checkHasMsgRlwShopUpgradeTalent(): boolean {
+        return this._MsgRlwShopUpgradeTalent != null;
+    }
+    public getMsgRlwShopUpgradeTalent(): $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined {
+        return this._MsgRlwShopUpgradeTalent;
+    }
+    public setMsgRlwShopUpgradeTalent(value: $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined): void {
+        this._MsgRlwShopUpgradeTalent = value;
+    }
+    public createIfNotExistsMsgRlwShopUpgradeTalent(): $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent {
+        return this._MsgRlwShopUpgradeTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent();
+    }
+
+    public checkHasMsgRlwShopSellTalent(): boolean {
+        return this._MsgRlwShopSellTalent != null;
+    }
+    public getMsgRlwShopSellTalent(): $Message$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined {
+        return this._MsgRlwShopSellTalent;
+    }
+    public setMsgRlwShopSellTalent(value: $Message$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined): void {
+        this._MsgRlwShopSellTalent = value;
+    }
+    public createIfNotExistsMsgRlwShopSellTalent(): $Message$CommonProto$NetMessage$MsgRlwShopSellTalent {
+        return this._MsgRlwShopSellTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopSellTalent();
+    }
+
+    public checkHasMsgRlwShopReroll(): boolean {
+        return this._MsgRlwShopReroll != null;
+    }
+    public getMsgRlwShopReroll(): $Message$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined {
+        return this._MsgRlwShopReroll;
+    }
+    public setMsgRlwShopReroll(value: $Message$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined): void {
+        this._MsgRlwShopReroll = value;
+    }
+    public createIfNotExistsMsgRlwShopReroll(): $Message$CommonProto$NetMessage$MsgRlwShopReroll {
+        return this._MsgRlwShopReroll ??= new $Message$CommonProto$NetMessage$MsgRlwShopReroll();
+    }
+
+    public checkHasMsgRlwLeaveCamp(): boolean {
+        return this._MsgRlwLeaveCamp != null;
+    }
+    public getMsgRlwLeaveCamp(): $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined {
+        return this._MsgRlwLeaveCamp;
+    }
+    public setMsgRlwLeaveCamp(value: $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined): void {
+        this._MsgRlwLeaveCamp = value;
+    }
+    public createIfNotExistsMsgRlwLeaveCamp(): $Message$CommonProto$NetMessage$MsgRlwLeaveCamp {
+        return this._MsgRlwLeaveCamp ??= new $Message$CommonProto$NetMessage$MsgRlwLeaveCamp();
+    }
+
+    public checkHasMsgRlwLevelClearValidated(): boolean {
+        return this._MsgRlwLevelClearValidated != null;
+    }
+    public getMsgRlwLevelClearValidated(): $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined {
+        return this._MsgRlwLevelClearValidated;
+    }
+    public setMsgRlwLevelClearValidated(value: $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined): void {
+        this._MsgRlwLevelClearValidated = value;
+    }
+    public createIfNotExistsMsgRlwLevelClearValidated(): $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated {
+        return this._MsgRlwLevelClearValidated ??= new $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated();
     }
 }

@@ -27,6 +27,7 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     superPowerSkillIds: number[];
     powerEnergy?: number | null | undefined;
     superPowerEnergy?: number | null | undefined;
+    isEnabledForRlw?: boolean | null | undefined;
 }
 
 export class CoBasicCfg extends $ProtoSchemaBase {
@@ -55,6 +56,7 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _superPowerSkillIds: number[] = [];
     private _powerEnergy?: number | null | undefined;
     private _superPowerEnergy?: number | null | undefined;
+    private _isEnabledForRlw?: boolean | null | undefined;
 
     public static fromJson(obj: CoBasicCfgJson): CoBasicCfg {
         return new CoBasicCfg().loadJson(obj);
@@ -85,6 +87,7 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setSuperPowerSkillIds(obj.superPowerSkillIds?.concat() ?? []);
         this.setPowerEnergy(obj.powerEnergy);
         this.setSuperPowerEnergy(obj.superPowerEnergy);
+        this.setIsEnabledForRlw(obj.isEnabledForRlw);
         return this;
     }
     public override toJson(obj?: CoBasicCfgJson): CoBasicCfgJson {
@@ -207,6 +210,11 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         {
             const value = this.getSuperPowerEnergy();
             (value != null) && (obj.superPowerEnergy = value);
+        }
+
+        {
+            const value = this.getIsEnabledForRlw();
+            (value != null) && (obj.isEnabledForRlw = value);
         }
         return obj;
     }
@@ -417,6 +425,13 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getIsEnabledForRlw();
+            if ((value != null) && (value != false)) {
+                writer.uint32(232).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -588,6 +603,10 @@ export class CoBasicCfg extends $ProtoSchemaBase {
 
                 case 28:
                     msg.setSuperPowerEnergy(reader.int32());
+                    break;
+
+                case 29:
+                    msg.setIsEnabledForRlw(reader.bool());
                     break;
 
                 default:
@@ -897,5 +916,19 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setSuperPowerEnergy(value: number | null | undefined): void {
         this._superPowerEnergy = value;
+    }
+
+    public checkHasIsEnabledForRlw(): boolean {
+        return this._isEnabledForRlw != null;
+    }
+    public getIsEnabledForRlw(): boolean {
+        return this._isEnabledForRlw ?? false;
+    }
+    public setIsEnabledForRlw(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._isEnabledForRlw = null;
+        } else {
+            this._isEnabledForRlw = value;
+        }
     }
 }

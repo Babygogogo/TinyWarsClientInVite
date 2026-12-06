@@ -20,6 +20,8 @@ import type { DamageChartCfg } from "../proto/schema/CommonProto/Config/DamageCh
 import type { FullConfig } from "../proto/schema/CommonProto/Config/FullConfig.ts";
 import type { MoveCostCfg } from "../proto/schema/CommonProto/Config/MoveCostCfg.ts";
 import type { MoveTypeCfg } from "../proto/schema/CommonProto/Config/MoveTypeCfg.ts";
+import type { RogueLikeGlobalCfg } from "../proto/schema/CommonProto/Config/RogueLikeGlobalCfg.ts";
+import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
 import type { SystemCfg } from "../proto/schema/CommonProto/Config/SystemCfg.ts";
 import type { TextCfg } from "../proto/schema/CommonProto/Config/TextCfg.ts";
 import { TileCategoryCfg } from "../proto/schema/CommonProto/Config/TileCategoryCfg.ts";
@@ -56,10 +58,13 @@ export class GameConfig {
     private readonly _secondaryWeaponFlagDict       : Map<number, boolean>;
     private readonly _moveTypeCfgDict               : Map<number, MoveTypeCfg>;
     private readonly _textCfgDict                   : Map<number, TextCfg>;
+    private readonly _rogueLikeTalentCfgDict        : Map<number, RogueLikeTalentCfg>;
+    private readonly _rogueLikeGlobalCfg            : RogueLikeGlobalCfg;
 
     private _allEnabledCoCfgArray                   : CoBasicCfg[] | null = null;
     private _enabledCoCfgArrayForMrwAndAtw          : CoBasicCfg[] | null = null;
     private _enabledCoCfgArrayForAi                 : CoBasicCfg[] | null = null;
+    private _enabledRlwInitialCoIdArray             : number[] | null = null;
     private _allEnabledCoCategoryIdArray            : number[] | null = null;
     private _enabledCoCategoryIdArrayForMrwAndAtw   : number[] | null = null;
 
@@ -88,6 +93,8 @@ export class GameConfig {
         this._weatherCategoryCfgDict        = _destructWeatherCategoryCfg(rawConfig.getWeatherCategory(), rawConfig.getWeather());
         this._moveTypeCfgDict               = _destructMoveTypeCfg(rawConfig.getMoveType());
         this._textCfgDict                   = _destructTextCfg(rawConfig.getText());
+        this._rogueLikeTalentCfgDict        = _destructRogueLikeTalentCfg(rawConfig.getRogueLikeTalent());
+        this._rogueLikeGlobalCfg            = Helpers_Misc.getExisted(rawConfig.getRogueLikeGlobal()[0]);
         this._damageChartCfgDict            = damageChartCfg;
         this._unitPromotionCfgDict          = unitPromotionCfg;
         this._unitMaxPromotion              = _getUnitMaxPromotion(unitPromotionCfg);
@@ -486,6 +493,22 @@ export class GameConfig {
             default                                                 : return null;
         }
     }
+
+    public getRogueLikeTalentCfg(talentId: number): RogueLikeTalentCfg | null {
+        return this._rogueLikeTalentCfgDict.get(talentId) ?? null;
+    }
+    public getAllRogueLikeTalentCfgArray(): RogueLikeTalentCfg[] {
+        return [...this._rogueLikeTalentCfgDict.values()];
+    }
+    public getRogueLikeGlobalCfg(): RogueLikeGlobalCfg {
+        return this._rogueLikeGlobalCfg;
+    }
+    public getEnabledRlwInitialCoIdArray(): number[] {
+        return this._enabledRlwInitialCoIdArray ??= [...this._coBasicCfgDict.values()]
+            .filter(v => v.getIsEnabledForRlw())
+            .sort(sorterForCoBasicCfgArray)
+            .map(v => v.getCoId());
+    }
 }
 
 function _destructSystemCfg(data: SystemCfg[]): SystemCfg {
@@ -712,6 +735,13 @@ function _destructTextCfg(data: TextCfg[]): Map<number, TextCfg> {
     const dst = new Map<number, TextCfg>();
     for (const d of data) {
         dst.set(d.getTextId(), d);
+    }
+    return dst;
+}
+function _destructRogueLikeTalentCfg(data: RogueLikeTalentCfg[]): Map<number, RogueLikeTalentCfg> {
+    const dst = new Map<number, RogueLikeTalentCfg>();
+    for (const d of data) {
+        dst.set(d.getTalentId(), d);
     }
     return dst;
 }

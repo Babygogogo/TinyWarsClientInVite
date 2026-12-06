@@ -8,6 +8,7 @@ import { CoSkillDescCfg as $Message$CommonProto$Config$CoSkillDescCfg, type CoSk
 import { DamageChartCfg as $Message$CommonProto$Config$DamageChartCfg, type DamageChartCfgJson as $Json$CommonProto$Config$DamageChartCfg } from "./DamageChartCfg.js";
 import { MoveCostCfg as $Message$CommonProto$Config$MoveCostCfg, type MoveCostCfgJson as $Json$CommonProto$Config$MoveCostCfg } from "./MoveCostCfg.js";
 import { MoveTypeCfg as $Message$CommonProto$Config$MoveTypeCfg, type MoveTypeCfgJson as $Json$CommonProto$Config$MoveTypeCfg } from "./MoveTypeCfg.js";
+import { RogueLikeGlobalCfg as $Message$CommonProto$Config$RogueLikeGlobalCfg, type RogueLikeGlobalCfgJson as $Json$CommonProto$Config$RogueLikeGlobalCfg } from "./RogueLikeGlobalCfg.js";
 import { RogueLikeTalentCfg as $Message$CommonProto$Config$RogueLikeTalentCfg, type RogueLikeTalentCfgJson as $Json$CommonProto$Config$RogueLikeTalentCfg } from "./RogueLikeTalentCfg.js";
 import { SystemCfg as $Message$CommonProto$Config$SystemCfg, type SystemCfgJson as $Json$CommonProto$Config$SystemCfg } from "./SystemCfg.js";
 import { TextCfg as $Message$CommonProto$Config$TextCfg, type TextCfgJson as $Json$CommonProto$Config$TextCfg } from "./TextCfg.js";
@@ -42,6 +43,7 @@ export interface FullConfigJson extends $ProtoSchemaJsonBase {
     MoveType: $Json$CommonProto$Config$MoveTypeCfg[];
     Text: $Json$CommonProto$Config$TextCfg[];
     RogueLikeTalent: $Json$CommonProto$Config$RogueLikeTalentCfg[];
+    RogueLikeGlobal: $Json$CommonProto$Config$RogueLikeGlobalCfg[];
 }
 
 export class FullConfig extends $ProtoSchemaBase {
@@ -65,6 +67,7 @@ export class FullConfig extends $ProtoSchemaBase {
     private _MoveType: $Message$CommonProto$Config$MoveTypeCfg[] = [];
     private _Text: $Message$CommonProto$Config$TextCfg[] = [];
     private _RogueLikeTalent: $Message$CommonProto$Config$RogueLikeTalentCfg[] = [];
+    private _RogueLikeGlobal: $Message$CommonProto$Config$RogueLikeGlobalCfg[] = [];
 
     public static fromJson(obj: FullConfigJson): FullConfig {
         return new FullConfig().loadJson(obj);
@@ -90,6 +93,7 @@ export class FullConfig extends $ProtoSchemaBase {
         this.setMoveType(obj.MoveType?.map(v => $Message$CommonProto$Config$MoveTypeCfg.fromJson(v)) ?? []);
         this.setText(obj.Text?.map(v => $Message$CommonProto$Config$TextCfg.fromJson(v)) ?? []);
         this.setRogueLikeTalent(obj.RogueLikeTalent?.map(v => $Message$CommonProto$Config$RogueLikeTalentCfg.fromJson(v)) ?? []);
+        this.setRogueLikeGlobal(obj.RogueLikeGlobal?.map(v => $Message$CommonProto$Config$RogueLikeGlobalCfg.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: FullConfigJson): FullConfigJson {
@@ -173,6 +177,10 @@ export class FullConfig extends $ProtoSchemaBase {
 
         {
             obj.RogueLikeTalent = this.getRogueLikeTalent().map(v => v.toJson());
+        }
+
+        {
+            obj.RogueLikeGlobal = this.getRogueLikeGlobal().map(v => v.toJson());
         }
         return obj;
     }
@@ -378,6 +386,16 @@ export class FullConfig extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRogueLikeGlobal();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(250).fork()).ldelim();
+                }
+            }
+        }
+
         return writer;
     }
 
@@ -528,6 +546,13 @@ export class FullConfig extends $ProtoSchemaBase {
                     {
                         const arr = msg._RogueLikeTalent;
                         arr.push($Message$CommonProto$Config$RogueLikeTalentCfg.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 31:
+                    {
+                        const arr = msg._RogueLikeGlobal;
+                        arr.push($Message$CommonProto$Config$RogueLikeGlobalCfg.decode(reader, reader.uint32()));
                     }
                     break;
 
@@ -686,5 +711,12 @@ export class FullConfig extends $ProtoSchemaBase {
     }
     public setRogueLikeTalent(value: $Message$CommonProto$Config$RogueLikeTalentCfg[]): void {
         this._RogueLikeTalent = value;
+    }
+
+    public getRogueLikeGlobal(): $Message$CommonProto$Config$RogueLikeGlobalCfg[] {
+        return this._RogueLikeGlobal;
+    }
+    public setRogueLikeGlobal(value: $Message$CommonProto$Config$RogueLikeGlobalCfg[]): void {
+        this._RogueLikeGlobal = value;
     }
 }

@@ -1,0 +1,328 @@
+import protobuf from "protobufjs/minimal.js";
+import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+
+export interface RlwDifficultyRuleDataJson extends $ProtoSchemaJsonBase {
+    difficultyId?: number | null | undefined;
+    templateWarRuleId?: number | null | undefined;
+    standardTurns?: number | null | undefined;
+    standardOperationsCount?: number | null | undefined;
+    scoreMultiplierPct?: number | null | undefined;
+    guaranteedScore?: number | null | undefined;
+    rewardRarityWeightMultiplierOverride: number[];
+    shopRarityWeightMultiplierOverride: number[];
+}
+
+export class RlwDifficultyRuleData extends $ProtoSchemaBase {
+    private _difficultyId?: number | null | undefined;
+    private _templateWarRuleId?: number | null | undefined;
+    private _standardTurns?: number | null | undefined;
+    private _standardOperationsCount?: number | null | undefined;
+    private _scoreMultiplierPct?: number | null | undefined;
+    private _guaranteedScore?: number | null | undefined;
+    private _rewardRarityWeightMultiplierOverride: number[] = [];
+    private _shopRarityWeightMultiplierOverride: number[] = [];
+
+    public static fromJson(obj: RlwDifficultyRuleDataJson): RlwDifficultyRuleData {
+        return new RlwDifficultyRuleData().loadJson(obj);
+    }
+    public override loadJson(obj: RlwDifficultyRuleDataJson): this {
+        this.setDifficultyId(obj.difficultyId);
+        this.setTemplateWarRuleId(obj.templateWarRuleId);
+        this.setStandardTurns(obj.standardTurns);
+        this.setStandardOperationsCount(obj.standardOperationsCount);
+        this.setScoreMultiplierPct(obj.scoreMultiplierPct);
+        this.setGuaranteedScore(obj.guaranteedScore);
+        this.setRewardRarityWeightMultiplierOverride(obj.rewardRarityWeightMultiplierOverride?.concat() ?? []);
+        this.setShopRarityWeightMultiplierOverride(obj.shopRarityWeightMultiplierOverride?.concat() ?? []);
+        return this;
+    }
+    public override toJson(obj?: RlwDifficultyRuleDataJson): RlwDifficultyRuleDataJson {
+        obj ??= ({} as RlwDifficultyRuleDataJson);
+
+        {
+            const value = this.getDifficultyId();
+            (value != null) && (obj.difficultyId = value);
+        }
+
+        {
+            const value = this.getTemplateWarRuleId();
+            (value != null) && (obj.templateWarRuleId = value);
+        }
+
+        {
+            const value = this.getStandardTurns();
+            (value != null) && (obj.standardTurns = value);
+        }
+
+        {
+            const value = this.getStandardOperationsCount();
+            (value != null) && (obj.standardOperationsCount = value);
+        }
+
+        {
+            const value = this.getScoreMultiplierPct();
+            (value != null) && (obj.scoreMultiplierPct = value);
+        }
+
+        {
+            const value = this.getGuaranteedScore();
+            (value != null) && (obj.guaranteedScore = value);
+        }
+
+        {
+            obj.rewardRarityWeightMultiplierOverride = this.getRewardRarityWeightMultiplierOverride().concat();
+        }
+
+        {
+            obj.shopRarityWeightMultiplierOverride = this.getShopRarityWeightMultiplierOverride().concat();
+        }
+        return obj;
+    }
+
+    public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
+        {
+            const value = this.getDifficultyId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(8).int32(value);
+            }
+        }
+
+        {
+            const value = this.getTemplateWarRuleId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(16).int32(value);
+            }
+        }
+
+        {
+            const value = this.getStandardTurns();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(24).int32(value);
+            }
+        }
+
+        {
+            const value = this.getStandardOperationsCount();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(32).int32(value);
+            }
+        }
+
+        {
+            const value = this.getScoreMultiplierPct();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(40).int32(value);
+            }
+        }
+
+        {
+            const value = this.getGuaranteedScore();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(48).int32(value);
+            }
+        }
+
+        {
+            const value = this.getRewardRarityWeightMultiplierOverride();
+            const length = value.length;
+            if (length) {
+                writer.uint32(58).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
+            }
+        }
+
+        {
+            const value = this.getShopRarityWeightMultiplierOverride();
+            const length = value.length;
+            if (length) {
+                writer.uint32(66).fork();
+                for (let i = 0; i < length; ++i) {
+                    writer.int32(value[i]!);
+                }
+                writer.ldelim();
+            }
+        }
+
+        return writer;
+    }
+
+    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): RlwDifficultyRuleData {
+        if (!(reader instanceof protobuf.Reader)) {
+            reader = protobuf.Reader.create(reader);
+        }
+
+        const end = length == null ? reader.len : reader.pos + length;
+        const msg = new RlwDifficultyRuleData();
+        while (reader.pos < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    msg.setDifficultyId(reader.int32());
+                    break;
+
+                case 2:
+                    msg.setTemplateWarRuleId(reader.int32());
+                    break;
+
+                case 3:
+                    msg.setStandardTurns(reader.int32());
+                    break;
+
+                case 4:
+                    msg.setStandardOperationsCount(reader.int32());
+                    break;
+
+                case 5:
+                    msg.setScoreMultiplierPct(reader.int32());
+                    break;
+
+                case 6:
+                    msg.setGuaranteedScore(reader.int32());
+                    break;
+
+                case 7:
+                    {
+                        const arr = msg._rewardRarityWeightMultiplierOverride;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
+                    }
+                    break;
+
+                case 8:
+                    {
+                        const arr = msg._shopRarityWeightMultiplierOverride;
+                        if ((tag & 7) === 2) {
+                            const end2 = reader.uint32() + reader.pos;
+                            while (reader.pos < end2) {
+                                arr.push(reader.int32());
+                            }
+                        } else {
+                            arr.push(reader.int32());
+                        }
+                    }
+                    break;
+
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+
+        return msg;
+    }
+
+    public override clone(): RlwDifficultyRuleData {
+        return RlwDifficultyRuleData.decode(this.encode());
+    }
+
+    public override getSchemaName(): "RlwDifficultyRuleData" {
+        return "RlwDifficultyRuleData";
+    }
+
+    public checkHasDifficultyId(): boolean {
+        return this._difficultyId != null;
+    }
+    public getDifficultyId(): number {
+        return this._difficultyId ?? 0;
+    }
+    public setDifficultyId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._difficultyId = null;
+        } else {
+            this._difficultyId = value;
+        }
+    }
+
+    public checkHasTemplateWarRuleId(): boolean {
+        return this._templateWarRuleId != null;
+    }
+    public getTemplateWarRuleId(): number {
+        return this._templateWarRuleId ?? 0;
+    }
+    public setTemplateWarRuleId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._templateWarRuleId = null;
+        } else {
+            this._templateWarRuleId = value;
+        }
+    }
+
+    public checkHasStandardTurns(): boolean {
+        return this._standardTurns != null;
+    }
+    public getStandardTurns(): number {
+        return this._standardTurns ?? 0;
+    }
+    public setStandardTurns(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._standardTurns = null;
+        } else {
+            this._standardTurns = value;
+        }
+    }
+
+    public checkHasStandardOperationsCount(): boolean {
+        return this._standardOperationsCount != null;
+    }
+    public getStandardOperationsCount(): number {
+        return this._standardOperationsCount ?? 0;
+    }
+    public setStandardOperationsCount(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._standardOperationsCount = null;
+        } else {
+            this._standardOperationsCount = value;
+        }
+    }
+
+    public checkHasScoreMultiplierPct(): boolean {
+        return this._scoreMultiplierPct != null;
+    }
+    public getScoreMultiplierPct(): number {
+        return this._scoreMultiplierPct ?? 0;
+    }
+    public setScoreMultiplierPct(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._scoreMultiplierPct = null;
+        } else {
+            this._scoreMultiplierPct = value;
+        }
+    }
+
+    public checkHasGuaranteedScore(): boolean {
+        return this._guaranteedScore != null;
+    }
+    public getGuaranteedScore(): number {
+        return this._guaranteedScore ?? 0;
+    }
+    public setGuaranteedScore(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._guaranteedScore = null;
+        } else {
+            this._guaranteedScore = value;
+        }
+    }
+
+    public getRewardRarityWeightMultiplierOverride(): number[] {
+        return this._rewardRarityWeightMultiplierOverride;
+    }
+    public setRewardRarityWeightMultiplierOverride(value: number[]): void {
+        this._rewardRarityWeightMultiplierOverride = value;
+    }
+
+    public getShopRarityWeightMultiplierOverride(): number[] {
+        return this._shopRarityWeightMultiplierOverride;
+    }
+    public setShopRarityWeightMultiplierOverride(value: number[]): void {
+        this._shopRarityWeightMultiplierOverride = value;
+    }
+}

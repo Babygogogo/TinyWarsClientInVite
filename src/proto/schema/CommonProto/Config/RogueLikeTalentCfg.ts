@@ -5,6 +5,19 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     talentId?: number | null | undefined;
     nameTextId?: number | null | undefined;
     descTextId?: number | null | undefined;
+    isEnabled?: boolean | null | undefined;
+    groupId?: number | null | undefined;
+    level?: number | null | undefined;
+    nextLevelTalentId?: number | null | undefined;
+    mutexGroupId?: number | null | undefined;
+    coEnergyTypeId?: number | null | undefined;
+    rarity?: number | null | undefined;
+    baseWeight?: number | null | undefined;
+    requirePreviousLevel?: boolean | null | undefined;
+    minLevelOrder?: number | null | undefined;
+    maxLevelOrder?: number | null | undefined;
+    buyPrice?: number | null | undefined;
+    sellPrice?: number | null | undefined;
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
@@ -19,6 +32,19 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _talentId?: number | null | undefined;
     private _nameTextId?: number | null | undefined;
     private _descTextId?: number | null | undefined;
+    private _isEnabled?: boolean | null | undefined;
+    private _groupId?: number | null | undefined;
+    private _level?: number | null | undefined;
+    private _nextLevelTalentId?: number | null | undefined;
+    private _mutexGroupId?: number | null | undefined;
+    private _coEnergyTypeId?: number | null | undefined;
+    private _rarity?: number | null | undefined;
+    private _baseWeight?: number | null | undefined;
+    private _requirePreviousLevel?: boolean | null | undefined;
+    private _minLevelOrder?: number | null | undefined;
+    private _maxLevelOrder?: number | null | undefined;
+    private _buyPrice?: number | null | undefined;
+    private _sellPrice?: number | null | undefined;
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
@@ -35,6 +61,19 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setTalentId(obj.talentId);
         this.setNameTextId(obj.nameTextId);
         this.setDescTextId(obj.descTextId);
+        this.setIsEnabled(obj.isEnabled);
+        this.setGroupId(obj.groupId);
+        this.setLevel(obj.level);
+        this.setNextLevelTalentId(obj.nextLevelTalentId);
+        this.setMutexGroupId(obj.mutexGroupId);
+        this.setCoEnergyTypeId(obj.coEnergyTypeId);
+        this.setRarity(obj.rarity);
+        this.setBaseWeight(obj.baseWeight);
+        this.setRequirePreviousLevel(obj.requirePreviousLevel);
+        this.setMinLevelOrder(obj.minLevelOrder);
+        this.setMaxLevelOrder(obj.maxLevelOrder);
+        this.setBuyPrice(obj.buyPrice);
+        this.setSellPrice(obj.sellPrice);
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
@@ -61,6 +100,71 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getDescTextId();
             (value != null) && (obj.descTextId = value);
+        }
+
+        {
+            const value = this.getIsEnabled();
+            (value != null) && (obj.isEnabled = value);
+        }
+
+        {
+            const value = this.getGroupId();
+            (value != null) && (obj.groupId = value);
+        }
+
+        {
+            const value = this.getLevel();
+            (value != null) && (obj.level = value);
+        }
+
+        {
+            const value = this.getNextLevelTalentId();
+            (value != null) && (obj.nextLevelTalentId = value);
+        }
+
+        {
+            const value = this.getMutexGroupId();
+            (value != null) && (obj.mutexGroupId = value);
+        }
+
+        {
+            const value = this.getCoEnergyTypeId();
+            (value != null) && (obj.coEnergyTypeId = value);
+        }
+
+        {
+            const value = this.getRarity();
+            (value != null) && (obj.rarity = value);
+        }
+
+        {
+            const value = this.getBaseWeight();
+            (value != null) && (obj.baseWeight = value);
+        }
+
+        {
+            const value = this.getRequirePreviousLevel();
+            (value != null) && (obj.requirePreviousLevel = value);
+        }
+
+        {
+            const value = this.getMinLevelOrder();
+            (value != null) && (obj.minLevelOrder = value);
+        }
+
+        {
+            const value = this.getMaxLevelOrder();
+            (value != null) && (obj.maxLevelOrder = value);
+        }
+
+        {
+            const value = this.getBuyPrice();
+            (value != null) && (obj.buyPrice = value);
+        }
+
+        {
+            const value = this.getSellPrice();
+            (value != null) && (obj.sellPrice = value);
         }
 
         {
@@ -125,37 +229,128 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getCoMaxBoardCountOffset();
+            const value = this.getIsEnabled();
+            if ((value != null) && (value != false)) {
+                writer.uint32(32).bool(value);
+            }
+        }
+
+        {
+            const value = this.getGroupId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(40).int32(value);
+            }
+        }
+
+        {
+            const value = this.getLevel();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(48).int32(value);
+            }
+        }
+
+        {
+            const value = this.getNextLevelTalentId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(56).int32(value);
+            }
+        }
+
+        {
+            const value = this.getMutexGroupId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(64).int32(value);
+            }
+        }
+
+        {
+            const value = this.getCoEnergyTypeId();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(72).int32(value);
+            }
+        }
+
+        {
+            const value = this.getRarity();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(80).int32(value);
+            }
+        }
+
+        {
+            const value = this.getBaseWeight();
             if ((value != null) && (value != 0)) {
                 writer.uint32(88).int32(value);
             }
         }
 
         {
+            const value = this.getRequirePreviousLevel();
+            if ((value != null) && (value != false)) {
+                writer.uint32(96).bool(value);
+            }
+        }
+
+        {
+            const value = this.getMinLevelOrder();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(104).int32(value);
+            }
+        }
+
+        {
+            const value = this.getMaxLevelOrder();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(112).int32(value);
+            }
+        }
+
+        {
+            const value = this.getBuyPrice();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(120).int32(value);
+            }
+        }
+
+        {
+            const value = this.getSellPrice();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(128).int32(value);
+            }
+        }
+
+        {
+            const value = this.getCoMaxBoardCountOffset();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(240).int32(value);
+            }
+        }
+
+        {
             const value = this.getCoBoardCostPercentageOffset();
             if ((value != null) && (value != 0)) {
-                writer.uint32(96).int32(value);
+                writer.uint32(248).int32(value);
             }
         }
 
         {
             const value = this.getCopOverridingBaseEnergy();
             if (value != null) {
-                writer.uint32(104).int32(value);
+                writer.uint32(256).int32(value);
             }
         }
 
         {
             const value = this.getScopOverridingBaseEnergy();
             if (value != null) {
-                writer.uint32(112).int32(value);
+                writer.uint32(264).int32(value);
             }
         }
 
         {
             const value = this.getCoZoneRadiusOffset();
             if ((value != null) && (value != 0)) {
-                writer.uint32(120).int32(value);
+                writer.uint32(272).int32(value);
             }
         }
 
@@ -163,7 +358,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getAdditionalPassiveSkillIdList();
             const length = value.length;
             if (length) {
-                writer.uint32(130).fork();
+                writer.uint32(282).fork();
                 for (let i = 0; i < length; ++i) {
                     writer.int32(value[i]!);
                 }
@@ -175,7 +370,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getAdditionalCopSkillIdList();
             const length = value.length;
             if (length) {
-                writer.uint32(138).fork();
+                writer.uint32(290).fork();
                 for (let i = 0; i < length; ++i) {
                     writer.int32(value[i]!);
                 }
@@ -187,7 +382,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getAdditionalScopSkillIdList();
             const length = value.length;
             if (length) {
-                writer.uint32(146).fork();
+                writer.uint32(298).fork();
                 for (let i = 0; i < length; ++i) {
                     writer.int32(value[i]!);
                 }
@@ -220,27 +415,79 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     msg.setDescTextId(reader.int32());
                     break;
 
+                case 4:
+                    msg.setIsEnabled(reader.bool());
+                    break;
+
+                case 5:
+                    msg.setGroupId(reader.int32());
+                    break;
+
+                case 6:
+                    msg.setLevel(reader.int32());
+                    break;
+
+                case 7:
+                    msg.setNextLevelTalentId(reader.int32());
+                    break;
+
+                case 8:
+                    msg.setMutexGroupId(reader.int32());
+                    break;
+
+                case 9:
+                    msg.setCoEnergyTypeId(reader.int32());
+                    break;
+
+                case 10:
+                    msg.setRarity(reader.int32());
+                    break;
+
                 case 11:
-                    msg.setCoMaxBoardCountOffset(reader.int32());
+                    msg.setBaseWeight(reader.int32());
                     break;
 
                 case 12:
-                    msg.setCoBoardCostPercentageOffset(reader.int32());
+                    msg.setRequirePreviousLevel(reader.bool());
                     break;
 
                 case 13:
-                    msg.setCopOverridingBaseEnergy(reader.int32());
+                    msg.setMinLevelOrder(reader.int32());
                     break;
 
                 case 14:
-                    msg.setScopOverridingBaseEnergy(reader.int32());
+                    msg.setMaxLevelOrder(reader.int32());
                     break;
 
                 case 15:
-                    msg.setCoZoneRadiusOffset(reader.int32());
+                    msg.setBuyPrice(reader.int32());
                     break;
 
                 case 16:
+                    msg.setSellPrice(reader.int32());
+                    break;
+
+                case 30:
+                    msg.setCoMaxBoardCountOffset(reader.int32());
+                    break;
+
+                case 31:
+                    msg.setCoBoardCostPercentageOffset(reader.int32());
+                    break;
+
+                case 32:
+                    msg.setCopOverridingBaseEnergy(reader.int32());
+                    break;
+
+                case 33:
+                    msg.setScopOverridingBaseEnergy(reader.int32());
+                    break;
+
+                case 34:
+                    msg.setCoZoneRadiusOffset(reader.int32());
+                    break;
+
+                case 35:
                     {
                         const arr = msg._additionalPassiveSkillIdList;
                         if ((tag & 7) === 2) {
@@ -254,7 +501,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     }
                     break;
 
-                case 17:
+                case 36:
                     {
                         const arr = msg._additionalCopSkillIdList;
                         if ((tag & 7) === 2) {
@@ -268,7 +515,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     }
                     break;
 
-                case 18:
+                case 37:
                     {
                         const arr = msg._additionalScopSkillIdList;
                         if ((tag & 7) === 2) {
@@ -338,6 +585,188 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             this._descTextId = null;
         } else {
             this._descTextId = value;
+        }
+    }
+
+    public checkHasIsEnabled(): boolean {
+        return this._isEnabled != null;
+    }
+    public getIsEnabled(): boolean {
+        return this._isEnabled ?? false;
+    }
+    public setIsEnabled(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._isEnabled = null;
+        } else {
+            this._isEnabled = value;
+        }
+    }
+
+    public checkHasGroupId(): boolean {
+        return this._groupId != null;
+    }
+    public getGroupId(): number {
+        return this._groupId ?? 0;
+    }
+    public setGroupId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._groupId = null;
+        } else {
+            this._groupId = value;
+        }
+    }
+
+    public checkHasLevel(): boolean {
+        return this._level != null;
+    }
+    public getLevel(): number {
+        return this._level ?? 0;
+    }
+    public setLevel(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._level = null;
+        } else {
+            this._level = value;
+        }
+    }
+
+    public checkHasNextLevelTalentId(): boolean {
+        return this._nextLevelTalentId != null;
+    }
+    public getNextLevelTalentId(): number {
+        return this._nextLevelTalentId ?? 0;
+    }
+    public setNextLevelTalentId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._nextLevelTalentId = null;
+        } else {
+            this._nextLevelTalentId = value;
+        }
+    }
+
+    public checkHasMutexGroupId(): boolean {
+        return this._mutexGroupId != null;
+    }
+    public getMutexGroupId(): number {
+        return this._mutexGroupId ?? 0;
+    }
+    public setMutexGroupId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._mutexGroupId = null;
+        } else {
+            this._mutexGroupId = value;
+        }
+    }
+
+    public checkHasCoEnergyTypeId(): boolean {
+        return this._coEnergyTypeId != null;
+    }
+    public getCoEnergyTypeId(): number {
+        return this._coEnergyTypeId ?? 0;
+    }
+    public setCoEnergyTypeId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._coEnergyTypeId = null;
+        } else {
+            this._coEnergyTypeId = value;
+        }
+    }
+
+    public checkHasRarity(): boolean {
+        return this._rarity != null;
+    }
+    public getRarity(): number {
+        return this._rarity ?? 0;
+    }
+    public setRarity(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._rarity = null;
+        } else {
+            this._rarity = value;
+        }
+    }
+
+    public checkHasBaseWeight(): boolean {
+        return this._baseWeight != null;
+    }
+    public getBaseWeight(): number {
+        return this._baseWeight ?? 0;
+    }
+    public setBaseWeight(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._baseWeight = null;
+        } else {
+            this._baseWeight = value;
+        }
+    }
+
+    public checkHasRequirePreviousLevel(): boolean {
+        return this._requirePreviousLevel != null;
+    }
+    public getRequirePreviousLevel(): boolean {
+        return this._requirePreviousLevel ?? false;
+    }
+    public setRequirePreviousLevel(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._requirePreviousLevel = null;
+        } else {
+            this._requirePreviousLevel = value;
+        }
+    }
+
+    public checkHasMinLevelOrder(): boolean {
+        return this._minLevelOrder != null;
+    }
+    public getMinLevelOrder(): number {
+        return this._minLevelOrder ?? 0;
+    }
+    public setMinLevelOrder(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._minLevelOrder = null;
+        } else {
+            this._minLevelOrder = value;
+        }
+    }
+
+    public checkHasMaxLevelOrder(): boolean {
+        return this._maxLevelOrder != null;
+    }
+    public getMaxLevelOrder(): number {
+        return this._maxLevelOrder ?? 0;
+    }
+    public setMaxLevelOrder(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._maxLevelOrder = null;
+        } else {
+            this._maxLevelOrder = value;
+        }
+    }
+
+    public checkHasBuyPrice(): boolean {
+        return this._buyPrice != null;
+    }
+    public getBuyPrice(): number {
+        return this._buyPrice ?? 0;
+    }
+    public setBuyPrice(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._buyPrice = null;
+        } else {
+            this._buyPrice = value;
+        }
+    }
+
+    public checkHasSellPrice(): boolean {
+        return this._sellPrice != null;
+    }
+    public getSellPrice(): number {
+        return this._sellPrice ?? 0;
+    }
+    public setSellPrice(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._sellPrice = null;
+        } else {
+            this._sellPrice = value;
         }
     }
 
