@@ -85,6 +85,7 @@ let _pendingWorldSaveTimestamp  = 0;
 let _pendingWarSaveTimestamp    = 0;
 let _pendingSaveWarPayload      : Uint8Array | null = null;
 let _isInitialized              = false;
+let _isAwaitingValidation       = false;
 
 export function init(): void {
     if (_isInitialized) {
@@ -97,18 +98,45 @@ export function init(): void {
         { type : "MsgRlwSubmitLevelClearFailed",   callback : _onNotifyMsgRlwSubmitLevelClearFailed },
         { type : "MsgRlwLevelClearValidated",      callback : _onNotifyMsgRlwLevelClearValidated },
         { type : "MsgRlwLevelClearValidatedFailed",callback : _onNotifyMsgRlwLevelClearValidatedFailed },
+        { type : "MsgRlwSaveWarFailed",            callback : _onNotifyMsgRlwSaveWarFailed },
     ];
     Notifications_Dispatcher.addEventListeners(notifyListeners, RogueLike_Mains_Provider_Self);
 }
 const RogueLike_Mains_Provider_Self = {};
 
+export function setIsAwaitingValidation(isAwaiting: boolean): void {
+    _isAwaitingValidation = isAwaiting;
+}
+export function getIsAwaitingValidation(): boolean {
+    return _isAwaitingValidation;
+}
+
+export async function recoverOnReconnect(): Promise<void> {
+    if (!_isAwaitingValidation) {
+        return;
+    }
+    _isAwaitingValidation = false;
+
+    const worldSave = await getWorldSave(true);
+    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    if (worldSave?.getPendingLevelClear() != null) {
+        openRlwFlowForWorldSave(worldSave);
+    } else if ((worldSave == null) || (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)) {
+        openRlwFlowForWorldSave(worldSave);
+    } else {
+        Helpers_GameFlow.gotoRlwCampPanel();
+    }
+}
+
 function _onNotifyMsgRlwSubmitLevelClear(): void {
+    _isAwaitingValidation = true;
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
         title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
         content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
     });
 }
 function _onNotifyMsgRlwSubmitLevelClearFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]>): void {
+    _isAwaitingValidation = false;
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
     const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
@@ -121,11 +149,13 @@ function _onNotifyMsgRlwSubmitLevelClearFailed(e: Egret_Egret.Event<Notification
     });
 }
 function _onNotifyMsgRlwLevelClearValidated(): void {
+    _isAwaitingValidation = false;
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
     Helpers_GameFlow.gotoRlwCampPanel();
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
 }
 function _onNotifyMsgRlwLevelClearValidatedFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]>): void {
+    _isAwaitingValidation = false;
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
     const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
@@ -137,6 +167,16 @@ function _onNotifyMsgRlwLevelClearValidatedFailed(e: Egret_Egret.Event<Notificat
             : Lang_Utils.getErrorText(errorCode),
         callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
     });
+}
+function _onNotifyMsgRlwSaveWarFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwSaveWarFailed"]>): void {
+    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    if (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0047) {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1036),
+            callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+        });
+    }
 }
 
 export function checkHasValidWarSave(worldSave: WorldSave | null, warSave: WarSave | null): boolean {
@@ -227,6 +267,7 @@ export function resetUserSaveCache(): void {
     _pendingWorldSaveTimestamp = 0;
     _pendingWarSaveTimestamp   = 0;
     _pendingSaveWarPayload     = null;
+    _isAwaitingValidation      = false;
 }
 export function setPendingSaveWarPayload(compressedWarData: Uint8Array): void {
     _pendingSaveWarPayload = compressedWarData;

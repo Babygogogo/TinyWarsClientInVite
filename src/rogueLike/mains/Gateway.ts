@@ -287,6 +287,7 @@ async function _onMsgRlwSaveWar(e: Egret_Egret.Event<Networks_Manager.ResponseMa
 
 export function reqRlwSubmitLevelClear(war: RogueLike_Wars_War.War): void {
     const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war) as RogueLike_Wars_War.War | null;
+    RogueLike_Mains_Provider.setIsAwaitingValidation(true);
     Networks_Manager.send({
         MsgRlwSubmitLevelClear : {
             c : {

@@ -280,12 +280,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             Helpers_GameFlow.gotoRlwCampaignListPanel();
             return;
         }
-        if (worldSave.getPendingLevelClear() != null) {
-            this._worldSave = worldSave;
-            this._warSave   = warSave;
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
-            return;
-        }
         if (worldSave.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
             Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
@@ -305,7 +299,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 ? GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
                 : GameConfigs_Provider.getLatestGameConfig(),
             RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId),
-            levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
+            levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
         ]);
 
         this._worldSave      = worldSave;
@@ -337,6 +331,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         await this._renderAll();
+
+        if (worldSave.getPendingLevelClear() != null) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+        }
     }
 
     private async _renderAll(): Promise<void> {
@@ -429,11 +427,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateShopArea(worldSave: WorldSave, gameConfig: GameConfigs_GameConfig.GameConfig): Promise<void> {
-        const ownedByGroup = new Map<number, number>();
+        const ownedByGroup        = new Map<number, number>();
+        const ownedMutexGroupIds  = new Set<number>();
         for (const ownedId of worldSave.getOwnedTalentIdArray()) {
             const cfg = gameConfig.getRogueLikeTalentCfg(ownedId);
             if (cfg != null) {
                 ownedByGroup.set(cfg.getGroupId(), ownedId);
+                const mutexGroupId = cfg.getMutexGroupId();
+                if (mutexGroupId !== 0) {
+                    ownedMutexGroupIds.add(mutexGroupId);
+                }
             }
         }
 
@@ -447,12 +450,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
             const ownedSameGroupId = ownedByGroup.get(cfg.getGroupId());
             const ownedSameGroup   = ownedSameGroupId != null ? gameConfig.getRogueLikeTalentCfg(ownedSameGroupId) : null;
+            const hasMutexConflict = (cfg.getMutexGroupId() !== 0)
+                && ownedMutexGroupIds.has(cfg.getMutexGroupId())
+                && (ownedSameGroup == null);
             shopData.push({
                 slotIndex,
                 talentId : item.getTalentId(),
                 isSold   : item.getIsSold(),
                 gold     : worldSave.getGold(),
                 ownedSameGroup,
+                hasMutexConflict,
                 gameConfig,
             });
         }
@@ -467,11 +474,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateNextLevelArea(worldSave: WorldSave, gameConfig: GameConfigs_GameConfig.GameConfig): Promise<void> {
-        const mapRawData = this._nextMapRawData;
-        const levelId    = worldSave.getCurrentLevelId();
-        const levelKey   = `${worldSave.getRlwCampaignId()}_${levelId}_${mapRawData?.getRogueLikeMapData()?.getRevision() ?? -1}`;
+        const mapRawData      = this._nextMapRawData;
+        const levelId         = worldSave.getCurrentLevelId();
+        const enabledIds      = this._campaignInfo?.getEnabledLevelIdArray() ?? [];
+        const isLevelEnabled  = enabledIds.includes(levelId);
+        const mapRevision     = mapRawData?.getRogueLikeMapData()?.getRevision();
+        const isRevisionMatch = (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)
+            || ((mapRevision != null) && (mapRevision === worldSave.getCurrentLevelRevision()));
+        const levelKey        = `${worldSave.getRlwCampaignId()}_${levelId}_${mapRevision ?? -1}`;
 
-        if (mapRawData == null) {
+        if ((mapRawData == null) || (!isLevelEnabled)) {
             this._zoomMap.clearMap();
             this._loadedMapLevelKey = ``;
             this._labelLevelName.setText(`#${levelId} (${Lang_Utils.getText(Lang_TextType.TextType.A1037)})`);
@@ -488,12 +500,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 });
             }
             const levelName = Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? `#${levelId}`;
-            this._labelLevelName.setText(`#${levelId} ${levelName}`);
+            this._labelLevelName.setText(isRevisionMatch
+                ? `#${levelId} ${levelName}`
+                : `#${levelId} ${levelName} (${Lang_Utils.getText(Lang_TextType.TextType.A1036)})`);
             this._updateNextLevelInfo();
             await this._updateForceList();
         }
 
         const hasValidWarSave = (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar)
+            && isLevelEnabled
+            && isRevisionMatch
             && RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, this._warSave);
         this._btnStartLevel.setIsVisible(!hasValidWarSave);
         this._btnLoadWarSave.setIsVisible(hasValidWarSave);
@@ -681,12 +697,13 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 }
 
 interface DataForShopTalentRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    slotIndex      : number;
-    talentId       : number;
-    isSold         : boolean;
-    gold           : number;
-    ownedSameGroup : ReturnType<GameConfigs_GameConfig.GameConfig["getRogueLikeTalentCfg"]>;
-    gameConfig     : GameConfigs_GameConfig.GameConfig;
+    slotIndex        : number;
+    talentId         : number;
+    isSold           : boolean;
+    gold             : number;
+    ownedSameGroup   : ReturnType<GameConfigs_GameConfig.GameConfig["getRogueLikeTalentCfg"]>;
+    hasMutexConflict : boolean;
+    gameConfig       : GameConfigs_GameConfig.GameConfig;
 }
 class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForShopTalentRenderer> {
     private readonly _labelRarity!      : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -708,7 +725,7 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
             return;
         }
 
-        const { talentId, isSold, gold, ownedSameGroup, gameConfig } = openData;
+        const { talentId, isSold, gold, ownedSameGroup, hasMutexConflict, gameConfig } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
@@ -737,9 +754,11 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
             this._btnBuy.setAlpha(0.4);
         } else {
             this._btnBuy.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuy)} (${payPrice})`);
-            const canAfford = gold >= payPrice;
-            this._btnBuy.setIsTouchEnabled(canAfford);
-            this._btnBuy.setAlpha(canAfford ? 1 : 0.5);
+            const isMissingPrereq  = (ownedSameGroup == null) && cfg.getRequirePreviousLevel();
+            const isNotHigherLevel = (ownedSameGroup != null) && (cfg.getLevel() <= ownedSameGroup.getLevel());
+            const canPurchase      = (!hasMutexConflict) && (!isMissingPrereq) && (!isNotHigherLevel) && (gold >= payPrice);
+            this._btnBuy.setIsTouchEnabled(canPurchase);
+            this._btnBuy.setAlpha(canPurchase ? 1 : 0.5);
         }
     }
 

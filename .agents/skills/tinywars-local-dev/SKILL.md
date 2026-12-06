@@ -15,7 +15,7 @@ description: >-
 - **Tests**:
   - Focused test: `node --experimental-vm-modules --test tests/<name>.test.mjs`
   - Full suite: `npm test` | Egret circular-ref check: `npm run testEgretCircleRef`
-  - Existing tests include: `co-skill-attack-range.test.mjs`, `co-skill-boarding.test.mjs`, `co-skill-boarding-cost.test.mjs`, `co-skill-fuel-consumption.test.mjs`, `co-skill-luck-range.test.mjs`, `co-skill-self-primary-ammo.test.mjs`, `co-skill-weather-immunity.test.mjs`, `single-player-dual-wars.test.mjs`, `outer-war-executors.test.mjs`.
+  - Existing tests include: `co-skill-attack-range.test.mjs`, `co-skill-boarding.test.mjs`, `co-skill-boarding-cost.test.mjs`, `co-skill-fuel-consumption.test.mjs`, `co-skill-luck-range.test.mjs`, `co-skill-self-primary-ammo.test.mjs`, `co-skill-weather-immunity.test.mjs`, `single-player-dual-wars.test.mjs`, `outer-war-executors.test.mjs`, `roguelike-score-and-bonus.test.mjs`, `roguelike-dual-war.test.mjs`, `roguelike-map-validation.test.mjs`, `roguelike-m4-sync.test.mjs`, `roguelike-m5-ui.test.mjs`, `roguelike-m6-regression.test.mjs`.
 - **Import convention**: Application implementation imports must continue to use `src/internal.ts` (export order is significant: eager dependencies must precede consumers).
 - **Node VM test loader caveat (`tests/module-loader.mjs`)**: Does not evaluate arbitrary Vite asset URL imports (such as `?url&no-inline`). If unrelated app initialization blocks a focused test, follow existing isolated source/schema-loading patterns in `tests/`, report the limitation, and never claim the full suite passed.
 

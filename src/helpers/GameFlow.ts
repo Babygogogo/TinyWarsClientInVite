@@ -604,6 +604,7 @@ function _onMsgUserLogin(): void {
         if (mcwWar) {
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonSyncWar(mcwWar, Wars_Constants.SyncRequestTypeId.ReconnectionRequest);
         }
+        void RogueLike_Mains_Provider.recoverOnReconnect();
     }
 }
 function _onMsgUserSilentLogin(): void {
