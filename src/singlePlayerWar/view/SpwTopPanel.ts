@@ -3,6 +3,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
+    RogueLike_Wars_War,
     Chat_Provider,
     CoSkills_Constants,
     FloatText,
@@ -526,7 +527,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
         if ((!(war instanceof SingleRankedWars_War.War)) &&
-            (!(war instanceof Campaigns_Wars_War.War))
+            (!(war instanceof Campaigns_Wars_War.War)) &&
+            (!(war instanceof RogueLike_Wars_War.War))
         ) {
             group.setIsVisible(false);
             return;

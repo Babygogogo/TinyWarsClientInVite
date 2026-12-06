@@ -34,7 +34,8 @@ export function checkHasFog(warType: WarTypes_Constants.WarTypeId): boolean {
         || (warType === WarTypes_Constants.WarTypeId.ScwFog)
         || (warType === WarTypes_Constants.WarTypeId.SfwFog)
         || (warType === WarTypes_Constants.WarTypeId.SrwFog)
-        || (warType === WarTypes_Constants.WarTypeId.CampFog);
+        || (warType === WarTypes_Constants.WarTypeId.CampFog)
+        || (warType === WarTypes_Constants.WarTypeId.RlwFog);
 }
 
 export function getItemRendererBackground(warType: WarTypes_Constants.WarTypeId): string {
@@ -47,6 +48,8 @@ export function getItemRendererBackground(warType: WarTypes_Constants.WarTypeId)
         case WarTypes_Constants.WarTypeId.ScwStd   : return `uncompressedRectangle0014`;
         case WarTypes_Constants.WarTypeId.CampFog  : return `uncompressedRectangle0018`;
         case WarTypes_Constants.WarTypeId.CampStd  : return `uncompressedRectangle0018`;
+        case WarTypes_Constants.WarTypeId.RlwFog   : return `uncompressedRectangle0018`;
+        case WarTypes_Constants.WarTypeId.RlwStd   : return `uncompressedRectangle0018`;
         default                 : return `uncompressedRectangle0016`;
     }
 }

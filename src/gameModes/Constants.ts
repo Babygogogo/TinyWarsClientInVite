@@ -12,4 +12,5 @@ export const enum ModeId {
     AutoTourney     = 8,
     SingleSandbox   = 9,
     SingleCampaign  = 10,
+    SingleRogueLike = 11,
 }

@@ -1,0 +1,35 @@
+export const enum DifficultyId {
+    Easy      = 1,
+    Normal    = 2,
+    Hard      = 3,
+    Nightmare = 4,
+}
+
+export const AllDifficultyIdArray = [
+    DifficultyId.Easy,
+    DifficultyId.Normal,
+    DifficultyId.Hard,
+    DifficultyId.Nightmare,
+];
+
+export const enum RunPhase {
+    LevelReady       = 1,
+    InWar            = 2,
+    PostBattleReward = 3,
+    CampShop         = 4,
+    Completed        = 5,
+}
+
+export const enum RarityId {
+    Common    = 1,
+    Rare      = 2,
+    Epic      = 3,
+    Legendary = 4,
+}
+
+export const AllRarityIdArray = [
+    RarityId.Common,
+    RarityId.Rare,
+    RarityId.Epic,
+    RarityId.Legendary,
+];

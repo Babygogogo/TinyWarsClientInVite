@@ -310,7 +310,7 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
 }): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw())
+    const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw() || warData.getSettingsForRlw())
         ? await SinglePlayerWars_ProviderForDualWars.loadWar({
             warData                     : warData,
             slotIndex                   : slotIndex,

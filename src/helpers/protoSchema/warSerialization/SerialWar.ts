@@ -41,6 +41,8 @@ export function getWarTypeId(warData: SerialWar): WarTypes_Constants.WarTypeId {
         return hasFog ? WarTypes_Constants.WarTypeId.SrwFog : WarTypes_Constants.WarTypeId.SrwStd;
     } else if (warData.getSettingsForCaw()) {
         return hasFog ? WarTypes_Constants.WarTypeId.CampFog : WarTypes_Constants.WarTypeId.CampStd;
+    } else if (warData.getSettingsForRlw()) {
+        return hasFog ? WarTypes_Constants.WarTypeId.RlwFog : WarTypes_Constants.WarTypeId.RlwStd;
     } else {
         return WarTypes_Constants.WarTypeId.Undefined;
     }

@@ -49,6 +49,13 @@ export class ExecutedWarOpManager {
             halfwayReplayOperationArray : [],
         });
     }
+    public serializeForRlwValidation(): SerialExecutedOperationManager {
+        return SerialExecutedOperationManager.fromJson({
+            executedOperationArray      : this.getAllExecutedOperationArray().map(v => v.toJson()),
+            executedOperationsCount     : null,
+            halfwayReplayOperationArray : [],
+        });
+    }
     public serializeForReplayCheckpoint(): SerialExecutedOperationManager {
         return SerialExecutedOperationManager.fromJson({
             executedOperationArray      : [],

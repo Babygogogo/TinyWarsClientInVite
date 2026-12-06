@@ -371,6 +371,8 @@ export function getWarTypeName(type: WarTypes_Constants.WarTypeId): string | nul
         case WarTypes_Constants.WarTypeId.SrwFog     : return getText(Lang_TextType.TextType.B0817);
         case WarTypes_Constants.WarTypeId.CampStd    : return getText(Lang_TextType.TextType.B0093);
         case WarTypes_Constants.WarTypeId.CampFog    : return getText(Lang_TextType.TextType.B0118);
+        case WarTypes_Constants.WarTypeId.RlwStd     : return getText(Lang_TextType.TextType.RogueLike);
+        case WarTypes_Constants.WarTypeId.RlwFog     : return getText(Lang_TextType.TextType.RogueLike);
         default                 : return null;
     }
 }
