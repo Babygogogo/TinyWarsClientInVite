@@ -1,19 +1,30 @@
 import {
     AuxiliaryTypes_CachedDataAccessor,
     Helpers_Collection,
+    Helpers_Gzip,
+    Helpers_Misc,
     LocalData_Storage,
     RogueLike_Mains_Gateway,
     RogueLike_Utils,
     Users_Model,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
+import type { LbRlwCampaign } from "../../proto/schema/CommonProto/Leaderboard/LbRlwCampaign.ts";
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { S as RlwConfirmLevelClearResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts";
+import type { S as RlwDiscardPendingLevelClearResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwDiscardPendingLevelClear/S.ts";
 import type { S as RlwGetAllMapTimestampArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetAllMapTimestampArray/S.ts";
 import type { S as RlwGetCampaignInfoResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetCampaignInfo/S.ts";
 import type { S as RlwGetEnabledCampaignIdArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetEnabledCampaignIdArray/S.ts";
+import type { S as RlwGetLeaderboardResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetLeaderboard/S.ts";
 import type { S as RlwGetMapRawDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawData/S.ts";
 import type { S as RlwGetMapRawDataArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawDataArray/S.ts";
 import type { S as RlwGetMapTimestampResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetMapTimestamp/S.ts";
+import type { S as RlwGetUserSaveFullDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveFullData/S.ts";
+import type { S as RlwGetUserSaveTimestampsResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveTimestamps/S.ts";
+import type { S as RlwSaveWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwSaveWar/S.ts";
+import type { S as RlwStartLevelResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwStartLevel/S.ts";
+import type { S as RlwStartRunResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwStartRun/S.ts";
 import type { S as RmCreateCampaignResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmCreateCampaign/S.ts";
 import type { S as RmCreateLevelResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmCreateLevel/S.ts";
 import type { S as RmSetCampaignDescResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignDesc/S.ts";
@@ -28,12 +39,18 @@ import type { S as RmSetLevelMapWarEventActionResponse } from "../../proto/schem
 import type { S as RmSetLevelOrderResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelOrder/S.ts";
 import type { S as RmUpdateCampaignDesignersResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmUpdateCampaignDesigners/S.ts";
 import type { RlwCampaignInfo } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignInfo.ts";
+import { WarSave } from "../../proto/schema/CommonProto/RogueLike/WarSave.ts";
+import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSave.ts";
+import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 const _campaignInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, RlwCampaignInfo>({
     reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetCampaignInfo(rlwCampaignId),
 });
 const _enabledCampaignIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
     reqData : () => RogueLike_Mains_Gateway.reqRlwGetEnabledCampaignIdArray(),
+});
+const _leaderboardAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, LbRlwCampaign>({
+    reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetLeaderboard(rlwCampaignId),
 });
 const _levelMapTimestampDictAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
     reqData : (rlwCampaignId: number) => RogueLike_Mains_Gateway.reqRlwGetAllMapTimestampArray(rlwCampaignId),
@@ -44,6 +61,18 @@ const _levelMapRawDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.Cach
 const _levelMapRawDataAccessorArray = [
     createLevelMapRawDataAccessor(0),
 ];
+const _userSaveAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave>({
+    reqData : () => RogueLike_Mains_Gateway.reqRlwGetUserSaveTimestamps(),
+});
+const _userSaveFullDataBarrierAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
+    reqData : () => { /** barrier only */ },
+});
+
+let _cachedUserSave             : AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave | null = null;
+let _cachedUserSaveOwnerUserId  : number | null = null;
+let _pendingWorldSaveTimestamp  = 0;
+let _pendingWarSaveTimestamp    = 0;
+let _pendingSaveWarPayload      : Uint8Array | null = null;
 
 function setCampaignInfo(rlwCampaignId: number, campaignInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<RlwCampaignInfo>): void {
     _campaignInfoAccessor.setData(rlwCampaignId, campaignInfo);
@@ -57,6 +86,63 @@ function setEnabledCampaignIdArray(rlwCampaignIdArray: number[]): void {
 }
 export function getEnabledCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
     return _enabledCampaignIdArrayAccessor.getData(null);
+}
+
+export function getLeaderboard(rlwCampaignId: number, forceRequest = false): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LbRlwCampaign>> {
+    return _leaderboardAccessor.getData(rlwCampaignId, forceRequest);
+}
+
+export function getUserSave(forceRequest = false): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave>> {
+    const selfUserId = Users_Model.getSelfUserId() ?? null;
+    const shouldForce = forceRequest || (_cachedUserSaveOwnerUserId !== selfUserId);
+    return _userSaveAccessor.getData(null, shouldForce);
+}
+export async function getWorldSave(forceRequest = false): Promise<WorldSave | null> {
+    return (await getUserSave(forceRequest))?.worldSave ?? null;
+}
+export async function getWarSave(forceRequest = false): Promise<WarSave | null> {
+    return (await getUserSave(forceRequest))?.warSave ?? null;
+}
+export function getCachedWorldSave(): WorldSave | null {
+    return _cachedUserSaveOwnerUserId === (Users_Model.getSelfUserId() ?? null)
+        ? (_cachedUserSave?.worldSave ?? null)
+        : null;
+}
+export function getCachedWarSave(): WarSave | null {
+    return _cachedUserSaveOwnerUserId === (Users_Model.getSelfUserId() ?? null)
+        ? (_cachedUserSave?.warSave ?? null)
+        : null;
+}
+export function decodeWarSaveData(warSave: WarSave): SerialWar {
+    return SerialWar.decode(Helpers_Gzip.decompress(Helpers_Misc.getExisted(warSave.getCompressedWarData())));
+}
+export function resetUserSaveCache(): void {
+    _cachedUserSave            = null;
+    _cachedUserSaveOwnerUserId = null;
+    _pendingWorldSaveTimestamp = 0;
+    _pendingWarSaveTimestamp   = 0;
+    _pendingSaveWarPayload     = null;
+}
+export function setPendingSaveWarPayload(compressedWarData: Uint8Array): void {
+    _pendingSaveWarPayload = compressedWarData;
+}
+export function clearPendingSaveWarPayload(): void {
+    _pendingSaveWarPayload = null;
+}
+
+async function persistUserSave(save: AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave): Promise<void> {
+    const userId = Users_Model.getSelfUserId() ?? null;
+    _cachedUserSave            = save;
+    _cachedUserSaveOwnerUserId = userId;
+    _userSaveAccessor.setData(null, save);
+
+    if (userId != null) {
+        if ((save.worldSave == null) && (save.warSave == null)) {
+            await LocalData_Storage.StoreRlwUserSave.setData(userId, null);
+        } else {
+            await LocalData_Storage.StoreRlwUserSave.setData(userId, save);
+        }
+    }
 }
 
 export function getAllMapTimestampDict(rlwCampaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
@@ -313,6 +399,138 @@ export async function updateOnMsgRmUpdateCampaignDesigners(data: RmUpdateCampaig
 
 export async function updateOnMsgRmSetExtraLink(data: RmSetExtraLinkResponse): Promise<void> {
     (await getCampaignInfo(data.getRlwCampaignId() ?? 0))?.setExtraLink(data.getExtraLink());
+}
+
+export function updateOnMsgRlwGetLeaderboard(data: RlwGetLeaderboardResponse): void {
+    _leaderboardAccessor.setData(data.getRlwCampaignId() ?? 0, data.getLeaderboard() ?? null);
+}
+export function updateOnFailedMsgRlwGetLeaderboard(data: RlwGetLeaderboardResponse): void {
+    _leaderboardAccessor.updateOnRequestFailed(data.getRlwCampaignId() ?? 0);
+}
+
+export async function updateOnMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTimestampsResponse): Promise<void> {
+    const serverWorldTs = data.getWorldSaveTimestamp() ?? 0;
+    const serverWarTs   = data.getWarSaveTimestamp() ?? 0;
+    const userId        = Users_Model.getSelfUserId();
+    const localCached   = userId == null
+        ? _cachedUserSave
+        : (await LocalData_Storage.StoreRlwUserSave.getData(userId)) ?? _cachedUserSave;
+
+    const localWorldTs  = localCached?.worldSave?.getTimestamp() ?? 0;
+    const localWarTs    = localCached?.warSave?.getTimestamp() ?? 0;
+
+    const needWorldSave = (serverWorldTs > 0) && (localWorldTs !== serverWorldTs);
+    const needWarSave   = (serverWarTs > 0) && (localWarTs !== serverWarTs);
+
+    const merged: AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave = {
+        worldSave : serverWorldTs > 0 ? (localCached?.worldSave ?? null) : null,
+        warSave   : serverWarTs > 0 ? (localCached?.warSave ?? null) : null,
+    };
+    _cachedUserSave            = merged;
+    _pendingWorldSaveTimestamp = serverWorldTs;
+    _pendingWarSaveTimestamp   = serverWarTs;
+
+    if (needWorldSave || needWarSave) {
+        RogueLike_Mains_Gateway.reqRlwGetUserSaveFullData(needWorldSave, needWarSave);
+        await _userSaveFullDataBarrierAccessor.getData(null, true);
+    }
+
+    await persistUserSave(_cachedUserSave ?? { worldSave : null, warSave : null });
+}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function updateOnFailedMsgRlwGetUserSaveTimestamps(data: RlwGetUserSaveTimestampsResponse): void {
+    _userSaveAccessor.updateOnRequestFailed(null);
+}
+
+export async function updateOnMsgRlwGetUserSaveFullData(data: RlwGetUserSaveFullDataResponse): Promise<void> {
+    const prevWorld = _cachedUserSave?.worldSave ?? null;
+    const prevWar   = _cachedUserSave?.warSave ?? null;
+    const nextWorld = data.getWorldSave() ?? (_pendingWorldSaveTimestamp > 0 ? prevWorld : null);
+    const nextWar   = data.getWarSave() ?? (_pendingWarSaveTimestamp > 0 ? prevWar : null);
+
+    _cachedUserSave = {
+        worldSave : nextWorld,
+        warSave   : nextWar,
+    };
+    _userSaveFullDataBarrierAccessor.setData(null, true);
+}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function updateOnFailedMsgRlwGetUserSaveFullData(data: RlwGetUserSaveFullDataResponse): void {
+    _userSaveFullDataBarrierAccessor.updateOnRequestFailed(null);
+}
+
+export async function updateOnMsgRlwStartRun(data: RlwStartRunResponse): Promise<void> {
+    await persistUserSave({
+        worldSave : data.getWorldSave() ?? null,
+        warSave   : null,
+    });
+}
+
+export async function updateOnMsgRlwAbandonRun(): Promise<void> {
+    await persistUserSave({
+        worldSave : null,
+        warSave   : null,
+    });
+}
+
+export async function updateOnMsgRlwStartLevel(data: RlwStartLevelResponse): Promise<void> {
+    await persistUserSave({
+        worldSave : data.getWorldSave() ?? _cachedUserSave?.worldSave ?? null,
+        warSave   : data.getWarSave() ?? null,
+    });
+}
+
+export async function updateOnMsgRlwSaveWar(data: RlwSaveWarResponse): Promise<void> {
+    const payload = _pendingSaveWarPayload;
+    _pendingSaveWarPayload = null;
+
+    const worldSave = _cachedUserSave?.worldSave ?? null;
+    if (payload != null) {
+        const warSave = WarSave.fromJson({
+            timestamp         : data.getWarSaveTimestamp() ?? 0,
+            warSignature      : worldSave?.getActiveWarSignature() ?? "",
+            compressedWarData : payload,
+            extraData         : data.getExtraData()?.toJson(),
+        });
+        await persistUserSave({
+            worldSave : worldSave,
+            warSave   : warSave,
+        });
+    } else if (_cachedUserSave?.warSave != null) {
+        _cachedUserSave.warSave.setTimestamp(data.getWarSaveTimestamp() ?? 0);
+        if (data.getExtraData() != null) {
+            _cachedUserSave.warSave.setExtraData(data.getExtraData());
+        }
+        await persistUserSave(_cachedUserSave);
+    }
+}
+
+export async function updateOnMsgRlwConfirmLevelClear(data: RlwConfirmLevelClearResponse): Promise<void> {
+    const worldSave = data.getWorldSave() ?? null;
+    await persistUserSave({
+        worldSave : worldSave,
+        warSave   : null,
+    });
+    if ((worldSave != null) && (data.getIsLeaderboardEligible())) {
+        RogueLike_Mains_Gateway.reqRlwGetLeaderboard(worldSave.getRlwCampaignId());
+    }
+}
+
+export async function updateOnMsgRlwDiscardPendingLevelClear(data: RlwDiscardPendingLevelClearResponse): Promise<void> {
+    await persistUserSave({
+        worldSave : data.getWorldSave() ?? _cachedUserSave?.worldSave ?? null,
+        warSave   : _cachedUserSave?.warSave ?? null,
+    });
+}
+
+export async function updateOnMsgRlwWorldSaveUpdated(worldSave: WorldSave | null): Promise<void> {
+    if (worldSave == null) {
+        return;
+    }
+    await persistUserSave({
+        worldSave : worldSave,
+        warSave   : _cachedUserSave?.warSave ?? null,
+    });
 }
 
 function createLevelMapRawDataAccessor(rlwCampaignId: number) {

@@ -58,6 +58,7 @@ import {
     type ReplayWar_View_RwReplayListPanel,
     ResManager,
     RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
     RogueLike_Managements_Gateway,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
@@ -618,6 +619,7 @@ function _onMsgUserLogout(): void {
 function _resetToLogin(): void {
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
+    RogueLike_Mains_Provider.resetUserSaveCache();
     gotoLogin();
 }
 
