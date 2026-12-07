@@ -386,4 +386,262 @@ test('RlwCampPanel handles levelId === 0 and GameFlow triggers reconnect recover
   assert.equal(campSrc.includes('CampShop'), false)
   assert.equal(allSkinsSrc.includes('_btnLeaveCamp'), false)
   assert.ok(gameFlowSrc.includes('RogueLike_Mains_Provider.recoverOnReconnect()'), 'GameFlow must call recoverOnReconnect on reconnect login')
+  assert.equal(campSrc.includes('MsgRlwConfirmLevelClear'), false, 'RlwCampPanel must not subscribe to MsgRlwConfirmLevelClear')
+  assert.equal(campSrc.includes('MsgRlwDiscardPendingLevelClear'), false, 'RlwCampPanel must not subscribe to MsgRlwDiscardPendingLevelClear')
+  const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
+  assert.ok(rewardSrc.includes('await this._updateView()'), 'RlwTalentRewardPanel._doApplyOpenData must await _updateView')
+})
+
+test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summary panel exactly once even when RlwCampPanel is open', async () => {
+  const { internal, proto, registeredListeners, openedPanels, closedPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const msgLoader = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts', import.meta.url)))
+  const { S: MsgRlwConfirmLevelClearS } = await msgLoader(fileURLToPath(new URL('../src/proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts', import.meta.url)))
+
+  const noop = () => {}
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setTextColor: noop,
+    setAlpha: noop,
+    setIsVisible: noop,
+    setIsTouchEnabled: noop,
+    loadSource: noop,
+    clearMap: noop,
+    showMapByMapData: noop,
+    setItemRendererClass: noop,
+    bindData: async () => {},
+    removeAllItems: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray() {}
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel() {}
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      for (const l of this._notifyListeners) {
+        notifyStubs.push({ ...l, thisObj: this })
+      }
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() {
+      internal.GamePanels_Manager.closePanel(this.getPanelConfig())
+      this.close()
+    }
+    async close() {
+      for (let i = notifyStubs.length - 1; i >= 0; --i) {
+        if (notifyStubs[i].thisObj === this) {
+          notifyStubs.splice(i, 1)
+        }
+      }
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {}
+
+  const notifyStubs = []
+  const origAddListeners = internal.Notifications_Dispatcher.addEventListeners
+  const origDispatch = internal.Notifications_Dispatcher.dispatch
+  internal.Notifications_Dispatcher.dispatch = (type, payload) => {
+    origDispatch(type, payload)
+    for (const l of notifyStubs.slice()) {
+      if (l.type === type) {
+        l.callback.call(l.thisObj, { data: payload })
+      }
+    }
+  }
+
+  Object.assign(internal, {
+    FloatText: { showLang: noop },
+    GameConfigs_Provider: {
+      getGameConfig: async () => ({
+        getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+        getRogueLikeTalentCfg: () => null,
+        getRogueLikeGlobalCfg: () => ({}),
+      }),
+      getLatestGameConfig: async () => ({
+        getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+        getRogueLikeTalentCfg: () => null,
+        getRogueLikeGlobalCfg: () => ({}),
+      }),
+    },
+    Helpers_ImageSource: { getCoHead: () => '', getCoHeadFrame: () => '' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    TaskObjectives_Utils: { trimAndClone: () => null },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    WarRules_Utils_CommonData: { getPlayerRule: () => ({ getTeamIndex: () => 1, getRlwAiCoId: () => null }) },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'TestMap'
+  internal.Lang_Utils.getCoEnergyTypeName = () => 'Normal'
+  internal.Lang_Utils.getTextForYesOrNo = v => (v ? 'Yes' : 'No')
+  internal.Lang_Utils.getPlayerForceName = i => `P${i}`
+  internal.Lang_Utils.getPlayerTeamName = i => `T${i}`
+  internal.RogueLike_Utils.formatPlayerAttributeBonusSummary = () => 'None'
+  internal.RogueLike_Utils.getDifficultyNameTextType = () => 'Normal'
+
+  const loadPanel = filename => {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const context = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(compiled, context)
+    return context.exports
+  }
+
+  const RlwCampPanelMod = loadPanel('rogueLike/views/RlwCampPanel')
+  const RlwPostBattleConfirmPanelMod = loadPanel('rogueLike/views/RlwPostBattleConfirmPanel')
+
+  try {
+    const campPanel = new RlwCampPanelMod.Panel()
+    campPanel.setPanelConfig('RlwCampPanel')
+    for (const key of [
+      '_btnBack', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
+      '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_labelOwnedTitle', '_labelBonusSummary',
+      '_labelNoOwned', '_listOwnedTalent', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
+      '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+      '_labelLevelName', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4', '_labelRuleMetrics',
+      '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions', '_btnStartLevel',
+      '_btnLoadWarSave', '_btnRestartLevel',
+    ]) {
+      campPanel[key] = makeUiStub()
+    }
+    campPanel.updateOnLoadedSkin()
+
+    const confirmPanel = new RlwPostBattleConfirmPanelMod.Panel()
+    confirmPanel.setPanelConfig('RlwPostBattleConfirmPanel')
+    for (const key of [
+      '_imgMask', '_group', '_labelTitle', '_labelSubtitle', '_labelDetails', '_btnConfirmClear', '_btnDiscardClear',
+    ]) {
+      confirmPanel[key] = makeUiStub()
+    }
+    confirmPanel.updateOnLoadedSkin()
+
+    // Case 1: PostBattleReward phase -> RlwTalentRewardPanel opened exactly once
+    provider.resetUserSaveCache()
+    resetEvents()
+    const wsPending = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.InWar,
+      timestamp: 400,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      currentLevelId: 0,
+      pendingLevelClear: {
+        levelId: 0,
+        levelRevision: 1,
+        difficultyId: 2,
+        score: 500,
+        warSignature: 'sig-confirm-1',
+        turns: 3,
+        operationsCount: 10,
+      },
+    })
+    await provider.updateOnMsgRlwGetCampaignInfo({ getRlwCampaignId: () => 1, getCampaignInfo: () => null })
+    await provider.updateOnMsgRlwGetAllMapTimestampArray({ getRlwCampaignId: () => 1, getInfoArray: () => [] })
+    setServerSaveForPoll(wsPending, null)
+    await provider.updateOnMsgRlwWorldSaveUpdated(wsPending)
+    await campPanel.open()
+    await confirmPanel.open()
+    assert.ok(confirmPanel._getIsOpened(), 'RlwPostBattleConfirmPanel must remain open before confirm')
+    resetEvents()
+
+    const wsReward = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.PostBattleReward,
+      timestamp: 401,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      currentLevelId: 1,
+      postBattleTalentOfferArray: [101, 102, 103],
+    })
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
+      data: MsgRlwConfirmLevelClearS.fromJson({
+        errorCode: 0,
+        worldSave: wsReward.toJson(),
+        isLeaderboardEligible: true,
+      }),
+    })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    assert.equal(
+      openedPanels.filter(p => p.panel === 'RlwTalentRewardPanel').length,
+      1,
+      'RlwTalentRewardPanel must be opened exactly once after confirming level clear',
+    )
+    assert.equal(
+      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
+      1,
+      'unloadAllWarsAndOpenCommonPanels must be called exactly once',
+    )
+    assert.ok(closedPanels.includes('RlwPostBattleConfirmPanel'))
+
+    await campPanel.close()
+
+    // Case 2: Completed phase -> RlwRunSummaryPanel opened exactly once with isLeaderboardEligible preserved
+    resetEvents()
+    await provider.updateOnMsgRlwGetCampaignInfo({ getRlwCampaignId: () => 1, getCampaignInfo: () => null })
+    await provider.updateOnMsgRlwGetAllMapTimestampArray({ getRlwCampaignId: () => 1, getInfoArray: () => [] })
+    setServerSaveForPoll(wsPending, null)
+    await provider.updateOnMsgRlwWorldSaveUpdated(wsPending)
+    await campPanel.open()
+    await confirmPanel.open()
+    assert.ok(confirmPanel._getIsOpened(), 'RlwPostBattleConfirmPanel must remain open before confirm')
+    resetEvents()
+
+    const wsCompleted = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.Completed,
+      timestamp: 402,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      currentLevelId: 1,
+    })
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
+      data: MsgRlwConfirmLevelClearS.fromJson({
+        errorCode: 0,
+        worldSave: wsCompleted.toJson(),
+        isLeaderboardEligible: false,
+      }),
+    })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
+    assert.equal(summaryOpens.length, 1, 'RlwRunSummaryPanel must be opened exactly once after final level clear')
+    assert.equal(summaryOpens[0].data.isLeaderboardEligible, false)
+    assert.equal(flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length, 1)
+
+    await campPanel.close()
+  } finally {
+    internal.Notifications_Dispatcher.addEventListeners = origAddListeners
+    internal.Notifications_Dispatcher.dispatch = origDispatch
+  }
 })

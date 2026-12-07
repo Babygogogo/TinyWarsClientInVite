@@ -87,6 +87,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _skinIdArray          : number[] = [];
     private _isViewingShop        : boolean | null = null;
     private _loadedMapLevelKey    = ``;
+    private _refreshVersion       = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -111,8 +112,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwShopUpgradeTalent",        callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopSellTalent",           callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopReroll",               callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwDiscardPendingLevelClear", callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwConfirmLevelClear",        callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwAbandonRun",               callback : this._onNotifyMsgRlwAbandonRun },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
@@ -132,6 +131,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     protected override async _onClosed(): Promise<void> {
+        ++this._refreshVersion;
         this._zoomMap.clearMap();
         this._loadedMapLevelKey = ``;
         await Promise.all([
@@ -265,7 +265,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _refreshAll(forceSaveRequest: boolean): Promise<void> {
+        const refreshVersion = ++this._refreshVersion;
         const userSave  = await RogueLike_Mains_Provider.getUserSave(forceSaveRequest);
+        if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
+            return;
+        }
         const worldSave = userSave?.worldSave ?? null;
         const warSave   = userSave?.warSave ?? null;
 
@@ -294,6 +298,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId),
             levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
         ]);
+        if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
+            return;
+        }
 
         this._worldSave      = worldSave;
         this._warSave        = warSave;
@@ -327,8 +334,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         await this._renderAll();
+        if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
+            return;
+        }
 
-        if (worldSave.getPendingLevelClear() != null) {
+        if (RogueLike_Mains_Provider.getCachedWorldSave()?.getPendingLevelClear() != null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
         }
     }
