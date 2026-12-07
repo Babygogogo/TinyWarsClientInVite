@@ -260,7 +260,6 @@ export enum MessageCodes {
     MsgRmSetCampaignDesc = 545,
     MsgRmSetCampaignEnabled = 546,
     MsgRmSetLevelEnabled = 547,
-    MsgRmSetLevelOrder = 548,
     MsgRmSetLevelMapRawData = 549,
     MsgRmSetLevelMapExtraText = 550,
     MsgRmSetLevelMapName = 551,

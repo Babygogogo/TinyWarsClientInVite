@@ -463,7 +463,7 @@ message RogueLike {
 | `545` | `MsgRmSetCampaignDesc` | `int32 rlwCampaignId`, `repeated LanguageText descArray` | 同左 |
 | `546` | `MsgRmSetCampaignEnabled` | `int32 rlwCampaignId`, `bool isEnabled` | 同左 |
 | `547` | `MsgRmSetLevelEnabled` | `int32 rlwCampaignId`, `int32 levelId`, `bool isEnabled` | 同左 |
-| `548` | `MsgRmSetLevelOrder` | `int32 rlwCampaignId`, `repeated int32 allLevelIdArray` | 同左 |
+| `548` | （`reserved 548`，原 `MsgRmSetLevelOrder` 已移除） | — | — |
 | `549` | `MsgRmSetLevelMapRawData` | `MapRawData mapRawData` | `MapRawData mapRawData`（`revision + 1` 并自动禁用） |
 | `550` | `MsgRmSetLevelMapExtraText` | `int32 rlwCampaignId`, `int32 levelId`, `MapExtraText mapExtraText` | 同左 |
 | `551` | `MsgRmSetLevelMapName` | `int32 rlwCampaignId`, `int32 levelId`, `repeated LanguageText mapNameArray` | 同左 |
@@ -578,7 +578,6 @@ message RogueLike {
 1. **`IGrainRlwCampaignManager` / `GrainRlwCampaignManager`**（Key `0`，镜像 `GrainCampaignManager`）：维护 `allRlwCampaignIdArray`、`enabledRlwCampaignIdArray`。
 2. **`IGrainRlwCampaign` / `GrainRlwCampaign`**（Key `rlwCampaignId`，镜像 `GrainCampaign`）：
    - 维护 `RlwCampaignInfo` 与磁盘地图缓存；`exeRmSetLevelMapRawData` 保存后自动从 `enabledLevelIdArray` 移除、`revision + 1`、覆盖单文件、广播 `MsgRlwGetMapTimestamp`；
-   - `exeRmSetLevelOrder` 校验重排后的 `allLevelIdArray` 与原集合元素完全一致后更新关序；
    - 提供 `getEnabledEncodedMapRawData(levelId, revision)`、`getAllEnabledLevelIdAndRevisions()` 及 `getNextEnabledLevelId(afterLevelId)`。
 3. **`IGrainRlwLeaderboard` / `GrainRlwLeaderboard`**（Key `rlwCampaignId`，镜像 `GrainCampaignLeaderboard`）：按 `latestConfigVersion` 维护 Top-N 总分榜，保存每名上榜玩家的最高 `LbRlwCampaign.SingleData`（含 Build 与每关难度/得分快照）。
 4. **`GrainUser` 扩展 RLW 方法**（不新建 `GrainRlwUser`）：
@@ -632,7 +631,7 @@ src/rogueLike/
 │   ├── Provider.ts               # 设计师/管理员在线管理状态同步
 │   └── views/
 │       ├── RmCampaignListPanel.ts
-│       ├── RmCampaignMapsPanel.ts      # 含关卡列表、启用/禁用、上下调整关序 (MsgRmSetLevelOrder)
+│       ├── RmCampaignMapsPanel.ts      # 含关卡列表、启用/禁用
 │       ├── RmCampaignDesignersPanel.ts
 │       └── RmCampaignCommandsPanel.ts
 └── views/
@@ -672,7 +671,7 @@ src/rogueLike/
 | :--- | :--- | :--- |
 | **M1 · 协议与配置管线** | 编辑 `CommonProto.proto`、7 份 `FullConfig*.xlsx`、`SrcClientErrorCode.ts`/`SrcServerErrorCode.ts`、`TextType.ts`/`CommonText.ts`；依次运行 `ProtoGenerator` → `ConfigGenerator` → `ErrorCodeGenerator` → `langTextGenerator` | 客户端 `npm run check`、服务端 `dotnet build` 编译全过；7 份 `.bin` 前后端字节完全一致，且通过外部 .NET 离线校验程序验证 `PhCfgFullConfig.getErrorCode() == NoError`（含防套利与合法性反例拦截） |
 | **M2 · 共享战局与核心算法** | 前后端 `WarTypeId`/`ModeId`、`RogueLikeWar`、`ProviderForDualWars` 接入、`RlwScoreHelper`、`RlwAttributeBonusHelper`、`RlwSamplingHelper` | 新增前后端单元测试通过：得分公式边界（正数向下取整、0/负数钳位保底、分币 1:1）、属性合成（含 DoR 与 Trilogy 均支持附加 COP/SCOP 技能与覆写能量）、N 选 1（全传说 `[0,0,0,100]` 与回填兜底）、商店（独立难度倍率/override、重随软排重、差价与出售价防套利）、双战局禁悔棋 |
-| **M3 · 在线剧本管理与编辑器** | `StoreForRlwCampaignInfo`、`GrainRlwCampaignManager/Campaign`、`MsgRm*`、地图编辑器 `MeRlwMapDataPanel`、客户端 `managements/` 面板 | `isRogueLikeManager` 可在线建剧本、加设计师、编辑器配置四难度 `RogueLikeMapData` 与 `rlwAiCoId` 并保存/启用/排序；客户端 IndexedDB 同步与缓存生效 |
+| **M3 · 在线剧本管理与编辑器** | `StoreForRlwCampaignInfo`、`GrainRlwCampaignManager/Campaign`、`MsgRm*`、地图编辑器 `MeRlwMapDataPanel`、客户端 `managements/` 面板 | `isRogueLikeManager` 可在线建剧本、加设计师、编辑器配置四难度 `RogueLikeMapData` 与 `rlwAiCoId` 并保存/启用；客户端 IndexedDB 同步与缓存生效 |
 | **M4 · Run 状态机、队列验算与榜单** | `StoreForRlwUserSave`、`StoreForLeaderboardRlw`、`StoreForRlwValidation`、`GrainRlwLeaderboard`、`GrainUser` RLW 方法、`RlwValidator`、`MsgRlw*` | 完成开局锁定 CO、固定种子重开换难度与换颜色、云端 `WarSave`、队列串行同步重演验算与推送、两阶段 `PendingLevelClear` 确认/放弃、N 选 1、商店操作、改图降级与入榜全链路验证 |
 | **M5 · 客户端完整玩法 UI 与皮肤** | `SpmMainMenuPanel` 入口、全部 7 个 `rogueLike/views/` 面板 + `.exml` 皮肤生成 | `UiSkinGenerator\publish.bat` 输出 `fail: 0`，`npm run build` 成功，端到端完整玩通一局 |
 | **M6 · 边界回归与反作弊验证** | 断线恢复 `PendingLevelClear`、篡改 `PlayerAttributeBonus` / `warSignature` / 商店越权拦截、改图降级、长局重演性能测试 | 所有自动化单测 + 手动回归清单 100% 通过，清理仓库外临时脚本并按需同步更新 `AGENTS.md` |

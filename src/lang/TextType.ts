@@ -3564,7 +3564,6 @@ export const TextType = {
     RlwShopRarityOverride : 2632,
     RlwAiCo : 2633,
     RlwManager : 2634,
-    RlwLevelOrder : 2635,
     RlwMapSettings : 2636,
     RlwPendingClear : 2637,
     RlwValidating : 2638,

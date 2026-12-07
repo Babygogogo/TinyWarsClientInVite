@@ -47,7 +47,6 @@ import type { S as RmSetLevelMapExtraTextResponse } from "../../proto/schema/Com
 import type { S as RmSetLevelMapNameResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapName/S.ts";
 import type { S as RmSetLevelMapRawDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapRawData/S.ts";
 import type { S as RmSetLevelMapWarEventActionResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapWarEventAction/S.ts";
-import type { S as RmSetLevelOrderResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelOrder/S.ts";
 import type { S as RmUpdateCampaignDesignersResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmUpdateCampaignDesigners/S.ts";
 import type { RlwCampaignInfo } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignInfo.ts";
 import { WarSave } from "../../proto/schema/CommonProto/RogueLike/WarSave.ts";
@@ -464,16 +463,6 @@ export async function updateOnMsgRmSetLevelEnabled(data: RmSetLevelEnabledRespon
         campaignInfo.setEnabledLevelIdArray(
             campaignInfo.getAllLevelIdArray().filter(id => enabledSet.has(id)),
         );
-    }
-}
-
-export async function updateOnMsgRmSetLevelOrder(data: RmSetLevelOrderResponse): Promise<void> {
-    const campaignInfo = await getCampaignInfo(data.getRlwCampaignId() ?? 0);
-    if (campaignInfo) {
-        const allLevelIdArray = data.getAllLevelIdArray().concat();
-        const enabledSet      = new Set(campaignInfo.getEnabledLevelIdArray());
-        campaignInfo.setAllLevelIdArray(allLevelIdArray);
-        campaignInfo.setEnabledLevelIdArray(allLevelIdArray.filter(id => enabledSet.has(id)));
     }
 }
 

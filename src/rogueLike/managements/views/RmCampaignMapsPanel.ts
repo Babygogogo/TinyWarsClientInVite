@@ -41,7 +41,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",       callback : this._onNotifyLanguageChanged },
             { type : "MsgRmCreateLevel",      callback : this._onNotifyMsgRmCreateLevel },
             { type : "MsgRmSetLevelEnabled",  callback : this._onNotifyMsgRmSetLevelEnabled },
-            { type : "MsgRmSetLevelOrder",    callback : this._onNotifyMsgRmSetLevelOrder },
             { type : "MsgMeSubmitNormalMap",  callback : this._onNotifyMsgMeSubmitNormalMap },
         ]);
         this._setUiListenerArray([
@@ -66,6 +65,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await super._onClosed();
     }
 
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Callbacks.
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnAddMap(): void {
         const rlwCampaignId = this.getOpenData()?.rlwCampaignId;
         if (rlwCampaignId == null) {
@@ -90,10 +92,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
         this._updateComponentsForListMap();
     }
-    private _onNotifyMsgRmSetLevelOrder(): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-        this._updateComponentsForListMap();
-    }
     private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
         const data      = (Helpers_Misc.getExisted(e.data)).msg;
         const slotIndex = data.getSlotIndex() ?? 0;
@@ -112,6 +110,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Functions for view.
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
         this._updateComponentsForLanguage();
 
@@ -148,29 +149,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else {
             label.setIsVisible(false);
 
-            const totalCount = allLevelIdArray.length;
-            const dataArray  : DataForRlwLevelRenderer[] = allLevelIdArray.map((levelId, index) => ({
-                index,
-                totalCount,
-                rlwCampaignId,
-                levelId,
-            }));
-            await list.bindData(dataArray);
+            await list.bindData(allLevelIdArray.map((levelId, index) => ({
+                index         : index,
+                rlwCampaignId : rlwCampaignId,
+                levelId       : levelId,
+            })));
         }
     }
 }
 
 interface DataForRlwLevelRenderer extends Ui_Types_UiListItemData.UiListItemData {
     index         : number;
-    totalCount    : number;
     rlwCampaignId : number;
     levelId       : number;
 }
 class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRlwLevelRenderer> {
     private readonly _imgBg!       : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelName!   : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnMoveUp!   : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnMoveDown! : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnEnable!   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnImport!   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnModify!   : Ui_Interfaces_IUiButton.IUiButton;
@@ -180,15 +175,10 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
         ]);
         this._setUiListenerArray([
-            { ui : this._btnMoveUp,   callback : this._onTouchedBtnMoveUp },
-            { ui : this._btnMoveDown, callback : this._onTouchedBtnMoveDown },
             { ui : this._btnModify,   callback : this._onTouchedBtnModify },
             { ui : this._btnImport,   callback : this._onTouchedBtnImport },
             { ui : this._btnEnable,   callback : this._onTouchedBtnEnable },
         ]);
-
-        this._btnMoveUp.setText(`↑`);
-        this._btnMoveDown.setText(`↓`);
     }
 
     protected override _doApplyOpenData(): void {
@@ -197,36 +187,6 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
 
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
-    }
-
-    private async _onTouchedBtnMoveUp(): Promise<void> {
-        await this._swapOrder(-1);
-    }
-    private async _onTouchedBtnMoveDown(): Promise<void> {
-        await this._swapOrder(1);
-    }
-    private async _swapOrder(offset: -1 | 1): Promise<void> {
-        const openData = this.getOpenData();
-        if (openData == null) {
-            return;
-        }
-
-        const { rlwCampaignId, index } = openData;
-        const campaignInfo = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
-        if (campaignInfo == null) {
-            return;
-        }
-
-        const allLevelIdArray = campaignInfo.getAllLevelIdArray().concat();
-        const targetIndex     = index + offset;
-        if ((targetIndex < 0) || (targetIndex >= allLevelIdArray.length)) {
-            return;
-        }
-
-        const tmp                    = allLevelIdArray[index];
-        allLevelIdArray[index]       = allLevelIdArray[targetIndex];
-        allLevelIdArray[targetIndex] = tmp;
-        RogueLike_Managements_Gateway.reqRmSetLevelOrder(rlwCampaignId, allLevelIdArray);
     }
 
     private async _onTouchedBtnModify(): Promise<void> {
@@ -374,9 +334,7 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        const { rlwCampaignId, levelId, index, totalCount } = openData;
-        this._btnMoveUp.setIsVisible(false);
-        this._btnMoveDown.setIsVisible(false);
+        const { rlwCampaignId, levelId } = openData;
         this._btnEnable.setIsVisible(false);
         this._btnModify.setIsVisible(false);
         this._btnImport.setIsVisible(false);
@@ -388,8 +346,6 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             (rlwCampaignId === this.getOpenData()?.rlwCampaignId)   &&
             (levelId === this.getOpenData()?.levelId)
         ) {
-            this._btnMoveUp.setIsVisible(index > 0);
-            this._btnMoveDown.setIsVisible(index < totalCount - 1);
             this._btnEnable.setIsVisible(true);
             this._btnEnable.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1140)}: ${Lang_Utils.getTextForYesOrNo(campaignInfo.getEnabledLevelIdArray().includes(levelId))}`);
             this._btnModify.setIsVisible(true);

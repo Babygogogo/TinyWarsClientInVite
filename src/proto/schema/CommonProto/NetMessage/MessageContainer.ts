@@ -247,7 +247,6 @@ import { MsgRmSetLevelMapExtraText as $Message$CommonProto$NetMessage$MsgRmSetLe
 import { MsgRmSetLevelMapName as $Message$CommonProto$NetMessage$MsgRmSetLevelMapName, type MsgRmSetLevelMapNameJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapName } from "./MsgRmSetLevelMapName.js";
 import { MsgRmSetLevelMapRawData as $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData, type MsgRmSetLevelMapRawDataJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapRawData } from "./MsgRmSetLevelMapRawData.js";
 import { MsgRmSetLevelMapWarEventAction as $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction, type MsgRmSetLevelMapWarEventActionJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction } from "./MsgRmSetLevelMapWarEventAction.js";
-import { MsgRmSetLevelOrder as $Message$CommonProto$NetMessage$MsgRmSetLevelOrder, type MsgRmSetLevelOrderJson as $Json$CommonProto$NetMessage$MsgRmSetLevelOrder } from "./MsgRmSetLevelOrder.js";
 import { MsgRmUpdateCampaignDesigners as $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners, type MsgRmUpdateCampaignDesignersJson as $Json$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners } from "./MsgRmUpdateCampaignDesigners.js";
 import { MsgSpmCreateScw as $Message$CommonProto$NetMessage$MsgSpmCreateScw, type MsgSpmCreateScwJson as $Json$CommonProto$NetMessage$MsgSpmCreateScw } from "./MsgSpmCreateScw.js";
 import { MsgSpmCreateSfw as $Message$CommonProto$NetMessage$MsgSpmCreateSfw, type MsgSpmCreateSfwJson as $Json$CommonProto$NetMessage$MsgSpmCreateSfw } from "./MsgSpmCreateSfw.js";
@@ -551,7 +550,6 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgRmSetCampaignDesc?: $Json$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined;
     MsgRmSetCampaignEnabled?: $Json$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined;
     MsgRmSetLevelEnabled?: $Json$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined;
-    MsgRmSetLevelOrder?: $Json$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined;
     MsgRmSetLevelMapRawData?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined;
     MsgRmSetLevelMapExtraText?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined;
     MsgRmSetLevelMapName?: $Json$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined;
@@ -843,7 +841,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgRmSetCampaignDesc?: $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc | null | undefined;
     private _MsgRmSetCampaignEnabled?: $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled | null | undefined;
     private _MsgRmSetLevelEnabled?: $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled | null | undefined;
-    private _MsgRmSetLevelOrder?: $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined;
     private _MsgRmSetLevelMapRawData?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData | null | undefined;
     private _MsgRmSetLevelMapExtraText?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText | null | undefined;
     private _MsgRmSetLevelMapName?: $Message$CommonProto$NetMessage$MsgRmSetLevelMapName | null | undefined;
@@ -1137,7 +1134,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgRmSetCampaignDesc(obj.MsgRmSetCampaignDesc != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc.fromJson(obj.MsgRmSetCampaignDesc) : null);
         this.setMsgRmSetCampaignEnabled(obj.MsgRmSetCampaignEnabled != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled.fromJson(obj.MsgRmSetCampaignEnabled) : null);
         this.setMsgRmSetLevelEnabled(obj.MsgRmSetLevelEnabled != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled.fromJson(obj.MsgRmSetLevelEnabled) : null);
-        this.setMsgRmSetLevelOrder(obj.MsgRmSetLevelOrder != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelOrder.fromJson(obj.MsgRmSetLevelOrder) : null);
         this.setMsgRmSetLevelMapRawData(obj.MsgRmSetLevelMapRawData != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData.fromJson(obj.MsgRmSetLevelMapRawData) : null);
         this.setMsgRmSetLevelMapExtraText(obj.MsgRmSetLevelMapExtraText != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText.fromJson(obj.MsgRmSetLevelMapExtraText) : null);
         this.setMsgRmSetLevelMapName(obj.MsgRmSetLevelMapName != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelMapName.fromJson(obj.MsgRmSetLevelMapName) : null);
@@ -2469,11 +2465,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgRmSetLevelEnabled();
             (value != null) && (obj.MsgRmSetLevelEnabled = value.toJson());
-        }
-
-        {
-            const value = this.getMsgRmSetLevelOrder();
-            (value != null) && (obj.MsgRmSetLevelOrder = value.toJson());
         }
 
         {
@@ -4440,13 +4431,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMsgRmSetLevelOrder();
-            if (value != null) {
-                value.toWriter(writer.uint32(4386).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getMsgRmSetLevelMapRawData();
             if (value != null) {
                 value.toWriter(writer.uint32(4394).fork()).ldelim();
@@ -5695,10 +5679,6 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgRmSetLevelEnabled($Message$CommonProto$NetMessage$MsgRmSetLevelEnabled.decode(reader, reader.uint32()));
                     break;
 
-                case 548:
-                    msg.setMsgRmSetLevelOrder($Message$CommonProto$NetMessage$MsgRmSetLevelOrder.decode(reader, reader.uint32()));
-                    break;
-
                 case 549:
                     msg.setMsgRmSetLevelMapRawData($Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData.decode(reader, reader.uint32()));
                     break;
@@ -6091,7 +6071,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgRmSetCampaignDesc |
         $Message$CommonProto$NetMessage$MsgRmSetCampaignEnabled |
         $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled |
-        $Message$CommonProto$NetMessage$MsgRmSetLevelOrder |
         $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData |
         $Message$CommonProto$NetMessage$MsgRmSetLevelMapExtraText |
         $Message$CommonProto$NetMessage$MsgRmSetLevelMapName |
@@ -6381,7 +6360,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgRmSetCampaignDesc
             ?? this._MsgRmSetCampaignEnabled
             ?? this._MsgRmSetLevelEnabled
-            ?? this._MsgRmSetLevelOrder
             ?? this._MsgRmSetLevelMapRawData
             ?? this._MsgRmSetLevelMapExtraText
             ?? this._MsgRmSetLevelMapName
@@ -9790,19 +9768,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgRmSetLevelEnabled(): $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled {
         return this._MsgRmSetLevelEnabled ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelEnabled();
-    }
-
-    public checkHasMsgRmSetLevelOrder(): boolean {
-        return this._MsgRmSetLevelOrder != null;
-    }
-    public getMsgRmSetLevelOrder(): $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined {
-        return this._MsgRmSetLevelOrder;
-    }
-    public setMsgRmSetLevelOrder(value: $Message$CommonProto$NetMessage$MsgRmSetLevelOrder | null | undefined): void {
-        this._MsgRmSetLevelOrder = value;
-    }
-    public createIfNotExistsMsgRmSetLevelOrder(): $Message$CommonProto$NetMessage$MsgRmSetLevelOrder {
-        return this._MsgRmSetLevelOrder ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelOrder();
     }
 
     public checkHasMsgRmSetLevelMapRawData(): boolean {
