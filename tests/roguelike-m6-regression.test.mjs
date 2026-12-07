@@ -248,7 +248,7 @@ test('Reconnect recovery restores PendingLevelClear after disconnect during vali
     timestamp: 100,
     coId: 10001,
     lockedCoEnergyTypeId: 1,
-    currentLevelId: 0,
+    currentLevelId: 1,
     currentLevelRevision: 1,
     activeWarSignature: 'sig-1',
   })
@@ -268,7 +268,7 @@ test('Reconnect recovery restores PendingLevelClear after disconnect during vali
     ...wsInWar.toJson(),
     timestamp: 101,
     pendingLevelClear: {
-      levelId: 0,
+      levelId: 1,
       levelRevision: 1,
       difficultyId: 2,
       score: 500,
@@ -301,7 +301,7 @@ test('Reconnect recovery unblocks CommonBlockPanel if offline validation failed'
     timestamp: 200,
     coId: 10001,
     lockedCoEnergyTypeId: 1,
-    currentLevelId: 0,
+    currentLevelId: 1,
     currentLevelRevision: 1,
     activeWarSignature: 'sig-2',
   })
@@ -364,7 +364,7 @@ test('checkHasValidWarSave rejects mismatched or stale signatures and openRlwFlo
     phase: 2,
     timestamp: 300,
     activeWarSignature: 'sig-new',
-    pendingLevelClear: { levelId: 0, levelRevision: 1, difficultyId: 2, score: 600, warSignature: 'sig-new' },
+    pendingLevelClear: { levelId: 1, levelRevision: 1, difficultyId: 2, score: 600, warSignature: 'sig-new' },
   })
   const staleWarSave = proto.WarSave.fromJson({ timestamp: 250, warSignature: 'sig-old' })
   const freshWarSave = proto.WarSave.fromJson({ timestamp: 300, warSignature: 'sig-new' })
@@ -379,13 +379,13 @@ test('checkHasValidWarSave rejects mismatched or stale signatures and openRlwFlo
   assert.ok(openedPanels.some(p => p.panel === 'RlwPostBattleConfirmPanel'))
 })
 
-test('RlwCampPanel handles levelId === 0 and GameFlow triggers reconnect recovery', () => {
+test('RlwCampPanel uses 1-based levelId > 0 and GameFlow triggers reconnect recovery', () => {
   const campSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8')
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
   const allSkinsSrc = readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8')
 
-  assert.ok(campSrc.includes('levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), 'RlwCampPanel must accept levelId === 0')
-  assert.equal(campSrc.includes('levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), false)
+  assert.ok(campSrc.includes('levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), 'RlwCampPanel must require 1-based levelId > 0')
+  assert.equal(campSrc.includes('levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), false)
   assert.ok(campSrc.includes('isRevisionMatch'), 'RlwCampPanel must check map revision consistency for WarSave')
   assert.ok(campSrc.includes('hasMutexConflict'), 'RlwCampPanel must reflect mutex/prerequisite shop eligibility')
   assert.ok(campSrc.includes('A1042'), 'RlwCampPanel must confirm with A1042 before mutating talents when a WarSave is active')
@@ -562,9 +562,9 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       timestamp: 400,
       coId: 10001,
       lockedCoEnergyTypeId: 1,
-      currentLevelId: 0,
+      currentLevelId: 1,
       pendingLevelClear: {
-        levelId: 0,
+        levelId: 1,
         levelRevision: 1,
         difficultyId: 2,
         score: 500,
@@ -589,7 +589,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       timestamp: 401,
       coId: 10001,
       lockedCoEnergyTypeId: 1,
-      currentLevelId: 1,
+      currentLevelId: 2,
       postBattleTalentOfferArray: [101, 102, 103],
     })
     await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
@@ -657,7 +657,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       timestamp: 402,
       coId: 10001,
       lockedCoEnergyTypeId: 1,
-      currentLevelId: 1,
+      currentLevelId: 2,
     })
     await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
       data: MsgRlwConfirmLevelClearS.fromJson({
@@ -801,7 +801,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
     ],
     rogueLikeMapData: {
       rlwCampaignId: 1,
-      levelId: 0,
+      levelId: 1,
       revision: 1,
       difficultyRuleArray: [
         { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 65, 55, 35, 20], shopRarityWeightMultipliers: [60, 65, 55, 35, 20] },
@@ -854,13 +854,13 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
     timestamp: 500,
     coId: 10001,
     lockedCoEnergyTypeId: 1,
-    currentLevelId: 0,
+    currentLevelId: 1,
     currentDifficultyId: 0,
   })
   provider.getUserSave = async () => ({ worldSave: wsReady, warSave: null })
   provider.getCampaignInfo = async () => ({
     getNameArray: () => [],
-    getEnabledLevelIdArray: () => [0],
+    getEnabledLevelIdArray: () => [1],
   })
   provider.getLevelMapRawData = async () => mapRawData
 

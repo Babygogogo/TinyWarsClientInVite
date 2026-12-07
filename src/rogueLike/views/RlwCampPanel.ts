@@ -309,7 +309,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 ? GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
                 : GameConfigs_Provider.getLatestGameConfig(),
             RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId),
-            levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
+            levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
         ]);
         if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
             return;

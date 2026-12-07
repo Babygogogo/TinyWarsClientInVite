@@ -193,7 +193,7 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
     timestamp: 500,
     coId: 10001,
     lockedCoEnergyTypeId: 1,
-    currentLevelId: 0,
+    currentLevelId: 1,
     currentLevelRevision: 1,
   })
   await provider.updateOnMsgRlwStartRun({ getWorldSave: () => ws1 })
@@ -279,11 +279,21 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   assert.equal(provider.getCachedWorldSave(), null)
   assert.equal(provider.getCachedWarSave(), null)
 
-  // 7. AbandonRun wipes both cache and IndexedDB for current user
+  // 7. AbandonRun wipes both cache and IndexedDB for current user, and refreshes leaderboard iff eligible
   setSelfUserId(2000101)
-  await provider.updateOnMsgRlwAbandonRun()
+  await provider.updateOnMsgRlwStartRun({ getWorldSave: () => ws1 })
+  sentMessages.length = 0
+  await provider.updateOnMsgRlwAbandonRun({ getIsLeaderboardEligible: () => true })
   assert.equal(provider.getCachedWorldSave(), null)
   assert.equal(storedUserSaves.has(2000101), false)
+  assert.ok(sentMessages.some(m => m.MsgRlwGetLeaderboard?.c?.rlwCampaignId === 7))
+
+  await provider.updateOnMsgRlwStartRun({ getWorldSave: () => ws1 })
+  sentMessages.length = 0
+  await provider.updateOnMsgRlwAbandonRun({ getIsLeaderboardEligible: () => false })
+  assert.equal(provider.getCachedWorldSave(), null)
+  assert.equal(storedUserSaves.has(2000101), false)
+  assert.equal(sentMessages.some(m => m.MsgRlwGetLeaderboard != null), false)
 
   // 8. Gateway push helper sanity check
   sentMessages.length = 0

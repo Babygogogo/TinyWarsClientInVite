@@ -22,6 +22,7 @@ import {
 } from "../../internal.ts";
 import type { LbRlwCampaign } from "../../proto/schema/CommonProto/Leaderboard/LbRlwCampaign.ts";
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { S as RlwAbandonRunResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwAbandonRun/S.ts";
 import type { S as RlwConfirmLevelClearResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts";
 import type { S as RlwDiscardPendingLevelClearResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwDiscardPendingLevelClear/S.ts";
 import type { S as RlwGetAllMapTimestampArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRlwGetAllMapTimestampArray/S.ts";
@@ -68,9 +69,7 @@ const _levelMapTimestampDictAccessor = new AuxiliaryTypes_CachedDataAccessor.Cac
 const _levelMapRawDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, boolean>({
     reqData : () => { /** barrier only */ },
 });
-const _levelMapRawDataAccessorArray = [
-    createLevelMapRawDataAccessor(0),
-];
+const _levelMapRawDataAccessorMap = new Map<number, AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MapRawData>>();
 const _userSaveAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave>({
     reqData : () => RogueLike_Mains_Gateway.reqRlwGetUserSaveTimestamps(),
 });
@@ -600,11 +599,15 @@ export async function updateOnMsgRlwStartRun(data: RlwStartRunResponse): Promise
     });
 }
 
-export async function updateOnMsgRlwAbandonRun(): Promise<void> {
+export async function updateOnMsgRlwAbandonRun(data?: RlwAbandonRunResponse): Promise<void> {
+    const prevCampaignId = _cachedUserSave?.worldSave?.getRlwCampaignId() ?? 0;
     await persistUserSave({
         worldSave : null,
         warSave   : null,
     });
+    if ((prevCampaignId > 0) && (data?.getIsLeaderboardEligible())) {
+        RogueLike_Mains_Gateway.reqRlwGetLeaderboard(prevCampaignId);
+    }
 }
 
 export async function updateOnMsgRlwStartLevel(data: RlwStartLevelResponse): Promise<void> {
@@ -675,5 +678,10 @@ function createLevelMapRawDataAccessor(rlwCampaignId: number) {
     });
 }
 function getLevelMapRawDataAccessor(rlwCampaignId: number) {
-    return _levelMapRawDataAccessorArray[rlwCampaignId] ??= createLevelMapRawDataAccessor(rlwCampaignId);
+    let accessor = _levelMapRawDataAccessorMap.get(rlwCampaignId);
+    if (accessor == null) {
+        accessor = createLevelMapRawDataAccessor(rlwCampaignId);
+        _levelMapRawDataAccessorMap.set(rlwCampaignId, accessor);
+    }
+    return accessor;
 }

@@ -3,16 +3,19 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 
 export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
+    isLeaderboardEligible?: boolean | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
+    private _isLeaderboardEligible?: boolean | null | undefined;
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
     }
     public override loadJson(obj: SJson): this {
         this.setErrorCode(obj.errorCode);
+        this.setIsLeaderboardEligible(obj.isLeaderboardEligible);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -22,6 +25,11 @@ export class S extends $ProtoSchemaBase {
             const value = this.getErrorCode();
             (value != null) && (obj.errorCode = value);
         }
+
+        {
+            const value = this.getIsLeaderboardEligible();
+            (value != null) && (obj.isLeaderboardEligible = value);
+        }
         return obj;
     }
 
@@ -30,6 +38,13 @@ export class S extends $ProtoSchemaBase {
             const value = this.getErrorCode();
             if (value != null) {
                 writer.uint32(8).int32(value);
+            }
+        }
+
+        {
+            const value = this.getIsLeaderboardEligible();
+            if (value != null) {
+                writer.uint32(16).bool(value);
             }
         }
 
@@ -48,6 +63,10 @@ export class S extends $ProtoSchemaBase {
             switch (tag >>> 3) {
                 case 1:
                     msg.setErrorCode(reader.int32());
+                    break;
+
+                case 2:
+                    msg.setIsLeaderboardEligible(reader.bool());
                     break;
 
                 default:
@@ -75,5 +94,15 @@ export class S extends $ProtoSchemaBase {
     }
     public setErrorCode(value: number | null | undefined): void {
         this._errorCode = value;
+    }
+
+    public checkHasIsLeaderboardEligible(): boolean {
+        return this._isLeaderboardEligible != null;
+    }
+    public getIsLeaderboardEligible(): boolean | null | undefined {
+        return this._isLeaderboardEligible;
+    }
+    public setIsLeaderboardEligible(value: boolean | null | undefined): void {
+        this._isLeaderboardEligible = value;
     }
 }

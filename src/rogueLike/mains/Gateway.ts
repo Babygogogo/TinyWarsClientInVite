@@ -230,7 +230,7 @@ export function reqRlwAbandonRun(): void {
 async function _onMsgRlwAbandonRun(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwAbandonRun"]>): Promise<void> {
     const data = Helpers_Misc.getExisted(e.data);
     if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwAbandonRun();
+        await RogueLike_Mains_Provider.updateOnMsgRlwAbandonRun(data);
         Notifications_Dispatcher.dispatch("MsgRlwAbandonRun", { msg : data });
     }
 }

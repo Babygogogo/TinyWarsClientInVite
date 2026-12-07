@@ -322,7 +322,7 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
     if ((rogueLikeMapData.getRlwCampaignId() ?? 0) <= 0) {
         return Utils_ClientErrorCode.ClientErrorCode.RmProvider_01;
     }
-    if ((rogueLikeMapData.getLevelId() ?? -1) < 0) {
+    if ((rogueLikeMapData.getLevelId() ?? 0) <= 0) {
         return Utils_ClientErrorCode.ClientErrorCode.RmProvider_02;
     }
     if ((rogueLikeMapData.getRevision() ?? -1) < 0) {
