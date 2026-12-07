@@ -195,14 +195,6 @@ test('shop pricing, diff deduction, direct upgrade and reroll escalation satisfy
   const globalCfg = RogueLikeGlobalCfg.fromJson({
     rerollBasePrice: 50,
     rerollPriceIncrement: 25,
-    easyRewardRarityWeightMultipliers: [100, 100, 100, 100],
-    normalRewardRarityWeightMultipliers: [100, 100, 100, 100],
-    hardRewardRarityWeightMultipliers: [100, 100, 100, 100],
-    nightmareRewardRarityWeightMultipliers: [100, 100, 100, 100],
-    easyShopRarityWeightMultipliers: [100, 100, 100, 100],
-    normalShopRarityWeightMultipliers: [100, 100, 100, 100],
-    hardShopRarityWeightMultipliers: [100, 100, 100, 100],
-    nightmareShopRarityWeightMultipliers: [100, 100, 100, 100],
   })
   assert.equal(calculateShopRerollPrice(globalCfg, 0), 50)
   assert.equal(calculateShopRerollPrice(globalCfg, 1), 75)

@@ -6,14 +6,6 @@ export interface RogueLikeGlobalCfgJson extends $ProtoSchemaJsonBase {
     shopTalentSlotCount?: number | null | undefined;
     rerollBasePrice?: number | null | undefined;
     rerollPriceIncrement?: number | null | undefined;
-    easyRewardRarityWeightMultipliers: number[];
-    normalRewardRarityWeightMultipliers: number[];
-    hardRewardRarityWeightMultipliers: number[];
-    nightmareRewardRarityWeightMultipliers: number[];
-    easyShopRarityWeightMultipliers: number[];
-    normalShopRarityWeightMultipliers: number[];
-    hardShopRarityWeightMultipliers: number[];
-    nightmareShopRarityWeightMultipliers: number[];
 }
 
 export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
@@ -21,14 +13,6 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
     private _shopTalentSlotCount?: number | null | undefined;
     private _rerollBasePrice?: number | null | undefined;
     private _rerollPriceIncrement?: number | null | undefined;
-    private _easyRewardRarityWeightMultipliers: number[] = [];
-    private _normalRewardRarityWeightMultipliers: number[] = [];
-    private _hardRewardRarityWeightMultipliers: number[] = [];
-    private _nightmareRewardRarityWeightMultipliers: number[] = [];
-    private _easyShopRarityWeightMultipliers: number[] = [];
-    private _normalShopRarityWeightMultipliers: number[] = [];
-    private _hardShopRarityWeightMultipliers: number[] = [];
-    private _nightmareShopRarityWeightMultipliers: number[] = [];
 
     public static fromJson(obj: RogueLikeGlobalCfgJson): RogueLikeGlobalCfg {
         return new RogueLikeGlobalCfg().loadJson(obj);
@@ -38,14 +22,6 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
         this.setShopTalentSlotCount(obj.shopTalentSlotCount);
         this.setRerollBasePrice(obj.rerollBasePrice);
         this.setRerollPriceIncrement(obj.rerollPriceIncrement);
-        this.setEasyRewardRarityWeightMultipliers(obj.easyRewardRarityWeightMultipliers?.concat() ?? []);
-        this.setNormalRewardRarityWeightMultipliers(obj.normalRewardRarityWeightMultipliers?.concat() ?? []);
-        this.setHardRewardRarityWeightMultipliers(obj.hardRewardRarityWeightMultipliers?.concat() ?? []);
-        this.setNightmareRewardRarityWeightMultipliers(obj.nightmareRewardRarityWeightMultipliers?.concat() ?? []);
-        this.setEasyShopRarityWeightMultipliers(obj.easyShopRarityWeightMultipliers?.concat() ?? []);
-        this.setNormalShopRarityWeightMultipliers(obj.normalShopRarityWeightMultipliers?.concat() ?? []);
-        this.setHardShopRarityWeightMultipliers(obj.hardShopRarityWeightMultipliers?.concat() ?? []);
-        this.setNightmareShopRarityWeightMultipliers(obj.nightmareShopRarityWeightMultipliers?.concat() ?? []);
         return this;
     }
     public override toJson(obj?: RogueLikeGlobalCfgJson): RogueLikeGlobalCfgJson {
@@ -69,38 +45,6 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
         {
             const value = this.getRerollPriceIncrement();
             (value != null) && (obj.rerollPriceIncrement = value);
-        }
-
-        {
-            obj.easyRewardRarityWeightMultipliers = this.getEasyRewardRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.normalRewardRarityWeightMultipliers = this.getNormalRewardRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.hardRewardRarityWeightMultipliers = this.getHardRewardRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.nightmareRewardRarityWeightMultipliers = this.getNightmareRewardRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.easyShopRarityWeightMultipliers = this.getEasyShopRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.normalShopRarityWeightMultipliers = this.getNormalShopRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.hardShopRarityWeightMultipliers = this.getHardShopRarityWeightMultipliers().concat();
-        }
-
-        {
-            obj.nightmareShopRarityWeightMultipliers = this.getNightmareShopRarityWeightMultipliers().concat();
         }
         return obj;
     }
@@ -134,102 +78,6 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
             }
         }
 
-        {
-            const value = this.getEasyRewardRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(82).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getNormalRewardRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(90).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getHardRewardRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(98).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getNightmareRewardRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(106).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getEasyShopRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(162).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getNormalShopRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(170).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getHardShopRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(178).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getNightmareShopRarityWeightMultipliers();
-            const length = value.length;
-            if (length) {
-                writer.uint32(186).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
         return writer;
     }
 
@@ -257,118 +105,6 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
 
                 case 4:
                     msg.setRerollPriceIncrement(reader.int32());
-                    break;
-
-                case 10:
-                    {
-                        const arr = msg._easyRewardRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 11:
-                    {
-                        const arr = msg._normalRewardRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 12:
-                    {
-                        const arr = msg._hardRewardRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 13:
-                    {
-                        const arr = msg._nightmareRewardRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 20:
-                    {
-                        const arr = msg._easyShopRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 21:
-                    {
-                        const arr = msg._normalShopRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 22:
-                    {
-                        const arr = msg._hardShopRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 23:
-                    {
-                        const arr = msg._nightmareShopRarityWeightMultipliers;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
                     break;
 
                 default:
@@ -442,61 +178,5 @@ export class RogueLikeGlobalCfg extends $ProtoSchemaBase {
         } else {
             this._rerollPriceIncrement = value;
         }
-    }
-
-    public getEasyRewardRarityWeightMultipliers(): number[] {
-        return this._easyRewardRarityWeightMultipliers;
-    }
-    public setEasyRewardRarityWeightMultipliers(value: number[]): void {
-        this._easyRewardRarityWeightMultipliers = value;
-    }
-
-    public getNormalRewardRarityWeightMultipliers(): number[] {
-        return this._normalRewardRarityWeightMultipliers;
-    }
-    public setNormalRewardRarityWeightMultipliers(value: number[]): void {
-        this._normalRewardRarityWeightMultipliers = value;
-    }
-
-    public getHardRewardRarityWeightMultipliers(): number[] {
-        return this._hardRewardRarityWeightMultipliers;
-    }
-    public setHardRewardRarityWeightMultipliers(value: number[]): void {
-        this._hardRewardRarityWeightMultipliers = value;
-    }
-
-    public getNightmareRewardRarityWeightMultipliers(): number[] {
-        return this._nightmareRewardRarityWeightMultipliers;
-    }
-    public setNightmareRewardRarityWeightMultipliers(value: number[]): void {
-        this._nightmareRewardRarityWeightMultipliers = value;
-    }
-
-    public getEasyShopRarityWeightMultipliers(): number[] {
-        return this._easyShopRarityWeightMultipliers;
-    }
-    public setEasyShopRarityWeightMultipliers(value: number[]): void {
-        this._easyShopRarityWeightMultipliers = value;
-    }
-
-    public getNormalShopRarityWeightMultipliers(): number[] {
-        return this._normalShopRarityWeightMultipliers;
-    }
-    public setNormalShopRarityWeightMultipliers(value: number[]): void {
-        this._normalShopRarityWeightMultipliers = value;
-    }
-
-    public getHardShopRarityWeightMultipliers(): number[] {
-        return this._hardShopRarityWeightMultipliers;
-    }
-    public setHardShopRarityWeightMultipliers(value: number[]): void {
-        this._hardShopRarityWeightMultipliers = value;
-    }
-
-    public getNightmareShopRarityWeightMultipliers(): number[] {
-        return this._nightmareShopRarityWeightMultipliers;
-    }
-    public setNightmareShopRarityWeightMultipliers(value: number[]): void {
-        this._nightmareShopRarityWeightMultipliers = value;
     }
 }

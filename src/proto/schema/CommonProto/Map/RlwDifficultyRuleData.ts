@@ -8,8 +8,8 @@ export interface RlwDifficultyRuleDataJson extends $ProtoSchemaJsonBase {
     standardOperationsCount?: number | null | undefined;
     scoreMultiplierPct?: number | null | undefined;
     guaranteedScore?: number | null | undefined;
-    rewardRarityWeightMultiplierOverride: number[];
-    shopRarityWeightMultiplierOverride: number[];
+    rewardRarityWeightMultipliers: number[];
+    shopRarityWeightMultipliers: number[];
 }
 
 export class RlwDifficultyRuleData extends $ProtoSchemaBase {
@@ -19,8 +19,8 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
     private _standardOperationsCount?: number | null | undefined;
     private _scoreMultiplierPct?: number | null | undefined;
     private _guaranteedScore?: number | null | undefined;
-    private _rewardRarityWeightMultiplierOverride: number[] = [];
-    private _shopRarityWeightMultiplierOverride: number[] = [];
+    private _rewardRarityWeightMultipliers: number[] = [];
+    private _shopRarityWeightMultipliers: number[] = [];
 
     public static fromJson(obj: RlwDifficultyRuleDataJson): RlwDifficultyRuleData {
         return new RlwDifficultyRuleData().loadJson(obj);
@@ -32,8 +32,8 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         this.setStandardOperationsCount(obj.standardOperationsCount);
         this.setScoreMultiplierPct(obj.scoreMultiplierPct);
         this.setGuaranteedScore(obj.guaranteedScore);
-        this.setRewardRarityWeightMultiplierOverride(obj.rewardRarityWeightMultiplierOverride?.concat() ?? []);
-        this.setShopRarityWeightMultiplierOverride(obj.shopRarityWeightMultiplierOverride?.concat() ?? []);
+        this.setRewardRarityWeightMultipliers(obj.rewardRarityWeightMultipliers?.concat() ?? []);
+        this.setShopRarityWeightMultipliers(obj.shopRarityWeightMultipliers?.concat() ?? []);
         return this;
     }
     public override toJson(obj?: RlwDifficultyRuleDataJson): RlwDifficultyRuleDataJson {
@@ -70,11 +70,11 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         }
 
         {
-            obj.rewardRarityWeightMultiplierOverride = this.getRewardRarityWeightMultiplierOverride().concat();
+            obj.rewardRarityWeightMultipliers = this.getRewardRarityWeightMultipliers().concat();
         }
 
         {
-            obj.shopRarityWeightMultiplierOverride = this.getShopRarityWeightMultiplierOverride().concat();
+            obj.shopRarityWeightMultipliers = this.getShopRarityWeightMultipliers().concat();
         }
         return obj;
     }
@@ -123,7 +123,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getRewardRarityWeightMultiplierOverride();
+            const value = this.getRewardRarityWeightMultipliers();
             const length = value.length;
             if (length) {
                 writer.uint32(58).fork();
@@ -135,7 +135,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getShopRarityWeightMultiplierOverride();
+            const value = this.getShopRarityWeightMultipliers();
             const length = value.length;
             if (length) {
                 writer.uint32(66).fork();
@@ -185,7 +185,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
 
                 case 7:
                     {
-                        const arr = msg._rewardRarityWeightMultiplierOverride;
+                        const arr = msg._rewardRarityWeightMultipliers;
                         if ((tag & 7) === 2) {
                             const end2 = reader.uint32() + reader.pos;
                             while (reader.pos < end2) {
@@ -199,7 +199,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
 
                 case 8:
                     {
-                        const arr = msg._shopRarityWeightMultiplierOverride;
+                        const arr = msg._shopRarityWeightMultipliers;
                         if ((tag & 7) === 2) {
                             const end2 = reader.uint32() + reader.pos;
                             while (reader.pos < end2) {
@@ -312,17 +312,17 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         }
     }
 
-    public getRewardRarityWeightMultiplierOverride(): number[] {
-        return this._rewardRarityWeightMultiplierOverride;
+    public getRewardRarityWeightMultipliers(): number[] {
+        return this._rewardRarityWeightMultipliers;
     }
-    public setRewardRarityWeightMultiplierOverride(value: number[]): void {
-        this._rewardRarityWeightMultiplierOverride = value;
+    public setRewardRarityWeightMultipliers(value: number[]): void {
+        this._rewardRarityWeightMultipliers = value;
     }
 
-    public getShopRarityWeightMultiplierOverride(): number[] {
-        return this._shopRarityWeightMultiplierOverride;
+    public getShopRarityWeightMultipliers(): number[] {
+        return this._shopRarityWeightMultipliers;
     }
-    public setShopRarityWeightMultiplierOverride(value: number[]): void {
-        this._shopRarityWeightMultiplierOverride = value;
+    public setShopRarityWeightMultipliers(value: number[]): void {
+        this._shopRarityWeightMultipliers = value;
     }
 }

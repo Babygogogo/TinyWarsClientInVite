@@ -172,14 +172,6 @@ test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', a
       shopTalentSlotCount: 4,
       rerollBasePrice: 100,
       rerollPriceIncrement: 50,
-      easyRewardRarityWeightMultipliers: [1, 1, 1, 1],
-      normalRewardRarityWeightMultipliers: [1, 1, 1, 1],
-      hardRewardRarityWeightMultipliers: [1, 1, 1, 1],
-      nightmareRewardRarityWeightMultipliers: [1, 1, 1, 1],
-      easyShopRarityWeightMultipliers: [1, 1, 1, 1],
-      normalShopRarityWeightMultipliers: [1, 1, 1, 1],
-      hardShopRarityWeightMultipliers: [1, 1, 1, 1],
-      nightmareShopRarityWeightMultipliers: [1, 1, 1, 1],
     }],
     RogueLikeTalent: [
       {

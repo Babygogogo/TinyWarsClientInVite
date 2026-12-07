@@ -66,22 +66,22 @@ export function calculateShopRerollPrice(globalCfg: RogueLikeGlobalCfg, shopRero
     });
 }
 
-export function getRewardRarityWeightMultipliers(globalCfg: RogueLikeGlobalCfg, difficultyId: RogueLike_Constants.DifficultyId): number[] {
+export function getDefaultRewardRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return globalCfg.getEasyRewardRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Normal    : return globalCfg.getNormalRewardRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Hard      : return globalCfg.getHardRewardRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Nightmare : return globalCfg.getNightmareRewardRarityWeightMultipliers();
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 50, 15, 5];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 60, 25, 10];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 40, 20];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 55, 35];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
 
-export function getShopRarityWeightMultipliers(globalCfg: RogueLikeGlobalCfg, difficultyId: RogueLike_Constants.DifficultyId): number[] {
+export function getDefaultShopRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return globalCfg.getEasyShopRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Normal    : return globalCfg.getNormalShopRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Hard      : return globalCfg.getHardShopRarityWeightMultipliers();
-        case RogueLike_Constants.DifficultyId.Nightmare : return globalCfg.getNightmareShopRarityWeightMultipliers();
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 50, 15, 5];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 60, 25, 10];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 40, 20];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 55, 35];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
@@ -157,16 +157,16 @@ export function getDifficultyNameTextType(difficultyId: RogueLike_Constants.Diff
     }
 }
 
-export function createDefaultRlwDifficultyRuleData(difficultyId: number, templateWarRuleId: number): RlwDifficultyRuleData {
+export function createDefaultRlwDifficultyRuleData(difficultyId: RogueLike_Constants.DifficultyId, templateWarRuleId: number): RlwDifficultyRuleData {
     return RlwDifficultyRuleData.fromJson({
-        difficultyId                         : difficultyId,
-        templateWarRuleId                    : templateWarRuleId,
-        standardTurns                        : 10,
-        standardOperationsCount              : 50,
-        scoreMultiplierPct                   : 100,
-        guaranteedScore                      : 1000,
-        rewardRarityWeightMultiplierOverride : [],
-        shopRarityWeightMultiplierOverride   : [],
+        difficultyId                  : difficultyId,
+        templateWarRuleId             : templateWarRuleId,
+        standardTurns                 : 10,
+        standardOperationsCount       : 50,
+        scoreMultiplierPct            : 100,
+        guaranteedScore               : 1000,
+        rewardRarityWeightMultipliers : getDefaultRewardRarityWeightMultipliers(difficultyId),
+        shopRarityWeightMultipliers   : getDefaultShopRarityWeightMultipliers(difficultyId),
     });
 }
 
@@ -287,10 +287,10 @@ export function setDifficultyRuleEnabled({
     }
 }
 
-export function parseRarityWeightMultiplierOverride(rawText: string): number[] | null {
+export function parseRarityWeightMultipliers(rawText: string): number[] | null {
     const trimmed = rawText.trim();
     if (trimmed.length === 0) {
-        return [];
+        return null;
     }
 
     const parts = trimmed.split(",").map(v => v.trim());
@@ -335,8 +335,9 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
         return Utils_ClientErrorCode.ClientErrorCode.RmProvider_04;
     }
 
-    const validRuleIdSet  = new Set(mapRawData.getTemplateWarRuleArray().map(v => v.getRuleId()));
-    const difficultyIdSet = new Set<number>();
+    const validRuleIdSet         = new Set(mapRawData.getTemplateWarRuleArray().map(v => v.getRuleId()));
+    const usedTemplateWarRuleIdSet = new Set<number>();
+    const difficultyIdSet        = new Set<number>();
     for (const rule of difficultyRuleArray) {
         const difficultyId = rule.getDifficultyId() ?? 0;
         if ((!RogueLike_Constants.AllDifficultyIdArray.includes(difficultyId as RogueLike_Constants.DifficultyId)) ||
@@ -350,6 +351,10 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
         if (!validRuleIdSet.has(templateWarRuleId)) {
             return Utils_ClientErrorCode.ClientErrorCode.RmProvider_06;
         }
+        if (usedTemplateWarRuleIdSet.has(templateWarRuleId)) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_15;
+        }
+        usedTemplateWarRuleIdSet.add(templateWarRuleId);
 
         if ((rule.getStandardTurns() ?? 0) < 1) {
             return Utils_ClientErrorCode.ClientErrorCode.RmProvider_07;
@@ -364,24 +369,20 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
             return Utils_ClientErrorCode.ClientErrorCode.RmProvider_10;
         }
 
-        const rewardOverride = rule.getRewardRarityWeightMultiplierOverride();
-        if (rewardOverride.length > 0) {
-            if (rewardOverride.length !== RogueLike_Constants.AllRarityIdArray.length) {
-                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_11;
-            }
-            if (rewardOverride.some(v => v < 0)) {
-                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_12;
-            }
+        const rewardMultipliers = rule.getRewardRarityWeightMultipliers();
+        if (rewardMultipliers.length !== RogueLike_Constants.AllRarityIdArray.length) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_11;
+        }
+        if (rewardMultipliers.some(v => v < 0)) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_12;
         }
 
-        const shopOverride = rule.getShopRarityWeightMultiplierOverride();
-        if (shopOverride.length > 0) {
-            if (shopOverride.length !== RogueLike_Constants.AllRarityIdArray.length) {
-                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_13;
-            }
-            if (shopOverride.some(v => v < 0)) {
-                return Utils_ClientErrorCode.ClientErrorCode.RmProvider_14;
-            }
+        const shopMultipliers = rule.getShopRarityWeightMultipliers();
+        if (shopMultipliers.length !== RogueLike_Constants.AllRarityIdArray.length) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_13;
+        }
+        if (shopMultipliers.some(v => v < 0)) {
+            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_14;
         }
     }
 

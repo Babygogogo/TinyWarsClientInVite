@@ -771,26 +771,41 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const mapRawData = proto.MapRawData.fromJson({
     playersCountUnneutral: 2,
     mapNameArray: [{ languageType: 1, text: 'Two Diff Level' }],
-    templateWarRuleArray: [{
-      ruleId: 0,
-      ruleNameArray: [{ languageType: 1, text: 'Rule 0' }],
-      warRuleCommonData: {
-        hasFogByDefault: false,
-        defaultWeatherType: 1,
-        playerRuleList: [
-          { playerIndex: 1, teamIndex: 1 },
-          { playerIndex: 2, teamIndex: 2, rlwAiCoId: 10002 },
-        ],
+    templateWarRuleArray: [
+      {
+        ruleId: 0,
+        ruleNameArray: [{ languageType: 1, text: 'Rule 0' }],
+        warRuleCommonData: {
+          hasFogByDefault: false,
+          defaultWeatherType: 1,
+          playerRuleList: [
+            { playerIndex: 1, teamIndex: 1 },
+            { playerIndex: 2, teamIndex: 2, rlwAiCoId: 10002 },
+          ],
+        },
+        taskObjectiveIdArray: [],
       },
-      taskObjectiveIdArray: [],
-    }],
+      {
+        ruleId: 1,
+        ruleNameArray: [{ languageType: 1, text: 'Rule 1' }],
+        warRuleCommonData: {
+          hasFogByDefault: false,
+          defaultWeatherType: 1,
+          playerRuleList: [
+            { playerIndex: 1, teamIndex: 1 },
+            { playerIndex: 2, teamIndex: 2, rlwAiCoId: 10002 },
+          ],
+        },
+        taskObjectiveIdArray: [],
+      },
+    ],
     rogueLikeMapData: {
       rlwCampaignId: 1,
       levelId: 0,
       revision: 1,
       difficultyRuleArray: [
-        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000 },
-        { difficultyId: 4, templateWarRuleId: 0, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000 },
+        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 65, 40, 20], shopRarityWeightMultipliers: [60, 65, 40, 20] },
+        { difficultyId: 4, templateWarRuleId: 1, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000, rewardRarityWeightMultipliers: [40, 60, 55, 35], shopRarityWeightMultipliers: [40, 60, 55, 35] },
       ],
     },
   })

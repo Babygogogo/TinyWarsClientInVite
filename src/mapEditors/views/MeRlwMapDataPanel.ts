@@ -60,13 +60,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyGuaranteedScore!    : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelGuaranteedScore!          : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelRewardRarityOverrideTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyRewardRarityOverride! : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelRewardRarityOverride!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelRewardRarityMultipliersTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyRewardRarityMultipliers! : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelRewardRarityMultipliers!       : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelShopRarityOverrideTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyShopRarityOverride!   : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelShopRarityOverride!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelShopRarityMultipliersTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyShopRarityMultipliers!   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelShopRarityMultipliers!         : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private readonly _labelStatus!                   : Ui_Interfaces_IUiLabel.IUiLabel;
 
@@ -88,9 +88,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupModifyStandardTurns,         callback : this._onTouchedStandardTurns },
             { ui : this._groupModifyStandardOps,           callback : this._onTouchedStandardOps },
             { ui : this._groupModifyScoreMultiplierPct,    callback : this._onTouchedScoreMultiplierPct },
-            { ui : this._groupModifyGuaranteedScore,       callback : this._onTouchedGuaranteedScore },
-            { ui : this._groupModifyRewardRarityOverride,  callback : this._onTouchedRewardRarityOverride },
-            { ui : this._groupModifyShopRarityOverride,    callback : this._onTouchedShopRarityOverride },
+            { ui : this._groupModifyGuaranteedScore,        callback : this._onTouchedGuaranteedScore },
+            { ui : this._groupModifyRewardRarityMultipliers,  callback : this._onTouchedRewardRarityMultipliers },
+            { ui : this._groupModifyShopRarityMultipliers,    callback : this._onTouchedShopRarityMultipliers },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -161,7 +161,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 this._updateView();
             }
         } else {
-            const defaultRuleId = war.getTemplateWarRuleArray()?.[0]?.getRuleId() ?? 0;
+            const templateRuleArray = war.getTemplateWarRuleArray();
+            const usedRuleIdSet     = new Set(rlwData.getDifficultyRuleArray().map(v => v.getTemplateWarRuleId() ?? -1));
+            const firstUnusedRule   = templateRuleArray.find(v => !usedRuleIdSet.has(v.getRuleId()));
+            const defaultRuleId     = firstUnusedRule?.getRuleId() ?? templateRuleArray[0]?.getRuleId() ?? 0;
             if (RogueLike_Utils.setDifficultyRuleEnabled({
                 rogueLikeMapData         : rlwData,
                 difficultyId             : difficultyId,
@@ -282,23 +285,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
-    private _onTouchedRewardRarityOverride(): void {
-        this._openRarityOverrideInput(
-            () => Lang_Utils.getText(Lang_TextType.TextType.RlwRewardRarityOverride),
-            rule => rule.getRewardRarityWeightMultiplierOverride(),
-            (rule, arr) => rule.setRewardRarityWeightMultiplierOverride(arr),
+    private _onTouchedRewardRarityMultipliers(): void {
+        this._openRarityMultipliersInput(
+            () => Lang_Utils.getText(Lang_TextType.TextType.RlwRewardRarityMultipliers),
+            rule => rule.getRewardRarityWeightMultipliers(),
+            (rule, arr) => rule.setRewardRarityWeightMultipliers(arr),
         );
     }
 
-    private _onTouchedShopRarityOverride(): void {
-        this._openRarityOverrideInput(
-            () => Lang_Utils.getText(Lang_TextType.TextType.RlwShopRarityOverride),
-            rule => rule.getShopRarityWeightMultiplierOverride(),
-            (rule, arr) => rule.setShopRarityWeightMultiplierOverride(arr),
+    private _onTouchedShopRarityMultipliers(): void {
+        this._openRarityMultipliersInput(
+            () => Lang_Utils.getText(Lang_TextType.TextType.RlwShopRarityMultipliers),
+            rule => rule.getShopRarityWeightMultipliers(),
+            (rule, arr) => rule.setShopRarityWeightMultipliers(arr),
         );
     }
 
-    private _openRarityOverrideInput(
+    private _openRarityMultipliersInput(
         getTitle : () => string,
         getter   : (rule: RlwDifficultyRuleData) => number[],
         setter   : (rule: RlwDifficultyRuleData, arr: number[]) => void,
@@ -313,14 +316,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const currentArr = getter(rule);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputPanel, {
             title        : getTitle(),
-            tips         : "e.g. 0,0,0,100 (empty = global table)",
+            tips         : "e.g. 80,60,25,10",
             currentValue : currentArr.join(","),
             maxChars     : 64,
             charRestrict : "0-9, ",
-            canBeEmpty   : true,
+            canBeEmpty   : false,
             isAutoClose  : false,
             callback     : panel => {
-                const parsed = RogueLike_Utils.parseRarityWeightMultiplierOverride(panel.getInputText());
+                const parsed = RogueLike_Utils.parseRarityWeightMultipliers(panel.getInputText());
                 if (parsed == null) {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                     return;
@@ -365,8 +368,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelStandardOpsTitle.setLangText(Lang_TextType.TextType.RlwStandardOps);
         this._labelScoreMultiplierPctTitle.setLangText(Lang_TextType.TextType.RlwScoreMultiplierPct);
         this._labelGuaranteedScoreTitle.setLangText(Lang_TextType.TextType.RlwGuaranteedScore);
-        this._labelRewardRarityOverrideTitle.setLangText(Lang_TextType.TextType.RlwRewardRarityOverride);
-        this._labelShopRarityOverrideTitle.setLangText(Lang_TextType.TextType.RlwShopRarityOverride);
+        this._labelRewardRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwRewardRarityMultipliers);
+        this._labelShopRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwShopRarityMultipliers);
     }
 
     private _updateDifficultyButtons(): void {
@@ -414,20 +417,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._labelStandardOps.setText(`--`);
             this._labelScoreMultiplierPct.setText(`--`);
             this._labelGuaranteedScore.setText(`--`);
-            this._labelRewardRarityOverride.setText(`--`);
-            this._labelShopRarityOverride.setText(`--`);
+            this._labelRewardRarityMultipliers.setText(`--`);
+            this._labelRewardRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
+            this._labelShopRarityMultipliers.setText(`--`);
+            this._labelShopRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
             return;
         }
 
-        const ruleId       = rule.getTemplateWarRuleId() ?? 0;
-        const templateRule = war.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId);
+        const ruleId          = rule.getTemplateWarRuleId() ?? 0;
+        const templateRule    = war.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId);
+        const hasDuplicateId  = rlwData != null && rlwData.getDifficultyRuleArray().some(v =>
+            (v.getDifficultyId() !== rule.getDifficultyId()) && ((v.getTemplateWarRuleId() ?? 0) === ruleId),
+        );
         if (templateRule == null) {
             this._labelTemplateWarRule.setText(`#${ruleId} (missing)`);
             this._labelTemplateWarRule.setTextColor(Graphics_Constants.ColorValue.Red);
         } else {
             const ruleName = Lang_Utils.getLanguageText({ textArray : templateRule.getRuleNameArray() }) ?? Lang_Utils.getText(Lang_TextType.TextType.B0277);
             this._labelTemplateWarRule.setText(`#${ruleId} ${ruleName}`);
-            this._labelTemplateWarRule.setTextColor(Graphics_Constants.ColorValue.White);
+            this._labelTemplateWarRule.setTextColor(hasDuplicateId ? Graphics_Constants.ColorValue.Red : Graphics_Constants.ColorValue.White);
         }
 
         this._labelStandardTurns.setText(`${rule.getStandardTurns() ?? 0}`);
@@ -435,11 +443,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelScoreMultiplierPct.setText(`${rule.getScoreMultiplierPct() ?? 0}%`);
         this._labelGuaranteedScore.setText(`${rule.getGuaranteedScore() ?? 0}`);
 
-        const rewardArr = rule.getRewardRarityWeightMultiplierOverride();
-        this._labelRewardRarityOverride.setText(rewardArr.length ? rewardArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
+        const rewardArr     = rule.getRewardRarityWeightMultipliers();
+        const isRewardValid = (rewardArr.length === RogueLike_Constants.AllRarityIdArray.length) && (rewardArr.every(v => v >= 0));
+        this._labelRewardRarityMultipliers.setText(rewardArr.length ? rewardArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
+        this._labelRewardRarityMultipliers.setTextColor(isRewardValid ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Red);
 
-        const shopArr = rule.getShopRarityWeightMultiplierOverride();
-        this._labelShopRarityOverride.setText(shopArr.length ? shopArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
+        const shopArr     = rule.getShopRarityWeightMultipliers();
+        const isShopValid = (shopArr.length === RogueLike_Constants.AllRarityIdArray.length) && (shopArr.every(v => v >= 0));
+        this._labelShopRarityMultipliers.setText(shopArr.length ? shopArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
+        this._labelShopRarityMultipliers.setTextColor(isShopValid ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Red);
     }
 
     private async _updateStatus(): Promise<void> {
