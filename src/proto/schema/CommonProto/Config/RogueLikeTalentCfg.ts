@@ -18,7 +18,8 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     maxLevelOrder?: number | null | undefined;
     buyPrice?: number | null | undefined;
     sellPrice?: number | null | undefined;
-    conCoZoneRadius?: number | null | undefined;
+    conMinCoZoneRadius?: number | null | undefined;
+    conMaxCoZoneRadius?: number | null | undefined;
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
@@ -46,7 +47,8 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _maxLevelOrder?: number | null | undefined;
     private _buyPrice?: number | null | undefined;
     private _sellPrice?: number | null | undefined;
-    private _conCoZoneRadius?: number | null | undefined;
+    private _conMinCoZoneRadius?: number | null | undefined;
+    private _conMaxCoZoneRadius?: number | null | undefined;
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
@@ -76,7 +78,8 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setMaxLevelOrder(obj.maxLevelOrder);
         this.setBuyPrice(obj.buyPrice);
         this.setSellPrice(obj.sellPrice);
-        this.setConCoZoneRadius(obj.conCoZoneRadius);
+        this.setConMinCoZoneRadius(obj.conMinCoZoneRadius);
+        this.setConMaxCoZoneRadius(obj.conMaxCoZoneRadius);
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
@@ -171,8 +174,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getConCoZoneRadius();
-            (value != null) && (obj.conCoZoneRadius = value);
+            const value = this.getConMinCoZoneRadius();
+            (value != null) && (obj.conMinCoZoneRadius = value);
+        }
+
+        {
+            const value = this.getConMaxCoZoneRadius();
+            (value != null) && (obj.conMaxCoZoneRadius = value);
         }
 
         {
@@ -328,9 +336,16 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getConCoZoneRadius();
+            const value = this.getConMinCoZoneRadius();
             if (value != null) {
                 writer.uint32(136).int32(value);
+            }
+        }
+
+        {
+            const value = this.getConMaxCoZoneRadius();
+            if (value != null) {
+                writer.uint32(144).int32(value);
             }
         }
 
@@ -483,7 +498,11 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     break;
 
                 case 17:
-                    msg.setConCoZoneRadius(reader.int32());
+                    msg.setConMinCoZoneRadius(reader.int32());
+                    break;
+
+                case 18:
+                    msg.setConMaxCoZoneRadius(reader.int32());
                     break;
 
                 case 30:
@@ -789,14 +808,24 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
     }
 
-    public checkHasConCoZoneRadius(): boolean {
-        return this._conCoZoneRadius != null;
+    public checkHasConMinCoZoneRadius(): boolean {
+        return this._conMinCoZoneRadius != null;
     }
-    public getConCoZoneRadius(): number | null | undefined {
-        return this._conCoZoneRadius;
+    public getConMinCoZoneRadius(): number | null | undefined {
+        return this._conMinCoZoneRadius;
     }
-    public setConCoZoneRadius(value: number | null | undefined): void {
-        this._conCoZoneRadius = value;
+    public setConMinCoZoneRadius(value: number | null | undefined): void {
+        this._conMinCoZoneRadius = value;
+    }
+
+    public checkHasConMaxCoZoneRadius(): boolean {
+        return this._conMaxCoZoneRadius != null;
+    }
+    public getConMaxCoZoneRadius(): number | null | undefined {
+        return this._conMaxCoZoneRadius;
+    }
+    public setConMaxCoZoneRadius(value: number | null | undefined): void {
+        this._conMaxCoZoneRadius = value;
     }
 
     public checkHasCoMaxBoardCountOffset(): boolean {

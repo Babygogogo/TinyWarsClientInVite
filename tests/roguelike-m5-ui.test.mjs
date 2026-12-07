@@ -164,7 +164,7 @@ test('getRarityNameTextType and getRarityColor cover all rarities', async () => 
   assert.equal(new Set(colors).size, 5)
 })
 
-test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId and conCoZoneRadius', async () => {
+test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius, and conMaxCoZoneRadius', async () => {
   const { proto, internal } = await runtime
   const { checkIsCoCompatibleWithTalent } = internal.RogueLike_Utils
   const { EnergyTypeId } = internal.Cos_Constants
@@ -174,7 +174,9 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId and conCoZoneRadius'
     System: [{}],
     CoBasic: [
       { coId: 101, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
-      { coId: 102, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, isEnabled: true, isEnabledForRlw: true },
+      { coId: 102, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 1, isEnabled: true, isEnabledForRlw: true },
+      { coId: 103, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, isEnabled: true, isEnabledForRlw: true },
+      { coId: 104, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 3, isEnabled: true, isEnabledForRlw: true },
       { coId: 201, coEnergyTypeId: EnergyTypeId.Trilogy, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
     ],
     RogueLikeGlobal: [{
@@ -185,26 +187,62 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId and conCoZoneRadius'
     }],
     RogueLikeTalent: [
       { talentId: 1, isEnabled: true, groupId: 1, level: 1, coEnergyTypeId: 0, rarity: 0, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 2, isEnabled: true, groupId: 2, level: 1, coEnergyTypeId: 0, conCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 3, isEnabled: true, groupId: 3, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 2, isEnabled: true, groupId: 2, level: 1, coEnergyTypeId: 0, conMinCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 3, isEnabled: true, groupId: 3, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 4, isEnabled: true, groupId: 4, level: 1, coEnergyTypeId: 0, conMaxCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 5, isEnabled: true, groupId: 5, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 6, isEnabled: true, groupId: 6, level: 1, coEnergyTypeId: 0, conMinCoZoneRadius: 1, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 7, isEnabled: true, groupId: 7, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
     ],
   })
 
   const gcData = new GameConfig('test', rawConfig)
   const tAny = gcData.getRogueLikeTalentCfg(1)
-  const tRadius0 = gcData.getRogueLikeTalentCfg(2)
-  const tRadius2 = gcData.getRogueLikeTalentCfg(3)
+  const tMin0 = gcData.getRogueLikeTalentCfg(2)
+  const tMin2 = gcData.getRogueLikeTalentCfg(3)
+  const tMax0 = gcData.getRogueLikeTalentCfg(4)
+  const tMax2 = gcData.getRogueLikeTalentCfg(5)
+  const tRange12 = gcData.getRogueLikeTalentCfg(6)
+  const tExact2 = gcData.getRogueLikeTalentCfg(7)
 
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tAny, 101, EnergyTypeId.Dor), true)
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tAny, 201, EnergyTypeId.Trilogy), true)
 
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 101, EnergyTypeId.Dor), true)
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 102, EnergyTypeId.Dor), false)
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 201, EnergyTypeId.Trilogy), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 101, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 102, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 103, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 104, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 201, EnergyTypeId.Trilogy), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin0, 999, EnergyTypeId.Dor), false)
 
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 102, EnergyTypeId.Dor), true)
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 101, EnergyTypeId.Dor), false)
-  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 201, EnergyTypeId.Trilogy), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin2, 101, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin2, 102, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin2, 103, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin2, 104, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMin2, 201, EnergyTypeId.Trilogy), false)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax0, 101, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax0, 102, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax0, 103, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax0, 201, EnergyTypeId.Trilogy), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax0, 999, EnergyTypeId.Dor), false)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax2, 101, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax2, 102, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax2, 103, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax2, 104, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tMax2, 201, EnergyTypeId.Trilogy), false)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRange12, 101, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRange12, 102, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRange12, 103, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRange12, 104, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRange12, 201, EnergyTypeId.Trilogy), false)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 102, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 103, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 104, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 201, EnergyTypeId.Trilogy), false)
 })
 
 test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', async () => {

@@ -438,13 +438,20 @@ export function checkIsCoCompatibleWithTalent(
         return false;
     }
 
-    const conCoZoneRadius = talentCfg.getConCoZoneRadius();
-    if (conCoZoneRadius != null) {
+    const conMinCoZoneRadius = talentCfg.getConMinCoZoneRadius();
+    const conMaxCoZoneRadius = talentCfg.getConMaxCoZoneRadius();
+    if ((conMinCoZoneRadius != null) || (conMaxCoZoneRadius != null)) {
         const coCfg = gameConfig.getCoBasicCfg(coId);
         if ((lockedCoEnergyTypeId !== Cos_Constants.EnergyTypeId.Dor) ||
             (coCfg == null) ||
-            (coCfg.getCoEnergyTypeId() !== Cos_Constants.EnergyTypeId.Dor) ||
-            (coCfg.getZoneRadius() !== conCoZoneRadius)
+            (coCfg.getCoEnergyTypeId() !== Cos_Constants.EnergyTypeId.Dor)
+        ) {
+            return false;
+        }
+
+        const zoneRadius = coCfg.getZoneRadius();
+        if (((conMinCoZoneRadius != null) && (zoneRadius < conMinCoZoneRadius)) ||
+            ((conMaxCoZoneRadius != null) && (zoneRadius > conMaxCoZoneRadius))
         ) {
             return false;
         }
