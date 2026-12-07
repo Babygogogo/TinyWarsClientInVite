@@ -224,7 +224,6 @@ import type { S as MsgRlwGetMapRawDataArrayS } from "../proto/schema/CommonProto
 import type { S as MsgRlwGetMapTimestampS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapTimestamp/S.ts";
 import type { S as MsgRlwGetUserSaveFullDataS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveFullData/S.ts";
 import type { S as MsgRlwGetUserSaveTimestampsS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveTimestamps/S.ts";
-import type { S as MsgRlwLeaveCampS } from "../proto/schema/CommonProto/NetMessage/MsgRlwLeaveCamp/S.ts";
 import type { S as MsgRlwLevelClearValidatedS } from "../proto/schema/CommonProto/NetMessage/MsgRlwLevelClearValidated/S.ts";
 import type { S as MsgRlwSaveWarS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSaveWar/S.ts";
 import type { S as MsgRlwShopBuyTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyTalent/S.ts";
@@ -582,7 +581,6 @@ export type Mapping = {
     MsgRlwShopUpgradeTalent: { msg: MsgRlwShopUpgradeTalentS };
     MsgRlwShopSellTalent: { msg: MsgRlwShopSellTalentS };
     MsgRlwShopReroll: { msg: MsgRlwShopRerollS };
-    MsgRlwLeaveCamp: { msg: MsgRlwLeaveCampS };
     MsgRlwLevelClearValidated: { msg: MsgRlwLevelClearValidatedS };
     MsgRlwLevelClearValidatedFailed: { msg: MsgRlwLevelClearValidatedS };
 

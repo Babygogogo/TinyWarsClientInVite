@@ -61,7 +61,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelNoShopItems!    : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _listShopTalent!      : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForShopTalentRenderer>;
     private readonly _btnReroll!           : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnLeaveCamp!        : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupNextLevel!      : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _zoomMap!             : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
@@ -86,7 +85,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _nextMapRawData       : MapRawData | null = null;
     private _selectedDifficultyId : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Normal;
     private _skinIdArray          : number[] = [];
-    private _isPreviewInShop      = false;
+    private _isViewingShop        : boolean | null = null;
     private _loadedMapLevelKey    = ``;
 
     public updateOnLoadedSkin(): void {
@@ -96,7 +95,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnAbandonRun,      callback : this._onTouchedBtnAbandonRun },
             { ui : this._btnToggleRightMode, callback : this._onTouchedBtnToggleRightMode },
             { ui : this._btnReroll,          callback : this._onTouchedBtnReroll },
-            { ui : this._btnLeaveCamp,       callback : this._onTouchedBtnLeaveCamp },
             { ui : this._btnDiff1,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Easy) },
             { ui : this._btnDiff2,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Normal) },
             { ui : this._btnDiff3,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Hard) },
@@ -113,7 +111,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwShopUpgradeTalent",        callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopSellTalent",           callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopReroll",               callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwLeaveCamp",                callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwDiscardPendingLevelClear", callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwConfirmLevelClear",        callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwAbandonRun",               callback : this._onNotifyMsgRlwAbandonRun },
@@ -129,7 +126,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
-        this._isPreviewInShop   = false;
+        this._isViewingShop     = null;
         this._loadedMapLevelKey = ``;
         await this._refreshAll(true);
     }
@@ -172,16 +169,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnToggleRightMode(): void {
-        this._isPreviewInShop = !this._isPreviewInShop;
+        this._isViewingShop = !this._isViewingShop;
         this._updateRightArea();
     }
 
     private _onTouchedBtnReroll(): void {
         RogueLike_Mains_Gateway.reqRlwShopReroll();
-    }
-
-    private _onTouchedBtnLeaveCamp(): void {
-        RogueLike_Mains_Gateway.reqRlwLeaveCamp();
     }
 
     private _selectDifficulty(difficultyId: RogueLike_Constants.DifficultyId): void {
@@ -326,8 +319,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._skinIdArray = [];
         }
 
-        if (worldSave.getPhase() !== RogueLike_Constants.RunPhase.CampShop) {
-            this._isPreviewInShop = false;
+        if (!this._checkHasShop(worldSave)) {
+            this._isViewingShop = false;
+        } else if (this._isViewingShop == null) {
+            this._isViewingShop = (worldSave.getPhase() === RogueLike_Constants.RunPhase.LevelReady)
+                && (worldSave.getShopTalentItemArray().length > 0);
         }
 
         await this._renderAll();
@@ -335,6 +331,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (worldSave.getPendingLevelClear() != null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
         }
+    }
+
+    private _checkCanUseShop(worldSave: WorldSave): boolean {
+        return (worldSave.getPendingLevelClear() == null)
+            && ((worldSave.getPhase() === RogueLike_Constants.RunPhase.LevelReady)
+                || (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar));
+    }
+
+    private _checkHasShop(worldSave: WorldSave): boolean {
+        return worldSave.getLastClearedDifficultyId() > 0;
+    }
+
+    private _checkWillClearWarSave(worldSave: WorldSave): boolean {
+        return (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar)
+            && RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, this._warSave);
     }
 
     private async _renderAll(): Promise<void> {
@@ -349,7 +360,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelOwnedTitle.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._labelNoOwned.setLangText(Lang_TextType.TextType.None);
         this._labelNoShopItems.setLangText(Lang_TextType.TextType.None);
-        this._btnLeaveCamp.setLangText(Lang_TextType.TextType.RlwLeaveCamp);
         this._labelForcesTitle.setLangText(Lang_TextType.TextType.RlwForceColors);
         this._btnStartLevel.setLangText(Lang_TextType.TextType.RlwStartLevel);
         this._btnLoadWarSave.setLangText(Lang_TextType.TextType.RlwLoadWarSave);
@@ -381,15 +391,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // Owned Talents
         const ownedIds = worldSave.getOwnedTalentIdArray();
         this._labelBonusSummary.setText(RogueLike_Utils.formatPlayerAttributeBonusSummary(gameConfig, ownedIds));
-        const isInShop = worldSave.getPhase() === RogueLike_Constants.RunPhase.CampShop;
+        const canUseShop       = this._checkCanUseShop(worldSave);
+        const willClearWarSave = this._checkWillClearWarSave(worldSave);
         const ownedData: DataForOwnedTalentRenderer[] = [];
         for (const talentId of ownedIds) {
             if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
                 ownedData.push({
                     talentId,
                     gameConfig,
-                    gold     : worldSave.getGold(),
-                    isInShop : isInShop,
+                    gold                 : worldSave.getGold(),
+                    canUseShop,
+                    willClearWarSave,
                     lockedCoEnergyTypeId : worldSave.getLockedCoEnergyTypeId(),
                 });
             }
@@ -407,13 +419,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const isInShop = worldSave.getPhase() === RogueLike_Constants.RunPhase.CampShop;
-        this._btnToggleRightMode.setIsVisible(isInShop);
+        const hasShop = this._checkHasShop(worldSave);
+        this._btnToggleRightMode.setIsVisible(hasShop);
 
-        const showShop = isInShop && !this._isPreviewInShop;
+        const showShop = hasShop && !!this._isViewingShop;
         this._groupShop.setIsVisible(showShop);
         this._groupNextLevel.setIsVisible(!showShop);
-        this._groupBattleActions.setIsVisible(!isInShop);
+        this._groupBattleActions.setIsVisible(true);
 
         if (showShop) {
             this._labelRightTitle.setLangText(Lang_TextType.TextType.RlwTalentShop);
@@ -427,8 +439,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateShopArea(worldSave: WorldSave, gameConfig: GameConfigs_GameConfig.GameConfig): Promise<void> {
-        const ownedByGroup        = new Map<number, number>();
-        const ownedMutexGroupIds  = new Set<number>();
+        const canUseShop         = this._checkCanUseShop(worldSave);
+        const hasShop            = this._checkHasShop(worldSave);
+        const willClearWarSave   = this._checkWillClearWarSave(worldSave);
+        const ownedByGroup       = new Map<number, number>();
+        const ownedMutexGroupIds = new Set<number>();
         for (const ownedId of worldSave.getOwnedTalentIdArray()) {
             const cfg = gameConfig.getRogueLikeTalentCfg(ownedId);
             if (cfg != null) {
@@ -458,6 +473,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 talentId : item.getTalentId(),
                 isSold   : item.getIsSold(),
                 gold     : worldSave.getGold(),
+                canUseShop,
+                willClearWarSave,
                 ownedSameGroup,
                 hasMutexConflict,
                 gameConfig,
@@ -468,7 +485,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const rerollPrice = RogueLike_Utils.calculateShopRerollPrice(gameConfig.getRogueLikeGlobalCfg(), worldSave.getShopRerollCount());
         this._btnReroll.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwReroll)} (${rerollPrice})`);
-        const canReroll = worldSave.getGold() >= rerollPrice;
+        const canReroll = canUseShop && hasShop && (worldSave.getGold() >= rerollPrice);
         this._btnReroll.setIsTouchEnabled(canReroll);
         this._btnReroll.setAlpha(canReroll ? 1 : 0.5);
     }
@@ -615,7 +632,8 @@ interface DataForOwnedTalentRenderer extends Ui_Types_UiListItemData.UiListItemD
     talentId             : number;
     gameConfig           : GameConfigs_GameConfig.GameConfig;
     gold                 : number;
-    isInShop             : boolean;
+    canUseShop           : boolean;
+    willClearWarSave     : boolean;
     lockedCoEnergyTypeId : number;
 }
 class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOwnedTalentRenderer> {
@@ -638,7 +656,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
             return;
         }
 
-        const { talentId, gameConfig, gold, isInShop, lockedCoEnergyTypeId } = openData;
+        const { talentId, gameConfig, gold, canUseShop, lockedCoEnergyTypeId } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
@@ -652,7 +670,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 
         const nextTalentId = cfg.getNextLevelTalentId();
         const nextCfg      = nextTalentId > 0 ? gameConfig.getRogueLikeTalentCfg(nextTalentId) : null;
-        const canShowUpgrade = isInShop
+        const canShowUpgrade = canUseShop
             && (nextCfg != null)
             && (nextCfg.getIsEnabled())
             && ((nextCfg.getCoEnergyTypeId() === 0) || (nextCfg.getCoEnergyTypeId() === lockedCoEnergyTypeId));
@@ -666,15 +684,25 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
             this._btnUpgrade.setAlpha(canAfford ? 1 : 0.5);
         }
 
-        this._btnSell.setIsVisible(isInShop);
-        if (isInShop) {
+        this._btnSell.setIsVisible(canUseShop);
+        if (canUseShop) {
             this._btnSell.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwSell)} (+${cfg.getSellPrice()})`);
         }
     }
 
     private _onTouchedBtnUpgrade(): void {
-        const talentId = this.getOpenData()?.talentId;
-        if (talentId != null) {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+        const talentId = openData.talentId;
+        if (openData.willClearWarSave) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwUpgrade),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1042),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwShopUpgradeTalent(talentId),
+            });
+        } else {
             RogueLike_Mains_Gateway.reqRlwShopUpgradeTalent(talentId);
         }
     }
@@ -688,9 +716,12 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         if (cfg == null) {
             return;
         }
+        const baseText = `${RogueLike_Utils.getTalentName(openData.gameConfig, cfg)} (+${cfg.getSellPrice()} ${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)})`;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSell),
-            getContent : () => `${RogueLike_Utils.getTalentName(openData.gameConfig, cfg)} (+${cfg.getSellPrice()} ${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)})`,
+            getContent : () => openData.willClearWarSave
+                ? `${baseText}\n${Lang_Utils.getText(Lang_TextType.TextType.A1042)}`
+                : baseText,
             callback   : () => RogueLike_Mains_Gateway.reqRlwShopSellTalent(openData.talentId),
         });
     }
@@ -701,6 +732,8 @@ interface DataForShopTalentRenderer extends Ui_Types_UiListItemData.UiListItemDa
     talentId         : number;
     isSold           : boolean;
     gold             : number;
+    canUseShop       : boolean;
+    willClearWarSave : boolean;
     ownedSameGroup   : ReturnType<GameConfigs_GameConfig.GameConfig["getRogueLikeTalentCfg"]>;
     hasMutexConflict : boolean;
     gameConfig       : GameConfigs_GameConfig.GameConfig;
@@ -725,7 +758,7 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
             return;
         }
 
-        const { talentId, isSold, gold, ownedSameGroup, hasMutexConflict, gameConfig } = openData;
+        const { talentId, isSold, gold, canUseShop, ownedSameGroup, hasMutexConflict, gameConfig } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
@@ -756,7 +789,7 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
             this._btnBuy.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuy)} (${payPrice})`);
             const isMissingPrereq  = (ownedSameGroup == null) && cfg.getRequirePreviousLevel();
             const isNotHigherLevel = (ownedSameGroup != null) && (cfg.getLevel() <= ownedSameGroup.getLevel());
-            const canPurchase      = (!hasMutexConflict) && (!isMissingPrereq) && (!isNotHigherLevel) && (gold >= payPrice);
+            const canPurchase      = canUseShop && (!hasMutexConflict) && (!isMissingPrereq) && (!isNotHigherLevel) && (gold >= payPrice);
             this._btnBuy.setIsTouchEnabled(canPurchase);
             this._btnBuy.setAlpha(canPurchase ? 1 : 0.5);
         }
@@ -765,7 +798,15 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
     private _onTouchedBtnBuy(): void {
         const openData = this.getOpenData();
         if ((openData != null) && (!openData.isSold)) {
-            RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex);
+            if (openData.willClearWarSave) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwBuy),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1042),
+                    callback   : () => RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex),
+                });
+            } else {
+                RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex);
+            }
         }
     }
 }

@@ -225,7 +225,6 @@ import { MsgRlwGetMapRawDataArray as $Message$CommonProto$NetMessage$MsgRlwGetMa
 import { MsgRlwGetMapTimestamp as $Message$CommonProto$NetMessage$MsgRlwGetMapTimestamp, type MsgRlwGetMapTimestampJson as $Json$CommonProto$NetMessage$MsgRlwGetMapTimestamp } from "./MsgRlwGetMapTimestamp.js";
 import { MsgRlwGetUserSaveFullData as $Message$CommonProto$NetMessage$MsgRlwGetUserSaveFullData, type MsgRlwGetUserSaveFullDataJson as $Json$CommonProto$NetMessage$MsgRlwGetUserSaveFullData } from "./MsgRlwGetUserSaveFullData.js";
 import { MsgRlwGetUserSaveTimestamps as $Message$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps, type MsgRlwGetUserSaveTimestampsJson as $Json$CommonProto$NetMessage$MsgRlwGetUserSaveTimestamps } from "./MsgRlwGetUserSaveTimestamps.js";
-import { MsgRlwLeaveCamp as $Message$CommonProto$NetMessage$MsgRlwLeaveCamp, type MsgRlwLeaveCampJson as $Json$CommonProto$NetMessage$MsgRlwLeaveCamp } from "./MsgRlwLeaveCamp.js";
 import { MsgRlwLevelClearValidated as $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated, type MsgRlwLevelClearValidatedJson as $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated } from "./MsgRlwLevelClearValidated.js";
 import { MsgRlwSaveWar as $Message$CommonProto$NetMessage$MsgRlwSaveWar, type MsgRlwSaveWarJson as $Json$CommonProto$NetMessage$MsgRlwSaveWar } from "./MsgRlwSaveWar.js";
 import { MsgRlwShopBuyTalent as $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent, type MsgRlwShopBuyTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopBuyTalent } from "./MsgRlwShopBuyTalent.js";
@@ -580,7 +579,6 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgRlwShopUpgradeTalent?: $Json$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined;
     MsgRlwShopSellTalent?: $Json$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined;
     MsgRlwShopReroll?: $Json$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
-    MsgRlwLeaveCamp?: $Json$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined;
     MsgRlwLevelClearValidated?: $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
 }
 
@@ -873,7 +871,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgRlwShopUpgradeTalent?: $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent | null | undefined;
     private _MsgRlwShopSellTalent?: $Message$CommonProto$NetMessage$MsgRlwShopSellTalent | null | undefined;
     private _MsgRlwShopReroll?: $Message$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
-    private _MsgRlwLeaveCamp?: $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined;
     private _MsgRlwLevelClearValidated?: $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
 
     public static fromJson(obj: MessageContainerJson): MessageContainer {
@@ -1168,7 +1165,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgRlwShopUpgradeTalent(obj.MsgRlwShopUpgradeTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent.fromJson(obj.MsgRlwShopUpgradeTalent) : null);
         this.setMsgRlwShopSellTalent(obj.MsgRlwShopSellTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopSellTalent.fromJson(obj.MsgRlwShopSellTalent) : null);
         this.setMsgRlwShopReroll(obj.MsgRlwShopReroll != null ? $Message$CommonProto$NetMessage$MsgRlwShopReroll.fromJson(obj.MsgRlwShopReroll) : null);
-        this.setMsgRlwLeaveCamp(obj.MsgRlwLeaveCamp != null ? $Message$CommonProto$NetMessage$MsgRlwLeaveCamp.fromJson(obj.MsgRlwLeaveCamp) : null);
         this.setMsgRlwLevelClearValidated(obj.MsgRlwLevelClearValidated != null ? $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.fromJson(obj.MsgRlwLevelClearValidated) : null);
         return this;
     }
@@ -2613,11 +2609,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgRlwShopReroll();
             (value != null) && (obj.MsgRlwShopReroll = value.toJson());
-        }
-
-        {
-            const value = this.getMsgRlwLeaveCamp();
-            (value != null) && (obj.MsgRlwLeaveCamp = value.toJson());
         }
 
         {
@@ -4645,13 +4636,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMsgRlwLeaveCamp();
-            if (value != null) {
-                value.toWriter(writer.uint32(4650).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getMsgRlwLevelClearValidated();
             if (value != null) {
                 value.toWriter(writer.uint32(4658).fork()).ldelim();
@@ -5823,10 +5807,6 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgRlwShopReroll($Message$CommonProto$NetMessage$MsgRlwShopReroll.decode(reader, reader.uint32()));
                     break;
 
-                case 581:
-                    msg.setMsgRlwLeaveCamp($Message$CommonProto$NetMessage$MsgRlwLeaveCamp.decode(reader, reader.uint32()));
-                    break;
-
                 case 582:
                     msg.setMsgRlwLevelClearValidated($Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.decode(reader, reader.uint32()));
                     break;
@@ -6139,7 +6119,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgRlwShopUpgradeTalent |
         $Message$CommonProto$NetMessage$MsgRlwShopSellTalent |
         $Message$CommonProto$NetMessage$MsgRlwShopReroll |
-        $Message$CommonProto$NetMessage$MsgRlwLeaveCamp |
         $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated
     {
         return this._MsgCommonHeartbeat
@@ -6430,7 +6409,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgRlwShopUpgradeTalent
             ?? this._MsgRlwShopSellTalent
             ?? this._MsgRlwShopReroll
-            ?? this._MsgRlwLeaveCamp
             ?? this._MsgRlwLevelClearValidated;
     }
 
@@ -10176,19 +10154,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgRlwShopReroll(): $Message$CommonProto$NetMessage$MsgRlwShopReroll {
         return this._MsgRlwShopReroll ??= new $Message$CommonProto$NetMessage$MsgRlwShopReroll();
-    }
-
-    public checkHasMsgRlwLeaveCamp(): boolean {
-        return this._MsgRlwLeaveCamp != null;
-    }
-    public getMsgRlwLeaveCamp(): $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined {
-        return this._MsgRlwLeaveCamp;
-    }
-    public setMsgRlwLeaveCamp(value: $Message$CommonProto$NetMessage$MsgRlwLeaveCamp | null | undefined): void {
-        this._MsgRlwLeaveCamp = value;
-    }
-    public createIfNotExistsMsgRlwLeaveCamp(): $Message$CommonProto$NetMessage$MsgRlwLeaveCamp {
-        return this._MsgRlwLeaveCamp ??= new $Message$CommonProto$NetMessage$MsgRlwLeaveCamp();
     }
 
     public checkHasMsgRlwLevelClearValidated(): boolean {

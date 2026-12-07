@@ -374,10 +374,16 @@ test('checkHasValidWarSave rejects mismatched or stale signatures and openRlwFlo
 test('RlwCampPanel handles levelId === 0 and GameFlow triggers reconnect recovery', () => {
   const campSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8')
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const allSkinsSrc = readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8')
 
   assert.ok(campSrc.includes('levelId >= 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), 'RlwCampPanel must accept levelId === 0')
   assert.equal(campSrc.includes('levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), false)
   assert.ok(campSrc.includes('isRevisionMatch'), 'RlwCampPanel must check map revision consistency for WarSave')
   assert.ok(campSrc.includes('hasMutexConflict'), 'RlwCampPanel must reflect mutex/prerequisite shop eligibility')
+  assert.ok(campSrc.includes('A1042'), 'RlwCampPanel must confirm with A1042 before mutating talents when a WarSave is active')
+  assert.equal(campSrc.includes('_btnLeaveCamp'), false)
+  assert.equal(campSrc.includes('MsgRlwLeaveCamp'), false)
+  assert.equal(campSrc.includes('CampShop'), false)
+  assert.equal(allSkinsSrc.includes('_btnLeaveCamp'), false)
   assert.ok(gameFlowSrc.includes('RogueLike_Mains_Provider.recoverOnReconnect()'), 'GameFlow must call recoverOnReconnect on reconnect login')
 })

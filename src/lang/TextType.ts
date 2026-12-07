@@ -3555,7 +3555,6 @@ export const TextType = {
     RlwSaveWar : 2622,
     RlwConfirmClear : 2623,
     RlwDiscardClear : 2624,
-    RlwLeaveCamp : 2625,
     RlwRunSummary : 2626,
     RlwStandardTurns : 2627,
     RlwStandardOps : 2628,

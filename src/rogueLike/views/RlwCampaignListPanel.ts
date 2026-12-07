@@ -349,7 +349,6 @@ function getPhaseDisplayText(worldSave: WorldSave): string {
     }
     switch (worldSave.getPhase()) {
         case RogueLike_Constants.RunPhase.PostBattleReward : return Lang_Utils.getText(Lang_TextType.TextType.RlwPostBattleTalent);
-        case RogueLike_Constants.RunPhase.CampShop         : return Lang_Utils.getText(Lang_TextType.TextType.RlwTalentShop);
         case RogueLike_Constants.RunPhase.Completed        : return Lang_Utils.getText(Lang_TextType.TextType.RlwRunSummary);
         case RogueLike_Constants.RunPhase.InWar            : return Lang_Utils.getText(Lang_TextType.TextType.RlwContinueRun);
         case RogueLike_Constants.RunPhase.LevelReady       :

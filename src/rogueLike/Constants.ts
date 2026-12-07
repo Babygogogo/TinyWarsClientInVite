@@ -16,7 +16,7 @@ export const enum RunPhase {
     LevelReady       = 1,
     InWar            = 2,
     PostBattleReward = 3,
-    CampShop         = 4,
+    // 4 was previously CampShop (removed)
     Completed        = 5,
 }
 

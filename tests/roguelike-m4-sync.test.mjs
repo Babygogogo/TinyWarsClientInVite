@@ -139,7 +139,7 @@ const runtime = (async () => {
   }
 })()
 
-test('LocalData_Utils bumps IndexedDB version to 10 and Gateway registers all 23 MsgRlw listeners', async () => {
+test('LocalData_Utils bumps IndexedDB version to 10 and Gateway registers all 22 MsgRlw listeners', async () => {
   const { internal, registeredListeners } = await runtime
   assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 10)
 
@@ -167,7 +167,6 @@ test('LocalData_Utils bumps IndexedDB version to 10 and Gateway registers all 23
     'MsgRlwShopUpgradeTalent',
     'MsgRlwShopSellTalent',
     'MsgRlwShopReroll',
-    'MsgRlwLeaveCamp',
     'MsgRlwLevelClearValidated',
   ]
   for (const name of expectedNames) {
@@ -237,6 +236,27 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
     getWarSaveTimestamp: () => 520,
   })
   assert.equal(sentMessages.length, 0)
+
+  // 4b. WorldSave update in InWar keeps WarSave when signature still matches (e.g. reroll), and clears WarSave when signature is cleared (e.g. buy/upgrade/sell)
+  const wsRerollInWar = proto.WorldSave.fromJson({
+    ...ws2.toJson(),
+    timestamp: 525,
+    shopRerollCount: 1,
+  })
+  await provider.updateOnMsgRlwWorldSaveUpdated(wsRerollInWar)
+  assert.equal(provider.getCachedWarSave()?.getWarSignature(), 'sig-abc')
+  assert.equal(storedUserSaves.get(2000101)?.warSave?.getWarSignature(), 'sig-abc')
+
+  const wsMutatedTalent = proto.WorldSave.fromJson({
+    ...wsRerollInWar.toJson(),
+    phase: 1,
+    timestamp: 530,
+    activeWarSignature: '',
+    ownedTalentIdArray: [101],
+  })
+  await provider.updateOnMsgRlwWorldSaveUpdated(wsMutatedTalent)
+  assert.equal(provider.getCachedWarSave(), null)
+  assert.equal(storedUserSaves.get(2000101)?.warSave ?? null, null)
 
   // 5. ConfirmLevelClear clears WarSave and refreshes leaderboard when eligible
   const wsCompleted = proto.WorldSave.fromJson({

@@ -34,7 +34,7 @@
    - **两阶段确认**：
      - **阶段一（验算入队 → 后台串行重演 → 落盘凭证）**：玩家单关胜利后上传操作日志入队；`RlwValidator` 同步重演验算通过后，调用 `GrainUser.setRlwPendingLevelClear(expectedWarSignature, pendingLevelClear)` 做毫秒级 CAS 落盘（写 `WorldSave.pendingLevelClear`），**此时绝不推进关序、不清空 `WarSave`、不生成免费天赋 N 选 1 与商店随机项**；断线重进可恢复确认弹窗。
      - **阶段二（确认推进 或 放弃重刷）**：玩家点击确认 → `MsgRlwConfirmLevelClear` 直接消费 `PendingLevelClear`（免二次重演），推进 `WorldSave`、清空 `WarSave`、累加总分与等额金币并立即抽样锁定战后奖励；玩家点击暂不推进 → `MsgRlwDiscardPendingLevelClear` 清除凭证，原 `WorldSave`/`WarSave` 保留以便继续刷高分或换难度。
-   - **实时锁档防刷随机**：免费 N 选 1 领奖/跳过、商店买天赋、直接升级、出售、重随与离开营地均实时请求服务端覆写 `WorldSave`，任何操作均不可通过读档反悔或刷新随机池。
+   - **实时锁档防刷随机**：免费 N 选 1 领奖/跳过、商店买天赋、直接升级、出售与重随均实时请求服务端覆写 `WorldSave`，任何操作均不可通过读档反悔或刷新随机池；若在有战中存档（`InWar`）时购买、升级或出售天赋，服务端会同步清除当前关 `WarSave` 并重置为 `LevelReady`。
 
 ---
 
@@ -104,9 +104,10 @@ stateDiagram-v2
     PendingConfirm --> LevelReady: "MsgRlwDiscardPendingLevelClear (清凭证，留WorldSave/WarSave继续刷分)"
     PendingConfirm --> PostBattleReward: "MsgRlwConfirmLevelClear (非末关：推进关序、加分与等额金币、清WarSave、生成N选1)"
     PendingConfirm --> Completed: "MsgRlwConfirmLevelClear (末关：置Completed、清WarSave、校验入榜)"
-    PostBattleReward --> CampShop: "MsgRlwClaimTalentReward (领天赋或0金币跳过 -> 立即生成商店货架)"
-    CampShop --> CampShop: "MsgRlwShopBuyTalent / Upgrade / Sell / Reroll (每步即时覆写WorldSave)"
-    CampShop --> LevelReady: "MsgRlwLeaveCamp (预览下关并准备选难度开战)"
+    PostBattleReward --> LevelReady: "MsgRlwClaimTalentReward (领天赋或0金币跳过 -> 立即生成商店货架)"
+    LevelReady --> LevelReady: "MsgRlwShopBuyTalent / Upgrade / Sell / Reroll (每步即时覆写WorldSave)"
+    InWar --> InWar: "MsgRlwShopReroll (仅重随商店货架，保留当前WarSave)"
+    InWar --> LevelReady: "MsgRlwShopBuyTalent / Upgrade / Sell (变更天赋：清WarSave、清空activeWarSignature)"
     Completed --> LevelReady: "MsgRlwStartRun (确认覆盖旧Completed存档新开Run)"
 ```
 
@@ -186,7 +187,7 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
 - **回填兜底阶段（Backfill Mode）**：
   - 若 `overrideTable.length > 0` 且主抽样数量 $< \text{targetCount}$：保留已抽中的高优先候选，使用 `globalTableForClearedDifficulty` 对剩余尚未被已选 `groupId` / 非零 `mutexGroupId` 排除的 `eligiblePool` 重新计算权重（取 `> 0` 项），继续无放回抽取并执行同样同屏冲突剔除，补齐至 `targetCount` 或全部合法池耗尽。
 - **特殊边界**：
-  - **战后免费 N 选 1**：传入 `rewardRarityWeightMultiplierOverride` 与 `RogueLikeGlobalCfg` 的对应难度战后倍率表（Tags `10..13`），`targetCount = postBattleTalentChoiceCount`。若最终抽出 `0` 个，则直接跳过 `PostBattleReward` 阶段并立即生成商店货架进入 `CampShop`。玩家点击跳过（`talentId = 0`）**不给金币**。
+  - **战后免费 N 选 1**：传入 `rewardRarityWeightMultiplierOverride` 与 `RogueLikeGlobalCfg` 的对应难度战后倍率表（Tags `10..13`），`targetCount = postBattleTalentChoiceCount`。若最终抽出 `0` 个，则直接跳过 `PostBattleReward` 阶段并立即生成商店货架进入 `LevelReady`。玩家点击跳过（`talentId = 0`）**不给金币**。
   - **营地商店天赋货架**：在玩家完成战后 N 选 1（领取或跳过）**之后**立即首次生成，传入 `shopRarityWeightMultiplierOverride` 与 `RogueLikeGlobalCfg` 的对应难度商店倍率表（Tags `20..23`），`targetCount = shopTalentSlotCount`。
   - **商店重随软排重（Soft Exclusion）**：重随时记录上一轮货架上**未售出**项的 `groupId` 集合 `prevUnsoldGroupIds`；优先仅在 `groupId ∉ prevUnsoldGroupIds` 的子池上运行上述主抽样+回填；若结果不足 `shopTalentSlotCount`，再放开 `prevUnsoldGroupIds` 备用子池继续补抽（同一货架仍保持 `groupId` 与非零 `mutexGroupId` 唯一）。
 
@@ -406,7 +407,7 @@ message RogueLike {
     message WorldSave {
         int32                       rlwCampaignId                   = 1 [default = 0];
         string                      configVersion                   = 2;
-        int32                       phase                           = 3 [default = 0]; // 1=LevelReady, 2=InWar, 3=PostBattleReward, 4=CampShop, 5=Completed
+        int32                       phase                           = 3 [default = 0]; // 1=LevelReady, 2=InWar, 3=PostBattleReward, 5=Completed (4=CampShop removed)
         uint32                      timestamp                       = 4 [default = 0];
 
         int32                       coId                            = 10 [default = 0];
@@ -495,7 +496,7 @@ message RogueLike {
 | `578` | `MsgRlwShopUpgradeTalent` | `int32 talentId` | `WorldSave worldSave` |
 | `579` | `MsgRlwShopSellTalent` | `int32 talentId` | `WorldSave worldSave` |
 | `580` | `MsgRlwShopReroll` | （空） | `WorldSave worldSave` |
-| `581` | `MsgRlwLeaveCamp` | （空） | `WorldSave worldSave` |
+| `581` | （`reserved 581`，原 `MsgRlwLeaveCamp` 已移除） | — | — |
 | `582` | `MsgRlwLevelClearValidated` | （无 `C`，服务端单向推送） | `WorldSave worldSave`（含 `PendingLevelClear`）或错误 `errorCode` |
 
 ---
@@ -587,7 +588,7 @@ message RogueLike {
      - `exeRlwStartRun` / `exeRlwAbandonRun` / `exeRlwStartLevel` / `exeRlwSaveWar`
      - `setRlwPendingLevelClear(expectedWarSignature, pendingLevelClear)`（**CAS 校验**：仅在 `phase == InWar && activeWarSignature == expectedWarSignature` 时写盘）
      - `exeRlwConfirmLevelClear` / `exeRlwDiscardPendingLevelClear`
-     - `exeRlwClaimTalentReward` / `exeRlwShopBuyTalent` / `exeRlwShopUpgradeTalent` / `exeRlwShopSellTalent` / `exeRlwShopReroll` / `exeRlwLeaveCamp`
+     - `exeRlwClaimTalentReward` / `exeRlwShopBuyTalent` / `exeRlwShopUpgradeTalent` / `exeRlwShopSellTalent` / `exeRlwShopReroll`
      - `updateOnRlwCompleted(UserRlwStatistics)`（写入 `UserComplexInfo.UserWarStatistics.RlwArray`）
 5. **`Twgs.MainServer/src/Helpers/RlwValidator.cs`**（镜像 `CawValidator.cs`）：
    - 静态锁 `_isValidating` 单并发消费 `StoreForRlwValidation`（服务端启动 `Program.cs` 初始化完成后同样触发一次恢复检查）；
@@ -648,8 +649,8 @@ src/rogueLike/
 1. **单人菜单入口**（[src/singlePlayerMode/view/SpmMainMenuPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singlePlayerMode/view/SpmMainMenuPanel.ts)）：新增 RogueLike 入口按钮；若存在未完成 `WorldSave` 或待确认 `PendingLevelClear` 显示状态提示。
 2. **营地与战前准备面板（`RlwCampPanel`）**：
    - **顶部/左侧**：当前剧本进度（第 $k$ / $M$ 关）、锁定 CO 信息、当前金币、累计总分、「主动放弃 Run」按钮。
-   - **已拥有天赋栏**：展示所有已获得天赋及总 `PlayerAttributeBonus` 汇总；在 `CampShop` 阶段可直接点击任意非满级天赋执行「直接升级」（显示 $\max(0, \text{next.buyPrice} - \text{owned.sellPrice})$）或「出售」（返还 `sellPrice`）。
-   - **商店天赋货架**：在 `CampShop` 阶段展示 `shopTalentSlotCount` 个候选天赋；若玩家已拥有同 `groupId` 低阶，自动标注「原价折抵差价 $\max(0, \text{target.buyPrice} - \text{owned.buyPrice})$」；提供「重随」按钮显示动态递增费用。
+   - **已拥有天赋栏**：展示所有已获得天赋及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可随时点击任意非满级天赋执行「直接升级」（显示 $\max(0, \text{next.buyPrice} - \text{owned.sellPrice})$）或「出售」（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档。
+   - **商店天赋货架**：打完至少 1 关后（`lastClearedDifficultyId > 0`），玩家可在营地中随时切换商店与下一关预览；货架展示 `shopTalentSlotCount` 个候选天赋，若玩家已拥有同 `groupId` 低阶则自动标注「原价折抵差价 $\max(0, \text{target.buyPrice} - \text{owned.buyPrice})$」，提供「重随」按钮显示动态递增费用。
    - **下一关情报预览与开战区**：展示下一关地图缩略图、迷雾/天气、TaskObjectives，提供 **4 难度切换 Tab（简单/一般/困难/噩梦）** 实时显示各自 AI CO 阵容、标准回合数、标准动作数、得分倍率与保底分；**并提供与 [SrrCreateQuickSettingsPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts) 一致的势力颜色切换列表**，玩家可自由指定全部势力的 `unitAndTileSkinId` 后点击「开始挑战」。
 3. **战中与战后流转**：
    - `RogueLike_Wars_War` 战中隐藏/禁用悔棋按钮，保留保存 `WarSave`（`MsgRlwSaveWar`）与读取 `WarSave` / 读 `WorldSave` 重开本关按钮。

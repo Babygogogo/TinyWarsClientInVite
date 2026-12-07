@@ -35,7 +35,6 @@ export function init(): void {
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopUpgradeTalent,         callback : _onMsgRlwShopUpgradeTalent },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopSellTalent,            callback : _onMsgRlwShopSellTalent },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopReroll,                callback : _onMsgRlwShopReroll },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwLeaveCamp,                 callback : _onMsgRlwLeaveCamp },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwLevelClearValidated,       callback : _onMsgRlwLevelClearValidated },
     ]);
 }
@@ -411,19 +410,6 @@ async function _onMsgRlwShopReroll(e: Egret_Egret.Event<Networks_Manager.Respons
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopReroll", { msg : data });
-    }
-}
-
-export function reqRlwLeaveCamp(): void {
-    Networks_Manager.send({
-        MsgRlwLeaveCamp : { c : {} },
-    });
-}
-async function _onMsgRlwLeaveCamp(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwLeaveCamp"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
-        Notifications_Dispatcher.dispatch("MsgRlwLeaveCamp", { msg : data });
     }
 }
 

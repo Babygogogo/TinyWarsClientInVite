@@ -210,7 +210,6 @@ export function openRlwFlowForWorldSave(worldSave: WorldSave | null, isLeaderboa
                 isLeaderboardEligible : isLeaderboardEligible ?? null,
             });
             break;
-        case RogueLike_Constants.RunPhase.CampShop:
         case RogueLike_Constants.RunPhase.LevelReady:
         case RogueLike_Constants.RunPhase.InWar:
         default:
@@ -673,9 +672,11 @@ export async function updateOnMsgRlwWorldSaveUpdated(worldSave: WorldSave | null
     if (worldSave == null) {
         return;
     }
+    const prevWarSave = _cachedUserSave?.warSave ?? null;
+    const nextWarSave = checkHasValidWarSave(worldSave, prevWarSave) ? prevWarSave : null;
     await persistUserSave({
         worldSave : worldSave,
-        warSave   : _cachedUserSave?.warSave ?? null,
+        warSave   : nextWarSave,
     });
 }
 
