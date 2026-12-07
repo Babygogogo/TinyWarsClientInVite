@@ -16,9 +16,9 @@
 1. **线性关卡序列 + 在线多剧本镜像 Campaign**：
    - 完整镜像战役（Campaign）的多剧本在线管理架构。支持创建/启停多个 RogueLike 剧本（`rlwCampaignId`）；每个剧本维护有序 `allLevelIdArray`、`enabledLevelIdArray`、`designerUserIdArray` 与独立排行榜。
    - 新增独立管理权限 `UserPrivilege.isRogueLikeManager`（仅管理员可授），指定设计师在客户端地图编辑器内直接在线制作并保存关卡，沿用战役「单文件覆盖 + `revision + 1` + 自动禁用 + 时间戳广播 + 客户端 IndexedDB 按需拉取缓存」链路。
-2. **单关四难度自选 + 自由定制颜色**：
-   - 每张关卡地图通过 `MapRawData.templateWarRuleArray` 内置 4 套规则，分别对应 **简单（1）/ 一般（2）/ 困难（3）/ 噩梦（4）**，每套规则由设计师在地图元数据中独立配置标准回合数、标准动作数、得分百分比倍率、保底得分及可选稀有度覆盖倍率。
-   - 玩家在营地预览下一关时可切换查看四套难度规则与敌方情报，在进入每关前自由选择本关难度；**并可在开战前自由指定所有势力（含己方与 AI）的颜色皮肤 `unitAndTileSkinId`**（参考 `src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts`，各非中立势力颜色互不重复）。
+2. **单关 1–4 难度自选 + 自由定制颜色**：
+   - 每张关卡地图通过 `MapRawData.templateWarRuleArray` 关联 **1–4 个互不重复的难度规则**（可选 **简单（1）/ 一般（2）/ 困难（3）/ 噩梦（4）**），每个已启用的难度由设计师在地图元数据中独立配置 `templateWarRuleId`、标准回合数、标准动作数、得分百分比倍率、保底得分及可选稀有度覆盖倍率。
+   - 玩家在营地预览下一关时可切换查看该关已配置的 1–4 套难度规则与敌方情报，在进入每关前自由选择本关可选难度；**并可在开战前自由指定所有势力（含己方与 AI）的颜色皮肤 `unitAndTileSkinId`**（参考 `src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts`，各非中立势力颜色互不重复）。
 3. **开局 CO 锁定 + 无限天赋槽 + 营地商店（无 CO 商品）**：
    - 新开 Run 时，玩家从 `CoBasicCfg.isEnabledForRlw` 白名单中**自由任选 1 名初始 CO**，该 CO 贯穿整局直至通关（中途不可更换 CO），同时锁定本局能量体系 `lockedCoEnergyTypeId`（`1 = DoR` 或 `2 = Trilogy`）。
    - **商店不出售 CO**，仅保留「随机天赋货架（支持递增费用重随、同系自动扣买价差升阶）+ 已拥有天赋栏（直接花金币升至下一阶 / 折价出售）」。
@@ -95,7 +95,7 @@ flowchart LR
 stateDiagram-v2
     [*] --> Idle: "无存档 / 主动放弃"
     Idle --> LevelReady: "MsgRlwStartRun (选剧本 + 白名单自由选CO，锁定能量体系)"
-    LevelReady --> InWar: "MsgRlwStartLevel (选四难度与势力颜色，签发固定种子+新签名)"
+    LevelReady --> InWar: "MsgRlwStartLevel (选可选难度与势力颜色，签发固定种子+新签名)"
     InWar --> InWar: "MsgRlwSaveWar (校验warSignature，覆盖云端WarSave)"
     InWar --> LevelReady: "读WorldSave重开/换难度 (复用固定种子，attemptIndex+1，清旧WarSave)"
     InWar --> ValidatingQueue: "MsgRlwSubmitLevelClear (入队 StoreForRlwValidation)"
@@ -529,8 +529,8 @@ message RogueLike {
 1. **枚举与地图工具**：
    - `Twgs.Common/src/WarTypes/Constants.cs`：新增 `RlwStd = 23`、`RlwFog = 24`。
    - `Twgs.Common/src/Maps/Utils/MapHelpers.cs`：新增 `getRlwMapFilePath(int rlwCampaignId, int levelId)` -> `Resource/Map/RogueLike/{rlwCampaignId}/{levelId}.bin`；在 `MapRawData` 校验扩展 RLW 检查：
-     - `rogueLikeMapData` 存在，包含且仅包含 `difficultyId` 为 `1, 2, 3, 4` 的 4 条不重复 `RlwDifficultyRuleData`；
-     - 每条规则关联的 `templateWarRuleId` 均存在于 `templateWarRuleArray`，且四套规则均通过 RLW 规则校验（至少 1 个 `rlwAiCoId == null` 的真人势力且所有真人势力同 `teamIndex`、至少 1 个不同队且 `rlwAiCoId != null` 的 AI 势力）；
+     - `rogueLikeMapData` 存在，包含 **1–4 条** `difficultyId` 属于 `{1, 2, 3, 4}` 且**互不重复**的 `RlwDifficultyRuleData`；
+     - 每条规则关联的 `templateWarRuleId` 均存在于 `templateWarRuleArray`，且对应规则均通过 RLW 规则校验（至少 1 个 `rlwAiCoId == null` 的真人势力且所有真人势力同 `teamIndex`、至少 1 个不同队且 `rlwAiCoId != null` 的 AI 势力）；
      - `standardTurns >= 1`、`standardOperationsCount >= 0`、`scoreMultiplierPct >= 0`、`guaranteedScore >= 0`；
      - 若 `rewardRarityWeightMultiplierOverride` 或 `shopRarityWeightMultiplierOverride` 非空，长度必须等于 `4` 且每一项 `>= 0`。
 2. **配置强校验（`ProtoHelpers/PhCfgFullConfig.cs` & `GameConfig/GcData.cs`）**：
@@ -650,13 +650,13 @@ src/rogueLike/
    - **顶部/左侧**：当前剧本进度（第 $k$ / $M$ 关）、锁定 CO 信息、当前金币、累计总分、「主动放弃 Run」按钮。
    - **已拥有天赋栏**：展示所有已获得天赋及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可随时点击任意非满级天赋执行「直接升级」（显示 $\max(0, \text{next.buyPrice} - \text{owned.sellPrice})$）或「出售」（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档。
    - **商店天赋货架**：打完至少 1 关后（`lastClearedDifficultyId > 0`），玩家可在营地中随时切换商店与下一关预览；货架展示 `shopTalentSlotCount` 个候选天赋，若玩家已拥有同 `groupId` 低阶则自动标注「原价折抵差价 $\max(0, \text{target.buyPrice} - \text{owned.buyPrice})$」，提供「重随」按钮显示动态递增费用。
-   - **下一关情报预览与开战区**：展示下一关地图缩略图、迷雾/天气、TaskObjectives，提供 **4 难度切换 Tab（简单/一般/困难/噩梦）** 实时显示各自 AI CO 阵容、标准回合数、标准动作数、得分倍率与保底分；**并提供与 [SrrCreateQuickSettingsPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts) 一致的势力颜色切换列表**，玩家可自由指定全部势力的 `unitAndTileSkinId` 后点击「开始挑战」。
+   - **下一关情报预览与开战区**：展示下一关地图缩略图、迷雾/天气、TaskObjectives，按本关配置动态显示 **1–4 个可选难度切换 Tab（简单/一般/困难/噩梦）** 实时显示各自 AI CO 阵容、标准回合数、标准动作数、得分倍率与保底分；**并提供与 [SrrCreateQuickSettingsPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts) 一致的势力颜色切换列表**，玩家可自由指定全部势力的 `unitAndTileSkinId` 后点击「开始挑战」。
 3. **战中与战后流转**：
    - `RogueLike_Wars_War` 战中隐藏/禁用悔棋按钮，保留保存 `WarSave`（`MsgRlwSaveWar`）与读取 `WarSave` / 读 `WorldSave` 重开本关按钮。
    - 胜利时提交 `MsgRlwSubmitLevelClear` 并显示「服务端验算中…」遮罩，收到 `MsgRlwLevelClearValidated.S` 后弹出 `RlwPostBattleConfirmPanel`（若用户刷新页面，重新进入 `RlwCampaignListPanel` 或模式入口时检测到 `WorldSave.pendingLevelClear != null` 自动恢复弹窗）。
    - 战败时弹窗提示可选择「读取 `WarSave`」、「读 `WorldSave` 重开/换难度」或「放弃 Run」。
 4. **地图编辑器（`src/mapEditors/`）**：
-   - 新增 `MeRlwMapDataPanel`：编辑 `RogueLikeMapData` 下 4 个难度各自对应的 `templateWarRuleId`、`standardTurns`、`standardOperationsCount`、`scoreMultiplierPct`、`guaranteedScore`、可选 `rewardRarityWeightMultiplierOverride` 与 `shopRarityWeightMultiplierOverride`（填写 4 个非负整数或留空）；
+   - 新增 `MeRlwMapDataPanel`：编辑 `RogueLikeMapData` 下 1–4 个可选难度的启用状态及其各自对应的 `templateWarRuleId`、`standardTurns`、`standardOperationsCount`、`scoreMultiplierPct`、`guaranteedScore`、可选 `rewardRarityWeightMultiplierOverride` 与 `shopRarityWeightMultiplierOverride`（填写 4 个非负整数或留空）；
    - 在地图编辑器玩家规则面板支持设置 `rlwAiCoId`（留空=人类控制，非空=AI 控制指定 CO）；
    - 编辑器内保存 RLW 地图时调用 `MsgRmSetLevelMapRawData` 直接在线提交服务端。
 5. **UI 皮肤注册**：在 `src/gamePanels/Dict.ts` 注册所有新面板，并在 `../TinyWarsExternals/utils/UiSkinGenerator/resource/skins/rogueLike/` 新增 `.exml` 文件后执行 `UiSkinGenerator\publish.bat` 更新 `AllSkins.json`（禁止手改 `AllSkins.json`）。
@@ -671,7 +671,7 @@ src/rogueLike/
 | :--- | :--- | :--- |
 | **M1 · 协议与配置管线** | 编辑 `CommonProto.proto`、7 份 `FullConfig*.xlsx`、`SrcClientErrorCode.ts`/`SrcServerErrorCode.ts`、`TextType.ts`/`CommonText.ts`；依次运行 `ProtoGenerator` → `ConfigGenerator` → `ErrorCodeGenerator` → `langTextGenerator` | 客户端 `npm run check`、服务端 `dotnet build` 编译全过；7 份 `.bin` 前后端字节完全一致，且通过外部 .NET 离线校验程序验证 `PhCfgFullConfig.getErrorCode() == NoError`（含防套利与合法性反例拦截） |
 | **M2 · 共享战局与核心算法** | 前后端 `WarTypeId`/`ModeId`、`RogueLikeWar`、`ProviderForDualWars` 接入、`RlwScoreHelper`、`RlwAttributeBonusHelper`、`RlwSamplingHelper` | 新增前后端单元测试通过：得分公式边界（正数向下取整、0/负数钳位保底、分币 1:1）、属性合成（含 DoR 与 Trilogy 均支持附加 COP/SCOP 技能与覆写能量）、N 选 1（全传说 `[0,0,0,100]` 与回填兜底）、商店（独立难度倍率/override、重随软排重、差价与出售价防套利）、双战局禁悔棋 |
-| **M3 · 在线剧本管理与编辑器** | `StoreForRlwCampaignInfo`、`GrainRlwCampaignManager/Campaign`、`MsgRm*`、地图编辑器 `MeRlwMapDataPanel`、客户端 `managements/` 面板 | `isRogueLikeManager` 可在线建剧本、加设计师、编辑器配置四难度 `RogueLikeMapData` 与 `rlwAiCoId` 并保存/启用；客户端 IndexedDB 同步与缓存生效 |
+| **M3 · 在线剧本管理与编辑器** | `StoreForRlwCampaignInfo`、`GrainRlwCampaignManager/Campaign`、`MsgRm*`、地图编辑器 `MeRlwMapDataPanel`、客户端 `managements/` 面板 | `isRogueLikeManager` 可在线建剧本、加设计师、编辑器配置 1–4 难度 `RogueLikeMapData` 与 `rlwAiCoId` 并保存/启用；客户端 IndexedDB 同步与缓存生效 |
 | **M4 · Run 状态机、队列验算与榜单** | `StoreForRlwUserSave`、`StoreForLeaderboardRlw`、`StoreForRlwValidation`、`GrainRlwLeaderboard`、`GrainUser` RLW 方法、`RlwValidator`、`MsgRlw*` | 完成开局锁定 CO、固定种子重开换难度与换颜色、云端 `WarSave`、队列串行同步重演验算与推送、两阶段 `PendingLevelClear` 确认/放弃、N 选 1、商店操作、改图降级与入榜全链路验证 |
 | **M5 · 客户端完整玩法 UI 与皮肤** | `SpmMainMenuPanel` 入口、全部 7 个 `rogueLike/views/` 面板 + `.exml` 皮肤生成 | `UiSkinGenerator\publish.bat` 输出 `fail: 0`，`npm run build` 成功，端到端完整玩通一局 |
 | **M6 · 边界回归与反作弊验证** | 断线恢复 `PendingLevelClear`、篡改 `PlayerAttributeBonus` / `warSignature` / 商店越权拦截、改图降级、长局重演性能测试 | 所有自动化单测 + 手动回归清单 100% 通过，清理仓库外临时脚本并按需同步更新 `AGENTS.md` |
@@ -700,7 +700,7 @@ src/rogueLike/
    - 离线验证 7 份 `FullConfig*.bin` 的外部 .NET 临时控制台程序须放在仓库目录之外，验证完毕后删除临时目录。
 
 ### 7.3 手动端到端验收场景
-1. **管理与编辑流**：管理员授权 `isRogueLikeManager` → 建剧本、加设计师 → 地图编辑器制作 3 关（每关配置 4 套难度规则、`rlwAiCoId` 与独立计分参数，其中 Boss 关配置全传说 `rewardRarityWeightMultiplierOverride = [0, 0, 0, 100]`）在线保存 → 启用关卡与剧本。
-2. **开局与开战流**：验证唯一存档槽覆盖提示 → 白名单自由选 DoR/Trilogy CO → 营地切换预览下一关 4 难度参数并自由调整所有势力颜色 → 开战验证禁用悔棋、云端保存 `WarSave`、刷新续玩 → 战败后验证读 `WarSave` 恢复以及读 `WorldSave` 换难度/换颜色重开（核对种子不变、新 `warSignature` 使旧 `WarSave` 失效）。
+1. **管理与编辑流**：管理员授权 `isRogueLikeManager` → 建剧本、加设计师 → 地图编辑器制作 3 关（每关配置 1–4 套不重复的难度规则、`rlwAiCoId` 与独立计分参数，其中 Boss 关配置全传说 `rewardRarityWeightMultiplierOverride = [0, 0, 0, 100]`）在线保存 → 启用关卡与剧本。
+2. **开局与开战流**：验证唯一存档槽覆盖提示 → 白名单自由选 DoR/Trilogy CO → 营地切换预览下一关已配置的可选难度参数并自由调整所有势力颜色 → 开战验证禁用悔棋、云端保存 `WarSave`、刷新续玩 → 战败后验证读 `WarSave` 恢复以及读 `WorldSave` 换难度/换颜色重开（核对种子不变、新 `warSignature` 使旧 `WarSave` 失效）。
 3. **队列验算与两阶段确认**：通关后进入验算队列并收到 `MsgRlwLevelClearValidated.S` 弹出确认窗 → 故意刷新页面验证重进仍恢复确认窗 → 点击暂不推进并读档继续刷高分 → 再次通关确认推进，核对金币增量 = 关卡得分、免费 N 选 1（含 Boss 关全传说与池不足回填、跳过不给金币）→ 营地商店验证难度权重覆盖、同系差价购买、已拥有栏直接升级、出售与递增重随软排重。
 4. **改图与榜单降级**：通关末关核对 `Completed` 回顾与排行榜 Build/关序明细；中途修改当前关或已过关 `revision`，分别验证「当前关旧 `WarSave` 拒绝入队/验算并引导重开」与「已过关版本过期允许打完但不入最新榜」。

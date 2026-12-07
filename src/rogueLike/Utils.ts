@@ -170,20 +170,121 @@ export function createDefaultRlwDifficultyRuleData(difficultyId: number, templat
     });
 }
 
-export function ensureAllDifficultyRules(rogueLikeMapData: RogueLikeMapData, defaultTemplateWarRuleId: number): void {
-    const existingById = new Map<number, RlwDifficultyRuleData>();
-    for (const rule of rogueLikeMapData.getDifficultyRuleArray()) {
+export function getAvailableDifficultyIdArray(
+    mapRawData: MapRawData | null | undefined,
+): RogueLike_Constants.DifficultyId[] {
+    const difficultyRuleArray = mapRawData?.getRogueLikeMapData()?.getDifficultyRuleArray() ?? [];
+    const presentSet          = new Set<number>();
+    for (const rule of difficultyRuleArray) {
         const diffId = rule.getDifficultyId() ?? 0;
-        if (!existingById.has(diffId)) {
-            existingById.set(diffId, rule);
+        if (RogueLike_Constants.AllDifficultyIdArray.includes(diffId as RogueLike_Constants.DifficultyId)) {
+            presentSet.add(diffId);
         }
     }
 
-    const ordered: RlwDifficultyRuleData[] = [];
-    for (const diffId of RogueLike_Constants.AllDifficultyIdArray) {
-        ordered.push(existingById.get(diffId) ?? createDefaultRlwDifficultyRuleData(diffId, defaultTemplateWarRuleId));
+    return RogueLike_Constants.AllDifficultyIdArray.filter(diffId => presentSet.has(diffId));
+}
+
+export function resolveSelectedDifficultyId({
+    availableDifficultyIdArray,
+    preferredDifficultyId,
+    fallbackDifficultyId,
+}: {
+    availableDifficultyIdArray : readonly RogueLike_Constants.DifficultyId[];
+    preferredDifficultyId?     : number | null;
+    fallbackDifficultyId?      : number | null;
+}): RogueLike_Constants.DifficultyId | null {
+    if (!availableDifficultyIdArray.length) {
+        return null;
     }
-    rogueLikeMapData.setDifficultyRuleArray(ordered);
+
+    if ((preferredDifficultyId != null) &&
+        (availableDifficultyIdArray.includes(preferredDifficultyId as RogueLike_Constants.DifficultyId))
+    ) {
+        return preferredDifficultyId as RogueLike_Constants.DifficultyId;
+    }
+
+    if ((fallbackDifficultyId != null) &&
+        (availableDifficultyIdArray.includes(fallbackDifficultyId as RogueLike_Constants.DifficultyId))
+    ) {
+        return fallbackDifficultyId as RogueLike_Constants.DifficultyId;
+    }
+
+    if (availableDifficultyIdArray.includes(RogueLike_Constants.DifficultyId.Normal)) {
+        return RogueLike_Constants.DifficultyId.Normal;
+    }
+
+    return availableDifficultyIdArray[0];
+}
+
+export function ensureAtLeastOneDifficultyRule(rogueLikeMapData: RogueLikeMapData, defaultTemplateWarRuleId: number): boolean {
+    if (rogueLikeMapData.getDifficultyRuleArray().length > 0) {
+        return false;
+    }
+
+    rogueLikeMapData.setDifficultyRuleArray([
+        createDefaultRlwDifficultyRuleData(RogueLike_Constants.DifficultyId.Normal, defaultTemplateWarRuleId),
+    ]);
+    return true;
+}
+
+export function setDifficultyRuleEnabled({
+    rogueLikeMapData,
+    difficultyId,
+    isEnabled,
+    defaultTemplateWarRuleId,
+    cachedRule,
+}: {
+    rogueLikeMapData         : RogueLikeMapData;
+    difficultyId             : RogueLike_Constants.DifficultyId;
+    isEnabled                : boolean;
+    defaultTemplateWarRuleId : number;
+    cachedRule?              : RlwDifficultyRuleData | null;
+}): boolean {
+    if (!RogueLike_Constants.AllDifficultyIdArray.includes(difficultyId)) {
+        return false;
+    }
+
+    const existingRules = rogueLikeMapData.getDifficultyRuleArray();
+    if (isEnabled) {
+        if (existingRules.some(v => v.getDifficultyId() === difficultyId)) {
+            return false;
+        }
+
+        const existingById = new Map<number, RlwDifficultyRuleData>();
+        for (const rule of existingRules) {
+            const id = rule.getDifficultyId() ?? 0;
+            if ((RogueLike_Constants.AllDifficultyIdArray.includes(id as RogueLike_Constants.DifficultyId)) &&
+                (!existingById.has(id))
+            ) {
+                existingById.set(id, rule);
+            }
+        }
+
+        const newRule = cachedRule != null
+            ? cachedRule.clone()
+            : createDefaultRlwDifficultyRuleData(difficultyId, defaultTemplateWarRuleId);
+        newRule.setDifficultyId(difficultyId);
+        existingById.set(difficultyId, newRule);
+
+        const ordered: RlwDifficultyRuleData[] = [];
+        for (const id of RogueLike_Constants.AllDifficultyIdArray) {
+            const rule = existingById.get(id);
+            if (rule != null) {
+                ordered.push(rule);
+            }
+        }
+        rogueLikeMapData.setDifficultyRuleArray(ordered);
+        return true;
+    } else {
+        const targetIndex = existingRules.findIndex(v => v.getDifficultyId() === difficultyId);
+        if ((targetIndex < 0) || (existingRules.length <= 1)) {
+            return false;
+        }
+
+        rogueLikeMapData.setDifficultyRuleArray(existingRules.filter((_, index) => index !== targetIndex));
+        return true;
+    }
 }
 
 export function parseRarityWeightMultiplierOverride(rawText: string): number[] | null {
@@ -228,7 +329,9 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
     }
 
     const difficultyRuleArray = rogueLikeMapData.getDifficultyRuleArray();
-    if (difficultyRuleArray.length !== RogueLike_Constants.AllDifficultyIdArray.length) {
+    if ((difficultyRuleArray.length <= 0) ||
+        (difficultyRuleArray.length > RogueLike_Constants.AllDifficultyIdArray.length)
+    ) {
         return Utils_ClientErrorCode.ClientErrorCode.RmProvider_04;
     }
 

@@ -36,6 +36,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnHard!                       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnNightmare!                  : Ui_Interfaces_IUiButton.IUiButton;
 
+    private readonly _labelEnableDifficultyTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupToggleDifficulty!         : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelEnableDifficulty!         : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _labelTemplateWarRuleTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyTemplateWarRule!    : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTemplateWarRule!          : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -66,7 +70,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private readonly _labelStatus!                   : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private _selectedDifficultyId : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Easy;
+    private _selectedDifficultyId  : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Easy;
+    private _cachedRemovedRuleMap  = new Map<RogueLike_Constants.DifficultyId, RlwDifficultyRuleData>();
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -78,6 +83,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnNormal,                        callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Normal) },
             { ui : this._btnHard,                          callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Hard) },
             { ui : this._btnNightmare,                     callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Nightmare) },
+            { ui : this._groupToggleDifficulty,            callback : this._onTouchedToggleDifficulty },
             { ui : this._groupModifyTemplateWarRule,       callback : this._onTouchedTemplateWarRule },
             { ui : this._groupModifyStandardTurns,         callback : this._onTouchedStandardTurns },
             { ui : this._groupModifyStandardOps,           callback : this._onTouchedStandardOps },
@@ -93,14 +99,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
-        const war = this.getOpenData()?.war;
+        this._cachedRemovedRuleMap.clear();
+
+        const war     = this.getOpenData()?.war;
         const rlwData = war?.getRogueLikeMapData();
-        if ((war != null) && (rlwData != null)) {
+        if ((war != null) && (rlwData != null) && (!war.getIsReviewingMap())) {
             const defaultRuleId = war.getTemplateWarRuleArray()?.[0]?.getRuleId() ?? 0;
-            RogueLike_Utils.ensureAllDifficultyRules(rlwData, defaultRuleId);
+            if (RogueLike_Utils.ensureAtLeastOneDifficultyRule(rlwData, defaultRuleId)) {
+                war.setIsMapModified(true);
+            }
         }
-        this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Easy;
+
+        const firstEnabledDiffId = RogueLike_Constants.AllDifficultyIdArray.find(diffId =>
+            rlwData?.getDifficultyRuleArray().some(v => v.getDifficultyId() === diffId),
+        );
+        this._selectedDifficultyId = firstEnabledDiffId ?? RogueLike_Constants.DifficultyId.Normal;
         this._updateView();
+    }
+
+    protected override async _onClosed(): Promise<void> {
+        this._cachedRemovedRuleMap.clear();
+        await super._onClosed();
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -111,6 +130,50 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         this._selectedDifficultyId = difficultyId;
         this._updateView();
+    }
+
+    private _onTouchedToggleDifficulty(): void {
+        const war     = this.getOpenData()?.war;
+        const rlwData = this._getRogueLikeMapData();
+        if ((war == null) || (rlwData == null) || (war.getIsReviewingMap())) {
+            return;
+        }
+
+        const difficultyId = this._selectedDifficultyId;
+        const existingRule = this._getSelectedDifficultyRule();
+        if (existingRule != null) {
+            if (rlwData.getDifficultyRuleArray().length <= 1) {
+                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
+                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                return;
+            }
+
+            this._cachedRemovedRuleMap.set(difficultyId, existingRule.clone());
+            const defaultRuleId = war.getTemplateWarRuleArray()?.[0]?.getRuleId() ?? 0;
+            if (RogueLike_Utils.setDifficultyRuleEnabled({
+                rogueLikeMapData         : rlwData,
+                difficultyId             : difficultyId,
+                isEnabled                : false,
+                defaultTemplateWarRuleId : defaultRuleId,
+            })) {
+                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                war.setIsMapModified(true);
+                this._updateView();
+            }
+        } else {
+            const defaultRuleId = war.getTemplateWarRuleArray()?.[0]?.getRuleId() ?? 0;
+            if (RogueLike_Utils.setDifficultyRuleEnabled({
+                rogueLikeMapData         : rlwData,
+                difficultyId             : difficultyId,
+                isEnabled                : true,
+                defaultTemplateWarRuleId : defaultRuleId,
+                cachedRule               : this._cachedRemovedRuleMap.get(difficultyId),
+            })) {
+                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                war.setIsMapModified(true);
+                this._updateView();
+            }
+        }
     }
 
     private _onTouchedTemplateWarRule(): void {
@@ -296,6 +359,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnHard.setLangText(Lang_TextType.TextType.RlwDifficultyHard);
         this._btnNightmare.setLangText(Lang_TextType.TextType.RlwDifficultyNightmare);
 
+        this._labelEnableDifficultyTitle.setLangText(Lang_TextType.TextType.B0433);
         this._labelTemplateWarRuleTitle.setLangText(Lang_TextType.TextType.B0314);
         this._labelStandardTurnsTitle.setLangText(Lang_TextType.TextType.RlwStandardTurns);
         this._labelStandardOpsTitle.setLangText(Lang_TextType.TextType.RlwStandardOps);
@@ -306,11 +370,24 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateDifficultyButtons(): void {
-        const diff = this._selectedDifficultyId;
-        this._btnEasy.setTextColor(diff === RogueLike_Constants.DifficultyId.Easy ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
-        this._btnNormal.setTextColor(diff === RogueLike_Constants.DifficultyId.Normal ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
-        this._btnHard.setTextColor(diff === RogueLike_Constants.DifficultyId.Hard ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
-        this._btnNightmare.setTextColor(diff === RogueLike_Constants.DifficultyId.Nightmare ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
+        const diff       = this._selectedDifficultyId;
+        const enabledSet = new Set(
+            this._getRogueLikeMapData()?.getDifficultyRuleArray().map(v => v.getDifficultyId() ?? 0) ?? [],
+        );
+        const buttons: [RogueLike_Constants.DifficultyId, Ui_Interfaces_IUiButton.IUiButton][] = [
+            [RogueLike_Constants.DifficultyId.Easy,      this._btnEasy],
+            [RogueLike_Constants.DifficultyId.Normal,    this._btnNormal],
+            [RogueLike_Constants.DifficultyId.Hard,      this._btnHard],
+            [RogueLike_Constants.DifficultyId.Nightmare, this._btnNightmare],
+        ];
+        for (const [diffId, btn] of buttons) {
+            const isSelected = diffId === diff;
+            const isEnabled  = enabledSet.has(diffId);
+            btn.setAlpha(isEnabled ? 1 : 0.45);
+            btn.setTextColor(isSelected
+                ? Graphics_Constants.ColorValue.Yellow
+                : (isEnabled ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Dark));
+        }
     }
 
     private _updateRuleFields(): void {
@@ -322,8 +399,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const war  = this.getOpenData()?.war;
         const rule = this._getSelectedDifficultyRule();
+        if (rule == null) {
+            this._labelEnableDifficulty.setLangText(Lang_TextType.TextType.B0432);
+            this._labelEnableDifficulty.setTextColor(Graphics_Constants.ColorValue.Red);
+        } else {
+            this._labelEnableDifficulty.setLangText(Lang_TextType.TextType.B0431);
+            this._labelEnableDifficulty.setTextColor(Graphics_Constants.ColorValue.Green);
+        }
+
         if ((war == null) || (rule == null)) {
             this._labelTemplateWarRule.setText(`--`);
+            this._labelTemplateWarRule.setTextColor(Graphics_Constants.ColorValue.Dark);
             this._labelStandardTurns.setText(`--`);
             this._labelStandardOps.setText(`--`);
             this._labelScoreMultiplierPct.setText(`--`);

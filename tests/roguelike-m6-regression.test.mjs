@@ -419,6 +419,8 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     clearMap: noop,
     showMapByMapData: noop,
     setItemRendererClass: noop,
+    addItem: noop,
+    arrangeItems: noop,
     bindData: async () => {},
     removeAllItems: async () => {},
   })
@@ -533,7 +535,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_labelOwnedTitle', '_labelBonusSummary',
       '_labelNoOwned', '_listOwnedTalent', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
       '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
-      '_labelLevelName', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4', '_labelRuleMetrics',
+      '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4', '_labelRuleMetrics',
       '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions', '_btnStartLevel',
       '_btnLoadWarSave', '_btnRestartLevel',
     ]) {
@@ -701,4 +703,217 @@ test('RlwTalentRewardPanel uses Hud1, gotoRlwCampPanel preserves RlwCampPanel, a
     rewardSrc.includes('this._enableKeyEscapeToClosePanel('),
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
+})
+
+test('RlwCampPanel only exposes configured stage difficulties and sends selected available difficulty', async () => {
+  const { internal, proto, sentMessages } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const noop = () => {}
+  const makeTrackedBtn = () => ({
+    visible: true,
+    color: 0,
+    alpha: 1,
+    setLangText: noop,
+    setText: noop,
+    setTextColor(c) { this.color = c },
+    setAlpha(a) { this.alpha = a },
+    setIsVisible(v) { this.visible = v },
+    setIsTouchEnabled: noop,
+  })
+  const layoutItems = []
+  let arrangeCount = 0
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setTextColor: noop,
+    setAlpha: noop,
+    setIsVisible: noop,
+    setIsTouchEnabled: noop,
+    loadSource: noop,
+    clearMap: noop,
+    showMapByMapData: noop,
+    setItemRendererClass: noop,
+    addItem: noop,
+    arrangeItems: noop,
+    bindData: async () => {},
+    removeAllItems: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray() {}
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel() {}
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() { this.close() }
+    async close() {
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {}
+
+  const mapRawData = proto.MapRawData.fromJson({
+    playersCountUnneutral: 2,
+    mapNameArray: [{ languageType: 1, text: 'Two Diff Level' }],
+    templateWarRuleArray: [{
+      ruleId: 0,
+      ruleNameArray: [{ languageType: 1, text: 'Rule 0' }],
+      warRuleCommonData: {
+        hasFogByDefault: false,
+        defaultWeatherType: 1,
+        playerRuleList: [
+          { playerIndex: 1, teamIndex: 1 },
+          { playerIndex: 2, teamIndex: 2, rlwAiCoId: 10002 },
+        ],
+      },
+      taskObjectiveIdArray: [],
+    }],
+    rogueLikeMapData: {
+      rlwCampaignId: 1,
+      levelId: 0,
+      revision: 1,
+      difficultyRuleArray: [
+        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000 },
+        { difficultyId: 4, templateWarRuleId: 0, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000 },
+      ],
+    },
+  })
+
+  const origGetLevelMapRawData = provider.getLevelMapRawData
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origGetUserSave = provider.getUserSave
+  Object.assign(internal, {
+    FloatText: { showLang: noop },
+    GameConfigs_Provider: {
+      getGameConfig: async () => ({
+        getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+        getRogueLikeTalentCfg: () => null,
+        getRogueLikeGlobalCfg: () => ({}),
+        getDefaultWeatherType: () => 1,
+      }),
+      getLatestGameConfig: async () => ({
+        getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+        getRogueLikeTalentCfg: () => null,
+        getRogueLikeGlobalCfg: () => ({}),
+        getDefaultWeatherType: () => 1,
+      }),
+    },
+    Helpers_ImageSource: { getCoHead: () => '', getCoHeadFrame: () => '' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    TaskObjectives_Utils: { trimAndClone: () => null },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    WarRules_Utils_CommonData: { getPlayerRule: () => ({ getTeamIndex: () => 1, getRlwAiCoId: () => null }) },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'TestMap'
+  internal.Lang_Utils.getCoEnergyTypeName = () => 'Normal'
+  internal.Lang_Utils.getWeatherName = () => 'Clear'
+  internal.Lang_Utils.getTextForYesOrNo = v => (v ? 'Yes' : 'No')
+  internal.Lang_Utils.getPlayerForceName = i => `P${i}`
+  internal.Lang_Utils.getPlayerTeamName = i => `T${i}`
+  internal.RogueLike_Utils.formatPlayerAttributeBonusSummary = () => 'None'
+  internal.RogueLike_Utils.createDefaultSkinIdArray = (n) => Array.from({ length: n }, (_, i) => i + 1)
+
+  const wsReady = proto.WorldSave.fromJson({
+    rlwCampaignId: 1,
+    configVersion: 'D0000000',
+    phase: internal.RogueLike_Constants.RunPhase.LevelReady,
+    timestamp: 500,
+    coId: 10001,
+    lockedCoEnergyTypeId: 1,
+    currentLevelId: 0,
+    currentDifficultyId: 0,
+  })
+  provider.getUserSave = async () => ({ worldSave: wsReady, warSave: null })
+  provider.getCampaignInfo = async () => ({
+    getNameArray: () => [],
+    getEnabledLevelIdArray: () => [0],
+  })
+  provider.getLevelMapRawData = async () => mapRawData
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+  const campPanel = new context.exports.Panel()
+  campPanel.setPanelConfig('RlwCampPanel')
+  for (const key of [
+    '_btnBack', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
+    '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_labelOwnedTitle', '_labelBonusSummary',
+    '_labelNoOwned', '_listOwnedTalent', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
+    '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+    '_labelLevelName', '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce',
+    '_groupBattleActions', '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel',
+  ]) {
+    campPanel[key] = makeUiStub()
+  }
+  campPanel._btnDiff1 = makeTrackedBtn()
+  campPanel._btnDiff2 = makeTrackedBtn()
+  campPanel._btnDiff3 = makeTrackedBtn()
+  campPanel._btnDiff4 = makeTrackedBtn()
+  campPanel._groupDifficultyButtons = {
+    removeAllItems: () => { layoutItems.length = 0 },
+    addItem: (item) => { layoutItems.push(item) },
+    arrangeItems: () => { ++arrangeCount },
+  }
+
+  try {
+    campPanel.updateOnLoadedSkin()
+    await campPanel.open()
+
+    assert.equal(campPanel._btnDiff1.visible, false)
+    assert.equal(campPanel._btnDiff2.visible, false)
+    assert.equal(campPanel._btnDiff3.visible, true)
+    assert.equal(campPanel._btnDiff4.visible, true)
+    assert.deepEqual(layoutItems, [campPanel._btnDiff3, campPanel._btnDiff4])
+    assert.ok(arrangeCount >= 1)
+    assert.equal(campPanel._selectedDifficultyId, 3)
+
+    // Selecting an unavailable difficulty is ignored
+    campPanel._selectDifficulty(1)
+    assert.equal(campPanel._selectedDifficultyId, 3)
+
+    // Starting level sends Hard (3), then selecting Nightmare (4) sends 4
+    sentMessages.length = 0
+    campPanel._onTouchedBtnStartLevel()
+    assert.equal(sentMessages.at(-1).MsgRlwStartLevel.c.difficultyId, 3)
+
+    campPanel._selectDifficulty(4)
+    assert.equal(campPanel._selectedDifficultyId, 4)
+    campPanel._onTouchedBtnStartLevel()
+    assert.equal(sentMessages.at(-1).MsgRlwStartLevel.c.difficultyId, 4)
+
+    await campPanel.close()
+  } finally {
+    provider.getLevelMapRawData = origGetLevelMapRawData
+    provider.getCampaignInfo = origGetCampaignInfo
+    provider.getUserSave = origGetUserSave
+  }
 })

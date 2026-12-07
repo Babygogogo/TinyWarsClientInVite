@@ -8,7 +8,6 @@ import {
     Lang_Utils,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
-    RogueLike_Constants,
     RogueLike_Mains_Provider,
     RogueLike_Managements_Gateway,
     Ui_Components_UiListItemRenderer,
@@ -254,31 +253,14 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
                         return;
                     }
 
-                    const rogueLikeMapData = Helpers_Misc.getExisted(mapRawData.getRogueLikeMapData()?.clone());
                     {
-                        const allDifficultyIdArray  = RogueLike_Constants.AllDifficultyIdArray;
-                        const templateWarRuleArray  = existingMapRawData.getTemplateWarRuleArray();
-                        const difficultyCount       = allDifficultyIdArray.length;
-                        if (templateWarRuleArray.length > difficultyCount) {
-                            templateWarRuleArray.length = difficultyCount;
-                        } else {
-                            const rule = templateWarRuleArray[0];
-                            while (templateWarRuleArray.length < difficultyCount) {
-                                templateWarRuleArray.push(rule.clone());
-                            }
-                        }
-
-                        const difficultyRuleArray = rogueLikeMapData.getDifficultyRuleArray();
-                        for (let index = 0; index < difficultyCount; ++index) {
-                            const warRule = templateWarRuleArray[index];
-                            warRule.setRuleAvailability(null);
-                            warRule.setRuleId(index);
-                            Helpers_Misc.getExisted(difficultyRuleArray.find(v => v.getDifficultyId() === allDifficultyIdArray[index])).setTemplateWarRuleId(index);
+                        for (const rule of existingMapRawData.getTemplateWarRuleArray()) {
+                            rule.setRuleAvailability(null);
                         }
                     }
 
                     existingMapRawData.setCampaignMapData(null);
-                    existingMapRawData.setRogueLikeMapData(rogueLikeMapData);
+                    existingMapRawData.setRogueLikeMapData(Helpers_Misc.getExisted(mapRawData.getRogueLikeMapData()?.clone()));
 
                     MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,

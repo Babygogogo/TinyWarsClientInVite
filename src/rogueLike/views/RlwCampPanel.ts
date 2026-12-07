@@ -27,6 +27,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
@@ -65,6 +66,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupNextLevel!      : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _zoomMap!             : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
     private readonly _labelLevelName!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupDifficultyButtons! : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _btnDiff1!            : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnDiff2!            : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnDiff3!            : Ui_Interfaces_IUiButton.IUiButton;
@@ -83,7 +85,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _gameConfig           : GameConfigs_GameConfig.GameConfig | null = null;
     private _campaignInfo         : RlwCampaignInfo | null = null;
     private _nextMapRawData       : MapRawData | null = null;
-    private _selectedDifficultyId : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Normal;
+    private _selectedDifficultyId : RogueLike_Constants.DifficultyId | null = null;
     private _skinIdArray          : number[] = [];
     private _isViewingShop        : boolean | null = null;
     private _loadedMapLevelKey    = ``;
@@ -182,6 +184,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _selectDifficulty(difficultyId: RogueLike_Constants.DifficultyId): void {
+        if (!RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData).includes(difficultyId)) {
+            return;
+        }
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         this._selectedDifficultyId = difficultyId;
         this._updateNextLevelInfo();
@@ -201,10 +206,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        const difficultyId = RogueLike_Utils.resolveSelectedDifficultyId({
+            availableDifficultyIdArray : RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData),
+            preferredDifficultyId      : this._selectedDifficultyId,
+        });
+        if (difficultyId == null) {
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+            return;
+        }
+
         const playersCount = this._nextMapRawData.getPlayersCountUnneutral();
         this._skinIdArray  = RogueLike_Utils.createDefaultSkinIdArray(playersCount, this._skinIdArray);
         RogueLike_Mains_Gateway.reqRlwStartLevel({
-            difficultyId           : this._selectedDifficultyId,
+            difficultyId           : difficultyId,
             unitAndTileSkinIdArray : this._skinIdArray,
             slotExtraData          : new SpmWarSaveSlotExtraData(),
         });
@@ -307,12 +321,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._campaignInfo   = campaignInfo ?? null;
         this._nextMapRawData = nextMapRawData ?? null;
 
-        const currDiff = worldSave.getCurrentDifficultyId();
-        if (RogueLike_Constants.AllDifficultyIdArray.includes(currDiff as RogueLike_Constants.DifficultyId)) {
-            this._selectedDifficultyId = currDiff as RogueLike_Constants.DifficultyId;
-        } else if (!RogueLike_Constants.AllDifficultyIdArray.includes(this._selectedDifficultyId)) {
-            this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Normal;
-        }
+        this._selectedDifficultyId = RogueLike_Utils.resolveSelectedDifficultyId({
+            availableDifficultyIdArray : RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData),
+            preferredDifficultyId      : worldSave.getCurrentDifficultyId(),
+            fallbackDifficultyId       : this._selectedDifficultyId,
+        });
 
         const playersCount = this._nextMapRawData?.getPlayersCountUnneutral() ?? 0;
         if (playersCount > 0) {
@@ -520,6 +533,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._zoomMap.clearMap();
             this._loadedMapLevelKey = ``;
             this._labelLevelName.setText(`#${levelId} (${Lang_Utils.getText(Lang_TextType.TextType.A1037)})`);
+            this._groupDifficultyButtons.removeAllItems(false);
+            this._btnDiff1.setIsVisible(false);
+            this._btnDiff2.setIsVisible(false);
+            this._btnDiff3.setIsVisible(false);
+            this._btnDiff4.setIsVisible(false);
             this._labelRuleMetrics.setText(``);
             this._labelLevelIntel.setText(``);
             await this._listForce.removeAllItems();
@@ -550,20 +568,36 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateNextLevelInfo(): void {
+        const mapRawData       = this._nextMapRawData;
+        const gameConfig       = this._gameConfig;
+        const availableDiffIds = RogueLike_Utils.getAvailableDifficultyIdArray(mapRawData);
+        const availableDiffSet = new Set(availableDiffIds);
+        if ((this._selectedDifficultyId == null) || (!availableDiffSet.has(this._selectedDifficultyId))) {
+            this._selectedDifficultyId = RogueLike_Utils.resolveSelectedDifficultyId({
+                availableDifficultyIdArray : availableDiffIds,
+                preferredDifficultyId      : this._worldSave?.getCurrentDifficultyId(),
+            });
+        }
+
         const diffButtons: [RogueLike_Constants.DifficultyId, Ui_Interfaces_IUiButton.IUiButton][] = [
             [RogueLike_Constants.DifficultyId.Easy,      this._btnDiff1],
             [RogueLike_Constants.DifficultyId.Normal,    this._btnDiff2],
             [RogueLike_Constants.DifficultyId.Hard,      this._btnDiff3],
             [RogueLike_Constants.DifficultyId.Nightmare, this._btnDiff4],
         ];
+        this._groupDifficultyButtons.removeAllItems(false);
         for (const [diffId, btn] of diffButtons) {
-            const isSelected = diffId === this._selectedDifficultyId;
-            btn.setTextColor(isSelected ? 0xFFD54F : 0xFFFFFF);
-            btn.setAlpha(isSelected ? 1 : 0.72);
+            const isAvailable = availableDiffSet.has(diffId);
+            btn.setIsVisible(isAvailable);
+            if (isAvailable) {
+                const isSelected = diffId === this._selectedDifficultyId;
+                btn.setTextColor(isSelected ? 0xFFD54F : 0xFFFFFF);
+                btn.setAlpha(isSelected ? 1 : 0.72);
+                this._groupDifficultyButtons.addItem(btn, false);
+            }
         }
+        this._groupDifficultyButtons.arrangeItems();
 
-        const mapRawData = this._nextMapRawData;
-        const gameConfig = this._gameConfig;
         if ((mapRawData == null) || (gameConfig == null)) {
             this._labelRuleMetrics.setText(``);
             this._labelLevelIntel.setText(``);
