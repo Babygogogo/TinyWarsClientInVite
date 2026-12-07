@@ -1,19 +1,19 @@
 import {
-    Helpers_Misc,
-    type Notifications_Mapping,
     Campaigns_Mains_Provider,
+    Campaigns_Managements_Gateway,
+    FloatText,
     GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_GameFlow,
+    Helpers_Misc,
+    Lang_TextType,
     Lang_Utils,
     MapEditor_Models_MeModel,
-    Helpers_GameFlow,
-    GamePanels_Manager,
-    Campaigns_Managements_Gateway,
     MapEditor_Models_MeProxy,
-    FloatText,
-    Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type Egret_Egret,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -259,19 +259,17 @@ class CampaignMapRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
                         return;
                     }
 
-                    existingMapRawData.setCampaignMapData(mapRawData.getCampaignMapData()?.clone());
-
-                    const templateWarRuleArray = existingMapRawData.getTemplateWarRuleArray();
-                    if (templateWarRuleArray) {
+                    {
+                        const templateWarRuleArray = existingMapRawData.getTemplateWarRuleArray();
                         if (templateWarRuleArray.length > 1) {
                             templateWarRuleArray.length = 1;
                         }
 
-                        const warRule = templateWarRuleArray[0];
-                        if (warRule) {
-                            warRule.setRuleAvailability(null);
-                        }
+                        templateWarRuleArray[0].setRuleAvailability(null);
                     }
+
+                    existingMapRawData.setCampaignMapData(mapRawData.getCampaignMapData()?.clone());
+                    existingMapRawData.setRogueLikeMapData(null);
 
                     MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,

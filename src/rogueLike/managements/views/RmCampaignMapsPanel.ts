@@ -8,13 +8,13 @@ import {
     Lang_Utils,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
-    type Notifications_Mapping,
+    RogueLike_Constants,
     RogueLike_Mains_Provider,
     RogueLike_Managements_Gateway,
-    RogueLike_Utils,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type Egret_Egret,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -254,21 +254,31 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
                         return;
                     }
 
-                    existingMapRawData.setCampaignMapData(null);
+                    const rogueLikeMapData = Helpers_Misc.getExisted(mapRawData.getRogueLikeMapData()?.clone());
+                    {
+                        const allDifficultyIdArray  = RogueLike_Constants.AllDifficultyIdArray;
+                        const templateWarRuleArray  = existingMapRawData.getTemplateWarRuleArray();
+                        const difficultyCount       = allDifficultyIdArray.length;
+                        if (templateWarRuleArray.length > difficultyCount) {
+                            templateWarRuleArray.length = difficultyCount;
+                        } else {
+                            const rule = templateWarRuleArray[0];
+                            while (templateWarRuleArray.length < difficultyCount) {
+                                templateWarRuleArray.push(rule.clone());
+                            }
+                        }
 
-                    const rlwMapData = mapRawData.getRogueLikeMapData()?.clone() ?? null;
-                    if (rlwMapData != null) {
-                        const defaultRuleId = existingMapRawData.getTemplateWarRuleArray()?.[0]?.getRuleId() ?? 0;
-                        RogueLike_Utils.ensureAllDifficultyRules(rlwMapData, defaultRuleId);
-                    }
-                    existingMapRawData.setRogueLikeMapData(rlwMapData);
-
-                    const templateWarRuleArray = existingMapRawData.getTemplateWarRuleArray();
-                    if (templateWarRuleArray) {
-                        for (const warRule of templateWarRuleArray) {
+                        const difficultyRuleArray = rogueLikeMapData.getDifficultyRuleArray();
+                        for (let index = 0; index < difficultyCount; ++index) {
+                            const warRule = templateWarRuleArray[index];
                             warRule.setRuleAvailability(null);
+                            warRule.setRuleId(index);
+                            Helpers_Misc.getExisted(difficultyRuleArray.find(v => v.getDifficultyId() === allDifficultyIdArray[index])).setTemplateWarRuleId(index);
                         }
                     }
+
+                    existingMapRawData.setCampaignMapData(null);
+                    existingMapRawData.setRogueLikeMapData(rogueLikeMapData);
 
                     MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                         slotIndex                 : slotIndex,
@@ -308,7 +318,7 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
         this._btnModify.setLangText(Lang_TextType.TextType.B0317);
         this._btnImport.setLangText(Lang_TextType.TextType.B0128);
         this._updateLabelName();
-        this._updateButtonsVisibility();
+        this._updateButtons();
     }
 
     private async _updateLabelName(): Promise<void> {
@@ -320,15 +330,15 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        const { rlwCampaignId, levelId, index } = openData;
-        const mapNameArray = (await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId))?.getMapNameArray();
-        const newOpenData  = this.getOpenData();
+        const { rlwCampaignId, levelId }    = openData;
+        const mapNameArray                  = (await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId))?.getMapNameArray();
+        const newOpenData                   = this.getOpenData();
         if ((rlwCampaignId === newOpenData?.rlwCampaignId) && (levelId === newOpenData?.levelId)) {
-            label.setText(`#${index + 1} (ID ${levelId}) ${Lang_Utils.getLanguageText({ textArray : mapNameArray }) ?? Lang_Utils.getText(Lang_TextType.TextType.B0277)}`);
+            label.setText(`#${levelId} ${Lang_Utils.getLanguageText({ textArray : mapNameArray }) ?? Lang_Utils.getText(Lang_TextType.TextType.B0277)}`);
         }
     }
 
-    private async _updateButtonsVisibility(): Promise<void> {
+    private async _updateButtons(): Promise<void> {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
