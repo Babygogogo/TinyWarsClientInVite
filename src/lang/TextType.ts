@@ -3533,6 +3533,7 @@ export const TextType = {
     RlwDifficultyHard : 2600,
     RlwDifficultyNightmare : 2601,
     RlwRarityCommon : 2602,
+    RlwRarityUncommon : 2640,
     RlwRarityRare : 2603,
     RlwRarityEpic : 2604,
     RlwRarityLegendary : 2605,

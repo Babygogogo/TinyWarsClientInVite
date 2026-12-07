@@ -316,7 +316,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const currentArr = getter(rule);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputPanel, {
             title        : getTitle(),
-            tips         : "e.g. 80,60,25,10",
+            tips         : "e.g. 80,70,50,25,10",
             currentValue : currentArr.join(","),
             maxChars     : 64,
             charRestrict : "0-9, ",

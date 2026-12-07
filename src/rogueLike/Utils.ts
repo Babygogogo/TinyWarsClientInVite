@@ -1,4 +1,5 @@
 import {
+    Cos_Constants,
     ForceSkins_Constants,
     Helpers_Misc,
     Lang_TextType,
@@ -68,20 +69,20 @@ export function calculateShopRerollPrice(globalCfg: RogueLikeGlobalCfg, shopRero
 
 export function getDefaultRewardRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return [100, 50, 15, 5];
-        case RogueLike_Constants.DifficultyId.Normal    : return [80, 60, 25, 10];
-        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 40, 20];
-        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 55, 35];
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 75, 45, 15, 5];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 70, 50, 25, 10];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 55, 35, 20];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 55, 60, 50, 35];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
 
 export function getDefaultShopRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return [100, 50, 15, 5];
-        case RogueLike_Constants.DifficultyId.Normal    : return [80, 60, 25, 10];
-        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 40, 20];
-        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 55, 35];
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 75, 45, 15, 5];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 70, 50, 25, 10];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 55, 35, 20];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 55, 60, 50, 35];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
@@ -407,6 +408,7 @@ export function getNeededLevelIdsForTimestampSync(
 export function getRarityNameTextType(rarity: RogueLike_Constants.RarityId): Lang_TextType.TextType {
     switch (rarity) {
         case RogueLike_Constants.RarityId.Common    : return Lang_TextType.TextType.RlwRarityCommon;
+        case RogueLike_Constants.RarityId.Uncommon  : return Lang_TextType.TextType.RlwRarityUncommon;
         case RogueLike_Constants.RarityId.Rare      : return Lang_TextType.TextType.RlwRarityRare;
         case RogueLike_Constants.RarityId.Epic      : return Lang_TextType.TextType.RlwRarityEpic;
         case RogueLike_Constants.RarityId.Legendary : return Lang_TextType.TextType.RlwRarityLegendary;
@@ -417,11 +419,38 @@ export function getRarityNameTextType(rarity: RogueLike_Constants.RarityId): Lan
 export function getRarityColor(rarity: RogueLike_Constants.RarityId): number {
     switch (rarity) {
         case RogueLike_Constants.RarityId.Common    : return 0xFFFFFF;
+        case RogueLike_Constants.RarityId.Uncommon  : return 0x81C784;
         case RogueLike_Constants.RarityId.Rare      : return 0x4FC3F7;
         case RogueLike_Constants.RarityId.Epic      : return 0xCE93D8;
         case RogueLike_Constants.RarityId.Legendary : return 0xFFD54F;
         default                                     : return 0xFFFFFF;
     }
+}
+
+export function checkIsCoCompatibleWithTalent(
+    gameConfig           : GameConfigs_GameConfig.GameConfig,
+    talentCfg            : RogueLikeTalentCfg,
+    coId                 : number,
+    lockedCoEnergyTypeId : number,
+): boolean {
+    const energyTypeId = talentCfg.getCoEnergyTypeId();
+    if ((energyTypeId !== 0) && (energyTypeId !== lockedCoEnergyTypeId)) {
+        return false;
+    }
+
+    const conCoZoneRadius = talentCfg.getConCoZoneRadius();
+    if (conCoZoneRadius != null) {
+        const coCfg = gameConfig.getCoBasicCfg(coId);
+        if ((lockedCoEnergyTypeId !== Cos_Constants.EnergyTypeId.Dor) ||
+            (coCfg == null) ||
+            (coCfg.getCoEnergyTypeId() !== Cos_Constants.EnergyTypeId.Dor) ||
+            (coCfg.getZoneRadius() !== conCoZoneRadius)
+        ) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 export function getTalentName(gameConfig: GameConfigs_GameConfig.GameConfig, talentCfg: RogueLikeTalentCfg): string {

@@ -23,6 +23,7 @@ const runtime = (async () => {
 
   const textMap = {
     RlwRarityCommon: 'Common',
+    RlwRarityUncommon: 'Uncommon',
     RlwRarityRare: 'Rare',
     RlwRarityEpic: 'Epic',
     RlwRarityLegendary: 'Legendary',
@@ -145,14 +146,65 @@ test('getRarityNameTextType and getRarityColor cover all rarities', async () => 
   const { getRarityNameTextType, getRarityColor } = internal.RogueLike_Utils
   const { RarityId } = internal.RogueLike_Constants
 
-  assert.equal(getRarityNameTextType(1), 'RlwRarityCommon')
+  assert.equal(RarityId.Common, 0)
+  assert.equal(RarityId.Uncommon, 1)
+  assert.equal(RarityId.Rare, 2)
+  assert.equal(RarityId.Epic, 3)
+  assert.equal(RarityId.Legendary, 4)
+
+  assert.equal(getRarityNameTextType(0), 'RlwRarityCommon')
+  assert.equal(getRarityNameTextType(1), 'RlwRarityUncommon')
   assert.equal(getRarityNameTextType(2), 'RlwRarityRare')
   assert.equal(getRarityNameTextType(3), 'RlwRarityEpic')
   assert.equal(getRarityNameTextType(4), 'RlwRarityLegendary')
-  assert.throws(() => getRarityNameTextType(99))
+  assert.throws(() => getRarityNameTextType(-1))
+  assert.throws(() => getRarityNameTextType(5))
 
-  const colors = [1, 2, 3, 4].map(r => getRarityColor(r))
-  assert.equal(new Set(colors).size, 4)
+  const colors = [0, 1, 2, 3, 4].map(r => getRarityColor(r))
+  assert.equal(new Set(colors).size, 5)
+})
+
+test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId and conCoZoneRadius', async () => {
+  const { proto, internal } = await runtime
+  const { checkIsCoCompatibleWithTalent } = internal.RogueLike_Utils
+  const { EnergyTypeId } = internal.Cos_Constants
+  const { GameConfig } = internal.GameConfigs_GameConfig
+
+  const rawConfig = proto.FullConfig.fromJson({
+    System: [{}],
+    CoBasic: [
+      { coId: 101, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
+      { coId: 102, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, isEnabled: true, isEnabledForRlw: true },
+      { coId: 201, coEnergyTypeId: EnergyTypeId.Trilogy, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
+    ],
+    RogueLikeGlobal: [{
+      postBattleTalentChoiceCount: 3,
+      shopTalentSlotCount: 4,
+      rerollBasePrice: 100,
+      rerollPriceIncrement: 50,
+    }],
+    RogueLikeTalent: [
+      { talentId: 1, isEnabled: true, groupId: 1, level: 1, coEnergyTypeId: 0, rarity: 0, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 2, isEnabled: true, groupId: 2, level: 1, coEnergyTypeId: 0, conCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 3, isEnabled: true, groupId: 3, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+    ],
+  })
+
+  const gcData = new GameConfig('test', rawConfig)
+  const tAny = gcData.getRogueLikeTalentCfg(1)
+  const tRadius0 = gcData.getRogueLikeTalentCfg(2)
+  const tRadius2 = gcData.getRogueLikeTalentCfg(3)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tAny, 101, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tAny, 201, EnergyTypeId.Trilogy), true)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 101, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 102, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius0, 201, EnergyTypeId.Trilogy), false)
+
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 102, EnergyTypeId.Dor), true)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 101, EnergyTypeId.Dor), false)
+  assert.equal(checkIsCoCompatibleWithTalent(gcData, tRadius2, 201, EnergyTypeId.Trilogy), false)
 })
 
 test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', async () => {

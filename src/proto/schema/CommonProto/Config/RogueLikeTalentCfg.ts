@@ -18,6 +18,7 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     maxLevelOrder?: number | null | undefined;
     buyPrice?: number | null | undefined;
     sellPrice?: number | null | undefined;
+    conCoZoneRadius?: number | null | undefined;
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
@@ -45,6 +46,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _maxLevelOrder?: number | null | undefined;
     private _buyPrice?: number | null | undefined;
     private _sellPrice?: number | null | undefined;
+    private _conCoZoneRadius?: number | null | undefined;
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
@@ -74,6 +76,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setMaxLevelOrder(obj.maxLevelOrder);
         this.setBuyPrice(obj.buyPrice);
         this.setSellPrice(obj.sellPrice);
+        this.setConCoZoneRadius(obj.conCoZoneRadius);
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
@@ -165,6 +168,11 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getSellPrice();
             (value != null) && (obj.sellPrice = value);
+        }
+
+        {
+            const value = this.getConCoZoneRadius();
+            (value != null) && (obj.conCoZoneRadius = value);
         }
 
         {
@@ -320,6 +328,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getConCoZoneRadius();
+            if (value != null) {
+                writer.uint32(136).int32(value);
+            }
+        }
+
+        {
             const value = this.getCoMaxBoardCountOffset();
             if ((value != null) && (value != 0)) {
                 writer.uint32(240).int32(value);
@@ -465,6 +480,10 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
 
                 case 16:
                     msg.setSellPrice(reader.int32());
+                    break;
+
+                case 17:
+                    msg.setConCoZoneRadius(reader.int32());
                     break;
 
                 case 30:
@@ -768,6 +787,16 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         } else {
             this._sellPrice = value;
         }
+    }
+
+    public checkHasConCoZoneRadius(): boolean {
+        return this._conCoZoneRadius != null;
+    }
+    public getConCoZoneRadius(): number | null | undefined {
+        return this._conCoZoneRadius;
+    }
+    public setConCoZoneRadius(value: number | null | undefined): void {
+        this._conCoZoneRadius = value;
     }
 
     public checkHasCoMaxBoardCountOffset(): boolean {

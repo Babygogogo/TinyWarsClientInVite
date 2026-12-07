@@ -431,6 +431,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     gold                 : worldSave.getGold(),
                     canUseShop,
                     willClearWarSave,
+                    coId,
                     lockedCoEnergyTypeId : worldSave.getLockedCoEnergyTypeId(),
                 });
             }
@@ -684,6 +685,7 @@ interface DataForOwnedTalentRenderer extends Ui_Types_UiListItemData.UiListItemD
     gold                 : number;
     canUseShop           : boolean;
     willClearWarSave     : boolean;
+    coId                 : number;
     lockedCoEnergyTypeId : number;
 }
 class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOwnedTalentRenderer> {
@@ -706,7 +708,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
             return;
         }
 
-        const { talentId, gameConfig, gold, canUseShop, lockedCoEnergyTypeId } = openData;
+        const { talentId, gameConfig, gold, canUseShop, coId, lockedCoEnergyTypeId } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
@@ -723,7 +725,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         const canShowUpgrade = canUseShop
             && (nextCfg != null)
             && (nextCfg.getIsEnabled())
-            && ((nextCfg.getCoEnergyTypeId() === 0) || (nextCfg.getCoEnergyTypeId() === lockedCoEnergyTypeId));
+            && RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, nextCfg, coId, lockedCoEnergyTypeId);
 
         this._btnUpgrade.setIsVisible(canShowUpgrade);
         if (canShowUpgrade && (nextCfg != null)) {

@@ -804,8 +804,8 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
       levelId: 0,
       revision: 1,
       difficultyRuleArray: [
-        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 65, 40, 20], shopRarityWeightMultipliers: [60, 65, 40, 20] },
-        { difficultyId: 4, templateWarRuleId: 1, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000, rewardRarityWeightMultipliers: [40, 60, 55, 35], shopRarityWeightMultipliers: [40, 60, 55, 35] },
+        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 65, 55, 35, 20], shopRarityWeightMultipliers: [60, 65, 55, 35, 20] },
+        { difficultyId: 4, templateWarRuleId: 1, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000, rewardRarityWeightMultipliers: [40, 55, 60, 50, 35], shopRarityWeightMultipliers: [40, 55, 60, 50, 35] },
       ],
     },
   })

@@ -130,8 +130,8 @@ function makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageTe
           standardOperationsCount: 50,
           scoreMultiplierPct: 100,
           guaranteedScore: 1000,
-          rewardRarityWeightMultipliers: [100, 50, 15, 5],
-          shopRarityWeightMultipliers: [100, 50, 15, 5],
+          rewardRarityWeightMultipliers: [100, 75, 45, 15, 5],
+          shopRarityWeightMultipliers: [100, 75, 45, 15, 5],
         },
         {
           difficultyId: 2,
@@ -140,8 +140,8 @@ function makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageTe
           standardOperationsCount: 50,
           scoreMultiplierPct: 120,
           guaranteedScore: 1500,
-          rewardRarityWeightMultipliers: [10, 20, 30, 40],
-          shopRarityWeightMultipliers: [80, 60, 25, 10],
+          rewardRarityWeightMultipliers: [10, 20, 30, 40, 50],
+          shopRarityWeightMultipliers: [80, 70, 50, 25, 10],
         },
         {
           difficultyId: 3,
@@ -150,8 +150,8 @@ function makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageTe
           standardOperationsCount: 40,
           scoreMultiplierPct: 150,
           guaranteedScore: 2000,
-          rewardRarityWeightMultipliers: [60, 65, 40, 20],
-          shopRarityWeightMultipliers: [0, 0, 50, 50],
+          rewardRarityWeightMultipliers: [60, 65, 55, 35, 20],
+          shopRarityWeightMultipliers: [0, 0, 0, 50, 50],
         },
         {
           difficultyId: 4,
@@ -160,8 +160,8 @@ function makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageTe
           standardOperationsCount: 40,
           scoreMultiplierPct: 200,
           guaranteedScore: 3000,
-          rewardRarityWeightMultipliers: [0, 0, 0, 100],
-          shopRarityWeightMultipliers: [0, 0, 0, 100],
+          rewardRarityWeightMultipliers: [0, 0, 0, 0, 100],
+          shopRarityWeightMultipliers: [0, 0, 0, 0, 100],
         },
       ],
     },
@@ -187,7 +187,7 @@ test('RLW map validation accepts 1-4 distinct difficulty rules and multi-rule Te
     isRogueLikeMap: true,
   }), 0)
 
-  // Non-consecutive subsets of 1, 2, and 3 distinct difficulties and [0, 0, 0, 0] weights are valid
+  // Non-consecutive subsets of 1, 2, and 3 distinct difficulties and [0, 0, 0, 0, 0] weights are valid
   for (const subset of [[2], [1, 4], [2, 3, 4]]) {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     const rulesById = new Map(m.getRogueLikeMapData().getDifficultyRuleArray().map(r => [r.getDifficultyId(), r]))
@@ -197,8 +197,8 @@ test('RLW map validation accepts 1-4 distinct difficulty rules and multi-rule Te
 
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
-    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([0, 0, 0, 0])
-    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([0, 0, 0, 0])
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([0, 0, 0, 0, 0])
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([0, 0, 0, 0, 0])
     assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
   }
 })
@@ -291,11 +291,11 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     )
 
     const m1 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
-    m1.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([10, 20])
+    m1.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([10, 20, 30, 40])
     assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m1), 0)
 
     const m2 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
-    m2.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([10, -5, 20, 30])
+    m2.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([10, -5, 20, 30, 40])
     assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2), 0)
   }
 
@@ -346,17 +346,17 @@ test('parseRarityWeightMultipliers, createDefaultRlwDifficultyRuleData, checkIsV
 
   assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers(''), null)
   assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('  '), null)
-  assert.deepEqual([...internal.RogueLike_Utils.parseRarityWeightMultipliers('0, 0, 0, 100')], [0, 0, 0, 100])
-  assert.deepEqual([...internal.RogueLike_Utils.parseRarityWeightMultipliers('80,60,25,10')], [80, 60, 25, 10])
-  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,20,30'), null)
-  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,-1,30,40'), null)
-  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,abc,30,40'), null)
+  assert.deepEqual([...internal.RogueLike_Utils.parseRarityWeightMultipliers('0, 0, 0, 0, 100')], [0, 0, 0, 0, 100])
+  assert.deepEqual([...internal.RogueLike_Utils.parseRarityWeightMultipliers('80,70,50,25,10')], [80, 70, 50, 25, 10])
+  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,20,30,40'), null)
+  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,-1,30,40,50'), null)
+  assert.equal(internal.RogueLike_Utils.parseRarityWeightMultipliers('10,abc,30,40,50'), null)
 
   const expectedDefaults = [
-    [1, [100, 50, 15, 5]],
-    [2, [80, 60, 25, 10]],
-    [3, [60, 65, 40, 20]],
-    [4, [40, 60, 55, 35]],
+    [1, [100, 75, 45, 15, 5]],
+    [2, [80, 70, 50, 25, 10]],
+    [3, [60, 65, 55, 35, 20]],
+    [4, [40, 55, 60, 50, 35]],
   ]
   for (const [difficultyId, expected] of expectedDefaults) {
     const rule = internal.RogueLike_Utils.createDefaultRlwDifficultyRuleData(difficultyId, difficultyId - 1)
@@ -455,8 +455,8 @@ test('RLW difficulty rule helpers resolve, initialize, and toggle 1-4 rules clea
     standardOperationsCount: 60,
     scoreMultiplierPct: 175,
     guaranteedScore: 2500,
-    rewardRarityWeightMultipliers: [60, 65, 40, 20],
-    shopRarityWeightMultipliers: [60, 65, 40, 20],
+    rewardRarityWeightMultipliers: [60, 65, 55, 35, 20],
+    shopRarityWeightMultipliers: [60, 65, 55, 35, 20],
   })
   assert.equal(internal.RogueLike_Utils.setDifficultyRuleEnabled({
     rogueLikeMapData: hardOnly,
