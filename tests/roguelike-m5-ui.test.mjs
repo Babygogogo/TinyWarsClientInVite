@@ -13,6 +13,7 @@ const runtime = (async () => {
     'Config/FullConfig',
     'Config/RogueLikeTalentCfg',
     'Config/RogueLikeGlobalCfg',
+    'RogueLike/OwnedTalentData',
     'Config/TileCategoryCfg',
     'Config/UnitCategoryCfg',
     'Config/WeatherCategoryCfg',
@@ -146,21 +147,21 @@ test('getRarityNameTextType and getRarityColor cover all rarities', async () => 
   const { getRarityNameTextType, getRarityColor } = internal.RogueLike_Utils
   const { RarityId } = internal.RogueLike_Constants
 
-  assert.equal(RarityId.Common, 0)
-  assert.equal(RarityId.Uncommon, 1)
-  assert.equal(RarityId.Rare, 2)
-  assert.equal(RarityId.Epic, 3)
-  assert.equal(RarityId.Legendary, 4)
+  assert.equal(RarityId.Common, 1)
+  assert.equal(RarityId.Uncommon, 2)
+  assert.equal(RarityId.Rare, 3)
+  assert.equal(RarityId.Epic, 4)
+  assert.equal(RarityId.Legendary, 5)
 
-  assert.equal(getRarityNameTextType(0), 'RlwRarityCommon')
-  assert.equal(getRarityNameTextType(1), 'RlwRarityUncommon')
-  assert.equal(getRarityNameTextType(2), 'RlwRarityRare')
-  assert.equal(getRarityNameTextType(3), 'RlwRarityEpic')
-  assert.equal(getRarityNameTextType(4), 'RlwRarityLegendary')
-  assert.throws(() => getRarityNameTextType(-1))
-  assert.throws(() => getRarityNameTextType(5))
+  assert.equal(getRarityNameTextType(1), 'RlwRarityCommon')
+  assert.equal(getRarityNameTextType(2), 'RlwRarityUncommon')
+  assert.equal(getRarityNameTextType(3), 'RlwRarityRare')
+  assert.equal(getRarityNameTextType(4), 'RlwRarityEpic')
+  assert.equal(getRarityNameTextType(5), 'RlwRarityLegendary')
+  assert.throws(() => getRarityNameTextType(0))
+  assert.throws(() => getRarityNameTextType(6))
 
-  const colors = [0, 1, 2, 3, 4].map(r => getRarityColor(r))
+  const colors = [1, 2, 3, 4, 5].map(r => getRarityColor(r))
   assert.equal(new Set(colors).size, 5)
 })
 
@@ -186,13 +187,13 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius,
       rerollPriceIncrement: 50,
     }],
     RogueLikeTalent: [
-      { talentId: 1, isEnabled: true, groupId: 1, level: 1, coEnergyTypeId: 0, rarity: 0, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 2, isEnabled: true, groupId: 2, level: 1, coEnergyTypeId: 0, conMinCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 3, isEnabled: true, groupId: 3, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 4, isEnabled: true, groupId: 4, level: 1, coEnergyTypeId: 0, conMaxCoZoneRadius: 0, rarity: 1, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 5, isEnabled: true, groupId: 5, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 6, isEnabled: true, groupId: 6, level: 1, coEnergyTypeId: 0, conMinCoZoneRadius: 1, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
-      { talentId: 7, isEnabled: true, groupId: 7, level: 1, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, conMaxCoZoneRadius: 2, rarity: 2, baseWeight: 10, buyPrice: 100, sellPrice: 50 },
+      { talentId: 1, isEnabled: true, coEnergyTypeId: 0, rarity: 1, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 2, isEnabled: true, coEnergyTypeId: 0, conMinCoZoneRadius: 0, rarity: 2, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 3, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: 3, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 4, isEnabled: true, coEnergyTypeId: 0, conMaxCoZoneRadius: 0, rarity: 2, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 5, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMaxCoZoneRadius: 2, rarity: 3, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 6, isEnabled: true, coEnergyTypeId: 0, conMinCoZoneRadius: 1, conMaxCoZoneRadius: 2, rarity: 3, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
+      { talentId: 7, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, conMaxCoZoneRadius: 2, rarity: 3, baseWeight: 10, maxStackCount: 0, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 },
     ],
   })
 
@@ -245,7 +246,7 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius,
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 201, EnergyTypeId.Trilogy), false)
 })
 
-test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', async () => {
+test('formatPlayerAttributeBonusSummary formats empty and stacked multi-bonus builds', async () => {
   const { proto, internal } = await runtime
   const { formatPlayerAttributeBonusSummary } = internal.RogueLike_Utils
   const { GameConfig } = internal.GameConfigs_GameConfig
@@ -267,10 +268,10 @@ test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', a
       {
         talentId: 1,
         isEnabled: true,
-        groupId: 1,
-        level: 1,
         rarity: 1,
+        maxStackCount: 0,
         buyPrice: 100,
+        buyPriceIncrement: 50,
         sellPrice: 50,
         coMaxBoardCountOffset: 1,
         coBoardCostPercentageOffset: -20,
@@ -287,14 +288,16 @@ test('formatPlayerAttributeBonusSummary formats empty and multi-bonus builds', a
   const gcData = new GameConfig('test', rawConfig)
   assert.equal(formatPlayerAttributeBonusSummary(gcData, []), 'None')
 
-  const summary = formatPlayerAttributeBonusSummary(gcData, [1])
-  assert.match(summary, /\+1/)
-  assert.match(summary, /-20%/)
+  const summary = formatPlayerAttributeBonusSummary(gcData, [
+    proto.OwnedTalentData.fromJson({ talentId: 1, count: 2 }),
+  ])
+  assert.match(summary, /\+2/)
+  assert.match(summary, /-40%/)
   assert.match(summary, /20000/)
   assert.match(summary, /45000/)
-  assert.match(summary, /Passive \+1/)
-  assert.match(summary, /COP \+1/)
-  assert.match(summary, /SCOP \+1/)
+  assert.match(summary, /Passive \+2/)
+  assert.match(summary, /COP \+2/)
+  assert.match(summary, /SCOP \+2/)
 })
 
 test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {

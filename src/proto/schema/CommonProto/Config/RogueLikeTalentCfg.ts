@@ -6,20 +6,18 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     nameTextId?: number | null | undefined;
     descTextId?: number | null | undefined;
     isEnabled?: boolean | null | undefined;
-    groupId?: number | null | undefined;
-    level?: number | null | undefined;
-    nextLevelTalentId?: number | null | undefined;
     mutexGroupId?: number | null | undefined;
     coEnergyTypeId?: number | null | undefined;
     rarity?: number | null | undefined;
     baseWeight?: number | null | undefined;
-    requirePreviousLevel?: boolean | null | undefined;
     minLevelOrder?: number | null | undefined;
     maxLevelOrder?: number | null | undefined;
     buyPrice?: number | null | undefined;
     sellPrice?: number | null | undefined;
     conMinCoZoneRadius?: number | null | undefined;
     conMaxCoZoneRadius?: number | null | undefined;
+    maxStackCount?: number | null | undefined;
+    buyPriceIncrement?: number | null | undefined;
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
@@ -35,20 +33,18 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _nameTextId?: number | null | undefined;
     private _descTextId?: number | null | undefined;
     private _isEnabled?: boolean | null | undefined;
-    private _groupId?: number | null | undefined;
-    private _level?: number | null | undefined;
-    private _nextLevelTalentId?: number | null | undefined;
     private _mutexGroupId?: number | null | undefined;
     private _coEnergyTypeId?: number | null | undefined;
     private _rarity?: number | null | undefined;
     private _baseWeight?: number | null | undefined;
-    private _requirePreviousLevel?: boolean | null | undefined;
     private _minLevelOrder?: number | null | undefined;
     private _maxLevelOrder?: number | null | undefined;
     private _buyPrice?: number | null | undefined;
     private _sellPrice?: number | null | undefined;
     private _conMinCoZoneRadius?: number | null | undefined;
     private _conMaxCoZoneRadius?: number | null | undefined;
+    private _maxStackCount?: number | null | undefined;
+    private _buyPriceIncrement?: number | null | undefined;
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
@@ -66,20 +62,18 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setNameTextId(obj.nameTextId);
         this.setDescTextId(obj.descTextId);
         this.setIsEnabled(obj.isEnabled);
-        this.setGroupId(obj.groupId);
-        this.setLevel(obj.level);
-        this.setNextLevelTalentId(obj.nextLevelTalentId);
         this.setMutexGroupId(obj.mutexGroupId);
         this.setCoEnergyTypeId(obj.coEnergyTypeId);
         this.setRarity(obj.rarity);
         this.setBaseWeight(obj.baseWeight);
-        this.setRequirePreviousLevel(obj.requirePreviousLevel);
         this.setMinLevelOrder(obj.minLevelOrder);
         this.setMaxLevelOrder(obj.maxLevelOrder);
         this.setBuyPrice(obj.buyPrice);
         this.setSellPrice(obj.sellPrice);
         this.setConMinCoZoneRadius(obj.conMinCoZoneRadius);
         this.setConMaxCoZoneRadius(obj.conMaxCoZoneRadius);
+        this.setMaxStackCount(obj.maxStackCount);
+        this.setBuyPriceIncrement(obj.buyPriceIncrement);
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
@@ -114,21 +108,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getGroupId();
-            (value != null) && (obj.groupId = value);
-        }
-
-        {
-            const value = this.getLevel();
-            (value != null) && (obj.level = value);
-        }
-
-        {
-            const value = this.getNextLevelTalentId();
-            (value != null) && (obj.nextLevelTalentId = value);
-        }
-
-        {
             const value = this.getMutexGroupId();
             (value != null) && (obj.mutexGroupId = value);
         }
@@ -146,11 +125,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getBaseWeight();
             (value != null) && (obj.baseWeight = value);
-        }
-
-        {
-            const value = this.getRequirePreviousLevel();
-            (value != null) && (obj.requirePreviousLevel = value);
         }
 
         {
@@ -181,6 +155,16 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getConMaxCoZoneRadius();
             (value != null) && (obj.conMaxCoZoneRadius = value);
+        }
+
+        {
+            const value = this.getMaxStackCount();
+            (value != null) && (obj.maxStackCount = value);
+        }
+
+        {
+            const value = this.getBuyPriceIncrement();
+            (value != null) && (obj.buyPriceIncrement = value);
         }
 
         {
@@ -252,27 +236,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getGroupId();
-            if ((value != null) && (value != 0)) {
-                writer.uint32(40).int32(value);
-            }
-        }
-
-        {
-            const value = this.getLevel();
-            if ((value != null) && (value != 0)) {
-                writer.uint32(48).int32(value);
-            }
-        }
-
-        {
-            const value = this.getNextLevelTalentId();
-            if ((value != null) && (value != 0)) {
-                writer.uint32(56).int32(value);
-            }
-        }
-
-        {
             const value = this.getMutexGroupId();
             if ((value != null) && (value != 0)) {
                 writer.uint32(64).int32(value);
@@ -297,13 +260,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getBaseWeight();
             if ((value != null) && (value != 0)) {
                 writer.uint32(88).int32(value);
-            }
-        }
-
-        {
-            const value = this.getRequirePreviousLevel();
-            if ((value != null) && (value != false)) {
-                writer.uint32(96).bool(value);
             }
         }
 
@@ -346,6 +302,20 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getConMaxCoZoneRadius();
             if (value != null) {
                 writer.uint32(144).int32(value);
+            }
+        }
+
+        {
+            const value = this.getMaxStackCount();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(152).int32(value);
+            }
+        }
+
+        {
+            const value = this.getBuyPriceIncrement();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(160).int32(value);
             }
         }
 
@@ -449,18 +419,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     msg.setIsEnabled(reader.bool());
                     break;
 
-                case 5:
-                    msg.setGroupId(reader.int32());
-                    break;
-
-                case 6:
-                    msg.setLevel(reader.int32());
-                    break;
-
-                case 7:
-                    msg.setNextLevelTalentId(reader.int32());
-                    break;
-
                 case 8:
                     msg.setMutexGroupId(reader.int32());
                     break;
@@ -475,10 +433,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
 
                 case 11:
                     msg.setBaseWeight(reader.int32());
-                    break;
-
-                case 12:
-                    msg.setRequirePreviousLevel(reader.bool());
                     break;
 
                 case 13:
@@ -503,6 +457,14 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
 
                 case 18:
                     msg.setConMaxCoZoneRadius(reader.int32());
+                    break;
+
+                case 19:
+                    msg.setMaxStackCount(reader.int32());
+                    break;
+
+                case 20:
+                    msg.setBuyPriceIncrement(reader.int32());
                     break;
 
                 case 30:
@@ -640,48 +602,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
     }
 
-    public checkHasGroupId(): boolean {
-        return this._groupId != null;
-    }
-    public getGroupId(): number {
-        return this._groupId ?? 0;
-    }
-    public setGroupId(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._groupId = null;
-        } else {
-            this._groupId = value;
-        }
-    }
-
-    public checkHasLevel(): boolean {
-        return this._level != null;
-    }
-    public getLevel(): number {
-        return this._level ?? 0;
-    }
-    public setLevel(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._level = null;
-        } else {
-            this._level = value;
-        }
-    }
-
-    public checkHasNextLevelTalentId(): boolean {
-        return this._nextLevelTalentId != null;
-    }
-    public getNextLevelTalentId(): number {
-        return this._nextLevelTalentId ?? 0;
-    }
-    public setNextLevelTalentId(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._nextLevelTalentId = null;
-        } else {
-            this._nextLevelTalentId = value;
-        }
-    }
-
     public checkHasMutexGroupId(): boolean {
         return this._mutexGroupId != null;
     }
@@ -735,20 +655,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             this._baseWeight = null;
         } else {
             this._baseWeight = value;
-        }
-    }
-
-    public checkHasRequirePreviousLevel(): boolean {
-        return this._requirePreviousLevel != null;
-    }
-    public getRequirePreviousLevel(): boolean {
-        return this._requirePreviousLevel ?? false;
-    }
-    public setRequirePreviousLevel(value: boolean | null | undefined): void {
-        if ((value == null) || (value == false)) {
-            this._requirePreviousLevel = null;
-        } else {
-            this._requirePreviousLevel = value;
         }
     }
 
@@ -826,6 +732,34 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     }
     public setConMaxCoZoneRadius(value: number | null | undefined): void {
         this._conMaxCoZoneRadius = value;
+    }
+
+    public checkHasMaxStackCount(): boolean {
+        return this._maxStackCount != null;
+    }
+    public getMaxStackCount(): number {
+        return this._maxStackCount ?? 0;
+    }
+    public setMaxStackCount(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._maxStackCount = null;
+        } else {
+            this._maxStackCount = value;
+        }
+    }
+
+    public checkHasBuyPriceIncrement(): boolean {
+        return this._buyPriceIncrement != null;
+    }
+    public getBuyPriceIncrement(): number {
+        return this._buyPriceIncrement ?? 0;
+    }
+    public setBuyPriceIncrement(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._buyPriceIncrement = null;
+        } else {
+            this._buyPriceIncrement = value;
+        }
     }
 
     public checkHasCoMaxBoardCountOffset(): boolean {

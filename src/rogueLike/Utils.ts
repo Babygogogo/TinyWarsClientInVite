@@ -6,6 +6,7 @@ import {
     Lang_Utils,
     Numbers_Constants,
     Numbers_Utils,
+    Players_Constants,
     Players_Utils_Common,
     RogueLike_Constants,
     Urls_Utils,
@@ -17,6 +18,7 @@ import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/Rogu
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 import { RlwDifficultyRuleData } from "../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
 import type { RogueLikeMapData } from "../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
+import type { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import { PlayerAttributeBonus } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 
 export function calculateLevelScore({
@@ -51,12 +53,72 @@ export function calculateGoldEarned(levelScore: number): number {
     return Math.max(0, levelScore);
 }
 
-export function calculateShopBuyPrice(targetTalent: RogueLikeTalentCfg, ownedSameGroupTalent?: RogueLikeTalentCfg | null): number {
-    return Math.max(0, targetTalent.getBuyPrice() - (ownedSameGroupTalent?.getBuyPrice() ?? 0));
+export function calculateTalentBuyPrice(talentCfg: RogueLikeTalentCfg, ownedCount: number): number {
+    return Numbers_Utils.getValueInRange({
+        minValue : 0,
+        maxValue : Numbers_Constants.MaxInt32,
+        rawValue : talentCfg.getBuyPrice() + Math.max(0, ownedCount) * talentCfg.getBuyPriceIncrement(),
+    });
 }
 
-export function calculateDirectUpgradePrice(ownedTalent: RogueLikeTalentCfg, nextTalent: RogueLikeTalentCfg): number {
-    return Math.max(0, nextTalent.getBuyPrice() - ownedTalent.getSellPrice());
+export function getOwnedTalentCount(ownedTalentArray: readonly OwnedTalentData[], talentId: number): number {
+    let total = 0;
+    for (const owned of ownedTalentArray) {
+        if (owned.getTalentId() === talentId) {
+            total += Math.max(0, owned.getCount());
+        }
+    }
+    return total;
+}
+
+export function getTotalOwnedTalentCount(ownedTalentArray: readonly OwnedTalentData[]): number {
+    let total = 0;
+    for (const owned of ownedTalentArray) {
+        total += Math.max(0, owned.getCount());
+    }
+    return total;
+}
+
+export function checkWouldExceedAdditionalCoSkillLimit(
+    gcData           : GameConfigs_GameConfig.GameConfig,
+    ownedTalentArray : readonly OwnedTalentData[],
+    targetCfg        : RogueLikeTalentCfg,
+): boolean {
+    const addPassive = targetCfg.getAdditionalPassiveSkillIdList().length;
+    const addCop     = targetCfg.getAdditionalCopSkillIdList().length;
+    const addScop    = targetCfg.getAdditionalScopSkillIdList().length;
+    if ((addPassive === 0) && (addCop === 0) && (addScop === 0)) {
+        return false;
+    }
+
+    let passiveCount = 0;
+    let copCount     = 0;
+    let scopCount    = 0;
+    for (const owned of ownedTalentArray) {
+        const count = owned.getCount();
+        if (count <= 0) {
+            continue;
+        }
+        const cfg = gcData.getRogueLikeTalentCfg(owned.getTalentId());
+        if (cfg == null) {
+            continue;
+        }
+        passiveCount += cfg.getAdditionalPassiveSkillIdList().length * count;
+        copCount     += cfg.getAdditionalCopSkillIdList().length * count;
+        scopCount    += cfg.getAdditionalScopSkillIdList().length * count;
+    }
+
+    const maxCount = Players_Constants.AdditionalCoSkillIdList.MaxCount;
+    return (passiveCount + addPassive > maxCount)
+        || (copCount + addCop > maxCount)
+        || (scopCount + addScop > maxCount);
+}
+
+export function formatOwnedTalentCountText(count: number, maxStackCount = 0): string {
+    return Lang_Utils.getFormattedText(
+        Lang_TextType.TextType.RlwOwnedCount,
+        maxStackCount > 0 ? `${count}/${maxStackCount}` : `${count}`,
+    );
 }
 
 export function calculateShopRerollPrice(globalCfg: RogueLikeGlobalCfg, shopRerollCount: number): number {
@@ -89,7 +151,7 @@ export function getDefaultShopRarityWeightMultipliers(difficultyId: RogueLike_Co
 
 export function buildPlayerAttributeBonusFromTalents(
     gcData: GameConfigs_GameConfig.GameConfig,
-    ownedTalentIdArray: readonly number[],
+    ownedTalentArray: readonly OwnedTalentData[],
 ): PlayerAttributeBonus {
     let coMaxBoardCountOffset          = 0;
     let coBoardCostPercentageOffset    = 0;
@@ -100,15 +162,19 @@ export function buildPlayerAttributeBonusFromTalents(
     const additionalCopSkillIdList     : number[] = [];
     const additionalScopSkillIdList    : number[] = [];
 
-    for (const talentId of ownedTalentIdArray) {
-        const cfg = gcData.getRogueLikeTalentCfg(talentId);
+    for (const owned of ownedTalentArray) {
+        const count = owned.getCount();
+        if (count <= 0) {
+            continue;
+        }
+        const cfg = gcData.getRogueLikeTalentCfg(owned.getTalentId());
         if (cfg == null) {
             continue;
         }
 
-        coMaxBoardCountOffset       += cfg.getCoMaxBoardCountOffset();
-        coBoardCostPercentageOffset += cfg.getCoBoardCostPercentageOffset();
-        coZoneRadiusOffset          += cfg.getCoZoneRadiusOffset();
+        coMaxBoardCountOffset       += cfg.getCoMaxBoardCountOffset() * count;
+        coBoardCostPercentageOffset += cfg.getCoBoardCostPercentageOffset() * count;
+        coZoneRadiusOffset          += cfg.getCoZoneRadiusOffset() * count;
 
         const copVal = cfg.getCopOverridingBaseEnergy();
         if (copVal != null) {
@@ -124,9 +190,21 @@ export function buildPlayerAttributeBonusFromTalents(
                 : Math.min(scopOverridingBaseEnergy, scopVal);
         }
 
-        additionalPassiveSkillIdList.push(...cfg.getAdditionalPassiveSkillIdList());
-        additionalCopSkillIdList.push(...cfg.getAdditionalCopSkillIdList());
-        additionalScopSkillIdList.push(...cfg.getAdditionalScopSkillIdList());
+        const passiveSkills = cfg.getAdditionalPassiveSkillIdList();
+        const copSkills     = cfg.getAdditionalCopSkillIdList();
+        const scopSkills    = cfg.getAdditionalScopSkillIdList();
+        const maxSkills     = Players_Constants.AdditionalCoSkillIdList.MaxCount;
+        for (let i = 0; i < count; ++i) {
+            if ((passiveSkills.length > 0) && (additionalPassiveSkillIdList.length < maxSkills)) {
+                additionalPassiveSkillIdList.push(...passiveSkills);
+            }
+            if ((copSkills.length > 0) && (additionalCopSkillIdList.length < maxSkills)) {
+                additionalCopSkillIdList.push(...copSkills);
+            }
+            if ((scopSkills.length > 0) && (additionalScopSkillIdList.length < maxSkills)) {
+                additionalScopSkillIdList.push(...scopSkills);
+            }
+        }
     }
 
     const bonus = new PlayerAttributeBonus();
@@ -471,10 +549,10 @@ export function getTalentDesc(gameConfig: GameConfigs_GameConfig.GameConfig, tal
 }
 
 export function formatPlayerAttributeBonusSummary(
-    gameConfig         : GameConfigs_GameConfig.GameConfig,
-    ownedTalentIdArray : readonly number[],
+    gameConfig       : GameConfigs_GameConfig.GameConfig,
+    ownedTalentArray : readonly OwnedTalentData[],
 ): string {
-    const bonus = buildPlayerAttributeBonusFromTalents(gameConfig, ownedTalentIdArray);
+    const bonus = buildPlayerAttributeBonusFromTalents(gameConfig, ownedTalentArray);
     const parts : string[] = [];
 
     const maxBoardOffset = bonus.getCoMaxBoardCountOffset() ?? 0;

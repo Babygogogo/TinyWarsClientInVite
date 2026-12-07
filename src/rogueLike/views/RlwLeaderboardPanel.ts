@@ -189,10 +189,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             `${nickname}\n${Lang_Utils.getText(Lang_TextType.TextType.B0579)}: ${entry.getScore()} | ${coName}\n${timeText}`,
         );
 
-        const talentData: DataForDetailTalentRenderer[] = entry.getTalentIdArray().map(talentId => ({
-            talentId,
-            gameConfig,
-        }));
+        const talentData: DataForDetailTalentRenderer[] = [];
+        for (const owned of entry.getOwnedTalentArray()) {
+            const count = owned.getCount();
+            if (count > 0) {
+                talentData.push({
+                    talentId : owned.getTalentId(),
+                    count,
+                    gameConfig,
+                });
+            }
+        }
         const levelData: DataForDetailLevelRenderer[] = entry.getClearedLevelRecordArray().map((record, index) => ({
             index,
             rlwCampaignId,
@@ -232,7 +239,7 @@ class RankRenderer
         const { rank, entry, gameConfig } = openData;
         const userId      = entry.getUserId();
         const coName      = gameConfig.getCoBasicCfg(entry.getCoId())?.getName() ?? `CO#${entry.getCoId()}`;
-        const talentCount = entry.getTalentIdArray().length;
+        const talentCount = RogueLike_Utils.getTotalOwnedTalentCount(entry.getOwnedTalentArray());
 
         this._labelRank.setText(`${rank}${Helpers_Text.getSuffixForRankIndex(rank)}`);
         this._labelNickname.setText(`#${userId}`);
@@ -254,11 +261,12 @@ class RankRenderer
 
 interface DataForDetailTalentRenderer extends Ui_Types_UiListItemData.UiListItemData {
     talentId   : number;
+    count      : number;
     gameConfig : GameConfigs_GameConfig.GameConfig;
 }
 class DetailTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForDetailTalentRenderer> {
-    private readonly _labelName!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelLevel! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
 
     protected override _doApplyOpenData(): void {
         const openData = this.getOpenData();
@@ -268,12 +276,12 @@ class DetailTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRe
         const cfg = openData.gameConfig.getRogueLikeTalentCfg(openData.talentId);
         if (cfg == null) {
             this._labelName.setText(`#${openData.talentId}`);
-            this._labelLevel.setText(``);
+            this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(openData.count));
             return;
         }
         this._labelName.setText(RogueLike_Utils.getTalentName(openData.gameConfig, cfg));
         this._labelName.setTextColor(RogueLike_Utils.getRarityColor(cfg.getRarity() as RogueLike_Constants.RarityId));
-        this._labelLevel.setText(`Lv.${cfg.getLevel()}`);
+        this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(openData.count));
     }
 }
 

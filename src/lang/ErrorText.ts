@@ -646,4 +646,8 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `除了最后一个表达式，其他表达式必须是赋值。`,
         `The expressions except the last one must be assignment.`,
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0050] : [
+        `无法获取该天赋：额外 CO 技能数量将超出上限（100）。`,
+        `Cannot acquire this talent: additional CO skills would exceed the limit (100).`,
+    ],
 };

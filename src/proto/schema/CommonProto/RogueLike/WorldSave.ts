@@ -1,6 +1,7 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
 import { ClearedLevelRecord as $Message$CommonProto$RogueLike$ClearedLevelRecord, type ClearedLevelRecordJson as $Json$CommonProto$RogueLike$ClearedLevelRecord } from "./ClearedLevelRecord.js";
+import { OwnedTalentData as $Message$CommonProto$RogueLike$OwnedTalentData, type OwnedTalentDataJson as $Json$CommonProto$RogueLike$OwnedTalentData } from "./OwnedTalentData.js";
 import { PendingLevelClear as $Message$CommonProto$RogueLike$PendingLevelClear, type PendingLevelClearJson as $Json$CommonProto$RogueLike$PendingLevelClear } from "./PendingLevelClear.js";
 import { ShopTalentItem as $Message$CommonProto$RogueLike$ShopTalentItem, type ShopTalentItemJson as $Json$CommonProto$RogueLike$ShopTalentItem } from "./ShopTalentItem.js";
 import { SeedRandomState as $Message$CommonProto$Structure$SeedRandomState, type SeedRandomStateJson as $Json$CommonProto$Structure$SeedRandomState } from "../Structure/SeedRandomState.js";
@@ -14,7 +15,7 @@ export interface WorldSaveJson extends $ProtoSchemaJsonBase {
     lockedCoEnergyTypeId?: number | null | undefined;
     gold?: number | null | undefined;
     totalScore?: number | null | undefined;
-    ownedTalentIdArray: number[];
+    ownedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
     currentLevelId?: number | null | undefined;
     currentLevelRevision?: number | null | undefined;
     currentDifficultyId?: number | null | undefined;
@@ -41,7 +42,7 @@ export class WorldSave extends $ProtoSchemaBase {
     private _lockedCoEnergyTypeId?: number | null | undefined;
     private _gold?: number | null | undefined;
     private _totalScore?: number | null | undefined;
-    private _ownedTalentIdArray: number[] = [];
+    private _ownedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
     private _currentLevelId?: number | null | undefined;
     private _currentLevelRevision?: number | null | undefined;
     private _currentDifficultyId?: number | null | undefined;
@@ -70,7 +71,7 @@ export class WorldSave extends $ProtoSchemaBase {
         this.setLockedCoEnergyTypeId(obj.lockedCoEnergyTypeId);
         this.setGold(obj.gold);
         this.setTotalScore(obj.totalScore);
-        this.setOwnedTalentIdArray(obj.ownedTalentIdArray?.concat() ?? []);
+        this.setOwnedTalentArray(obj.ownedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
         this.setCurrentLevelId(obj.currentLevelId);
         this.setCurrentLevelRevision(obj.currentLevelRevision);
         this.setCurrentDifficultyId(obj.currentDifficultyId);
@@ -132,7 +133,7 @@ export class WorldSave extends $ProtoSchemaBase {
         }
 
         {
-            obj.ownedTalentIdArray = this.getOwnedTalentIdArray().concat();
+            obj.ownedTalentArray = this.getOwnedTalentArray().map(v => v.toJson());
         }
 
         {
@@ -266,14 +267,12 @@ export class WorldSave extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getOwnedTalentIdArray();
+            const value = this.getOwnedTalentArray();
             const length = value.length;
             if (length) {
-                writer.uint32(114).fork();
                 for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
+                    value[i]!.toWriter(writer.uint32(122).fork()).ldelim();
                 }
-                writer.ldelim();
             }
         }
 
@@ -443,17 +442,10 @@ export class WorldSave extends $ProtoSchemaBase {
                     msg.setTotalScore(reader.int32());
                     break;
 
-                case 14:
+                case 15:
                     {
-                        const arr = msg._ownedTalentIdArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
+                        const arr = msg._ownedTalentArray;
+                        arr.push($Message$CommonProto$RogueLike$OwnedTalentData.decode(reader, reader.uint32()));
                     }
                     break;
 
@@ -668,11 +660,11 @@ export class WorldSave extends $ProtoSchemaBase {
         }
     }
 
-    public getOwnedTalentIdArray(): number[] {
-        return this._ownedTalentIdArray;
+    public getOwnedTalentArray(): $Message$CommonProto$RogueLike$OwnedTalentData[] {
+        return this._ownedTalentArray;
     }
-    public setOwnedTalentIdArray(value: number[]): void {
-        this._ownedTalentIdArray = value;
+    public setOwnedTalentArray(value: $Message$CommonProto$RogueLike$OwnedTalentData[]): void {
+        this._ownedTalentArray = value;
     }
 
     public checkHasCurrentLevelId(): boolean {

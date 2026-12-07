@@ -226,10 +226,10 @@ import type { S as MsgRlwGetUserSaveFullDataS } from "../proto/schema/CommonProt
 import type { S as MsgRlwGetUserSaveTimestampsS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveTimestamps/S.ts";
 import type { S as MsgRlwLevelClearValidatedS } from "../proto/schema/CommonProto/NetMessage/MsgRlwLevelClearValidated/S.ts";
 import type { S as MsgRlwSaveWarS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSaveWar/S.ts";
+import type { S as MsgRlwShopBuyOwnedTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyOwnedTalent/S.ts";
 import type { S as MsgRlwShopBuyTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyTalent/S.ts";
 import type { S as MsgRlwShopRerollS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopReroll/S.ts";
 import type { S as MsgRlwShopSellTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopSellTalent/S.ts";
-import type { S as MsgRlwShopUpgradeTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopUpgradeTalent/S.ts";
 import type { S as MsgRlwStartLevelS } from "../proto/schema/CommonProto/NetMessage/MsgRlwStartLevel/S.ts";
 import type { S as MsgRlwStartRunS } from "../proto/schema/CommonProto/NetMessage/MsgRlwStartRun/S.ts";
 import type { S as MsgRlwSubmitLevelClearS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSubmitLevelClear/S.ts";
@@ -577,7 +577,7 @@ export type Mapping = {
     MsgRlwDiscardPendingLevelClear: { msg: MsgRlwDiscardPendingLevelClearS };
     MsgRlwClaimTalentReward: { msg: MsgRlwClaimTalentRewardS };
     MsgRlwShopBuyTalent: { msg: MsgRlwShopBuyTalentS };
-    MsgRlwShopUpgradeTalent: { msg: MsgRlwShopUpgradeTalentS };
+    MsgRlwShopBuyOwnedTalent: { msg: MsgRlwShopBuyOwnedTalentS };
     MsgRlwShopSellTalent: { msg: MsgRlwShopSellTalentS };
     MsgRlwShopReroll: { msg: MsgRlwShopRerollS };
     MsgRlwLevelClearValidated: { msg: MsgRlwLevelClearValidatedS };

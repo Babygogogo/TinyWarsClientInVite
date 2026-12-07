@@ -16,6 +16,7 @@ const runtime = (async () => {
     'Config/TileCategoryCfg',
     'Config/UnitCategoryCfg',
     'Config/WeatherCategoryCfg',
+    'RogueLike/OwnedTalentData',
     'WarSerialization/PlayerAttributeBonus',
     'WarSerialization/SerialPlayer',
   ]) {
@@ -170,27 +171,21 @@ test('calculateLevelScore handles positive floor rounding, zero/negative delta c
   }), 100)
 })
 
-test('shop pricing, diff deduction, direct upgrade and reroll escalation satisfy anti-arbitrage', async () => {
+test('talent buy pricing with buyPriceIncrement, sellPrice anti-arbitrage, and reroll escalation', async () => {
   const { internal, RogueLikeTalentCfg, RogueLikeGlobalCfg } = await runtime
-  const { calculateShopBuyPrice, calculateDirectUpgradePrice, calculateShopRerollPrice } = internal.RogueLike_Utils
+  const { calculateTalentBuyPrice, calculateShopRerollPrice } = internal.RogueLike_Utils
 
-  const lv1 = RogueLikeTalentCfg.fromJson({ talentId: 1, buyPrice: 100, sellPrice: 50 })
-  const lv2 = RogueLikeTalentCfg.fromJson({ talentId: 2, buyPrice: 220, sellPrice: 110 })
-  const lv3 = RogueLikeTalentCfg.fromJson({ talentId: 3, buyPrice: 400, sellPrice: 200 })
+  const flatTalent = RogueLikeTalentCfg.fromJson({ talentId: 1, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 })
+  assert.equal(calculateTalentBuyPrice(flatTalent, 0), 100)
+  assert.equal(calculateTalentBuyPrice(flatTalent, 3), 100)
 
-  // Unowned full price
-  assert.equal(calculateShopBuyPrice(lv1, null), 100)
-  // Owned Lv1 buying Lv2 in shop deducts Lv1.buyPrice (100% credit)
-  const payShop1to2 = calculateShopBuyPrice(lv2, lv1)
-  assert.equal(payShop1to2, 120)
-  // Cross-tier Lv1 buying Lv3 in shop
-  assert.equal(calculateShopBuyPrice(lv3, lv1), 300)
-  // Direct upgrade from owned Lv1 to Lv2 deducts sellPrice
-  const payDirect1to2 = calculateDirectUpgradePrice(lv1, lv2)
-  assert.equal(payDirect1to2, 170)
-  assert.ok(payShop1to2 < payDirect1to2)
-  // Anti-arbitrage: buying + direct upgrading - selling never profits
-  assert.ok(lv1.getBuyPrice() + payDirect1to2 - lv2.getSellPrice() > 0)
+  const scalingTalent = RogueLikeTalentCfg.fromJson({ talentId: 2, buyPrice: 100, buyPriceIncrement: 75, sellPrice: 50 })
+  assert.equal(calculateTalentBuyPrice(scalingTalent, 0), 100)
+  assert.equal(calculateTalentBuyPrice(scalingTalent, 1), 175)
+  assert.equal(calculateTalentBuyPrice(scalingTalent, 2), 250)
+  // Anti-arbitrage: buying any stack and selling 1 stack never profits
+  assert.ok(calculateTalentBuyPrice(scalingTalent, 0) - scalingTalent.getSellPrice() > 0)
+  assert.ok(calculateTalentBuyPrice(scalingTalent, 2) - scalingTalent.getSellPrice() > 0)
 
   const globalCfg = RogueLikeGlobalCfg.fromJson({
     rerollBasePrice: 50,
@@ -201,8 +196,39 @@ test('shop pricing, diff deduction, direct upgrade and reroll escalation satisfy
   assert.equal(calculateShopRerollPrice(globalCfg, 4), 150)
 })
 
-test('buildPlayerAttributeBonusFromTalents aggregates offsets, min overrides, skills, and applies cleanly to DoR and Trilogy COs', async () => {
-  const { internal, FullConfig, RogueLikeTalentCfg, SerialPlayer } = await runtime
+test('checkWouldExceedAdditionalCoSkillLimit enforces AdditionalCoSkillIdList.MaxCount = 100', async () => {
+  const { internal, FullConfig, RogueLikeTalentCfg, OwnedTalentData } = await runtime
+  const { checkWouldExceedAdditionalCoSkillLimit } = internal.RogueLike_Utils
+
+  const cfg = loadGameConfig(internal, FullConfig, 'D0000000')
+  const skillId = cfg.getRawConfig().getCoSkill()[0].getSkillId()
+  const tTwoPassives = RogueLikeTalentCfg.fromJson({
+    talentId: 9201,
+    additionalPassiveSkillIdList: [skillId, skillId],
+  })
+  const tOnePassive = RogueLikeTalentCfg.fromJson({
+    talentId: 9202,
+    additionalPassiveSkillIdList: [skillId],
+  })
+  const tNoSkills = RogueLikeTalentCfg.fromJson({
+    talentId: 9203,
+    coZoneRadiusOffset: 1,
+  })
+  cfg._rogueLikeTalentCfgDict.set(9201, tTwoPassives)
+  cfg._rogueLikeTalentCfgDict.set(9202, tOnePassive)
+  cfg._rogueLikeTalentCfgDict.set(9203, tNoSkills)
+
+  const owned99 = [OwnedTalentData.fromJson({ talentId: 9202, count: 99 })]
+  assert.equal(checkWouldExceedAdditionalCoSkillLimit(cfg, owned99, tOnePassive), false)
+  assert.equal(checkWouldExceedAdditionalCoSkillLimit(cfg, owned99, tTwoPassives), true)
+
+  const owned100 = [OwnedTalentData.fromJson({ talentId: 9202, count: 100 })]
+  assert.equal(checkWouldExceedAdditionalCoSkillLimit(cfg, owned100, tOnePassive), true)
+  assert.equal(checkWouldExceedAdditionalCoSkillLimit(cfg, owned100, tNoSkills), false)
+})
+
+test('buildPlayerAttributeBonusFromTalents aggregates stacked offsets, min overrides, skills, and applies cleanly to DoR and Trilogy COs', async () => {
+  const { internal, FullConfig, RogueLikeTalentCfg, OwnedTalentData, SerialPlayer } = await runtime
   const { buildPlayerAttributeBonusFromTalents } = internal.RogueLike_Utils
   const { SkillTypeId } = internal.CoSkills_Constants
   const { EnergyTypeId } = internal.Cos_Constants
@@ -239,14 +265,17 @@ test('buildPlayerAttributeBonusFromTalents aggregates offsets, min overrides, sk
   trilogyConfig._rogueLikeTalentCfgDict.set(9001, t1)
   trilogyConfig._rogueLikeTalentCfgDict.set(9002, t2)
 
-  const bonus = buildPlayerAttributeBonusFromTalents(trilogyConfig, [9001, 9002])
-  assert.equal(bonus.getCoMaxBoardCountOffset(), 3)
-  assert.equal(bonus.getCoBoardCostPercentageOffset(), -30)
-  assert.equal(bonus.getCoZoneRadiusOffset(), 3)
+  const bonus = buildPlayerAttributeBonusFromTalents(trilogyConfig, [
+    OwnedTalentData.fromJson({ talentId: 9001, count: 2 }),
+    OwnedTalentData.fromJson({ talentId: 9002, count: 1 }),
+  ])
+  assert.equal(bonus.getCoMaxBoardCountOffset(), 5)
+  assert.equal(bonus.getCoBoardCostPercentageOffset(), -50)
+  assert.equal(bonus.getCoZoneRadiusOffset(), 4)
   assert.equal(bonus.getCopOverridingBaseEnergy(), 15000)
   assert.equal(bonus.getScopOverridingBaseEnergy(), 0)
-  assert.deepEqual([...bonus.getAdditionalPassiveSkillIdList()], [skillId1, skillId2])
-  assert.deepEqual([...bonus.getAdditionalCopSkillIdList()], [skillId1, skillId2])
+  assert.deepEqual([...bonus.getAdditionalPassiveSkillIdList()], [skillId1, skillId1, skillId2])
+  assert.deepEqual([...bonus.getAdditionalCopSkillIdList()], [skillId1, skillId1, skillId2])
   assert.deepEqual([...bonus.getAdditionalScopSkillIdList()], [skillId2])
 
   const trilogyCo = trilogyConfig.getAllEnabledCoArray().find(c =>
@@ -299,7 +328,7 @@ test('buildPlayerAttributeBonusFromTalents aggregates offsets, min overrides, sk
     additionalScopSkillIdList: [dorSkillId],
   })
   dorConfig._rogueLikeTalentCfgDict.set(9101, dorTalent)
-  const dorBonus = buildPlayerAttributeBonusFromTalents(dorConfig, [9101])
+  const dorBonus = buildPlayerAttributeBonusFromTalents(dorConfig, [OwnedTalentData.fromJson({ talentId: 9101, count: 1 })])
   const dorCo = dorConfig.getAllEnabledCoArray().find(c => c.getCoEnergyTypeId() === EnergyTypeId.Dor)
   assert.ok(dorCo)
 

@@ -33,6 +33,7 @@ import {
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import type { RlwCampaignInfo } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignInfo.ts";
 import type { WarSave } from "../../proto/schema/CommonProto/RogueLike/WarSave.ts";
 import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSave.ts";
@@ -111,7 +112,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwStartLevel",               callback : this._onNotifyMsgRlwStartLevel },
             { type : "MsgRlwStartLevelFailed",         callback : this._onNotifyMsgRlwStartLevelFailed },
             { type : "MsgRlwShopBuyTalent",            callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwShopUpgradeTalent",        callback : this._onNotifyWorldSaveUpdated },
+            { type : "MsgRlwShopBuyOwnedTalent",       callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopSellTalent",           callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwShopReroll",               callback : this._onNotifyWorldSaveUpdated },
             { type : "MsgRlwAbandonRun",               callback : this._onNotifyMsgRlwAbandonRun },
@@ -418,15 +419,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelTotalScore.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()}`);
 
         // Owned Talents
-        const ownedIds = worldSave.getOwnedTalentIdArray();
-        this._labelBonusSummary.setText(RogueLike_Utils.formatPlayerAttributeBonusSummary(gameConfig, ownedIds));
+        const ownedArray = worldSave.getOwnedTalentArray();
+        this._labelBonusSummary.setText(RogueLike_Utils.formatPlayerAttributeBonusSummary(gameConfig, ownedArray));
         const canUseShop       = this._checkCanUseShop(worldSave);
         const willClearWarSave = this._checkWillClearWarSave(worldSave);
         const ownedData: DataForOwnedTalentRenderer[] = [];
-        for (const talentId of ownedIds) {
+        for (const owned of ownedArray) {
+            const count = owned.getCount();
+            if (count <= 0) {
+                continue;
+            }
+            const talentId = owned.getTalentId();
             if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
                 ownedData.push({
                     talentId,
+                    count,
+                    ownedArray,
                     gameConfig,
                     gold                 : worldSave.getGold(),
                     canUseShop,
@@ -472,15 +480,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const canUseShop         = this._checkCanUseShop(worldSave);
         const hasShop            = this._checkHasShop(worldSave);
         const willClearWarSave   = this._checkWillClearWarSave(worldSave);
-        const ownedByGroup       = new Map<number, number>();
-        const ownedMutexGroupIds = new Set<number>();
-        for (const ownedId of worldSave.getOwnedTalentIdArray()) {
-            const cfg = gameConfig.getRogueLikeTalentCfg(ownedId);
+        const ownedArray         = worldSave.getOwnedTalentArray();
+        const ownedCountMap      = new Map<number, number>();
+        const ownedMutexToTalent = new Map<number, Set<number>>();
+        for (const owned of ownedArray) {
+            const count = owned.getCount();
+            if (count <= 0) {
+                continue;
+            }
+            const talentId = owned.getTalentId();
+            const cfg      = gameConfig.getRogueLikeTalentCfg(talentId);
             if (cfg != null) {
-                ownedByGroup.set(cfg.getGroupId(), ownedId);
+                ownedCountMap.set(talentId, (ownedCountMap.get(talentId) ?? 0) + count);
                 const mutexGroupId = cfg.getMutexGroupId();
                 if (mutexGroupId !== 0) {
-                    ownedMutexGroupIds.add(mutexGroupId);
+                    let set = ownedMutexToTalent.get(mutexGroupId);
+                    if (set == null) {
+                        set = new Set<number>();
+                        ownedMutexToTalent.set(mutexGroupId, set);
+                    }
+                    set.add(talentId);
                 }
             }
         }
@@ -488,24 +507,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const items = worldSave.getShopTalentItemArray();
         const shopData: DataForShopTalentRenderer[] = [];
         for (let slotIndex = 0; slotIndex < items.length; ++slotIndex) {
-            const item = items[slotIndex];
-            const cfg  = gameConfig.getRogueLikeTalentCfg(item.getTalentId());
+            const item     = items[slotIndex];
+            const talentId = item.getTalentId();
+            const cfg      = gameConfig.getRogueLikeTalentCfg(talentId);
             if (cfg == null) {
                 continue;
             }
-            const ownedSameGroupId = ownedByGroup.get(cfg.getGroupId());
-            const ownedSameGroup   = ownedSameGroupId != null ? gameConfig.getRogueLikeTalentCfg(ownedSameGroupId) : null;
-            const hasMutexConflict = (cfg.getMutexGroupId() !== 0)
-                && ownedMutexGroupIds.has(cfg.getMutexGroupId())
-                && (ownedSameGroup == null);
+            const ownedCount       = ownedCountMap.get(talentId) ?? 0;
+            const mutexGroupId     = cfg.getMutexGroupId();
+            const blockingSet      = mutexGroupId !== 0 ? ownedMutexToTalent.get(mutexGroupId) : null;
+            const hasMutexConflict = (blockingSet != null) && ([...blockingSet].some(id => id !== talentId));
             shopData.push({
                 slotIndex,
-                talentId : item.getTalentId(),
+                talentId,
                 isSold   : item.getIsSold(),
                 gold     : worldSave.getGold(),
                 canUseShop,
                 willClearWarSave,
-                ownedSameGroup,
+                ownedCount,
+                ownedArray,
                 hasMutexConflict,
                 gameConfig,
             });
@@ -681,6 +701,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
 interface DataForOwnedTalentRenderer extends Ui_Types_UiListItemData.UiListItemData {
     talentId             : number;
+    count                : number;
+    ownedArray           : readonly OwnedTalentData[];
     gameConfig           : GameConfigs_GameConfig.GameConfig;
     gold                 : number;
     canUseShop           : boolean;
@@ -689,16 +711,16 @@ interface DataForOwnedTalentRenderer extends Ui_Types_UiListItemData.UiListItemD
     lockedCoEnergyTypeId : number;
 }
 class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOwnedTalentRenderer> {
-    private readonly _labelName!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelLevel! : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelDesc!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnUpgrade! : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnSell!    : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelDesc!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnBuyAgain!     : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnSell!         : Ui_Interfaces_IUiButton.IUiButton;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
-            { ui : this._btnUpgrade, callback : this._onTouchedBtnUpgrade },
-            { ui : this._btnSell,    callback : this._onTouchedBtnSell },
+            { ui : this._btnBuyAgain, callback : this._onTouchedBtnBuyAgain },
+            { ui : this._btnSell,     callback : this._onTouchedBtnSell },
         ]);
     }
 
@@ -708,32 +730,31 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
             return;
         }
 
-        const { talentId, gameConfig, gold, canUseShop, coId, lockedCoEnergyTypeId } = openData;
+        const { talentId, count, gameConfig, gold, canUseShop, coId, lockedCoEnergyTypeId } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
         }
 
-        const rarity = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const rarity        = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const maxStackCount = cfg.getMaxStackCount();
         this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
         this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
-        this._labelLevel.setText(`Lv.${cfg.getLevel()}`);
+        this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(count, maxStackCount));
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
 
-        const nextTalentId = cfg.getNextLevelTalentId();
-        const nextCfg      = nextTalentId > 0 ? gameConfig.getRogueLikeTalentCfg(nextTalentId) : null;
-        const canShowUpgrade = canUseShop
-            && (nextCfg != null)
-            && (nextCfg.getIsEnabled())
-            && RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, nextCfg, coId, lockedCoEnergyTypeId);
+        const canShowBuyAgain = canUseShop
+            && cfg.getIsEnabled()
+            && RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, lockedCoEnergyTypeId)
+            && ((maxStackCount <= 0) || (count < maxStackCount));
 
-        this._btnUpgrade.setIsVisible(canShowUpgrade);
-        if (canShowUpgrade && (nextCfg != null)) {
-            const upgradePrice = RogueLike_Utils.calculateDirectUpgradePrice(cfg, nextCfg);
-            this._btnUpgrade.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwUpgrade)} (${upgradePrice})`);
-            const canAfford = gold >= upgradePrice;
-            this._btnUpgrade.setIsTouchEnabled(canAfford);
-            this._btnUpgrade.setAlpha(canAfford ? 1 : 0.5);
+        this._btnBuyAgain.setIsVisible(canShowBuyAgain);
+        if (canShowBuyAgain) {
+            const buyAgainPrice = RogueLike_Utils.calculateTalentBuyPrice(cfg, count);
+            this._btnBuyAgain.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuyAgain)} (${buyAgainPrice})`);
+            const canAfford = gold >= buyAgainPrice;
+            this._btnBuyAgain.setIsTouchEnabled(canAfford);
+            this._btnBuyAgain.setAlpha(canAfford ? 1 : 0.5);
         }
 
         this._btnSell.setIsVisible(canUseShop);
@@ -742,20 +763,28 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         }
     }
 
-    private _onTouchedBtnUpgrade(): void {
+    private _onTouchedBtnBuyAgain(): void {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
         const talentId = openData.talentId;
+        const cfg      = openData.gameConfig.getRogueLikeTalentCfg(talentId);
+        if (cfg == null) {
+            return;
+        }
+        if (RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit(openData.gameConfig, openData.ownedArray, cfg)) {
+            FloatText.showLang(Lang_TextType.TextType.RlwExceedAdditionalCoSkillLimit);
+            return;
+        }
         if (openData.willClearWarSave) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwUpgrade),
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwBuyAgain),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1042),
-                callback   : () => RogueLike_Mains_Gateway.reqRlwShopUpgradeTalent(talentId),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwShopBuyOwnedTalent(talentId),
             });
         } else {
-            RogueLike_Mains_Gateway.reqRlwShopUpgradeTalent(talentId);
+            RogueLike_Mains_Gateway.reqRlwShopBuyOwnedTalent(talentId);
         }
     }
 
@@ -786,15 +815,15 @@ interface DataForShopTalentRenderer extends Ui_Types_UiListItemData.UiListItemDa
     gold             : number;
     canUseShop       : boolean;
     willClearWarSave : boolean;
-    ownedSameGroup   : ReturnType<GameConfigs_GameConfig.GameConfig["getRogueLikeTalentCfg"]>;
+    ownedCount       : number;
+    ownedArray       : readonly OwnedTalentData[];
     hasMutexConflict : boolean;
     gameConfig       : GameConfigs_GameConfig.GameConfig;
 }
 class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForShopTalentRenderer> {
     private readonly _labelRarity!      : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelLevel!       : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelName!        : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelUpgradeHint! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount!  : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelDesc!        : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnBuy!           : Ui_Interfaces_IUiButton.IUiButton;
 
@@ -810,38 +839,37 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
             return;
         }
 
-        const { talentId, isSold, gold, canUseShop, ownedSameGroup, hasMutexConflict, gameConfig } = openData;
+        const { talentId, isSold, gold, canUseShop, ownedCount, hasMutexConflict, gameConfig } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
         }
 
-        const rarity      = cfg.getRarity() as RogueLike_Constants.RarityId;
-        const rarityColor = RogueLike_Utils.getRarityColor(rarity);
+        const rarity        = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const rarityColor   = RogueLike_Utils.getRarityColor(rarity);
+        const maxStackCount = cfg.getMaxStackCount();
         this._labelRarity.setLangText(RogueLike_Utils.getRarityNameTextType(rarity));
         this._labelRarity.setTextColor(rarityColor);
-        this._labelLevel.setText(`Lv.${cfg.getLevel()}`);
         this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
         this._labelName.setTextColor(rarityColor);
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
 
-        const payPrice = RogueLike_Utils.calculateShopBuyPrice(cfg, ownedSameGroup);
-        if (ownedSameGroup != null) {
-            this._labelUpgradeHint.setIsVisible(true);
-            this._labelUpgradeHint.setText(`Lv.${ownedSameGroup.getLevel()}->Lv.${cfg.getLevel()} (${payPrice}/${cfg.getBuyPrice()})`);
+        if (ownedCount > 0) {
+            this._labelOwnedCount.setIsVisible(true);
+            this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(ownedCount, maxStackCount));
         } else {
-            this._labelUpgradeHint.setIsVisible(false);
+            this._labelOwnedCount.setIsVisible(false);
         }
 
+        const payPrice = RogueLike_Utils.calculateTalentBuyPrice(cfg, ownedCount);
         if (isSold) {
             this._btnBuy.setText(`--`);
             this._btnBuy.setIsTouchEnabled(false);
             this._btnBuy.setAlpha(0.4);
         } else {
             this._btnBuy.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuy)} (${payPrice})`);
-            const isMissingPrereq  = (ownedSameGroup == null) && cfg.getRequirePreviousLevel();
-            const isNotHigherLevel = (ownedSameGroup != null) && (cfg.getLevel() <= ownedSameGroup.getLevel());
-            const canPurchase      = canUseShop && (!hasMutexConflict) && (!isMissingPrereq) && (!isNotHigherLevel) && (gold >= payPrice);
+            const isAtMaxStack = (maxStackCount > 0) && (ownedCount >= maxStackCount);
+            const canPurchase  = canUseShop && (!hasMutexConflict) && (!isAtMaxStack) && (gold >= payPrice);
             this._btnBuy.setIsTouchEnabled(canPurchase);
             this._btnBuy.setAlpha(canPurchase ? 1 : 0.5);
         }
@@ -849,16 +877,25 @@ class ShopTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRend
 
     private _onTouchedBtnBuy(): void {
         const openData = this.getOpenData();
-        if ((openData != null) && (!openData.isSold)) {
-            if (openData.willClearWarSave) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwBuy),
-                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1042),
-                    callback   : () => RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex),
-                });
-            } else {
-                RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex);
-            }
+        if ((openData == null) || openData.isSold) {
+            return;
+        }
+        const cfg = openData.gameConfig.getRogueLikeTalentCfg(openData.talentId);
+        if (cfg == null) {
+            return;
+        }
+        if (RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit(openData.gameConfig, openData.ownedArray, cfg)) {
+            FloatText.showLang(Lang_TextType.TextType.RlwExceedAdditionalCoSkillLimit);
+            return;
+        }
+        if (openData.willClearWarSave) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwBuy),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1042),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex),
+            });
+        } else {
+            RogueLike_Mains_Gateway.reqRlwShopBuyTalent(openData.slotIndex);
         }
     }
 }

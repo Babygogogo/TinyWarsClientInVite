@@ -1,4 +1,5 @@
 import {
+    FloatText,
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
@@ -20,6 +21,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
+import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -47,7 +49,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listOffer.setItemRendererClass(OfferRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        this._updateView();
+        await this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
         await this._listOffer.removeAllItems();
@@ -91,17 +93,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             ? await GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
             : await GameConfigs_Provider.getLatestGameConfig();
 
+        const ownedArray = worldSave.getOwnedTalentArray();
         this._labelStatus.setText(
-            `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${worldSave.getOwnedTalentIdArray().length}`,
+            `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${RogueLike_Utils.getTotalOwnedTalentCount(ownedArray)}`,
         );
-
-        const ownedByGroup = new Map<number, number>();
-        for (const ownedId of worldSave.getOwnedTalentIdArray()) {
-            const cfg = gameConfig.getRogueLikeTalentCfg(ownedId);
-            if (cfg != null) {
-                ownedByGroup.set(cfg.getGroupId(), cfg.getLevel());
-            }
-        }
 
         const dataArray: DataForOfferRenderer[] = [];
         for (const talentId of worldSave.getPostBattleTalentOfferArray()) {
@@ -109,7 +104,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 dataArray.push({
                     talentId,
                     gameConfig,
-                    ownedSameGroupLevel : ownedByGroup.get(gameConfig.getRogueLikeTalentCfg(talentId)!.getGroupId()) ?? 0,
+                    ownedCount : RogueLike_Utils.getOwnedTalentCount(ownedArray, talentId),
+                    ownedArray,
                 });
             }
         }
@@ -118,19 +114,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForOfferRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    talentId            : number;
-    gameConfig          : GameConfigs_GameConfig.GameConfig;
-    ownedSameGroupLevel : number;
+    talentId   : number;
+    gameConfig : GameConfigs_GameConfig.GameConfig;
+    ownedCount : number;
+    ownedArray : readonly OwnedTalentData[];
 }
 class OfferRenderer
     extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOfferRenderer>
     implements Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForOfferRenderer> {
-    private readonly _labelRarity!      : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelLevel!       : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelName!        : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelUpgradeHint! : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelDesc!        : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnSelect!        : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelRarity!     : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelDesc!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnSelect!       : Ui_Interfaces_IUiButton.IUiButton;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -143,7 +139,7 @@ class OfferRenderer
             return;
         }
 
-        const { talentId, gameConfig, ownedSameGroupLevel } = openData;
+        const { talentId, gameConfig, ownedCount } = openData;
         const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
         if (cfg == null) {
             return;
@@ -153,24 +149,32 @@ class OfferRenderer
         const rarityColor = RogueLike_Utils.getRarityColor(rarity);
         this._labelRarity.setLangText(RogueLike_Utils.getRarityNameTextType(rarity));
         this._labelRarity.setTextColor(rarityColor);
-        this._labelLevel.setText(`Lv.${cfg.getLevel()}`);
         this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
         this._labelName.setTextColor(rarityColor);
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
         this._btnSelect.setLangText(Lang_TextType.TextType.B0026);
 
-        if (ownedSameGroupLevel > 0) {
-            this._labelUpgradeHint.setIsVisible(true);
-            this._labelUpgradeHint.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwUpgrade)}: Lv.${ownedSameGroupLevel} -> Lv.${cfg.getLevel()}`);
+        if (ownedCount > 0) {
+            this._labelOwnedCount.setIsVisible(true);
+            this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(ownedCount, cfg.getMaxStackCount()));
         } else {
-            this._labelUpgradeHint.setIsVisible(false);
+            this._labelOwnedCount.setIsVisible(false);
         }
     }
 
     private _onTouchedBtnSelect(): void {
-        const talentId = this.getOpenData()?.talentId;
-        if (talentId != null) {
-            RogueLike_Mains_Gateway.reqRlwClaimTalentReward(talentId);
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
         }
+        const cfg = openData.gameConfig.getRogueLikeTalentCfg(openData.talentId);
+        if (cfg == null) {
+            return;
+        }
+        if (RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit(openData.gameConfig, openData.ownedArray, cfg)) {
+            FloatText.showLang(Lang_TextType.TextType.RlwExceedAdditionalCoSkillLimit);
+            return;
+        }
+        RogueLike_Mains_Gateway.reqRlwClaimTalentReward(openData.talentId);
     }
 }

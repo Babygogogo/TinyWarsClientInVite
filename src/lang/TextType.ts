@@ -3544,7 +3544,7 @@ export const TextType = {
     RlwGold : 2610,
     RlwReroll : 2611,
     RlwBuy : 2612,
-    RlwUpgrade : 2613,
+    RlwBuyAgain : 2613,
     RlwSell : 2614,
     RlwSkip : 2615,
     RlwNewRun : 2616,
@@ -3569,6 +3569,8 @@ export const TextType = {
     RlwPendingClear : 2637,
     RlwValidating : 2638,
     RlwForceColors : 2639,
+    RlwOwnedCount : 3378,
+    RlwExceedAdditionalCoSkillLimit : 1044,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

@@ -1,15 +1,16 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
 import { ClearedLevelRecord as $Message$CommonProto$RogueLike$ClearedLevelRecord, type ClearedLevelRecordJson as $Json$CommonProto$RogueLike$ClearedLevelRecord } from "../../RogueLike/ClearedLevelRecord.js";
+import { OwnedTalentData as $Message$CommonProto$RogueLike$OwnedTalentData, type OwnedTalentDataJson as $Json$CommonProto$RogueLike$OwnedTalentData } from "../../RogueLike/OwnedTalentData.js";
 
 export interface UserRlwStatisticsJson extends $ProtoSchemaJsonBase {
     rlwCampaignId?: number | null | undefined;
     configVersion?: string | null | undefined;
     highScore?: number | null | undefined;
     coId?: number | null | undefined;
-    talentIdArray: number[];
     clearedLevelRecordArray: $Json$CommonProto$RogueLike$ClearedLevelRecord[];
     completedTimestamp?: number | null | undefined;
+    ownedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
 }
 
 export class UserRlwStatistics extends $ProtoSchemaBase {
@@ -17,9 +18,9 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
     private _configVersion?: string | null | undefined;
     private _highScore?: number | null | undefined;
     private _coId?: number | null | undefined;
-    private _talentIdArray: number[] = [];
     private _clearedLevelRecordArray: $Message$CommonProto$RogueLike$ClearedLevelRecord[] = [];
     private _completedTimestamp?: number | null | undefined;
+    private _ownedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
 
     public static fromJson(obj: UserRlwStatisticsJson): UserRlwStatistics {
         return new UserRlwStatistics().loadJson(obj);
@@ -29,9 +30,9 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
         this.setConfigVersion(obj.configVersion);
         this.setHighScore(obj.highScore);
         this.setCoId(obj.coId);
-        this.setTalentIdArray(obj.talentIdArray?.concat() ?? []);
         this.setClearedLevelRecordArray(obj.clearedLevelRecordArray?.map(v => $Message$CommonProto$RogueLike$ClearedLevelRecord.fromJson(v)) ?? []);
         this.setCompletedTimestamp(obj.completedTimestamp);
+        this.setOwnedTalentArray(obj.ownedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: UserRlwStatisticsJson): UserRlwStatisticsJson {
@@ -58,16 +59,16 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
         }
 
         {
-            obj.talentIdArray = this.getTalentIdArray().concat();
-        }
-
-        {
             obj.clearedLevelRecordArray = this.getClearedLevelRecordArray().map(v => v.toJson());
         }
 
         {
             const value = this.getCompletedTimestamp();
             (value != null) && (obj.completedTimestamp = value);
+        }
+
+        {
+            obj.ownedTalentArray = this.getOwnedTalentArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -102,18 +103,6 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getTalentIdArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(42).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
             const value = this.getClearedLevelRecordArray();
             const length = value.length;
             if (length) {
@@ -127,6 +116,16 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
             const value = this.getCompletedTimestamp();
             if ((value != null) && (value != 0)) {
                 writer.uint32(56).uint32(value);
+            }
+        }
+
+        {
+            const value = this.getOwnedTalentArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(66).fork()).ldelim();
+                }
             }
         }
 
@@ -159,20 +158,6 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
                     msg.setCoId(reader.int32());
                     break;
 
-                case 5:
-                    {
-                        const arr = msg._talentIdArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
                 case 6:
                     {
                         const arr = msg._clearedLevelRecordArray;
@@ -182,6 +167,13 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
 
                 case 7:
                     msg.setCompletedTimestamp(reader.uint32());
+                    break;
+
+                case 8:
+                    {
+                        const arr = msg._ownedTalentArray;
+                        arr.push($Message$CommonProto$RogueLike$OwnedTalentData.decode(reader, reader.uint32()));
+                    }
                     break;
 
                 default:
@@ -253,13 +245,6 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
         }
     }
 
-    public getTalentIdArray(): number[] {
-        return this._talentIdArray;
-    }
-    public setTalentIdArray(value: number[]): void {
-        this._talentIdArray = value;
-    }
-
     public getClearedLevelRecordArray(): $Message$CommonProto$RogueLike$ClearedLevelRecord[] {
         return this._clearedLevelRecordArray;
     }
@@ -279,5 +264,12 @@ export class UserRlwStatistics extends $ProtoSchemaBase {
         } else {
             this._completedTimestamp = value;
         }
+    }
+
+    public getOwnedTalentArray(): $Message$CommonProto$RogueLike$OwnedTalentData[] {
+        return this._ownedTalentArray;
+    }
+    public setOwnedTalentArray(value: $Message$CommonProto$RogueLike$OwnedTalentData[]): void {
+        this._ownedTalentArray = value;
     }
 }

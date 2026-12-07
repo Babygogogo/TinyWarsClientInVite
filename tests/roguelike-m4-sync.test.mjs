@@ -12,6 +12,7 @@ const runtime = (async () => {
   for (const name of [
     'RogueLike/WorldSave',
     'RogueLike/WarSave',
+    'RogueLike/OwnedTalentData',
     'RogueLike/PendingLevelClear',
     'Leaderboard/LbRlwCampaign',
     'SinglePlayerMode/SpmWarSaveSlotExtraData',
@@ -164,7 +165,7 @@ test('LocalData_Utils bumps IndexedDB version to 10 and Gateway registers all 22
     'MsgRlwDiscardPendingLevelClear',
     'MsgRlwClaimTalentReward',
     'MsgRlwShopBuyTalent',
-    'MsgRlwShopUpgradeTalent',
+    'MsgRlwShopBuyOwnedTalent',
     'MsgRlwShopSellTalent',
     'MsgRlwShopReroll',
     'MsgRlwLevelClearValidated',
@@ -237,7 +238,7 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   })
   assert.equal(sentMessages.length, 0)
 
-  // 4b. WorldSave update in InWar keeps WarSave when signature still matches (e.g. reroll), and clears WarSave when signature is cleared (e.g. buy/upgrade/sell)
+  // 4b. WorldSave update in InWar keeps WarSave when signature still matches (e.g. reroll), and clears WarSave when signature is cleared (e.g. buy/buy-owned/sell)
   const wsRerollInWar = proto.WorldSave.fromJson({
     ...ws2.toJson(),
     timestamp: 525,
@@ -252,7 +253,7 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
     phase: 1,
     timestamp: 530,
     activeWarSignature: '',
-    ownedTalentIdArray: [101],
+    ownedTalentArray: [{ talentId: 101, count: 1 }],
   })
   await provider.updateOnMsgRlwWorldSaveUpdated(wsMutatedTalent)
   assert.equal(provider.getCachedWarSave(), null)

@@ -21,8 +21,8 @@
    - 玩家在营地预览下一关时可切换查看该关已配置的 1–4 套难度规则与敌方情报，在进入每关前自由选择本关可选难度；**并可在开战前自由指定所有势力（含己方与 AI）的颜色皮肤 `unitAndTileSkinId`**（参考 `src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts`，各非中立势力颜色互不重复）。
 3. **开局 CO 锁定 + 无限天赋槽 + 营地商店（无 CO 商品）**：
    - 新开 Run 时，玩家从 `CoBasicCfg.isEnabledForRlw` 白名单中**自由任选 1 名初始 CO**，该 CO 贯穿整局直至通关（中途不可更换 CO），同时锁定本局能量体系 `lockedCoEnergyTypeId`（`1 = DoR` 或 `2 = Trilogy`）。
-   - **商店不出售 CO**，仅保留「随机天赋货架（支持递增费用重随、同系自动扣买价差升阶）+ 已拥有天赋栏（直接花金币升至下一阶 / 折价出售）」。
-   - **天赋槽数量不设上限**，所有天赋效果严格收口到现有 `PlayerAttributeBonus` 8 个字段（通过追加 `CoSkillCfg` 实现机制/数值加成，绝不修改 `PlayerRule`）。
+   - **商店不出售 CO**，仅保留「随机天赋货架（支持递增费用重随）+ 已拥有天赋栏（直接花金币再买一层 / 每次出售 1 层）」。
+   - **天赋槽数量不设上限**，移除旧 `level` / `groupId` / 升阶链设计，采用「**多次获得同一天赋、属性自然累加**」：同一天赋可在 `maxStackCount`（`0` = 不限）与额外 CO 技能上限（`AdditionalCoSkillIdList.MaxCount = 100`）内重复获取，所有天赋效果仍严格收口到现有 `PlayerAttributeBonus` 8 个字段。
 4. **单槽云端存档 + 禁悔棋 + 固定种子重开**：
    - **独立于 `StoreForSpmWarSaveSlot` 的 10 个常规单人槽位**，全模式所有 RogueLike 剧本共用 **唯一 1 个云端 Run 存档槽**（`StoreForRlwUserSave`：`WorldSave` + `WarSave`，客户端同步缓存在 IndexedDB `StoreRlwUserSave`）。任意剧本新开 Run 均弹窗确认并清除现有 `WorldSave` 与 `WarSave`。
    - 客户端战局复用 `ProviderForDualWars` 双战局架构（无视图权威 `innerWar` + 迷雾过滤可见 `outerWar`），**禁用悔棋**。
@@ -142,7 +142,7 @@ $$\text{levelScore} = \text{bonusScore} + \text{guaranteedScore}, \qquad \text{g
 
 ### 3.2 `PlayerAttributeBonus` 合成与 DoR/Trilogy 兼容边界
 
-服务端开战签发与同步重演验算时，均通过纯函数 `RlwAttributeBonusHelper.buildFromTalents(gcData, ownedTalentIdArray)` 从 `ownedTalentIdArray` 确定性合成 `SerialPlayer.playerAttributeBonus`：
+服务端开战签发与同步重演验算时，均通过纯函数 `RlwAttributeBonusHelper.buildFromTalents(gcData, ownedTalentArray)` 从 `ownedTalentArray`（`{ talentId, count }`）确定性合成 `SerialPlayer.playerAttributeBonus`（数值偏移量按 `count` 倍累加、额外技能列表按 `count` 次拼接、覆写能量取最小值且可通过 `maxStackCount = 1` 限制不可叠加）：
 
 | `PlayerAttributeBonus` 字段 | 合成策略 | 体系兼容性与边界说明 |
 | :--- | :--- | :--- |
@@ -168,10 +168,10 @@ $$\text{levelScore} = \text{bonusScore} + \text{guaranteedScore}, \qquad \text{g
 1. `t.isEnabled == true` 且 `t.baseWeight > 0`；
 2. `t.coEnergyTypeId == 0`（通用）或 `t.coEnergyTypeId == worldSave.lockedCoEnergyTypeId`；
 3. 关卡序过滤（`levelOrder` 从 `1` 开始，表示当前挑战或刚通过的启用关卡顺序号）：若 `t.minLevelOrder > 0` 要求 `levelOrder >= t.minLevelOrder`；若 `t.maxLevelOrder > 0` 要求 `levelOrder <= t.maxLevelOrder`；
-4. 互斥组过滤：若 `t.mutexGroupId != 0`，则玩家当前已拥有天赋中**不存在** `owned.mutexGroupId == t.mutexGroupId && owned.groupId != t.groupId`（同一 `groupId` 内部升级不受互斥阻挡）；
-5. 升级链过滤（设玩家当前已拥有的同 `groupId` 天赋阶数为 `ownedLevel`，未拥有记为 `0`）：
-   - `ownedLevel == 0` 时：要求 `t.requirePreviousLevel == false`；
-   - `ownedLevel > 0` 时：要求 `t.level > ownedLevel`（绝不抽到已拥有或更低阶天赋）。
+4. 互斥组过滤：若 `t.mutexGroupId != 0`，则玩家当前已拥有天赋中**不存在** `owned.mutexGroupId == t.mutexGroupId && owned.talentId != t.talentId`（同一 `talentId` 继续叠加不受自身互斥组阻挡）；
+5. 堆叠上限与额外 CO 技能上限过滤（设玩家当前已拥有该 `talentId` 的层数为 `ownedCount`，未拥有记为 `0`）：
+   - 若 `t.maxStackCount > 0`，要求 `ownedCount < t.maxStackCount`；
+   - 若获取 +1 层 `t` 会使 `additionalPassiveSkillIdList` / `additionalCopSkillIdList` / `additionalScopSkillIdList` 总长度超过 `Players.Constants.AdditionalCoSkillIdList.MaxCount (100)`，则从抽样池排除（且在玩家手动选奖/购买/再买一层时拦截并提示 `A1044` / `GrainUser_Rlw_0050`）。
 
 #### Step 2：统一加权抽样与回填核心算法 `sampleTalentsWithBackfill(...)`
 **战后免费 N 选 1** 与 **营地商店天赋货架** 共用同一套单阶段整数加权公式：
@@ -210,10 +210,10 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
 ### 3.4 防作弊校验与在线改图降级规则
 
 1. **`warSignature` 计算输入（`GhWarMisc.generateRlwWarSignature`）**：
-   - 参数包含：`rlwCampaignId`、`levelId`、`levelRevision`、`difficultyId`、`templateWarRuleId`、`attemptIndex`、`configVersion`、`seedRandomInitialState`、`requesterUserId`、`coId`、**排序后的 `ownedTalentIdArray`**、以及所有非中立势力的 `(playerIndex, unitAndTileSkinId)`。
+   - 参数包含：`rlwCampaignId`、`levelId`、`levelRevision`、`difficultyId`、`templateWarRuleId`、`attemptIndex`、`configVersion`、`seedRandomInitialState`、`requesterUserId`、`coId`、**按 `talentId` 排序后的 `ownedTalentArray`（`{talentId}x{count}`）**、以及所有非中立势力的 `(playerIndex, unitAndTileSkinId)`。
 2. **同步验算权威重建（`RlwValidator.doValidateRlw`）**：
    - 完全丢弃客户端上传 `SerialWar` 中的 `PlayerAttributeBonus`、`coId`、`SettingsForRlw` 计分参数与地图实体数据；
-   - 通过 `GrainRlwCampaign.getEnabledEncodedMapRawData(levelId, levelRevision)` 加载权威地图，结合 `WorldSave` 快照中的 `configVersion`、`coId`、`ownedTalentIdArray`、`currentDifficultyId`、`currentAttemptIndex`、`currentLevelSeedRandomState`、`activeUnitAndTileSkinIdArray` 重建初始 `RlwWar`，核对 `warSignature` 一致；
+   - 通过 `GrainRlwCampaign.getEnabledEncodedMapRawData(levelId, levelRevision)` 加载权威地图，结合 `WorldSave` 快照中的 `configVersion`、`coId`、`ownedTalentArray`、`currentDifficultyId`、`currentAttemptIndex`、`currentLevelSeedRandomState`、`activeUnitAndTileSkinIdArray` 重建初始 `RlwWar`，核对 `warSignature` 一致；
    - 顺序调用 `Reviser.revise` 与 `Utils.getNextSystemOrBotOperation` 重演全部 `executedOperationArray`（禁止客户端伪造系统操作），校验 `war.getIsEnded() == true`、真人玩家胜利、且重算得分等于客户端上报 `totalScore`（同时 `settingsForRlw.getTotalScore()` 合法）；
    - 通过后调用 `GrainUser.setRlwPendingLevelClear(expectedWarSignature, pendingLevelClear)` 做 **CAS 检查**：仅当 `worldSave.phase == InWar && worldSave.activeWarSignature == expectedWarSignature` 时写入 `pendingLevelClear`，否则丢弃过期验算结果。
 3. **在线改图与版本更新降级处理**：
@@ -243,19 +243,21 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
       int32           nameTextId                      = 2 [default = 0];
       int32           descTextId                      = 3 [default = 0];
       bool            isEnabled                       = 4 [default = false];
-      int32           groupId                         = 5 [default = 0];
-      int32           level                           = 6 [default = 0];
-      int32           nextLevelTalentId               = 7 [default = 0];
+      reserved 5, 6, 7;
       int32           mutexGroupId                    = 8 [default = 0];
       int32           coEnergyTypeId                  = 9 [default = 0];   // 0=通用, 1=DoR, 2=Trilogy
-      int32           rarity                          = 10 [default = 0];  // 1=普通, 2=稀有, 3=史诗, 4=传说
+      int32           rarity                          = 10 [default = 0];  // 1=普通, 2=精良, 3=稀有, 4=史诗, 5=传说
 
       int32           baseWeight                      = 11 [default = 0];
-      bool            requirePreviousLevel            = 12 [default = false];
+      reserved 12;
       int32           minLevelOrder                   = 13 [default = 0];  // 0=不限
       int32           maxLevelOrder                   = 14 [default = 0];  // 0=不限
       int32           buyPrice                        = 15 [default = 0];
       int32           sellPrice                       = 16 [default = 0];
+      int32           conMinCoZoneRadius              = 17;
+      int32           conMaxCoZoneRadius              = 18;
+      int32           maxStackCount                   = 19 [default = 0];  // 0=不限，>0=最大堆叠层数
+      int32           buyPriceIncrement               = 20 [default = 0];  // 每多拥有1层时的购买递增差价（0=不递增）
 
       int32           coMaxBoardCountOffset           = 30 [default = 0];
       int32           coBoardCostPercentageOffset     = 31 [default = 0];
@@ -343,9 +345,10 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
       string                                  configVersion           = 2;
       int32                                   highScore               = 3 [default = 0];
       int32                                   coId                    = 4 [default = 0];
-      repeated int32                          talentIdArray           = 5;
+      reserved 5;
       repeated RogueLike.ClearedLevelRecord   clearedLevelRecordArray = 6;
       uint32                                  completedTimestamp      = 7 [default = 0];
+      repeated RogueLike.OwnedTalentData      ownedTalentArray        = 8;
   }
   ```
   在 `UserWarStatistics` 中新增 `repeated UserRlwStatistics rlwArray = 4;`。
@@ -356,9 +359,10 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
           int32                                   score                   = 1 [default = 0];
           int32                                   userId                  = 2 [default = 0];
           int32                                   coId                    = 3 [default = 0];
-          repeated int32                          talentIdArray           = 4;
+          reserved 4;
           repeated RogueLike.ClearedLevelRecord   clearedLevelRecordArray = 5;
           uint32                                  completedTimestamp      = 6 [default = 0];
+          repeated RogueLike.OwnedTalentData      ownedTalentArray        = 7;
       }
 
       string              configVersion   = 1;
@@ -404,6 +408,11 @@ message RogueLike {
         bool  isSold            = 2 [default = false];
     }
 
+    message OwnedTalentData {
+        int32 talentId          = 1 [default = 0];
+        int32 count             = 2 [default = 0];
+    }
+
     message WorldSave {
         int32                       rlwCampaignId                   = 1 [default = 0];
         string                      configVersion                   = 2;
@@ -414,7 +423,8 @@ message RogueLike {
         int32                       lockedCoEnergyTypeId            = 11 [default = 0]; // 1=DoR, 2=Trilogy
         int32                       gold                            = 12 [default = 0];
         int32                       totalScore                      = 13 [default = 0];
-        repeated int32              ownedTalentIdArray              = 14;
+        reserved 14;
+        repeated OwnedTalentData    ownedTalentArray                = 15;
 
         int32                       currentLevelId                  = 20 [default = 0];
         int32                       currentLevelRevision            = 21 [default = 0];
@@ -493,11 +503,12 @@ message RogueLike {
 | `575` | `MsgRlwDiscardPendingLevelClear` | （空） | `WorldSave worldSave` |
 | `576` | `MsgRlwClaimTalentReward` | `int32 talentId`（`0`=跳过且不给金币） | `WorldSave worldSave` |
 | `577` | `MsgRlwShopBuyTalent` | `int32 slotIndex` | `WorldSave worldSave` |
-| `578` | `MsgRlwShopUpgradeTalent` | `int32 talentId` | `WorldSave worldSave` |
+| `578` | （`reserved 578`，原 `MsgRlwShopUpgradeTalent` 已移除） | — | — |
 | `579` | `MsgRlwShopSellTalent` | `int32 talentId` | `WorldSave worldSave` |
 | `580` | `MsgRlwShopReroll` | （空） | `WorldSave worldSave` |
 | `581` | （`reserved 581`，原 `MsgRlwLeaveCamp` 已移除） | — | — |
 | `582` | `MsgRlwLevelClearValidated` | （无 `C`，服务端单向推送） | `WorldSave worldSave`（含 `PendingLevelClear`）或错误 `errorCode` |
+| `583` | `MsgRlwShopBuyOwnedTalent` | `int32 talentId` | `WorldSave worldSave` |
 
 ---
 
@@ -508,8 +519,8 @@ message RogueLike {
 1. **`CoBasic` Sheet**新增列：
    - Key：`isEnabledForRlw` ｜ Type：`bool`（`1` / `0`）
 2. **`RogueLikeTalent` Sheet**列名与类型：
-   - `talentId` (`int`), `nameTextId` (`int`), `descTextId` (`int`), `isEnabled` (`bool`), `groupId` (`int`), `level` (`int`), `nextLevelTalentId` (`int`), `mutexGroupId` (`int`), `coEnergyTypeId` (`int`), `rarity` (`int`)
-   - `baseWeight` (`int`), `requirePreviousLevel` (`bool`), `minLevelOrder` (`int`), `maxLevelOrder` (`int`), `buyPrice` (`int`), `sellPrice` (`int`)
+   - `talentId` (`int`), `nameTextId` (`int`), `descTextId` (`int`), `isEnabled` (`bool`), `mutexGroupId` (`int`), `coEnergyTypeId` (`int`), `conMinCoZoneRadius` (`int`), `conMaxCoZoneRadius` (`int`), `rarity` (`int`)
+   - `baseWeight` (`int`), `minLevelOrder` (`int`), `maxLevelOrder` (`int`), `maxStackCount` (`int`), `buyPrice` (`int`), `buyPriceIncrement` (`int`), `sellPrice` (`int`)
    - `coMaxBoardCountOffset` (`int`), `coBoardCostPercentageOffset` (`int`), `copOverridingBaseEnergy` (`int`), `scopOverridingBaseEnergy` (`int`), `coZoneRadiusOffset` (`int`), `additionalPassiveSkillIdList` (`int[]`), `additionalCopSkillIdList` (`int[]`), `additionalScopSkillIdList` (`int[]`)
 3. **新增 `RogueLikeGlobal` Sheet**（1 行数据，列名与类型）：
    - `postBattleTalentChoiceCount` (`int`), `shopTalentSlotCount` (`int`), `rerollBasePrice` (`int`), `rerollPriceIncrement` (`int`)
@@ -535,7 +546,7 @@ message RogueLike {
      - 若 `rewardRarityWeightMultiplierOverride` 或 `shopRarityWeightMultiplierOverride` 非空，长度必须等于 `4` 且每一项 `>= 0`。
 2. **配置强校验（`ProtoHelpers/PhCfgFullConfig.cs` & `GameConfig/GcData.cs`）**：
    - 索引 `RogueLikeTalentCfg`（按 `talentId`、`groupId`）与唯一 `RogueLikeGlobalCfg`。
-   - 校验：所有 `nextLevelTalentId` 指向存在且同 `groupId`、`level` 严格递增且无环；每条天赋 `0 <= sellPrice < buyPrice` 且同组升阶满足 `ΔsellPrice < ΔbuyPrice`；`additional*SkillIdList` 技能 ID 存在；`RogueLikeGlobalCfg` 8 个倍率数组长度均为 `4` 且非负。
+   - 校验：每条天赋 `0 <= sellPrice < buyPrice`、`maxStackCount >= 0`、`buyPriceIncrement >= 0`；`additional*SkillIdList` 技能 ID 存在；`RogueLikeGlobalCfg` 数据合法。
 3. **RLW 核心算法与战局（新建 `Twgs.Common/src/RogueLike/`）**：
    - `Wars/War.cs`：继承 `SinglePlayerWar`，实现 `calculateTotalScore()` 使用第 3.1 节公式。
    - `Utils/RlwAttributeBonusHelper.cs`：`buildFromTalents(gcData, talentIdArray)`。
@@ -587,7 +598,7 @@ message RogueLike {
      - `exeRlwStartRun` / `exeRlwAbandonRun` / `exeRlwStartLevel` / `exeRlwSaveWar`
      - `setRlwPendingLevelClear(expectedWarSignature, pendingLevelClear)`（**CAS 校验**：仅在 `phase == InWar && activeWarSignature == expectedWarSignature` 时写盘）
      - `exeRlwConfirmLevelClear` / `exeRlwDiscardPendingLevelClear`
-     - `exeRlwClaimTalentReward` / `exeRlwShopBuyTalent` / `exeRlwShopUpgradeTalent` / `exeRlwShopSellTalent` / `exeRlwShopReroll`
+     - `exeRlwClaimTalentReward` / `exeRlwShopBuyTalent` / `exeRlwShopBuyOwnedTalent` / `exeRlwShopSellTalent` / `exeRlwShopReroll`
      - `updateOnRlwCompleted(UserRlwStatistics)`（写入 `UserComplexInfo.UserWarStatistics.RlwArray`）
 5. **`Twgs.MainServer/src/Helpers/RlwValidator.cs`**（镜像 `CawValidator.cs`）：
    - 静态锁 `_isValidating` 单并发消费 `StoreForRlwValidation`（服务端启动 `Program.cs` 初始化完成后同样触发一次恢复检查）；
@@ -648,8 +659,8 @@ src/rogueLike/
 1. **单人菜单入口**（[src/singlePlayerMode/view/SpmMainMenuPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singlePlayerMode/view/SpmMainMenuPanel.ts)）：新增 RogueLike 入口按钮；若存在未完成 `WorldSave` 或待确认 `PendingLevelClear` 显示状态提示。
 2. **营地与战前准备面板（`RlwCampPanel`）**：
    - **顶部/左侧**：当前剧本进度（第 $k$ / $M$ 关）、锁定 CO 信息、当前金币、累计总分、「主动放弃 Run」按钮。
-   - **已拥有天赋栏**：展示所有已获得天赋及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可随时点击任意非满级天赋执行「直接升级」（显示 $\max(0, \text{next.buyPrice} - \text{owned.sellPrice})$）或「出售」（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档。
-   - **商店天赋货架**：打完至少 1 关后（`lastClearedDifficultyId > 0`），玩家可在营地中随时切换商店与下一关预览；货架展示 `shopTalentSlotCount` 个候选天赋，若玩家已拥有同 `groupId` 低阶则自动标注「原价折抵差价 $\max(0, \text{target.buyPrice} - \text{owned.buyPrice})$」，提供「重随」按钮显示动态递增费用。
+   - **已拥有天赋栏**：合并显示每个已拥有天赋及其层数（`已拥有 x N`）及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可对未达堆叠上限的天赋点击「再买一层」（显示递增价格 $\text{buyPrice} + \text{ownedCount} \times \text{buyPriceIncrement}$）或每次「出售」1 层（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档；若将超出 `AdditionalCoSkillIdList.MaxCount (100)` 则提示阻止。
+   - **商店天赋货架**：打完至少 1 关后（`lastClearedDifficultyId > 0`），玩家可在营地中随时切换商店与下一关预览；货架展示 `shopTalentSlotCount` 个候选天赋，若玩家已拥有该天赋则显示 `已拥有 x N` 并按 $\text{buyPrice} + \text{ownedCount} \times \text{buyPriceIncrement}$ 计价，提供「重随」按钮显示动态递增费用。
    - **下一关情报预览与开战区**：展示下一关地图缩略图、迷雾/天气、TaskObjectives，按本关配置动态显示 **1–4 个可选难度切换 Tab（简单/一般/困难/噩梦）** 实时显示各自 AI CO 阵容、标准回合数、标准动作数、得分倍率与保底分；**并提供与 [SrrCreateQuickSettingsPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts) 一致的势力颜色切换列表**，玩家可自由指定全部势力的 `unitAndTileSkinId` 后点击「开始挑战」。
 3. **战中与战后流转**：
    - `RogueLike_Wars_War` 战中隐藏/禁用悔棋按钮，保留保存 `WarSave`（`MsgRlwSaveWar`）与读取 `WarSave` / 读 `WorldSave` 重开本关按钮。
