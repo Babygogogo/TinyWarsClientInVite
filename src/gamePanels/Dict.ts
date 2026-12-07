@@ -2167,7 +2167,7 @@ export function getDict(): DictType {
             RlwPostBattleConfirmPanel : {
                 cls      : RogueLike_Views_RlwPostBattleConfirmPanel.Panel,
                 skinName : `rogueLike/views/RlwPostBattleConfirmPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+                layer    : Graphics_Constants.DisplayLayerId.Hud1,
             },
 
             RlwRunSummaryPanel : {

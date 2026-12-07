@@ -44,7 +44,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listOffer.setItemRendererClass(OfferRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        await this._updateView();
+        this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
         await this._listOffer.removeAllItems();

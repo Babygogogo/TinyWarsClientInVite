@@ -170,11 +170,18 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
             && (humanPlayerArray.length > 0)
             && (!humanPlayerArray.every(v => v.getAliveState() === Players_Constants.AliveStateId.Dead));
         if (isVictory) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
-                title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
-                content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1043),
+                callback   : () => {
+                    RogueLike_Mains_Gateway.reqRlwSubmitLevelClear(war);
+                    Helpers_GameFlow.gotoRlwCampPanel();
+                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+                        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
+                        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+                    });
+                },
             });
-            RogueLike_Mains_Gateway.reqRlwSubmitLevelClear(war);
         } else {
             const worldSave   = RogueLike_Mains_Provider.getCachedWorldSave();
             const warSave     = RogueLike_Mains_Provider.getCachedWarSave();

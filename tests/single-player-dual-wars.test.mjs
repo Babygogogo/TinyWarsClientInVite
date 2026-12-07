@@ -484,6 +484,69 @@ test('victory validation retains the authoritative war even when leaving the gam
   }
 })
 
+test('roguelike victory waits for alert confirmation before submitting validation, returning to camp, and blocking', async () => {
+  class RogueLike {}
+  class Free {}
+  const panels = []
+  const events = []
+  const outer = {
+    getIsExecutingAction: () => false,
+    getIsRunning: () => true,
+  }
+  const inner = Object.assign(new RogueLike(), {
+    getIsEnded: () => true,
+    getDrawVoteManager: () => ({ checkIsDraw: () => false }),
+    getPlayerManager: () => ({ getHumanPlayers: () => [{ getAliveState: () => 1 }] }),
+  })
+  let activeInner = inner
+  const auto = loadSource('warOperations/AutoWarOpManager.ts', {
+    SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: war => war === outer ? activeInner : undefined },
+    RogueLike_Wars_War: { War: RogueLike },
+    SingleFreeWars_War: { War: Free },
+    Players_Constants: { AliveStateId: { Dead: 0 } },
+    GamePanels_Dict: { getDict: () => ({ CommonAlertPanel: 'alert', CommonBlockPanel: 'block' }) },
+    GamePanels_Manager: {
+      openPanel: (name, data) => {
+        panels.push({ name, data })
+        events.push(`open:${name}`)
+      },
+    },
+    Helpers_GameFlow: {
+      gotoRlwCampPanel: () => {
+        activeInner = undefined
+        events.push('gotoRlwCampPanel')
+      },
+    },
+    RogueLike_Mains_Gateway: {
+      reqRlwSubmitLevelClear: war => {
+        assert.equal(war, inner)
+        assert.equal(activeInner, inner)
+        events.push('reqRlwSubmitLevelClear')
+      },
+    },
+    Lang_TextType: { TextType: new Proxy({}, { get: (_t, key) => String(key) }) },
+    Lang_Utils: { getText: key => String(key) },
+  })
+
+  await auto.generateAndRunAutoOps(outer)
+
+  assert.equal(panels.length, 1)
+  assert.equal(panels[0].name, 'alert')
+  assert.equal(panels[0].data.getTitle(), 'B0088')
+  assert.equal(panels[0].data.getContent(), 'A1043')
+  assert.deepEqual(events, ['open:alert'])
+  assert.equal(activeInner, inner)
+
+  panels[0].data.callback()
+
+  assert.equal(activeInner, undefined)
+  assert.equal(panels.length, 2)
+  assert.equal(panels[1].name, 'block')
+  assert.equal(panels[1].data.title, 'RlwValidating')
+  assert.equal(panels[1].data.content, 'A1032')
+  assert.deepEqual(events, ['open:alert', 'reqRlwSubmitLevelClear', 'gotoRlwCampPanel', 'open:block'])
+})
+
 test('multiplayer, replay and editor initial tile views match the initialized fog state', () => {
   class Multiplayer {}
   class HalfwayReplay {}
