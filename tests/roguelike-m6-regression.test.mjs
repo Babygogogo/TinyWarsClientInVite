@@ -40,6 +40,7 @@ const runtime = (async () => {
   const storedUserSaves = new Map()
   const openedPanels = []
   const closedPanels = []
+  const runningPanels = new Set()
   const flowEvents = []
   let serverWorldSaveForPoll = null
   let serverWarSaveForPoll = null
@@ -88,9 +89,14 @@ const runtime = (async () => {
     GamePanels_Manager: {
       openPanel(panel, data) {
         openedPanels.push({ panel, data })
+        runningPanels.add(panel)
       },
       closePanel(panel) {
         closedPanels.push(panel)
+        runningPanels.delete(panel)
+      },
+      getRunningPanel(panel) {
+        return runningPanels.has(panel) ? {} : null
       },
     },
     Lang_TextType: {
@@ -209,6 +215,7 @@ const runtime = (async () => {
     storedUserSaves,
     openedPanels,
     closedPanels,
+    runningPanels,
     flowEvents,
     setServerSaveForPoll: (ws, warSave) => {
       serverWorldSaveForPoll = ws
@@ -219,6 +226,7 @@ const runtime = (async () => {
       dispatched.length = 0
       openedPanels.length = 0
       closedPanels.length = 0
+      runningPanels.clear()
       flowEvents.length = 0
     },
   }
@@ -393,7 +401,7 @@ test('RlwCampPanel handles levelId === 0 and GameFlow triggers reconnect recover
 })
 
 test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summary panel exactly once even when RlwCampPanel is open', async () => {
-  const { internal, proto, registeredListeners, openedPanels, closedPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
+  const { internal, proto, registeredListeners, openedPanels, closedPanels, runningPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
   const provider = internal.RogueLike_Mains_Provider
 
   const msgLoader = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts', import.meta.url)))
@@ -427,7 +435,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     _setNotifyListenerArray(arr) { this._notifyListeners = arr }
     _setIsTouchMaskEnabled() {}
     _enableDefaultOpenAndCloseAnimation() {}
-    _enableKeyEscapeToClosePanel() {}
+    _enableKeyEscapeToClosePanel(cb) { this._escapeCallback = cb }
     _getIsOpened() { return this._isOpened }
     open() {
       this._isOpened = true
@@ -597,11 +605,35 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       'RlwTalentRewardPanel must be opened exactly once after confirming level clear',
     )
     assert.equal(
-      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
+      flowEvents.filter(e => e === 'gotoRlwCampPanel').length,
       1,
-      'unloadAllWarsAndOpenCommonPanels must be called exactly once',
+      'gotoRlwCampPanel must be called exactly once after confirming level clear',
+    )
+    assert.equal(
+      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
+      0,
+      'unloadAllWarsAndOpenCommonPanels must not be called for PostBattleReward',
     )
     assert.ok(closedPanels.includes('RlwPostBattleConfirmPanel'))
+    assert.equal(campPanel._getIsOpened(), true, 'RlwCampPanel must remain open during PostBattleReward')
+
+    // Verify Esc is intercepted by RlwTalentRewardPanel and blocked by RlwCampPanel while RlwTalentRewardPanel is open
+    const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
+    const rewardPanel = new RlwTalentRewardPanelMod.Panel()
+    rewardPanel.setPanelConfig('RlwTalentRewardPanel')
+    for (const key of ['_imgMask', '_group', '_labelTitle', '_labelStatus', '_listOffer', '_btnSkip']) {
+      rewardPanel[key] = makeUiStub()
+    }
+    rewardPanel.updateOnLoadedSkin()
+    assert.equal(typeof rewardPanel._escapeCallback, 'function', 'RlwTalentRewardPanel must register an Esc handler')
+    resetEvents()
+    rewardPanel._escapeCallback()
+    assert.equal(closedPanels.length, 0, 'RlwTalentRewardPanel Esc handler must not close the panel')
+    assert.equal(flowEvents.length, 0, 'RlwTalentRewardPanel Esc handler must not navigate away')
+
+    runningPanels.add('RlwTalentRewardPanel')
+    campPanel._escapeCallback()
+    assert.equal(flowEvents.length, 0, 'RlwCampPanel Esc handler must not navigate away while RlwTalentRewardPanel is open')
 
     await campPanel.close()
 
@@ -644,4 +676,29 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     internal.Notifications_Dispatcher.addEventListeners = origAddListeners
     internal.Notifications_Dispatcher.dispatch = origDispatch
   }
+})
+
+test('RlwTalentRewardPanel uses Hud1, gotoRlwCampPanel preserves RlwCampPanel, and RlwTalentRewardPanel intercepts Esc', () => {
+  const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
+  const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
+
+  const rewardMatch = dictSrc.match(/RlwTalentRewardPanel\s*:\s*\{[\s\S]*?\}/)
+  assert.ok(rewardMatch, 'RlwTalentRewardPanel entry must exist in Dict.ts')
+  assert.ok(
+    rewardMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud1'),
+    'RlwTalentRewardPanel must use DisplayLayerId.Hud1',
+  )
+
+  const gotoCampMatch = gameFlowSrc.match(/export function gotoRlwCampPanel\(\): void \{[\s\S]*?\}/)
+  assert.ok(gotoCampMatch, 'gotoRlwCampPanel must exist in GameFlow.ts')
+  assert.ok(
+    gotoCampMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel])'),
+    'gotoRlwCampPanel must pass RlwCampPanel as exception to unloadAllWarsAndOpenCommonPanels',
+  )
+
+  assert.ok(
+    rewardSrc.includes('this._enableKeyEscapeToClosePanel('),
+    'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
+  )
 })

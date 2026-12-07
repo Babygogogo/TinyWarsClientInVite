@@ -115,6 +115,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwAbandonRun",               callback : this._onNotifyMsgRlwAbandonRun },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
+            if ((GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) != null)
+                || (this._worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward)
+            ) {
+                return;
+            }
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
             this._onTouchedBtnBack();
         });
@@ -125,8 +130,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
-        this._isViewingShop     = null;
-        this._loadedMapLevelKey = ``;
+        this._isViewingShop = null;
         await this._refreshAll(true);
     }
 
@@ -277,11 +281,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             Helpers_GameFlow.gotoRlwCampaignListPanel();
             return;
         }
-        if (worldSave.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
-            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
-            return;
-        }
         if (worldSave.getPhase() === RogueLike_Constants.RunPhase.Completed) {
             Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, { worldSave });
@@ -338,8 +337,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (RogueLike_Mains_Provider.getCachedWorldSave()?.getPendingLevelClear() != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+        const cachedWorldSave = RogueLike_Mains_Provider.getCachedWorldSave();
+        if (cachedWorldSave?.getPendingLevelClear() != null) {
+            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel) == null) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+            }
+        } else if (cachedWorldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
+            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) == null) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
+            }
         }
     }
 

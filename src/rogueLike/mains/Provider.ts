@@ -200,7 +200,7 @@ export function openRlwFlowForWorldSave(worldSave: WorldSave | null, isLeaderboa
 
     switch (worldSave.getPhase()) {
         case RogueLike_Constants.RunPhase.PostBattleReward:
-            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
+            Helpers_GameFlow.gotoRlwCampPanel();
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
             break;
         case RogueLike_Constants.RunPhase.Completed:

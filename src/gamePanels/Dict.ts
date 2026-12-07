@@ -2179,7 +2179,7 @@ export function getDict(): DictType {
             RlwTalentRewardPanel : {
                 cls      : RogueLike_Views_RlwTalentRewardPanel.Panel,
                 skinName : `rogueLike/views/RlwTalentRewardPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+                layer    : Graphics_Constants.DisplayLayerId.Hud1,
             },
 
             RwWarMenuPanel : {

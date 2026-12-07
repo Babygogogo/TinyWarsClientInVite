@@ -18,6 +18,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    type GamePanels_Types,
     type Geometries_Constants,
     Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
@@ -555,7 +556,7 @@ export function gotoRlwCampaignListPanel(): void {
 }
 
 export function gotoRlwCampPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
+    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel]);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampPanel, void 0);
 }
 
@@ -662,7 +663,7 @@ function _removeLoadingDom(): void {
     }
 }
 
-export function unloadAllWarsAndOpenCommonPanels(): void {
+export function unloadAllWarsAndOpenCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<any>[] = []): void {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
@@ -674,6 +675,7 @@ export function unloadAllWarsAndOpenCommonPanels(): void {
         GamePanels_Dict.getDict().BroadcastPanel,
         GamePanels_Dict.getDict().LobbyBackgroundPanel,
         GamePanels_Dict.getDict().LobbyTopRightPanel,
+        ...extraPanelExceptions,
     ]);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBackgroundPanel, void 0);

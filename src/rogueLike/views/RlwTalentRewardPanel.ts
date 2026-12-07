@@ -39,6 +39,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwClaimTalentReward", callback : this._onNotifyMsgRlwClaimTalentReward },
         ]);
         this._setIsTouchMaskEnabled();
+        this._enableKeyEscapeToClosePanel(() => {
+            // Block Escape so underlying panels (e.g. RlwCampPanel) do not navigate away while choosing a talent.
+        });
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
         this._listOffer.setItemRendererClass(OfferRenderer);
