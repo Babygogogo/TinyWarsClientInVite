@@ -18,7 +18,6 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-    type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
@@ -89,7 +88,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onTouchedBtnDetailUser(): void {
         const userId = this._selectedEntry?.getUserId();
         if (userId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId : userId });
         }
     }
 
@@ -97,7 +96,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const coId       = this._selectedEntry?.getCoId();
         const gameConfig = this._gameConfig;
         if ((coId != null) && (gameConfig != null)) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonCoInfoPanel, { gameConfig, coId });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonCoInfoPanel, { gameConfig : gameConfig, coId : coId });
         }
     }
 
@@ -115,7 +114,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelNoData.setLangText(Lang_TextType.TextType.B0278);
         this._labelDetailTalentsTitle.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._labelDetailLevelsTitle.setLangText(Lang_TextType.TextType.RlwLevel);
-        this._btnDetailUser.setLangText(Lang_TextType.TextType.B0175);
+        this._btnDetailUser.setLangText(Lang_TextType.TextType.B0031);
         this._btnDetailCo.setText(`CO`);
 
         const [campaignInfo, leaderboard] = await Promise.all([
@@ -126,11 +125,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const campaignName  = Lang_Utils.getLanguageText({ textArray : campaignInfo?.getNameArray() }) ?? `#${rlwCampaignId}`;
+        const campaignName = Lang_Utils.getLanguageText({ textArray : campaignInfo?.getNameArray() }) ?? `#${rlwCampaignId}`;
         this._labelTitle.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0436)} - #${rlwCampaignId} ${campaignName}`);
 
         const configVersion = leaderboard?.getConfigVersion() ?? ``;
-        this._labelVersion.setText(configVersion ? `v${configVersion}` : ``);
+        this._labelVersion.setText(configVersion ? `${Lang_Utils.getText(Lang_TextType.TextType.B1104)}\n${configVersion}` : ``);
 
         const gameConfig = configVersion
             ? await GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
@@ -139,11 +138,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const entries = leaderboard?.getDataArray() ?? [];
         const dataArray: DataForRankRenderer[] = entries.map((entry, index) => ({
-            index,
-            rank : index + 1,
-            entry,
-            gameConfig,
-            panel : this,
+            index      : index,
+            rank       : index + 1,
+            entry      : entry,
+            gameConfig : gameConfig,
+            panel      : this,
         }));
 
         if (dataArray.length <= 0) {
@@ -194,16 +193,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const count = owned.getCount();
             if (count > 0) {
                 talentData.push({
-                    talentId : owned.getTalentId(),
-                    count,
-                    gameConfig,
+                    talentId   : owned.getTalentId(),
+                    count      : count,
+                    gameConfig : gameConfig,
                 });
             }
         }
         const levelData: DataForDetailLevelRenderer[] = entry.getClearedLevelRecordArray().map((record, index) => ({
-            index,
-            rlwCampaignId,
-            record,
+            index         : index,
+            rlwCampaignId : rlwCampaignId,
+            record        : record,
         }));
         await Promise.all([
             this._listDetailTalent.bindData(talentData),
@@ -219,10 +218,9 @@ interface DataForRankRenderer extends Ui_Types_UiListItemData.UiListItemData {
     gameConfig : GameConfigs_GameConfig.GameConfig;
     panel      : Panel;
 }
-class RankRenderer
-    extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRankRenderer>
-    implements Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForRankRenderer> {
+class RankRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRankRenderer> {
     private readonly _labelRank!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _imgCoHead!         : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelNickname!     : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelCoAndTalents! : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelScore!        : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -238,9 +236,11 @@ class RankRenderer
 
         const { rank, entry, gameConfig } = openData;
         const userId      = entry.getUserId();
-        const coName      = gameConfig.getCoBasicCfg(entry.getCoId())?.getName() ?? `CO#${entry.getCoId()}`;
+        const coId        = entry.getCoId();
+        const coName      = gameConfig.getCoBasicCfg(coId)?.getName() ?? `CO#${coId}`;
         const talentCount = RogueLike_Utils.getTotalOwnedTalentCount(entry.getOwnedTalentArray());
 
+        this._imgCoHead.loadSource(Helpers_ImageSource.getCoHead(gameConfig, coId) ?? Lang_Constants.UndefinedError);
         this._labelRank.setText(`${rank}${Helpers_Text.getSuffixForRankIndex(rank)}`);
         this._labelNickname.setText(`#${userId}`);
         this._labelCoAndTalents.setText(`${coName} | ${talentCount} ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}`);
@@ -273,15 +273,18 @@ class DetailTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRe
         if (openData == null) {
             return;
         }
-        const cfg = openData.gameConfig.getRogueLikeTalentCfg(openData.talentId);
+
+        const labelName         = this._labelName;
+        const labelOwnedCount   = this._labelOwnedCount;
+        const cfg               = openData.gameConfig.getRogueLikeTalentCfg(openData.talentId);
         if (cfg == null) {
-            this._labelName.setText(`#${openData.talentId}`);
-            this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(openData.count));
+            labelName.setText(`#${openData.talentId}`);
+            labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(openData.count));
             return;
         }
-        this._labelName.setText(RogueLike_Utils.getTalentName(openData.gameConfig, cfg));
-        this._labelName.setTextColor(RogueLike_Utils.getRarityColor(cfg.getRarity() as RogueLike_Constants.RarityId));
-        this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(openData.count));
+        labelName.setText(RogueLike_Utils.getTalentName(openData.gameConfig, cfg));
+        labelName.setTextColor(RogueLike_Utils.getRarityColor(cfg.getRarity()));
+        labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(openData.count)}`);
     }
 }
 

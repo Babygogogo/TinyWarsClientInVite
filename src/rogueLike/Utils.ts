@@ -130,6 +130,9 @@ export function formatOwnedTalentCountText(count: number, maxStackCount = 0): st
         maxStackCount > 0 ? `${count}/${maxStackCount}` : `${count}`,
     );
 }
+export function formatTalentCountText(count: number, maxStackCount = 0): string {
+    return maxStackCount > 0 ? `${count}/${maxStackCount}` : `${count}`;
+}
 
 export function calculateShopRerollPrice(globalCfg: RogueLikeGlobalCfg, shopRerollCount: number): number {
     return Numbers_Utils.getValueInRange({
