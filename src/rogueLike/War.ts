@@ -8,10 +8,10 @@ import {
     Utils_ClientErrorCode,
     Visibilities_Utils,
     type GameConfigs_GameConfig,
-} from "../../internal.ts";
-import { SerialDrawVoteManager } from "../../proto/schema/CommonProto/WarSerialization/SerialDrawVoteManager.ts";
-import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
-import type { SettingsForRlw } from "../../proto/schema/CommonProto/WarSettings/SettingsForRlw.ts";
+} from "../internal.ts";
+import { SerialDrawVoteManager } from "../proto/schema/CommonProto/WarSerialization/SerialDrawVoteManager.ts";
+import { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
+import type { SettingsForRlw } from "../proto/schema/CommonProto/WarSettings/SettingsForRlw.ts";
 
 export class War extends SinglePlayerWars_War.War {
     private _settingsForRlw?    : SettingsForRlw;

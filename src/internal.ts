@@ -718,7 +718,7 @@ export * as RogueLike_Views_RlwLeaderboardPanel from "./rogueLike/views/RlwLeade
 export * as RogueLike_Views_RlwPostBattleConfirmPanel from "./rogueLike/views/RlwPostBattleConfirmPanel.ts";
 export * as RogueLike_Views_RlwRunSummaryPanel from "./rogueLike/views/RlwRunSummaryPanel.ts";
 export * as RogueLike_Views_RlwTalentRewardPanel from "./rogueLike/views/RlwTalentRewardPanel.ts";
-export * as RogueLike_Wars_War from "./rogueLike/wars/War.ts";
+export * as RogueLike_War from "./rogueLike/War.ts";
 export * as SinglePlayerWars_ProviderForDualWars from "./singlePlayerWars/ProviderForDualWars.ts";
 export * as Sounds_Constants from "./sounds/Constants.ts";
 export * as Sounds_SoundPlayer from "./sounds/SoundPlayer.ts";

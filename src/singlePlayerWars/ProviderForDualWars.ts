@@ -3,7 +3,7 @@ import {
     GameConfigs_Provider,
     type Geometries_Constants,
     Helpers_Misc,
-    RogueLike_Wars_War,
+    RogueLike_War,
     SinglePlayerWars_War,
     SingleRankedWars_War,
     Utils_ClientErrorCode,
@@ -97,7 +97,7 @@ function createWarByWarData(warData: SerialWar, isNeedView: boolean): SinglePlay
     } else if (warData.getSettingsForCaw()) {
         return new Campaigns_Wars_War.War(isNeedView);
     } else if (warData.getSettingsForRlw()) {
-        return new RogueLike_Wars_War.War(isNeedView);
+        return new RogueLike_War.War(isNeedView);
     } else {
         throw Helpers_Misc.newError(`Invalid warData.`, Utils_ClientErrorCode.ClientErrorCode.SpwModel_CreateWarByWarData_00);
     }

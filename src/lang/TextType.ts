@@ -3579,6 +3579,7 @@ export const TextType = {
     RlwHelpGuaranteedScore : 1050,
     RlwHelpRewardRarityMultipliers : 1051,
     RlwHelpShopRarityMultipliers : 1052,
+    RlwHelpSubmitMap : 1053,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

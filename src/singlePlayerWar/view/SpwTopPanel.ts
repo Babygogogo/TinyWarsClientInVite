@@ -3,7 +3,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
-    RogueLike_Wars_War,
+    RogueLike_War,
     Chat_Provider,
     CoSkills_Constants,
     FloatText,
@@ -339,7 +339,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (war instanceof RogueLike_Wars_War.War) {
+        if (war instanceof RogueLike_War.War) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSaveWar),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
@@ -402,7 +402,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (war instanceof RogueLike_Wars_War.War) {
+        if (war instanceof RogueLike_War.War) {
             const save = await RogueLike_Mains_Provider.getUserSave();
             const worldSave = save?.worldSave ?? null;
             const warSave   = save?.warSave ?? null;
@@ -580,7 +580,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
         if ((!(war instanceof SingleRankedWars_War.War)) &&
             (!(war instanceof Campaigns_Wars_War.War)) &&
-            (!(war instanceof RogueLike_Wars_War.War))
+            (!(war instanceof RogueLike_War.War))
         ) {
             group.setIsVisible(false);
             return;

@@ -100,8 +100,8 @@ export async function getErrorCode({ mapRawData, allowRedundantWarEvents, allowR
         allWarEventIdArray          : WarEvents_FullDatas_Utils.getAllWarEventIdArray(warEventFullData),
         gameConfig                  : gameConfig,
         allMapSimpleDialogueIdArray : mapRawData.getMapSimpleDialogueArray()?.map(v => v.getDialogueId()),
-        isCampaignMap               : isCampaignMap,
         allTaskObjectiveIdSet       : new Set(mapRawData.getTaskObjectiveFullData()?.getTaskObjectiveArray()?.map(v => v.getObjectiveId())),
+        isCampaignMap               : isCampaignMap,
         isRogueLikeMap              : isRogueLikeMap,
     });
     if (warRuleError) {
@@ -121,7 +121,10 @@ export async function getErrorCode({ mapRawData, allowRedundantWarEvents, allowR
     }
 
     const warEventError = WarEvents_FullDatas_Utils.getErrorCodeForWarEventFullData({
-        warEventFullData, gameConfig, mapSize, playersCountUnneutral,
+        warEventFullData      : warEventFullData,
+        gameConfig            : gameConfig,
+        mapSize               : mapSize,
+        playersCountUnneutral : playersCountUnneutral,
     });
     if (warEventError) {
         return warEventError;

@@ -335,13 +335,13 @@ export function getErrorCode({ playerRule, gameConfig, playersCountUnneutral, is
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
 }
 
-export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, playersCountUnneutral, ruleAvailability, isCampaignMap, isRogueLikeMap = false }: {
+export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, playersCountUnneutral, ruleAvailability, isCampaignMap, isRogueLikeMap }: {
     playerRuleList          : PlayerRule[];
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     playersCountUnneutral   : number;
     ruleAvailability        : RuleAvailability | null;
     isCampaignMap           : boolean;
-    isRogueLikeMap?         : boolean;
+    isRogueLikeMap          : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if ((playerRuleList == null) || (playerRuleList.length !== playersCountUnneutral)) {
         return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_00;
@@ -477,11 +477,11 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
     }
 
     if (isRogueLikeMap) {
-        if (rlwHumanTeamIndexSet.size !== 1) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_17;
+        if (!rlwAiTeamIndexSet.size) {
+            return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_29;
         }
-        if (![...rlwAiTeamIndexSet].some(t => !rlwHumanTeamIndexSet.has(t))) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_18;
+        if (rlwHumanTeamIndexSet.size !== 1) {
+            return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30;
         }
     }
 

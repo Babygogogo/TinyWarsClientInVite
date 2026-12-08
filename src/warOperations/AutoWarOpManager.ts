@@ -7,13 +7,13 @@ import {
     GamePanels_Manager,
     Helpers_GameFlow,
     Helpers_Misc,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     Players_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
-    RogueLike_Wars_War,
+    RogueLike_War,
     SingleFreeWars_War,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_Constants,
@@ -163,7 +163,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                 }
             },
         });
-    } else if ((RogueLike_Wars_War?.War != null) && (war instanceof RogueLike_Wars_War.War)) {
+    } else if (war instanceof RogueLike_War.War) {
         const isDraw           = war.getDrawVoteManager().checkIsDraw();
         const humanPlayerArray = war.getPlayerManager().getHumanPlayers();
         const isVictory        = (!isDraw)

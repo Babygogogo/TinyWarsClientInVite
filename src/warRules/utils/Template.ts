@@ -39,15 +39,24 @@ export function createDefault(ruleId: number, playersCount: number, gcData: Game
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Validators.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, playersCountUnneutral, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet, isRogueLikeMap = false }: {
+export function getErrorCode({
+    templateWarRule,
+    allWarEventIdArray,
+    gameConfig,
+    playersCountUnneutral,
+    allMapSimpleDialogueIdArray,
+    allTaskObjectiveIdSet,
+    isCampaignMap,
+    isRogueLikeMap,
+}: {
     templateWarRule             : TemplateWarRule;
     allWarEventIdArray          : number[];
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
     playersCountUnneutral       : number;
     allMapSimpleDialogueIdArray : number[];
-    isCampaignMap               : boolean;
     allTaskObjectiveIdSet       : Set<number>;
-    isRogueLikeMap?             : boolean;
+    isCampaignMap               : boolean;
+    isRogueLikeMap              : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if (!Lang_Utils.checkIsValidLanguageTextArray({
         list          : templateWarRule.getRuleNameArray(),
@@ -122,15 +131,24 @@ export function getErrorCode({ templateWarRule, allWarEventIdArray, gameConfig, 
 
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
 }
-export function getErrorCodeForTemplateWarRuleArray({ templateWarRuleArray, playersCountUnneutral, allWarEventIdArray, gameConfig, allMapSimpleDialogueIdArray, isCampaignMap, allTaskObjectiveIdSet, isRogueLikeMap = false }: {
+export function getErrorCodeForTemplateWarRuleArray({
+    templateWarRuleArray,
+    playersCountUnneutral,
+    allWarEventIdArray,
+    gameConfig,
+    allMapSimpleDialogueIdArray,
+    allTaskObjectiveIdSet,
+    isCampaignMap,
+    isRogueLikeMap,
+}: {
     templateWarRuleArray        : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TemplateWarRule[]>;
     playersCountUnneutral       : number;
     allWarEventIdArray          : number[];
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
     allMapSimpleDialogueIdArray : number[];
-    isCampaignMap               : boolean;
     allTaskObjectiveIdSet       : Set<number>;
-    isRogueLikeMap?             : boolean;
+    isCampaignMap               : boolean;
+    isRogueLikeMap              : boolean;
 }): Utils_ClientErrorCode.ClientErrorCode {
     if (templateWarRuleArray == null) {
         return Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForWarRuleArray_00;

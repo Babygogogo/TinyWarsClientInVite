@@ -7,7 +7,7 @@ import {
     RogueLike_Mains_Provider,
     SinglePlayerWars_ProviderForDualWars,
     type Egret_Egret,
-    type RogueLike_Wars_War,
+    type RogueLike_War,
     type SinglePlayerWars_War,
 } from "../../internal.ts";
 import type { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
@@ -284,8 +284,8 @@ async function _onMsgRlwSaveWar(e: Egret_Egret.Event<Networks_Manager.ResponseMa
     }
 }
 
-export function reqRlwSubmitLevelClear(war: RogueLike_Wars_War.War): void {
-    const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war) as RogueLike_Wars_War.War | null;
+export function reqRlwSubmitLevelClear(war: RogueLike_War.War): void {
+    const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war) as RogueLike_War.War | null;
     RogueLike_Mains_Provider.setIsAwaitingValidation(true);
     Networks_Manager.send({
         MsgRlwSubmitLevelClear : {

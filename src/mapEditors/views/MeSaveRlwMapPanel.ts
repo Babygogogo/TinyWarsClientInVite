@@ -128,7 +128,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0108),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.RlwHelpSubmitMap),
             callback   : () => {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                     getContent : () => Lang_Utils.getText(Lang_TextType.TextType.AreYouSureYouWantToContinue),
@@ -142,7 +142,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onTouchedBtnHelpSubmit(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0108),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.RlwHelpSubmitMap),
         });
     }
 

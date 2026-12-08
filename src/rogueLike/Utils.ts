@@ -404,74 +404,74 @@ export function parseRarityWeightMultipliers(rawText: string): number[] | null {
 export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_ClientErrorCode.ClientErrorCode {
     const rogueLikeMapData = mapRawData.getRogueLikeMapData();
     if (rogueLikeMapData == null) {
-        return Utils_ClientErrorCode.ClientErrorCode.NoError;
+        return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_00;
     }
 
-    if ((rogueLikeMapData.getRlwCampaignId() ?? 0) <= 0) {
-        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_01;
+    if (rogueLikeMapData.getRlwCampaignId() <= 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_01;
     }
-    if ((rogueLikeMapData.getLevelId() ?? 0) <= 0) {
-        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_02;
+    if (rogueLikeMapData.getLevelId() <= 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_02;
     }
-    if ((rogueLikeMapData.getRevision() ?? -1) < 0) {
-        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_03;
+    if (rogueLikeMapData.getRevision() < 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_03;
     }
 
     const difficultyRuleArray = rogueLikeMapData.getDifficultyRuleArray();
     if ((difficultyRuleArray.length <= 0) ||
         (difficultyRuleArray.length > RogueLike_Constants.AllDifficultyIdArray.length)
     ) {
-        return Utils_ClientErrorCode.ClientErrorCode.RmProvider_04;
+        return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_04;
     }
 
     const validRuleIdSet         = new Set(mapRawData.getTemplateWarRuleArray().map(v => v.getRuleId()));
     const usedTemplateWarRuleIdSet = new Set<number>();
     const difficultyIdSet        = new Set<number>();
     for (const rule of difficultyRuleArray) {
-        const difficultyId = rule.getDifficultyId() ?? 0;
+        const difficultyId = rule.getDifficultyId();
         if ((!RogueLike_Constants.AllDifficultyIdArray.includes(difficultyId as RogueLike_Constants.DifficultyId)) ||
             (difficultyIdSet.has(difficultyId))
         ) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_05;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_05;
         }
         difficultyIdSet.add(difficultyId);
 
-        const templateWarRuleId = rule.getTemplateWarRuleId() ?? -1;
+        const templateWarRuleId = rule.getTemplateWarRuleId();
         if (!validRuleIdSet.has(templateWarRuleId)) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_06;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_06;
         }
         if (usedTemplateWarRuleIdSet.has(templateWarRuleId)) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_15;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_07;
         }
         usedTemplateWarRuleIdSet.add(templateWarRuleId);
 
-        if ((rule.getStandardTurns() ?? 0) < 1) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_07;
+        if (rule.getStandardTurns() < 1) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_08;
         }
-        if ((rule.getStandardOperationsCount() ?? -1) < 0) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_08;
+        if (rule.getStandardOperationsCount() < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_09;
         }
-        if ((rule.getScoreMultiplierPct() ?? -1) < 0) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_09;
+        if (rule.getScoreMultiplierPct() < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_10;
         }
-        if ((rule.getGuaranteedScore() ?? -1) < 0) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_10;
+        if (rule.getGuaranteedScore() < 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_11;
         }
 
         const rewardMultipliers = rule.getRewardRarityWeightMultipliers();
         if (rewardMultipliers.length !== RogueLike_Constants.AllRarityIdArray.length) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_11;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_12;
         }
         if (rewardMultipliers.some(v => v < 0)) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_12;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_13;
         }
 
         const shopMultipliers = rule.getShopRarityWeightMultipliers();
         if (shopMultipliers.length !== RogueLike_Constants.AllRarityIdArray.length) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_13;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_14;
         }
         if (shopMultipliers.some(v => v < 0)) {
-            return Utils_ClientErrorCode.ClientErrorCode.RmProvider_14;
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_15;
         }
     }
 

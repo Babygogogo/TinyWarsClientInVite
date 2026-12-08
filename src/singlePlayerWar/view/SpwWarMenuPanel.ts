@@ -11,7 +11,7 @@ import {
     MultiPlayerWar_Model_MpwModel,
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
-    RogueLike_Wars_War,
+    RogueLike_War,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_War,
@@ -168,7 +168,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (war instanceof RogueLike_Wars_War.War) {
+        if (war instanceof RogueLike_War.War) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSaveWar),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
@@ -225,7 +225,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const war = this.getOpenData()?.war;
-        if (war instanceof RogueLike_Wars_War.War) {
+        if (war instanceof RogueLike_War.War) {
             const save      = await RogueLike_Mains_Provider.getUserSave();
             const worldSave = save?.worldSave ?? null;
             const warSave   = save?.warSave ?? null;
@@ -410,7 +410,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnAdvanced.setLangText(Lang_TextType.TextType.B0080);
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
         this._btnGotoMpw.setLangText(Lang_TextType.TextType.B0711);
-        this._btnGotoWarList.setLangText(this.getOpenData()?.war instanceof RogueLike_Wars_War.War
+        this._btnGotoWarList.setLangText(this.getOpenData()?.war instanceof RogueLike_War.War
             ? Lang_TextType.TextType.RlwCamp
             : Lang_TextType.TextType.B0652);
         this._btnGotoLobby.setLangText(Lang_TextType.TextType.B0054);
