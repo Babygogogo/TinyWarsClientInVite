@@ -166,19 +166,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnContinueRun(): void {
-        if (this._worldSave == null) {
-            return;
+        const worldSave = this._worldSave;
+        if (worldSave != null) {
+            this.closePanel();
+            RogueLike_Mains_Provider.openRlwFlowForWorldSave(worldSave);
         }
-        this.closePanel();
-        RogueLike_Mains_Provider.openRlwFlowForWorldSave(this._worldSave);
     }
 
     private _onTouchedBtnReview(): void {
         if (this._worldSave == null) {
             return;
         }
-        this.closePanel();
-        RogueLike_Mains_Provider.openRlwFlowForWorldSave(this._worldSave);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, {
+            worldSave : this._worldSave,
+        });
     }
 
     private _onTouchedBtnAbandonRun(): void {

@@ -551,7 +551,7 @@ export function gotoCampaignCreateMapsPanel(campaignId: number): void {
 }
 
 export function gotoRlwCampaignListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
+    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel]);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
 }
 

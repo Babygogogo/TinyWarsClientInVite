@@ -202,7 +202,7 @@ export function openRlwFlowForWorldSave(worldSave: WorldSave | null, isLeaderboa
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
             break;
         case RogueLike_Constants.RunPhase.Completed:
-            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
+            Helpers_GameFlow.gotoRlwCampaignListPanel();
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, {
                 worldSave             : worldSave,
                 isLeaderboardEligible : isLeaderboardEligible ?? null,

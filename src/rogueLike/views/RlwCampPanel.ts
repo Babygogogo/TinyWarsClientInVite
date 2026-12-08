@@ -297,8 +297,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
         if (worldSave.getPhase() === RogueLike_Constants.RunPhase.Completed) {
-            Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, { worldSave });
+            RogueLike_Mains_Provider.openRlwFlowForWorldSave(worldSave);
             return;
         }
 

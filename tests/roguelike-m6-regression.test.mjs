@@ -48,6 +48,7 @@ const runtime = (async () => {
   const panelDict = {
     CommonBlockPanel: 'CommonBlockPanel',
     CommonAlertPanel: 'CommonAlertPanel',
+    RlwCampaignListPanel: 'RlwCampaignListPanel',
     RlwPostBattleConfirmPanel: 'RlwPostBattleConfirmPanel',
     RlwTalentRewardPanel: 'RlwTalentRewardPanel',
     RlwRunSummaryPanel: 'RlwRunSummaryPanel',
@@ -671,7 +672,16 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
     assert.equal(summaryOpens.length, 1, 'RlwRunSummaryPanel must be opened exactly once after final level clear')
     assert.equal(summaryOpens[0].data.isLeaderboardEligible, false)
-    assert.equal(flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length, 1)
+    assert.equal(
+      flowEvents.filter(e => e === 'gotoRlwCampaignListPanel').length,
+      1,
+      'gotoRlwCampaignListPanel must be called once so RlwCampaignListPanel stays beneath RlwRunSummaryPanel',
+    )
+    assert.equal(
+      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
+      0,
+      'Completed flow must route through gotoRlwCampaignListPanel rather than calling unloadAllWarsAndOpenCommonPanels directly',
+    )
 
     await campPanel.close()
   } finally {
@@ -703,6 +713,98 @@ test('RlwTalentRewardPanel uses Hud1, gotoRlwCampPanel preserves RlwCampPanel, a
     rewardSrc.includes('this._enableKeyEscapeToClosePanel('),
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
+})
+
+test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles Esc/Back cleanly', () => {
+  const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
+
+  const gotoCampaignListMatch = gameFlowSrc.match(/export function gotoRlwCampaignListPanel\(\): void \{[\s\S]*?\}/)
+  assert.ok(gotoCampaignListMatch, 'gotoRlwCampaignListPanel must exist in GameFlow.ts')
+  assert.ok(
+    gotoCampaignListMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel])'),
+    'gotoRlwCampaignListPanel must pass RlwCampaignListPanel as exception to unloadAllWarsAndOpenCommonPanels',
+  )
+
+  const onReviewMatch = campaignListSrc.match(/private _onTouchedBtnReview\(\): void \{[\s\S]*?\n    \}/)
+  assert.ok(onReviewMatch, '_onTouchedBtnReview must exist in RlwCampaignListPanel.ts')
+  assert.ok(
+    !onReviewMatch[0].includes('this.closePanel()'),
+    '_onTouchedBtnReview must not close RlwCampaignListPanel',
+  )
+  assert.ok(
+    onReviewMatch[0].includes('RlwRunSummaryPanel'),
+    '_onTouchedBtnReview must open RlwRunSummaryPanel directly',
+  )
+})
+
+test('RlwRunSummaryPanel acts as read-only popup using default Esc/mask/back close without flow navigation', async () => {
+  const { internal, proto, closedPanels, runningPanels, flowEvents, resetEvents } = await runtime
+
+  const noop = () => {}
+  class MockUiPanel {
+    constructor() { this._panelConfig = null }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray(list) { this._uiListeners = list }
+    _setNotifyListenerArray() {}
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() { this._closeOnTouchedMask = true }
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel(cb) {
+      this._escapeEnabled = true
+      this._escapeCallback = cb
+    }
+    closePanel() { internal.GamePanels_Manager.closePanel(this.getPanelConfig()) }
+    async _onClosed() {}
+  }
+  class MockUiListItemRenderer {}
+
+  Object.assign(internal, {
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+  })
+
+  const src = readFileSync(new URL('../src/rogueLike/views/RlwRunSummaryPanel.ts', import.meta.url), 'utf8')
+  assert.ok(!src.includes('Helpers_GameFlow'), 'RlwRunSummaryPanel must not import or use Helpers_GameFlow')
+  assert.ok(!src.includes('gotoRlwCampaignListPanel'), 'RlwRunSummaryPanel must not navigate with gotoRlwCampaignListPanel')
+
+  const compiled = ts.transpileModule(
+    src,
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+
+  const summaryPanel = new context.exports.Panel()
+  summaryPanel.setPanelConfig('RlwRunSummaryPanel')
+  summaryPanel._btnBack = { id: 'btnBack' }
+  summaryPanel._btnLeaderboard = { id: 'btnLeaderboard' }
+  summaryPanel._listTalent = { setItemRendererClass: noop }
+  summaryPanel._listLevel = { setItemRendererClass: noop }
+  summaryPanel.updateOnLoadedSkin()
+
+  assert.equal(summaryPanel._escapeEnabled, true, 'RlwRunSummaryPanel must enable Esc close')
+  assert.equal(summaryPanel._escapeCallback, undefined, 'RlwRunSummaryPanel must use default UiPanel Esc handler')
+  assert.equal(summaryPanel._closeOnTouchedMask, true, 'RlwRunSummaryPanel must enable close on touched mask')
+
+  const backListener = summaryPanel._uiListeners.find(v => v.ui === summaryPanel._btnBack)
+  assert.ok(backListener, 'RlwRunSummaryPanel must register _btnBack listener')
+  assert.equal(backListener.callback, summaryPanel.closePanel, '_btnBack must call closePanel directly')
+
+  resetEvents()
+  runningPanels.clear()
+  runningPanels.add('RlwRunSummaryPanel')
+  backListener.callback.call(summaryPanel)
+  assert.ok(closedPanels.includes('RlwRunSummaryPanel'))
+  assert.equal(flowEvents.length, 0, 'Closing RlwRunSummaryPanel must not trigger flow navigation')
 })
 
 test('RlwCampPanel only exposes configured stage difficulties and sends selected available difficulty', async () => {

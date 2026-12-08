@@ -2,7 +2,6 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_GameFlow,
     Helpers_ImageSource,
     Lang_Constants,
     Lang_TextType,
@@ -47,12 +46,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnLeaderboard, callback : this._onTouchedBtnLeaderboard },
-            { ui : this._btnBack,        callback : this._onTouchedBtnBack },
+            { ui : this._btnBack,        callback : this.closePanel },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
         ]);
         this._setIsTouchMaskEnabled();
+        this._setIsCloseOnTouchedMask();
+        this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
         this._listTalent.setItemRendererClass(TalentRenderer);
@@ -77,11 +78,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onTouchedBtnBack(): void {
-        this.closePanel();
-        Helpers_GameFlow.gotoRlwCampaignListPanel();
-    }
-
     private _onNotifyLanguageChanged(): void {
         this._updateView();
     }
@@ -96,7 +92,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const openData  = this.getOpenData();
         const worldSave = openData?.worldSave ?? (await RogueLike_Mains_Provider.getWorldSave());
         if (worldSave == null) {
-            this.closePanel();
             return;
         }
 
@@ -136,16 +131,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const count = owned.getCount();
             if (count > 0) {
                 talentDataArray.push({
-                    talentId : owned.getTalentId(),
-                    count,
-                    gameConfig,
+                    talentId   : owned.getTalentId(),
+                    count      : count,
+                    gameConfig : gameConfig,
                 });
             }
         }
         const levelDataArray: DataForLevelRenderer[] = worldSave.getClearedLevelRecordArray().map((record, index) => ({
-            index,
-            rlwCampaignId,
-            record,
+            index         : index,
+            rlwCampaignId : rlwCampaignId,
+            record        : record,
         }));
         await Promise.all([
             this._listTalent.bindData(talentDataArray),
