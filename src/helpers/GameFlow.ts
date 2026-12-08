@@ -663,7 +663,7 @@ function _removeLoadingDom(): void {
     }
 }
 
-export function unloadAllWarsAndOpenCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<any>[] = []): void {
+export function unloadAllWarsAndOpenCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<unknown>[] = []): void {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();

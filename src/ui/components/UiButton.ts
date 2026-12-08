@@ -105,6 +105,10 @@ export class UiButton extends Ui_Components_UiContainer.UiContainer implements U
         this._labelDisplay?.setTextColor(color);
     }
 
+    public setTextBold(isBold: boolean): void {
+        this._labelDisplay?.setIsBold(isBold);
+    }
+
     public setText(text: string): void {
         this._labelDisplay?.setText(text);
     }

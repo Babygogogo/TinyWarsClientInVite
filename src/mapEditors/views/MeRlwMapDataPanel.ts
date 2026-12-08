@@ -11,6 +11,7 @@ import {
     Sounds_Constants,
     Sounds_SoundPlayer,
     Ui_Components_UiPanel,
+    Ui_Interfaces_IUiLayout,
     Utils_ClientErrorCode,
     type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
@@ -25,50 +26,52 @@ export interface OpenData {
     war : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
-    private readonly _imgMask!                       : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _group!                         : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelTitle!                    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnClose!                      : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _labelMapInfo!                  : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _imgMask!                              : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _group!                                : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _btnClose!                             : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _btnEasy!                       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnNormal!                     : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnHard!                       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnNightmare!                  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupTitle!                           : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelTitle!                           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelMapInfo!                         : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelEnableDifficultyTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupToggleDifficulty!         : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelEnableDifficulty!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnEasy!                              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnNormal!                            : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnHard!                              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnNightmare!                         : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _labelTemplateWarRuleTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyTemplateWarRule!    : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelTemplateWarRule!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelEnableDifficultyTitle!           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupToggleDifficulty!                : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelEnableDifficulty!                : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelStandardTurnsTitle!       : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyStandardTurns!      : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelStandardTurns!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelTemplateWarRuleTitle!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyTemplateWarRule!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelTemplateWarRule!                 : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelStandardOpsTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyStandardOps!        : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelStandardOps!              : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelStandardTurnsTitle!              : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyStandardTurns!             : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelStandardTurns!                   : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelScoreMultiplierPctTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyScoreMultiplierPct! : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelScoreMultiplierPct!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelStandardOpsTitle!                : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyStandardOps!               : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelStandardOps!                     : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelGuaranteedScoreTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyGuaranteedScore!    : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelGuaranteedScore!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelScoreMultiplierPctTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyScoreMultiplierPct!        : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelScoreMultiplierPct!              : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelRewardRarityMultipliersTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyRewardRarityMultipliers! : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelRewardRarityMultipliers!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelGuaranteedScoreTitle!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyGuaranteedScore!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelGuaranteedScore!                 : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelShopRarityMultipliersTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupModifyShopRarityMultipliers!   : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelShopRarityMultipliers!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelRewardRarityMultipliersTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyRewardRarityMultipliers!   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelRewardRarityMultipliers!         : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelStatus!                   : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelShopRarityMultipliersTitle!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyShopRarityMultipliers!     : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelShopRarityMultipliers!           : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _labelStatus!                          : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _selectedDifficultyId  : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Easy;
     private _cachedRemovedRuleMap  = new Map<RogueLike_Constants.DifficultyId, RlwDifficultyRuleData>();
@@ -78,19 +81,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
         ]);
         this._setUiListenerArray([
-            { ui : this._btnClose,                         callback : this.closePanel },
-            { ui : this._btnEasy,                          callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Easy) },
-            { ui : this._btnNormal,                        callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Normal) },
-            { ui : this._btnHard,                          callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Hard) },
-            { ui : this._btnNightmare,                     callback : () => this._onTouchedDifficulty(RogueLike_Constants.DifficultyId.Nightmare) },
-            { ui : this._groupToggleDifficulty,            callback : this._onTouchedToggleDifficulty },
-            { ui : this._groupModifyTemplateWarRule,       callback : this._onTouchedTemplateWarRule },
-            { ui : this._groupModifyStandardTurns,         callback : this._onTouchedStandardTurns },
-            { ui : this._groupModifyStandardOps,           callback : this._onTouchedStandardOps },
-            { ui : this._groupModifyScoreMultiplierPct,    callback : this._onTouchedScoreMultiplierPct },
-            { ui : this._groupModifyGuaranteedScore,        callback : this._onTouchedGuaranteedScore },
-            { ui : this._groupModifyRewardRarityMultipliers,  callback : this._onTouchedRewardRarityMultipliers },
-            { ui : this._groupModifyShopRarityMultipliers,    callback : this._onTouchedShopRarityMultipliers },
+            { ui : this._btnClose,                              callback : this.closePanel },
+            { ui : this._btnEasy,                               callback : this._onTouchedBtnEasy },
+            { ui : this._btnNormal,                             callback : this._onTouchedBtnNormal },
+            { ui : this._btnHard,                               callback : this._onTouchedBtnHard },
+            { ui : this._btnNightmare,                          callback : this._onTouchedBtnNightmare },
+            { ui : this._groupToggleDifficulty,                 callback : this._onTouchedToggleDifficulty },
+            { ui : this._groupModifyTemplateWarRule,            callback : this._onTouchedTemplateWarRule },
+            { ui : this._groupModifyStandardTurns,              callback : this._onTouchedStandardTurns },
+            { ui : this._groupModifyStandardOps,                callback : this._onTouchedStandardOps },
+            { ui : this._groupModifyScoreMultiplierPct,         callback : this._onTouchedScoreMultiplierPct },
+            { ui : this._groupModifyGuaranteedScore,            callback : this._onTouchedGuaranteedScore },
+            { ui : this._groupModifyRewardRarityMultipliers,    callback : this._onTouchedRewardRarityMultipliers },
+            { ui : this._groupModifyShopRarityMultipliers,      callback : this._onTouchedShopRarityMultipliers },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -126,9 +129,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onTouchedDifficulty(difficultyId: RogueLike_Constants.DifficultyId): void {
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        this._selectedDifficultyId = difficultyId;
+    private _onTouchedBtnEasy(): void {
+        this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Easy;
+        this._updateView();
+    }
+    private _onTouchedBtnNormal(): void {
+        this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Normal;
+        this._updateView();
+    }
+    private _onTouchedBtnHard(): void {
+        this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Hard;
+        this._updateView();
+    }
+    private _onTouchedBtnNightmare(): void {
+        this._selectedDifficultyId = RogueLike_Constants.DifficultyId.Nightmare;
         this._updateView();
     }
 
@@ -356,7 +370,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_TextType.TextType.RlwMapSettings);
+        this._updateGroupTitle();
         this._btnEasy.setLangText(Lang_TextType.TextType.RlwDifficultyEasy);
         this._btnNormal.setLangText(Lang_TextType.TextType.RlwDifficultyNormal);
         this._btnHard.setLangText(Lang_TextType.TextType.RlwDifficultyHard);
@@ -387,21 +401,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const isSelected = diffId === diff;
             const isEnabled  = enabledSet.has(diffId);
             btn.setAlpha(isEnabled ? 1 : 0.45);
+            btn.setTextBold(isSelected);
             btn.setTextColor(isSelected
                 ? Graphics_Constants.ColorValue.Yellow
                 : (isEnabled ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Dark));
         }
     }
 
-    private _updateRuleFields(): void {
+    private _updateGroupTitle(): void {
         const rlwData = this._getRogueLikeMapData();
+        this._labelTitle.setLangText(Lang_TextType.TextType.RlwMapSettings);
         this._labelMapInfo.setText(rlwData == null
             ? `--`
-            : `${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)} #${rlwData.getRlwCampaignId()}-${rlwData.getLevelId()} (rev ${rlwData.getRevision()})`,
+            : `#${rlwData.getRlwCampaignId()}-${rlwData.getLevelId()} (rev ${rlwData.getRevision()})`,
         );
 
-        const war  = this.getOpenData()?.war;
-        const rule = this._getSelectedDifficultyRule();
+        this._groupTitle.arrangeItems();
+    }
+
+    private _updateRuleFields(): void {
+        const rlwData   = this._getRogueLikeMapData();
+        const war       = this.getOpenData()?.war;
+        const rule      = this._getSelectedDifficultyRule();
         if (rule == null) {
             this._labelEnableDifficulty.setLangText(Lang_TextType.TextType.B0432);
             this._labelEnableDifficulty.setTextColor(Graphics_Constants.ColorValue.Red);

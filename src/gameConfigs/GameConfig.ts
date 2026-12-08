@@ -1,14 +1,14 @@
 import {
-    WarTypes_Utils,
-    Tiles_Constants_Common,
-    Helpers_Misc,
-    Lang_Constants, Lang_TextType,
-    GameModes_Constants,
     CoSkills_Constants,
+    GameModes_Constants,
+    Helpers_Misc,
+    Lang_Constants,
+    Tiles_Constants_Common,
     Units_Constants,
+    WarTypes_Utils,
     Weathers_Constants,
-    type Cos_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type Cos_Constants,
     type WarTypes_Constants,
 } from "../internal.ts";
 import type { BuildableTileCfg } from "../proto/schema/CommonProto/Config/BuildableTileCfg.ts";
@@ -496,9 +496,6 @@ export class GameConfig {
 
     public getRogueLikeTalentCfg(talentId: number): RogueLikeTalentCfg | null {
         return this._rogueLikeTalentCfgDict.get(talentId) ?? null;
-    }
-    public getAllRogueLikeTalentCfgArray(): RogueLikeTalentCfg[] {
-        return [...this._rogueLikeTalentCfgDict.values()];
     }
     public getRogueLikeGlobalCfg(): RogueLikeGlobalCfg {
         return this._rogueLikeGlobalCfg;
