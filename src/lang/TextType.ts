@@ -3571,6 +3571,14 @@ export const TextType = {
     RlwForceColors : 2639,
     RlwOwnedCount : 3378,
     RlwExceedAdditionalCoSkillLimit : 1044,
+    RlwHelpEnableDifficulty : 1045,
+    RlwHelpTemplateWarRule : 1046,
+    RlwHelpStandardTurns : 1047,
+    RlwHelpStandardOps : 1048,
+    RlwHelpScoreMultiplierPct : 1049,
+    RlwHelpGuaranteedScore : 1050,
+    RlwHelpRewardRarityMultipliers : 1051,
+    RlwHelpShopRarityMultipliers : 1052,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

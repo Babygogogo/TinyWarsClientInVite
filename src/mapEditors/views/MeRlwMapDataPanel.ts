@@ -39,34 +39,42 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnHard!                              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnNightmare!                         : Ui_Interfaces_IUiButton.IUiButton;
 
+    private readonly _groupHelpEnableDifficulty!            : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelEnableDifficultyTitle!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupToggleDifficulty!                : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelEnableDifficulty!                : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpTemplateWarRule!             : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTemplateWarRuleTitle!            : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyTemplateWarRule!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTemplateWarRule!                 : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpStandardTurns!               : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelStandardTurnsTitle!              : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyStandardTurns!             : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelStandardTurns!                   : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpStandardOps!                 : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelStandardOpsTitle!                : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyStandardOps!               : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelStandardOps!                     : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpScoreMultiplierPct!          : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelScoreMultiplierPctTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyScoreMultiplierPct!        : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelScoreMultiplierPct!              : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpGuaranteedScore!             : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelGuaranteedScoreTitle!            : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyGuaranteedScore!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelGuaranteedScore!                 : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpRewardRarityMultipliers!     : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelRewardRarityMultipliersTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyRewardRarityMultipliers!   : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelRewardRarityMultipliers!         : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpShopRarityMultipliers!       : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelShopRarityMultipliersTitle!      : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyShopRarityMultipliers!     : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelShopRarityMultipliers!           : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -86,13 +94,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnNormal,                             callback : this._onTouchedBtnNormal },
             { ui : this._btnHard,                               callback : this._onTouchedBtnHard },
             { ui : this._btnNightmare,                          callback : this._onTouchedBtnNightmare },
+            { ui : this._groupHelpEnableDifficulty,            callback : this._onTouchedGroupHelpEnableDifficulty },
             { ui : this._groupToggleDifficulty,                 callback : this._onTouchedToggleDifficulty },
+            { ui : this._groupHelpTemplateWarRule,             callback : this._onTouchedGroupHelpTemplateWarRule },
             { ui : this._groupModifyTemplateWarRule,            callback : this._onTouchedTemplateWarRule },
+            { ui : this._groupHelpStandardTurns,               callback : this._onTouchedGroupHelpStandardTurns },
             { ui : this._groupModifyStandardTurns,              callback : this._onTouchedStandardTurns },
+            { ui : this._groupHelpStandardOps,                 callback : this._onTouchedGroupHelpStandardOps },
             { ui : this._groupModifyStandardOps,                callback : this._onTouchedStandardOps },
+            { ui : this._groupHelpScoreMultiplierPct,          callback : this._onTouchedGroupHelpScoreMultiplierPct },
             { ui : this._groupModifyScoreMultiplierPct,         callback : this._onTouchedScoreMultiplierPct },
+            { ui : this._groupHelpGuaranteedScore,             callback : this._onTouchedGroupHelpGuaranteedScore },
             { ui : this._groupModifyGuaranteedScore,            callback : this._onTouchedGuaranteedScore },
+            { ui : this._groupHelpRewardRarityMultipliers,     callback : this._onTouchedGroupHelpRewardRarityMultipliers },
             { ui : this._groupModifyRewardRarityMultipliers,    callback : this._onTouchedRewardRarityMultipliers },
+            { ui : this._groupHelpShopRarityMultipliers,       callback : this._onTouchedGroupHelpShopRarityMultipliers },
             { ui : this._groupModifyShopRarityMultipliers,      callback : this._onTouchedShopRarityMultipliers },
         ]);
         this._setIsTouchMaskEnabled();
@@ -146,6 +162,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateView();
     }
 
+    private _openHelpPanel(titleTextType: Lang_TextType.TextType, contentTextType: Lang_TextType.TextType): void {
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getTitle   : () => Lang_Utils.getText(titleTextType),
+            getContent : () => Lang_Utils.getText(contentTextType),
+        });
+    }
+
+    private _onTouchedGroupHelpEnableDifficulty(): void {
+        this._openHelpPanel(Lang_TextType.TextType.B0433, Lang_TextType.TextType.RlwHelpEnableDifficulty);
+    }
+
     private _onTouchedToggleDifficulty(): void {
         const war     = this.getOpenData()?.war;
         const rlwData = this._getRogueLikeMapData();
@@ -193,6 +221,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
+    private _onTouchedGroupHelpTemplateWarRule(): void {
+        this._openHelpPanel(Lang_TextType.TextType.B0314, Lang_TextType.TextType.RlwHelpTemplateWarRule);
+    }
+
     private _onTouchedTemplateWarRule(): void {
         const war = this.getOpenData()?.war;
         const rule = this._getSelectedDifficultyRule();
@@ -213,6 +245,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         rule.setTemplateWarRuleId(nextRule.getRuleId());
         war.setIsMapModified(true);
         this._updateView();
+    }
+
+    private _onTouchedGroupHelpStandardTurns(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwStandardTurns, Lang_TextType.TextType.RlwHelpStandardTurns);
     }
 
     private _onTouchedStandardTurns(): void {
@@ -236,6 +272,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedGroupHelpStandardOps(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwStandardOps, Lang_TextType.TextType.RlwHelpStandardOps);
+    }
+
     private _onTouchedStandardOps(): void {
         const war  = this.getOpenData()?.war;
         const rule = this._getSelectedDifficultyRule();
@@ -255,6 +295,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 this._updateView();
             },
         });
+    }
+
+    private _onTouchedGroupHelpScoreMultiplierPct(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwScoreMultiplierPct, Lang_TextType.TextType.RlwHelpScoreMultiplierPct);
     }
 
     private _onTouchedScoreMultiplierPct(): void {
@@ -278,6 +322,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedGroupHelpGuaranteedScore(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwGuaranteedScore, Lang_TextType.TextType.RlwHelpGuaranteedScore);
+    }
+
     private _onTouchedGuaranteedScore(): void {
         const war  = this.getOpenData()?.war;
         const rule = this._getSelectedDifficultyRule();
@@ -299,12 +347,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedGroupHelpRewardRarityMultipliers(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwRewardRarityMultipliers, Lang_TextType.TextType.RlwHelpRewardRarityMultipliers);
+    }
+
     private _onTouchedRewardRarityMultipliers(): void {
         this._openRarityMultipliersInput(
             () => Lang_Utils.getText(Lang_TextType.TextType.RlwRewardRarityMultipliers),
             rule => rule.getRewardRarityWeightMultipliers(),
             (rule, arr) => rule.setRewardRarityWeightMultipliers(arr),
         );
+    }
+
+    private _onTouchedGroupHelpShopRarityMultipliers(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwShopRarityMultipliers, Lang_TextType.TextType.RlwHelpShopRarityMultipliers);
     }
 
     private _onTouchedShopRarityMultipliers(): void {
