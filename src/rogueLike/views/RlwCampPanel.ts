@@ -750,7 +750,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 
         this._btnBuyAgain.setIsVisible(canShowBuyAgain);
         if (canShowBuyAgain) {
-            const buyAgainPrice = RogueLike_Utils.calculateTalentBuyPrice(cfg, count);
+            const buyAgainPrice = RogueLike_Utils.calculateTalentBuyOwnedPrice(cfg, count);
             this._btnBuyAgain.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuyAgain)} (${buyAgainPrice})`);
             const canAfford = gold >= buyAgainPrice;
             this._btnBuyAgain.setIsTouchEnabled(canAfford);

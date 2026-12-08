@@ -10,14 +10,13 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     coEnergyTypeId?: number | null | undefined;
     rarity?: number | null | undefined;
     baseWeight?: number | null | undefined;
-    minLevelOrder?: number | null | undefined;
-    maxLevelOrder?: number | null | undefined;
     buyPrice?: number | null | undefined;
     sellPrice?: number | null | undefined;
     conMinCoZoneRadius?: number | null | undefined;
     conMaxCoZoneRadius?: number | null | undefined;
     maxStackCount?: number | null | undefined;
     buyPriceIncrement?: number | null | undefined;
+    buyOwnedPriceMultiplierPct?: number | null | undefined;
     coMaxBoardCountOffset?: number | null | undefined;
     coBoardCostPercentageOffset?: number | null | undefined;
     copOverridingBaseEnergy?: number | null | undefined;
@@ -37,14 +36,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _coEnergyTypeId?: number | null | undefined;
     private _rarity?: number | null | undefined;
     private _baseWeight?: number | null | undefined;
-    private _minLevelOrder?: number | null | undefined;
-    private _maxLevelOrder?: number | null | undefined;
     private _buyPrice?: number | null | undefined;
     private _sellPrice?: number | null | undefined;
     private _conMinCoZoneRadius?: number | null | undefined;
     private _conMaxCoZoneRadius?: number | null | undefined;
     private _maxStackCount?: number | null | undefined;
     private _buyPriceIncrement?: number | null | undefined;
+    private _buyOwnedPriceMultiplierPct?: number | null | undefined;
     private _coMaxBoardCountOffset?: number | null | undefined;
     private _coBoardCostPercentageOffset?: number | null | undefined;
     private _copOverridingBaseEnergy?: number | null | undefined;
@@ -66,14 +64,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setCoEnergyTypeId(obj.coEnergyTypeId);
         this.setRarity(obj.rarity);
         this.setBaseWeight(obj.baseWeight);
-        this.setMinLevelOrder(obj.minLevelOrder);
-        this.setMaxLevelOrder(obj.maxLevelOrder);
         this.setBuyPrice(obj.buyPrice);
         this.setSellPrice(obj.sellPrice);
         this.setConMinCoZoneRadius(obj.conMinCoZoneRadius);
         this.setConMaxCoZoneRadius(obj.conMaxCoZoneRadius);
         this.setMaxStackCount(obj.maxStackCount);
         this.setBuyPriceIncrement(obj.buyPriceIncrement);
+        this.setBuyOwnedPriceMultiplierPct(obj.buyOwnedPriceMultiplierPct);
         this.setCoMaxBoardCountOffset(obj.coMaxBoardCountOffset);
         this.setCoBoardCostPercentageOffset(obj.coBoardCostPercentageOffset);
         this.setCopOverridingBaseEnergy(obj.copOverridingBaseEnergy);
@@ -128,16 +125,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMinLevelOrder();
-            (value != null) && (obj.minLevelOrder = value);
-        }
-
-        {
-            const value = this.getMaxLevelOrder();
-            (value != null) && (obj.maxLevelOrder = value);
-        }
-
-        {
             const value = this.getBuyPrice();
             (value != null) && (obj.buyPrice = value);
         }
@@ -165,6 +152,11 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getBuyPriceIncrement();
             (value != null) && (obj.buyPriceIncrement = value);
+        }
+
+        {
+            const value = this.getBuyOwnedPriceMultiplierPct();
+            (value != null) && (obj.buyOwnedPriceMultiplierPct = value);
         }
 
         {
@@ -264,20 +256,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMinLevelOrder();
-            if ((value != null) && (value != 0)) {
-                writer.uint32(104).int32(value);
-            }
-        }
-
-        {
-            const value = this.getMaxLevelOrder();
-            if ((value != null) && (value != 0)) {
-                writer.uint32(112).int32(value);
-            }
-        }
-
-        {
             const value = this.getBuyPrice();
             if ((value != null) && (value != 0)) {
                 writer.uint32(120).int32(value);
@@ -316,6 +294,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getBuyPriceIncrement();
             if ((value != null) && (value != 0)) {
                 writer.uint32(160).int32(value);
+            }
+        }
+
+        {
+            const value = this.getBuyOwnedPriceMultiplierPct();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(168).int32(value);
             }
         }
 
@@ -435,14 +420,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     msg.setBaseWeight(reader.int32());
                     break;
 
-                case 13:
-                    msg.setMinLevelOrder(reader.int32());
-                    break;
-
-                case 14:
-                    msg.setMaxLevelOrder(reader.int32());
-                    break;
-
                 case 15:
                     msg.setBuyPrice(reader.int32());
                     break;
@@ -465,6 +442,10 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
 
                 case 20:
                     msg.setBuyPriceIncrement(reader.int32());
+                    break;
+
+                case 21:
+                    msg.setBuyOwnedPriceMultiplierPct(reader.int32());
                     break;
 
                 case 30:
@@ -658,34 +639,6 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         }
     }
 
-    public checkHasMinLevelOrder(): boolean {
-        return this._minLevelOrder != null;
-    }
-    public getMinLevelOrder(): number {
-        return this._minLevelOrder ?? 0;
-    }
-    public setMinLevelOrder(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._minLevelOrder = null;
-        } else {
-            this._minLevelOrder = value;
-        }
-    }
-
-    public checkHasMaxLevelOrder(): boolean {
-        return this._maxLevelOrder != null;
-    }
-    public getMaxLevelOrder(): number {
-        return this._maxLevelOrder ?? 0;
-    }
-    public setMaxLevelOrder(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._maxLevelOrder = null;
-        } else {
-            this._maxLevelOrder = value;
-        }
-    }
-
     public checkHasBuyPrice(): boolean {
         return this._buyPrice != null;
     }
@@ -759,6 +712,20 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             this._buyPriceIncrement = null;
         } else {
             this._buyPriceIncrement = value;
+        }
+    }
+
+    public checkHasBuyOwnedPriceMultiplierPct(): boolean {
+        return this._buyOwnedPriceMultiplierPct != null;
+    }
+    public getBuyOwnedPriceMultiplierPct(): number {
+        return this._buyOwnedPriceMultiplierPct ?? 0;
+    }
+    public setBuyOwnedPriceMultiplierPct(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._buyOwnedPriceMultiplierPct = null;
+        } else {
+            this._buyOwnedPriceMultiplierPct = value;
         }
     }
 

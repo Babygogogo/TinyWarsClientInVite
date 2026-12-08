@@ -171,21 +171,37 @@ test('calculateLevelScore handles positive floor rounding, zero/negative delta c
   }), 100)
 })
 
-test('talent buy pricing with buyPriceIncrement, sellPrice anti-arbitrage, and reroll escalation', async () => {
+test('talent buy pricing with buyPriceIncrement, buyOwnedPriceMultiplierPct, sellPrice anti-arbitrage, and reroll escalation', async () => {
   const { internal, RogueLikeTalentCfg, RogueLikeGlobalCfg } = await runtime
-  const { calculateTalentBuyPrice, calculateShopRerollPrice } = internal.RogueLike_Utils
+  const { calculateTalentBuyPrice, calculateTalentBuyOwnedPrice, calculateShopRerollPrice } = internal.RogueLike_Utils
 
-  const flatTalent = RogueLikeTalentCfg.fromJson({ talentId: 1, buyPrice: 100, buyPriceIncrement: 0, sellPrice: 50 })
+  const flatTalent = RogueLikeTalentCfg.fromJson({ talentId: 1, buyPrice: 100, buyPriceIncrement: 0, buyOwnedPriceMultiplierPct: 150, sellPrice: 50 })
+  assert.equal(typeof flatTalent.getBuyOwnedPriceMultiplierPct, 'function')
+  assert.equal(flatTalent.getMinLevelOrder, undefined)
+  assert.equal(flatTalent.getMaxLevelOrder, undefined)
   assert.equal(calculateTalentBuyPrice(flatTalent, 0), 100)
   assert.equal(calculateTalentBuyPrice(flatTalent, 3), 100)
+  assert.equal(calculateTalentBuyOwnedPrice(flatTalent, 1), 150)
 
-  const scalingTalent = RogueLikeTalentCfg.fromJson({ talentId: 2, buyPrice: 100, buyPriceIncrement: 75, sellPrice: 50 })
+  const scalingTalent = RogueLikeTalentCfg.fromJson({ talentId: 2, buyPrice: 100, buyPriceIncrement: 75, buyOwnedPriceMultiplierPct: 150, sellPrice: 50 })
   assert.equal(calculateTalentBuyPrice(scalingTalent, 0), 100)
   assert.equal(calculateTalentBuyPrice(scalingTalent, 1), 175)
   assert.equal(calculateTalentBuyPrice(scalingTalent, 2), 250)
+  assert.equal(calculateTalentBuyOwnedPrice(scalingTalent, 1), 262) // floor(175 * 150 / 100)
+  assert.equal(calculateTalentBuyOwnedPrice(scalingTalent, 2), 375)
   // Anti-arbitrage: buying any stack and selling 1 stack never profits
   assert.ok(calculateTalentBuyPrice(scalingTalent, 0) - scalingTalent.getSellPrice() > 0)
   assert.ok(calculateTalentBuyPrice(scalingTalent, 2) - scalingTalent.getSellPrice() > 0)
+  assert.ok(calculateTalentBuyOwnedPrice(scalingTalent, 1) - scalingTalent.getSellPrice() > 0)
+
+  const mult100Talent = RogueLikeTalentCfg.fromJson({ talentId: 3, buyPrice: 100, buyPriceIncrement: 50, buyOwnedPriceMultiplierPct: 100, sellPrice: 40 })
+  assert.equal(calculateTalentBuyOwnedPrice(mult100Talent, 1), 150)
+
+  const mult200Talent = RogueLikeTalentCfg.fromJson({ talentId: 4, buyPrice: 100, buyPriceIncrement: 50, buyOwnedPriceMultiplierPct: 200, sellPrice: 40 })
+  assert.equal(calculateTalentBuyOwnedPrice(mult200Talent, 1), 300)
+
+  const overflowTalent = RogueLikeTalentCfg.fromJson({ talentId: 5, buyPrice: 2000000000, buyPriceIncrement: 0, buyOwnedPriceMultiplierPct: 200, sellPrice: 100 })
+  assert.equal(calculateTalentBuyOwnedPrice(overflowTalent, 1), 2147483647)
 
   const globalCfg = RogueLikeGlobalCfg.fromJson({
     rerollBasePrice: 50,

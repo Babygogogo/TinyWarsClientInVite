@@ -163,13 +163,12 @@ $$\text{levelScore} = \text{bonusScore} + \text{guaranteedScore}, \qquad \text{g
 
 ### 3.3 天赋筛选、加权抽样、Override 与回填算法
 
-#### Step 1：通用硬性资格过滤 `filterEligibleTalents(gcData, worldSave, levelOrder)`
+#### Step 1：通用硬性资格过滤 `filterEligibleTalents(gcData, worldSave)`
 遍历 `FullConfig.RogueLikeTalent`，保留同时满足以下全部条件的天赋 $t$：
 1. `t.isEnabled == true` 且 `t.baseWeight > 0`；
 2. `t.coEnergyTypeId == 0`（通用）或 `t.coEnergyTypeId == worldSave.lockedCoEnergyTypeId`；
-3. 关卡序过滤（`levelOrder` 从 `1` 开始，表示当前挑战或刚通过的启用关卡顺序号）：若 `t.minLevelOrder > 0` 要求 `levelOrder >= t.minLevelOrder`；若 `t.maxLevelOrder > 0` 要求 `levelOrder <= t.maxLevelOrder`；
-4. 互斥组过滤：若 `t.mutexGroupId != 0`，则玩家当前已拥有天赋中**不存在** `owned.mutexGroupId == t.mutexGroupId && owned.talentId != t.talentId`（同一 `talentId` 继续叠加不受自身互斥组阻挡）；
-5. 堆叠上限与额外 CO 技能上限过滤（设玩家当前已拥有该 `talentId` 的层数为 `ownedCount`，未拥有记为 `0`）：
+3. 互斥组过滤：若 `t.mutexGroupId != 0`，则玩家当前已拥有天赋中**不存在** `owned.mutexGroupId == t.mutexGroupId && owned.talentId != t.talentId`（同一 `talentId` 继续叠加不受自身互斥组阻挡）；
+4. 堆叠上限与额外 CO 技能上限过滤（设玩家当前已拥有该 `talentId` 的层数为 `ownedCount`，未拥有记为 `0`）：
    - 若 `t.maxStackCount > 0`，要求 `ownedCount < t.maxStackCount`；
    - 若获取 +1 层 `t` 会使 `additionalPassiveSkillIdList` / `additionalCopSkillIdList` / `additionalScopSkillIdList` 总长度超过 `Players.Constants.AdditionalCoSkillIdList.MaxCount (100)`，则从抽样池排除（且在玩家手动选奖/购买/再买一层时拦截并提示 `A1044` / `GrainUser_Rlw_0050`）。
 
@@ -249,15 +248,14 @@ $$\text{effectiveWeight}(t, \text{table}) = t.\text{baseWeight} \times \text{tab
       int32           rarity                          = 10 [default = 0];  // 1=普通, 2=精良, 3=稀有, 4=史诗, 5=传说
 
       int32           baseWeight                      = 11 [default = 0];
-      reserved 12;
-      int32           minLevelOrder                   = 13 [default = 0];  // 0=不限
-      int32           maxLevelOrder                   = 14 [default = 0];  // 0=不限
+      reserved 12, 13, 14;
       int32           buyPrice                        = 15 [default = 0];
       int32           sellPrice                       = 16 [default = 0];
       int32           conMinCoZoneRadius              = 17;
       int32           conMaxCoZoneRadius              = 18;
       int32           maxStackCount                   = 19 [default = 0];  // 0=不限，>0=最大堆叠层数
       int32           buyPriceIncrement               = 20 [default = 0];  // 每多拥有1层时的购买递增差价（0=不递增）
+      int32           buyOwnedPriceMultiplierPct      = 21 [default = 0];  // 商店直接多买一层费用相对随机刷出购买费用的百分比倍率（如150表示1.5倍）
 
       int32           coMaxBoardCountOffset           = 30 [default = 0];
       int32           coBoardCostPercentageOffset     = 31 [default = 0];
@@ -520,7 +518,7 @@ message RogueLike {
    - Key：`isEnabledForRlw` ｜ Type：`bool`（`1` / `0`）
 2. **`RogueLikeTalent` Sheet**列名与类型：
    - `talentId` (`int`), `nameTextId` (`int`), `descTextId` (`int`), `isEnabled` (`bool`), `mutexGroupId` (`int`), `coEnergyTypeId` (`int`), `conMinCoZoneRadius` (`int`), `conMaxCoZoneRadius` (`int`), `rarity` (`int`)
-   - `baseWeight` (`int`), `minLevelOrder` (`int`), `maxLevelOrder` (`int`), `maxStackCount` (`int`), `buyPrice` (`int`), `buyPriceIncrement` (`int`), `sellPrice` (`int`)
+   - `baseWeight` (`int`), `maxStackCount` (`int`), `buyPrice` (`int`), `buyPriceIncrement` (`int`), `buyOwnedPriceMultiplierPct` (`int`), `sellPrice` (`int`)
    - `coMaxBoardCountOffset` (`int`), `coBoardCostPercentageOffset` (`int`), `copOverridingBaseEnergy` (`int`), `scopOverridingBaseEnergy` (`int`), `coZoneRadiusOffset` (`int`), `additionalPassiveSkillIdList` (`int[]`), `additionalCopSkillIdList` (`int[]`), `additionalScopSkillIdList` (`int[]`)
 3. **新增 `RogueLikeGlobal` Sheet**（1 行数据，列名与类型）：
    - `postBattleTalentChoiceCount` (`int`), `shopTalentSlotCount` (`int`), `rerollBasePrice` (`int`), `rerollPriceIncrement` (`int`)
@@ -546,7 +544,7 @@ message RogueLike {
      - 若 `rewardRarityWeightMultiplierOverride` 或 `shopRarityWeightMultiplierOverride` 非空，长度必须等于 `4` 且每一项 `>= 0`。
 2. **配置强校验（`ProtoHelpers/PhCfgFullConfig.cs` & `GameConfig/GcData.cs`）**：
    - 索引 `RogueLikeTalentCfg`（按 `talentId`、`groupId`）与唯一 `RogueLikeGlobalCfg`。
-   - 校验：每条天赋 `0 <= sellPrice < buyPrice`、`maxStackCount >= 0`、`buyPriceIncrement >= 0`；`additional*SkillIdList` 技能 ID 存在；`RogueLikeGlobalCfg` 数据合法。
+   - 校验：每条天赋 `0 <= sellPrice < buyPrice`、`maxStackCount >= 0`、`buyPriceIncrement >= 0`、`buyOwnedPriceMultiplierPct > 0`（且可叠加天赋的直接再买一层价格 `floor((buyPrice + buyPriceIncrement) * buyOwnedPriceMultiplierPct / 100) > sellPrice`）；`additional*SkillIdList` 技能 ID 存在；`RogueLikeGlobalCfg` 数据合法。
 3. **RLW 核心算法与战局（新建 `Twgs.Common/src/RogueLike/`）**：
    - `Wars/War.cs`：继承 `SinglePlayerWar`，实现 `calculateTotalScore()` 使用第 3.1 节公式。
    - `Utils/RlwAttributeBonusHelper.cs`：`buildFromTalents(gcData, talentIdArray)`。
@@ -659,7 +657,7 @@ src/rogueLike/
 1. **单人菜单入口**（[src/singlePlayerMode/view/SpmMainMenuPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singlePlayerMode/view/SpmMainMenuPanel.ts)）：新增 RogueLike 入口按钮；若存在未完成 `WorldSave` 或待确认 `PendingLevelClear` 显示状态提示。
 2. **营地与战前准备面板（`RlwCampPanel`）**：
    - **顶部/左侧**：当前剧本进度（第 $k$ / $M$ 关）、锁定 CO 信息、当前金币、累计总分、「主动放弃 Run」按钮。
-   - **已拥有天赋栏**：合并显示每个已拥有天赋及其层数（`已拥有 x N`）及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可对未达堆叠上限的天赋点击「再买一层」（显示递增价格 $\text{buyPrice} + \text{ownedCount} \times \text{buyPriceIncrement}$）或每次「出售」1 层（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档；若将超出 `AdditionalCoSkillIdList.MaxCount (100)` 则提示阻止。
+   - **已拥有天赋栏**：合并显示每个已拥有天赋及其层数（`已拥有 x N`）及总 `PlayerAttributeBonus` 汇总；在营地中（`LevelReady` 或 `InWar` 且无 `pendingLevelClear`）可对未达堆叠上限的天赋点击「再买一层」（显示直接购买价格 $\lfloor (\text{buyPrice} + \text{ownedCount} \times \text{buyPriceIncrement}) \times \text{buyOwnedPriceMultiplierPct} / 100 \rfloor$）或每次「出售」1 层（返还 `sellPrice`），若存在有效 `WarSave` 则弹窗确认会清除战中存档；若将超出 `AdditionalCoSkillIdList.MaxCount (100)` 则提示阻止。
    - **商店天赋货架**：打完至少 1 关后（`lastClearedDifficultyId > 0`），玩家可在营地中随时切换商店与下一关预览；货架展示 `shopTalentSlotCount` 个候选天赋，若玩家已拥有该天赋则显示 `已拥有 x N` 并按 $\text{buyPrice} + \text{ownedCount} \times \text{buyPriceIncrement}$ 计价，提供「重随」按钮显示动态递增费用。
    - **下一关情报预览与开战区**：展示下一关地图缩略图、迷雾/天气、TaskObjectives，按本关配置动态显示 **1–4 个可选难度切换 Tab（简单/一般/困难/噩梦）** 实时显示各自 AI CO 阵容、标准回合数、标准动作数、得分倍率与保底分；**并提供与 [SrrCreateQuickSettingsPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/singleRankRoom/view/SrrCreateQuickSettingsPanel.ts) 一致的势力颜色切换列表**，玩家可自由指定全部势力的 `unitAndTileSkinId` 后点击「开始挑战」。
 3. **战中与战后流转**：

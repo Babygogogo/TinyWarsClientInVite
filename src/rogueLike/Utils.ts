@@ -61,6 +61,16 @@ export function calculateTalentBuyPrice(talentCfg: RogueLikeTalentCfg, ownedCoun
     });
 }
 
+export function calculateTalentBuyOwnedPrice(talentCfg: RogueLikeTalentCfg, ownedCount: number): number {
+    const basePrice     = calculateTalentBuyPrice(talentCfg, ownedCount);
+    const multiplierPct = Math.max(0, talentCfg.getBuyOwnedPriceMultiplierPct());
+    return Numbers_Utils.getValueInRange({
+        minValue : 0,
+        maxValue : Numbers_Constants.MaxInt32,
+        rawValue : Math.floor((basePrice * multiplierPct) / 100),
+    });
+}
+
 export function getOwnedTalentCount(ownedTalentArray: readonly OwnedTalentData[], talentId: number): number {
     let total = 0;
     for (const owned of ownedTalentArray) {

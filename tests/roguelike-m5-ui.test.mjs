@@ -272,6 +272,7 @@ test('formatPlayerAttributeBonusSummary formats empty and stacked multi-bonus bu
         maxStackCount: 0,
         buyPrice: 100,
         buyPriceIncrement: 50,
+        buyOwnedPriceMultiplierPct: 150,
         sellPrice: 50,
         coMaxBoardCountOffset: 1,
         coBoardCostPercentageOffset: -20,
