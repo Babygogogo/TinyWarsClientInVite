@@ -3,7 +3,6 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
@@ -16,6 +15,7 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    Ui_Interfaces_IUiLayout,
     Users_Model,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -29,7 +29,10 @@ import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSa
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnBack!           : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _labelTitle!        : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupNavigator!    : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelSinglePlayer! : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelRogueLike!    : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private readonly _groupCampaignList! : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _listCampaign!      : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForCampaignRenderer>;
@@ -44,9 +47,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private readonly _labelSlotTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelSlotInfo!     : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupRun!          : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _btnNewRun!         : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnContinueRun!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnAbandonRun!     : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnReview!         : Ui_Interfaces_IUiButton.IUiButton;
 
     private _worldSave                  : WorldSave | null = null;
     private _hasAutoOpenedPendingConfirm = false;
@@ -58,6 +64,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnLeaderboard, callback : this._onTouchedBtnLeaderboard },
             { ui : this._btnNewRun,      callback : this._onTouchedBtnNewRun },
             { ui : this._btnContinueRun, callback : this._onTouchedBtnContinueRun },
+            { ui : this._btnReview,      callback : this._onTouchedBtnReview },
             { ui : this._btnAbandonRun,  callback : this._onTouchedBtnAbandonRun },
         ]);
         this._setNotifyListenerArray([
@@ -90,6 +97,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const newIndex     = listCampaign.getRevisedFirstIndex(v => v?.rlwCampaignId === newCampaignId);
         listCampaign.setSelectedItemIndex(newIndex);
         this._updateSelectedCampaignInfo();
+        this._updateGroupRun();
     }
 
     private _onTouchedBtnBack(): void {
@@ -143,18 +151,29 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             });
         };
 
-        if (this._worldSave != null) {
+        const worldSave = this._worldSave;
+        if ((worldSave == null)                                                 ||
+            (worldSave.getPhase() === RogueLike_Constants.RunPhase.Completed)
+        ) {
+            openSelectCo();
+        } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwNewRun),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1030),
                 callback   : openSelectCo,
             });
-        } else {
-            openSelectCo();
         }
     }
 
     private _onTouchedBtnContinueRun(): void {
+        if (this._worldSave == null) {
+            return;
+        }
+        this.closePanel();
+        RogueLike_Mains_Provider.openRlwFlowForWorldSave(this._worldSave);
+    }
+
+    private _onTouchedBtnReview(): void {
         if (this._worldSave == null) {
             return;
         }
@@ -195,7 +214,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const dataArray   : DataForCampaignRenderer[] = campaignIds
             .concat()
             .sort((v1, v2) => v1 - v2)
-            .map(rlwCampaignId => ({ rlwCampaignId, panel : this }));
+            .map(rlwCampaignId => ({ rlwCampaignId : rlwCampaignId, panel : this }));
 
         if (dataArray.length <= 0) {
             this._labelNoCampaign.setIsVisible(true);
@@ -213,14 +232,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _updateComponentsForLanguage(): void {
         this._btnBack.setLangText(Lang_TextType.TextType.B0146);
-        this._labelTitle.setLangText(Lang_TextType.TextType.RogueLike);
+        this._labelSinglePlayer.setLangText(Lang_TextType.TextType.B0138);
+        this._labelRogueLike.setLangText(Lang_TextType.TextType.RogueLike);
         this._labelNoCampaign.setLangText(Lang_TextType.TextType.B0278);
         this._btnExtraLink.setLangText(Lang_TextType.TextType.B0423);
         this._btnLeaderboard.setLangText(Lang_TextType.TextType.B0436);
-        this._labelSlotTitle.setLangText(Lang_TextType.TextType.RlwContinueRun);
+        this._labelSlotTitle.setLangText(Lang_TextType.TextType.B1221);
         this._btnNewRun.setLangText(Lang_TextType.TextType.RlwNewRun);
         this._btnContinueRun.setLangText(Lang_TextType.TextType.RlwContinueRun);
+        this._btnReview.setLangText(Lang_TextType.TextType.B1541);
         this._btnAbandonRun.setLangText(Lang_TextType.TextType.RlwAbandonRun);
+
+        this._groupNavigator.arrangeItems();
     }
 
     private async _updateSelectedCampaignInfo(): Promise<void> {
@@ -231,12 +254,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._labelCampaignDesc.setText(``);
             this._btnExtraLink.setIsVisible(false);
             this._btnLeaderboard.setIsVisible(false);
-            this._btnNewRun.setIsVisible(false);
             return;
         }
 
         this._btnLeaderboard.setIsVisible(true);
-        this._btnNewRun.setIsVisible(!this._checkIsGuestUser());
 
         const info = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
         if (rlwCampaignId !== this._listCampaign.getFirstSelectedData()?.rlwCampaignId) {
@@ -244,12 +265,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const name = Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? `#${rlwCampaignId}`;
-        const desc = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? Lang_Utils.getText(Lang_TextType.TextType.None);
+        const desc = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? ``;
         const levelCount = info?.getEnabledLevelIdArray().length ?? 0;
         const extraLink  = info?.getExtraLink() ?? ``;
 
         this._labelCampaignName.setText(`#${rlwCampaignId} ${name}`);
-        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwLevel)}: ${levelCount}`);
+        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1535)}: ${levelCount}`);
         this._labelCampaignDesc.setText(desc);
         this._btnExtraLink.setIsVisible(extraLink.length > 0);
     }
@@ -261,6 +282,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._worldSave = await RogueLike_Mains_Provider.getWorldSave(true);
         }
 
+        this._updateGroupRun();
         await this._updateSlotStatus();
 
         if ((!this._hasAutoOpenedPendingConfirm) && (this._worldSave?.getPendingLevelClear() != null)) {
@@ -273,13 +295,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const worldSave = this._worldSave;
         if (worldSave == null) {
             this._labelSlotInfo.setLangText(Lang_TextType.TextType.None);
-            this._btnContinueRun.setIsVisible(false);
-            this._btnAbandonRun.setIsVisible(false);
             return;
         }
-
-        this._btnContinueRun.setIsVisible(true);
-        this._btnAbandonRun.setIsVisible(true);
 
         const configVersion = worldSave.getConfigVersion();
         const [campaignInfo, gameConfig] = await Promise.all([
@@ -305,9 +322,40 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ].join(`\n`));
     }
 
+    private _updateGroupRun(): void {
+        const group = this._groupRun;
+        group.removeAllItems(false);
+
+        const worldSave     = this._worldSave;
+        const hasWorldSave  = worldSave != null;
+        const isCompleted   = worldSave?.getPhase() === RogueLike_Constants.RunPhase.Completed;
+        if (((!hasWorldSave) || (isCompleted))                                  &&
+            (!this._checkIsGuestUser())                                         &&
+            (this._listCampaign.getFirstSelectedData()?.rlwCampaignId != null)
+        ) {
+            group.addItem(this._btnNewRun, false);
+        }
+
+        if (hasWorldSave) {
+            if (isCompleted) {
+                group.addItem(this._btnReview, false);
+            } else {
+                group.addItem(this._btnContinueRun, false);
+                group.addItem(this._btnAbandonRun, false);
+            }
+        }
+
+        group.arrangeItems();
+    }
+
     protected override async _showOpenAnimation(): Promise<void> {
         Tween_Executor.Executor.reset({
             obj        : this._btnBack,
+            beginProps : { customAlpha : 0, customY : -20 },
+            endProps   : { customAlpha : 1, customY : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupNavigator,
             beginProps : { customAlpha : 0, customY : -20 },
             endProps   : { customAlpha : 1, customY : 20 },
         });
@@ -326,6 +374,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _showCloseAnimation(): Promise<void> {
         Tween_Executor.Executor.reset({
             obj        : this._btnBack,
+            beginProps : { customAlpha : 1, customY : 20 },
+            endProps   : { customAlpha : 0, customY : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupNavigator,
             beginProps : { customAlpha : 1, customY : 20 },
             endProps   : { customAlpha : 0, customY : -20 },
         });
