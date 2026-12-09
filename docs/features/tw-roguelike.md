@@ -33,7 +33,7 @@
    - 耗 CPU 的战局重演验算参照 `SrwValidator` / `CawValidator` 架构，全部下沉到 `Twgs.MainServer` 进程外的持久化单并发队列 `StoreForRlwValidation` + `RlwValidator` 消费循环（任意时刻仅 1 个重演在跑，绝不打爆 CPU，也完全不阻塞 `GrainUser`），完成后通过常规推送协议 `MsgRlwLevelClearValidated.S` 通知客户端。
    - **两阶段确认**：
      - **阶段一（验算入队 → 后台串行重演 → 落盘凭证）**：玩家单关胜利后上传操作日志入队；`RlwValidator` 同步重演验算通过后，调用 `GrainUser.setRlwPendingLevelClear(expectedWarSignature, pendingLevelClear)` 做毫秒级 CAS 落盘（写 `WorldSave.pendingLevelClear`），**此时绝不推进关序、不清空 `WarSave`、不生成免费天赋 N 选 1 与商店随机项**；断线重进可恢复确认弹窗。
-     - **阶段二（确认推进 或 放弃重刷）**：玩家点击确认 → `MsgRlwConfirmLevelClear` 直接消费 `PendingLevelClear`（免二次重演），推进 `WorldSave`、清空 `WarSave`、累加总分与等额金币并立即抽样锁定战后奖励；玩家点击暂不推进 → `MsgRlwDiscardPendingLevelClear` 清除凭证，原 `WorldSave`/`WarSave` 保留以便继续刷高分或换难度。
+     - **阶段二（确认推进 或 放弃重刷）**：玩家点击确认 → `MsgRlwConfirmLevelClear` 直接消费 `PendingLevelClear`（免二次重演），推进 `WorldSave`、清空 `WarSave`、累加总分与等额金币、**将 `PendingLevelClear.gainedTalentArray` 合入 `WorldSave.ownedTalentArray`**，并立即抽样锁定战后奖励；玩家点击暂不推进 → `MsgRlwDiscardPendingLevelClear` 清除凭证，原 `WorldSave`/`WarSave` 保留以便继续刷高分或换难度。
    - **实时锁档防刷随机**：免费 N 选 1 领奖/跳过、商店买天赋、直接升级、出售与重随均实时请求服务端覆写 `WorldSave`，任何操作均不可通过读档反悔或刷新随机池；若在有战中存档（`InWar`）时购买、升级或出售天赋，服务端会同步清除当前关 `WarSave` 并重置为 `LevelReady`。
 
 ---
@@ -392,13 +392,14 @@ message RogueLike {
     }
 
     message PendingLevelClear {
-        int32  levelId          = 1 [default = 0];
-        int32  levelRevision    = 2 [default = 0];
-        int32  difficultyId     = 3 [default = 0];
-        int32  score            = 4 [default = 0]; // = 将发放的金币
-        string warSignature     = 5;
-        int32  turns            = 6 [default = 0];
-        int32  operationsCount  = 7 [default = 0];
+        int32                    levelId          = 1 [default = 0];
+        int32                    levelRevision    = 2 [default = 0];
+        int32                    difficultyId     = 3 [default = 0];
+        int32                    score            = 4 [default = 0]; // = 将发放的金币
+        string                   warSignature     = 5;
+        int32                    turns            = 6 [default = 0];
+        int32                    operationsCount  = 7 [default = 0];
+        repeated OwnedTalentData gainedTalentArray = 8; // 本关局内通过事件抽奖新增的天赋层数增量
     }
 
     message ShopTalentItem {
@@ -713,3 +714,47 @@ src/rogueLike/
 2. **开局与开战流**：验证唯一存档槽覆盖提示 → 白名单自由选 DoR/Trilogy CO → 营地切换预览下一关已配置的可选难度参数并自由调整所有势力颜色 → 开战验证禁用悔棋、云端保存 `WarSave`、刷新续玩 → 战败后验证读 `WarSave` 恢复以及读 `WorldSave` 换难度/换颜色重开（核对种子不变、新 `warSignature` 使旧 `WarSave` 失效）。
 3. **队列验算与两阶段确认**：通关后进入验算队列并收到 `MsgRlwLevelClearValidated.S` 弹出确认窗 → 故意刷新页面验证重进仍恢复确认窗 → 点击暂不推进并读档继续刷高分 → 再次通关确认推进，核对金币增量 = 关卡得分、免费 N 选 1（含 Boss 关全传说与池不足回填、跳过不给金币）→ 营地商店验证难度权重覆盖、同系差价购买、已拥有栏直接升级、出售与递增重随软排重。
 4. **改图与榜单降级**：通关末关核对 `Completed` 回顾与排行榜 Build/关序明细；中途修改当前关或已过关 `revision`，分别验证「当前关旧 `WarSave` 拒绝入队/验算并引导重开」与「已过关版本过期允许打完但不入最新榜」。
+
+---
+
+## 8. 局内天赋 n 抽 1 扩展（WarEvent + WoContainer + RLW 持久化）
+
+本节定义全模式通用的「战斗中通过战局事件发放天赋抽奖机会、玩家自主择机完成 n 抽 1」扩展规范：
+
+### 8.1 WarEvent 动作：`WeaAddPlayerTalentDrawSimple`
+- **协议位置**：`WarEvent.WeaAddPlayerTalentDrawSimple` 挂入 `WarEvent.WarEventAction`（Tag `61`）。
+- **配置字段**：
+  - `Structure.PlayerFilter conPlayerFilter = 1;`（目标玩家筛选；留空则匹配所有非中立存活势力）
+  - `int32 actChoiceCount = 10;`（必填，`1..10`，编辑器默认 `3`）
+  - `int32 actDrawCount = 11;`（必填，`1..10`，编辑器默认 `1`）
+  - `repeated int32 actRarityWeightMultipliers = 12;`（必填，长度固定为 `5`，全非负且总和 `> 0`；编辑器默认填入 Normal 权重 `[80, 70, 50, 25, 10]`，并提供 4 个难度快捷按钮一键填入 Easy/Normal/Hard/Nightmare 默认值）
+- **命中规则**：
+  - 跳过中立玩家（`playerIndex == 0`）及已阵亡玩家（`AliveStateId.Dead`）；
+  - **AI 玩家与无 CO（`coId == 0`）玩家均正常发放**；AI 不自动触发抽奖（仅在人类接管如自由模式时可操作）；
+  - 按 FIFO 队列入队 `actDrawCount` 张 `TalentDrawTicket` 到 `SerialPlayer.pendingTalentDrawTicketArray`（单玩家待抽队列上限 `50` 张，超限时静默丢弃多余券）。
+
+### 8.2 两步 `WoContainer` 抽奖协议（防刷卡、防冲突、跨回合保留）
+- **状态字段（`WarSerialization.SerialPlayer`）**：
+  - `repeated RogueLike.OwnedTalentData ownedTalentArray = 20;`（局内已拥有天赋；RLW 开局由 `WorldSave.ownedTalentArray` 初始化，非 RLW 初始为空）
+  - `repeated TalentDrawTicket pendingTalentDrawTicketArray = 21;`（FIFO 待抽奖券队列）
+  - `repeated int32 activeTalentDrawOfferArray = 22;`（当前已展开但未选定的候选 `talentId` 列表）
+  - `bool hasActiveTalentDrawOffer = 23;`（用于 `serializeForTeamIndexes` 对非本队隐藏 `activeTalentDrawOfferArray` 时仍标识待选状态）
+- **操作 1：`WoPlayerOpenTalentDraw`（Tag `26`）**
+  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作（`userId == requesterUserId`）、`Alive`、非中立、当前无 `activeTalentDrawOfferArray`、`pendingTalentDrawTicketArray` 非空、且队首券在当前合法池下至少存在 1 个可抽天赋（空池不消耗抽奖券）。
+  - **执行**：出队队首券，固定步进 1 次主 RNG，抽出至多 `choiceCount` 个不重复且互不互斥的天赋写入 `activeTalentDrawOfferArray`。
+- **操作 2：`WoPlayerClaimTalentDraw`（Tag `27`）**
+  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作、`Alive`、非中立、`activeTalentDrawOfferArray` 非空；`talentId == 0` 表示跳过，`talentId > 0` 须存在于 `activeTalentDrawOfferArray` 且满足 `isEnabled`、无互斥冲突、未达 `maxStackCount` 且未超 `AdditionalCoSkillIdList.MaxCount`。
+  - **执行**：清空 `activeTalentDrawOfferArray`；若 `talentId > 0`，向玩家叠加该天赋层数并**增量更新** `PlayerAttributeBonus`（保留战局事件此前修改的偏移量；若能量上限降低则保持当前能量不截断；变更后同步刷新迷雾视野与单位/CO 视图）。
+- **跨回合与结束处理**：未使用的抽奖券和已展开未选定的候选可跨回合保留；战局结束时未消费的券/候选直接作废。两个动作均计入 `executedOperationsCount` 与 `checkIsPlayerManualOperation`。
+
+### 8.3 跨端确定性与同版本配置演化回放免疫
+1. **跨端确定性采样**：
+   - `filterEligibleTalents` 对过滤结果严格按 `talentId` 升序排序；`checkWouldExceedAdditionalCoSkillLimit` 按玩家当前实际拥有的 `additionalPassive/Cop/ScopSkillIdList` 长度校验。
+   - `WoPlayerOpenTalentDraw` 每次**固定只调用 1 次** `RandomNumberManager.getAndTickNextNumber()`，按 $\lfloor r \times 2^{32} \rfloor$ 转为十进制整数字符串构造局部 `SeedRandom` 完成加权无放回抽样（主 RNG 永远严格步进 1 次，不会因天赋池数量变化导致后续战斗幸运值偏移）。
+2. **回放免疫**：
+   - `WoPlayerOpenTalentDraw.recordedOfferedTalentIdArray` 仅由多人战局权威服务端执行后写入待存档操作日志（`Reviser` 始终忽略/剥离客户端传入值，不影响单人验算防作弊）。
+   - 完整录像回放（`RwWar`）执行 `WoPlayerOpenTalentDraw` 时仍步进主 RNG 1 次，若 `recordedOfferedTalentIdArray` 非空则直接采用它；`WoPlayerClaimTalentDraw` 在回放中允许读取已配置但后来置 `isEnabled = false` 的旧天赋。
+
+### 8.4 RLW 模式同队同步与通关持久化
+- **局内同步**：RLW 地图允许同队存在多个人类控制势力；当某个人类玩家 `WoPlayerClaimTalentDraw` 选定天赋时，同步应用到本局所有相同 `userId` 的人类势力。
+- **通关落盘（仅通关写入）**：关卡失败、重开或放弃均不回写 `WorldSave`。仅当 `RlwValidator` 验算通过后，由服务端计算本关人类玩家最终 `ownedTalentArray` 相对开局 `WorldSave.ownedTalentArray` 的正增量写入 `PendingLevelClear.gainedTalentArray`；玩家 `MsgRlwConfirmLevelClear` 确认过关时，在进入末关结算与抽样战后奖励/商店**之前**合入 `WorldSave.ownedTalentArray`。

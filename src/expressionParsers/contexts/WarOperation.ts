@@ -752,6 +752,10 @@ function getWarOperationType(woContainer: WoContainer): WarOperations_Constants.
         return WarOperations_Constants.OperationTypeId.PlayerUseCoSkill;
     } else if (woContainer.getWoPlayerVoteForDraw())          {
         return WarOperations_Constants.OperationTypeId.PlayerVoteForDraw;
+    } else if (woContainer.getWoPlayerOpenTalentDraw())       {
+        return WarOperations_Constants.OperationTypeId.PlayerOpenTalentDraw;
+    } else if (woContainer.getWoPlayerClaimTalentDraw())      {
+        return WarOperations_Constants.OperationTypeId.PlayerClaimTalentDraw;
     } else if (woContainer.getWoUnitAttackTile())             {
         return WarOperations_Constants.OperationTypeId.UnitAttackTile;
     } else if (woContainer.getWoUnitAttackUnit())             {

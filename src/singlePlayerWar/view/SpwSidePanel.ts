@@ -12,6 +12,9 @@ import {
     Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
+    Players_Constants,
+    RogueLike_Utils,
+    SinglePlayerWars_LocalGateway,
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -43,6 +46,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupLeft!                : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _btnCop!                   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnScop!                  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnTalentDraw!            : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupRight!               : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _btnUndo!                  : Ui_Interfaces_IUiButton.IUiButton;
@@ -71,10 +75,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "ActionPlannerStateChanged",       callback : this._onNotifyActionPlannerStateChanged },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
             { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
+            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnCop,                 callback : this._onTouchedBtnCop },
             { ui : this._btnScop,                callback : this._onTouchedBtnScop },
+            { ui : this._btnTalentDraw,          callback : this._onTouchedBtnTalentDraw },
             { ui : this._btnUndo,                callback : this._onTouchedBtnUndo },
             { ui : this._btnRedo,                callback : this._onTouchedBtnRedo },
             { ui : this._btnNextUnit,            callback : this._onTouchedBtnNextUnit },
@@ -156,6 +162,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateComponentsForTaskObjective();
+    }
+    private _onNotifyBwPlayerTalentDrawChanged(): void {
+        this._updateBtnTalentDraw();
     }
     private _onNotifySpwRetractStateLoaded(): void {
         this._updateView();
@@ -428,6 +437,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateDynamicButtons(): void {
         this._updateBtnCop();
         this._updateBtnScop();
+        this._updateBtnTalentDraw();
         this._updateButtonsForRetract();
         this._updateBtnEndTurn();
         this._updateBtnNextUnit();
@@ -448,6 +458,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnMenu.setLangText(Lang_TextType.TextType.B0155);
         this._btnTaskObjective.setLangText(Lang_TextType.TextType.B1480);
 
+        this._updateBtnTalentDraw();
         this._updateComponentsForTaskObjective();
     }
     private _updateComponentsForTaskObjective(): void {
@@ -543,6 +554,86 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             btn.setIsVisible(true);
             btn.setIconSource(player.checkCanUseCoSkill(CoSkills_Constants.SkillTypeId.SuperPower) ? `commonIcon0011` : `commonIcon0012`);
         }
+    }
+
+    private _updateBtnTalentDraw(): void {
+        const war = this.getOpenData()?.war;
+        const btn = this._btnTalentDraw;
+        if ((war == null) || (!war.getIsRunning())) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        const player = war.getPlayerInTurn();
+        if ((war.getActionPlanner()?.getStateId() !== ActionPlanners_Constants.StateId.Idle) ||
+            (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)         ||
+            (!war.checkIsHumanInTurn())                                                      ||
+            (player.checkIsNeutral())                                                        ||
+            (player.getAliveState() !== Players_Constants.AliveStateId.Alive)                ||
+            (player.getUserId() !== Users_Model.getSelfUserId())
+        ) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        const remainingCount = (player.getActiveTalentDrawOfferArray().length > 0 ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
+        if (remainingCount <= 0) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        btn.setIsVisible(true);
+        btn.setText(`${Lang_Utils.getText(Lang_TextType.TextType.TalentDraw)}(${remainingCount})`);
+    }
+
+    private _onTouchedBtnTalentDraw(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (war.getIsExecutingAction())) {
+            return;
+        }
+        if ((war.getActionPlanner()?.getStateId() !== ActionPlanners_Constants.StateId.Idle) ||
+            (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)         ||
+            (!war.checkIsHumanInTurn())
+        ) {
+            return;
+        }
+
+        const playerInTurn = war.getPlayerInTurn();
+        if (playerInTurn.checkIsNeutral() ||
+            (playerInTurn.getAliveState() !== Players_Constants.AliveStateId.Alive) ||
+            (playerInTurn.getUserId() !== Users_Model.getSelfUserId())
+        ) {
+            return;
+        }
+
+        if (playerInTurn.getActiveTalentDrawOfferArray().length > 0) {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
+            return;
+        }
+
+        const pendingTickets = playerInTurn.getPendingTalentDrawTicketArray();
+        if (pendingTickets.length <= 0) {
+            return;
+        }
+
+        if (!RogueLike_Utils.checkHasEligibleTalentForInBattleDraw(
+            war.getGcData(),
+            playerInTurn,
+            pendingTickets[0].getRarityWeightMultipliers(),
+        )) {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
+            FloatText.showLang(Lang_TextType.TextType.NoEligibleTalentsAvailable);
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        void (async () => {
+            await SinglePlayerWars_LocalGateway.reqPlayerOpenTalentDraw(war);
+            if (war.getIsRunning() && (war.getPlayerInTurn().getActiveTalentDrawOfferArray().length > 0)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
+            }
+        })();
     }
 
     private _updateButtonsForRetract(): void {

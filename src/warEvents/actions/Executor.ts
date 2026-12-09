@@ -37,6 +37,7 @@ import {
     WarEvents_Actions_Utils_SetForceFogCodeSimple,
     WarEvents_Actions_Utils_SetPlayerStateExpr,
     WarEvents_Actions_Utils_SetPlayerStateSimple,
+    WarEvents_Actions_Utils_AddPlayerTalentDrawSimple,
     WarEvents_Actions_Utils_SetTaskObjectiveState,
     WarEvents_Actions_Utils_SetTileStateExpr,
     WarEvents_Actions_Utils_SetTileStateSimple,
@@ -253,6 +254,12 @@ export async function executeAsOuterWar(warEventManager: WarEvents_Manager.Manag
         const act = action.getWeaSetPlayerStateSimple();
         if (act) {
             return WarEvents_Actions_Utils_SetPlayerStateSimple.executeAsOuterWar(act);
+        }
+    }
+    {
+        const act = action.getWeaAddPlayerTalentDrawSimple();
+        if (act) {
+            return WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.executeAsOuterWar(act);
         }
     }
     {
@@ -597,6 +604,12 @@ export async function executeAsLocalWar(warEventManager: WarEvents_Manager.Manag
         const act = action.getWeaSetPlayerStateSimple();
         if (act) {
             return WarEvents_Actions_Utils_SetPlayerStateSimple.executeAsLocalWar(act, war, isFastExecute);
+        }
+    }
+    {
+        const act = action.getWeaAddPlayerTalentDrawSimple();
+        if (act) {
+            return WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.executeAsLocalWar(act, war, isFastExecute);
         }
     }
     {

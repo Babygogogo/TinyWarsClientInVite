@@ -8,10 +8,15 @@ import {
     Numbers_Utils,
     Players_Constants,
     Players_Utils_Common,
+    RandomNumbers_SeedRandom,
     RogueLike_Constants,
     Urls_Utils,
     Utils_ClientErrorCode,
+    WarTypes_Constants,
+    type BaseWar_Model_War,
     type GameConfigs_GameConfig,
+    type Players_Player,
+    type RandomNumbers_Manager,
 } from "../internal.ts";
 import type { RogueLikeGlobalCfg } from "../proto/schema/CommonProto/Config/RogueLikeGlobalCfg.ts";
 import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
@@ -94,13 +99,6 @@ export function checkWouldExceedAdditionalCoSkillLimit(
     ownedTalentArray : readonly OwnedTalentData[],
     targetCfg        : RogueLikeTalentCfg,
 ): boolean {
-    const addPassive = targetCfg.getAdditionalPassiveSkillIdList().length;
-    const addCop     = targetCfg.getAdditionalCopSkillIdList().length;
-    const addScop    = targetCfg.getAdditionalScopSkillIdList().length;
-    if ((addPassive === 0) && (addCop === 0) && (addScop === 0)) {
-        return false;
-    }
-
     let passiveCount = 0;
     let copCount     = 0;
     let scopCount    = 0;
@@ -118,10 +116,49 @@ export function checkWouldExceedAdditionalCoSkillLimit(
         scopCount    += cfg.getAdditionalScopSkillIdList().length * count;
     }
 
+    return checkWouldExceedAdditionalCoSkillLimitByCounts(passiveCount, copCount, scopCount, targetCfg);
+}
+
+export function checkWouldExceedAdditionalCoSkillLimitByCounts(
+    currentPassiveCount : number,
+    currentCopCount     : number,
+    currentScopCount    : number,
+    targetCfg           : RogueLikeTalentCfg,
+): boolean {
+    const addPassive = targetCfg.getAdditionalPassiveSkillIdList().length;
+    const addCop     = targetCfg.getAdditionalCopSkillIdList().length;
+    const addScop    = targetCfg.getAdditionalScopSkillIdList().length;
+    if ((addPassive === 0) && (addCop === 0) && (addScop === 0)) {
+        return false;
+    }
+
     const maxCount = Players_Constants.AdditionalCoSkillIdList.MaxCount;
-    return (passiveCount + addPassive > maxCount)
-        || (copCount + addCop > maxCount)
-        || (scopCount + addScop > maxCount);
+    return (currentPassiveCount + addPassive > maxCount)
+        || (currentCopCount + addCop > maxCount)
+        || (currentScopCount + addScop > maxCount);
+}
+
+export function hasTalentMutexConflict(
+    gcData           : GameConfigs_GameConfig.GameConfig,
+    ownedTalentArray : readonly OwnedTalentData[],
+    targetCfg        : RogueLikeTalentCfg,
+): boolean {
+    const targetMutexGroupId = targetCfg.getMutexGroupId();
+    if (targetMutexGroupId === 0) {
+        return false;
+    }
+
+    const targetTalentId = targetCfg.getTalentId();
+    for (const owned of ownedTalentArray) {
+        if ((owned.getCount() <= 0) || (owned.getTalentId() === targetTalentId)) {
+            continue;
+        }
+        const ownedCfg = gcData.getRogueLikeTalentCfg(owned.getTalentId());
+        if ((ownedCfg != null) && (ownedCfg.getMutexGroupId() === targetMutexGroupId)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 export function formatOwnedTalentCountText(count: number, maxStackCount = 0): string {
@@ -610,4 +647,277 @@ export function tickDistinctSkinId(skinIdArray: readonly number[], playerIndex: 
     }
     result[idx] = newSkinId;
     return result;
+}
+
+const _MAX_LT_ONE = 1 - Math.pow(2, -53);
+
+export function filterEligibleTalents({
+    gcData,
+    coId,
+    lockedCoEnergyTypeId,
+    ownedTalentArray,
+    currentPassiveSkillCount,
+    currentCopSkillCount,
+    currentScopSkillCount,
+}: {
+    gcData                   : GameConfigs_GameConfig.GameConfig;
+    coId                     : number;
+    lockedCoEnergyTypeId     : number;
+    ownedTalentArray         : readonly OwnedTalentData[];
+    currentPassiveSkillCount : number;
+    currentCopSkillCount     : number;
+    currentScopSkillCount    : number;
+}): RogueLikeTalentCfg[] {
+    const ownedCountByTalentId     = new Map<number, number>();
+    const ownedMutexGroupToTalents = new Map<number, Set<number>>();
+    for (const owned of ownedTalentArray) {
+        const count = owned.getCount();
+        if (count <= 0) {
+            continue;
+        }
+        const talentId = owned.getTalentId();
+        const ownedCfg = gcData.getRogueLikeTalentCfg(talentId);
+        if (ownedCfg == null) {
+            continue;
+        }
+
+        ownedCountByTalentId.set(talentId, (ownedCountByTalentId.get(talentId) ?? 0) + count);
+
+        const mutexGroupId = ownedCfg.getMutexGroupId();
+        if (mutexGroupId !== 0) {
+            let talentSet = ownedMutexGroupToTalents.get(mutexGroupId);
+            if (talentSet == null) {
+                talentSet = new Set<number>();
+                ownedMutexGroupToTalents.set(mutexGroupId, talentSet);
+            }
+            talentSet.add(talentId);
+        }
+    }
+
+    const result: RogueLikeTalentCfg[] = [];
+    for (const t of gcData.getAllRogueLikeTalentCfgArray()) {
+        if ((!t.getIsEnabled()) || (t.getBaseWeight() <= 0)) {
+            continue;
+        }
+
+        if (!checkIsCoCompatibleWithTalent(gcData, t, coId, lockedCoEnergyTypeId)) {
+            continue;
+        }
+
+        const talentId     = t.getTalentId();
+        const mutexGroupId = t.getMutexGroupId();
+        if (mutexGroupId !== 0) {
+            const blockingTalentIds = ownedMutexGroupToTalents.get(mutexGroupId);
+            if (blockingTalentIds != null) {
+                let hasBlockingOther = false;
+                for (const id of blockingTalentIds) {
+                    if (id !== talentId) {
+                        hasBlockingOther = true;
+                        break;
+                    }
+                }
+                if (hasBlockingOther) {
+                    continue;
+                }
+            }
+        }
+
+        const maxStackCount = t.getMaxStackCount();
+        if ((maxStackCount > 0) && ((ownedCountByTalentId.get(talentId) ?? 0) >= maxStackCount)) {
+            continue;
+        }
+
+        if (checkWouldExceedAdditionalCoSkillLimitByCounts(
+            currentPassiveSkillCount,
+            currentCopSkillCount,
+            currentScopSkillCount,
+            t,
+        )) {
+            continue;
+        }
+
+        result.push(t);
+    }
+
+    result.sort((a, b) => a.getTalentId() - b.getTalentId());
+    return result;
+}
+
+export function getTalentEffectiveWeight(talent: RogueLikeTalentCfg, rarityTable: readonly number[]): number {
+    const idx = talent.getRarity() - RogueLike_Constants.RarityId.Common;
+    if ((idx < 0) || (idx >= rarityTable.length) || (talent.getBaseWeight() <= 0) || (rarityTable[idx] <= 0)) {
+        return 0;
+    }
+    return talent.getBaseWeight() * rarityTable[idx];
+}
+
+export function sampleTalents({
+    eligiblePool,
+    rarityTable,
+    targetCount,
+    nextRandomDouble,
+}: {
+    eligiblePool     : readonly RogueLikeTalentCfg[];
+    rarityTable      : readonly number[];
+    targetCount      : number;
+    nextRandomDouble : () => number;
+}): RogueLikeTalentCfg[] {
+    if (targetCount <= 0) {
+        return [];
+    }
+
+    const result              : RogueLikeTalentCfg[] = [];
+    const pickedTalentIds     = new Set<number>();
+    const pickedMutexGroupIds = new Set<number>();
+    let candidates: Array<{ cfg: RogueLikeTalentCfg; weight: number }> = [];
+    for (const cfg of eligiblePool) {
+        const weight = getTalentEffectiveWeight(cfg, rarityTable);
+        if (weight > 0) {
+            candidates.push({ cfg, weight });
+        }
+    }
+
+    while ((result.length < targetCount) && (candidates.length > 0)) {
+        let totalWeight = 0;
+        for (const item of candidates) {
+            totalWeight += item.weight;
+        }
+        if (totalWeight <= 0) {
+            break;
+        }
+
+        let r = nextRandomDouble();
+        if (Number.isNaN(r) || (r < 0.0)) {
+            r = 0.0;
+        } else if (r >= 1.0) {
+            r = _MAX_LT_ONE;
+        }
+
+        let roll = Math.floor(r * totalWeight);
+        if (roll >= totalWeight) {
+            roll = totalWeight - 1;
+        } else if (roll < 0) {
+            roll = 0;
+        }
+
+        let picked: RogueLikeTalentCfg | null = null;
+        let acc = 0;
+        for (const item of candidates) {
+            acc += item.weight;
+            if (acc > roll) {
+                picked = item.cfg;
+                break;
+            }
+        }
+        if (picked == null) {
+            picked = candidates[candidates.length - 1].cfg;
+        }
+
+        result.push(picked);
+
+        const pickedTalentId     = picked.getTalentId();
+        const pickedMutexGroupId = picked.getMutexGroupId();
+        pickedTalentIds.add(pickedTalentId);
+        if (pickedMutexGroupId !== 0) {
+            pickedMutexGroupIds.add(pickedMutexGroupId);
+        }
+
+        candidates = candidates.filter(c =>
+            (c.cfg.getTalentId() !== pickedTalentId) &&
+            ((pickedMutexGroupId === 0) || (c.cfg.getMutexGroupId() !== pickedMutexGroupId)),
+        );
+    }
+
+    return result;
+}
+
+export function checkHasEligibleTalentForInBattleDraw(
+    gcData      : GameConfigs_GameConfig.GameConfig,
+    player      : Players_Player.Player,
+    rarityTable : readonly number[],
+): boolean {
+    const eligiblePool = filterEligibleTalents({
+        gcData,
+        coId                     : player.getCoId(),
+        lockedCoEnergyTypeId     : player.getCoEnergyType(),
+        ownedTalentArray         : player.getOwnedTalentArray(),
+        currentPassiveSkillCount : player.getAdditionalPassiveSkillIdList().length,
+        currentCopSkillCount     : player.getAdditionalCopSkillIdList().length,
+        currentScopSkillCount    : player.getAdditionalScopSkillIdList().length,
+    });
+    return eligiblePool.some(t => getTalentEffectiveWeight(t, rarityTable) > 0);
+}
+
+export function sampleInBattleTalentOffers({
+    gcData,
+    player,
+    choiceCount,
+    rarityTable,
+    randomNumberManager,
+}: {
+    gcData              : GameConfigs_GameConfig.GameConfig;
+    player              : Players_Player.Player;
+    choiceCount         : number;
+    rarityTable         : readonly number[];
+    randomNumberManager : RandomNumbers_Manager.Manager;
+}): number[] {
+    let r = randomNumberManager.getAndTickNextNumber();
+    if (Number.isNaN(r) || (r < 0.0)) {
+        r = 0.0;
+    } else if (r >= 1.0) {
+        r = _MAX_LT_ONE;
+    }
+
+    const seedInt = Math.floor(r * 0x100000000);
+    const subRng  = new RandomNumbers_SeedRandom.Generator(String(seedInt));
+    const eligiblePool = filterEligibleTalents({
+        gcData,
+        coId                     : player.getCoId(),
+        lockedCoEnergyTypeId     : player.getCoEnergyType(),
+        ownedTalentArray         : player.getOwnedTalentArray(),
+        currentPassiveSkillCount : player.getAdditionalPassiveSkillIdList().length,
+        currentCopSkillCount     : player.getAdditionalCopSkillIdList().length,
+        currentScopSkillCount    : player.getAdditionalScopSkillIdList().length,
+    });
+    return sampleTalents({
+        eligiblePool,
+        rarityTable,
+        targetCount      : choiceCount,
+        nextRandomDouble : () => subRng.getNext(),
+    }).map(t => t.getTalentId());
+}
+
+export function applyClaimedInBattleTalentToWar({
+    war,
+    actingPlayer,
+    talentId,
+    isFastExecute,
+}: {
+    war           : BaseWar_Model_War.War;
+    actingPlayer  : Players_Player.Player;
+    talentId      : number;
+    isFastExecute : boolean;
+}): Players_Player.Player[] {
+    if (talentId <= 0) {
+        return [];
+    }
+
+    const gcData         = war.getGcData();
+    const affectedPlayers: Players_Player.Player[] = [];
+    const actingUserId   = actingPlayer.getUserId();
+    const warType        = war.getWarType();
+    const isRlw          = (warType === WarTypes_Constants.WarTypeId.RlwStd) || (warType === WarTypes_Constants.WarTypeId.RlwFog);
+    if (isRlw && (actingUserId != null)) {
+        for (const player of war.getPlayerManager().getAllPlayers(false)) {
+            if ((!player.checkIsNeutral()) && (player.getUserId() === actingUserId)) {
+                player.addOwnedTalentAndApplyBonus(talentId, gcData, !isFastExecute);
+                affectedPlayers.push(player);
+            }
+        }
+    } else {
+        actingPlayer.addOwnedTalentAndApplyBonus(talentId, gcData, !isFastExecute);
+        affectedPlayers.push(actingPlayer);
+    }
+
+    return affectedPlayers;
 }

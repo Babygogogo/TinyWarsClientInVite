@@ -7,6 +7,8 @@ import {
     WarOperations_Revisers_Utils_PlayerSurrender,
     WarOperations_Revisers_Utils_PlayerUseCoSkill,
     WarOperations_Revisers_Utils_PlayerVoteForDraw,
+    WarOperations_Revisers_Utils_PlayerOpenTalentDraw,
+    WarOperations_Revisers_Utils_PlayerClaimTalentDraw,
     WarOperations_Revisers_Utils_SystemBeginTurn,
     WarOperations_Revisers_Utils_SystemCallWarEvent,
     WarOperations_Revisers_Utils_SystemDestroyPlayerForce,
@@ -84,6 +86,16 @@ function doRevise(war: BaseWar_Model_War.War, rawAction: WoContainer, requesterU
     const woPlayerUseCoSkill = rawAction.getWoPlayerUseCoSkill();
     if (woPlayerUseCoSkill) {
         return WarOperations_Revisers_Utils_PlayerUseCoSkill.revise(war, woPlayerUseCoSkill, requesterUserId);
+    }
+
+    const woPlayerOpenTalentDraw = rawAction.getWoPlayerOpenTalentDraw();
+    if (woPlayerOpenTalentDraw) {
+        return WarOperations_Revisers_Utils_PlayerOpenTalentDraw.revise(war, woPlayerOpenTalentDraw, requesterUserId);
+    }
+
+    const woPlayerClaimTalentDraw = rawAction.getWoPlayerClaimTalentDraw();
+    if (woPlayerClaimTalentDraw) {
+        return WarOperations_Revisers_Utils_PlayerClaimTalentDraw.revise(war, woPlayerClaimTalentDraw, requesterUserId);
     }
 
     const woSystemBeginTurn = rawAction.getWoSystemBeginTurn();

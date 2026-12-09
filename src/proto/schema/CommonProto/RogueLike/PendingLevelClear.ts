@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { OwnedTalentData as $Message$CommonProto$RogueLike$OwnedTalentData, type OwnedTalentDataJson as $Json$CommonProto$RogueLike$OwnedTalentData } from "./OwnedTalentData.js";
 
 export interface PendingLevelClearJson extends $ProtoSchemaJsonBase {
     levelId?: number | null | undefined;
@@ -9,6 +10,7 @@ export interface PendingLevelClearJson extends $ProtoSchemaJsonBase {
     warSignature?: string | null | undefined;
     turns?: number | null | undefined;
     operationsCount?: number | null | undefined;
+    gainedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
 }
 
 export class PendingLevelClear extends $ProtoSchemaBase {
@@ -19,6 +21,7 @@ export class PendingLevelClear extends $ProtoSchemaBase {
     private _warSignature?: string | null | undefined;
     private _turns?: number | null | undefined;
     private _operationsCount?: number | null | undefined;
+    private _gainedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
 
     public static fromJson(obj: PendingLevelClearJson): PendingLevelClear {
         return new PendingLevelClear().loadJson(obj);
@@ -31,6 +34,7 @@ export class PendingLevelClear extends $ProtoSchemaBase {
         this.setWarSignature(obj.warSignature);
         this.setTurns(obj.turns);
         this.setOperationsCount(obj.operationsCount);
+        this.setGainedTalentArray(obj.gainedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: PendingLevelClearJson): PendingLevelClearJson {
@@ -69,6 +73,10 @@ export class PendingLevelClear extends $ProtoSchemaBase {
         {
             const value = this.getOperationsCount();
             (value != null) && (obj.operationsCount = value);
+        }
+
+        {
+            obj.gainedTalentArray = this.getGainedTalentArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -123,6 +131,16 @@ export class PendingLevelClear extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getGainedTalentArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(66).fork()).ldelim();
+                }
+            }
+        }
+
         return writer;
     }
 
@@ -162,6 +180,13 @@ export class PendingLevelClear extends $ProtoSchemaBase {
 
                 case 7:
                     msg.setOperationsCount(reader.int32());
+                    break;
+
+                case 8:
+                    {
+                        const arr = msg._gainedTalentArray;
+                        arr.push($Message$CommonProto$RogueLike$OwnedTalentData.decode(reader, reader.uint32()));
+                    }
                     break;
 
                 default:
@@ -273,5 +298,12 @@ export class PendingLevelClear extends $ProtoSchemaBase {
         } else {
             this._operationsCount = value;
         }
+    }
+
+    public getGainedTalentArray(): $Message$CommonProto$RogueLike$OwnedTalentData[] {
+        return this._gainedTalentArray;
+    }
+    public setGainedTalentArray(value: $Message$CommonProto$RogueLike$OwnedTalentData[]): void {
+        this._gainedTalentArray = value;
     }
 }

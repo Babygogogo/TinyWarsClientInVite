@@ -38,6 +38,7 @@ import {
     WarEvents_Actions_Utils_SetForceFogCodeSimple,
     WarEvents_Actions_Utils_SetPlayerStateExpr,
     WarEvents_Actions_Utils_SetPlayerStateSimple,
+    WarEvents_Actions_Utils_AddPlayerTalentDrawSimple,
     WarEvents_Actions_Utils_SetTaskObjectiveState,
     WarEvents_Actions_Utils_SetTileStateExpr,
     WarEvents_Actions_Utils_SetTileStateSimple,
@@ -115,6 +116,7 @@ import { WeaSetForceFogCodeExpr } from "../../../proto/schema/CommonProto/WarEve
 import { WeaSetForceFogCodeSimple } from "../../../proto/schema/CommonProto/WarEvent/WeaSetForceFogCodeSimple.ts";
 import { WeaSetPlayerStateExpr } from "../../../proto/schema/CommonProto/WarEvent/WeaSetPlayerStateExpr.ts";
 import { WeaSetPlayerStateSimple } from "../../../proto/schema/CommonProto/WarEvent/WeaSetPlayerStateSimple.ts";
+import { WeaAddPlayerTalentDrawSimple } from "../../../proto/schema/CommonProto/WarEvent/WeaAddPlayerTalentDrawSimple.ts";
 import { WeaSetTaskObjectiveState } from "../../../proto/schema/CommonProto/WarEvent/WeaSetTaskObjectiveState.ts";
 import { WeaSetTileStateExpr } from "../../../proto/schema/CommonProto/WarEvent/WeaSetTileStateExpr.ts";
 import { WeaSetTileStateSimple } from "../../../proto/schema/CommonProto/WarEvent/WeaSetTileStateSimple.ts";
@@ -210,6 +212,7 @@ export function checkIsValidWarEventAction({ action, mapSize, gameConfig, player
         || (WarEvents_Actions_Utils_StopPersistentAction.checkIsValid(action.getWeaStopPersistentAction()))
         || (WarEvents_Actions_Utils_SetPlayerStateExpr.checkIsValid(action.getWeaSetPlayerStateExpr(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetPlayerStateSimple.checkIsValid(action.getWeaSetPlayerStateSimple(), gameConfig, mapSize, playersCountUnneutral))
+        || (WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.checkIsValid(action.getWeaAddPlayerTalentDrawSimple(), gameConfig, playersCountUnneutral))
         || (WarEvents_Actions_Utils_SetTaskObjectiveState.checkIsValid(action.getWeaSetTaskObjectiveState(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetUnitMovePathVisibility.checkIsValid(action.getWeaSetUnitMovePathVisibility(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetTileTypeExpr.checkIsValid(action.getWeaSetTileTypeExpr(), customCounterNameSet))
@@ -281,6 +284,7 @@ export function openActionModifyPanel(war: MapEditor_Models_MeWar.MeWar, fullDat
 
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaSetPlayerStateExprPanel);
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaSetPlayerStateSimplePanel);
+    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaAddPlayerTalentDrawSimplePanel);
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaSetTaskObjectiveStatePanel);
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeaSetUnitMovePathVisibilityPanel);
 
@@ -372,6 +376,8 @@ export function openActionModifyPanel(war: MapEditor_Models_MeWar.MeWar, fullDat
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeaSetPlayerStateExprPanel,                             { war, fullData, action });
     } else if (action.getWeaSetPlayerStateSimple())                       {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeaSetPlayerStateSimplePanel,                           { war, fullData, action });
+    } else if (action.getWeaAddPlayerTalentDrawSimple())                 {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeaAddPlayerTalentDrawSimplePanel,                  { war, fullData, action });
     } else if (action.getWeaSetTaskObjectiveState())                      {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeaSetTaskObjectiveStatePanel,                          { war, fullData, action });
     } else if (action.getWeaSetUnitMovePathVisibility())                  {
@@ -459,6 +465,7 @@ export function getBriefDescForAction(action: WarEventAction, gameConfig: GameCo
         || (WarEvents_Actions_Utils_StopPersistentAction.getBriefDesc(action.getWeaStopPersistentAction()))
         || (WarEvents_Actions_Utils_SetPlayerStateExpr.getBriefDesc(action.getWeaSetPlayerStateExpr()))
         || (WarEvents_Actions_Utils_SetPlayerStateSimple.getBriefDesc(action.getWeaSetPlayerStateSimple()))
+        || (WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.getBriefDesc(action.getWeaAddPlayerTalentDrawSimple()))
         || (WarEvents_Actions_Utils_SetTaskObjectiveState.getBriefDesc(action.getWeaSetTaskObjectiveState()))
         || (WarEvents_Actions_Utils_SetUnitMovePathVisibility.getBriefDesc(action.getWeaSetUnitMovePathVisibility()))
         || (WarEvents_Actions_Utils_SetTileTypeExpr.getBriefDesc(action.getWeaSetTileTypeExpr()))
@@ -518,6 +525,7 @@ export function getDetailDescForAction(action: WarEventAction, gameConfig: GameC
         || (WarEvents_Actions_Utils_StopPersistentAction.getDetailDesc(action.getWeaStopPersistentAction()))
         || (WarEvents_Actions_Utils_SetPlayerStateExpr.getDetailDesc(action.getWeaSetPlayerStateExpr()))
         || (WarEvents_Actions_Utils_SetPlayerStateSimple.getDetailDesc(action.getWeaSetPlayerStateSimple()))
+        || (WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.getDetailDesc(action.getWeaAddPlayerTalentDrawSimple()))
         || (WarEvents_Actions_Utils_SetTaskObjectiveState.getDetailDesc(action.getWeaSetTaskObjectiveState()))
         || (WarEvents_Actions_Utils_SetUnitMovePathVisibility.getDetailDesc(action.getWeaSetUnitMovePathVisibility()))
         || (WarEvents_Actions_Utils_SetTileTypeExpr.getDetailDesc(action.getWeaSetTileTypeExpr()))
@@ -723,6 +731,11 @@ export function getErrorTipForAction(fullData: WarEventFullData, action: WarEven
     const weaSetPlayerStateSimple = action.getWeaSetPlayerStateSimple();
     if (weaSetPlayerStateSimple) {
         return WarEvents_Actions_Utils_SetPlayerStateSimple.getErrorTip(weaSetPlayerStateSimple, mapSize, playersCountUnneutral, gameConfig);
+    }
+
+    const weaAddPlayerTalentDrawSimple = action.getWeaAddPlayerTalentDrawSimple();
+    if (weaAddPlayerTalentDrawSimple) {
+        return WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.getErrorTip(weaAddPlayerTalentDrawSimple, playersCountUnneutral, gameConfig);
     }
 
     const weaSetTaskObjectiveState = action.getWeaSetTaskObjectiveState();
@@ -1069,6 +1082,8 @@ export function resetAction(action: WarEventAction, actionType: WarEvents_Action
     } else if (actionType === WarEvents_Actions_Constants_Common.ActionTypeId.SetPlayerStateSimple) {
         action.setWeaSetPlayerStateSimple(WeaSetPlayerStateSimple.fromJson({
         }));
+    } else if (actionType === WarEvents_Actions_Constants_Common.ActionTypeId.AddPlayerTalentDrawSimple) {
+        action.setWeaAddPlayerTalentDrawSimple(WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.createDefault());
     } else if (actionType === WarEvents_Actions_Constants_Common.ActionTypeId.SetTaskObjectiveState) {
         action.setWeaSetTaskObjectiveState(WeaSetTaskObjectiveState.fromJson({
         }));
@@ -1218,6 +1233,8 @@ export function getActionTypeId(action: WarEventAction): WarEvents_Actions_Const
         return WarEvents_Actions_Constants_Common.ActionTypeId.SetPlayerStateExpr;
     } else if (action.getWeaSetPlayerStateSimple())                       {
         return WarEvents_Actions_Constants_Common.ActionTypeId.SetPlayerStateSimple;
+    } else if (action.getWeaAddPlayerTalentDrawSimple())                 {
+        return WarEvents_Actions_Constants_Common.ActionTypeId.AddPlayerTalentDrawSimple;
     } else if (action.getWeaSetTaskObjectiveState())                      {
         return WarEvents_Actions_Constants_Common.ActionTypeId.SetTaskObjectiveState;
     } else if (action.getWeaSetUnitMovePathVisibility())                  {

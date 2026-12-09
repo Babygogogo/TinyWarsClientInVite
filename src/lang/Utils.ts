@@ -663,6 +663,7 @@ export function getWarEventActionTypeName(type: WarEvents_Actions_Constants_Comm
         case WarEvents_Actions_Constants_Common.ActionTypeId.StopPersistentAction                        : return getText(Lang_TextType.TextType.B0887);
         case WarEvents_Actions_Constants_Common.ActionTypeId.SetPlayerStateExpr                          : return `${getText(Lang_TextType.TextType.B0810)} (${getText(Lang_TextType.TextType.B0129)})`;
         case WarEvents_Actions_Constants_Common.ActionTypeId.SetPlayerStateSimple                        : return getText(Lang_TextType.TextType.B0810);
+        case WarEvents_Actions_Constants_Common.ActionTypeId.AddPlayerTalentDrawSimple                   : return getText(Lang_TextType.TextType.WeaAddPlayerTalentDrawSimple);
         case WarEvents_Actions_Constants_Common.ActionTypeId.SetTaskObjectiveState                       : return getText(Lang_TextType.TextType.B1224);
         case WarEvents_Actions_Constants_Common.ActionTypeId.SetUnitMovePathVisibility                   : return getText(Lang_TextType.TextType.B1340);
         case WarEvents_Actions_Constants_Common.ActionTypeId.PersistentShowText                          : return getText(Lang_TextType.TextType.B0888);

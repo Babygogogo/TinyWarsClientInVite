@@ -283,5 +283,9 @@ function _createInitialSinglePlayerData(data: DataForCreateSinglePlayerData): Se
         markedGridArray             : [],
         hiddenGridMarkTypeIdArray   : [],
         deprecatedMarkedGridIdArray : [],
+        ownedTalentArray            : [],
+        pendingTalentDrawTicketArray: [],
+        activeTalentDrawOfferArray  : [],
+        hasActiveTalentDrawOffer    : false,
     });
 }

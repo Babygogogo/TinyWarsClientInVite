@@ -17,6 +17,7 @@ import {
     SinglePlayerWars_War,
     Turns_Constants,
     Ui_Components_UiPanel,
+    Users_Model,
     Utils_ClientErrorCode,
     WarTypes_Constants,
     type Ui_Interfaces_IUiButton,
@@ -45,6 +46,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnAdvanced!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnTaskObjective!     : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnMapSimpleDialogue! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnOwnedTalents!      : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSimulation!        : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _btnGotoMpw!           : Ui_Interfaces_IUiButton.IUiButton;
@@ -62,6 +64,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._btnTaskObjective,                           callback : this._onTouchedBtnTaskObjective },
             { ui : this._btnMapSimpleDialogue,                       callback : this._onTouchedBtnMapSimpleDialogue },
+            { ui : this._btnOwnedTalents,                            callback : this._onTouchedBtnOwnedTalents },
             { ui : this._btnSaveGame,                                callback : this._onTouchedBtnSaveGame },
             { ui : this._btnLoadGame,                                callback : this._onTouchedBtnLoadGame },
             { ui : this._btnAdvanced,                                callback : this._onTouchedBtnAdvanced },
@@ -407,6 +410,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnLoadGame.setLangText(Lang_TextType.TextType.B0261);
         this._btnTaskObjective.setLangText(Lang_TextType.TextType.B1214);
         this._btnMapSimpleDialogue.setLangText(Lang_TextType.TextType.B1098);
+        this._btnOwnedTalents.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._btnAdvanced.setLangText(Lang_TextType.TextType.B0080);
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
         this._btnGotoMpw.setLangText(Lang_TextType.TextType.B0711);
@@ -433,11 +437,41 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (instanceWarRule?.getTaskObjectiveFullData()?.getTaskObjectiveArray().length) {
             group.addItem(this._btnTaskObjective, false);
         }
+        if ((war != null) && (this._getTargetPlayerForOwnedTalents(war)?.getOwnedTalentArray().length)) {
+            group.addItem(this._btnOwnedTalents, false);
+        }
 
         group.addItem(this._btnSimulation, false);
         group.addItem(this._btnAdvanced, false);
 
         group.arrangeItems();
+    }
+
+    private _onTouchedBtnOwnedTalents(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+        const player = this._getTargetPlayerForOwnedTalents(war);
+        if ((player == null) || (player.getOwnedTalentArray().length <= 0)) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+            gameConfig       : war.getGcData(),
+            ownedTalentArray : player.getOwnedTalentArray(),
+        });
+    }
+
+    private _getTargetPlayerForOwnedTalents(war: SinglePlayerWars_War.War) {
+        const selfUserId   = Users_Model.getSelfUserId();
+        const playerInTurn = war.getPlayerInTurn();
+        if ((!playerInTurn.checkIsNeutral()) && (playerInTurn.getUserId() === selfUserId) && (playerInTurn.getOwnedTalentArray().length > 0)) {
+            return playerInTurn;
+        }
+        return war.getPlayerManager().getAllPlayers(false).find(
+            p => (!p.checkIsNeutral()) && (p.getUserId() === selfUserId) && (p.getOwnedTalentArray().length > 0),
+        ) ?? null;
     }
 
     private _updateBtnGotoMpw(): void {

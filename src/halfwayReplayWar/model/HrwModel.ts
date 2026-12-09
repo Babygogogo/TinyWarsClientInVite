@@ -19,6 +19,8 @@ import { WoPlayerProduceUnit } from "../../proto/schema/CommonProto/WarOperation
 import { WoPlayerSurrender } from "../../proto/schema/CommonProto/WarOperation/WoPlayerSurrender.ts";
 import { WoPlayerUseCoSkill } from "../../proto/schema/CommonProto/WarOperation/WoPlayerUseCoSkill.ts";
 import { WoPlayerVoteForDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerVoteForDraw.ts";
+import { WoPlayerOpenTalentDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerOpenTalentDraw.ts";
+import { WoPlayerClaimTalentDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerClaimTalentDraw.ts";
 import { WoSystemBeginTurn } from "../../proto/schema/CommonProto/WarOperation/WoSystemBeginTurn.ts";
 import { WoSystemCallWarEvent } from "../../proto/schema/CommonProto/WarOperation/WoSystemCallWarEvent.ts";
 import { WoSystemDestroyPlayerForce } from "../../proto/schema/CommonProto/WarOperation/WoSystemDestroyPlayerForce.ts";
@@ -109,6 +111,8 @@ export function generateExecutedActions(warData: SerialWar): WoContainer[] {
             WoPlayerSurrender          : mergePlayerSurrender(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerSurrender())))?.toJson(),
             WoPlayerUseCoSkill         : mergePlayerUseCoSkill(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerUseCoSkill())))?.toJson(),
             WoPlayerVoteForDraw        : mergePlayerVoteForDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerVoteForDraw())))?.toJson(),
+            WoPlayerOpenTalentDraw     : mergePlayerOpenTalentDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerOpenTalentDraw())))?.toJson(),
+            WoPlayerClaimTalentDraw    : mergePlayerClaimTalentDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerClaimTalentDraw())))?.toJson(),
             WoSystemBeginTurn          : mergeSystemBeginTurn(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemBeginTurn())))?.toJson(),
             WoSystemCallWarEvent       : mergeSystemCallWarEvent(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemCallWarEvent())))?.toJson(),
             WoSystemDestroyPlayerForce : mergeSystemDestroyPlayerForce(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemDestroyPlayerForce())))?.toJson(),
@@ -196,6 +200,31 @@ function mergePlayerVoteForDraw(actionArray: WoPlayerVoteForDraw[]): WoPlayerVot
             extraData : {
                 commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
                 isAgree         : actionArray[0].getExtraData()?.getIsAgree(),
+            },
+        })
+        : null;
+}
+function mergePlayerOpenTalentDraw(actionArray: WoPlayerOpenTalentDraw[]): WoPlayerOpenTalentDraw | null {
+    if (!actionArray.length) {
+        return null;
+    }
+
+    const offeredTalentIdArray = actionArray.find(v => (v.getExtraData()?.getOfferedTalentIdArray().length ?? 0) > 0)?.getExtraData()?.getOfferedTalentIdArray() ?? [];
+    return WoPlayerOpenTalentDraw.fromJson({
+        recordedOfferedTalentIdArray : [],
+        extraData                    : {
+            commonExtraData      : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
+            offeredTalentIdArray : offeredTalentIdArray.concat(),
+        },
+    });
+}
+function mergePlayerClaimTalentDraw(actionArray: WoPlayerClaimTalentDraw[]): WoPlayerClaimTalentDraw | null {
+    return actionArray.length
+        ? WoPlayerClaimTalentDraw.fromJson({
+            talentId  : actionArray[0].getTalentId(),
+            extraData : {
+                commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
+                talentId        : actionArray[0].getExtraData()?.getTalentId(),
             },
         })
         : null;

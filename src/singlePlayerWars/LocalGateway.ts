@@ -73,6 +73,22 @@ export function reqPlayerSurrender(war: SinglePlayerWars_War.War, playerIndex: n
     }));
 }
 
+export function reqPlayerOpenTalentDraw(war: SinglePlayerWars_War.War): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+        operationId            : war.getExecutedOperationManager().getExecutedOperationsCount(),
+        WoPlayerOpenTalentDraw : { recordedOfferedTalentIdArray: [] },
+    }));
+}
+
+export function reqPlayerClaimTalentDraw(war: SinglePlayerWars_War.War, talentId: number): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+        operationId             : war.getExecutedOperationManager().getExecutedOperationsCount(),
+        WoPlayerClaimTalentDraw : {
+            talentId,
+        },
+    }));
+}
+
 export function reqUnitAttackUnit({ war, path, launchUnitId, targetGridIndex }: {
     war             : SinglePlayerWars_War.War;
     path            : MovePath;

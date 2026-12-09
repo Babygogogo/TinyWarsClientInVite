@@ -13,6 +13,8 @@ import {
     WarOperations_Executors_Utils_PlayerSurrender,
     WarOperations_Executors_Utils_PlayerUseCoSkill,
     WarOperations_Executors_Utils_PlayerVoteForDraw,
+    WarOperations_Executors_Utils_PlayerOpenTalentDraw,
+    WarOperations_Executors_Utils_PlayerClaimTalentDraw,
     WarOperations_Executors_Utils_SystemBeginTurn,
     WarOperations_Executors_Utils_SystemCallWarEvent,
     WarOperations_Executors_Utils_SystemDestroyPlayerForce,
@@ -118,6 +120,16 @@ async function executeActionAsOuterWar(war: BaseWar_Model_War.War, action: WoCon
     const woPlayerVoteForDraw = action.getWoPlayerVoteForDraw();
     if (woPlayerVoteForDraw) {
         return await WarOperations_Executors_Utils_PlayerVoteForDraw.executeAsOuterWar(war, woPlayerVoteForDraw, isFast);
+    }
+
+    const woPlayerOpenTalentDraw = action.getWoPlayerOpenTalentDraw();
+    if (woPlayerOpenTalentDraw) {
+        return await WarOperations_Executors_Utils_PlayerOpenTalentDraw.executeAsOuterWar(war, woPlayerOpenTalentDraw, isFast);
+    }
+
+    const woPlayerClaimTalentDraw = action.getWoPlayerClaimTalentDraw();
+    if (woPlayerClaimTalentDraw) {
+        return await WarOperations_Executors_Utils_PlayerClaimTalentDraw.executeAsOuterWar(war, woPlayerClaimTalentDraw, isFast);
     }
 
     const woSystemBeginTurn = action.getWoSystemBeginTurn();
@@ -341,6 +353,18 @@ async function executeActionAsInnerWar(war: SinglePlayerWars_War.War, revisedRes
         const operation = operationContainer.getWoPlayerUseCoSkill();
         if (operation) {
             return WarOperations_Executors_Utils_PlayerUseCoSkill.executeAsInnerWar(war, operation);
+        }
+    }
+    {
+        const operation = operationContainer.getWoPlayerOpenTalentDraw();
+        if (operation) {
+            return WarOperations_Executors_Utils_PlayerOpenTalentDraw.executeAsInnerWar(war, operation);
+        }
+    }
+    {
+        const operation = operationContainer.getWoPlayerClaimTalentDraw();
+        if (operation) {
+            return WarOperations_Executors_Utils_PlayerClaimTalentDraw.executeAsInnerWar(war, operation);
         }
     }
     {
@@ -586,6 +610,16 @@ async function executeActionAsUnifiedWar(war: BaseWar_Model_War.War, action: WoC
         return await WarOperations_Executors_Utils_PlayerVoteForDraw.executeAsUnifiedWar(war, woPlayerVoteForDraw, isFast);
     }
 
+    const woPlayerOpenTalentDraw = action.getWoPlayerOpenTalentDraw();
+    if (woPlayerOpenTalentDraw) {
+        return await WarOperations_Executors_Utils_PlayerOpenTalentDraw.executeAsUnifiedWar(war, woPlayerOpenTalentDraw, isFast);
+    }
+
+    const woPlayerClaimTalentDraw = action.getWoPlayerClaimTalentDraw();
+    if (woPlayerClaimTalentDraw) {
+        return await WarOperations_Executors_Utils_PlayerClaimTalentDraw.executeAsUnifiedWar(war, woPlayerClaimTalentDraw, isFast);
+    }
+
     const woSystemBeginTurn = action.getWoSystemBeginTurn();
     if (woSystemBeginTurn) {
         return await WarOperations_Executors_Utils_SystemBeginTurn.executeAsUnifiedWar(war, woSystemBeginTurn, isFast);
@@ -727,6 +761,8 @@ function checkIsPlayerManualOperation(operationContainer: WoContainer): boolean 
         || (operationContainer.getWoPlayerSurrender() != null)
         || (operationContainer.getWoPlayerUseCoSkill() != null)
         || (operationContainer.getWoPlayerVoteForDraw() != null)
+        || (operationContainer.getWoPlayerOpenTalentDraw() != null)
+        || (operationContainer.getWoPlayerClaimTalentDraw() != null)
 
         || (operationContainer.getWoUnitAttackTile() != null)
         || (operationContainer.getWoUnitAttackUnit() != null)

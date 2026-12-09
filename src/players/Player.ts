@@ -23,9 +23,11 @@ import {
 } from "../internal.ts";
 
 import type { CoBasicCfg } from "../proto/schema/CommonProto/Config/CoBasicCfg.ts";
+import { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import type { GridIdAndMarkTypeId } from "../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
 import type { PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 import { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
+import { TalentDrawTicket } from "../proto/schema/CommonProto/WarSerialization/TalentDrawTicket.ts";
 
 export class Player implements Players_Player.Player {
     private _playerIndex?                           : number;
@@ -53,6 +55,10 @@ export class Player implements Players_Player.Player {
     private readonly _additionalPassiveSkillIdList  = new Array<number>();
     private readonly _additionalCopSkillIdList      = new Array<number>();
     private readonly _additionalScopSkillIdList     = new Array<number>();
+    private readonly _ownedTalentArray              = new Array<OwnedTalentData>();
+    private readonly _pendingTalentDrawTicketArray  = new Array<TalentDrawTicket>();
+    private readonly _activeTalentDrawOfferArray    = new Array<number>();
+    private _hasActiveTalentDrawOffer               = false;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -140,6 +146,10 @@ export class Player implements Players_Player.Player {
         this.setAdditionalPassiveSkillIdList(playerAttributeBonus?.getAdditionalPassiveSkillIdList() ?? [], gcData);
         this.setAdditionalCopSkillIdList(playerAttributeBonus?.getAdditionalCopSkillIdList() ?? [], needUpdateView, gcData);
         this.setAdditionalScopSkillIdList(playerAttributeBonus?.getAdditionalScopSkillIdList() ?? [], needUpdateView, gcData);
+
+        this.setOwnedTalentArray(data.getOwnedTalentArray(), needUpdateView);
+        this.setPendingTalentDrawTicketArray(data.getPendingTalentDrawTicketArray(), needUpdateView);
+        this.setActiveTalentDrawOfferArray(data.getActiveTalentDrawOfferArray(), needUpdateView, data.getHasActiveTalentDrawOffer());
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -167,6 +177,10 @@ export class Player implements Players_Player.Player {
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
+            ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
+            pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
+            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
+            hasActiveTalentDrawOffer    : this._hasActiveTalentDrawOffer,
         });
     }
     public serializeForTeamIndexes(teamIndexes: Set<number>): SerialPlayer {
@@ -190,6 +204,10 @@ export class Player implements Players_Player.Player {
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
+            ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
+            pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
+            activeTalentDrawOfferArray  : teamIndexes.has(this.getTeamIndex()) ? this._activeTalentDrawOfferArray.concat() : [],
+            hasActiveTalentDrawOffer    : this._hasActiveTalentDrawOffer,
         });
     }
     public serializeForCreateSfw(): SerialPlayer {
@@ -197,6 +215,7 @@ export class Player implements Players_Player.Player {
         const playerIndex           = this.getPlayerIndex();
         const teamIndexes           = war.getPlayerManager().getWatcherTeamIndexesForSelf();
         const shouldShowFund        = (war.getShouldSerializeFullInfoForFreeModeGames()) || (!war.getFogMap().checkHasFogCurrently()) || (teamIndexes.has(this.getTeamIndex()));
+        const shouldShowOffers      = (war.getShouldSerializeFullInfoForFreeModeGames()) || (teamIndexes.has(this.getTeamIndex()));
         return SerialPlayer.fromJson({
             playerIndex                 : playerIndex,
             fund                        : shouldShowFund ? this.getFund() : 0,
@@ -217,6 +236,10 @@ export class Player implements Players_Player.Player {
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
+            ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
+            pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
+            activeTalentDrawOfferArray  : shouldShowOffers ? this._activeTalentDrawOfferArray.concat() : [],
+            hasActiveTalentDrawOffer    : shouldShowOffers && (this._activeTalentDrawOfferArray.length > 0),
         });
     }
     public serializeForCreateMfr(): SerialPlayer {
@@ -224,6 +247,7 @@ export class Player implements Players_Player.Player {
         const playerIndex           = this.getPlayerIndex();
         const teamIndexes           = war.getPlayerManager().getWatcherTeamIndexesForSelf();
         const shouldShowFund        = (war.getShouldSerializeFullInfoForFreeModeGames()) || (!war.getFogMap().checkHasFogCurrently()) || (teamIndexes.has(this.getTeamIndex()));
+        const shouldShowOffers      = (war.getShouldSerializeFullInfoForFreeModeGames()) || (teamIndexes.has(this.getTeamIndex()));
         return SerialPlayer.fromJson({
             playerIndex                 : playerIndex,
             fund                        : shouldShowFund ? this.getFund() : 0,
@@ -244,6 +268,10 @@ export class Player implements Players_Player.Player {
             isSkipTurn                  : this.getIsSkipTurn(),
             deprecatedMarkedGridIdArray : [],
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
+            ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
+            pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
+            activeTalentDrawOfferArray  : shouldShowOffers ? this._activeTalentDrawOfferArray.concat() : [],
+            hasActiveTalentDrawOffer    : shouldShowOffers && (this._activeTalentDrawOfferArray.length > 0),
         });
     }
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
@@ -999,5 +1027,148 @@ export class Player implements Players_Player.Player {
 
     public getCoBasicCfg(): CoBasicCfg {
         return Helpers_Misc.getExisted(this.getWar().getGcData().getCoBasicCfg(this.getCoId()));
+    }
+
+    public getOwnedTalentArray(): OwnedTalentData[] {
+        return this._ownedTalentArray.map(v => v.clone());
+    }
+    public setOwnedTalentArray(talentArray: readonly OwnedTalentData[], needUpdateView: boolean): void {
+        this._ownedTalentArray.length = 0;
+        for (const item of talentArray) {
+            if ((item.getTalentId() > 0) && (item.getCount() > 0)) {
+                this._ownedTalentArray.push(item.clone());
+            }
+        }
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+
+    public getPendingTalentDrawTicketArray(): TalentDrawTicket[] {
+        return this._pendingTalentDrawTicketArray.map(v => v.clone());
+    }
+    public setPendingTalentDrawTicketArray(ticketArray: readonly TalentDrawTicket[], needUpdateView: boolean): void {
+        this._pendingTalentDrawTicketArray.length = 0;
+        for (const ticket of ticketArray) {
+            if (this._pendingTalentDrawTicketArray.length >= Players_Constants.TalentDraw.MaxPendingTicketsCount) {
+                break;
+            }
+            this._pendingTalentDrawTicketArray.push(ticket.clone());
+        }
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+    public enqueueTalentDrawTickets(choiceCount: number, rarityWeightMultipliers: readonly number[], drawCount: number, needUpdateView: boolean): void {
+        for (let i = 0; i < drawCount; ++i) {
+            if (this._pendingTalentDrawTicketArray.length >= Players_Constants.TalentDraw.MaxPendingTicketsCount) {
+                break;
+            }
+            this._pendingTalentDrawTicketArray.push(TalentDrawTicket.fromJson({
+                choiceCount,
+                rarityWeightMultipliers : rarityWeightMultipliers.concat(),
+            }));
+        }
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+    public dequeuePendingTalentDrawTicket(needUpdateView: boolean): TalentDrawTicket | null {
+        const ticket = this._pendingTalentDrawTicketArray.shift() ?? null;
+        if ((ticket != null) && (needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+        return ticket;
+    }
+
+    public getActiveTalentDrawOfferArray(): number[] {
+        return this._activeTalentDrawOfferArray.concat();
+    }
+    public getHasActiveTalentDrawOffer(): boolean {
+        return this._hasActiveTalentDrawOffer;
+    }
+    public setActiveTalentDrawOfferArray(offerIds: readonly number[], needUpdateView: boolean, explicitHasActiveOffer = false): void {
+        this._activeTalentDrawOfferArray.length = 0;
+        this._activeTalentDrawOfferArray.push(...offerIds);
+        this._hasActiveTalentDrawOffer = (this._activeTalentDrawOfferArray.length > 0) || explicitHasActiveOffer;
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+
+    public addOwnedTalentAndApplyBonus(talentId: number, gcData: GameConfigs_GameConfig.GameConfig, needUpdateView: boolean): void {
+        const cfg = Helpers_Misc.getExisted(gcData.getRogueLikeTalentCfg(talentId), Utils_ClientErrorCode.ClientErrorCode.BwPlayer_Init_TalentDraw_00);
+
+        let updated = false;
+        for (const owned of this._ownedTalentArray) {
+            if (owned.getTalentId() === talentId) {
+                owned.setCount(owned.getCount() + 1);
+                updated = true;
+                break;
+            }
+        }
+        if (!updated) {
+            this._ownedTalentArray.push(
+                this._createOwnedTalentData(talentId, 1),
+            );
+        }
+
+        if (cfg.getCoMaxBoardCountOffset() !== 0) {
+            this.addCoMaxBoardCountOffset(cfg.getCoMaxBoardCountOffset());
+        }
+        if (cfg.getCoBoardCostPercentageOffset() !== 0) {
+            this.addCoBoardCostPercentageOffset(cfg.getCoBoardCostPercentageOffset());
+        }
+        if (cfg.getCoZoneRadiusOffset() !== 0) {
+            this.addCoZoneRadiusOffset(cfg.getCoZoneRadiusOffset());
+        }
+
+        const copVal = cfg.getCopOverridingBaseEnergy();
+        if (copVal != null) {
+            const curCop = this.getCopOverridingBaseEnergy();
+            this.setAndValidateCopOverridingBaseEnergy(curCop != null ? Math.min(curCop, copVal) : copVal, needUpdateView);
+        }
+
+        const scopVal = cfg.getScopOverridingBaseEnergy();
+        if (scopVal != null) {
+            const curScop = this.getScopOverridingBaseEnergy();
+            this.setAndValidateScopOverridingBaseEnergy(curScop != null ? Math.min(curScop, scopVal) : scopVal, needUpdateView);
+        }
+
+        const addPassive = cfg.getAdditionalPassiveSkillIdList();
+        if (addPassive.length > 0) {
+            const merged = this.getAdditionalPassiveSkillIdList();
+            merged.push(...addPassive);
+            this.setAndValidateAdditionalPassiveSkillIdList(merged, gcData);
+        }
+
+        const addCop = cfg.getAdditionalCopSkillIdList();
+        if (addCop.length > 0) {
+            const merged = this.getAdditionalCopSkillIdList();
+            merged.push(...addCop);
+            this.setAndValidateAdditionalCopSkillIdList(merged, needUpdateView, gcData);
+        }
+
+        const addScop = cfg.getAdditionalScopSkillIdList();
+        if (addScop.length > 0) {
+            const merged = this.getAdditionalScopSkillIdList();
+            merged.push(...addScop);
+            this.setAndValidateAdditionalScopSkillIdList(merged, needUpdateView, gcData);
+        }
+
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            const playerIndex = this.getPlayerIndex();
+            for (const unit of this.getWar().getUnitMap().getAllUnitsOnMap()) {
+                if (unit.getPlayerIndex() === playerIndex) {
+                    unit.flushDataToView();
+                }
+            }
+            Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+
+    private _createOwnedTalentData(talentId: number, count: number): OwnedTalentData {
+        return OwnedTalentData.fromJson({ talentId, count });
     }
 }

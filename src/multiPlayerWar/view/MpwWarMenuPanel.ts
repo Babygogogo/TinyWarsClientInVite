@@ -39,6 +39,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnReplay!            : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSpectate!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnMapSimpleDialogue! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnOwnedTalents!      : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnAdvanced!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSimulation!        : Ui_Interfaces_IUiButton.IUiButton;
 
@@ -56,6 +57,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnSettings,                                callback : this._onTouchedBtnSettings },
 
             { ui : this._btnMapSimpleDialogue,                       callback : this._onTouchedBtnMapSimpleDialogue },
+            { ui : this._btnOwnedTalents,                            callback : this._onTouchedBtnOwnedTalents },
             { ui : this._btnSync,                                    callback : this._onTouchedBtnSync },
             { ui : this._btnAdvanced,                                callback : this._onTouchedBtnAdvanced },
             { ui : this._btnReplay,                                  callback : this._onTouchedBtnReplay },
@@ -287,6 +289,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnAdvanced.setLangText(Lang_TextType.TextType.B0080);
         this._btnSpectate.setLangText(Lang_TextType.TextType.B0872);
         this._btnMapSimpleDialogue.setLangText(Lang_TextType.TextType.B1098);
+        this._btnOwnedTalents.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._btnSimulation.setLangText(Lang_TextType.TextType.B0325);
         this._btnGotoWarList.setLangText(Lang_TextType.TextType.B0652);
         this._btnGotoLobby.setLangText(Lang_TextType.TextType.B0054);
@@ -307,10 +310,41 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ) {
             group.addItem(this._btnMapSimpleDialogue, false);
         }
+        if ((war != null) && (this._getTargetPlayerForOwnedTalents(war)?.getOwnedTalentArray().length)) {
+            group.addItem(this._btnOwnedTalents, false);
+        }
 
         group.addItem(this._btnAdvanced, false);
 
         group.arrangeItems();
+    }
+
+    private _onTouchedBtnOwnedTalents(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+        const player = this._getTargetPlayerForOwnedTalents(war);
+        if ((player == null) || (player.getOwnedTalentArray().length <= 0)) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+            gameConfig       : war.getGcData(),
+            ownedTalentArray : player.getOwnedTalentArray(),
+        });
+    }
+
+    private _getTargetPlayerForOwnedTalents(war: MultiPlayerWar_Model_MpwWar.MpwWar) {
+        const loggedIn = war.getPlayerLoggedIn();
+        if ((loggedIn != null) && (!loggedIn.checkIsNeutral()) && (loggedIn.getOwnedTalentArray().length > 0)) {
+            return loggedIn;
+        }
+        const inTurn = war.getPlayerInTurn();
+        if ((!inTurn.checkIsNeutral()) && (inTurn.getOwnedTalentArray().length > 0)) {
+            return inTurn;
+        }
+        return null;
     }
 
     private async _updateBtnSpectate(): Promise<void> {

@@ -288,6 +288,10 @@ export function createDefaultISerialPlayer(playerIndex: number): SerialPlayer {
         markedGridArray             : [],
         hiddenGridMarkTypeIdArray   : [],
         deprecatedMarkedGridIdArray : [],
+        ownedTalentArray            : [],
+        pendingTalentDrawTicketArray: [],
+        activeTalentDrawOfferArray  : [],
+        hasActiveTalentDrawOffer    : false,
     });
 }
 

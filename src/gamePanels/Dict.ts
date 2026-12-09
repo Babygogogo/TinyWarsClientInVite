@@ -21,6 +21,7 @@ import {
     BaseWar_View_BwMarkGridPanel,
     BaseWar_View_BwProduceUnitPanel,
     BaseWar_View_BwSmallDialoguePanel,
+    BaseWar_View_BwTalentDrawPanel,
     BaseWar_View_BwTaskObjectivePanel,
     BaseWar_View_BwTileBriefPanel,
     BaseWar_View_BwTileBuffListPanel,
@@ -266,6 +267,7 @@ import {
     Users_Views_UserSetStageScalePanel,
     Users_Views_UserSettingsPanel,
     Users_Views_UserWarHistoryPanel,
+    WarEvent_View_WeaAddPlayerTalentDrawSimplePanel,
     WarEvent_View_WeaAddTileBuffExprPanel,
     WarEvent_View_WeaAddTileBuffSimplePanel,
     WarEvent_View_WeaAddUnitBuffSimplePanel,
@@ -386,6 +388,7 @@ type DictType = {
     BwMapSimpleDialoguePanel                                : GamePanels_Types.PanelConfig<BaseWar_View_BwMapSimpleDialoguePanel.OpenData>;
     BwMarkGridPanel                                         : GamePanels_Types.PanelConfig<BaseWar_View_BwMarkGridPanel.OpenData>;
     BwProduceUnitPanel                                      : GamePanels_Types.PanelConfig<BaseWar_View_BwProduceUnitPanel.OpenData>;
+    BwTalentDrawPanel                                       : GamePanels_Types.PanelConfig<BaseWar_View_BwTalentDrawPanel.OpenData>;
     BwTaskObjectivePanel                                    : GamePanels_Types.PanelConfig<BaseWar_View_BwTaskObjectivePanel.OpenData>;
     BwTileBriefPanel                                        : GamePanels_Types.PanelConfig<BaseWar_View_BwTileBriefPanel.OpenData>;
     BwTileBuffListPanel                                     : GamePanels_Types.PanelConfig<BaseWar_View_BwTileBuffListPanel.OpenData>;
@@ -657,6 +660,7 @@ type DictType = {
     UserSettingsPanel                                       : GamePanels_Types.PanelConfig<Users_Views_UserSettingsPanel.OpenData>;
     UserWarHistoryPanel                                     : GamePanels_Types.PanelConfig<Users_Views_UserWarHistoryPanel.OpenData>;
 
+    WeaAddPlayerTalentDrawSimplePanel                       : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.OpenData>;
     WeaAddTileBuffExprPanel                                 : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffExprPanel.OpenData>;
     WeaAddTileBuffSimplePanel                               : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffSimplePanel.OpenData>;
     WeaAddUnitBuffSimplePanel                               : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddUnitBuffSimplePanel.OpenData>;
@@ -893,6 +897,12 @@ export function getDict(): DictType {
                 skinName  : `baseWar/BwProduceUnitPanel.exml`,
                 layer     : Graphics_Constants.DisplayLayerId.Hud0,
                 needCache : true,
+            },
+
+            BwTalentDrawPanel : {
+                cls      : BaseWar_View_BwTalentDrawPanel.Panel,
+                skinName : `baseWar/BwTalentDrawPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud1,
             },
 
             BwTaskObjectivePanel : {
@@ -2433,6 +2443,12 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            WeaAddPlayerTalentDrawSimplePanel : {
+                cls      : WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.Panel,
+                skinName : `warEvent/WeaAddPlayerTalentDrawSimplePanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             WeaAddTileBuffExprPanel : {
                 cls      : WarEvent_View_WeaAddTileBuffExprPanel.Panel,
                 skinName : `warEvent/WeaAddTileBuffExprPanel.exml`,

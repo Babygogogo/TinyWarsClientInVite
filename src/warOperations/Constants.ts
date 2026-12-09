@@ -23,6 +23,8 @@ export const enum OperationTypeId {
     PlayerDeleteUnit            = 103,
     PlayerVoteForDraw           = 104,
     PlayerUseCoSkill            = 105,
+    PlayerOpenTalentDraw        = 106,
+    PlayerClaimTalentDraw       = 107,
 
     UnitWait                    = 200,
     UnitBeLoaded                = 201,

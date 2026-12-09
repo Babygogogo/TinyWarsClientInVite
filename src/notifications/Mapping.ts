@@ -736,4 +736,6 @@ export type Mapping = {
     MsgLbSpmOverallGetTopDataArray: { msg: MsgLbSpmOverallGetTopDataArrayS };
     MsgLbSpmOverallGetRankInfo: { msg: MsgLbSpmOverallGetRankInfoS };
     MsgLbMrwGetRankIndex: { msg: MsgLbMrwGetRankIndexS };
+
+    BwPlayerTalentDrawChanged: { player: Players_Player.Player };
 };

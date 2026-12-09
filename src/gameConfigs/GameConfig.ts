@@ -497,6 +497,9 @@ export class GameConfig {
     public getRogueLikeTalentCfg(talentId: number): RogueLikeTalentCfg | null {
         return this._rogueLikeTalentCfgDict.get(talentId) ?? null;
     }
+    public getAllRogueLikeTalentCfgArray(): RogueLikeTalentCfg[] {
+        return [...this._rogueLikeTalentCfgDict.values()];
+    }
     public getRogueLikeGlobalCfg(): RogueLikeGlobalCfg {
         return this._rogueLikeGlobalCfg;
     }

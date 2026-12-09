@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { WeaAddPlayerTalentDrawSimple as $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple, type WeaAddPlayerTalentDrawSimpleJson as $Json$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple } from "./WeaAddPlayerTalentDrawSimple.js";
 import { WeaAddTileBuffExpr as $Message$CommonProto$WarEvent$WeaAddTileBuffExpr, type WeaAddTileBuffExprJson as $Json$CommonProto$WarEvent$WeaAddTileBuffExpr } from "./WeaAddTileBuffExpr.js";
 import { WeaAddTileBuffSimple as $Message$CommonProto$WarEvent$WeaAddTileBuffSimple, type WeaAddTileBuffSimpleJson as $Json$CommonProto$WarEvent$WeaAddTileBuffSimple } from "./WeaAddTileBuffSimple.js";
 import { WeaAddUnitBuffSimple as $Message$CommonProto$WarEvent$WeaAddUnitBuffSimple, type WeaAddUnitBuffSimpleJson as $Json$CommonProto$WarEvent$WeaAddUnitBuffSimple } from "./WeaAddUnitBuffSimple.js";
@@ -98,6 +99,7 @@ export interface WarEventActionJson extends $ProtoSchemaJsonBase {
     WeaSetCustomCrystalStateExpr?: $Json$CommonProto$WarEvent$WeaSetCustomCrystalStateExpr | null | undefined;
     WeaSetCustomLaserTurretStateExpr?: $Json$CommonProto$WarEvent$WeaSetCustomLaserTurretStateExpr | null | undefined;
     WeaSetPlayerStateSimple?: $Json$CommonProto$WarEvent$WeaSetPlayerStateSimple | null | undefined;
+    WeaAddPlayerTalentDrawSimple?: $Json$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple | null | undefined;
     WeaSetPlayerStateExpr?: $Json$CommonProto$WarEvent$WeaSetPlayerStateExpr | null | undefined;
     WeaPersistentModifyPlayerAttribute?: $Json$CommonProto$WarEvent$WeaPersistentModifyPlayerAttribute | null | undefined;
     WeaSetWeatherSimple?: $Json$CommonProto$WarEvent$WeaSetWeatherSimple | null | undefined;
@@ -158,6 +160,7 @@ export class WarEventAction extends $ProtoSchemaBase {
     private _WeaSetCustomCrystalStateExpr?: $Message$CommonProto$WarEvent$WeaSetCustomCrystalStateExpr | null | undefined;
     private _WeaSetCustomLaserTurretStateExpr?: $Message$CommonProto$WarEvent$WeaSetCustomLaserTurretStateExpr | null | undefined;
     private _WeaSetPlayerStateSimple?: $Message$CommonProto$WarEvent$WeaSetPlayerStateSimple | null | undefined;
+    private _WeaAddPlayerTalentDrawSimple?: $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple | null | undefined;
     private _WeaSetPlayerStateExpr?: $Message$CommonProto$WarEvent$WeaSetPlayerStateExpr | null | undefined;
     private _WeaPersistentModifyPlayerAttribute?: $Message$CommonProto$WarEvent$WeaPersistentModifyPlayerAttribute | null | undefined;
     private _WeaSetWeatherSimple?: $Message$CommonProto$WarEvent$WeaSetWeatherSimple | null | undefined;
@@ -220,6 +223,7 @@ export class WarEventAction extends $ProtoSchemaBase {
         this.setWeaSetCustomCrystalStateExpr(obj.WeaSetCustomCrystalStateExpr != null ? $Message$CommonProto$WarEvent$WeaSetCustomCrystalStateExpr.fromJson(obj.WeaSetCustomCrystalStateExpr) : null);
         this.setWeaSetCustomLaserTurretStateExpr(obj.WeaSetCustomLaserTurretStateExpr != null ? $Message$CommonProto$WarEvent$WeaSetCustomLaserTurretStateExpr.fromJson(obj.WeaSetCustomLaserTurretStateExpr) : null);
         this.setWeaSetPlayerStateSimple(obj.WeaSetPlayerStateSimple != null ? $Message$CommonProto$WarEvent$WeaSetPlayerStateSimple.fromJson(obj.WeaSetPlayerStateSimple) : null);
+        this.setWeaAddPlayerTalentDrawSimple(obj.WeaAddPlayerTalentDrawSimple != null ? $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple.fromJson(obj.WeaAddPlayerTalentDrawSimple) : null);
         this.setWeaSetPlayerStateExpr(obj.WeaSetPlayerStateExpr != null ? $Message$CommonProto$WarEvent$WeaSetPlayerStateExpr.fromJson(obj.WeaSetPlayerStateExpr) : null);
         this.setWeaPersistentModifyPlayerAttribute(obj.WeaPersistentModifyPlayerAttribute != null ? $Message$CommonProto$WarEvent$WeaPersistentModifyPlayerAttribute.fromJson(obj.WeaPersistentModifyPlayerAttribute) : null);
         this.setWeaSetWeatherSimple(obj.WeaSetWeatherSimple != null ? $Message$CommonProto$WarEvent$WeaSetWeatherSimple.fromJson(obj.WeaSetWeatherSimple) : null);
@@ -436,6 +440,11 @@ export class WarEventAction extends $ProtoSchemaBase {
         {
             const value = this.getWeaSetPlayerStateSimple();
             (value != null) && (obj.WeaSetPlayerStateSimple = value.toJson());
+        }
+
+        {
+            const value = this.getWeaAddPlayerTalentDrawSimple();
+            (value != null) && (obj.WeaAddPlayerTalentDrawSimple = value.toJson());
         }
 
         {
@@ -805,6 +814,13 @@ export class WarEventAction extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getWeaAddPlayerTalentDrawSimple();
+            if (value != null) {
+                value.toWriter(writer.uint32(490).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getWeaSetPlayerStateExpr();
             if (value != null) {
                 value.toWriter(writer.uint32(562).fork()).ldelim();
@@ -1099,6 +1115,10 @@ export class WarEventAction extends $ProtoSchemaBase {
                     msg.setWeaSetPlayerStateSimple($Message$CommonProto$WarEvent$WeaSetPlayerStateSimple.decode(reader, reader.uint32()));
                     break;
 
+                case 61:
+                    msg.setWeaAddPlayerTalentDrawSimple($Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple.decode(reader, reader.uint32()));
+                    break;
+
                 case 70:
                     msg.setWeaSetPlayerStateExpr($Message$CommonProto$WarEvent$WeaSetPlayerStateExpr.decode(reader, reader.uint32()));
                     break;
@@ -1227,6 +1247,7 @@ export class WarEventAction extends $ProtoSchemaBase {
         this._WeaSetCustomCrystalStateExpr = null;
         this._WeaSetCustomLaserTurretStateExpr = null;
         this._WeaSetPlayerStateSimple = null;
+        this._WeaAddPlayerTalentDrawSimple = null;
         this._WeaSetPlayerStateExpr = null;
         this._WeaPersistentModifyPlayerAttribute = null;
         this._WeaSetWeatherSimple = null;
@@ -1752,6 +1773,19 @@ export class WarEventAction extends $ProtoSchemaBase {
     }
     public createIfNotExistsWeaSetPlayerStateSimple(): $Message$CommonProto$WarEvent$WeaSetPlayerStateSimple {
         return this._WeaSetPlayerStateSimple ??= new $Message$CommonProto$WarEvent$WeaSetPlayerStateSimple();
+    }
+
+    public checkHasWeaAddPlayerTalentDrawSimple(): boolean {
+        return this._WeaAddPlayerTalentDrawSimple != null;
+    }
+    public getWeaAddPlayerTalentDrawSimple(): $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple | null | undefined {
+        return this._WeaAddPlayerTalentDrawSimple;
+    }
+    public setWeaAddPlayerTalentDrawSimple(value: $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple | null | undefined): void {
+        this._WeaAddPlayerTalentDrawSimple = value;
+    }
+    public createIfNotExistsWeaAddPlayerTalentDrawSimple(): $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple {
+        return this._WeaAddPlayerTalentDrawSimple ??= new $Message$CommonProto$WarEvent$WeaAddPlayerTalentDrawSimple();
     }
 
     public checkHasWeaSetPlayerStateExpr(): boolean {
