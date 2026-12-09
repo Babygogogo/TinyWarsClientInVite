@@ -4,19 +4,16 @@ import { CommonExtraDataForWarOperation as $Message$CommonProto$Structure$Common
 
 export interface ExtraDataForPlayerOpenTalentDrawJson extends $ProtoSchemaJsonBase {
     commonExtraData?: $Json$CommonProto$Structure$CommonExtraDataForWarOperation | null | undefined;
-    offeredTalentIdArray: number[];
 }
 
 export class ExtraDataForPlayerOpenTalentDraw extends $ProtoSchemaBase {
     private _commonExtraData?: $Message$CommonProto$Structure$CommonExtraDataForWarOperation | null | undefined;
-    private _offeredTalentIdArray: number[] = [];
 
     public static fromJson(obj: ExtraDataForPlayerOpenTalentDrawJson): ExtraDataForPlayerOpenTalentDraw {
         return new ExtraDataForPlayerOpenTalentDraw().loadJson(obj);
     }
     public override loadJson(obj: ExtraDataForPlayerOpenTalentDrawJson): this {
         this.setCommonExtraData(obj.commonExtraData != null ? $Message$CommonProto$Structure$CommonExtraDataForWarOperation.fromJson(obj.commonExtraData) : null);
-        this.setOfferedTalentIdArray(obj.offeredTalentIdArray?.concat() ?? []);
         return this;
     }
     public override toJson(obj?: ExtraDataForPlayerOpenTalentDrawJson): ExtraDataForPlayerOpenTalentDrawJson {
@@ -26,10 +23,6 @@ export class ExtraDataForPlayerOpenTalentDraw extends $ProtoSchemaBase {
             const value = this.getCommonExtraData();
             (value != null) && (obj.commonExtraData = value.toJson());
         }
-
-        {
-            obj.offeredTalentIdArray = this.getOfferedTalentIdArray().concat();
-        }
         return obj;
     }
 
@@ -38,18 +31,6 @@ export class ExtraDataForPlayerOpenTalentDraw extends $ProtoSchemaBase {
             const value = this.getCommonExtraData();
             if (value != null) {
                 value.toWriter(writer.uint32(10).fork()).ldelim();
-            }
-        }
-
-        {
-            const value = this.getOfferedTalentIdArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(18).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
             }
         }
 
@@ -68,20 +49,6 @@ export class ExtraDataForPlayerOpenTalentDraw extends $ProtoSchemaBase {
             switch (tag >>> 3) {
                 case 1:
                     msg.setCommonExtraData($Message$CommonProto$Structure$CommonExtraDataForWarOperation.decode(reader, reader.uint32()));
-                    break;
-
-                case 2:
-                    {
-                        const arr = msg._offeredTalentIdArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
                     break;
 
                 default:
@@ -112,12 +79,5 @@ export class ExtraDataForPlayerOpenTalentDraw extends $ProtoSchemaBase {
     }
     public createIfNotExistsCommonExtraData(): $Message$CommonProto$Structure$CommonExtraDataForWarOperation {
         return this._commonExtraData ??= new $Message$CommonProto$Structure$CommonExtraDataForWarOperation();
-    }
-
-    public getOfferedTalentIdArray(): number[] {
-        return this._offeredTalentIdArray;
-    }
-    public setOfferedTalentIdArray(value: number[]): void {
-        this._offeredTalentIdArray = value;
     }
 }

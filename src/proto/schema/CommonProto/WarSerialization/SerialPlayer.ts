@@ -28,7 +28,6 @@ export interface SerialPlayerJson extends $ProtoSchemaJsonBase {
     ownedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
     pendingTalentDrawTicketArray: $Json$CommonProto$WarSerialization$TalentDrawTicket[];
     activeTalentDrawOfferArray: number[];
-    hasActiveTalentDrawOffer?: boolean | null | undefined;
 }
 
 export class SerialPlayer extends $ProtoSchemaBase {
@@ -54,7 +53,6 @@ export class SerialPlayer extends $ProtoSchemaBase {
     private _ownedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
     private _pendingTalentDrawTicketArray: $Message$CommonProto$WarSerialization$TalentDrawTicket[] = [];
     private _activeTalentDrawOfferArray: number[] = [];
-    private _hasActiveTalentDrawOffer?: boolean | null | undefined;
 
     public static fromJson(obj: SerialPlayerJson): SerialPlayer {
         return new SerialPlayer().loadJson(obj);
@@ -82,7 +80,6 @@ export class SerialPlayer extends $ProtoSchemaBase {
         this.setOwnedTalentArray(obj.ownedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
         this.setPendingTalentDrawTicketArray(obj.pendingTalentDrawTicketArray?.map(v => $Message$CommonProto$WarSerialization$TalentDrawTicket.fromJson(v)) ?? []);
         this.setActiveTalentDrawOfferArray(obj.activeTalentDrawOfferArray?.concat() ?? []);
-        this.setHasActiveTalentDrawOffer(obj.hasActiveTalentDrawOffer);
         return this;
     }
     public override toJson(obj?: SerialPlayerJson): SerialPlayerJson {
@@ -188,11 +185,6 @@ export class SerialPlayer extends $ProtoSchemaBase {
 
         {
             obj.activeTalentDrawOfferArray = this.getActiveTalentDrawOfferArray().concat();
-        }
-
-        {
-            const value = this.getHasActiveTalentDrawOffer();
-            (value != null) && (obj.hasActiveTalentDrawOffer = value);
         }
         return obj;
     }
@@ -386,13 +378,6 @@ export class SerialPlayer extends $ProtoSchemaBase {
             }
         }
 
-        {
-            const value = this.getHasActiveTalentDrawOffer();
-            if ((value != null) && (value != false)) {
-                writer.uint32(184).bool(value);
-            }
-        }
-
         return writer;
     }
 
@@ -551,10 +536,6 @@ export class SerialPlayer extends $ProtoSchemaBase {
                             arr.push(reader.int32());
                         }
                     }
-                    break;
-
-                case 23:
-                    msg.setHasActiveTalentDrawOffer(reader.bool());
                     break;
 
                 default:
@@ -819,19 +800,5 @@ export class SerialPlayer extends $ProtoSchemaBase {
     }
     public setActiveTalentDrawOfferArray(value: number[]): void {
         this._activeTalentDrawOfferArray = value;
-    }
-
-    public checkHasHasActiveTalentDrawOffer(): boolean {
-        return this._hasActiveTalentDrawOffer != null;
-    }
-    public getHasActiveTalentDrawOffer(): boolean {
-        return this._hasActiveTalentDrawOffer ?? false;
-    }
-    public setHasActiveTalentDrawOffer(value: boolean | null | undefined): void {
-        if ((value == null) || (value == false)) {
-            this._hasActiveTalentDrawOffer = null;
-        } else {
-            this._hasActiveTalentDrawOffer = value;
-        }
     }
 }

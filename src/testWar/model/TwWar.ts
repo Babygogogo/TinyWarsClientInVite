@@ -286,6 +286,5 @@ function _createInitialSinglePlayerData(data: DataForCreateSinglePlayerData): Se
         ownedTalentArray            : [],
         pendingTalentDrawTicketArray: [],
         activeTalentDrawOfferArray  : [],
-        hasActiveTalentDrawOffer    : false,
     });
 }

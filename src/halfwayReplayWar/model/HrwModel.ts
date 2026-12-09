@@ -205,18 +205,14 @@ function mergePlayerVoteForDraw(actionArray: WoPlayerVoteForDraw[]): WoPlayerVot
         : null;
 }
 function mergePlayerOpenTalentDraw(actionArray: WoPlayerOpenTalentDraw[]): WoPlayerOpenTalentDraw | null {
-    if (!actionArray.length) {
-        return null;
-    }
-
-    const offeredTalentIdArray = actionArray.find(v => (v.getExtraData()?.getOfferedTalentIdArray().length ?? 0) > 0)?.getExtraData()?.getOfferedTalentIdArray() ?? [];
-    return WoPlayerOpenTalentDraw.fromJson({
-        recordedOfferedTalentIdArray : [],
-        extraData                    : {
-            commonExtraData      : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
-            offeredTalentIdArray : offeredTalentIdArray.concat(),
-        },
-    });
+    return actionArray.length
+        ? WoPlayerOpenTalentDraw.fromJson({
+            recordedOfferedTalentIdArray : [],
+            extraData                    : {
+                commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
+            },
+        })
+        : null;
 }
 function mergePlayerClaimTalentDraw(actionArray: WoPlayerClaimTalentDraw[]): WoPlayerClaimTalentDraw | null {
     return actionArray.length

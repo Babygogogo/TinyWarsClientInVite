@@ -41,7 +41,6 @@ function makePlayer(internal, SerialPlayer, gcData, {
   ownedTalentArray = [],
   pendingTalentDrawTicketArray = [],
   activeTalentDrawOfferArray = [],
-  hasActiveTalentDrawOffer = false,
   fogActive = false,
   fullFreeInfo = false,
   warOverride = null,
@@ -70,7 +69,6 @@ function makePlayer(internal, SerialPlayer, gcData, {
     ownedTalentArray,
     pendingTalentDrawTicketArray,
     activeTalentDrawOfferArray,
-    hasActiveTalentDrawOffer,
   }), gcData, false)
   player.getTeamIndex = () => teamIndex
   const warStub = warOverride ?? {
@@ -225,7 +223,6 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
   const offers = p1.getActiveTalentDrawOfferArray()
   assert.equal(offers.length, 3)
-  assert.equal(p1.getHasActiveTalentDrawOffer(), true)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
 
   // Duplicate Open while active offer exists is rejected
@@ -239,7 +236,6 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   assert.equal(claimReviser.revise(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), 1001).errorCode, 0)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), true)
   assert.equal(p1.getActiveTalentDrawOfferArray().length, 0)
-  assert.equal(p1.getHasActiveTalentDrawOffer(), false)
   assert.equal(p1.getOwnedTalentArray().find(v => v.getTalentId() === chosenId)?.getCount(), 1)
 
   // Second ticket: Open then Skip (talentId = 0)
@@ -316,40 +312,34 @@ test('Incremental PlayerAttributeBonus preserves event bonuses, enforces Additio
   ), true)
 })
 
-test('serializeForTeamIndexes hides enemy offers while keeping hasActiveTalentDrawOffer; serializeForCreateSfw/Mfr clears hidden flag', async () => {
+test('serializeForTeamIndexes, serializeForCreateSfw, and serializeForCreateMfr expose activeTalentDrawOfferArray across teams', async () => {
   const { internal, SerialPlayer, baseGcData } = await runtime
   const pEnemy = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 2,
     teamIndex: 2,
     activeTalentDrawOfferArray: [1, 2, 3],
-    hasActiveTalentDrawOffer: true,
     fullFreeInfo: false,
   })
   const pAlly = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 1,
     teamIndex: 1,
     activeTalentDrawOfferArray: [4, 5],
-    hasActiveTalentDrawOffer: true,
   })
 
-  const hiddenForTeam1 = pEnemy.serializeForTeamIndexes(new Set([1]))
-  assert.deepEqual([...hiddenForTeam1.getActiveTalentDrawOfferArray()], [])
-  assert.equal(hiddenForTeam1.getHasActiveTalentDrawOffer(), true)
+  const serializedForTeam1 = pEnemy.serializeForTeamIndexes(new Set([1]))
+  assert.deepEqual([...serializedForTeam1.getActiveTalentDrawOfferArray()], [1, 2, 3])
 
-  const shownForTeam2 = pEnemy.serializeForTeamIndexes(new Set([2]))
-  assert.deepEqual([...shownForTeam2.getActiveTalentDrawOfferArray()], [1, 2, 3])
-  assert.equal(shownForTeam2.getHasActiveTalentDrawOffer(), true)
+  const serializedForTeam2 = pEnemy.serializeForTeamIndexes(new Set([2]))
+  assert.deepEqual([...serializedForTeam2.getActiveTalentDrawOfferArray()], [1, 2, 3])
 
   const allyTeam1 = pAlly.serializeForTeamIndexes(new Set([1]))
   assert.deepEqual([...allyTeam1.getActiveTalentDrawOfferArray()], [4, 5])
 
   const sfwEnemy = pEnemy.serializeForCreateSfw()
-  assert.deepEqual([...sfwEnemy.getActiveTalentDrawOfferArray()], [])
-  assert.equal(sfwEnemy.getHasActiveTalentDrawOffer(), false)
+  assert.deepEqual([...sfwEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
 
   const mfrEnemy = pEnemy.serializeForCreateMfr()
-  assert.deepEqual([...mfrEnemy.getActiveTalentDrawOfferArray()], [])
-  assert.equal(mfrEnemy.getHasActiveTalentDrawOffer(), false)
+  assert.deepEqual([...mfrEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
 })
 
 test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config pool changes, and advances RNG once', async () => {
@@ -402,7 +392,6 @@ test('RLW multi-human userId sync applies claimed talent to all human slots shar
     playerIndex: 1,
     userId: 5001,
     activeTalentDrawOfferArray: [9902],
-    hasActiveTalentDrawOffer: true,
   })
   const p2SameHuman = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 2,

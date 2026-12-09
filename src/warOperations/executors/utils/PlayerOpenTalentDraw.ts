@@ -69,10 +69,6 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, _operation: WoP
             const extraData      = warOp.createIfNotExistsExtraData();
             extraData.setCommonExtraData(commonExtraData);
 
-            const playerIndexInTurn = playerInTurn.getPlayerIndex();
-            const filteredPlayer    = commonExtraData.getPlayerArrayAfterAction().find(p => p.getPlayerIndex() === playerIndexInTurn);
-            extraData.setOfferedTalentIdArray(filteredPlayer?.getActiveTalentDrawOfferArray() ?? []);
-
             return woContainer;
         },
     });

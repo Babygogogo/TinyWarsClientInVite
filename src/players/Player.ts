@@ -58,7 +58,6 @@ export class Player implements Players_Player.Player {
     private readonly _ownedTalentArray              = new Array<OwnedTalentData>();
     private readonly _pendingTalentDrawTicketArray  = new Array<TalentDrawTicket>();
     private readonly _activeTalentDrawOfferArray    = new Array<number>();
-    private _hasActiveTalentDrawOffer               = false;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -149,7 +148,7 @@ export class Player implements Players_Player.Player {
 
         this.setOwnedTalentArray(data.getOwnedTalentArray(), needUpdateView);
         this.setPendingTalentDrawTicketArray(data.getPendingTalentDrawTicketArray(), needUpdateView);
-        this.setActiveTalentDrawOfferArray(data.getActiveTalentDrawOfferArray(), needUpdateView, data.getHasActiveTalentDrawOffer());
+        this.setActiveTalentDrawOfferArray(data.getActiveTalentDrawOfferArray(), needUpdateView);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -180,7 +179,6 @@ export class Player implements Players_Player.Player {
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
             activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
-            hasActiveTalentDrawOffer    : this._hasActiveTalentDrawOffer,
         });
     }
     public serializeForTeamIndexes(teamIndexes: Set<number>): SerialPlayer {
@@ -206,8 +204,7 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : teamIndexes.has(this.getTeamIndex()) ? this._activeTalentDrawOfferArray.concat() : [],
-            hasActiveTalentDrawOffer    : this._hasActiveTalentDrawOffer,
+            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
         });
     }
     public serializeForCreateSfw(): SerialPlayer {
@@ -215,7 +212,6 @@ export class Player implements Players_Player.Player {
         const playerIndex           = this.getPlayerIndex();
         const teamIndexes           = war.getPlayerManager().getWatcherTeamIndexesForSelf();
         const shouldShowFund        = (war.getShouldSerializeFullInfoForFreeModeGames()) || (!war.getFogMap().checkHasFogCurrently()) || (teamIndexes.has(this.getTeamIndex()));
-        const shouldShowOffers      = (war.getShouldSerializeFullInfoForFreeModeGames()) || (teamIndexes.has(this.getTeamIndex()));
         return SerialPlayer.fromJson({
             playerIndex                 : playerIndex,
             fund                        : shouldShowFund ? this.getFund() : 0,
@@ -238,8 +234,7 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : shouldShowOffers ? this._activeTalentDrawOfferArray.concat() : [],
-            hasActiveTalentDrawOffer    : shouldShowOffers && (this._activeTalentDrawOfferArray.length > 0),
+            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
         });
     }
     public serializeForCreateMfr(): SerialPlayer {
@@ -247,7 +242,6 @@ export class Player implements Players_Player.Player {
         const playerIndex           = this.getPlayerIndex();
         const teamIndexes           = war.getPlayerManager().getWatcherTeamIndexesForSelf();
         const shouldShowFund        = (war.getShouldSerializeFullInfoForFreeModeGames()) || (!war.getFogMap().checkHasFogCurrently()) || (teamIndexes.has(this.getTeamIndex()));
-        const shouldShowOffers      = (war.getShouldSerializeFullInfoForFreeModeGames()) || (teamIndexes.has(this.getTeamIndex()));
         return SerialPlayer.fromJson({
             playerIndex                 : playerIndex,
             fund                        : shouldShowFund ? this.getFund() : 0,
@@ -270,8 +264,7 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : shouldShowOffers ? this._activeTalentDrawOfferArray.concat() : [],
-            hasActiveTalentDrawOffer    : shouldShowOffers && (this._activeTalentDrawOfferArray.length > 0),
+            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
         });
     }
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
@@ -1084,13 +1077,9 @@ export class Player implements Players_Player.Player {
     public getActiveTalentDrawOfferArray(): number[] {
         return this._activeTalentDrawOfferArray.concat();
     }
-    public getHasActiveTalentDrawOffer(): boolean {
-        return this._hasActiveTalentDrawOffer;
-    }
-    public setActiveTalentDrawOfferArray(offerIds: readonly number[], needUpdateView: boolean, explicitHasActiveOffer = false): void {
+    public setActiveTalentDrawOfferArray(offerIds: readonly number[], needUpdateView: boolean): void {
         this._activeTalentDrawOfferArray.length = 0;
         this._activeTalentDrawOfferArray.push(...offerIds);
-        this._hasActiveTalentDrawOffer = (this._activeTalentDrawOfferArray.length > 0) || explicitHasActiveOffer;
         if ((needUpdateView) && (this.getWar2()?.getView())) {
             Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
         }
