@@ -3,6 +3,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
@@ -54,8 +55,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnAbandonRun!     : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnReview!         : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _worldSave                  : WorldSave | null = null;
-    private _hasAutoOpenedPendingConfirm = false;
+    private _worldSave : WorldSave | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -70,7 +70,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
             { type : "MsgRlwAbandonRun",               callback : this._onNotifySaveChanged },
-            { type : "MsgRlwStartRun",                 callback : this._onNotifySaveChanged },
+            { type : "MsgRlwStartRun",                 callback : this._onNotifyMsgRlwStartRun },
             { type : "MsgRlwConfirmLevelClear",        callback : this._onNotifySaveChanged },
             { type : "MsgRlwDiscardPendingLevelClear", callback : this._onNotifySaveChanged },
             { type : "MsgRlwLevelClearValidated",      callback : this._onNotifySaveChanged },
@@ -83,11 +83,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listCampaign.setItemRendererClass(CampaignRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        this._hasAutoOpenedPendingConfirm = false;
         await this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
-        this._hasAutoOpenedPendingConfirm = false;
         await this._listCampaign.removeAllItems();
         await super._onClosed();
     }
@@ -145,9 +143,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const openSelectCo = () => {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwInitialCoSelectPanel, {
-                rlwCampaignId : rlwCampaignId,
+        const openSelectCo = async () => {
+            const gameConfig         = await GameConfigs_Provider.getLatestGameConfig();
+            const availableCoIdArray = gameConfig.getEnabledRlwInitialCoIdArray();
+            if (availableCoIdArray.length <= 0) {
+                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                return;
+            }
+
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleCoIdPanel, {
+                gameConfig         : gameConfig,
+                availableCoIdArray : availableCoIdArray,
+                currentCoId        : null,
+                isBan              : false,
+                keepOpenOnConfirm  : true,
+                callbackOnConfirm  : coId => {
+                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwNewRun),
+                        getContent : () => [
+                            `CO: ${gameConfig.getCoBasicCfg(coId)?.getName() ?? `CO#${coId}`}`,
+                            Lang_Utils.getText(Lang_TextType.TextType.A1041),
+                            Lang_Utils.getText(Lang_TextType.TextType.AreYouSureYouWantToContinue),
+                        ].join(`\n\n`),
+                        callback : () => {
+                            RogueLike_Mains_Gateway.reqRlwStartRun(rlwCampaignId, coId);
+                            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleCoIdPanel);
+                        },
+                    });
+                },
             });
         };
 
@@ -201,6 +224,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _onNotifySaveChanged(): Promise<void> {
         await this._refreshWorldSave();
+    }
+
+    private _onNotifyMsgRlwStartRun(): void {
+        this.closePanel();
+        Helpers_GameFlow.gotoRlwCampPanel();
     }
 
     private _checkIsGuestUser(): boolean {
@@ -285,11 +313,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateGroupRun();
         await this._updateSlotStatus();
-
-        if ((!this._hasAutoOpenedPendingConfirm) && (this._worldSave?.getPendingLevelClear() != null)) {
-            this._hasAutoOpenedPendingConfirm = true;
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
-        }
     }
 
     private async _updateSlotStatus(): Promise<void> {

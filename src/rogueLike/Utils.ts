@@ -561,56 +561,6 @@ export function getTalentDesc(gameConfig: GameConfigs_GameConfig.GameConfig, tal
         ?? ``;
 }
 
-export function formatPlayerAttributeBonusSummary(
-    gameConfig       : GameConfigs_GameConfig.GameConfig,
-    ownedTalentArray : readonly OwnedTalentData[],
-): string {
-    const bonus = buildPlayerAttributeBonusFromTalents(gameConfig, ownedTalentArray);
-    const parts : string[] = [];
-
-    const maxBoardOffset = bonus.getCoMaxBoardCountOffset() ?? 0;
-    if (maxBoardOffset !== 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B1489)}: ${maxBoardOffset > 0 ? `+${maxBoardOffset}` : maxBoardOffset}`);
-    }
-
-    const boardCostOffset = bonus.getCoBoardCostPercentageOffset() ?? 0;
-    if (boardCostOffset !== 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CoBoardCostPercentageOffset)}: ${boardCostOffset > 0 ? `+${boardCostOffset}` : boardCostOffset}%`);
-    }
-
-    const zoneRadiusOffset = bonus.getCoZoneRadiusOffset() ?? 0;
-    if (zoneRadiusOffset !== 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CoZoneRadiusOffset)}: ${zoneRadiusOffset > 0 ? `+${zoneRadiusOffset}` : zoneRadiusOffset}`);
-    }
-
-    const copEnergy = bonus.getCopOverridingBaseEnergy();
-    if (copEnergy != null) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.CopOverridingBaseEnergy)}: ${copEnergy}`);
-    }
-
-    const scopEnergy = bonus.getScopOverridingBaseEnergy();
-    if (scopEnergy != null) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.ScopOverridingBaseEnergy)}: ${scopEnergy}`);
-    }
-
-    const passiveSkillCount = bonus.getAdditionalPassiveSkillIdList().length;
-    if (passiveSkillCount > 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0576)} +${passiveSkillCount}`);
-    }
-
-    const copSkillCount = bonus.getAdditionalCopSkillIdList().length;
-    if (copSkillCount > 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0577)} +${copSkillCount}`);
-    }
-
-    const scopSkillCount = bonus.getAdditionalScopSkillIdList().length;
-    if (scopSkillCount > 0) {
-        parts.push(`${Lang_Utils.getText(Lang_TextType.TextType.B0578)} +${scopSkillCount}`);
-    }
-
-    return parts.length > 0 ? parts.join(`\n`) : Lang_Utils.getText(Lang_TextType.TextType.None);
-}
-
 export function createDefaultSkinIdArray(
     playersCountUnneutral : number,
     preferredSkinIdArray? : readonly number[] | null,

@@ -5,7 +5,6 @@ import {
     GamePanels_Manager,
     Helpers_GameFlow,
     Helpers_ImageSource,
-    Helpers_Misc,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
@@ -46,13 +45,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupCo!             : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _imgCoHead!           : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelCoName!         : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelCoEnergyType!   : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelGold!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelTotalScore!     : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnAbandonRun!       : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _labelOwnedTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelBonusSummary!   : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelNoOwned!        : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _listOwnedTalent!     : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
 
@@ -163,7 +160,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const coId       = this._worldSave?.getCoId();
         if ((gameConfig != null) && (coId != null)) {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonCoInfoPanel, { gameConfig, coId });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonCoInfoPanel, { gameConfig : gameConfig, coId : coId });
         }
     }
 
@@ -413,13 +410,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const coName = gameConfig.getCoBasicCfg(coId)?.getName() ?? `CO#${coId}`;
         this._imgCoHead.loadSource(Helpers_ImageSource.getCoHead(gameConfig, coId) ?? Lang_Constants.UndefinedError);
         this._labelCoName.setText(coName);
-        this._labelCoEnergyType.setText(Lang_Utils.getCoEnergyTypeName(worldSave.getLockedCoEnergyTypeId()) ?? Lang_Constants.UndefinedError);
         this._labelGold.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()}`);
         this._labelTotalScore.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()}`);
 
         // Owned Talents
         const ownedArray = worldSave.getOwnedTalentArray();
-        this._labelBonusSummary.setText(RogueLike_Utils.formatPlayerAttributeBonusSummary(gameConfig, ownedArray));
         const canUseShop       = this._checkCanUseShop(worldSave);
         const willClearWarSave = this._checkWillClearWarSave(worldSave);
         const ownedData: DataForOwnedTalentRenderer[] = [];
@@ -431,14 +426,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const talentId = owned.getTalentId();
             if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
                 ownedData.push({
-                    talentId,
-                    count,
-                    ownedArray,
-                    gameConfig,
+                    talentId             : talentId,
+                    count                : count,
+                    ownedArray           : ownedArray,
+                    gameConfig           : gameConfig,
                     gold                 : worldSave.getGold(),
-                    canUseShop,
-                    willClearWarSave,
-                    coId,
+                    canUseShop           : canUseShop,
+                    willClearWarSave     : willClearWarSave,
+                    coId                 : coId,
                     lockedCoEnergyTypeId : worldSave.getLockedCoEnergyTypeId(),
                 });
             }
@@ -517,16 +512,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const blockingSet      = mutexGroupId !== 0 ? ownedMutexToTalent.get(mutexGroupId) : null;
             const hasMutexConflict = (blockingSet != null) && ([...blockingSet].some(id => id !== talentId));
             shopData.push({
-                slotIndex,
-                talentId,
-                isSold   : item.getIsSold(),
-                gold     : worldSave.getGold(),
-                canUseShop,
-                willClearWarSave,
-                ownedCount,
-                ownedArray,
-                hasMutexConflict,
-                gameConfig,
+                slotIndex        : slotIndex,
+                talentId         : talentId,
+                isSold           : item.getIsSold(),
+                gold             : worldSave.getGold(),
+                canUseShop       : canUseShop,
+                willClearWarSave : willClearWarSave,
+                ownedCount       : ownedCount,
+                ownedArray       : ownedArray,
+                hasMutexConflict : hasMutexConflict,
+                gameConfig       : gameConfig,
             });
         }
         this._labelNoShopItems.setIsVisible(shopData.length <= 0);
@@ -565,8 +560,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             if (this._loadedMapLevelKey !== levelKey) {
                 this._loadedMapLevelKey = levelKey;
                 this._zoomMap.showMapByMapData({
-                    mapRawData,
-                    gameConfig,
+                    mapRawData        : mapRawData,
+                    gameConfig        : gameConfig,
                     overridingPlayers : null,
                 });
             }
@@ -685,13 +680,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const aiCoId     = playerRule.getRlwAiCoId();
             const isHuman    = aiCoId == null;
             dataArray.push({
-                playerIndex,
-                teamIndex  : playerRule.getTeamIndex(),
-                isHuman,
-                coId       : isHuman ? worldSave.getCoId() : aiCoId,
-                skinId     : this._skinIdArray[playerIndex - 1],
-                gameConfig,
-                panel      : this,
+                playerIndex : playerIndex,
+                teamIndex   : playerRule.getTeamIndex(),
+                isHuman     : isHuman,
+                coId        : isHuman ? worldSave.getCoId() : aiCoId,
+                skinId      : this._skinIdArray[playerIndex - 1],
+                gameConfig  : gameConfig,
+                panel       : this,
             });
         }
         await this._listForce.bindData(dataArray);
@@ -802,7 +797,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
             getContent : () => openData.willClearWarSave
                 ? `${baseText}\n${Lang_Utils.getText(Lang_TextType.TextType.A1042)}`
                 : baseText,
-            callback   : () => RogueLike_Mains_Gateway.reqRlwShopSellTalent(openData.talentId),
+            callback : () => RogueLike_Mains_Gateway.reqRlwShopSellTalent(openData.talentId),
         });
     }
 }

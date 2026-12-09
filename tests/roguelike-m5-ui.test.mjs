@@ -301,14 +301,14 @@ test('formatPlayerAttributeBonusSummary formats empty and stacked multi-bonus bu
   assert.match(summary, /SCOP \+2/)
 })
 
-test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
+test('AllSkins.json, Dict.ts, and internal.ts register all 6 M5 RLW panels and SpmMainMenuPanel entry', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
   const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+  const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
 
   const expectedPanels = [
     'RlwCampaignListPanel',
-    'RlwInitialCoSelectPanel',
     'RlwCampPanel',
     'RlwPostBattleConfirmPanel',
     'RlwTalentRewardPanel',
@@ -323,6 +323,9 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
     assert.ok(dictSrc.includes(skinKey), `Missing skinName ${skinKey} in Dict.ts`)
     assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internal.ts`)
   }
+
+  assert.ok(!('rogueLike/views/RlwInitialCoSelectPanel.exml' in allSkins), 'RlwInitialCoSelectPanel.exml should be removed from AllSkins.json')
+  assert.ok(campaignListSrc.includes('CommonChooseSingleCoIdPanel'), 'RlwCampaignListPanel.ts must use CommonChooseSingleCoIdPanel')
 
   const spmSkinText = JSON.stringify(allSkins['singlePlayerMode/SpmMainMenuPanel.exml'])
   assert.ok(spmSkinText.includes('_btnRogueLike'), 'SpmMainMenuPanel.exml must contain _btnRogueLike')
