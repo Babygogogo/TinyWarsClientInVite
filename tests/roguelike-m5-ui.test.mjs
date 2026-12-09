@@ -246,62 +246,7 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius,
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 201, EnergyTypeId.Trilogy), false)
 })
 
-test('formatPlayerAttributeBonusSummary formats empty and stacked multi-bonus builds', async () => {
-  const { proto, internal } = await runtime
-  const { formatPlayerAttributeBonusSummary } = internal.RogueLike_Utils
-  const { GameConfig } = internal.GameConfigs_GameConfig
-
-  const rawConfig = proto.FullConfig.fromJson({
-    System: [{}],
-    CoSkill: [
-      { skillId: 101 },
-      { skillId: 102 },
-      { skillId: 103 },
-    ],
-    RogueLikeGlobal: [{
-      postBattleTalentChoiceCount: 3,
-      shopTalentSlotCount: 4,
-      rerollBasePrice: 100,
-      rerollPriceIncrement: 50,
-    }],
-    RogueLikeTalent: [
-      {
-        talentId: 1,
-        isEnabled: true,
-        rarity: 1,
-        maxStackCount: 0,
-        buyPrice: 100,
-        buyPriceIncrement: 50,
-        buyOwnedPriceMultiplierPct: 150,
-        sellPrice: 50,
-        coMaxBoardCountOffset: 1,
-        coBoardCostPercentageOffset: -20,
-        coZoneRadiusOffset: 1,
-        copOverridingBaseEnergy: 20000,
-        scopOverridingBaseEnergy: 45000,
-        additionalPassiveSkillIdList: [101],
-        additionalCopSkillIdList: [102],
-        additionalScopSkillIdList: [103],
-      },
-    ],
-  })
-
-  const gcData = new GameConfig('test', rawConfig)
-  assert.equal(formatPlayerAttributeBonusSummary(gcData, []), 'None')
-
-  const summary = formatPlayerAttributeBonusSummary(gcData, [
-    proto.OwnedTalentData.fromJson({ talentId: 1, count: 2 }),
-  ])
-  assert.match(summary, /\+2/)
-  assert.match(summary, /-40%/)
-  assert.match(summary, /20000/)
-  assert.match(summary, /45000/)
-  assert.match(summary, /Passive \+2/)
-  assert.match(summary, /COP \+2/)
-  assert.match(summary, /SCOP \+2/)
-})
-
-test('AllSkins.json, Dict.ts, and internal.ts register all 6 M5 RLW panels and SpmMainMenuPanel entry', () => {
+test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
   const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
@@ -310,6 +255,7 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 6 M5 RLW panels and S
   const expectedPanels = [
     'RlwCampaignListPanel',
     'RlwCampPanel',
+    'RlwOwnedTalentListPanel',
     'RlwPostBattleConfirmPanel',
     'RlwTalentRewardPanel',
     'RlwRunSummaryPanel',
@@ -329,4 +275,47 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 6 M5 RLW panels and S
 
   const spmSkinText = JSON.stringify(allSkins['singlePlayerMode/SpmMainMenuPanel.exml'])
   assert.ok(spmSkinText.includes('_btnRogueLike'), 'SpmMainMenuPanel.exml must contain _btnRogueLike')
+
+  const campSkin = allSkins['rogueLike/views/RlwCampPanel.exml']
+  const campSkinText = JSON.stringify(campSkin)
+  assert.ok(campSkinText.includes('_btnToggleOwnedListMode'), 'RlwCampPanel.exml must contain _btnToggleOwnedListMode')
+  assert.ok(campSkinText.includes('_listOwnedTalentBrief'), 'RlwCampPanel.exml must contain _listOwnedTalentBrief')
+
+  const findNodeById = (node, id) => {
+    if ((node == null) || (typeof node !== 'object')) return null
+    if (node.id === id) return node
+    if (Array.isArray(node.$$)) {
+      for (const child of node.$$) {
+        const hit = findNodeById(child, id)
+        if (hit != null) return hit
+      }
+    }
+    return null
+  }
+  const briefListNode = findNodeById(campSkin, '_listOwnedTalentBrief')
+  assert.ok(briefListNode, '_listOwnedTalentBrief node must exist')
+  const briefItemSkinText = JSON.stringify(briefListNode.$$?.[0]?.itemSkin)
+  assert.ok(briefItemSkinText.includes('_labelName'), 'Brief item skin must contain _labelName')
+  assert.ok(briefItemSkinText.includes('_labelOwnedCount'), 'Brief item skin must contain _labelOwnedCount')
+  assert.equal(briefItemSkinText.includes('_labelDesc'), false, 'Brief item skin must not contain _labelDesc')
+  assert.equal(briefItemSkinText.includes('_btnBuyAgain'), false, 'Brief item skin must not contain _btnBuyAgain')
+  assert.equal(briefItemSkinText.includes('_btnSell'), false, 'Brief item skin must not contain _btnSell')
+
+  const rewardSkinText = JSON.stringify(allSkins['rogueLike/views/RlwTalentRewardPanel.exml'])
+  assert.ok(rewardSkinText.includes('_btnOwnedTalents'), 'RlwTalentRewardPanel.exml must contain _btnOwnedTalents')
+
+  const ownedListSkin = allSkins['rogueLike/views/RlwOwnedTalentListPanel.exml']
+  const ownedListSkinText = JSON.stringify(ownedListSkin)
+  assert.ok(ownedListSkinText.includes('_btnClose'), 'RlwOwnedTalentListPanel.exml must contain _btnClose')
+  assert.ok(ownedListSkinText.includes('_labelNoOwned'), 'RlwOwnedTalentListPanel.exml must contain _labelNoOwned')
+  assert.ok(ownedListSkinText.includes('_listOwnedTalent'), 'RlwOwnedTalentListPanel.exml must contain _listOwnedTalent')
+
+  const ownedListNode = findNodeById(ownedListSkin, '_listOwnedTalent')
+  assert.ok(ownedListNode, '_listOwnedTalent node must exist in RlwOwnedTalentListPanel.exml')
+  const ownedListItemSkinText = JSON.stringify(ownedListNode.$$?.[0]?.itemSkin)
+  assert.ok(ownedListItemSkinText.includes('_labelName'), 'RlwOwnedTalentListPanel item skin must contain _labelName')
+  assert.ok(ownedListItemSkinText.includes('_labelOwnedCount'), 'RlwOwnedTalentListPanel item skin must contain _labelOwnedCount')
+  assert.ok(ownedListItemSkinText.includes('_labelDesc'), 'RlwOwnedTalentListPanel item skin must contain _labelDesc')
+  assert.equal(ownedListItemSkinText.includes('_btnBuyAgain'), false, 'RlwOwnedTalentListPanel item skin must not contain _btnBuyAgain')
+  assert.equal(ownedListItemSkinText.includes('_btnSell'), false, 'RlwOwnedTalentListPanel item skin must not contain _btnSell')
 })

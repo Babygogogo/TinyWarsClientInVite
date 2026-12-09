@@ -15,6 +15,8 @@ import {
     Sounds_Constants,
     Sounds_SoundPlayer,
     TaskObjectives_Utils,
+    Timer_TimerModel,
+    Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Utils_ServerErrorCode,
@@ -40,79 +42,92 @@ import { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePl
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
-    private readonly _btnBack!             : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _labelProgress!       : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupCo!             : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _imgCoHead!           : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _labelCoName!         : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelGold!           : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelTotalScore!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnAbandonRun!       : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnBack!                  : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _labelOwnedTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelNoOwned!        : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listOwnedTalent!     : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
+    private readonly _groupNavigator!           : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelSinglePlayer!        : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelRogueLike!           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelCamp!                : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _labelRightTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnToggleRightMode!  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelProgress!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupCo!                  : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _imgCoHead!                : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _labelCoName!              : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelGold!                : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelTotalScore!          : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private readonly _groupShop!           : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelNoShopItems!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listShopTalent!      : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForShopTalentRenderer>;
-    private readonly _btnReroll!           : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupTalent!              : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelOwnedTitle!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnToggleOwnedListMode!   : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelNoOwned!             : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listOwnedTalent!          : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
+    private readonly _listOwnedTalentBrief!     : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentBriefRenderer>;
 
-    private readonly _groupNextLevel!      : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _zoomMap!             : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
-    private readonly _labelLevelName!      : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupDifficultyButtons! : Ui_Interfaces_IUiLayout.IUiLayout;
-    private readonly _btnDiff1!            : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnDiff2!            : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnDiff3!            : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnDiff4!            : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _labelRuleMetrics!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelLevelIntel!     : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelForcesTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listForce!           : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForForceRenderer>;
-    private readonly _groupBattleActions!  : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _btnStartLevel!       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnLoadWarSave!      : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRestartLevel!     : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupMain!                : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelRightTitle!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnToggleRightMode!       : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _worldSave            : WorldSave | null = null;
-    private _warSave              : WarSave | null = null;
-    private _gameConfig           : GameConfigs_GameConfig.GameConfig | null = null;
-    private _campaignInfo         : RlwCampaignInfo | null = null;
-    private _nextMapRawData       : MapRawData | null = null;
-    private _selectedDifficultyId : RogueLike_Constants.DifficultyId | null = null;
-    private _skinIdArray          : number[] = [];
-    private _isViewingShop        : boolean | null = null;
-    private _loadedMapLevelKey    = ``;
-    private _refreshVersion       = 0;
+    private readonly _groupShop!                : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelNoShopItems!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listShopTalent!           : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForShopTalentRenderer>;
+    private readonly _btnReroll!                : Ui_Interfaces_IUiButton.IUiButton;
+
+    private readonly _groupNextLevel!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _zoomMap!                  : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
+    private readonly _labelLevelName!           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupDifficultyButtons!   : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _btnDiff1!                 : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnDiff2!                 : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnDiff3!                 : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnDiff4!                 : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelRuleMetrics!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelLevelIntel!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelForcesTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listForce!                : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForForceRenderer>;
+
+    private readonly _groupBattleActions!       : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _btnStartLevel!            : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnLoadWarSave!           : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRestartLevel!          : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnAbandonRun!            : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _worldSave              : WorldSave | null = null;
+    private _warSave                : WarSave | null = null;
+    private _gameConfig             : GameConfigs_GameConfig.GameConfig | null = null;
+    private _campaignInfo           : RlwCampaignInfo | null = null;
+    private _nextMapRawData         : MapRawData | null = null;
+    private _selectedDifficultyId   : RogueLike_Constants.DifficultyId | null = null;
+    private _skinIdArray            : number[] = [];
+    private _isViewingShop          : boolean | null = null;
+    private _isOwnedTalentBriefMode = false;
+    private _loadedMapLevelKey      = ``;
+    private _refreshVersion         = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
-            { ui : this._btnBack,            callback : this._onTouchedBtnBack },
-            { ui : this._groupCo,            callback : this._onTouchedGroupCo },
-            { ui : this._btnAbandonRun,      callback : this._onTouchedBtnAbandonRun },
-            { ui : this._btnToggleRightMode, callback : this._onTouchedBtnToggleRightMode },
-            { ui : this._btnReroll,          callback : this._onTouchedBtnReroll },
-            { ui : this._btnDiff1,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Easy) },
-            { ui : this._btnDiff2,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Normal) },
-            { ui : this._btnDiff3,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Hard) },
-            { ui : this._btnDiff4,           callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Nightmare) },
-            { ui : this._btnStartLevel,      callback : this._onTouchedBtnStartLevel },
-            { ui : this._btnLoadWarSave,     callback : this._onTouchedBtnLoadWarSave },
-            { ui : this._btnRestartLevel,    callback : this._onTouchedBtnRestartLevel },
+            { ui : this._btnBack,                   callback : this._onTouchedBtnBack },
+            { ui : this._groupCo,                   callback : this._onTouchedGroupCo },
+            { ui : this._btnAbandonRun,             callback : this._onTouchedBtnAbandonRun },
+            { ui : this._btnToggleOwnedListMode,    callback : this._onTouchedBtnToggleOwnedListMode },
+            { ui : this._btnToggleRightMode,        callback : this._onTouchedBtnToggleRightMode },
+            { ui : this._btnReroll,                 callback : this._onTouchedBtnReroll },
+            { ui : this._btnDiff1,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Easy) },
+            { ui : this._btnDiff2,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Normal) },
+            { ui : this._btnDiff3,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Hard) },
+            { ui : this._btnDiff4,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Nightmare) },
+            { ui : this._btnStartLevel,             callback : this._onTouchedBtnStartLevel },
+            { ui : this._btnLoadWarSave,            callback : this._onTouchedBtnLoadWarSave },
+            { ui : this._btnRestartLevel,           callback : this._onTouchedBtnRestartLevel },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
-            { type : "MsgRlwStartLevel",               callback : this._onNotifyMsgRlwStartLevel },
-            { type : "MsgRlwStartLevelFailed",         callback : this._onNotifyMsgRlwStartLevelFailed },
-            { type : "MsgRlwShopBuyTalent",            callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwShopBuyOwnedTalent",       callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwShopSellTalent",           callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwShopReroll",               callback : this._onNotifyWorldSaveUpdated },
-            { type : "MsgRlwAbandonRun",               callback : this._onNotifyMsgRlwAbandonRun },
+            { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
+            { type : "MsgRlwStartLevel",            callback : this._onNotifyMsgRlwStartLevel },
+            { type : "MsgRlwStartLevelFailed",      callback : this._onNotifyMsgRlwStartLevelFailed },
+            { type : "MsgRlwShopBuyTalent",         callback : this._onNotifyWorldSaveUpdated },
+            { type : "MsgRlwShopBuyOwnedTalent",    callback : this._onNotifyWorldSaveUpdated },
+            { type : "MsgRlwShopSellTalent",        callback : this._onNotifyWorldSaveUpdated },
+            { type : "MsgRlwShopReroll",            callback : this._onNotifyWorldSaveUpdated },
+            { type : "MsgRlwAbandonRun",            callback : this._onNotifyMsgRlwAbandonRun },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
             if ((GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) != null)
@@ -125,12 +140,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
 
         this._listOwnedTalent.setItemRendererClass(OwnedTalentRenderer);
+        this._listOwnedTalentBrief.setItemRendererClass(OwnedTalentBriefRenderer);
         this._listShopTalent.setItemRendererClass(ShopTalentRenderer);
         this._listForce.setItemRendererClass(ForceRenderer);
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
-        this._isViewingShop = null;
+        this._isViewingShop          = null;
+        this._isOwnedTalentBriefMode = false;
         await this._refreshAll(true);
     }
 
@@ -140,6 +157,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._loadedMapLevelKey = ``;
         await Promise.all([
             this._listOwnedTalent.removeAllItems(),
+            this._listOwnedTalentBrief.removeAllItems(),
             this._listShopTalent.removeAllItems(),
             this._listForce.removeAllItems(),
         ]);
@@ -170,6 +188,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1031),
             callback   : () => RogueLike_Mains_Gateway.reqRlwAbandonRun(),
         });
+    }
+
+    private async _onTouchedBtnToggleOwnedListMode(): Promise<void> {
+        this._isOwnedTalentBriefMode = !this._isOwnedTalentBriefMode;
+        await this._updateOwnedTalentArea();
     }
 
     private _onTouchedBtnToggleRightMode(): void {
@@ -382,6 +405,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         this._btnBack.setLangText(Lang_TextType.TextType.B0146);
+        this._labelSinglePlayer.setLangText(Lang_TextType.TextType.B0138);
+        this._labelRogueLike.setLangText(Lang_TextType.TextType.RogueLike);
+        this._labelCamp.setLangText(Lang_TextType.TextType.RlwCamp);
+        this._groupNavigator.arrangeItems();
+
         this._btnAbandonRun.setLangText(Lang_TextType.TextType.RlwAbandonRun);
         this._labelOwnedTitle.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._labelNoOwned.setLangText(Lang_TextType.TextType.None);
@@ -414,34 +442,76 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelTotalScore.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()}`);
 
         // Owned Talents
-        const ownedArray = worldSave.getOwnedTalentArray();
-        const canUseShop       = this._checkCanUseShop(worldSave);
-        const willClearWarSave = this._checkWillClearWarSave(worldSave);
-        const ownedData: DataForOwnedTalentRenderer[] = [];
-        for (const owned of ownedArray) {
-            const count = owned.getCount();
-            if (count <= 0) {
-                continue;
-            }
-            const talentId = owned.getTalentId();
-            if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
-                ownedData.push({
-                    talentId             : talentId,
-                    count                : count,
-                    ownedArray           : ownedArray,
-                    gameConfig           : gameConfig,
-                    gold                 : worldSave.getGold(),
-                    canUseShop           : canUseShop,
-                    willClearWarSave     : willClearWarSave,
-                    coId                 : coId,
-                    lockedCoEnergyTypeId : worldSave.getLockedCoEnergyTypeId(),
-                });
-            }
-        }
-        this._labelNoOwned.setIsVisible(ownedData.length <= 0);
-        await this._listOwnedTalent.bindData(ownedData);
+        await this._updateOwnedTalentArea();
 
         await this._updateRightArea();
+    }
+
+    private async _updateOwnedTalentArea(): Promise<void> {
+        const worldSave  = this._worldSave;
+        const gameConfig = this._gameConfig;
+        if ((worldSave == null) || (gameConfig == null)) {
+            return;
+        }
+
+        const isBrief = this._isOwnedTalentBriefMode;
+        this._btnToggleOwnedListMode.setLangText(isBrief ? Lang_TextType.TextType.B1187 : Lang_TextType.TextType.B1186);
+        this._listOwnedTalent.setIsVisible(!isBrief);
+        this._listOwnedTalentBrief.setIsVisible(isBrief);
+
+        const ownedArray = worldSave.getOwnedTalentArray();
+        if (isBrief) {
+            const briefData: DataForOwnedTalentBriefRenderer[] = [];
+            for (const owned of ownedArray) {
+                const count = owned.getCount();
+                if (count <= 0) {
+                    continue;
+                }
+                const talentId = owned.getTalentId();
+                if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
+                    briefData.push({
+                        talentId   : talentId,
+                        count      : count,
+                        gameConfig : gameConfig,
+                    });
+                }
+            }
+            this._labelNoOwned.setIsVisible(briefData.length <= 0);
+            await Promise.all([
+                this._listOwnedTalent.removeAllItems(),
+                this._listOwnedTalentBrief.bindData(briefData),
+            ]);
+        } else {
+            const canUseShop       = this._checkCanUseShop(worldSave);
+            const willClearWarSave = this._checkWillClearWarSave(worldSave);
+            const coId             = worldSave.getCoId();
+            const ownedData: DataForOwnedTalentRenderer[] = [];
+            for (const owned of ownedArray) {
+                const count = owned.getCount();
+                if (count <= 0) {
+                    continue;
+                }
+                const talentId = owned.getTalentId();
+                if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
+                    ownedData.push({
+                        talentId             : talentId,
+                        count                : count,
+                        ownedArray           : ownedArray,
+                        gameConfig           : gameConfig,
+                        gold                 : worldSave.getGold(),
+                        canUseShop           : canUseShop,
+                        willClearWarSave     : willClearWarSave,
+                        coId                 : coId,
+                        lockedCoEnergyTypeId : worldSave.getLockedCoEnergyTypeId(),
+                    });
+                }
+            }
+            this._labelNoOwned.setIsVisible(ownedData.length <= 0);
+            await Promise.all([
+                this._listOwnedTalentBrief.removeAllItems(),
+                this._listOwnedTalent.bindData(ownedData),
+            ]);
+        }
     }
 
     private async _updateRightArea(): Promise<void> {
@@ -457,7 +527,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const showShop = hasShop && !!this._isViewingShop;
         this._groupShop.setIsVisible(showShop);
         this._groupNextLevel.setIsVisible(!showShop);
-        this._groupBattleActions.setIsVisible(true);
 
         if (showShop) {
             this._labelRightTitle.setLangText(Lang_TextType.TextType.RlwTalentShop);
@@ -547,7 +616,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((mapRawData == null) || (!isLevelEnabled)) {
             this._zoomMap.clearMap();
             this._loadedMapLevelKey = ``;
-            this._labelLevelName.setText(`#${levelId} (${Lang_Utils.getText(Lang_TextType.TextType.A1037)})`);
+            this._labelLevelName.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1542)}: (${Lang_Utils.getText(Lang_TextType.TextType.A1037)})`);
             this._groupDifficultyButtons.removeAllItems(false);
             this._btnDiff1.setIsVisible(false);
             this._btnDiff2.setIsVisible(false);
@@ -567,8 +636,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
             const levelName = Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? `#${levelId}`;
             this._labelLevelName.setText(isRevisionMatch
-                ? `#${levelId} ${levelName}`
-                : `#${levelId} ${levelName} (${Lang_Utils.getText(Lang_TextType.TextType.A1036)})`);
+                ? `${Lang_Utils.getText(Lang_TextType.TextType.B1542)}: ${levelName}`
+                : `${Lang_Utils.getText(Lang_TextType.TextType.B1542)}: ${levelName} (${Lang_Utils.getText(Lang_TextType.TextType.A1036)})`);
             this._updateNextLevelInfo();
             await this._updateForceList();
         }
@@ -577,9 +646,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             && isLevelEnabled
             && isRevisionMatch
             && RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, this._warSave);
-        this._btnStartLevel.setIsVisible(!hasValidWarSave);
-        this._btnLoadWarSave.setIsVisible(hasValidWarSave);
-        this._btnRestartLevel.setIsVisible(hasValidWarSave);
+
+        {
+            const group = this._groupBattleActions;
+            group.removeAllItems(false);
+
+            if (!hasValidWarSave) {
+                group.addItem(this._btnStartLevel, false);
+            } else {
+                group.addItem(this._btnLoadWarSave, false);
+                group.addItem(this._btnRestartLevel, false);
+            }
+            group.addItem(this._btnAbandonRun, false);
+
+            group.arrangeItems();
+        }
     }
 
     private _updateNextLevelInfo(): void {
@@ -691,6 +772,53 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
         await this._listForce.bindData(dataArray);
     }
+
+    protected override async _showOpenAnimation(): Promise<void> {
+        Tween_Executor.Executor.reset({
+            obj        : this._btnBack,
+            beginProps : { customAlpha : 0, customY : -20 },
+            endProps   : { customAlpha : 1, customY : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupNavigator,
+            beginProps : { customAlpha : 0, customY : -20 },
+            endProps   : { customAlpha : 1, customY : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupTalent,
+            beginProps : { customAlpha : 0, customX : -20 },
+            endProps   : { customAlpha : 1, customX : 20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupMain,
+            beginProps : { customAlpha : 0 },
+            endProps   : { customAlpha : 1 },
+        });
+        await Timer_TimerModel.wait();
+    }
+    protected override async _showCloseAnimation(): Promise<void> {
+        Tween_Executor.Executor.reset({
+            obj        : this._btnBack,
+            beginProps : { customAlpha : 1, customY : 20 },
+            endProps   : { customAlpha : 0, customY : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupNavigator,
+            beginProps : { customAlpha : 1, customY : 20 },
+            endProps   : { customAlpha : 0, customY : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupTalent,
+            beginProps : { customAlpha : 1, customX : 20 },
+            endProps   : { customAlpha : 0, customX : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupMain,
+            beginProps : { customAlpha : 1 },
+            endProps   : { customAlpha : 0 },
+        });
+        await Timer_TimerModel.wait();
+    }
 }
 
 interface DataForOwnedTalentRenderer extends Ui_Types_UiListItemData.UiListItemData {
@@ -734,7 +862,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         const maxStackCount = cfg.getMaxStackCount();
         this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
         this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
-        this._labelOwnedCount.setText(RogueLike_Utils.formatOwnedTalentCountText(count, maxStackCount));
+        this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
 
         const canShowBuyAgain = canUseShop
@@ -799,6 +927,35 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
                 : baseText,
             callback : () => RogueLike_Mains_Gateway.reqRlwShopSellTalent(openData.talentId),
         });
+    }
+}
+
+interface DataForOwnedTalentBriefRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    talentId   : number;
+    count      : number;
+    gameConfig : GameConfigs_GameConfig.GameConfig;
+}
+class OwnedTalentBriefRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOwnedTalentBriefRenderer> {
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const { talentId, count, gameConfig } = openData;
+        const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
+        if (cfg == null) {
+            return;
+        }
+
+        const rarity        = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const maxStackCount = cfg.getMaxStackCount();
+        this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+        this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
+        this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
     }
 }
 

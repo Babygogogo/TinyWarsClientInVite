@@ -29,12 +29,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _group!       : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelStatus! : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listOffer!   : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOfferRenderer>;
-    private readonly _btnSkip!     : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _listOffer!       : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOfferRenderer>;
+    private readonly _btnOwnedTalents! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnSkip!         : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _gameConfig       : GameConfigs_GameConfig.GameConfig | null = null;
+    private _ownedTalentArray : readonly OwnedTalentData[] = [];
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
-            { ui : this._btnSkip, callback : this._onTouchedBtnSkip },
+            { ui : this._btnOwnedTalents, callback : this._onTouchedBtnOwnedTalents },
+            { ui : this._btnSkip,         callback : this._onTouchedBtnSkip },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged",       callback : this._onNotifyLanguageChanged },
@@ -52,8 +57,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        this._gameConfig       = null;
+        this._ownedTalentArray = [];
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
         await this._listOffer.removeAllItems();
         await super._onClosed();
+    }
+
+    private _onTouchedBtnOwnedTalents(): void {
+        if (this._gameConfig != null) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+                gameConfig       : this._gameConfig,
+                ownedTalentArray : this._ownedTalentArray,
+            });
+        }
     }
 
     private _onTouchedBtnSkip(): void {
@@ -75,6 +92,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _updateView(): Promise<void> {
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwPostBattleTalent);
+        this._btnOwnedTalents.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._btnSkip.setLangText(Lang_TextType.TextType.RlwSkip);
 
         const worldSave = await RogueLike_Mains_Provider.getWorldSave();
@@ -94,6 +112,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             : await GameConfigs_Provider.getLatestGameConfig();
 
         const ownedArray = worldSave.getOwnedTalentArray();
+        this._gameConfig       = gameConfig;
+        this._ownedTalentArray = ownedArray;
         this._labelStatus.setText(
             `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${RogueLike_Utils.getTotalOwnedTalentCount(ownedArray)}`,
         );

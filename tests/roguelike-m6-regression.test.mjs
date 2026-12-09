@@ -49,6 +49,7 @@ const runtime = (async () => {
     CommonBlockPanel: 'CommonBlockPanel',
     CommonAlertPanel: 'CommonAlertPanel',
     RlwCampaignListPanel: 'RlwCampaignListPanel',
+    RlwOwnedTalentListPanel: 'RlwOwnedTalentListPanel',
     RlwPostBattleConfirmPanel: 'RlwPostBattleConfirmPanel',
     RlwTalentRewardPanel: 'RlwTalentRewardPanel',
     RlwRunSummaryPanel: 'RlwRunSummaryPanel',
@@ -505,7 +506,6 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
   internal.Lang_Utils.getTextForYesOrNo = v => (v ? 'Yes' : 'No')
   internal.Lang_Utils.getPlayerForceName = i => `P${i}`
   internal.Lang_Utils.getPlayerTeamName = i => `T${i}`
-  internal.RogueLike_Utils.formatPlayerAttributeBonusSummary = () => 'None'
   internal.RogueLike_Utils.getDifficultyNameTextType = () => 'Normal'
 
   const loadPanel = filename => {
@@ -532,9 +532,11 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const campPanel = new RlwCampPanelMod.Panel()
     campPanel.setPanelConfig('RlwCampPanel')
     for (const key of [
-      '_btnBack', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
-      '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_labelOwnedTitle', '_labelBonusSummary',
-      '_labelNoOwned', '_listOwnedTalent', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
+      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+      '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
+      '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
+      '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
+      '_groupMain', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
       '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
       '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4', '_labelRuleMetrics',
       '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions', '_btnStartLevel',
@@ -624,7 +626,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
     const rewardPanel = new RlwTalentRewardPanelMod.Panel()
     rewardPanel.setPanelConfig('RlwTalentRewardPanel')
-    for (const key of ['_imgMask', '_group', '_labelTitle', '_labelStatus', '_listOffer', '_btnSkip']) {
+    for (const key of ['_imgMask', '_group', '_labelTitle', '_labelStatus', '_listOffer', '_btnOwnedTalents', '_btnSkip']) {
       rewardPanel[key] = makeUiStub()
     }
     rewardPanel.updateOnLoadedSkin()
@@ -946,7 +948,6 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   internal.Lang_Utils.getTextForYesOrNo = v => (v ? 'Yes' : 'No')
   internal.Lang_Utils.getPlayerForceName = i => `P${i}`
   internal.Lang_Utils.getPlayerTeamName = i => `T${i}`
-  internal.RogueLike_Utils.formatPlayerAttributeBonusSummary = () => 'None'
   internal.RogueLike_Utils.createDefaultSkinIdArray = (n) => Array.from({ length: n }, (_, i) => i + 1)
 
   const wsReady = proto.WorldSave.fromJson({
@@ -982,9 +983,11 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const campPanel = new context.exports.Panel()
   campPanel.setPanelConfig('RlwCampPanel')
   for (const key of [
-    '_btnBack', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
-    '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_labelOwnedTitle', '_labelBonusSummary',
-    '_labelNoOwned', '_listOwnedTalent', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
+    '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
+    '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
+    '_groupMain', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
     '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
     '_labelLevelName', '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce',
     '_groupBattleActions', '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel',
@@ -1032,5 +1035,510 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
     provider.getLevelMapRawData = origGetLevelMapRawData
     provider.getCampaignInfo = origGetCampaignInfo
     provider.getUserSave = origGetUserSave
+  }
+})
+
+test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list via _btnToggleOwnedListMode', async () => {
+  const { internal, proto } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const noop = () => {}
+  const makeTrackedBtn = () => ({
+    visible: null,
+    langText: null,
+    text: null,
+    alpha: 1,
+    setLangText(t) { this.langText = t },
+    setText(t) { this.text = t },
+    setTextColor: noop,
+    setAlpha(a) { this.alpha = a },
+    setIsVisible(v) { this.visible = v },
+    setIsTouchEnabled: noop,
+  })
+  const makeTrackedList = () => ({
+    visible: null,
+    rendererClass: null,
+    boundData: null,
+    removeAllCalls: 0,
+    setItemRendererClass(cls) { this.rendererClass = cls },
+    setIsVisible(v) { this.visible = v },
+    async bindData(data) { this.boundData = data },
+    async removeAllItems() {
+      ++this.removeAllCalls
+      this.boundData = []
+    },
+  })
+  const makeTrackedLabel = () => ({
+    visible: null,
+    text: null,
+    color: null,
+    langText: null,
+    setLangText(t) { this.langText = t },
+    setText(t) { this.text = t },
+    setTextColor(c) { this.color = c },
+    setIsVisible(v) { this.visible = v },
+  })
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setTextColor: noop,
+    setAlpha: noop,
+    setIsVisible: noop,
+    setIsTouchEnabled: noop,
+    loadSource: noop,
+    clearMap: noop,
+    showMapByMapData: noop,
+    setItemRendererClass: noop,
+    addItem: noop,
+    arrangeItems: noop,
+    bindData: async () => {},
+    removeAllItems: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._uiListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel() {}
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() { this.close() }
+    async close() {
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {
+    constructor() { this._openData = null }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _doApplyOpenData() {}
+  }
+
+  const talentCfg = {
+    getTalentId: () => 11,
+    getRarity: () => internal.RogueLike_Constants.RarityId.Rare,
+    getMaxStackCount: () => 3,
+    getNameTextId: () => 1001,
+    getDescTextId: () => 1002,
+    getIsEnabled: () => true,
+    getSellPrice: () => 50,
+    getCoEnergyTypeId: () => 0,
+    getConMinCoZoneRadius: () => null,
+    getConMaxCoZoneRadius: () => null,
+  }
+  const fakeGameConfig = {
+    getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+    getRogueLikeTalentCfg: id => (id === 11 ? talentCfg : null),
+    getRogueLikeGlobalCfg: () => ({ getRerollBasePrice: () => 100, getRerollPriceIncrement: () => 50 }),
+    getDefaultWeatherType: () => 1,
+    getTextArray: id => (id === 1001 ? ['Test Talent'] : ['Test Desc']),
+  }
+
+  const origGetLevelMapRawData = provider.getLevelMapRawData
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origGetUserSave = provider.getUserSave
+  Object.assign(internal, {
+    FloatText: { showLang: noop },
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeGameConfig,
+      getLatestGameConfig: async () => fakeGameConfig,
+    },
+    Helpers_ImageSource: { getCoHead: () => '', getCoHeadFrame: () => '' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    TaskObjectives_Utils: { trimAndClone: () => null },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    WarRules_Utils_CommonData: { getPlayerRule: () => ({ getTeamIndex: () => 1, getRlwAiCoId: () => null }) },
+  })
+  internal.Lang_TextType.TextType.B1186 = 'B1186'
+  internal.Lang_TextType.TextType.B1187 = 'B1187'
+  internal.Lang_TextType.TextType.RlwOwnedTalents = 'RlwOwnedTalents'
+  internal.Lang_TextType.TextType.RlwGold = 'RlwGold'
+  internal.Lang_TextType.TextType.B1114 = 'B1114'
+  internal.Lang_TextType.TextType.RlwLevel = 'RlwLevel'
+  internal.Lang_TextType.TextType.RlwTalentShop = 'RlwTalentShop'
+  internal.Lang_TextType.TextType.RlwStartLevel = 'RlwStartLevel'
+  internal.Lang_TextType.TextType.RlwLoadWarSave = 'RlwLoadWarSave'
+  internal.Lang_TextType.TextType.RlwRestartLevel = 'RlwRestartLevel'
+  internal.Lang_TextType.TextType.RlwAbandonRun = 'RlwAbandonRun'
+  internal.Lang_TextType.TextType.RlwForceColors = 'RlwForceColors'
+  internal.Lang_TextType.TextType.RlwDifficultyEasy = 'RlwDifficultyEasy'
+  internal.Lang_TextType.TextType.RlwDifficultyNormal = 'RlwDifficultyNormal'
+  internal.Lang_TextType.TextType.RlwDifficultyHard = 'RlwDifficultyHard'
+  internal.Lang_TextType.TextType.RlwDifficultyNightmare = 'RlwDifficultyNightmare'
+  internal.Lang_Utils.getLanguageText = () => 'TestMap'
+  internal.Lang_Utils.getCurrentLanguageType = () => 1
+  internal.RogueLike_Utils.getTalentName = () => 'Test Talent'
+  internal.RogueLike_Utils.getTalentDesc = () => 'Test Desc'
+  internal.RogueLike_Utils.formatOwnedTalentCountText = (count, max) => `Owned x ${count}/${max}`
+  internal.RogueLike_Utils.getRarityColor = () => 0x4FC3F7
+  internal.RogueLike_Utils.checkIsCoCompatibleWithTalent = () => true
+  internal.RogueLike_Utils.createDefaultSkinIdArray = n => Array.from({ length: n }, (_, i) => i + 1)
+
+  const wsWithTalents = proto.WorldSave.fromJson({
+    rlwCampaignId: 1,
+    configVersion: 'D0000000',
+    phase: internal.RogueLike_Constants.RunPhase.LevelReady,
+    timestamp: 600,
+    coId: 10001,
+    lockedCoEnergyTypeId: 1,
+    currentLevelId: 1,
+    currentDifficultyId: 0,
+    ownedTalentArray: [{ talentId: 11, count: 2 }],
+  })
+  provider.getUserSave = async () => ({ worldSave: wsWithTalents, warSave: null })
+  provider.getCampaignInfo = async () => ({
+    getNameArray: () => [],
+    getEnabledLevelIdArray: () => [1],
+  })
+  provider.getLevelMapRawData = async () => null
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+  const campPanel = new context.exports.Panel()
+  campPanel.setPanelConfig('RlwCampPanel')
+  for (const key of [
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
+    '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelNoOwned', '_groupMain', '_labelRightTitle', '_btnToggleRightMode',
+    '_groupShop', '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+    '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4',
+    '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions',
+    '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel',
+  ]) {
+    campPanel[key] = makeUiStub()
+  }
+  campPanel._btnToggleOwnedListMode = makeTrackedBtn()
+  campPanel._listOwnedTalent = makeTrackedList()
+  campPanel._listOwnedTalentBrief = makeTrackedList()
+
+  try {
+    campPanel.updateOnLoadedSkin()
+    const toggleListener = campPanel._uiListeners.find(v => v.ui === campPanel._btnToggleOwnedListMode)
+    assert.ok(toggleListener, '_btnToggleOwnedListMode click listener must be registered')
+    assert.ok(campPanel._listOwnedTalentBrief.rendererClass, 'Brief renderer class must be registered')
+
+    // Default on open: detailed list
+    await campPanel.open()
+    assert.equal(campPanel._listOwnedTalent.visible, true)
+    assert.equal(campPanel._listOwnedTalentBrief.visible, false)
+    assert.equal(campPanel._listOwnedTalent.boundData.length, 1)
+    assert.equal(campPanel._listOwnedTalentBrief.boundData.length, 0)
+    assert.equal(campPanel._btnToggleOwnedListMode.langText, 'B1186')
+
+    // Toggle to brief list
+    await campPanel._onTouchedBtnToggleOwnedListMode()
+    assert.equal(campPanel._listOwnedTalent.visible, false)
+    assert.equal(campPanel._listOwnedTalentBrief.visible, true)
+    assert.equal(campPanel._listOwnedTalent.boundData.length, 0)
+    assert.equal(campPanel._listOwnedTalentBrief.boundData.length, 1)
+    assert.equal(campPanel._btnToggleOwnedListMode.langText, 'B1187')
+    assert.deepEqual(Object.keys(campPanel._listOwnedTalentBrief.boundData[0]).sort(), ['count', 'gameConfig', 'talentId'])
+
+    // Verify brief renderer populates only name + count without desc/buy/sell
+    const BriefRendererCls = campPanel._listOwnedTalentBrief.rendererClass
+    const briefRenderer = new BriefRendererCls()
+    briefRenderer._labelName = makeTrackedLabel()
+    briefRenderer._labelOwnedCount = makeTrackedLabel()
+    briefRenderer.setOpenData(campPanel._listOwnedTalentBrief.boundData[0])
+    briefRenderer._doApplyOpenData()
+    assert.equal(briefRenderer._labelName.text, 'Test Talent')
+    assert.equal(briefRenderer._labelName.color, 0x4FC3F7)
+    assert.equal(briefRenderer._labelOwnedCount.text, 'x 2/3')
+
+    // Toggle back to detailed list
+    await campPanel._onTouchedBtnToggleOwnedListMode()
+    assert.equal(campPanel._listOwnedTalent.visible, true)
+    assert.equal(campPanel._listOwnedTalentBrief.visible, false)
+    assert.equal(campPanel._listOwnedTalent.boundData.length, 1)
+    assert.equal(campPanel._btnToggleOwnedListMode.langText, 'B1186')
+
+    // Switch back to brief, then close & reopen -> resets to detailed list
+    await campPanel._onTouchedBtnToggleOwnedListMode()
+    assert.equal(campPanel._listOwnedTalentBrief.visible, true)
+    await campPanel.close()
+    await campPanel.open()
+    assert.equal(campPanel._listOwnedTalent.visible, true)
+    assert.equal(campPanel._listOwnedTalentBrief.visible, false)
+    assert.equal(campPanel._btnToggleOwnedListMode.langText, 'B1186')
+
+    await campPanel.close()
+  } finally {
+    provider.getLevelMapRawData = origGetLevelMapRawData
+    provider.getCampaignInfo = origGetCampaignInfo
+    provider.getUserSave = origGetUserSave
+  }
+})
+
+test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and RlwOwnedTalentListPanel renders read-only talent items', async () => {
+  const { internal, proto, openedPanels, closedPanels, resetEvents } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
+  const ownedDictMatch = dictSrc.match(/RlwOwnedTalentListPanel\s*:\s*\{[\s\S]*?\}/)
+  assert.ok(ownedDictMatch, 'RlwOwnedTalentListPanel entry must exist in Dict.ts')
+  assert.ok(
+    ownedDictMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud2'),
+    'RlwOwnedTalentListPanel must use DisplayLayerId.Hud2',
+  )
+
+  const noop = () => {}
+  const makeTrackedBtn = () => ({
+    langText: null,
+    setLangText(t) { this.langText = t },
+    setText: noop,
+    setIsVisible: noop,
+  })
+  const makeTrackedLabel = () => ({
+    visible: null,
+    text: null,
+    color: null,
+    langText: null,
+    setLangText(t) { this.langText = t },
+    setText(t) { this.text = t },
+    setTextColor(c) { this.color = c },
+    setIsVisible(v) { this.visible = v },
+  })
+  const makeTrackedList = () => ({
+    rendererClass: null,
+    boundData: null,
+    removeAllCalls: 0,
+    setItemRendererClass(cls) { this.rendererClass = cls },
+    async bindData(data) { this.boundData = data },
+    async removeAllItems() {
+      ++this.removeAllCalls
+      this.boundData = []
+    },
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._uiListeners = []
+      this._panelConfig = null
+      this._openData = null
+      this._closeOnTouchedMask = false
+      this._escapeEnabled = false
+      this._escapeCallback = undefined
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() { this._closeOnTouchedMask = true }
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel(cb) {
+      this._escapeEnabled = true
+      this._escapeCallback = cb
+    }
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() {
+      internal.GamePanels_Manager.closePanel(this.getPanelConfig())
+      this.close()
+    }
+    async close() {
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {
+    constructor() { this._openData = null }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _doApplyOpenData() {}
+  }
+
+  const talentCfg = {
+    getTalentId: () => 11,
+    getRarity: () => internal.RogueLike_Constants.RarityId.Rare,
+    getMaxStackCount: () => 3,
+    getNameTextId: () => 1001,
+    getDescTextId: () => 1002,
+  }
+  const fakeGameConfig = {
+    getRogueLikeTalentCfg: id => (id === 11 ? talentCfg : null),
+  }
+
+  const origGetWorldSave = provider.getWorldSave
+  const origGameConfigsProvider = internal.GameConfigs_Provider
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origGetTalentName = internal.RogueLike_Utils.getTalentName
+  const origGetTalentDesc = internal.RogueLike_Utils.getTalentDesc
+  const origFormatTalentCountText = internal.RogueLike_Utils.formatTalentCountText
+  const origGetRarityColor = internal.RogueLike_Utils.getRarityColor
+
+  Object.assign(internal, {
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeGameConfig,
+      getLatestGameConfig: async () => fakeGameConfig,
+    },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+  })
+  internal.RogueLike_Utils.getTalentName = () => 'Test Talent'
+  internal.RogueLike_Utils.getTalentDesc = () => 'Test Desc'
+  internal.RogueLike_Utils.formatTalentCountText = (count, max) => (max > 0 ? `${count}/${max}` : `${count}`)
+  internal.RogueLike_Utils.getRarityColor = () => 0x4FC3F7
+
+  const loadPanel = filename => {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const context = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(compiled, context)
+    return context.exports
+  }
+
+  try {
+    const wsReward = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.PostBattleReward,
+      timestamp: 700,
+      gold: 150,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      currentLevelId: 2,
+      ownedTalentArray: [
+        { talentId: 11, count: 2 },
+        { talentId: 12, count: 0 },
+        { talentId: 999, count: 1 },
+      ],
+      postBattleTalentOfferArray: [11],
+    })
+    provider.getWorldSave = async () => wsReward
+
+    const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
+    const rewardPanel = new RlwTalentRewardPanelMod.Panel()
+    rewardPanel.setPanelConfig('RlwTalentRewardPanel')
+    rewardPanel._imgMask = {}
+    rewardPanel._group = {}
+    rewardPanel._labelTitle = makeTrackedLabel()
+    rewardPanel._labelStatus = makeTrackedLabel()
+    rewardPanel._listOffer = makeTrackedList()
+    rewardPanel._btnOwnedTalents = makeTrackedBtn()
+    rewardPanel._btnSkip = makeTrackedBtn()
+    rewardPanel.updateOnLoadedSkin()
+
+    resetEvents()
+    await rewardPanel.open()
+    assert.equal(rewardPanel._btnOwnedTalents.langText, 'RlwOwnedTalents')
+
+    const ownedBtnListener = rewardPanel._uiListeners.find(v => v.ui === rewardPanel._btnOwnedTalents)
+    assert.ok(ownedBtnListener, '_btnOwnedTalents click listener must be registered')
+    ownedBtnListener.callback.call(rewardPanel)
+
+    assert.equal(openedPanels.length, 1)
+    assert.equal(openedPanels[0].panel, 'RlwOwnedTalentListPanel')
+    assert.equal(openedPanels[0].data.gameConfig, fakeGameConfig)
+    assert.equal(openedPanels[0].data.ownedTalentArray.length, 3)
+
+    const RlwOwnedTalentListPanelMod = loadPanel('rogueLike/views/RlwOwnedTalentListPanel')
+    const ownedListPanel = new RlwOwnedTalentListPanelMod.Panel()
+    ownedListPanel.setPanelConfig('RlwOwnedTalentListPanel')
+    ownedListPanel._imgMask = {}
+    ownedListPanel._group = {}
+    ownedListPanel._labelTitle = makeTrackedLabel()
+    ownedListPanel._btnClose = {}
+    ownedListPanel._labelNoOwned = makeTrackedLabel()
+    ownedListPanel._listOwnedTalent = makeTrackedList()
+    ownedListPanel.updateOnLoadedSkin()
+
+    assert.equal(ownedListPanel._escapeEnabled, true, 'RlwOwnedTalentListPanel must enable Esc close')
+    assert.equal(ownedListPanel._escapeCallback, undefined, 'RlwOwnedTalentListPanel must use default Esc close')
+    assert.equal(ownedListPanel._closeOnTouchedMask, true, 'RlwOwnedTalentListPanel must enable close on touched mask')
+    assert.ok(ownedListPanel._listOwnedTalent.rendererClass, 'RlwOwnedTalentListPanel must register OwnedTalentRenderer')
+
+    ownedListPanel.setOpenData(openedPanels[0].data)
+    await ownedListPanel.open()
+    assert.equal(ownedListPanel._labelTitle.langText, 'RlwOwnedTalents')
+    assert.equal(ownedListPanel._labelNoOwned.langText, 'None')
+    assert.equal(ownedListPanel._labelNoOwned.visible, false)
+    assert.equal(ownedListPanel._listOwnedTalent.boundData.length, 1)
+    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].talentId, 11)
+    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].count, 2)
+    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].gameConfig, fakeGameConfig)
+
+    const RendererCls = ownedListPanel._listOwnedTalent.rendererClass
+    const renderer = new RendererCls()
+    renderer._labelName = makeTrackedLabel()
+    renderer._labelOwnedCount = makeTrackedLabel()
+    renderer._labelDesc = makeTrackedLabel()
+    renderer.setOpenData(ownedListPanel._listOwnedTalent.boundData[0])
+    renderer._doApplyOpenData()
+    assert.equal(renderer._labelName.text, 'Test Talent')
+    assert.equal(renderer._labelName.color, 0x4FC3F7)
+    assert.equal(renderer._labelOwnedCount.text, 'x 2/3')
+    assert.equal(renderer._labelDesc.text, 'Test Desc')
+
+    // Empty owned talents shows _labelNoOwned
+    ownedListPanel.setOpenData({ gameConfig: fakeGameConfig, ownedTalentArray: [] })
+    await ownedListPanel._doApplyOpenData()
+    assert.equal(ownedListPanel._labelNoOwned.visible, true)
+    assert.equal(ownedListPanel._listOwnedTalent.boundData.length, 0)
+
+    await ownedListPanel.close()
+    assert.ok(ownedListPanel._listOwnedTalent.removeAllCalls >= 1)
+
+    // Closing RlwTalentRewardPanel closes RlwOwnedTalentListPanel
+    resetEvents()
+    await rewardPanel.close()
+    assert.ok(closedPanels.includes('RlwOwnedTalentListPanel'))
+  } finally {
+    provider.getWorldSave = origGetWorldSave
+    internal.GameConfigs_Provider = origGameConfigsProvider
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.RogueLike_Utils.getTalentName = origGetTalentName
+    internal.RogueLike_Utils.getTalentDesc = origGetTalentDesc
+    internal.RogueLike_Utils.formatTalentCountText = origFormatTalentCountText
+    internal.RogueLike_Utils.getRarityColor = origGetRarityColor
   }
 })
