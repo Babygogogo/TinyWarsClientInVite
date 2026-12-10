@@ -519,7 +519,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const playerInTurn = war.getPlayerInTurn();
         if ((playerInTurn.getPlayerIndex() === war.getPlayerIndexLoggedIn()) &&
             (playerInTurn.getUserId() === Users_Model.getSelfUserId()) &&
-            (playerInTurn.getActiveTalentDrawOfferArray().length > 0)
+            (playerInTurn.getActiveTalentDraw() != null)
         ) {
             this._isWaitingOpenTalentDrawPanel = false;
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
@@ -546,7 +546,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const remainingCount = (player.getActiveTalentDrawOfferArray().length > 0 ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
+        const remainingCount = (player.getActiveTalentDraw() != null ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
         if (remainingCount <= 0) {
             btn.setIsVisible(false);
             return;
@@ -576,7 +576,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (playerInTurn.getActiveTalentDrawOfferArray().length > 0) {
+        if (playerInTurn.getActiveTalentDraw() != null) {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
             return;

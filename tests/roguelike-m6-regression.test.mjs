@@ -1328,15 +1328,22 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     setIsVisible(v) { this.visible = v },
   })
   const makeTrackedList = () => ({
+    visible: null,
     rendererClass: null,
     boundData: null,
     removeAllCalls: 0,
     setItemRendererClass(cls) { this.rendererClass = cls },
+    setIsVisible(v) { this.visible = v },
     async bindData(data) { this.boundData = data },
     async removeAllItems() {
       ++this.removeAllCalls
       this.boundData = []
     },
+  })
+  const makeTrackedContainer = () => ({
+    visible: null,
+    setIsVisible(v) { this.visible = v },
+    arrangeItems: noop,
   })
 
   class MockUiPanel {
@@ -1486,25 +1493,44 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     ownedListPanel._imgMask = {}
     ownedListPanel._group = {}
     ownedListPanel._labelTitle = makeTrackedLabel()
+    ownedListPanel._groupPlayerSwitch = makeTrackedContainer()
+    ownedListPanel._groupPlayer = makeTrackedContainer()
+    ownedListPanel._labelPlayerName = makeTrackedLabel()
+    ownedListPanel._labelPlayer = makeTrackedLabel()
+    ownedListPanel._btnPreviousPlayer = makeTrackedBtn()
+    ownedListPanel._btnNextPlayer = makeTrackedBtn()
+    ownedListPanel._btnToggleOwnedListMode = makeTrackedBtn()
     ownedListPanel._btnClose = {}
     ownedListPanel._labelNoOwned = makeTrackedLabel()
     ownedListPanel._listOwnedTalent = makeTrackedList()
+    ownedListPanel._listOwnedTalentBrief = makeTrackedList()
     ownedListPanel.updateOnLoadedSkin()
 
     assert.equal(ownedListPanel._escapeEnabled, true, 'RlwOwnedTalentListPanel must enable Esc close')
     assert.equal(ownedListPanel._escapeCallback, undefined, 'RlwOwnedTalentListPanel must use default Esc close')
     assert.equal(ownedListPanel._closeOnTouchedMask, true, 'RlwOwnedTalentListPanel must enable close on touched mask')
     assert.ok(ownedListPanel._listOwnedTalent.rendererClass, 'RlwOwnedTalentListPanel must register OwnedTalentRenderer')
+    assert.ok(ownedListPanel._listOwnedTalentBrief.rendererClass, 'RlwOwnedTalentListPanel must register OwnedTalentBriefRenderer')
 
     ownedListPanel.setOpenData(openedPanels[0].data)
     await ownedListPanel.open()
     assert.equal(ownedListPanel._labelTitle.langText, 'RlwOwnedTalents')
     assert.equal(ownedListPanel._labelNoOwned.langText, 'None')
     assert.equal(ownedListPanel._labelNoOwned.visible, false)
+    assert.equal(ownedListPanel._groupPlayerSwitch.visible, false)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.visible, true)
+    assert.equal(ownedListPanel._listOwnedTalent.visible, false)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.boundData.length, 1)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.boundData[0].talentId, 11)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.boundData[0].count, 2)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.boundData[0].gameConfig, fakeGameConfig)
+
+    const toggleListener = ownedListPanel._uiListeners.find(v => v.ui === ownedListPanel._btnToggleOwnedListMode)
+    assert.ok(toggleListener, 'RlwOwnedTalentListPanel must register _btnToggleOwnedListMode listener')
+    await toggleListener.callback.call(ownedListPanel)
+    assert.equal(ownedListPanel._listOwnedTalent.visible, true)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.visible, false)
     assert.equal(ownedListPanel._listOwnedTalent.boundData.length, 1)
-    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].talentId, 11)
-    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].count, 2)
-    assert.equal(ownedListPanel._listOwnedTalent.boundData[0].gameConfig, fakeGameConfig)
 
     const RendererCls = ownedListPanel._listOwnedTalent.rendererClass
     const renderer = new RendererCls()
@@ -1521,11 +1547,14 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     // Empty owned talents shows _labelNoOwned
     ownedListPanel.setOpenData({ gameConfig: fakeGameConfig, ownedTalentArray: [] })
     await ownedListPanel._doApplyOpenData()
+    assert.equal(ownedListPanel._groupPlayerSwitch.visible, false)
     assert.equal(ownedListPanel._labelNoOwned.visible, true)
+    assert.equal(ownedListPanel._listOwnedTalentBrief.boundData.length, 0)
     assert.equal(ownedListPanel._listOwnedTalent.boundData.length, 0)
 
     await ownedListPanel.close()
     assert.ok(ownedListPanel._listOwnedTalent.removeAllCalls >= 1)
+    assert.ok(ownedListPanel._listOwnedTalentBrief.removeAllCalls >= 1)
 
     // Closing RlwTalentRewardPanel closes RlwOwnedTalentListPanel
     resetEvents()

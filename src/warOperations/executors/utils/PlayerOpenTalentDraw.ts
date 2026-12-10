@@ -14,6 +14,7 @@ import {
 } from "../../../internal.ts";
 import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import type { WoPlayerOpenTalentDraw } from "../../../proto/schema/CommonProto/WarOperation/WoPlayerOpenTalentDraw.ts";
+import { ActiveTalentDraw } from "../../../proto/schema/CommonProto/WarSerialization/ActiveTalentDraw.ts";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPlayerOpenTalentDraw, isFast: boolean): Promise<void> {
@@ -49,8 +50,10 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, _operation: WoP
         rarityTable         : ticket.getRarityWeightMultipliers(),
         randomNumberManager : war.getRandomNumberManager(),
     });
-    playerInTurn.setActiveTalentDrawOfferArray(offers, false);
-    playerInTurn.setActiveTalentDrawUnusedScore(ticket.getUnusedScore(), false);
+    playerInTurn.setActiveTalentDraw(ActiveTalentDraw.fromJson({
+        offerArray  : offers,
+        unusedScore : ticket.getUnusedScore(),
+    }), false);
 
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     changedThings.addPlayer(playerInTurn);
@@ -99,8 +102,10 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
         });
     }
 
-    playerInTurn.setActiveTalentDrawOfferArray(offers, !isFast);
-    playerInTurn.setActiveTalentDrawUnusedScore(ticket.getUnusedScore(), !isFast);
+    playerInTurn.setActiveTalentDraw(ActiveTalentDraw.fromJson({
+        offerArray  : offers,
+        unusedScore : ticket.getUnusedScore(),
+    }), !isFast);
 
     if (!isFast) {
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));

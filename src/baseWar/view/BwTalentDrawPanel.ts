@@ -8,6 +8,7 @@ import {
     MultiPlayerWar_Model_MpwWar,
     RogueLike_Constants,
     RogueLike_Utils,
+    RogueLike_War,
     SinglePlayerWars_LocalGateway,
     SinglePlayerWars_War,
     Ui_Components_UiListItemRenderer,
@@ -89,7 +90,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 MultiPlayerWar_Model_MpwProxy.reqMpwExecuteWarOperation(
                     war,
                     WoContainer.fromJson({
-                        WoPlayerClaimTalentDraw : { talentId },
+                        WoPlayerClaimTalentDraw : { talentId : talentId },
                     }),
                 );
             }
@@ -114,10 +115,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSkip(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning())) {
+            this.closePanel();
+            return;
+        }
+
+        const isRlw      = war instanceof RogueLike_War.War;
+        const bonusScore = isRlw ? RogueLike_Utils.calculateSkipActiveTalentDrawScoreGainForWar(war) : 0;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSkip),
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1039),
-            callback   : () => { void this.claimTalent(0); },
+            getContent : () => isRlw
+                ? Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatConfirmSkipInBattleTalentDrawWithScore, bonusScore)
+                : Lang_Utils.getText(Lang_TextType.TextType.ConfirmSkipInBattleTalentDraw),
+            callback : () => {
+                void this.claimTalent(0);
+            },
         });
     }
 
@@ -131,7 +144,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this.closePanel();
             return;
         }
-        if (war.getPlayerInTurn().getActiveTalentDrawOfferArray().length <= 0) {
+        if (war.getPlayerInTurn().getActiveTalentDraw() == null) {
             this.closePanel();
         }
     }
@@ -144,7 +157,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const playerInTurn = war.getPlayerInTurn();
-        const offerIds     = playerInTurn.getActiveTalentDrawOfferArray();
+        const offerIds     = playerInTurn.getActiveTalentDraw()?.getOfferArray() ?? [];
         if (offerIds.length <= 0) {
             this.closePanel();
             return;
@@ -166,7 +179,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         for (const talentId of offerIds) {
             if (gcData.getRogueLikeTalentCfg(talentId) != null) {
                 dataArray.push({
-                    talentId,
+                    talentId   : talentId,
                     gameConfig : gcData,
                     ownedCount : RogueLike_Utils.getOwnedTalentCount(ownedArray, talentId),
                     player     : playerInTurn,

@@ -576,7 +576,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const remainingCount = (player.getActiveTalentDrawOfferArray().length > 0 ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
+        const remainingCount = (player.getActiveTalentDraw() != null ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
         if (remainingCount <= 0) {
             btn.setIsVisible(false);
             return;
@@ -606,7 +606,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (playerInTurn.getActiveTalentDrawOfferArray().length > 0) {
+        if (playerInTurn.getActiveTalentDraw() != null) {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
             return;
@@ -630,7 +630,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         void (async () => {
             await SinglePlayerWars_LocalGateway.reqPlayerOpenTalentDraw(war);
-            if (war.getIsRunning() && (war.getPlayerInTurn().getActiveTalentDrawOfferArray().length > 0)) {
+            if (war.getIsRunning() && (war.getPlayerInTurn().getActiveTalentDraw() != null)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
             }
         })();

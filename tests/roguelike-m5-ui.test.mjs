@@ -307,10 +307,11 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   const ownedListSkin = allSkins['rogueLike/views/RlwOwnedTalentListPanel.exml']
   const ownedListSkinText = JSON.stringify(ownedListSkin)
   assert.ok(ownedListSkinText.includes('_btnClose'), 'RlwOwnedTalentListPanel.exml must contain _btnClose')
+  assert.ok(ownedListSkinText.includes('_groupPlayerSwitch'), 'RlwOwnedTalentListPanel.exml must contain _groupPlayerSwitch')
   assert.ok(ownedListSkinText.includes('_groupPlayer'), 'RlwOwnedTalentListPanel.exml must contain _groupPlayer')
   assert.ok(ownedListSkinText.includes('_labelPlayerName'), 'RlwOwnedTalentListPanel.exml must contain _labelPlayerName')
   assert.ok(ownedListSkinText.includes('_labelPlayer'), 'RlwOwnedTalentListPanel.exml must contain _labelPlayer')
-  assert.ok(ownedListSkinText.includes('_groupButtons'), 'RlwOwnedTalentListPanel.exml must contain _groupButtons')
+  assert.equal(ownedListSkinText.includes('_groupButtons'), false, 'RlwOwnedTalentListPanel.exml must not contain _groupButtons')
   assert.ok(ownedListSkinText.includes('_btnPreviousPlayer'), 'RlwOwnedTalentListPanel.exml must contain _btnPreviousPlayer')
   assert.ok(ownedListSkinText.includes('_btnNextPlayer'), 'RlwOwnedTalentListPanel.exml must contain _btnNextPlayer')
   assert.ok(ownedListSkinText.includes('_btnToggleOwnedListMode'), 'RlwOwnedTalentListPanel.exml must contain _btnToggleOwnedListMode')
@@ -406,6 +407,10 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
     langText: null,
     setLangText(v) { this.langText = v },
   })
+  const createContainer = () => ({
+    visible: true,
+    setIsVisible(v) { this.visible = v },
+  })
   const createLayout = () => ({
     visible: true,
     items: [],
@@ -444,14 +449,14 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   panel._imgMask = {}
   panel._group = {}
   panel._labelTitle = createLabel()
-  panel._btnClose = createButton()
+  panel._groupPlayerSwitch = createContainer()
   panel._groupPlayer = createLayout()
   panel._labelPlayerName = createLabel()
   panel._labelPlayer = createLabel()
-  panel._groupButtons = createLayout()
   panel._btnPreviousPlayer = createButton()
   panel._btnNextPlayer = createButton()
   panel._btnToggleOwnedListMode = createButton()
+  panel._btnClose = createButton()
   panel._labelNoOwned = createLabel()
   panel._listOwnedTalent = createScrollList()
   panel._listOwnedTalentBrief = createScrollList()
@@ -477,9 +482,8 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   // Open in multi-force war mode: defaults to brief mode & initialPlayerIndex
   panel._openData = { gameConfig, war: fakeWar, initialPlayerIndex: 1 }
   await panel._doApplyOpenData()
-  assert.equal(panel._groupPlayer.visible, true)
+  assert.equal(panel._groupPlayerSwitch.visible, true)
   assert.equal(panel._labelPlayer.text, 'P1')
-  assert.deepEqual(panel._groupButtons.items, [panel._btnPreviousPlayer, panel._btnNextPlayer, panel._btnToggleOwnedListMode])
   assert.equal(panel._listOwnedTalentBrief.visible, true)
   assert.equal(panel._listOwnedTalent.visible, false)
   assert.equal(panel._btnToggleOwnedListMode.langText, 'B1187')
@@ -514,11 +518,25 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   await click(panel._btnPreviousPlayer)
   assert.equal(panel._labelPlayer.text, 'P3')
 
-  // Open in single-list mode (no war): hides force display & force switch buttons, resets to brief mode
+  // Open in single-force war mode: hides _groupPlayerSwitch while still showing P1 talents
+  const singleForceWar = {
+    getPlayersCountUnneutral: () => 1,
+    getPlayerIndexInTurn: () => 1,
+    getPlayer: () => ({
+      getOwnedTalentArray: () => p1Talents,
+    }),
+  }
+  panel._openData = { gameConfig, war: singleForceWar, initialPlayerIndex: 1 }
+  await panel._doApplyOpenData()
+  assert.equal(panel._groupPlayerSwitch.visible, false)
+  assert.equal(panel._listOwnedTalentBrief.visible, true)
+  assert.equal(panel._listOwnedTalentBrief.data.length, 1)
+  assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 1)
+
+  // Open in single-list mode (no war): hides _groupPlayerSwitch, resets to brief mode
   panel._openData = { gameConfig, ownedTalentArray: p1Talents }
   await panel._doApplyOpenData()
-  assert.equal(panel._groupPlayer.visible, false)
-  assert.deepEqual(panel._groupButtons.items, [panel._btnToggleOwnedListMode])
+  assert.equal(panel._groupPlayerSwitch.visible, false)
   assert.equal(panel._listOwnedTalentBrief.visible, true)
   assert.equal(panel._listOwnedTalent.visible, false)
   assert.equal(panel._listOwnedTalentBrief.data.length, 1)

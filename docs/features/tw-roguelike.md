@@ -737,14 +737,14 @@ src/rogueLike/
 - **状态字段（`WarSerialization.SerialPlayer`）**：
   - `repeated RogueLike.OwnedTalentData ownedTalentArray = 20;`（局内已拥有天赋；RLW 开局由 `WorldSave.ownedTalentArray` 初始化，非 RLW 初始为空）
   - `repeated TalentDrawTicket pendingTalentDrawTicketArray = 21;`（FIFO 待抽奖券队列）
-  - `repeated int32 activeTalentDrawOfferArray = 22;`（当前已展开但未选定的候选 `talentId` 列表）
-  - `bool hasActiveTalentDrawOffer = 23;`（用于 `serializeForTeamIndexes` 对非本队隐藏 `activeTalentDrawOfferArray` 时仍标识待选状态）
+  - `int32 skippedTalentDrawScore = 24;`（已跳过的天赋抽奖累计提供的未抽奖得分）
+  - `ActiveTalentDraw activeTalentDraw = 25;`（当前已展开但未选定的天赋抽奖状态，包含 `offerArray` 与 `unusedScore`；`22, 23` 字段号已 `reserved`）
 - **操作 1：`WoPlayerOpenTalentDraw`（Tag `26`）**
-  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作（`userId == requesterUserId`）、`Alive`、非中立、当前无 `activeTalentDrawOfferArray`、`pendingTalentDrawTicketArray` 非空、且队首券在当前合法池下至少存在 1 个可抽天赋（空池不消耗抽奖券）。
-  - **执行**：出队队首券，固定步进 1 次主 RNG，抽出至多 `choiceCount` 个不重复且互不互斥的天赋写入 `activeTalentDrawOfferArray`。
+  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作（`userId == requesterUserId`）、`Alive`、非中立、当前无 `activeTalentDraw`、`pendingTalentDrawTicketArray` 非空、且队首券在当前合法池下至少存在 1 个可抽天赋（空池不消耗抽奖券）。
+  - **执行**：出队队首券，固定步进 1 次主 RNG，抽出至多 `choiceCount` 个不重复且互不互斥的天赋，与队首券的 `unusedScore` 一并写入 `activeTalentDraw`。
 - **操作 2：`WoPlayerClaimTalentDraw`（Tag `27`）**
-  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作、`Alive`、非中立、`activeTalentDrawOfferArray` 非空；`talentId == 0` 表示跳过，`talentId > 0` 须存在于 `activeTalentDrawOfferArray` 且满足 `isEnabled`、无互斥冲突、未达 `maxStackCount` 且未超 `AdditionalCoSkillIdList.MaxCount`。
-  - **执行**：清空 `activeTalentDrawOfferArray`；若 `talentId > 0`，向玩家叠加该天赋层数并**增量更新** `PlayerAttributeBonus`（保留战局事件此前修改的偏移量；若能量上限降低则保持当前能量不截断；变更后同步刷新迷雾视野与单位/CO 视图）。
+  - **合法性**：仅己方回合 `PhaseCode.Main`、真人操作、`Alive`、非中立、`activeTalentDraw` 非空；`talentId == 0` 表示跳过，`talentId > 0` 须存在于 `activeTalentDraw.offerArray` 且满足 `isEnabled`、无互斥冲突、未达 `maxStackCount` 且未超 `AdditionalCoSkillIdList.MaxCount`。
+  - **执行**：清空 `activeTalentDraw`；若 `talentId > 0`，向玩家叠加该天赋层数并**增量更新** `PlayerAttributeBonus`（保留战局事件此前修改的偏移量；若能量上限降低则保持当前能量不截断；变更后同步刷新迷雾视野与单位/CO 视图）；若 `talentId == 0`，将本次 `activeTalentDraw.unusedScore` 累加至 `skippedTalentDrawScore`。
 - **跨回合与结束处理**：未使用的抽奖券和已展开未选定的候选可跨回合保留；战局结束时未消费的券/候选直接作废。两个动作均计入 `executedOperationsCount` 与 `checkIsPlayerManualOperation`。
 
 ### 8.3 跨端确定性与同版本配置演化回放免疫

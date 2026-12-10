@@ -25,6 +25,7 @@ import {
 import type { CoBasicCfg } from "../proto/schema/CommonProto/Config/CoBasicCfg.ts";
 import { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import type { GridIdAndMarkTypeId } from "../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
+import type { ActiveTalentDraw } from "../proto/schema/CommonProto/WarSerialization/ActiveTalentDraw.ts";
 import type { PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 import { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import { TalentDrawTicket } from "../proto/schema/CommonProto/WarSerialization/TalentDrawTicket.ts";
@@ -57,8 +58,8 @@ export class Player implements Players_Player.Player {
     private readonly _additionalScopSkillIdList     = new Array<number>();
     private readonly _ownedTalentArray              = new Array<OwnedTalentData>();
     private readonly _pendingTalentDrawTicketArray  = new Array<TalentDrawTicket>();
-    private readonly _activeTalentDrawOfferArray    = new Array<number>();
-    private _activeTalentDrawUnusedScore            = 0;
+    private _activeTalentDraw                       : ActiveTalentDraw | null = null;
+    private _skippedTalentDrawScore                 = 0;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -149,8 +150,8 @@ export class Player implements Players_Player.Player {
 
         this.setOwnedTalentArray(data.getOwnedTalentArray(), needUpdateView);
         this.setPendingTalentDrawTicketArray(data.getPendingTalentDrawTicketArray(), needUpdateView);
-        this.setActiveTalentDrawOfferArray(data.getActiveTalentDrawOfferArray(), needUpdateView);
-        this.setActiveTalentDrawUnusedScore(data.getActiveTalentDrawUnusedScore(), needUpdateView);
+        this.setActiveTalentDraw(data.getActiveTalentDraw(), needUpdateView);
+        this.setSkippedTalentDrawScore(data.getSkippedTalentDrawScore(), needUpdateView);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -180,8 +181,8 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
-            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
+            activeTalentDraw            : this._activeTalentDraw?.toJson() ?? null,
+            skippedTalentDrawScore      : this._skippedTalentDrawScore,
         });
     }
     public serializeForTeamIndexes(teamIndexes: Set<number>): SerialPlayer {
@@ -207,8 +208,8 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
-            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
+            activeTalentDraw            : this._activeTalentDraw?.toJson() ?? null,
+            skippedTalentDrawScore      : this._skippedTalentDrawScore,
         });
     }
     public serializeForCreateSfw(): SerialPlayer {
@@ -238,8 +239,8 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
-            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
+            activeTalentDraw            : this._activeTalentDraw?.toJson() ?? null,
+            skippedTalentDrawScore      : this._skippedTalentDrawScore,
         });
     }
     public serializeForCreateMfr(): SerialPlayer {
@@ -269,8 +270,8 @@ export class Player implements Players_Player.Player {
             playerAttributeBonus        : this._serializePlayerAttributeBonus(),
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
-            activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
-            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
+            activeTalentDraw            : this._activeTalentDraw?.toJson() ?? null,
+            skippedTalentDrawScore      : this._skippedTalentDrawScore,
         });
     }
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
@@ -1081,28 +1082,39 @@ export class Player implements Players_Player.Player {
         return ticket;
     }
 
-    public getActiveTalentDrawOfferArray(): number[] {
-        return this._activeTalentDrawOfferArray.concat();
+    public getActiveTalentDraw(): ActiveTalentDraw | null {
+        return this._activeTalentDraw?.clone() ?? null;
     }
-    public setActiveTalentDrawOfferArray(offerIds: readonly number[], needUpdateView: boolean): void {
-        this._activeTalentDrawOfferArray.length = 0;
-        this._activeTalentDrawOfferArray.push(...offerIds);
-        if (offerIds.length === 0) {
-            this._activeTalentDrawUnusedScore = 0;
-        }
+    public setActiveTalentDraw(activeTalentDraw: ActiveTalentDraw | null | undefined, needUpdateView: boolean): void {
+        this._activeTalentDraw = ((activeTalentDraw != null) && (activeTalentDraw.getOfferArray().length > 0))
+            ? activeTalentDraw.clone()
+            : null;
         if ((needUpdateView) && (this.getWar2()?.getView())) {
             Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
         }
     }
 
-    public getActiveTalentDrawUnusedScore(): number {
-        return this._activeTalentDrawUnusedScore;
+    public getSkippedTalentDrawScore(): number {
+        return this._skippedTalentDrawScore;
     }
-    public setActiveTalentDrawUnusedScore(score: number, needUpdateView: boolean): void {
-        this._activeTalentDrawUnusedScore = score;
+    public setSkippedTalentDrawScore(score: number, needUpdateView: boolean): void {
+        this._skippedTalentDrawScore = score;
         if ((needUpdateView) && (this.getWar2()?.getView())) {
             Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
         }
+    }
+    public addSkippedTalentDrawScore(delta: number, needUpdateView: boolean): void {
+        if (delta <= 0) {
+            return;
+        }
+        this.setSkippedTalentDrawScore(
+            Numbers_Utils.getValueInRange({
+                minValue : 0,
+                maxValue : Numbers_Constants.MaxInt32,
+                rawValue : Math.max(0, this._skippedTalentDrawScore) + delta,
+            }),
+            needUpdateView,
+        );
     }
 
     public addOwnedTalentAndApplyBonus(talentId: number, gcData: GameConfigs_GameConfig.GameConfig, needUpdateView: boolean): void {

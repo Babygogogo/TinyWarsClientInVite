@@ -3608,7 +3608,9 @@ export const TextType = {
     HelpWeaAddPlayerTalentDrawExprActDrawCount : 1063,
     HelpWeaAddPlayerTalentDrawExprActRarityWeightMultipliers : 1064,
     HelpWeaAddPlayerTalentDrawExprActUnusedDrawScore : 1065,
+    ConfirmSkipInBattleTalentDraw : 1066,
     FormatPlayerTalentDrawExprBrief : 3387,
+    FormatConfirmSkipInBattleTalentDrawWithScore : 3388,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

@@ -16,6 +16,7 @@ import {
     type GameConfigs_GameConfig,
     type Players_Player,
     type RandomNumbers_Manager,
+    type RogueLike_War,
 } from "../internal.ts";
 import type { RogueLikeGlobalCfg } from "../proto/schema/CommonProto/Config/RogueLikeGlobalCfg.ts";
 import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
@@ -61,14 +62,78 @@ export function getUnusedTalentDrawScoreForWar(war: BaseWar_Model_War.War): numb
         return 0;
     }
 
-    let totalScore = 0;
+    let totalScore = Math.max(0, humanPlayer.getSkippedTalentDrawScore());
     for (const ticket of humanPlayer.getPendingTalentDrawTicketArray()) {
         totalScore += Math.max(0, ticket.getUnusedScore());
     }
-    if (humanPlayer.getActiveTalentDrawOfferArray().length > 0) {
-        totalScore += Math.max(0, humanPlayer.getActiveTalentDrawUnusedScore());
+    const activeDraw = humanPlayer.getActiveTalentDraw();
+    if ((activeDraw != null) && (activeDraw.getOfferArray().length > 0)) {
+        totalScore += Math.max(0, activeDraw.getUnusedScore());
     }
-    return totalScore;
+    return Numbers_Utils.getValueInRange({
+        minValue : 0,
+        maxValue : Numbers_Constants.MaxInt32,
+        rawValue : totalScore,
+    });
+}
+
+export function calculateSkipActiveTalentDrawScoreGainForWar(war: RogueLike_War.War): number {
+    const humanPlayer = war.getPlayerManager().getAllPlayers(false).find(p => p.getUserId() != null);
+    const activeDraw  = humanPlayer?.getActiveTalentDraw();
+    if ((humanPlayer == null) || (activeDraw == null) || (activeDraw.getOfferArray().length <= 0)) {
+        return 0;
+    }
+
+    const activeUnusedScore = Math.max(0, activeDraw.getUnusedScore());
+    if (activeUnusedScore <= 0) {
+        return 0;
+    }
+
+    let otherUnusedScore = Math.max(0, humanPlayer.getSkippedTalentDrawScore());
+    for (const ticket of humanPlayer.getPendingTalentDrawTicketArray()) {
+        otherUnusedScore += Math.max(0, ticket.getUnusedScore());
+    }
+    const unusedScoreIfClaim = Numbers_Utils.getValueInRange({
+        minValue : 0,
+        maxValue : Numbers_Constants.MaxInt32,
+        rawValue : otherUnusedScore,
+    });
+    const unusedScoreIfSkip = Numbers_Utils.getValueInRange({
+        minValue : 0,
+        maxValue : Numbers_Constants.MaxInt32,
+        rawValue : otherUnusedScore + activeUnusedScore,
+    });
+
+    const settings                = war.getSettingsForRlw();
+    const turns                   = war.getTurnManager().getTurnIndex();
+    const nextOperationsCount     = war.getExecutedOperationManager().getExecutedOperationsCount() + 1;
+    const taskObjectiveScore      = Numbers_Utils.getValueInInt32(war.getTaskObjectiveManager().getScore());
+    const scoreMultiplierPct      = settings.getScoreMultiplierPct();
+    const guaranteedScore         = settings.getGuaranteedScore();
+    const standardTurns           = settings.getStandardTurns();
+    const standardOperationsCount = settings.getStandardOperationsCount();
+
+    const scoreIfSkip = calculateLevelScore({
+        standardTurns           : standardTurns,
+        standardOperationsCount : standardOperationsCount,
+        turns                   : turns,
+        executedOperationsCount : nextOperationsCount,
+        taskObjectiveScore      : taskObjectiveScore,
+        unusedTalentDrawScore   : unusedScoreIfSkip,
+        scoreMultiplierPct      : scoreMultiplierPct,
+        guaranteedScore         : guaranteedScore,
+    });
+    const scoreIfClaim = calculateLevelScore({
+        standardTurns           : standardTurns,
+        standardOperationsCount : standardOperationsCount,
+        turns                   : turns,
+        executedOperationsCount : nextOperationsCount,
+        taskObjectiveScore      : taskObjectiveScore,
+        unusedTalentDrawScore   : unusedScoreIfClaim,
+        scoreMultiplierPct      : scoreMultiplierPct,
+        guaranteedScore         : guaranteedScore,
+    });
+    return Math.max(0, scoreIfSkip - scoreIfClaim);
 }
 
 export function calculateGoldEarned(levelScore: number): number {

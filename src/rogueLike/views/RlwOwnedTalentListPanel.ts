@@ -1,4 +1,5 @@
 import {
+    Helpers_ImageSource,
     Lang_TextType,
     Lang_Utils,
     RogueLike_Constants,
@@ -27,14 +28,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _group!                  : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTitle!             : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnClose!               : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupPlayerSwitch!      : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _groupPlayer!            : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _labelPlayerName!        : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelPlayer!            : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupButtons!           : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _imgCo!                  : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _btnPreviousPlayer!      : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnNextPlayer!          : Ui_Interfaces_IUiButton.IUiButton;
+
     private readonly _btnToggleOwnedListMode! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnClose!               : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _labelNoOwned!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _listOwnedTalent!        : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
     private readonly _listOwnedTalentBrief!   : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentBriefRenderer>;
@@ -64,7 +67,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _doApplyOpenData(): Promise<void> {
         this._isOwnedTalentBriefMode = true;
         this._playerIndex            = this._resolveInitialPlayerIndex(this.getOpenData());
-        this._resetGroupButtons();
         await this._updateView();
     }
 
@@ -100,20 +102,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         return 1;
     }
 
-    private _resetGroupButtons(): void {
-        const group = this._groupButtons;
-        group.removeAllItems(false);
-
-        const war = this.getOpenData()?.war;
-        if ((war != null) && (war.getPlayersCountUnneutral() > 1)) {
-            group.addItem(this._btnPreviousPlayer, false);
-            group.addItem(this._btnNextPlayer, false);
-        }
-        group.addItem(this._btnToggleOwnedListMode, false);
-
-        group.arrangeItems();
-    }
-
     private _onNotifyLanguageChanged(): void {
         void this._updateView();
     }
@@ -131,7 +119,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const newPlayerIndex = playerIndex - 1;
         this._playerIndex    = newPlayerIndex <= 0 ? playersCount : newPlayerIndex;
-        this._updatePlayerInfo();
+        this._updateGroupPlayerSwitch();
         await this._updateOwnedTalentList();
     }
 
@@ -148,7 +136,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const newPlayerIndex = playerIndex + 1;
         this._playerIndex    = newPlayerIndex > playersCount ? 1 : newPlayerIndex;
-        this._updatePlayerInfo();
+        this._updateGroupPlayerSwitch();
         await this._updateOwnedTalentList();
     }
 
@@ -162,17 +150,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelNoOwned.setLangText(Lang_TextType.TextType.None);
         this._labelPlayerName.setLangText(Lang_TextType.TextType.B0168);
 
-        this._updatePlayerInfo();
+        this._updateGroupPlayerSwitch();
         await this._updateOwnedTalentList();
     }
 
-    private _updatePlayerInfo(): void {
-        const playerIndex = this._playerIndex;
-        const hasForce    = (this.getOpenData()?.war != null) && (playerIndex != null);
-        this._groupPlayer.setIsVisible(hasForce);
-        if (hasForce) {
+    private _updateGroupPlayerSwitch(): void {
+        const war             = this.getOpenData()?.war;
+        const playerIndex     = this._playerIndex;
+        const canSwitchPlayer = (war != null) && (playerIndex != null) && (war.getPlayersCountUnneutral() > 1);
+        this._groupPlayerSwitch.setIsVisible(canSwitchPlayer);
+        if (canSwitchPlayer) {
             this._labelPlayer.setText(Lang_Utils.getPlayerForceName(playerIndex));
             this._groupPlayer.arrangeItems();
+
+            const player = war.getPlayer(playerIndex);
+            this._imgCo.loadSource(Helpers_ImageSource.getCoEye(war.getGcData(), player.getCoId(), true) ?? ``);
         }
     }
 

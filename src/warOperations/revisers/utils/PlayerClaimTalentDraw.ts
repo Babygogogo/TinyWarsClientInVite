@@ -24,7 +24,7 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoPlayerClaimTalen
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerClaimTalentDraw_01);
     }
 
-    const activeOffers = playerInTurn.getActiveTalentDrawOfferArray();
+    const activeOffers = playerInTurn.getActiveTalentDraw()?.getOfferArray() ?? [];
     if (activeOffers.length <= 0) {
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerClaimTalentDraw_02);
     }

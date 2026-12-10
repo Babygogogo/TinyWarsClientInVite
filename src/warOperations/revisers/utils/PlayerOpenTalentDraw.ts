@@ -25,7 +25,7 @@ export function revise(war: BaseWar_Model_War.War, _rawAction: WoPlayerOpenTalen
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerOpenTalentDraw_01);
     }
 
-    if (playerInTurn.getActiveTalentDrawOfferArray().length > 0) {
+    if (playerInTurn.getActiveTalentDraw() != null) {
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerOpenTalentDraw_02);
     }
 

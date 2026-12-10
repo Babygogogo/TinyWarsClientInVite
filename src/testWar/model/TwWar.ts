@@ -285,6 +285,6 @@ function _createInitialSinglePlayerData(data: DataForCreateSinglePlayerData): Se
         deprecatedMarkedGridIdArray : [],
         ownedTalentArray            : [],
         pendingTalentDrawTicketArray: [],
-        activeTalentDrawOfferArray  : [],
+        activeTalentDraw            : null,
     });
 }

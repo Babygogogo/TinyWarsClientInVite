@@ -59,10 +59,12 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     const talentId                             = operation.getTalentId();
     const changedThings                        = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
 
-    playerInTurn.setActiveTalentDrawOfferArray([], false);
-    playerInTurn.setActiveTalentDrawUnusedScore(0, false);
+    const activeUnusedScore                    = Math.max(0, playerInTurn.getActiveTalentDraw()?.getUnusedScore() ?? 0);
+    playerInTurn.setActiveTalentDraw(null, false);
     if (talentId > 0) {
         playerInTurn.addOwnedTalentAndApplyBonus(talentId, war.getGcData(), false);
+    } else if (activeUnusedScore > 0) {
+        playerInTurn.addSkippedTalentDrawScore(activeUnusedScore, false);
     }
     changedThings.addPlayer(playerInTurn);
 
@@ -94,10 +96,12 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     const playerInTurn = war.getPlayerInTurn();
     const talentId     = action.getTalentId();
 
-    playerInTurn.setActiveTalentDrawOfferArray([], !isFast);
-    playerInTurn.setActiveTalentDrawUnusedScore(0, !isFast);
+    const activeUnusedScore = Math.max(0, playerInTurn.getActiveTalentDraw()?.getUnusedScore() ?? 0);
+    playerInTurn.setActiveTalentDraw(null, !isFast);
     if (talentId > 0) {
         playerInTurn.addOwnedTalentAndApplyBonus(talentId, war.getGcData(), !isFast);
+    } else if (activeUnusedScore > 0) {
+        playerInTurn.addSkippedTalentDrawScore(activeUnusedScore, !isFast);
     }
 
     if (!isFast) {

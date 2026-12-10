@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import vm from 'node:vm'
+import ts from 'typescript'
 import { loadInternalModules, loadModules } from './helpers/load-modules.mjs'
 
 const runtime = (async () => {
@@ -43,8 +45,7 @@ function makePlayer(internal, SerialPlayer, gcData, {
   bonus = undefined,
   ownedTalentArray = [],
   pendingTalentDrawTicketArray = [],
-  activeTalentDrawOfferArray = [],
-  activeTalentDrawUnusedScore = 0,
+  activeTalentDraw = null,
   fogActive = false,
   fullFreeInfo = false,
   warOverride = null,
@@ -72,8 +73,7 @@ function makePlayer(internal, SerialPlayer, gcData, {
     playerAttributeBonus: bonus,
     ownedTalentArray,
     pendingTalentDrawTicketArray,
-    activeTalentDrawOfferArray,
-    activeTalentDrawUnusedScore,
+    activeTalentDraw,
   }), gcData, false)
   player.getTeamIndex = () => teamIndex
   const warStub = warOverride ?? {
@@ -402,9 +402,9 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   // Valid Open pops first FIFO ticket, writes active offers
   assert.equal(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
-  const offers = p1.getActiveTalentDrawOfferArray()
+  const offers = p1.getActiveTalentDraw()?.getOfferArray() ?? []
   assert.equal(offers.length, 3)
-  assert.equal(p1.getActiveTalentDrawUnusedScore(), 420)
+  assert.equal(p1.getActiveTalentDraw()?.getUnusedScore(), 420)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
 
   // Duplicate Open while active offer exists is rejected
@@ -417,20 +417,30 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   const chosenId = offers[0]
   assert.equal(claimReviser.revise(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), 1001).errorCode, 0)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), true)
-  assert.equal(p1.getActiveTalentDrawOfferArray().length, 0)
-  assert.equal(p1.getActiveTalentDrawUnusedScore(), 0)
+  assert.equal(p1.getActiveTalentDraw(), null)
+  assert.equal(p1.getSkippedTalentDrawScore(), 0)
   assert.equal(p1.getOwnedTalentArray().find(v => v.getTalentId() === chosenId)?.getCount(), 1)
 
-  // Second ticket: Open then Skip (talentId = 0)
+  // Second ticket: Open then Skip (talentId = 0) accumulates skippedTalentDrawScore
   assert.equal(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
-  assert.equal(p1.getActiveTalentDrawOfferArray().length, 2)
-  assert.equal(p1.getActiveTalentDrawUnusedScore(), 210)
+  assert.equal(p1.getActiveTalentDraw()?.getOfferArray().length, 2)
+  assert.equal(p1.getActiveTalentDraw()?.getUnusedScore(), 210)
   assert.equal(claimReviser.revise(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), 1001).errorCode, 0)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), true)
-  assert.equal(p1.getActiveTalentDrawOfferArray().length, 0)
-  assert.equal(p1.getActiveTalentDrawUnusedScore(), 0)
+  assert.equal(p1.getActiveTalentDraw(), null)
+  assert.equal(p1.getSkippedTalentDrawScore(), 210)
   assert.equal(p1.getOwnedTalentArray().length, 1)
+
+  // Another skip accumulates onto skippedTalentDrawScore and round-trips through SerialPlayer serialization
+  p1.enqueueTalentDrawTickets(2, [80, 70, 50, 25, 10], 1, 150, false)
+  await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
+  await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), true)
+  assert.equal(p1.getSkippedTalentDrawScore(), 360)
+  assert.equal(SerialPlayer.decode(p1.serialize().encode()).getSkippedTalentDrawScore(), 360)
+  assert.equal(p1.serializeForTeamIndexes(new Set([1])).getSkippedTalentDrawScore(), 360)
+  assert.equal(p1.serializeForCreateSfw().getSkippedTalentDrawScore(), 360)
+  assert.equal(p1.serializeForCreateMfr().getSkippedTalentDrawScore(), 360)
 
   // Queue empty -> Open rejected
   assert.notEqual(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
@@ -497,41 +507,48 @@ test('Incremental PlayerAttributeBonus preserves event bonuses, enforces Additio
   ), true)
 })
 
-test('serializeForTeamIndexes, serializeForCreateSfw, and serializeForCreateMfr expose activeTalentDrawOfferArray across teams', async () => {
+test('serializeForTeamIndexes, serializeForCreateSfw, and serializeForCreateMfr expose activeTalentDraw across teams', async () => {
   const { internal, SerialPlayer, baseGcData } = await runtime
   const pEnemy = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 2,
     teamIndex: 2,
-    activeTalentDrawOfferArray: [1, 2, 3],
-    activeTalentDrawUnusedScore: 350,
+    activeTalentDraw: { offerArray: [1, 2, 3], unusedScore: 350 },
     fullFreeInfo: false,
   })
   const pAlly = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 1,
     teamIndex: 1,
-    activeTalentDrawOfferArray: [4, 5],
-    activeTalentDrawUnusedScore: 275,
+    activeTalentDraw: { offerArray: [4, 5], unusedScore: 275 },
   })
 
   const serializedForTeam1 = pEnemy.serializeForTeamIndexes(new Set([1]))
-  assert.deepEqual([...serializedForTeam1.getActiveTalentDrawOfferArray()], [1, 2, 3])
-  assert.equal(serializedForTeam1.getActiveTalentDrawUnusedScore(), 350)
+  assert.deepEqual([...(serializedForTeam1.getActiveTalentDraw()?.getOfferArray() ?? [])], [1, 2, 3])
+  assert.equal(serializedForTeam1.getActiveTalentDraw()?.getUnusedScore(), 350)
 
   const serializedForTeam2 = pEnemy.serializeForTeamIndexes(new Set([2]))
-  assert.deepEqual([...serializedForTeam2.getActiveTalentDrawOfferArray()], [1, 2, 3])
-  assert.equal(serializedForTeam2.getActiveTalentDrawUnusedScore(), 350)
+  assert.deepEqual([...(serializedForTeam2.getActiveTalentDraw()?.getOfferArray() ?? [])], [1, 2, 3])
+  assert.equal(serializedForTeam2.getActiveTalentDraw()?.getUnusedScore(), 350)
 
   const allyTeam1 = pAlly.serializeForTeamIndexes(new Set([1]))
-  assert.deepEqual([...allyTeam1.getActiveTalentDrawOfferArray()], [4, 5])
-  assert.equal(allyTeam1.getActiveTalentDrawUnusedScore(), 275)
+  assert.deepEqual([...(allyTeam1.getActiveTalentDraw()?.getOfferArray() ?? [])], [4, 5])
+  assert.equal(allyTeam1.getActiveTalentDraw()?.getUnusedScore(), 275)
 
   const sfwEnemy = pEnemy.serializeForCreateSfw()
-  assert.deepEqual([...sfwEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
-  assert.equal(sfwEnemy.getActiveTalentDrawUnusedScore(), 350)
+  assert.deepEqual([...(sfwEnemy.getActiveTalentDraw()?.getOfferArray() ?? [])], [1, 2, 3])
+  assert.equal(sfwEnemy.getActiveTalentDraw()?.getUnusedScore(), 350)
 
   const mfrEnemy = pEnemy.serializeForCreateMfr()
-  assert.deepEqual([...mfrEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
-  assert.equal(mfrEnemy.getActiveTalentDrawUnusedScore(), 350)
+  assert.deepEqual([...(mfrEnemy.getActiveTalentDraw()?.getOfferArray() ?? [])], [1, 2, 3])
+  assert.equal(mfrEnemy.getActiveTalentDraw()?.getUnusedScore(), 350)
+
+  // Empty offerArray in ActiveTalentDraw is normalized to null on init and serialization
+  const pEmptyActive = makePlayer(internal, SerialPlayer, baseGcData, {
+    playerIndex: 3,
+    teamIndex: 1,
+    activeTalentDraw: { offerArray: [], unusedScore: 999 },
+  })
+  assert.equal(pEmptyActive.getActiveTalentDraw(), null)
+  assert.equal(pEmptyActive.serialize().getActiveTalentDraw(), null)
 })
 
 test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config pool changes, and advances RNG once', async () => {
@@ -562,7 +579,7 @@ test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config p
     true,
   )
 
-  assert.deepEqual([...p1.getActiveTalentDrawOfferArray()], recordedOffers)
+  assert.deepEqual([...(p1.getActiveTalentDraw()?.getOfferArray() ?? [])], recordedOffers)
   assert.deepEqual(
     JSON.parse(JSON.stringify(replayRng.getSeedRandomCurrentStateJson())),
     JSON.parse(JSON.stringify(expectedStateAfterOneTick)),
@@ -583,7 +600,7 @@ test('RLW claim in-battle talent applies only to playerInTurn and does not modif
   const p1 = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 1,
     userId: 5001,
-    activeTalentDrawOfferArray: [9902],
+    activeTalentDraw: { offerArray: [9902], unusedScore: 0 },
   })
   const p2Other = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 2,
@@ -788,3 +805,93 @@ test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressi
     assert.equal(pTest.getPendingTalentDrawTicketArray().length, 0)
   }
 })
+
+test('BwTalentDrawPanel displays updated RogueLike description and shows expected skip bonus score in confirm dialog', async () => {
+  const { internal, SerialPlayer, baseGcData } = await runtime
+  const { TextType } = internal.Lang_TextType
+  const openedPanels = []
+
+  const compiledPanel = ts.transpileModule(
+    readFileSync(new URL('../src/baseWar/view/BwTalentDrawPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const mockInternal = {
+    ...internal,
+    GamePanels_Dict: { getDict: () => ({ CommonConfirmPanel: 'CommonConfirmPanel', RlwOwnedTalentListPanel: 'RlwOwnedTalentListPanel' }) },
+    GamePanels_Manager: {
+      openPanel(config, data) { openedPanels.push({ config, data }) },
+      closePanel() {},
+    },
+    Ui_Components_UiPanel: { UiPanel: class {} },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: class {} },
+  }
+  const panelContext = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return mockInternal
+      return { WoContainer: { fromJson: v => v } }
+    },
+  }
+  vm.runInNewContext(compiledPanel, panelContext)
+  const { Panel } = panelContext.exports
+
+  const descText = internal.Lang_Utils.getText(TextType.HelpInBattleTalentDraw)
+  assert.ok(descText.includes('永久生效') || descText.toLowerCase().includes('permanently'))
+  assert.ok(descText.includes('跳过') || descText.toLowerCase().includes('skip'))
+
+  const p1 = makePlayer(internal, SerialPlayer, baseGcData, {
+    playerIndex: 1,
+    userId: 1001,
+    activeTalentDraw: { offerArray: [1, 2], unusedScore: 300 },
+  })
+
+  // 1. RogueLike war: confirm dialog must explicitly show the expected final bonus score (300 * 150% = 450)
+  const rlwWar = Object.create(internal.RogueLike_War.War.prototype)
+  Object.assign(rlwWar, {
+    getIsRunning: () => true,
+    getGcData: () => baseGcData,
+    getPlayerInTurn: () => p1,
+    getPlayerManager: () => ({ getAllPlayers: () => [p1] }),
+    getSettingsForRlw: () => ({
+      getStandardTurns: () => 10,
+      getStandardOperationsCount: () => 50,
+      getScoreMultiplierPct: () => 150,
+      getGuaranteedScore: () => 500,
+    }),
+    getTurnManager: () => ({ getTurnIndex: () => 8 }),
+    getExecutedOperationManager: () => ({ getExecutedOperationsCount: () => 30 }),
+    getTaskObjectiveManager: () => ({ getScore: () => 0 }),
+  })
+
+  const panel = new Panel()
+  const claimed = []
+  panel.getOpenData = () => ({ war: rlwWar })
+  panel.closePanel = () => {}
+  panel.claimTalent = async id => { claimed.push(id) }
+
+  panel._onTouchedBtnSkip()
+  assert.equal(openedPanels.length, 1)
+  assert.equal(openedPanels[0].config, 'CommonConfirmPanel')
+  const rlwContent = openedPanels[0].data.getContent()
+  assert.equal(
+    rlwContent,
+    internal.Lang_Utils.getFormattedText(TextType.FormatConfirmSkipInBattleTalentDrawWithScore, 450),
+  )
+  assert.ok(rlwContent.includes('450'))
+  openedPanels[0].data.callback()
+  assert.deepEqual(claimed, [0])
+
+  // 2. Non-RogueLike war: confirm dialog uses generic skip confirmation without bonus score
+  const normalWar = {
+    getIsRunning: () => true,
+    getPlayerInTurn: () => p1,
+  }
+  panel.getOpenData = () => ({ war: normalWar })
+  panel._onTouchedBtnSkip()
+  assert.equal(openedPanels.length, 2)
+  assert.equal(
+    openedPanels[1].data.getContent(),
+    internal.Lang_Utils.getText(TextType.ConfirmSkipInBattleTalentDraw),
+  )
+})
+
