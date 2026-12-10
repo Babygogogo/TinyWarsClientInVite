@@ -7,9 +7,11 @@ import {
     WarRules_Utils_CommonData,
     Cos_Utils,
     Players_Constants,
+    RogueLike_Utils,
 } from "../../internal.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
+import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 let _mapRawData : MapRawData;
@@ -46,16 +48,17 @@ export function getInstanceWarRule(): InstanceWarRule {
     return Helpers_Misc.getExisted(getWarData().getSettingsForCommon()?.getInstanceWarRule());
 }
 
-async function resetDataByTemplateWarRuleId(templateWarRuleId: number | null): Promise<void> {
+export async function resetDataByTemplateWarRuleId(templateWarRuleId: number | null): Promise<void> {
     const settingsForCommon = Helpers_Misc.getExisted(getWarData().getSettingsForCommon());
     const mapRawData        = getMapRawData();
     const playersCount      = mapRawData.getPlayersCountUnneutral();
     const gameConfig        = await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion()));
+    let   templateWarRule   : TemplateWarRule | null = null;
 
     if (templateWarRuleId == null) {
         settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.createDefault(playersCount, gameConfig));
     } else {
-        const templateWarRule = Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(v => v.getRuleId() === templateWarRuleId));
+        templateWarRule = Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(v => v.getRuleId() === templateWarRuleId));
         settingsForCommon.setInstanceWarRule(WarRules_Utils_Instance.create({
             templateWarRule           : templateWarRule,
             warEventFullData          : mapRawData.getWarEventFullData(),
@@ -68,15 +71,34 @@ async function resetDataByTemplateWarRuleId(templateWarRuleId: number | null): P
     const players           = Helpers_Misc.getExisted(getWarData().getPlayerManager()?.getPlayers());
     const hasFogByDefault   = warRuleCommonData.getHasFogByDefault();
     for (let playerIndex = Players_Constants.PlayerIndex.First; playerIndex <= playersCount; ++playerIndex) {
-        Helpers_Misc.getExisted(players.find(v => v.getPlayerIndex() === playerIndex)).setCoId(
-            Cos_Utils.pickRandomCo([...PlayerRules_Utils.getFinalSfwHumanCoIdSet({
-                playerRule      : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex),
-                gameConfig      : gameConfig,
-                hasFogByDefault : hasFogByDefault,
-                includeRandom   : false,
-            })]),
-        );
+        const player     = Helpers_Misc.getExisted(players.find(v => v.getPlayerIndex() === playerIndex));
+        const playerRule = WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex);
+        const aiCoId     = playerRule.getCampaignAiCoId() ?? playerRule.getRlwAiCoId();
+        if (aiCoId != null) {
+            player.setCoId(aiCoId);
+        } else {
+            const campaignHumanCoIdArray = playerRule.getCampaignHumanCoIdArray();
+            if (campaignHumanCoIdArray?.length) {
+                player.setCoId(Helpers_Collection.pickRandomElement(campaignHumanCoIdArray));
+            } else {
+                player.setCoId(
+                    Cos_Utils.pickRandomCo([...PlayerRules_Utils.getFinalSfwHumanCoIdSet({
+                        playerRule      : playerRule,
+                        gameConfig      : gameConfig,
+                        hasFogByDefault : hasFogByDefault,
+                        includeRandom   : false,
+                    })]),
+                );
+            }
+        }
     }
+
+    RogueLike_Utils.applyRlwDifficultyPlayerTalentsToSerialPlayers({
+        players          : players,
+        rogueLikeMapData : mapRawData.getRogueLikeMapData(),
+        templateWarRule  : templateWarRule,
+        gameConfig       : gameConfig,
+    });
 }
 export function setCustomWarRuleId(): void {
     (getInstanceWarRule()).setTemplateWarRuleId(null);

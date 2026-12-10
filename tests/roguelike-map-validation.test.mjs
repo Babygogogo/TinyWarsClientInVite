@@ -11,13 +11,24 @@ const runtime = (async () => {
   const proto = {}
   for (const name of [
     'Config/FullConfig',
+    'Config/CoBasicCfg',
+    'Config/RogueLikeTalentCfg',
+    'Config/CoSkillCfg',
     'Map/MapRawData',
     'Map/RogueLikeMapData',
     'Map/RlwDifficultyRuleData',
+    'Map/RlwDifficultyPlayerTalentData',
+    'RogueLike/OwnedTalentData',
     'WarRule/TemplateWarRule',
+    'WarRule/InstanceWarRule',
     'WarRule/WarRuleCommonData',
     'WarRule/PlayerRule',
     'WarRule/RuleAvailability',
+    'WarSettings/SettingsForCommon',
+    'WarSerialization/SerialWar',
+    'WarSerialization/SerialPlayerManager',
+    'WarSerialization/SerialPlayer',
+    'WarSerialization/PlayerAttributeBonus',
     'Structure/LanguageText',
   ]) {
     Object.assign(proto, await module(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
@@ -45,6 +56,24 @@ const runtime = (async () => {
     WarRules_Utils_CommonData: {
       getErrorCode: () => 0,
       checkIsSame: () => false,
+      getPlayerRule: (commonData, playerIndex) => commonData.getPlayerRuleList().find(v => v.getPlayerIndex() === playerIndex),
+    },
+    WarRules_Utils_Instance: {
+      create: ({ templateWarRule }) => proto.InstanceWarRule.fromJson({
+        templateWarRuleId: templateWarRule.getRuleId(),
+        warRuleCommonData: templateWarRule.getWarRuleCommonData().toJson(),
+      }),
+      createDefault: (playersCount, gameConfig) => {
+        const tmpl = internal.WarRules_Utils_Template.createDefault(0, playersCount, gameConfig)
+        return proto.InstanceWarRule.fromJson({
+          templateWarRuleId: null,
+          warRuleCommonData: tmpl.getWarRuleCommonData().toJson(),
+        })
+      },
+    },
+    GameConfigs_Provider: {
+      _mockConfig: null,
+      getGameConfig: async () => internal.GameConfigs_Provider._mockConfig,
     },
   }
 
@@ -73,6 +102,7 @@ const runtime = (async () => {
     ['GameConfigs_GameConfig', 'gameConfigs/GameConfig'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
+    ['MapEditor_Models_MeSimModel', 'mapEditors/models/MeSimModel'],
   ]
 
   for (const [name, filename] of files) {
@@ -175,7 +205,7 @@ test('RLW map validation accepts 1-4 distinct difficulty rules and multi-rule Te
   const aiCoId = gcData.getEnabledCoArrayForAi().find(v => v.getCoCategoryId() !== internal.Cos_Constants.CategoryId.Random).getCoId()
   const mapRawData = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
 
-  assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData), 0)
+  assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData, gcData), 0)
   assert.equal(internal.WarRules_Utils_Template.getErrorCodeForTemplateWarRuleArray({
     templateWarRuleArray: mapRawData.getTemplateWarRuleArray(),
     playersCountUnneutral: 2,
@@ -192,14 +222,14 @@ test('RLW map validation accepts 1-4 distinct difficulty rules and multi-rule Te
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     const rulesById = new Map(m.getRogueLikeMapData().getDifficultyRuleArray().map(r => [r.getDifficultyId(), r]))
     m.getRogueLikeMapData().setDifficultyRuleArray(subset.map(id => rulesById.get(id)))
-    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0, `Subset [${subset.join(',')}] should be valid`)
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0, `Subset [${subset.join(',')}] should be valid`)
   }
 
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([0, 0, 0, 0, 0])
     m.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([0, 0, 0, 0, 0])
-    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 })
 
@@ -212,7 +242,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().setDifficultyRuleArray([])
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 
   // More than 4 difficulty rules (> 4)
@@ -221,20 +251,20 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     const extra = m.getRogueLikeMapData().getDifficultyRuleArray()[0].clone()
     extra.setDifficultyId(4)
     m.getRogueLikeMapData().getDifficultyRuleArray().push(extra)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 
   // Duplicate difficulty (both 4 rules and 2 rules)
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().getDifficultyRuleArray()[3].setDifficultyId(1)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
 
     const m2 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     const rules2 = m2.getRogueLikeMapData().getDifficultyRuleArray().slice(0, 2)
     rules2[1].setDifficultyId(1)
     m2.getRogueLikeMapData().setDifficultyRuleArray(rules2)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2, gcData), 0)
   }
 
   // Out-of-range difficultyId (0 or 5)
@@ -243,7 +273,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     const first = m.getRogueLikeMapData().getDifficultyRuleArray()[0]
     first.setDifficultyId(badId)
     m.getRogueLikeMapData().setDifficultyRuleArray([first])
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 
   // Out-of-range rlwCampaignId (<= 0) and levelId (<= 0)
@@ -251,7 +281,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().setRlwCampaignId(badCampaignId)
     assert.equal(
-      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m),
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
       internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_01,
     )
   }
@@ -259,7 +289,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().setLevelId(badLevelId)
     assert.equal(
-      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m),
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
       internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_02,
     )
   }
@@ -268,12 +298,12 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().getDifficultyRuleArray()[0].setTemplateWarRuleId(99)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
 
     const mDup = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     mDup.getRogueLikeMapData().getDifficultyRuleArray()[1].setTemplateWarRuleId(0)
     assert.equal(
-      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mDup),
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mDup, gcData),
       internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_07,
     )
   }
@@ -282,14 +312,14 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().getDifficultyRuleArray()[0].setStandardTurns(0)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 
   // Negative score multiplier
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m.getRogueLikeMapData().getDifficultyRuleArray()[1].setScoreMultiplierPct(-1)
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
   }
 
   // Empty, bad length, or negative rarity multipliers
@@ -297,24 +327,24 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     const mEmptyReward = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     mEmptyReward.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([])
     assert.equal(
-      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyReward),
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyReward, gcData),
       internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_12,
     )
 
     const mEmptyShop = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     mEmptyShop.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([])
     assert.equal(
-      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyShop),
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyShop, gcData),
       internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_14,
     )
 
     const m1 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m1.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([10, 20, 30, 40])
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m1), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m1, gcData), 0)
 
     const m2 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     m2.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([10, -5, 20, 30, 40])
-    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2), 0)
+    assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2, gcData), 0)
   }
 
   // PlayerRuleList: missing AI, missing human, multi-human, same-team AI ally, or invalid rlwAiCoId
@@ -542,3 +572,309 @@ test('RLW difficulty rule helpers resolve, initialize, and toggle 1-4 rules clea
   assert.deepEqual(Array.from(hardOnly.getDifficultyRuleArray(), r => r.getDifficultyId()), [1, 3])
   assert.equal(hardOnly.getDifficultyRuleArray()[1].getGuaranteedScore(), 2500)
 })
+
+function makeCustomTalentGameConfig({ internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg }) {
+  const { EnergyTypeId } = internal.Cos_Constants
+  const { RarityId } = internal.RogueLike_Constants
+  const bytes = readFileSync(new URL('../src/assets/resource/config/FullConfigC0000000.bin', import.meta.url))
+  const fullConfig = FullConfig.decode(bytes)
+  fullConfig.setCoBasic([
+    CoBasicCfg.fromJson({ coId: 0, coCategoryId: 0, name: '(No CO)', coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, maxBoardCount: 0, isEnabled: true, isEnabledForRlw: true }),
+    CoBasicCfg.fromJson({ coId: 101, coCategoryId: 101, name: 'DorZone2', coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, maxBoardCount: 1, isEnabled: true, isEnabledForRlw: true }),
+    CoBasicCfg.fromJson({ coId: 201, coCategoryId: 201, name: 'TrilogyCo', coEnergyTypeId: EnergyTypeId.Trilogy, zoneRadius: 0, maxBoardCount: 0, isEnabled: true, isEnabledForRlw: true }),
+  ])
+  fullConfig.setCoSkill([
+    CoSkillCfg.fromJson({ skillId: 1001 }),
+    CoSkillCfg.fromJson({ skillId: 1002 }),
+  ])
+  fullConfig.setRogueLikeTalent([
+    // Universal, unlimited stack, 2 passive skills per stack
+    RogueLikeTalentCfg.fromJson({ talentId: 1, isEnabled: true, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 0, buyPrice: 100, sellPrice: 50, coZoneRadiusOffset: 0, additionalPassiveSkillIdList: [1001, 1002] }),
+    // DoR only, maxStack 2, no zone restriction (compatible with CoId.Empty & DorZone2)
+    RogueLikeTalentCfg.fromJson({ talentId: 2, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, rarity: RarityId.Uncommon, baseWeight: 10, maxStackCount: 2, buyPrice: 150, sellPrice: 75, coZoneRadiusOffset: 1 }),
+    // DoR with conMinCoZoneRadius = 2 (compatible with DorZone2, incompatible with CoId.Empty)
+    RogueLikeTalentCfg.fromJson({ talentId: 3, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: RarityId.Rare, baseWeight: 10, maxStackCount: 1, buyPrice: 200, sellPrice: 100, coZoneRadiusOffset: 1 }),
+    // Trilogy only
+    RogueLikeTalentCfg.fromJson({ talentId: 4, isEnabled: true, coEnergyTypeId: EnergyTypeId.Trilogy, rarity: RarityId.Epic, baseWeight: 10, maxStackCount: 1, buyPrice: 300, sellPrice: 150, copOverridingBaseEnergy: 20000 }),
+    // Mutex group 7 pair
+    RogueLikeTalentCfg.fromJson({ talentId: 5, isEnabled: true, mutexGroupId: 7, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 0, buyPrice: 100, sellPrice: 50 }),
+    RogueLikeTalentCfg.fromJson({ talentId: 6, isEnabled: true, mutexGroupId: 7, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 0, buyPrice: 100, sellPrice: 50 }),
+    // Disabled talent
+    RogueLikeTalentCfg.fromJson({ talentId: 7, isEnabled: false, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 0, buyPrice: 100, sellPrice: 50 }),
+    // Enabled but baseWeight = 0
+    RogueLikeTalentCfg.fromJson({ talentId: 8, isEnabled: true, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 0, maxStackCount: 0, buyPrice: 100, sellPrice: 50 }),
+  ])
+  return new internal.GameConfigs_GameConfig.GameConfig('TEST', fullConfig)
+}
+
+function make3PlayerRlwMap({ MapRawData, RlwDifficultyPlayerTalentData, playerTalentArray = [], p2CoId = 0, p3CoId = 101 }) {
+  return MapRawData.fromJson({
+    playersCountUnneutral: 3,
+    tileDataArray: [],
+    unitDataArray: [],
+    templateWarRuleArray: [
+      {
+        ruleId: 0,
+        ruleNameArray: [{ languageType: 1, text: 'Easy Rule' }],
+        warRuleCommonData: {
+          hasFogByDefault: false,
+          playerRuleList: [
+            { playerIndex: 1, teamIndex: 1, rlwAiCoId: null },
+            { playerIndex: 2, teamIndex: 1, rlwAiCoId: p2CoId }, // same-team AI ally
+            { playerIndex: 3, teamIndex: 2, rlwAiCoId: p3CoId }, // enemy AI
+          ],
+        },
+      },
+      {
+        ruleId: 1,
+        ruleNameArray: [{ languageType: 1, text: 'Hard Rule' }],
+        warRuleCommonData: {
+          hasFogByDefault: false,
+          playerRuleList: [
+            { playerIndex: 1, teamIndex: 1, rlwAiCoId: null },
+            { playerIndex: 2, teamIndex: 1, rlwAiCoId: 201 },
+            { playerIndex: 3, teamIndex: 2, rlwAiCoId: 201 },
+          ],
+        },
+      },
+    ],
+    mapNameArray: [{ languageType: 1, text: 'RLW AI Talents Test' }],
+    mapSimpleDialogueArray: [],
+    tileCustomNameArray: [],
+    unitCustomNameArray: [],
+    rogueLikeMapData: {
+      rlwCampaignId: 1,
+      levelId: 1,
+      revision: 0,
+      difficultyRuleArray: [
+        {
+          difficultyId: 1,
+          templateWarRuleId: 0,
+          standardTurns: 10,
+          standardOperationsCount: 50,
+          scoreMultiplierPct: 100,
+          guaranteedScore: 1000,
+          rewardRarityWeightMultipliers: [100, 75, 45, 15, 5],
+          shopRarityWeightMultipliers: [100, 75, 45, 15, 5],
+          playerTalentArray: playerTalentArray.map(e => RlwDifficultyPlayerTalentData.fromJson(e).toJson()),
+        },
+        {
+          difficultyId: 3,
+          templateWarRuleId: 1,
+          standardTurns: 8,
+          standardOperationsCount: 40,
+          scoreMultiplierPct: 150,
+          guaranteedScore: 2000,
+          rewardRarityWeightMultipliers: [60, 65, 55, 35, 20],
+          shopRarityWeightMultipliers: [60, 65, 55, 35, 20],
+          playerTalentArray: [
+            { playerIndex: 3, ownedTalentArray: [{ talentId: 4, count: 1 }] },
+          ],
+        },
+      ],
+    },
+  })
+}
+
+test('RLW difficulty playerTalentArray strict validation covers all rules including CoId.Empty and ally AI', async () => {
+  const { internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg, MapRawData, RlwDifficultyPlayerTalentData } = await runtime
+  const gcData = makeCustomTalentGameConfig({ internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg })
+  const EC = internal.Utils_ClientErrorCode.ClientErrorCode
+
+  // Valid: ally AI with CoId.Empty gets DoR talent without zone restriction (#2), enemy AI gets DoR zone>=2 (#3) + universal (#1)
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      p2CoId: 0,
+      p3CoId: 101,
+      playerTalentArray: [
+        { playerIndex: 2, ownedTalentArray: [{ talentId: 2, count: 2 }] },
+        { playerIndex: 3, ownedTalentArray: [{ talentId: 1, count: 50 }, { talentId: 3, count: 1 }] },
+      ],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.NoError)
+  }
+
+  // CoId.Empty rejected for DoR talent requiring conMinCoZoneRadius >= 2 (#3)
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      p2CoId: 0,
+      playerTalentArray: [{ playerIndex: 2, ownedTalentArray: [{ talentId: 3, count: 1 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22)
+  }
+
+  // Out-of-range or duplicate playerIndex -> _16
+  for (const entries of [
+    [{ playerIndex: 0, ownedTalentArray: [{ talentId: 1, count: 1 }] }],
+    [{ playerIndex: 4, ownedTalentArray: [{ talentId: 1, count: 1 }] }],
+    [{ playerIndex: 2, ownedTalentArray: [{ talentId: 1, count: 1 }] }, { playerIndex: 2, ownedTalentArray: [{ talentId: 2, count: 1 }] }],
+  ]) {
+    const m = make3PlayerRlwMap({ MapRawData, RlwDifficultyPlayerTalentData, playerTalentArray: entries })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_16)
+  }
+
+  // Human player (P1) forbidden -> _17
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 1, ownedTalentArray: [{ talentId: 1, count: 1 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_17)
+  }
+
+  // Empty ownedTalentArray -> _18
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 2, ownedTalentArray: [] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_18)
+  }
+
+  // Unknown or duplicate talentId -> _19
+  for (const ownedTalentArray of [
+    [{ talentId: 999, count: 1 }],
+    [{ talentId: 1, count: 1 }, { talentId: 1, count: 2 }],
+  ]) {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 2, ownedTalentArray }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19)
+  }
+
+  // Disabled (#7) or baseWeight <= 0 (#8) -> _20
+  for (const talentId of [7, 8]) {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 2, ownedTalentArray: [{ talentId, count: 1 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20)
+  }
+
+  // Invalid count (< 1, > maxStackCount, or > hard cap 100) -> _21
+  for (const [talentId, count] of [[5, 0], [5, 101], [2, 3]]) {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 2, ownedTalentArray: [{ talentId, count }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21)
+  }
+
+  // Trilogy talent on DoR AI -> _22
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      p3CoId: 101,
+      playerTalentArray: [{ playerIndex: 3, ownedTalentArray: [{ talentId: 4, count: 1 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22)
+  }
+
+  // Mutex group conflict (#5 & #6) -> _23
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 3, ownedTalentArray: [{ talentId: 5, count: 1 }, { talentId: 6, count: 1 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23)
+  }
+
+  // Additional skills > 100 (#1 has 2 passive skills per stack, 51 stacks = 102 > 100) -> _24
+  {
+    const m = make3PlayerRlwMap({
+      MapRawData,
+      RlwDifficultyPlayerTalentData,
+      playerTalentArray: [{ playerIndex: 3, ownedTalentArray: [{ talentId: 1, count: 51 }] }],
+    })
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), EC.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24)
+  }
+})
+
+test('RLW difficulty player talent helpers edit, prune, and MeSimModel resets AI CO and talents on rule switch', async () => {
+  const { internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg, MapRawData, RlwDifficultyPlayerTalentData, SerialWar } = await runtime
+  const gcData = makeCustomTalentGameConfig({ internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg })
+  const m = make3PlayerRlwMap({
+    MapRawData,
+    RlwDifficultyPlayerTalentData,
+    p2CoId: 0,
+    p3CoId: 101,
+    playerTalentArray: [
+      { playerIndex: 1, ownedTalentArray: [{ talentId: 1, count: 1 }] }, // invalid human
+      { playerIndex: 2, ownedTalentArray: [{ talentId: 2, count: 5 }, { talentId: 7, count: 1 }] }, // over maxStack + disabled
+      { playerIndex: 3, ownedTalentArray: [{ talentId: 5, count: 1 }, { talentId: 6, count: 1 }, { talentId: 1, count: 55 }] }, // mutex + over skill limit
+      { playerIndex: 4, ownedTalentArray: [{ talentId: 1, count: 1 }] }, // out of range
+    ],
+  })
+
+  const diff0 = m.getRogueLikeMapData().getDifficultyRuleArray()[0]
+  const rule0 = m.getTemplateWarRuleArray()[0]
+  assert.equal(internal.RogueLike_Utils.pruneInvalidDifficultyPlayerTalents({
+    difficultyRule: diff0,
+    templateWarRule: rule0,
+    playersCountUnneutral: 3,
+    gameConfig: gcData,
+  }), true)
+  assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), 0)
+  assert.deepEqual(
+    Array.from(internal.RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(diff0, 2), v => [v.getTalentId(), v.getCount()]),
+    [[2, 2]],
+  )
+  assert.deepEqual(
+    Array.from(internal.RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(diff0, 3), v => [v.getTalentId(), v.getCount()]),
+    [[1, 50], [5, 1]],
+  )
+
+  // MeSimModel switches between rule 0 (Easy) -> rule 1 (Hard) -> null (Custom)
+  internal.GameConfigs_Provider._mockConfig = gcData
+  const warData = SerialWar.fromJson({
+    settingsForCommon: { configVersion: 'TEST', instanceWarRule: { templateWarRuleId: 0, warRuleCommonData: rule0.getWarRuleCommonData().toJson() } },
+    playerManager: {
+      players: [
+        { playerIndex: 0, coId: 0 },
+        { playerIndex: 1, coId: 101 },
+        { playerIndex: 2, coId: 0 },
+        { playerIndex: 3, coId: 0 },
+      ],
+    },
+  })
+  await internal.MapEditor_Models_MeSimModel.resetData(m, warData)
+
+  // Rule 0: P2 gets CoId.Empty + talent #2 x2 (coZoneRadiusOffset=2), P3 gets CO 101 + #1 x50 + #5 x1
+  await internal.MapEditor_Models_MeSimModel.resetDataByTemplateWarRuleId(0)
+  let simPlayers = internal.MapEditor_Models_MeSimModel.getWarData().getPlayerManager().getPlayers()
+  assert.equal(simPlayers[2].getCoId(), 0)
+  assert.deepEqual(Array.from(simPlayers[2].getOwnedTalentArray(), v => [v.getTalentId(), v.getCount()]), [[2, 2]])
+  assert.equal(simPlayers[2].getPlayerAttributeBonus().getCoZoneRadiusOffset(), 2)
+  assert.equal(simPlayers[3].getCoId(), 101)
+  assert.equal(simPlayers[3].getPlayerAttributeBonus().getAdditionalPassiveSkillIdList().length, 100)
+  assert.equal(simPlayers[1].getOwnedTalentArray().length, 0)
+
+  // Rule 1 (Hard): P2 & P3 become CO 201, P2 talents cleared, P3 gets talent #4 (copOverridingBaseEnergy=20000)
+  await internal.MapEditor_Models_MeSimModel.resetDataByTemplateWarRuleId(1)
+  simPlayers = internal.MapEditor_Models_MeSimModel.getWarData().getPlayerManager().getPlayers()
+  assert.equal(simPlayers[2].getCoId(), 201)
+  assert.equal(simPlayers[2].getOwnedTalentArray().length, 0)
+  assert.equal(simPlayers[2].getPlayerAttributeBonus(), null)
+  assert.equal(simPlayers[3].getCoId(), 201)
+  assert.deepEqual(Array.from(simPlayers[3].getOwnedTalentArray(), v => [v.getTalentId(), v.getCount()]), [[4, 1]])
+  assert.equal(simPlayers[3].getPlayerAttributeBonus().getCopOverridingBaseEnergy(), 20000)
+
+  // Custom rule (null): all preset talents & bonuses cleared
+  await internal.MapEditor_Models_MeSimModel.resetDataByTemplateWarRuleId(null)
+  simPlayers = internal.MapEditor_Models_MeSimModel.getWarData().getPlayerManager().getPlayers()
+  assert.equal(simPlayers[3].getOwnedTalentArray().length, 0)
+  assert.equal(simPlayers[3].getPlayerAttributeBonus(), null)
+})
+

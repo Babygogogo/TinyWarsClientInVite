@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { RlwDifficultyPlayerTalentData as $Message$CommonProto$Map$RlwDifficultyPlayerTalentData, type RlwDifficultyPlayerTalentDataJson as $Json$CommonProto$Map$RlwDifficultyPlayerTalentData } from "./RlwDifficultyPlayerTalentData.js";
 
 export interface RlwDifficultyRuleDataJson extends $ProtoSchemaJsonBase {
     difficultyId?: number | null | undefined;
@@ -10,6 +11,7 @@ export interface RlwDifficultyRuleDataJson extends $ProtoSchemaJsonBase {
     guaranteedScore?: number | null | undefined;
     rewardRarityWeightMultipliers: number[];
     shopRarityWeightMultipliers: number[];
+    playerTalentArray: $Json$CommonProto$Map$RlwDifficultyPlayerTalentData[];
 }
 
 export class RlwDifficultyRuleData extends $ProtoSchemaBase {
@@ -21,6 +23,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
     private _guaranteedScore?: number | null | undefined;
     private _rewardRarityWeightMultipliers: number[] = [];
     private _shopRarityWeightMultipliers: number[] = [];
+    private _playerTalentArray: $Message$CommonProto$Map$RlwDifficultyPlayerTalentData[] = [];
 
     public static fromJson(obj: RlwDifficultyRuleDataJson): RlwDifficultyRuleData {
         return new RlwDifficultyRuleData().loadJson(obj);
@@ -34,6 +37,7 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         this.setGuaranteedScore(obj.guaranteedScore);
         this.setRewardRarityWeightMultipliers(obj.rewardRarityWeightMultipliers?.concat() ?? []);
         this.setShopRarityWeightMultipliers(obj.shopRarityWeightMultipliers?.concat() ?? []);
+        this.setPlayerTalentArray(obj.playerTalentArray?.map(v => $Message$CommonProto$Map$RlwDifficultyPlayerTalentData.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: RlwDifficultyRuleDataJson): RlwDifficultyRuleDataJson {
@@ -75,6 +79,10 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
 
         {
             obj.shopRarityWeightMultipliers = this.getShopRarityWeightMultipliers().concat();
+        }
+
+        {
+            obj.playerTalentArray = this.getPlayerTalentArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -146,6 +154,16 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPlayerTalentArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(74).fork()).ldelim();
+                }
+            }
+        }
+
         return writer;
     }
 
@@ -208,6 +226,13 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
                         } else {
                             arr.push(reader.int32());
                         }
+                    }
+                    break;
+
+                case 9:
+                    {
+                        const arr = msg._playerTalentArray;
+                        arr.push($Message$CommonProto$Map$RlwDifficultyPlayerTalentData.decode(reader, reader.uint32()));
                     }
                     break;
 
@@ -324,5 +349,12 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
     }
     public setShopRarityWeightMultipliers(value: number[]): void {
         this._shopRarityWeightMultipliers = value;
+    }
+
+    public getPlayerTalentArray(): $Message$CommonProto$Map$RlwDifficultyPlayerTalentData[] {
+        return this._playerTalentArray;
+    }
+    public setPlayerTalentArray(value: $Message$CommonProto$Map$RlwDifficultyPlayerTalentData[]): void {
+        this._playerTalentArray = value;
     }
 }

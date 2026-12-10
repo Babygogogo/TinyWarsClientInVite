@@ -156,6 +156,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _onClosed(): Promise<void> {
         ++this._refreshVersion;
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwAllTalentListPanel);
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
         this._zoomMap.clearMap();
         this._loadedMapLevelKey = ``;
         await Promise.all([
@@ -170,6 +171,47 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public tickForceSkinId(playerIndex: number): void {
         this._skinIdArray = RogueLike_Utils.tickDistinctSkinId(this._skinIdArray, playerIndex);
         this._updateForceList();
+    }
+
+    public openForceTalentsPanel(initialPlayerIndex: number): void {
+        const mapRawData = this._nextMapRawData;
+        const gameConfig = this._gameConfig;
+        const worldSave  = this._worldSave;
+        if ((mapRawData == null) || (gameConfig == null) || (worldSave == null)) {
+            return;
+        }
+
+        const diffRule = mapRawData.getRogueLikeMapData()?.getDifficultyRuleArray()
+            .find(v => v.getDifficultyId() === this._selectedDifficultyId);
+        const templateWarRule = mapRawData.getTemplateWarRuleArray()
+            .find(v => v.getRuleId() === diffRule?.getTemplateWarRuleId());
+        const commonData = templateWarRule?.getWarRuleCommonData();
+        if (commonData == null) {
+            return;
+        }
+
+        const playersCount  = mapRawData.getPlayersCountUnneutral();
+        const playerEntries = [];
+        for (let playerIndex = 1; playerIndex <= playersCount; ++playerIndex) {
+            const playerRule = WarRules_Utils_CommonData.getPlayerRule(commonData, playerIndex);
+            const aiCoId     = playerRule.getRlwAiCoId();
+            const isHuman    = aiCoId == null;
+            const talents    = isHuman
+                ? worldSave.getOwnedTalentArray().filter(v => (v.getCount() > 0) && (gameConfig.getRogueLikeTalentCfg(v.getTalentId()) != null))
+                : RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(diffRule, playerIndex, gameConfig);
+            playerEntries.push({
+                playerIndex      : playerIndex,
+                coId             : isHuman ? worldSave.getCoId() : aiCoId,
+                ownedTalentArray : talents,
+            });
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+            gameConfig         : gameConfig,
+            playerEntries      : playerEntries,
+            initialPlayerIndex : initialPlayerIndex,
+        });
     }
 
     private _onTouchedBtnBack(): void {
@@ -789,12 +831,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const playerRule = WarRules_Utils_CommonData.getPlayerRule(commonData, playerIndex);
             const aiCoId     = playerRule.getRlwAiCoId();
             const isHuman    = aiCoId == null;
+            const talents    = isHuman
+                ? worldSave.getOwnedTalentArray().filter(v => (v.getCount() > 0) && (gameConfig.getRogueLikeTalentCfg(v.getTalentId()) != null))
+                : RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(diffRule, playerIndex, gameConfig);
             dataArray.push({
                 playerIndex : playerIndex,
                 teamIndex   : playerRule.getTeamIndex(),
                 isHuman     : isHuman,
                 coId        : isHuman ? worldSave.getCoId() : aiCoId,
                 skinId      : this._skinIdArray[playerIndex - 1],
+                talentCount : RogueLike_Utils.getTotalOwnedTalentCount(talents),
                 gameConfig  : gameConfig,
                 panel       : this,
             });
@@ -1096,6 +1142,7 @@ interface DataForForceRenderer extends Ui_Types_UiListItemData.UiListItemData {
     isHuman     : boolean;
     coId        : number;
     skinId      : number;
+    talentCount : number;
     gameConfig  : GameConfigs_GameConfig.GameConfig;
     panel       : Panel;
 }
@@ -1106,11 +1153,13 @@ class ForceRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<
     private readonly _labelPlayerType!  : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelPlayerInfo!  : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelCoName!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnTalents!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnChangeSkinId!  : Ui_Interfaces_IUiButton.IUiButton;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._groupForceCo,    callback : this._onTouchedGroupForceCo },
+            { ui : this._btnTalents,      callback : this._onTouchedBtnTalents },
             { ui : this._btnChangeSkinId, callback : this._onTouchedBtnChangeSkinId },
         ]);
     }
@@ -1121,12 +1170,16 @@ class ForceRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<
             return;
         }
 
-        const { playerIndex, teamIndex, isHuman, coId, skinId, gameConfig } = openData;
+        const { playerIndex, teamIndex, isHuman, coId, skinId, talentCount, gameConfig } = openData;
         this._imgSkin.loadSource(Helpers_ImageSource.getCoHeadFrame(skinId));
         this._imgCoHead.loadSource(Helpers_ImageSource.getCoHead(gameConfig, coId) ?? Lang_Constants.UndefinedError);
         this._labelPlayerType.setLangText(isHuman ? Lang_TextType.TextType.B0031 : Lang_TextType.TextType.B0607);
         this._labelPlayerInfo.setText(`${Lang_Utils.getPlayerForceName(playerIndex)} | ${Lang_Utils.getPlayerTeamName(teamIndex) ?? ``}`);
         this._labelCoName.setText(gameConfig.getCoBasicCfg(coId)?.getName() ?? `CO#${coId}`);
+        this._btnTalents.setIsVisible(talentCount > 0);
+        if (talentCount > 0) {
+            this._btnTalents.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwTalent)} (${talentCount})`);
+        }
         this._btnChangeSkinId.setLangText(Lang_TextType.TextType.B0609);
     }
 
@@ -1140,6 +1193,13 @@ class ForceRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<
             gameConfig : openData.gameConfig,
             coId       : openData.coId,
         });
+    }
+
+    private _onTouchedBtnTalents(): void {
+        const openData = this.getOpenData();
+        if (openData != null) {
+            openData.panel.openForceTalentsPanel(openData.playerIndex);
+        }
     }
 
     private _onTouchedBtnChangeSkinId(): void {

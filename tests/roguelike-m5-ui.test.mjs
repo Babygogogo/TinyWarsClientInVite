@@ -446,7 +446,9 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   })
   const createButton = () => ({
     langText: null,
+    visible: true,
     setLangText(v) { this.langText = v },
+    setIsVisible(v) { this.visible = v },
   })
   const createContainer = () => ({
     visible: true,
@@ -594,6 +596,29 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   await panel._doApplyOpenData()
   await click(panel._btnAllTalents)
   assert.equal(openedPanels.at(-1).data.initialCoId, 102)
+
+  // Open in playerEntries mode (e.g. from RlwCampPanel): shows force & CO and cycles forces
+  panel._openData = {
+    gameConfig,
+    playerEntries: [
+      { playerIndex: 1, coId: 101, ownedTalentArray: p1Talents },
+      { playerIndex: 2, coId: 201, ownedTalentArray: p3Talents },
+    ],
+    initialPlayerIndex: 2,
+  }
+  await panel._doApplyOpenData()
+  assert.equal(panel._groupPlayerSwitch.visible, true)
+  assert.equal(panel._btnPreviousPlayer.visible, true)
+  assert.equal(panel._btnNextPlayer.visible, true)
+  assert.equal(panel._labelPlayer.text, 'P2')
+  assert.equal(panel._imgCo.source, 'coEyeNormal0001')
+  assert.equal(panel._listOwnedTalentBrief.data.length, 1)
+  assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 2)
+  await click(panel._btnAllTalents)
+  assert.equal(openedPanels.at(-1).data.initialCoId, 201)
+  await click(panel._btnNextPlayer)
+  assert.equal(panel._labelPlayer.text, 'P1')
+  assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 1)
 
   // Open in single-list mode (no war, no coId): hides _groupPlayerSwitch, resets to brief mode
   panel._openData = { gameConfig, ownedTalentArray: p1Talents }

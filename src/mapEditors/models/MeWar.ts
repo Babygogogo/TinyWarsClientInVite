@@ -7,6 +7,7 @@ import {
     MapEditor_Models_MeHelpers,
     PlayerRules_Utils,
     Players_Constants,
+    RogueLike_Utils,
     Timer_TimerModel,
     Users_Model,
     WarEvents_Actions_Utils_Common,
@@ -126,6 +127,13 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
                 }
             }
         }
+
+        RogueLike_Utils.applyRlwDifficultyPlayerTalentsToSerialPlayers({
+            players          : playerManagerData.getPlayers(),
+            rogueLikeMapData : this.getRogueLikeMapData(),
+            templateWarRule  : warRule,
+            gameConfig       : gameConfig,
+        });
 
         return SerialWar.fromJson({
             settingsForCommon : this.getCommonSettingManager().serializeForCreateSfwWithTemplateWarRule(warRule).toJson(),
@@ -355,6 +363,18 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
             templateWarRuleArray.splice(ruleIndex, 1);
             for (let i = ruleIndex; i < templateWarRuleArray.length; ++i) {
                 templateWarRuleArray[i].setRuleId(i);
+            }
+
+            const rogueLikeMapData = this.getRogueLikeMapData();
+            if (rogueLikeMapData != null) {
+                for (const diffRule of rogueLikeMapData.getDifficultyRuleArray()) {
+                    const boundId = diffRule.getTemplateWarRuleId();
+                    if (boundId > ruleIndex) {
+                        diffRule.setTemplateWarRuleId(boundId - 1);
+                    } else if ((boundId === ruleIndex) && (templateWarRuleArray.length > 0)) {
+                        diffRule.setTemplateWarRuleId(templateWarRuleArray[0].getRuleId());
+                    }
+                }
             }
         }
     }

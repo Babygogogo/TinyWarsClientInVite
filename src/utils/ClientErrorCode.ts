@@ -6332,6 +6332,12 @@ export const ClientErrorCode = {
     BwPlayer_Init_TalentDraw_03 : 1006328,
     BwPlayer_Init_TalentDraw_04 : 1006329,
     BwPlayer_Init_TalentDraw_05 : 1006330,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20 : 1006331,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21 : 1006332,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22 : 1006333,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23 : 1006334,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24 : 1006335,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_25 : 1006336,
 } as const;
 
 export type ClientErrorCode = typeof ClientErrorCode[keyof typeof ClientErrorCode];

@@ -18441,6 +18441,14 @@ export const ServerErrorCode = {
     BwPlayer_Init_TalentDraw_0003 : 18438,
     BwPlayer_Init_TalentDraw_0004 : 18439,
     BwPlayer_Init_TalentDraw_0005 : 18440,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0020 : 18441,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0021 : 18442,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0022 : 18443,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0023 : 18444,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0024 : 18445,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0025 : 18446,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0026 : 18447,
+    PhMapRawData_GetErrorCodeForRogueLikeMapData_0027 : 18448,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

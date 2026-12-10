@@ -152,6 +152,7 @@ import {
     MapEditors_Views_MeMapSimpleDialogueMainPanel,
     MapEditors_Views_MeMapSimpleDialogueUtilPanel,
     MapEditors_Views_MeResizePanel,
+    MapEditors_Views_MeRlwDifficultyPlayerTalentPanel,
     MapEditors_Views_MeRlwMapDataPanel,
     MapEditors_Views_MeSaveCampaignMapPanel,
     MapEditors_Views_MeSaveNormalMapPanel,
@@ -537,6 +538,7 @@ type DictType = {
     MeMapSimpleDialogueMainPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueMainPanel.OpenData>;
     MeMapSimpleDialogueUtilPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueUtilPanel.OpenData>;
     MeResizePanel                                           : GamePanels_Types.PanelConfig<MapEditors_Views_MeResizePanel.OpenData>;
+    MeRlwDifficultyPlayerTalentPanel                        : GamePanels_Types.PanelConfig<MapEditors_Views_MeRlwDifficultyPlayerTalentPanel.OpenData>;
     MeRlwMapDataPanel                                       : GamePanels_Types.PanelConfig<MapEditors_Views_MeRlwMapDataPanel.OpenData>;
     MeSaveCampaignMapPanel                                  : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveCampaignMapPanel.OpenData>;
     MeSaveNormalMapPanel                                    : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveNormalMapPanel.OpenData>;
@@ -1749,6 +1751,11 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
+            MeRlwDifficultyPlayerTalentPanel : {
+                cls      : MapEditors_Views_MeRlwDifficultyPlayerTalentPanel.Panel,
+                skinName : `mapEditors/views/MeRlwDifficultyPlayerTalentPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
             MeRlwMapDataPanel : {
                 cls      : MapEditors_Views_MeRlwMapDataPanel.Panel,
                 skinName : `mapEditors/views/MeRlwMapDataPanel.exml`,

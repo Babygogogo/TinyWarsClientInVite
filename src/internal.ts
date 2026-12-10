@@ -557,6 +557,7 @@ export * as MapEditors_Views_MeMapInfoPanel from "./mapEditors/views/MeMapInfoPa
 export * as MapEditors_Views_MeMapSimpleDialogueMainPanel from "./mapEditors/views/MeMapSimpleDialogueMainPanel.ts";
 export * as MapEditors_Views_MeMapSimpleDialogueUtilPanel from "./mapEditors/views/MeMapSimpleDialogueUtilPanel.ts";
 export * as MapEditors_Views_MeResizePanel from "./mapEditors/views/MeResizePanel.ts";
+export * as MapEditors_Views_MeRlwDifficultyPlayerTalentPanel from "./mapEditors/views/MeRlwDifficultyPlayerTalentPanel.ts";
 export * as MapEditors_Views_MeRlwMapDataPanel from "./mapEditors/views/MeRlwMapDataPanel.ts";
 export * as MapEditors_Views_MeSaveCampaignMapPanel from "./mapEditors/views/MeSaveCampaignMapPanel.ts";
 export * as MapEditors_Views_MeSaveNormalMapPanel from "./mapEditors/views/MeSaveNormalMapPanel.ts";

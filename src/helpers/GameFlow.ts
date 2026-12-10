@@ -58,9 +58,11 @@ import {
     ReplayWar_Model_RwProxy,
     type ReplayWar_View_RwReplayListPanel,
     ResManager,
+    RogueLike_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
     RogueLike_Managements_Gateway,
+    RogueLike_Utils,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_ProviderForDualWars,
@@ -802,7 +804,18 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
             availableNumberArray : templateWarRuleArray.map(v => v.getRuleId()),
             showNumber           : true,
             getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B1242),
-            getNumberMainText    : ruleId => Lang_Utils.getLanguageText({ textArray : templateWarRuleArray.find(v => (v.getRuleId()) === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError,
+            getNumberMainText    : ruleId => {
+                const ruleName = Lang_Utils.getLanguageText({ textArray : templateWarRuleArray.find(v => (v.getRuleId()) === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError;
+                const diffRule = mapRawData.getRogueLikeMapData()?.getDifficultyRuleArray().find(v => v.getTemplateWarRuleId() === ruleId);
+                if (diffRule == null) {
+                    return ruleName;
+                }
+                const diffId = diffRule.getDifficultyId() as RogueLike_Constants.DifficultyId;
+                if (!RogueLike_Constants.AllDifficultyIdArray.includes(diffId)) {
+                    return ruleName;
+                }
+                return `${ruleName} (${Lang_Utils.getText(RogueLike_Utils.getDifficultyNameTextType(diffId))})`;
+            },
             callbackOnConfirm    : ruleId => {
                 const warRule = templateWarRuleArray.find(v => (v.getRuleId()) === ruleId);
                 if (warRule) {

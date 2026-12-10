@@ -20,11 +20,18 @@ import {
 } from "../../internal.ts";
 import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 
+export interface PlayerTalentEntry {
+    playerIndex      : number;
+    coId             : number;
+    ownedTalentArray : readonly OwnedTalentData[];
+}
+
 export interface OpenData {
     gameConfig          : GameConfigs_GameConfig.GameConfig;
     ownedTalentArray?   : readonly OwnedTalentData[];
     coId?               : number | null;
     war?                : BaseWar_Model_War.War;
+    playerEntries?      : readonly PlayerTalentEntry[];
     initialPlayerIndex? : number;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -89,6 +96,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (openData == null) {
             return null;
         }
+        const entries = openData.playerEntries;
+        if ((entries != null) && (entries.length > 0)) {
+            const initialPlayerIndex = openData.initialPlayerIndex;
+            if ((initialPlayerIndex != null) && (entries.some(v => v.playerIndex === initialPlayerIndex))) {
+                return initialPlayerIndex;
+            }
+            return entries[0].playerIndex;
+        }
+
         const war = openData.war;
         if (war == null) {
             return null;
@@ -113,13 +129,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _onTouchedBtnPreviousPlayer(): Promise<void> {
-        const war = this.getOpenData()?.war;
+        const openData    = this.getOpenData();
+        const playerIndex = this._playerIndex;
+        if ((openData == null) || (playerIndex == null)) {
+            return;
+        }
+
+        const entries = openData.playerEntries;
+        if ((entries != null) && (entries.length > 1)) {
+            const currIdx     = entries.findIndex(v => v.playerIndex === playerIndex);
+            const nextIdx     = currIdx <= 0 ? entries.length - 1 : currIdx - 1;
+            this._playerIndex = entries[nextIdx].playerIndex;
+            this._updateGroupPlayerSwitch();
+            await this._updateOwnedTalentList();
+            return;
+        }
+
+        const war = openData.war;
         if (war == null) {
             return;
         }
         const playersCount = war.getPlayersCountUnneutral();
-        const playerIndex  = this._playerIndex;
-        if ((playersCount <= 1) || (playerIndex == null)) {
+        if (playersCount <= 1) {
             return;
         }
 
@@ -130,13 +161,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _onTouchedBtnNextPlayer(): Promise<void> {
-        const war = this.getOpenData()?.war;
+        const openData    = this.getOpenData();
+        const playerIndex = this._playerIndex;
+        if ((openData == null) || (playerIndex == null)) {
+            return;
+        }
+
+        const entries = openData.playerEntries;
+        if ((entries != null) && (entries.length > 1)) {
+            const currIdx     = entries.findIndex(v => v.playerIndex === playerIndex);
+            const nextIdx     = currIdx < 0 ? 0 : (currIdx + 1) % entries.length;
+            this._playerIndex = entries[nextIdx].playerIndex;
+            this._updateGroupPlayerSwitch();
+            await this._updateOwnedTalentList();
+            return;
+        }
+
+        const war = openData.war;
         if (war == null) {
             return;
         }
         const playersCount = war.getPlayersCountUnneutral();
-        const playerIndex  = this._playerIndex;
-        if ((playersCount <= 1) || (playerIndex == null)) {
+        if (playersCount <= 1) {
             return;
         }
 
@@ -162,8 +208,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _getCurrentCoId(openData: OpenData): number | null {
-        const war         = openData.war;
         const playerIndex = this._playerIndex;
+        const entries     = openData.playerEntries;
+        if ((entries != null) && (playerIndex != null)) {
+            const entry = entries.find(v => v.playerIndex === playerIndex);
+            if (entry != null) {
+                return entry.coId;
+            }
+        }
+        const war = openData.war;
         if ((war != null) && (playerIndex != null)) {
             return war.getPlayer(playerIndex).getCoId();
         }
@@ -181,10 +234,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateGroupPlayerSwitch(): void {
-        const war             = this.getOpenData()?.war;
-        const playerIndex     = this._playerIndex;
-        const canSwitchPlayer = (war != null) && (playerIndex != null) && (war.getPlayersCountUnneutral() > 1);
+        const openData    = this.getOpenData();
+        const playerIndex = this._playerIndex;
+        if ((openData == null) || (playerIndex == null)) {
+            this._groupPlayerSwitch.setIsVisible(false);
+            return;
+        }
+
+        const entries = openData.playerEntries;
+        if ((entries != null) && (entries.length > 0)) {
+            const entry = entries.find(v => v.playerIndex === playerIndex);
+            if (entry == null) {
+                this._groupPlayerSwitch.setIsVisible(false);
+                return;
+            }
+            this._groupPlayerSwitch.setIsVisible(true);
+            this._btnPreviousPlayer.setIsVisible(entries.length > 1);
+            this._btnNextPlayer.setIsVisible(entries.length > 1);
+            this._labelPlayer.setText(Lang_Utils.getPlayerForceName(playerIndex));
+            this._groupPlayer.arrangeItems();
+            this._imgCo.loadSource(Helpers_ImageSource.getCoEye(openData.gameConfig, entry.coId, true) ?? ``);
+            return;
+        }
+
+        const war             = openData.war;
+        const canSwitchPlayer = (war != null) && (war.getPlayersCountUnneutral() > 1);
         this._groupPlayerSwitch.setIsVisible(canSwitchPlayer);
+        this._btnPreviousPlayer.setIsVisible(canSwitchPlayer);
+        this._btnNextPlayer.setIsVisible(canSwitchPlayer);
         if (canSwitchPlayer) {
             this._labelPlayer.setText(Lang_Utils.getPlayerForceName(playerIndex));
             this._groupPlayer.arrangeItems();
@@ -195,8 +272,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _getCurrentOwnedTalentArray(openData: OpenData): readonly OwnedTalentData[] {
-        const war         = openData.war;
         const playerIndex = this._playerIndex;
+        const entries     = openData.playerEntries;
+        if ((entries != null) && (playerIndex != null)) {
+            return entries.find(v => v.playerIndex === playerIndex)?.ownedTalentArray ?? [];
+        }
+        const war = openData.war;
         if ((war != null) && (playerIndex != null)) {
             return war.getPlayer(playerIndex).getOwnedTalentArray();
         }

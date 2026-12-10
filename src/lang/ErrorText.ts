@@ -722,6 +722,42 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `商店稀有度权重倍率不能包含负数。`,
         `Shop Rarity Multipliers cannot contain negative values.`,
     ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_16] : [
+        `AI 预设天赋中包含越界或重复的势力编号。`,
+        `AI preset talents contain an out-of-range or duplicate player index.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_17] : [
+        `不能为真人势力配置 AI 预设天赋（仅允许 AI 势力）。`,
+        `AI preset talents cannot be configured for a human force (AI forces only).`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_18] : [
+        `AI 预设天赋条目中天赋列表不能为空。`,
+        `An AI preset talent entry cannot have an empty talent list.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19] : [
+        `AI 预设天赋中包含无效或重复的天赋 ID。`,
+        `AI preset talents contain an invalid or duplicate talent ID.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20] : [
+        `AI 预设天赋只能选择已启用且基础权重 > 0 的天赋。`,
+        `AI preset talents must be enabled with base weight > 0.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21] : [
+        `AI 预设天赋的叠层数量不合法（需为 1 至 100 且不超过该天赋最大叠层数）。`,
+        `AI preset talent stack count is invalid (must be 1–100 and within the talent's max stack count).`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22] : [
+        `AI 预设天赋与该势力的 CO 不兼容。`,
+        `An AI preset talent is incompatible with that force's CO.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23] : [
+        `同一 AI 势力的预设天赋存在互斥组冲突。`,
+        `Preset talents for the same AI force have a mutex group conflict.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24] : [
+        `同一 AI 势力的预设天赋额外 CO 技能总数超出上限（100）。`,
+        `Additional CO skills from preset talents for an AI force exceed the limit (100).`,
+    ],
     [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0050] : [
         `无法获取该天赋：额外 CO 技能数量将超出上限（100）。`,
         `Cannot acquire this talent: additional CO skills would exceed the limit (100).`,

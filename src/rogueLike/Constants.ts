@@ -36,7 +36,8 @@ export const AllRarityIdArray = [
     RarityId.Legendary,
 ];
 
-export const MaxNameLength      = 30;
-export const MaxDescLength      = 1000;
-export const MaxMapsCount       = 100;
-export const MaxExtraLinkLength = 100;
+export const MaxNameLength             = 30;
+export const MaxDescLength             = 1000;
+export const MaxMapsCount              = 100;
+export const MaxExtraLinkLength        = 100;
+export const MaxPresetTalentStackCount = 100;

@@ -21,10 +21,13 @@ import {
 import type { RogueLikeGlobalCfg } from "../proto/schema/CommonProto/Config/RogueLikeGlobalCfg.ts";
 import type { RogueLikeTalentCfg } from "../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
+import { RlwDifficultyPlayerTalentData } from "../proto/schema/CommonProto/Map/RlwDifficultyPlayerTalentData.ts";
 import { RlwDifficultyRuleData } from "../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
 import type { RogueLikeMapData } from "../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
-import type { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
+import { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
+import type { TemplateWarRule } from "../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 import { PlayerAttributeBonus } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
+import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 
 export function calculateLevelScore({
     standardTurns,
@@ -378,6 +381,7 @@ export function createDefaultRlwDifficultyRuleData(difficultyId: RogueLike_Const
         guaranteedScore               : 1000,
         rewardRarityWeightMultipliers : getDefaultRewardRarityWeightMultipliers(difficultyId),
         shopRarityWeightMultipliers   : getDefaultShopRarityWeightMultipliers(difficultyId),
+        playerTalentArray             : [],
     });
 }
 
@@ -523,7 +527,10 @@ export function parseRarityWeightMultipliers(rawText: string): number[] | null {
     return values;
 }
 
-export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_ClientErrorCode.ClientErrorCode {
+export function getErrorCodeForRogueLikeMapData(
+    mapRawData : MapRawData,
+    gameConfig : GameConfigs_GameConfig.GameConfig,
+): Utils_ClientErrorCode.ClientErrorCode {
     const rogueLikeMapData = mapRawData.getRogueLikeMapData();
     if (rogueLikeMapData == null) {
         return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_00;
@@ -546,9 +553,10 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
         return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_04;
     }
 
-    const validRuleIdSet         = new Set(mapRawData.getTemplateWarRuleArray().map(v => v.getRuleId()));
+    const playersCountUnneutral    = mapRawData.getPlayersCountUnneutral();
+    const templateWarRuleById      = new Map(mapRawData.getTemplateWarRuleArray().map(v => [v.getRuleId(), v] as const));
     const usedTemplateWarRuleIdSet = new Set<number>();
-    const difficultyIdSet        = new Set<number>();
+    const difficultyIdSet          = new Set<number>();
     for (const rule of difficultyRuleArray) {
         const difficultyId = rule.getDifficultyId();
         if ((!RogueLike_Constants.AllDifficultyIdArray.includes(difficultyId as RogueLike_Constants.DifficultyId)) ||
@@ -559,7 +567,8 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
         difficultyIdSet.add(difficultyId);
 
         const templateWarRuleId = rule.getTemplateWarRuleId();
-        if (!validRuleIdSet.has(templateWarRuleId)) {
+        const templateWarRule   = templateWarRuleById.get(templateWarRuleId);
+        if (templateWarRule == null) {
             return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_06;
         }
         if (usedTemplateWarRuleIdSet.has(templateWarRuleId)) {
@@ -595,9 +604,410 @@ export function getErrorCodeForRogueLikeMapData(mapRawData: MapRawData): Utils_C
         if (shopMultipliers.some(v => v < 0)) {
             return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_15;
         }
+
+        const playerTalentError = getErrorCodeForDifficultyPlayerTalentArray({
+            playerTalentArray     : rule.getPlayerTalentArray(),
+            templateWarRule       : templateWarRule,
+            playersCountUnneutral : playersCountUnneutral,
+            gameConfig            : gameConfig,
+        });
+        if (playerTalentError !== Utils_ClientErrorCode.ClientErrorCode.NoError) {
+            return playerTalentError;
+        }
     }
 
     return Utils_ClientErrorCode.ClientErrorCode.NoError;
+}
+
+export function getErrorCodeForDifficultyPlayerTalentArray({
+    playerTalentArray,
+    templateWarRule,
+    playersCountUnneutral,
+    gameConfig,
+}: {
+    playerTalentArray     : readonly RlwDifficultyPlayerTalentData[];
+    templateWarRule       : TemplateWarRule;
+    playersCountUnneutral : number;
+    gameConfig            : GameConfigs_GameConfig.GameConfig;
+}): Utils_ClientErrorCode.ClientErrorCode {
+    if (playerTalentArray.length <= 0) {
+        return Utils_ClientErrorCode.ClientErrorCode.NoError;
+    }
+
+    const playerRuleList = templateWarRule.getWarRuleCommonData()?.getPlayerRuleList() ?? [];
+    const seenPlayerIds  = new Set<number>();
+    for (const entry of playerTalentArray) {
+        const playerIndex = entry.getPlayerIndex();
+        if ((playerIndex < Players_Constants.PlayerIndex.First) ||
+            (playerIndex > playersCountUnneutral)               ||
+            (seenPlayerIds.has(playerIndex))
+        ) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_16;
+        }
+        seenPlayerIds.add(playerIndex);
+
+        const playerRule = playerRuleList.find(v => v.getPlayerIndex() === playerIndex);
+        const aiCoId     = playerRule?.getRlwAiCoId();
+        if (aiCoId == null) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_17;
+        }
+
+        const coBasicCfg = gameConfig.getCoBasicCfg(aiCoId);
+        if (coBasicCfg == null) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22;
+        }
+
+        const ownedTalentArray = entry.getOwnedTalentArray();
+        if (ownedTalentArray.length <= 0) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_18;
+        }
+
+        const seenTalentIds    = new Set<number>();
+        const seenMutexGroupId = new Set<number>();
+        let   passiveCount     = 0;
+        let   copCount         = 0;
+        let   scopCount        = 0;
+        const coEnergyTypeId   = coBasicCfg.getCoEnergyTypeId();
+        for (const owned of ownedTalentArray) {
+            const talentId = owned.getTalentId();
+            if ((talentId <= 0) || (seenTalentIds.has(talentId))) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19;
+            }
+            seenTalentIds.add(talentId);
+
+            const talentCfg = gameConfig.getRogueLikeTalentCfg(talentId);
+            if (talentCfg == null) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19;
+            }
+
+            if ((!talentCfg.getIsEnabled()) || (talentCfg.getBaseWeight() <= 0)) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20;
+            }
+
+            const count         = owned.getCount();
+            const maxStackCount = talentCfg.getMaxStackCount();
+            if ((!Number.isInteger(count))                                      ||
+                (count < 1)                                                     ||
+                (count > RogueLike_Constants.MaxPresetTalentStackCount)         ||
+                ((maxStackCount > 0) && (count > maxStackCount))
+            ) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21;
+            }
+
+            if (!checkIsCoCompatibleWithTalent(gameConfig, talentCfg, aiCoId, coEnergyTypeId)) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22;
+            }
+
+            const mutexGroupId = talentCfg.getMutexGroupId();
+            if (mutexGroupId !== 0) {
+                if (seenMutexGroupId.has(mutexGroupId)) {
+                    return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23;
+                }
+                seenMutexGroupId.add(mutexGroupId);
+            }
+
+            passiveCount += talentCfg.getAdditionalPassiveSkillIdList().length * count;
+            copCount     += talentCfg.getAdditionalCopSkillIdList().length * count;
+            scopCount    += talentCfg.getAdditionalScopSkillIdList().length * count;
+            if ((passiveCount > Players_Constants.AdditionalCoSkillIdList.MaxCount) ||
+                (copCount     > Players_Constants.AdditionalCoSkillIdList.MaxCount) ||
+                (scopCount    > Players_Constants.AdditionalCoSkillIdList.MaxCount)
+            ) {
+                return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24;
+            }
+        }
+    }
+
+    return Utils_ClientErrorCode.ClientErrorCode.NoError;
+}
+
+export function getDifficultyPlayerOwnedTalentArray(
+    difficultyRule : RlwDifficultyRuleData | null | undefined,
+    playerIndex    : number,
+    gameConfig?    : GameConfigs_GameConfig.GameConfig | null,
+): OwnedTalentData[] {
+    const entry = difficultyRule?.getPlayerTalentArray().find(v => v.getPlayerIndex() === playerIndex);
+    if (entry == null) {
+        return [];
+    }
+
+    const result: OwnedTalentData[] = [];
+    for (const owned of entry.getOwnedTalentArray()) {
+        const talentId = owned.getTalentId();
+        const count    = owned.getCount();
+        if ((talentId <= 0) || (count <= 0)) {
+            continue;
+        }
+        if ((gameConfig != null) && (gameConfig.getRogueLikeTalentCfg(talentId) == null)) {
+            continue;
+        }
+        result.push(owned.clone());
+    }
+    return result;
+}
+
+export function getDifficultyPlayerTalentCountSummary(
+    difficultyRule: RlwDifficultyRuleData | null | undefined,
+): { forcesCount: number; totalStacks: number } {
+    if (difficultyRule == null) {
+        return { forcesCount : 0, totalStacks : 0 };
+    }
+
+    let forcesCount = 0;
+    let totalStacks = 0;
+    for (const entry of difficultyRule.getPlayerTalentArray()) {
+        const stacks = getTotalOwnedTalentCount(entry.getOwnedTalentArray());
+        if (stacks > 0) {
+            ++forcesCount;
+            totalStacks += stacks;
+        }
+    }
+    return { forcesCount, totalStacks };
+}
+
+export function setDifficultyPlayerTalentCount({
+    difficultyRule,
+    playerIndex,
+    talentId,
+    count,
+}: {
+    difficultyRule : RlwDifficultyRuleData;
+    playerIndex    : number;
+    talentId       : number;
+    count          : number;
+}): boolean {
+    const normalizedCount = Math.max(0, Math.floor(count));
+    const entries         = difficultyRule.getPlayerTalentArray().map(v => v.clone());
+    const entryIndex      = entries.findIndex(v => v.getPlayerIndex() === playerIndex);
+
+    if (normalizedCount <= 0) {
+        if (entryIndex < 0) {
+            return false;
+        }
+        const entry       = entries[entryIndex];
+        const nextTalents = entry.getOwnedTalentArray().filter(v => v.getTalentId() !== talentId);
+        if (nextTalents.length === entry.getOwnedTalentArray().length) {
+            return false;
+        }
+        if (nextTalents.length > 0) {
+            entry.setOwnedTalentArray(nextTalents);
+        } else {
+            entries.splice(entryIndex, 1);
+        }
+        difficultyRule.setPlayerTalentArray(entries);
+        return true;
+    }
+
+    let entry: RlwDifficultyPlayerTalentData;
+    if (entryIndex >= 0) {
+        entry = entries[entryIndex];
+    } else {
+        entry = RlwDifficultyPlayerTalentData.fromJson({
+            playerIndex      : playerIndex,
+            ownedTalentArray : [],
+        });
+        entries.push(entry);
+        entries.sort((a, b) => a.getPlayerIndex() - b.getPlayerIndex());
+    }
+
+    const ownedArray = entry.getOwnedTalentArray();
+    const existing   = ownedArray.find(v => v.getTalentId() === talentId);
+    if (existing != null) {
+        if (existing.getCount() === normalizedCount) {
+            return false;
+        }
+        existing.setCount(normalizedCount);
+    } else {
+        ownedArray.push(OwnedTalentData.fromJson({
+            talentId : talentId,
+            count    : normalizedCount,
+        }));
+        ownedArray.sort((a, b) => a.getTalentId() - b.getTalentId());
+    }
+
+    difficultyRule.setPlayerTalentArray(entries);
+    return true;
+}
+
+export function clearDifficultyPlayerTalents(difficultyRule: RlwDifficultyRuleData, playerIndex: number): boolean {
+    const entries = difficultyRule.getPlayerTalentArray();
+    const next    = entries.filter(v => v.getPlayerIndex() !== playerIndex);
+    if (next.length === entries.length) {
+        return false;
+    }
+    difficultyRule.setPlayerTalentArray(next);
+    return true;
+}
+
+export function pruneInvalidDifficultyPlayerTalents({
+    difficultyRule,
+    templateWarRule,
+    playersCountUnneutral,
+    gameConfig,
+}: {
+    difficultyRule        : RlwDifficultyRuleData;
+    templateWarRule       : TemplateWarRule | null | undefined;
+    playersCountUnneutral : number;
+    gameConfig            : GameConfigs_GameConfig.GameConfig;
+}): boolean {
+    const rawEntries = difficultyRule.getPlayerTalentArray();
+    if (rawEntries.length <= 0) {
+        return false;
+    }
+
+    const playerRuleList  = templateWarRule?.getWarRuleCommonData()?.getPlayerRuleList() ?? [];
+    const seenPlayerIds   = new Set<number>();
+    const prunedEntries   : RlwDifficultyPlayerTalentData[] = [];
+
+    for (const entry of rawEntries) {
+        const playerIndex = entry.getPlayerIndex();
+        if ((playerIndex < Players_Constants.PlayerIndex.First) ||
+            (playerIndex > playersCountUnneutral)               ||
+            (seenPlayerIds.has(playerIndex))
+        ) {
+            continue;
+        }
+        seenPlayerIds.add(playerIndex);
+
+        const aiCoId     = playerRuleList.find(v => v.getPlayerIndex() === playerIndex)?.getRlwAiCoId();
+        const coBasicCfg = aiCoId != null ? gameConfig.getCoBasicCfg(aiCoId) : null;
+        if ((aiCoId == null) || (coBasicCfg == null)) {
+            continue;
+        }
+
+        const coEnergyTypeId   = coBasicCfg.getCoEnergyTypeId();
+        const seenTalentIds    = new Set<number>();
+        const seenMutexGroupId = new Set<number>();
+        let   passiveCount     = 0;
+        let   copCount         = 0;
+        let   scopCount        = 0;
+        const validTalents     : OwnedTalentData[] = [];
+
+        for (const owned of entry.getOwnedTalentArray()) {
+            const talentId = owned.getTalentId();
+            if ((talentId <= 0) || (seenTalentIds.has(talentId))) {
+                continue;
+            }
+            seenTalentIds.add(talentId);
+
+            const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
+            if ((cfg == null) || (!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+                continue;
+            }
+            if (!checkIsCoCompatibleWithTalent(gameConfig, cfg, aiCoId, coEnergyTypeId)) {
+                continue;
+            }
+
+            const mutexGroupId = cfg.getMutexGroupId();
+            if ((mutexGroupId !== 0) && (seenMutexGroupId.has(mutexGroupId))) {
+                continue;
+            }
+
+            const maxStack     = cfg.getMaxStackCount() > 0
+                ? Math.min(cfg.getMaxStackCount(), RogueLike_Constants.MaxPresetTalentStackCount)
+                : RogueLike_Constants.MaxPresetTalentStackCount;
+            const clampedCount = Math.min(Math.floor(owned.getCount()), maxStack);
+            if (clampedCount < 1) {
+                continue;
+            }
+
+            const addPassive = cfg.getAdditionalPassiveSkillIdList().length;
+            const addCop     = cfg.getAdditionalCopSkillIdList().length;
+            const addScop    = cfg.getAdditionalScopSkillIdList().length;
+            const maxSkills  = Players_Constants.AdditionalCoSkillIdList.MaxCount;
+            let   finalCount = clampedCount;
+            if (addPassive > 0) {
+                finalCount = Math.min(finalCount, Math.floor((maxSkills - passiveCount) / addPassive));
+            }
+            if (addCop > 0) {
+                finalCount = Math.min(finalCount, Math.floor((maxSkills - copCount) / addCop));
+            }
+            if (addScop > 0) {
+                finalCount = Math.min(finalCount, Math.floor((maxSkills - scopCount) / addScop));
+            }
+            if (finalCount < 1) {
+                continue;
+            }
+
+            if (mutexGroupId !== 0) {
+                seenMutexGroupId.add(mutexGroupId);
+            }
+            passiveCount += addPassive * finalCount;
+            copCount     += addCop * finalCount;
+            scopCount    += addScop * finalCount;
+            validTalents.push(OwnedTalentData.fromJson({
+                talentId : talentId,
+                count    : finalCount,
+            }));
+        }
+
+        if (validTalents.length > 0) {
+            validTalents.sort((a, b) => a.getTalentId() - b.getTalentId());
+            prunedEntries.push(RlwDifficultyPlayerTalentData.fromJson({
+                playerIndex      : playerIndex,
+                ownedTalentArray : validTalents.map(v => v.toJson()),
+            }));
+        }
+    }
+
+    prunedEntries.sort((a, b) => a.getPlayerIndex() - b.getPlayerIndex());
+    const prevJson = JSON.stringify(rawEntries.map(v => v.toJson()));
+    const nextJson = JSON.stringify(prunedEntries.map(v => v.toJson()));
+    if (prevJson === nextJson) {
+        return false;
+    }
+
+    difficultyRule.setPlayerTalentArray(prunedEntries);
+    return true;
+}
+
+export function applyRlwDifficultyPlayerTalentsToSerialPlayers({
+    players,
+    rogueLikeMapData,
+    templateWarRule,
+    gameConfig,
+}: {
+    players          : readonly SerialPlayer[];
+    rogueLikeMapData : RogueLikeMapData | null | undefined;
+    templateWarRule  : TemplateWarRule | null | undefined;
+    gameConfig       : GameConfigs_GameConfig.GameConfig;
+}): void {
+    if (rogueLikeMapData == null) {
+        return;
+    }
+
+    for (const player of players) {
+        player.setOwnedTalentArray([]);
+        player.setPlayerAttributeBonus(null);
+    }
+
+    if (templateWarRule == null) {
+        return;
+    }
+
+    const difficultyRule = rogueLikeMapData.getDifficultyRuleArray()
+        .find(v => v.getTemplateWarRuleId() === templateWarRule.getRuleId());
+    if (difficultyRule == null) {
+        return;
+    }
+
+    const playerRuleList = templateWarRule.getWarRuleCommonData()?.getPlayerRuleList() ?? [];
+    for (const player of players) {
+        const playerIndex = player.getPlayerIndex();
+        if (playerIndex < Players_Constants.PlayerIndex.First) {
+            continue;
+        }
+        const playerRule = playerRuleList.find(v => v.getPlayerIndex() === playerIndex);
+        if (playerRule?.getRlwAiCoId() == null) {
+            continue;
+        }
+
+        const aiTalents = getDifficultyPlayerOwnedTalentArray(difficultyRule, playerIndex, gameConfig);
+        if (aiTalents.length > 0) {
+            player.setOwnedTalentArray(aiTalents);
+            player.setPlayerAttributeBonus(buildPlayerAttributeBonusFromTalents(gameConfig, aiTalents));
+        }
+    }
 }
 
 export function getNeededLevelIdsForTimestampSync(

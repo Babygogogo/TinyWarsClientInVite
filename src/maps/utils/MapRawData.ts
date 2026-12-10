@@ -109,7 +109,7 @@ export async function getErrorCode({ mapRawData, allowRedundantWarEvents, allowR
     }
 
     if (isRogueLikeMap) {
-        const rlwError = RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData);
+        const rlwError = RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData, gameConfig);
         if (rlwError) {
             return rlwError;
         }

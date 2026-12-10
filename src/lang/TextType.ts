@@ -3613,6 +3613,13 @@ export const TextType = {
     ConfirmSkipInBattleTalentDraw : 1066,
     FormatPlayerTalentDrawExprBrief : 3387,
     FormatConfirmSkipInBattleTalentDrawWithScore : 3388,
+    RlwHelpAiPresetTalents : 1067,
+    RlwAiPresetTalents : 2653,
+    RlwClearInvalid : 2654,
+    RlwClearCurrentForce : 2655,
+    RlwTalent : 2656,
+    RlwOnlySelected : 2657,
+    RlwFormatAiPresetTalentsBrief : 3389,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

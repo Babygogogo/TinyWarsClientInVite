@@ -79,6 +79,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyShopRarityMultipliers!     : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelShopRarityMultipliers!           : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpPlayerTalents!               : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPlayerTalentsTitle!              : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyPlayerTalents!             : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPlayerTalents!                   : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _labelStatus!                          : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _selectedDifficultyId  : RogueLike_Constants.DifficultyId = RogueLike_Constants.DifficultyId.Easy;
@@ -110,6 +115,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupModifyRewardRarityMultipliers,    callback : this._onTouchedRewardRarityMultipliers },
             { ui : this._groupHelpShopRarityMultipliers,       callback : this._onTouchedGroupHelpShopRarityMultipliers },
             { ui : this._groupModifyShopRarityMultipliers,      callback : this._onTouchedShopRarityMultipliers },
+            { ui : this._groupHelpPlayerTalents,                callback : this._onTouchedGroupHelpPlayerTalents },
+            { ui : this._groupModifyPlayerTalents,              callback : this._onTouchedPlayerTalents },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -137,6 +144,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     protected override async _onClosed(): Promise<void> {
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MeRlwDifficultyPlayerTalentPanel);
         this._cachedRemovedRuleMap.clear();
         await super._onClosed();
     }
@@ -371,6 +379,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         );
     }
 
+    private _onTouchedGroupHelpPlayerTalents(): void {
+        this._openHelpPanel(Lang_TextType.TextType.RlwAiPresetTalents, Lang_TextType.TextType.RlwHelpAiPresetTalents);
+    }
+
+    private _onTouchedPlayerTalents(): void {
+        const war  = this.getOpenData()?.war;
+        const rule = this._getSelectedDifficultyRule();
+        if ((war == null) || (rule == null)) {
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeRlwDifficultyPlayerTalentPanel, {
+            war            : war,
+            difficultyRule : rule,
+            onModified     : () => {
+                this._updateView();
+            },
+        });
+    }
+
     private _openRarityMultipliersInput(
         getTitle : () => string,
         getter   : (rule: RlwDifficultyRuleData) => number[],
@@ -440,6 +469,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelGuaranteedScoreTitle.setLangText(Lang_TextType.TextType.RlwGuaranteedScore);
         this._labelRewardRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwRewardRarityMultipliers);
         this._labelShopRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwShopRarityMultipliers);
+        this._labelPlayerTalentsTitle.setLangText(Lang_TextType.TextType.RlwAiPresetTalents);
     }
 
     private _updateDifficultyButtons(): void {
@@ -498,6 +528,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._labelRewardRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
             this._labelShopRarityMultipliers.setText(`--`);
             this._labelShopRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
+            this._labelPlayerTalents.setText(`--`);
+            this._labelPlayerTalents.setTextColor(Graphics_Constants.ColorValue.Dark);
             return;
         }
 
@@ -529,6 +561,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const isShopValid = (shopArr.length === RogueLike_Constants.AllRarityIdArray.length) && (shopArr.every(v => v >= 0));
         this._labelShopRarityMultipliers.setText(shopArr.length ? shopArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
         this._labelShopRarityMultipliers.setTextColor(isShopValid ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Red);
+
+        const { forcesCount, totalStacks } = RogueLike_Utils.getDifficultyPlayerTalentCountSummary(rule);
+        const playerTalentError            = templateRule != null
+            ? RogueLike_Utils.getErrorCodeForDifficultyPlayerTalentArray({
+                playerTalentArray     : rule.getPlayerTalentArray(),
+                templateWarRule       : templateRule,
+                playersCountUnneutral : war.getPlayersCountUnneutral(),
+                gameConfig            : war.getGcData(),
+            })
+            : Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_06;
+        this._labelPlayerTalents.setText(forcesCount > 0
+            ? Lang_Utils.getFormattedText(Lang_TextType.TextType.RlwFormatAiPresetTalentsBrief, forcesCount, totalStacks)
+            : Lang_Utils.getText(Lang_TextType.TextType.None));
+        this._labelPlayerTalents.setTextColor(playerTalentError === Utils_ClientErrorCode.ClientErrorCode.NoError
+            ? Graphics_Constants.ColorValue.White
+            : Graphics_Constants.ColorValue.Red);
     }
 
     private async _updateStatus(): Promise<void> {
@@ -538,7 +586,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const mapRawData = await war.serializeForMap();
-        const errorCode  = RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData);
+        const errorCode  = RogueLike_Utils.getErrorCodeForRogueLikeMapData(mapRawData, war.getGcData());
         if (errorCode === Utils_ClientErrorCode.ClientErrorCode.NoError) {
             this._labelStatus.setLangText(Lang_TextType.TextType.A0786);
             this._labelStatus.setTextColor(Graphics_Constants.ColorValue.Green);
