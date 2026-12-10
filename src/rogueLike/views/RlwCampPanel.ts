@@ -113,10 +113,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnToggleOwnedListMode,    callback : this._onTouchedBtnToggleOwnedListMode },
             { ui : this._btnToggleRightMode,        callback : this._onTouchedBtnToggleRightMode },
             { ui : this._btnReroll,                 callback : this._onTouchedBtnReroll },
-            { ui : this._btnDiff1,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Easy) },
-            { ui : this._btnDiff2,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Normal) },
-            { ui : this._btnDiff3,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Hard) },
-            { ui : this._btnDiff4,                  callback : () => this._selectDifficulty(RogueLike_Constants.DifficultyId.Nightmare) },
+            { ui : this._btnDiff1,                  callback : this._onTouchedBtnDiff1 },
+            { ui : this._btnDiff2,                  callback : this._onTouchedBtnDiff2 },
+            { ui : this._btnDiff3,                  callback : this._onTouchedBtnDiff3 },
+            { ui : this._btnDiff4,                  callback : this._onTouchedBtnDiff4 },
             { ui : this._btnStartLevel,             callback : this._onTouchedBtnStartLevel },
             { ui : this._btnLoadWarSave,            callback : this._onTouchedBtnLoadWarSave },
             { ui : this._btnRestartLevel,           callback : this._onTouchedBtnRestartLevel },
@@ -180,7 +180,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const gameConfig = this._gameConfig;
         if (gameConfig != null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwAllTalentListPanel, {
-                gameConfig : gameConfig,
+                gameConfig  : gameConfig,
+                initialCoId : this._worldSave?.getCoId() ?? null,
             });
         }
     }
@@ -216,11 +217,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         RogueLike_Mains_Gateway.reqRlwShopReroll();
     }
 
+    private _onTouchedBtnDiff1(): void {
+        this._selectDifficulty(RogueLike_Constants.DifficultyId.Easy);
+    }
+
+    private _onTouchedBtnDiff2(): void {
+        this._selectDifficulty(RogueLike_Constants.DifficultyId.Normal);
+    }
+
+    private _onTouchedBtnDiff3(): void {
+        this._selectDifficulty(RogueLike_Constants.DifficultyId.Hard);
+    }
+
+    private _onTouchedBtnDiff4(): void {
+        this._selectDifficulty(RogueLike_Constants.DifficultyId.Nightmare);
+    }
+
     private _selectDifficulty(difficultyId: RogueLike_Constants.DifficultyId): void {
         if (!RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData).includes(difficultyId)) {
             return;
         }
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         this._selectedDifficultyId = difficultyId;
         this._updateNextLevelInfo();
         this._updateForceList();

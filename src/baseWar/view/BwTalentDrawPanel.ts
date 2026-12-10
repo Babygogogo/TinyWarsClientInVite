@@ -54,6 +54,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwPlayerTalentDrawChanged",  callback : this._onNotifyBwPlayerTalentDrawChanged },
         ]);
         this._setIsTouchMaskEnabled();
+        this._setIsCloseOnTouchedMask();
         this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 

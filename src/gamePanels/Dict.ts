@@ -906,7 +906,7 @@ export function getDict(): DictType {
             BwTalentDrawPanel : {
                 cls      : BaseWar_View_BwTalentDrawPanel.Panel,
                 skinName : `baseWar/BwTalentDrawPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud1,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             BwTaskObjectivePanel : {
@@ -2154,16 +2154,17 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
+            ////////////////////////////////////////////////////////////////////////////////////////////////////
             RlwCampPanel : {
                 cls      : RogueLike_Views_RlwCampPanel.Panel,
                 skinName : `rogueLike/views/RlwCampPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+                layer    : Graphics_Constants.DisplayLayerId.Scene,
             },
 
             RlwCampaignListPanel : {
                 cls      : RogueLike_Views_RlwCampaignListPanel.Panel,
                 skinName : `rogueLike/views/RlwCampaignListPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+                layer    : Graphics_Constants.DisplayLayerId.Scene,
             },
 
             RlwLeaderboardPanel : {
@@ -2175,19 +2176,19 @@ export function getDict(): DictType {
             RlwAllTalentListPanel : {
                 cls      : RogueLike_Views_RlwAllTalentListPanel.Panel,
                 skinName : `rogueLike/views/RlwAllTalentListPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud3,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             RlwOwnedTalentListPanel : {
                 cls      : RogueLike_Views_RlwOwnedTalentListPanel.Panel,
                 skinName : `rogueLike/views/RlwOwnedTalentListPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud2,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             RlwPostBattleConfirmPanel : {
                 cls      : RogueLike_Views_RlwPostBattleConfirmPanel.Panel,
                 skinName : `rogueLike/views/RlwPostBattleConfirmPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud1,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             RlwRunSummaryPanel : {
@@ -2199,7 +2200,7 @@ export function getDict(): DictType {
             RlwTalentRewardPanel : {
                 cls      : RogueLike_Views_RlwTalentRewardPanel.Panel,
                 skinName : `rogueLike/views/RlwTalentRewardPanel.exml`,
-                layer    : Graphics_Constants.DisplayLayerId.Hud1,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             RwWarMenuPanel : {

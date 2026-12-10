@@ -343,6 +343,14 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   for (const id of [
     '_btnClose',
     '_btnToggleListMode',
+    '_groupCoFilter',
+    '_groupCoFilterToggle',
+    '_labelCoFilter',
+    '_uiSwitchCoFilter',
+    '_groupCoInfo',
+    '_imgCoHead',
+    '_labelCoName',
+    '_btnChangeCo',
     '_btnRarityAll',
     '_btnRarityCommon',
     '_btnRarityUncommon',
@@ -511,7 +519,7 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
     getPlayerIndexInTurn: () => 1,
     getGcData: () => gameConfig,
     getPlayer: idx => ({
-      getCoId: () => 1,
+      getCoId: () => idx === 1 ? 101 : idx === 2 ? 102 : 201,
       getOwnedTalentArray: () => idx === 1 ? p1Talents : idx === 2 ? p2Talents : p3Talents,
     }),
   }
@@ -528,6 +536,12 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 1)
   assert.equal(panel._listOwnedTalent.data.length, 0)
   assert.equal(panel._labelNoOwned.visible, false)
+
+  // Opening All Talents while viewing P1 passes P1's CO ID
+  await click(panel._btnAllTalents)
+  assert.equal(openedPanels.length, 1)
+  assert.equal(openedPanels[0].cfg, fakeDict.RlwAllTalentListPanel)
+  assert.equal(openedPanels[0].data.initialCoId, 101)
 
   // Toggle to normal (detailed) list
   await click(panel._btnToggleOwnedListMode)
@@ -555,11 +569,16 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   await click(panel._btnPreviousPlayer)
   assert.equal(panel._labelPlayer.text, 'P3')
 
+  // Opening All Talents while viewing P3 passes P3's CO ID
+  await click(panel._btnAllTalents)
+  assert.equal(openedPanels.at(-1).data.initialCoId, 201)
+
   // Open in single-force war mode: hides _groupPlayerSwitch while still showing P1 talents
   const singleForceWar = {
     getPlayersCountUnneutral: () => 1,
     getPlayerIndexInTurn: () => 1,
     getPlayer: () => ({
+      getCoId: () => 101,
       getOwnedTalentArray: () => p1Talents,
     }),
   }
@@ -570,7 +589,13 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   assert.equal(panel._listOwnedTalentBrief.data.length, 1)
   assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 1)
 
-  // Open in single-list mode (no war): hides _groupPlayerSwitch, resets to brief mode
+  // Open in single-list mode with explicit coId (e.g. from RlwTalentRewardPanel)
+  panel._openData = { gameConfig, ownedTalentArray: p1Talents, coId: 102 }
+  await panel._doApplyOpenData()
+  await click(panel._btnAllTalents)
+  assert.equal(openedPanels.at(-1).data.initialCoId, 102)
+
+  // Open in single-list mode (no war, no coId): hides _groupPlayerSwitch, resets to brief mode
   panel._openData = { gameConfig, ownedTalentArray: p1Talents }
   await panel._doApplyOpenData()
   assert.equal(panel._groupPlayerSwitch.visible, false)
@@ -579,23 +604,30 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   assert.equal(panel._listOwnedTalentBrief.data.length, 1)
   assert.equal(panel._btnAllTalents.langText, 'RlwAllTalents')
 
-  // Clicking All Talents button opens RlwAllTalentListPanel with gameConfig, and closing closes it
+  // Clicking All Talents button opens RlwAllTalentListPanel with gameConfig & null initialCoId, and closing closes it
   await click(panel._btnAllTalents)
-  assert.equal(openedPanels.length, 1)
-  assert.equal(openedPanels[0].cfg, fakeDict.RlwAllTalentListPanel)
-  assert.equal(openedPanels[0].data.gameConfig, gameConfig)
+  assert.equal(openedPanels.at(-1).cfg, fakeDict.RlwAllTalentListPanel)
+  assert.equal(openedPanels.at(-1).data.gameConfig, gameConfig)
+  assert.equal(openedPanels.at(-1).data.initialCoId, null)
   await panel._onClosed()
   assert.equal(closedPanels.includes(fakeDict.RlwAllTalentListPanel), true)
 })
 
-test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, and toggles brief/detailed mode', async () => {
+test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and CO, and toggles brief/detailed mode', async () => {
   const { proto, internal } = await runtime
   const { GameConfig } = internal.GameConfigs_GameConfig
   const { RarityId } = internal.RogueLike_Constants
+  const { EnergyTypeId, CategoryId } = internal.Cos_Constants
   const { getEnabledRogueLikeTalentCfgArray } = internal.RogueLike_Utils
 
   const rawConfig = proto.FullConfig.fromJson({
     System: [{}],
+    CoBasic: [
+      { coId: 0, coCategoryId: CategoryId.Empty, name: '(No CO)', image: 0, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
+      { coId: 101, coCategoryId: 101, name: 'DorZone2', image: 1, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, isEnabled: true, isEnabledForRlw: true },
+      { coId: 201, coCategoryId: 201, name: 'TrilogyCo', image: 2, coEnergyTypeId: EnergyTypeId.Trilogy, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
+      { coId: 9998001, coCategoryId: CategoryId.Random, name: '(Random)', image: 9998, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 0, isEnabled: true, isEnabledForRlw: false },
+    ],
     RogueLikeGlobal: [{
       postBattleTalentChoiceCount: 3,
       shopTalentSlotCount: 4,
@@ -603,11 +635,11 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
       rerollPriceIncrement: 50,
     }],
     RogueLikeTalent: [
-      { talentId: 20, isEnabled: true, rarity: RarityId.Epic, baseWeight: 10, maxStackCount: 1, buyPrice: 300, sellPrice: 150 },
-      { talentId: 10, isEnabled: true, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 3, buyPrice: 100, sellPrice: 50 },
-      { talentId: 5, isEnabled: true, rarity: RarityId.Common, baseWeight: 0, maxStackCount: 2, buyPrice: 100, sellPrice: 50 },
-      { talentId: 30, isEnabled: false, rarity: RarityId.Rare, baseWeight: 10, maxStackCount: 1, buyPrice: 200, sellPrice: 100 },
-      { talentId: 15, isEnabled: true, rarity: RarityId.Uncommon, baseWeight: 10, maxStackCount: 1, buyPrice: 150, sellPrice: 75 },
+      { talentId: 20, isEnabled: true, coEnergyTypeId: EnergyTypeId.Trilogy, rarity: RarityId.Epic, baseWeight: 10, maxStackCount: 1, buyPrice: 300, sellPrice: 150 },
+      { talentId: 10, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 3, buyPrice: 100, sellPrice: 50 },
+      { talentId: 5, isEnabled: true, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 0, maxStackCount: 2, buyPrice: 100, sellPrice: 50 },
+      { talentId: 30, isEnabled: false, coEnergyTypeId: 0, rarity: RarityId.Rare, baseWeight: 10, maxStackCount: 1, buyPrice: 200, sellPrice: 100 },
+      { talentId: 15, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, rarity: RarityId.Uncommon, baseWeight: 10, maxStackCount: 1, buyPrice: 150, sellPrice: 75 },
     ],
   })
   const gameConfig = new GameConfig('test', rawConfig)
@@ -623,6 +655,23 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
   )
   assert.deepEqual(
     Array.from(getEnabledRogueLikeTalentCfgArray(gameConfig, RarityId.Rare), c => c.getTalentId()),
+    [],
+  )
+  // Helper filters by CO compatibility (energy type & zone radius)
+  assert.deepEqual(
+    Array.from(getEnabledRogueLikeTalentCfgArray(gameConfig, null, 0), c => c.getTalentId()),
+    [5, 15],
+  )
+  assert.deepEqual(
+    Array.from(getEnabledRogueLikeTalentCfgArray(gameConfig, null, 101), c => c.getTalentId()),
+    [5, 10, 15],
+  )
+  assert.deepEqual(
+    Array.from(getEnabledRogueLikeTalentCfgArray(gameConfig, null, 201), c => c.getTalentId()),
+    [5, 20],
+  )
+  assert.deepEqual(
+    Array.from(getEnabledRogueLikeTalentCfgArray(gameConfig, null, 99999), c => c.getTalentId()),
     [],
   )
 
@@ -644,13 +693,27 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
     getOpenData() { return this._openData }
   }
 
+  const openedPanels = []
+  const closedPanels = []
+  const fakeDict = { CommonChooseSingleCoIdPanel: { key: 'CommonChooseSingleCoIdPanel' } }
   const panelInternal = {
     ...internal,
+    GamePanels_Dict: { getDict: () => fakeDict },
+    GamePanels_Manager: {
+      openPanel: (cfg, data) => openedPanels.push({ cfg, data }),
+      closePanel: cfg => closedPanels.push(cfg),
+    },
+    Helpers_ImageSource: {
+      getCoHead: (gc, coId) => gc.getCoBasicCfg(coId) != null ? `coHead${coId}` : null,
+    },
     Lang_TextType: {
       TextType: {
         ...internal.Lang_TextType.TextType,
         RlwAllTalents: 'RlwAllTalents',
+        RlwCoFilter: 'RlwCoFilter',
         B0120: 'B0120',
+        B0145: 'B0145',
+        B0230: 'B0230',
         B1186: 'B1186',
         B1187: 'B1187',
       },
@@ -694,6 +757,23 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
     setTextBold(v) { this.bold = v },
     setAlpha(v) { this.alpha = v },
   })
+  const createContainer = () => ({
+    visible: true,
+    alpha: 1,
+    setIsVisible(v) { this.visible = v },
+    setAlpha(v) { this.alpha = v },
+  })
+  const createLayout = () => ({
+    arrangedCount: 0,
+    arrangeItems() { ++this.arrangedCount },
+  })
+  const createSwitch = () => ({
+    isOn: false,
+    lastTween: null,
+    callback: null,
+    setIsSwitchOn(v, isTween) { this.isOn = v; this.lastTween = isTween },
+    setCallbackOnTouch(cb) { this.callback = cb },
+  })
   const createScrollList = () => ({
     visible: true,
     rendererClass: null,
@@ -711,6 +791,13 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
   panel._labelTitle = createLabel()
   panel._btnToggleListMode = createButton()
   panel._btnClose = createButton()
+  panel._groupCoFilterToggle = createLayout()
+  panel._labelCoFilter = createLabel()
+  panel._uiSwitchCoFilter = createSwitch()
+  panel._groupCoInfo = createContainer()
+  panel._imgCoHead = { source: '', loadSource(v) { this.source = v } }
+  panel._labelCoName = createLabel()
+  panel._btnChangeCo = createButton()
   panel._btnRarityAll = createButton()
   panel._btnRarityCommon = createButton()
   panel._btnRarityUncommon = createButton()
@@ -727,10 +814,21 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
     assert.ok(listener, 'Expected UI listener for button')
     await listener.callback.call(panel)
   }
+  const tapSwitch = async () => {
+    assert.ok(panel._uiSwitchCoFilter.callback, 'Expected switch callback')
+    panel._uiSwitchCoFilter.callback()
+    await Promise.resolve()
+    await Promise.resolve()
+  }
 
+  // 1. Open without initialCoId: CO filter defaults to OFF and shows all enabled talents
   panel._openData = { gameConfig }
   await panel._doApplyOpenData()
   assert.equal(panel._labelTitle.langText, 'RlwAllTalents')
+  assert.equal(panel._labelCoFilter.langText, 'RlwCoFilter')
+  assert.equal(panel._uiSwitchCoFilter.isOn, false)
+  assert.equal(panel._groupCoInfo.visible, false)
+  assert.equal(panel._btnChangeCo.langText, 'B0145')
   assert.equal(panel._listTalent.visible, true)
   assert.equal(panel._listTalentBrief.visible, false)
   assert.equal(panel._btnToggleListMode.langText, 'B1186')
@@ -761,4 +859,67 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity, an
   assert.equal(panel._btnToggleListMode.langText, 'B1187')
   assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 10, 15, 20])
   assert.equal(panel._listTalent.data.length, 0)
+
+  // 2. Tapping switch when no CO is selected opens CommonChooseSingleCoIdPanel (excluding Random CO)
+  await tapSwitch()
+  assert.equal(openedPanels.length, 1)
+  assert.equal(openedPanels[0].cfg, fakeDict.CommonChooseSingleCoIdPanel)
+  assert.equal(openedPanels[0].data.currentCoId, null)
+  assert.deepEqual(Array.from(openedPanels[0].data.availableCoIdArray).sort((a, b) => a - b), [0, 101, 201])
+  // Before confirming, switch remains OFF
+  assert.equal(panel._uiSwitchCoFilter.isOn, false)
+
+  // Confirming CO 201 enables CO filter and filters list
+  openedPanels[0].data.callbackOnConfirm(201)
+  await Promise.resolve()
+  assert.equal(panel._uiSwitchCoFilter.isOn, true)
+  assert.equal(panel._groupCoInfo.visible, true)
+  assert.equal(panel._groupCoInfo.alpha, 1)
+  assert.equal(panel._labelCoName.text, 'TrilogyCo')
+  assert.equal(panel._imgCoHead.source, 'coHead201')
+  assert.equal(panel._btnChangeCo.langText, 'B0230')
+  assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 20])
+
+  // 3. Toggling switch OFF shows all talents while remembering CO 201; toggling back ON restores CO 201 filter without reopening picker
+  await tapSwitch()
+  assert.equal(panel._uiSwitchCoFilter.isOn, false)
+  assert.equal(panel._groupCoInfo.visible, true)
+  assert.equal(panel._groupCoInfo.alpha, 0.55)
+  assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 10, 15, 20])
+
+  await tapSwitch()
+  assert.equal(openedPanels.length, 1)
+  assert.equal(panel._uiSwitchCoFilter.isOn, true)
+  assert.equal(panel._groupCoInfo.alpha, 1)
+  assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 20])
+
+  // Toggle OFF again, then click Change CO: opens picker with currentCoId=201, and confirming turns filter ON for new CO
+  await tapSwitch()
+  assert.equal(panel._uiSwitchCoFilter.isOn, false)
+  await click(panel._btnChangeCo)
+  assert.equal(openedPanels.length, 2)
+  assert.equal(openedPanels[1].data.currentCoId, 201)
+  openedPanels[1].data.callbackOnConfirm(101)
+  await Promise.resolve()
+  assert.equal(panel._uiSwitchCoFilter.isOn, true)
+  assert.equal(panel._labelCoName.text, 'DorZone2')
+  assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 10, 15])
+
+  // 4. Open WITH initialCoId = 0 ((No CO)): auto-enables CO filter for CO 0
+  panel._openData = { gameConfig, initialCoId: 0 }
+  await panel._doApplyOpenData()
+  assert.equal(panel._uiSwitchCoFilter.isOn, true)
+  assert.equal(panel._groupCoInfo.visible, true)
+  assert.equal(panel._labelCoName.text, '(No CO)')
+  assert.equal(panel._imgCoHead.source, 'coHead0')
+  assert.equal(panel._btnChangeCo.langText, 'B0230')
+  assert.deepEqual(Array.from(panel._listTalent.data, d => d.talentId), [5, 15])
+
+  // Combine CO filter (CO 0) + rarity filter (Common -> only talent 5)
+  await click(panel._btnRarityCommon)
+  assert.deepEqual(Array.from(panel._listTalent.data, d => d.talentId), [5])
+
+  // Closing panel closes CommonChooseSingleCoIdPanel
+  await panel._onClosed()
+  assert.equal(closedPanels.includes(fakeDict.CommonChooseSingleCoIdPanel), true)
 })

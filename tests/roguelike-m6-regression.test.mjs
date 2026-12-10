@@ -692,7 +692,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
   }
 })
 
-test('RlwTalentRewardPanel uses Hud1, gotoRlwCampPanel preserves RlwCampPanel, and RlwTalentRewardPanel intercepts Esc', () => {
+test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPanel preserves RlwCampPanel, and RlwTalentRewardPanel intercepts Esc', () => {
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
   const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
@@ -700,8 +700,15 @@ test('RlwTalentRewardPanel uses Hud1, gotoRlwCampPanel preserves RlwCampPanel, a
   const rewardMatch = dictSrc.match(/RlwTalentRewardPanel\s*:\s*\{[\s\S]*?\}/)
   assert.ok(rewardMatch, 'RlwTalentRewardPanel entry must exist in Dict.ts')
   assert.ok(
-    rewardMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud1'),
-    'RlwTalentRewardPanel must use DisplayLayerId.Hud1',
+    rewardMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud0'),
+    'RlwTalentRewardPanel must use DisplayLayerId.Hud0',
+  )
+
+  const confirmMatch = dictSrc.match(/RlwPostBattleConfirmPanel\s*:\s*\{[\s\S]*?\}/)
+  assert.ok(confirmMatch, 'RlwPostBattleConfirmPanel entry must exist in Dict.ts')
+  assert.ok(
+    confirmMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud0'),
+    'RlwPostBattleConfirmPanel must use DisplayLayerId.Hud0',
   )
 
   const gotoCampMatch = gameFlowSrc.match(/export function gotoRlwCampPanel\(\): void \{[\s\S]*?\}/)

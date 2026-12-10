@@ -35,6 +35,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _gameConfig       : GameConfigs_GameConfig.GameConfig | null = null;
     private _ownedTalentArray : readonly OwnedTalentData[] = [];
+    private _coId             : number | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -59,6 +60,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _onClosed(): Promise<void> {
         this._gameConfig       = null;
         this._ownedTalentArray = [];
+        this._coId             = null;
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
         await this._listOffer.removeAllItems();
         await super._onClosed();
@@ -69,6 +71,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
                 gameConfig       : this._gameConfig,
                 ownedTalentArray : this._ownedTalentArray,
+                coId             : this._coId,
             });
         }
     }
@@ -114,6 +117,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const ownedArray = worldSave.getOwnedTalentArray();
         this._gameConfig       = gameConfig;
         this._ownedTalentArray = ownedArray;
+        this._coId             = worldSave.getCoId();
         this._labelStatus.setText(
             `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${RogueLike_Utils.getTotalOwnedTalentCount(ownedArray)}`,
         );

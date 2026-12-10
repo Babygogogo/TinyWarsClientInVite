@@ -683,13 +683,22 @@ export function getTalentDesc(gameConfig: GameConfigs_GameConfig.GameConfig, tal
 export function getEnabledRogueLikeTalentCfgArray(
     gameConfig : GameConfigs_GameConfig.GameConfig,
     rarity?    : RogueLike_Constants.RarityId | null,
+    coId?      : number | null,
 ): RogueLikeTalentCfg[] {
+    const coEnergyTypeId = coId != null ? gameConfig.getCoEnergyType(coId) : null;
+    if ((coId != null) && (coEnergyTypeId == null)) {
+        return [];
+    }
+
     const result: RogueLikeTalentCfg[] = [];
     for (const cfg of gameConfig.getAllRogueLikeTalentCfgArray()) {
         if (!cfg.getIsEnabled()) {
             continue;
         }
         if ((rarity != null) && (cfg.getRarity() !== rarity)) {
+            continue;
+        }
+        if ((coId != null) && (coEnergyTypeId != null) && (!checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, coEnergyTypeId))) {
             continue;
         }
         result.push(cfg);

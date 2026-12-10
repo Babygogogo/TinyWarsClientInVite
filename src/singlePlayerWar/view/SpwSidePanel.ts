@@ -94,6 +94,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ]);
         this._btnCop.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnScop.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
+        this._btnTalentDraw.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnNextUnit.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnNextTile.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
     }
@@ -608,7 +609,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         if (playerInTurn.getActiveTalentDraw() != null) {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war : war });
             return;
         }
 
@@ -631,7 +632,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         void (async () => {
             await SinglePlayerWars_LocalGateway.reqPlayerOpenTalentDraw(war);
             if (war.getIsRunning() && (war.getPlayerInTurn().getActiveTalentDraw() != null)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war });
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war : war });
             }
         })();
     }

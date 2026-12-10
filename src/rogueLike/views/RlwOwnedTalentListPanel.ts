@@ -23,6 +23,7 @@ import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/O
 export interface OpenData {
     gameConfig          : GameConfigs_GameConfig.GameConfig;
     ownedTalentArray?   : readonly OwnedTalentData[];
+    coId?               : number | null;
     war?                : BaseWar_Model_War.War;
     initialPlayerIndex? : number;
 }
@@ -151,12 +152,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnAllTalents(): void {
-        const gameConfig = this.getOpenData()?.gameConfig;
-        if (gameConfig != null) {
+        const openData = this.getOpenData();
+        if (openData != null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwAllTalentListPanel, {
-                gameConfig : gameConfig,
+                gameConfig  : openData.gameConfig,
+                initialCoId : this._getCurrentCoId(openData),
             });
         }
+    }
+
+    private _getCurrentCoId(openData: OpenData): number | null {
+        const war         = openData.war;
+        const playerIndex = this._playerIndex;
+        if ((war != null) && (playerIndex != null)) {
+            return war.getPlayer(playerIndex).getCoId();
+        }
+        return openData.coId ?? null;
     }
 
     private async _updateView(): Promise<void> {

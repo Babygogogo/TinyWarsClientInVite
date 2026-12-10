@@ -1,4 +1,8 @@
 import {
+    Cos_Constants,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_ImageSource,
     Lang_TextType,
     RogueLike_Constants,
     RogueLike_Utils,
@@ -9,39 +13,53 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
+    type Ui_Interfaces_IUiSwitch,
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
 
 export interface OpenData {
-    gameConfig : GameConfigs_GameConfig.GameConfig;
+    gameConfig   : GameConfigs_GameConfig.GameConfig;
+    initialCoId? : number | null;
 }
 
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
-    private readonly _imgMask!            : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _group!              : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnToggleListMode!  : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnClose!           : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _imgMask!             : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _group!               : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelTitle!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnToggleListMode!   : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnClose!            : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _btnRarityAll!       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityCommon!    : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityUncommon!  : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityRare!      : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityEpic!      : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityLegendary! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupCoFilterToggle! : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelCoFilter!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _uiSwitchCoFilter!    : Ui_Interfaces_IUiSwitch.IUiSwitch;
+    private readonly _groupCoInfo!         : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _imgCoHead!           : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _btnChangeCo!         : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _labelNoTalent!      : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listTalent!         : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentRenderer>;
-    private readonly _listTalentBrief!    : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentBriefRenderer>;
+    private readonly _btnRarityAll!        : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityCommon!     : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityUncommon!   : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityRare!       : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityEpic!       : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityLegendary!  : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _selectedRarity : RogueLike_Constants.RarityId | null = null;
-    private _isBriefMode    = false;
+    private readonly _labelNoTalent!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listTalent!          : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentRenderer>;
+    private readonly _listTalentBrief!     : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentBriefRenderer>;
+
+    private _selectedRarity    : RogueLike_Constants.RarityId | null = null;
+    private _isBriefMode       = false;
+    private _filterCoId        : number | null = null;
+    private _isCoFilterEnabled = false;
+    private _isActive          = false;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnClose,           callback : this.closePanel },
             { ui : this._btnToggleListMode,  callback : this._onTouchedBtnToggleListMode },
+            { ui : this._btnChangeCo,        callback : this._onTouchedBtnChangeCo },
             { ui : this._btnRarityAll,       callback : () => this._selectRarity(null) },
             { ui : this._btnRarityCommon,    callback : () => this._selectRarity(RogueLike_Constants.RarityId.Common) },
             { ui : this._btnRarityUncommon,  callback : () => this._selectRarity(RogueLike_Constants.RarityId.Uncommon) },
@@ -57,17 +75,37 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
+        this._uiSwitchCoFilter.setCallbackOnTouch(() => {
+            void this._onTouchedSwitchCoFilter();
+        });
         this._listTalent.setItemRendererClass(TalentRenderer);
         this._listTalentBrief.setItemRendererClass(TalentBriefRenderer);
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
+        this._isActive       = true;
         this._selectedRarity = null;
         this._isBriefMode    = false;
-        await this._updateView(true);
+
+        const openData    = this.getOpenData();
+        const gameConfig  = openData?.gameConfig;
+        const initialCoId = openData?.initialCoId;
+        if ((gameConfig != null) && (initialCoId != null) && (gameConfig.getCoBasicCfg(initialCoId) != null)) {
+            this._filterCoId        = initialCoId;
+            this._isCoFilterEnabled = true;
+        } else {
+            this._filterCoId        = null;
+            this._isCoFilterEnabled = false;
+        }
+
+        await this._updateView(true, false);
     }
 
     protected override async _onClosed(): Promise<void> {
+        this._isActive          = false;
+        this._filterCoId        = null;
+        this._isCoFilterEnabled = false;
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleCoIdPanel);
         await Promise.all([
             this._listTalent.removeAllItems(),
             this._listTalentBrief.removeAllItems(),
@@ -76,7 +114,68 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onNotifyLanguageChanged(): void {
-        void this._updateView(false);
+        void this._updateView(false, false);
+    }
+
+    private async _onTouchedSwitchCoFilter(): Promise<void> {
+        if (this._isCoFilterEnabled) {
+            this._isCoFilterEnabled = false;
+            this._updateCoFilterArea(true);
+            await this._updateTalentList(true);
+            return;
+        }
+
+        if (this._filterCoId != null) {
+            this._isCoFilterEnabled = true;
+            this._updateCoFilterArea(true);
+            await this._updateTalentList(true);
+            return;
+        }
+
+        this._openChooseCoPanel();
+    }
+
+    private _onTouchedBtnChangeCo(): void {
+        this._openChooseCoPanel();
+    }
+
+    private _getAvailableCoIdArray(gameConfig: GameConfigs_GameConfig.GameConfig): number[] {
+        const coIdArray = gameConfig.getAllEnabledCoArray()
+            .filter(v => v.getCoCategoryId() !== Cos_Constants.CategoryId.Random)
+            .map(v => v.getCoId());
+        const currentCoId = this._filterCoId;
+        if ((currentCoId != null) && (gameConfig.getCoBasicCfg(currentCoId) != null) && (!coIdArray.includes(currentCoId))) {
+            coIdArray.push(currentCoId);
+        }
+        return coIdArray;
+    }
+
+    private _openChooseCoPanel(): void {
+        const gameConfig = this.getOpenData()?.gameConfig;
+        if (gameConfig == null) {
+            return;
+        }
+
+        const availableCoIdArray = this._getAvailableCoIdArray(gameConfig);
+        if (availableCoIdArray.length <= 0) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleCoIdPanel, {
+            gameConfig         : gameConfig,
+            availableCoIdArray : availableCoIdArray,
+            currentCoId        : this._filterCoId,
+            isBan              : false,
+            callbackOnConfirm  : coId => {
+                if (!this._isActive) {
+                    return;
+                }
+                this._filterCoId        = coId;
+                this._isCoFilterEnabled = true;
+                this._updateCoFilterArea(true);
+                void this._updateTalentList(true);
+            },
+        });
     }
 
     private async _selectRarity(rarity: RogueLike_Constants.RarityId | null): Promise<void> {
@@ -93,7 +192,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateTalentList(true);
     }
 
-    private async _updateView(resetPosition: boolean): Promise<void> {
+    private async _updateView(resetPosition: boolean, isSwitchTween: boolean): Promise<void> {
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwAllTalents);
         this._labelNoTalent.setLangText(Lang_TextType.TextType.None);
 
@@ -104,8 +203,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnRarityEpic.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Epic));
         this._btnRarityLegendary.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Legendary));
 
+        this._updateCoFilterArea(isSwitchTween);
         this._updateRarityButtons();
         await this._updateTalentList(resetPosition);
+    }
+
+    private _updateCoFilterArea(isSwitchTween: boolean): void {
+        this._labelCoFilter.setLangText(Lang_TextType.TextType.RlwCoFilter);
+        this._groupCoFilterToggle.arrangeItems();
+        this._uiSwitchCoFilter.setIsSwitchOn(this._isCoFilterEnabled, isSwitchTween);
+
+        const gameConfig = this.getOpenData()?.gameConfig;
+        const coId       = this._filterCoId;
+        const hasCo      = (gameConfig != null) && (coId != null);
+        this._groupCoInfo.setIsVisible(hasCo);
+        this._btnChangeCo.setLangText(hasCo ? Lang_TextType.TextType.B0230 : Lang_TextType.TextType.B0145);
+        if (hasCo) {
+            this._groupCoInfo.setAlpha(this._isCoFilterEnabled ? 1 : 0.55);
+            this._imgCoHead.loadSource(Helpers_ImageSource.getCoHead(gameConfig, coId) ?? ``);
+        }
     }
 
     private _updateRarityButtons(): void {
@@ -141,7 +257,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const talentCfgArray = RogueLike_Utils.getEnabledRogueLikeTalentCfgArray(gameConfig, this._selectedRarity);
+        const filterCoId     = this._isCoFilterEnabled ? this._filterCoId : null;
+        const talentCfgArray = RogueLike_Utils.getEnabledRogueLikeTalentCfgArray(gameConfig, this._selectedRarity, filterCoId);
         if (isBrief) {
             const briefData: DataForTalentBriefRenderer[] = talentCfgArray.map(cfg => ({
                 talentId   : cfg.getTalentId(),
