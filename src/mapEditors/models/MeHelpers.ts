@@ -291,6 +291,7 @@ export function createDefaultISerialPlayer(playerIndex: number): SerialPlayer {
         ownedTalentArray            : [],
         pendingTalentDrawTicketArray: [],
         activeTalentDrawOfferArray  : [],
+        activeTalentDrawUnusedScore : 0,
     });
 }
 

@@ -58,6 +58,7 @@ export class Player implements Players_Player.Player {
     private readonly _ownedTalentArray              = new Array<OwnedTalentData>();
     private readonly _pendingTalentDrawTicketArray  = new Array<TalentDrawTicket>();
     private readonly _activeTalentDrawOfferArray    = new Array<number>();
+    private _activeTalentDrawUnusedScore            = 0;
 
     private _war?                               : BaseWar_Model_War.War;
 
@@ -149,6 +150,7 @@ export class Player implements Players_Player.Player {
         this.setOwnedTalentArray(data.getOwnedTalentArray(), needUpdateView);
         this.setPendingTalentDrawTicketArray(data.getPendingTalentDrawTicketArray(), needUpdateView);
         this.setActiveTalentDrawOfferArray(data.getActiveTalentDrawOfferArray(), needUpdateView);
+        this.setActiveTalentDrawUnusedScore(data.getActiveTalentDrawUnusedScore(), needUpdateView);
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
@@ -179,6 +181,7 @@ export class Player implements Players_Player.Player {
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
             activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
+            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
         });
     }
     public serializeForTeamIndexes(teamIndexes: Set<number>): SerialPlayer {
@@ -205,6 +208,7 @@ export class Player implements Players_Player.Player {
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
             activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
+            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
         });
     }
     public serializeForCreateSfw(): SerialPlayer {
@@ -235,6 +239,7 @@ export class Player implements Players_Player.Player {
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
             activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
+            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
         });
     }
     public serializeForCreateMfr(): SerialPlayer {
@@ -265,6 +270,7 @@ export class Player implements Players_Player.Player {
             ownedTalentArray            : this._ownedTalentArray.map(v => v.toJson()),
             pendingTalentDrawTicketArray: this._pendingTalentDrawTicketArray.map(v => v.toJson()),
             activeTalentDrawOfferArray  : this._activeTalentDrawOfferArray.concat(),
+            activeTalentDrawUnusedScore : this._activeTalentDrawUnusedScore,
         });
     }
     private _serializePlayerAttributeBonus(): PlayerAttributeBonusJson | null {
@@ -1052,7 +1058,7 @@ export class Player implements Players_Player.Player {
             Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
         }
     }
-    public enqueueTalentDrawTickets(choiceCount: number, rarityWeightMultipliers: readonly number[], drawCount: number, needUpdateView: boolean): void {
+    public enqueueTalentDrawTickets(choiceCount: number, rarityWeightMultipliers: readonly number[], drawCount: number, unusedScore: number, needUpdateView: boolean): void {
         for (let i = 0; i < drawCount; ++i) {
             if (this._pendingTalentDrawTicketArray.length >= Players_Constants.TalentDraw.MaxPendingTicketsCount) {
                 break;
@@ -1060,6 +1066,7 @@ export class Player implements Players_Player.Player {
             this._pendingTalentDrawTicketArray.push(TalentDrawTicket.fromJson({
                 choiceCount,
                 rarityWeightMultipliers : rarityWeightMultipliers.concat(),
+                unusedScore,
             }));
         }
         if ((needUpdateView) && (this.getWar2()?.getView())) {
@@ -1080,6 +1087,19 @@ export class Player implements Players_Player.Player {
     public setActiveTalentDrawOfferArray(offerIds: readonly number[], needUpdateView: boolean): void {
         this._activeTalentDrawOfferArray.length = 0;
         this._activeTalentDrawOfferArray.push(...offerIds);
+        if (offerIds.length === 0) {
+            this._activeTalentDrawUnusedScore = 0;
+        }
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
+    }
+
+    public getActiveTalentDrawUnusedScore(): number {
+        return this._activeTalentDrawUnusedScore;
+    }
+    public setActiveTalentDrawUnusedScore(score: number, needUpdateView: boolean): void {
+        this._activeTalentDrawUnusedScore = score;
         if ((needUpdateView) && (this.getWar2()?.getView())) {
             Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
         }

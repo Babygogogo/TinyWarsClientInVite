@@ -50,6 +50,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, _operation: WoP
         randomNumberManager : war.getRandomNumberManager(),
     });
     playerInTurn.setActiveTalentDrawOfferArray(offers, false);
+    playerInTurn.setActiveTalentDrawUnusedScore(ticket.getUnusedScore(), false);
 
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     changedThings.addPlayer(playerInTurn);
@@ -99,6 +100,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     }
 
     playerInTurn.setActiveTalentDrawOfferArray(offers, !isFast);
+    playerInTurn.setActiveTalentDrawUnusedScore(ticket.getUnusedScore(), !isFast);
 
     if (!isFast) {
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));

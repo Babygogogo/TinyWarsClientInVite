@@ -63,4 +63,7 @@ export const enum TalentDraw {
     MaxDrawCount           = 10,
     DefaultDrawCount       = 1,
     RarityCount            = 5,
+    MinUnusedDrawScore     = 0,
+    MaxUnusedDrawScore     = 1000000,
+    DefaultUnusedDrawScore = 300,
 }

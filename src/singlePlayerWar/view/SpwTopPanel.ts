@@ -108,6 +108,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwCoIdChanged",                   callback : this._onNotifyBwCoIdChanged },
             { type : "BwForceWeatherTypeChanged",       callback : this._onNotifyBwForceWeatherTypeChanged },
             { type : "BwOverridingSkinIdChanged",       callback : this._onNotifyBwOverridingSkinIdChanged },
+            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
             { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
             { type : "MsgChatGetAllReadProgressList",   callback : this._onNotifyMsgChatGetAllReadProgressList },
@@ -199,6 +200,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwOverridingSkinIdChanged(): void {
         this._updateImgSkinAndCo();
+    }
+    private _onNotifyBwPlayerTalentDrawChanged(): void {
+        this._updateGroupScore();
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateLabelFundAndAddFund();

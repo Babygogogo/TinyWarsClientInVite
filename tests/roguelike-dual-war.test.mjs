@@ -13,6 +13,9 @@ const runtime = (async () => {
     'WarSerialization/SerialWar',
     'WarSerialization/SerialDrawVoteManager',
     'WarSerialization/SerialExecutedOperationManager',
+    'WarSerialization/SerialPlayerManager',
+    'WarSerialization/SerialPlayer',
+    'WarSerialization/TalentDrawTicket',
     'WarSettings/SettingsForRlw',
     'WarSettings/SettingsForCommon',
     'SinglePlayerMode/SpmWarSaveSlotExtraData',
@@ -33,6 +36,13 @@ const runtime = (async () => {
       this._executedOperationManager = new internal.WarOperations_ExecutedWarOpManager.ExecutedWarOpManager()
       this._executedOperationManager.init(data.getExecutedOperationManager())
       this._taskScore = 40
+      this._players = (data.getPlayerManager()?.getPlayers() ?? []).map(p => ({
+        getPlayerIndex: () => p.getPlayerIndex(),
+        getUserId: () => p.getUserId(),
+        getPendingTalentDrawTicketArray: () => p.getPendingTalentDrawTicketArray(),
+        getActiveTalentDrawOfferArray: () => p.getActiveTalentDrawOfferArray(),
+        getActiveTalentDrawUnusedScore: () => p.getActiveTalentDrawUnusedScore(),
+      }))
     }
     _initView() {}
     getWarType() { return this._warType }
@@ -53,42 +63,43 @@ const runtime = (async () => {
     getDrawVoteManager() { return { getRemainingVotes: () => null, getDrawVoteData: () => null } }
     getWeatherManager() {
       return {
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     getPlayerManager() {
       return {
+        getAllPlayers: (includeNeutral = true) => this._players.filter(p => includeNeutral || p.getPlayerIndex() !== 0),
         getWatcherTeamIndexesForSelf: () => new Set([1]),
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     getTurnManager() {
       return {
         getTurnIndex: () => this._turnIndex,
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     getField() {
       return {
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     getExecutedOperationManager() { return this._executedOperationManager }
     getWarStatisticsManager() {
       return {
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     getTaskObjectiveManager() {
       return {
         getScore: () => this._taskScore,
-        serialize: () => ({ toJson: () => ({}) }),
-        serializeForTeamIndexes: () => ({ toJson: () => ({}) }),
+        serialize: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
+        serializeForTeamIndexes: () => ({ toJson: () => this._data.getPlayerManager()?.toJson() ?? {} }),
       }
     }
     startRunning() { this._isRunning = true; return this }
@@ -142,7 +153,7 @@ const runtime = (async () => {
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['SinglePlayerWars_War', 'singlePlayerWars/War'],
-    ['RogueLike_Wars_War', 'rogueLike/wars/War'],
+    ['RogueLike_War', 'rogueLike/War'],
     ['SinglePlayerWars_ProviderForDualWars', 'singlePlayerWars/ProviderForDualWars'],
   ]
 
@@ -166,7 +177,7 @@ const runtime = (async () => {
   return { internal, proto, getVisibilityUpdateCount: () => baseVisibilityUpdateCount }
 })()
 
-function makeRlwSerialWar(SerialWar, hasFog) {
+function makeRlwSerialWar(SerialWar, hasFog, extraRlwSettings = {}, players = undefined) {
   return SerialWar.fromJson({
     settingsForCommon: {
       configVersion: 'D0000000',
@@ -188,7 +199,9 @@ function makeRlwSerialWar(SerialWar, hasFog) {
       standardOperationsCount: 30,
       scoreMultiplierPct: 120,
       guaranteedScore: 400,
+      ...extraRlwSettings,
     },
+    playerManager: players ? { players } : undefined,
     executedOperationManager: {
       executedOperationsCount: 12,
       executedOperationArray: [{ operationId: 0, WoSystemBeginTurn: {} }],
@@ -216,10 +229,10 @@ test('WarTypeId, ModeId and SerialWar helpers recognize RlwStd and RlwFog correc
   assert.equal(internal.GameModes_Utils.getGameModeIdByWarData(stdData), ModeId.SingleRogueLike)
 })
 
-test('ProviderForDualWars loads RogueLike_Wars_War pair, disables retract, computes score and serializes for validation', async () => {
+test('ProviderForDualWars loads RogueLike_War pair, disables retract, computes score and serializes for validation', async () => {
   const { internal, proto, getVisibilityUpdateCount } = await runtime
   const provider = internal.SinglePlayerWars_ProviderForDualWars
-  const RlwWar = internal.RogueLike_Wars_War.War
+  const RlwWar = internal.RogueLike_War.War
 
   const source = makeRlwSerialWar(proto.SerialWar, true)
   const outer = await provider.loadWar({ warData: source, slotIndex: null, slotExtraData: null })
@@ -257,4 +270,64 @@ test('ProviderForDualWars loads RogueLike_Wars_War pair, disables retract, compu
   provider.unloadWar()
   assert.equal(provider.getOuterWar(), undefined)
   assert.equal(provider.getInnerWar(), undefined)
+})
+
+test('RogueLike_War.calculateTotalScore sums human pending ticket unusedScore and active offer unusedScore while ignoring neutral, AI, and empty active offers', async () => {
+  const { internal, proto } = await runtime
+  const provider = internal.SinglePlayerWars_ProviderForDualWars
+
+  const source = makeRlwSerialWar(
+    proto.SerialWar,
+    false,
+    {},
+    [
+      {
+        playerIndex: 0,
+        userId: null,
+        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 500 }],
+        activeTalentDrawOfferArray: [101],
+        activeTalentDrawUnusedScore: 500,
+      },
+      {
+        playerIndex: 1,
+        userId: 1001,
+        pendingTalentDrawTicketArray: [
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 },
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 250 },
+        ],
+        activeTalentDrawOfferArray: [201, 202, 203],
+        activeTalentDrawUnusedScore: 150,
+      },
+      {
+        playerIndex: 2,
+        userId: 1001,
+        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 }],
+        activeTalentDrawOfferArray: [],
+        activeTalentDrawUnusedScore: 999, // ignored because activeTalentDrawOfferArray is empty
+      },
+      {
+        playerIndex: 3,
+        userId: null,
+        pendingTalentDrawTicketArray: [
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 300 },
+        ],
+        activeTalentDrawOfferArray: [301],
+        activeTalentDrawUnusedScore: 300,
+      },
+    ],
+  )
+
+  const outer = await provider.loadWar({ warData: source, slotIndex: null, slotExtraData: null })
+  const inner = provider.getInnerWar()
+
+  // Human unused score = (100 + 250 + 150) + (100 + 0) = 600; neutral/AI & empty-offer score ignored
+  assert.equal(internal.RogueLike_Utils.getUnusedTalentDrawScoreForWar(inner), 600)
+  // rawDelta = 558 + 600 = 1158; bonus = floor(1158 * 120 / 100) = 1389; + 400 = 1789
+  assert.equal(inner.calculateTotalScore(), 1789)
+  assert.equal(outer.calculateTotalScore(), 1789)
+
+  const validationData = inner.serializeForValidation()
+  assert.equal(validationData.getSettingsForRlw().getTotalScore(), 1789)
+
+  provider.unloadWar()
 })

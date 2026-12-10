@@ -166,9 +166,61 @@ test('calculateLevelScore handles positive floor rounding, zero/negative delta c
     turns: 1,
     executedOperationsCount: 1,
     taskObjectiveScore: 500,
+    unusedTalentDrawScore: 900,
     scoreMultiplierPct: 0,
     guaranteedScore: 100,
   }), 100)
+
+  // positive rawDelta + unusedTalentDrawScore, multiplied and floored
+  // rawDelta = (10 - 8)*100 + 50 - 30 + 15 + 600 = 835; bonus = floor(835 * 125 / 100) = 1043; + 500 = 1543
+  assert.equal(calculateLevelScore({
+    standardTurns: 10,
+    standardOperationsCount: 50,
+    turns: 8,
+    executedOperationsCount: 30,
+    taskObjectiveScore: 15,
+    unusedTalentDrawScore: 600,
+    scoreMultiplierPct: 125,
+    guaranteedScore: 500,
+  }), 1543)
+
+  // negative turn/op delta rescued to positive by unused draws -> multiplied bonus + guaranteed
+  // rawDelta = (5 - 7)*100 + 10 - 30 + 0 + 600 = -220 + 600 = 380; bonus = floor(380 * 150 / 100) = 570; + 250 = 820
+  assert.equal(calculateLevelScore({
+    standardTurns: 5,
+    standardOperationsCount: 10,
+    turns: 7,
+    executedOperationsCount: 30,
+    taskObjectiveScore: 0,
+    unusedTalentDrawScore: 600,
+    scoreMultiplierPct: 150,
+    guaranteedScore: 250,
+  }), 820)
+
+  // negative turn/op delta remains <= 0 even after adding unused draws -> clamped to guaranteedScore
+  // rawDelta = (5 - 12)*100 + 10 - 99 + 0 + 300 = -489 <= 0 -> 250
+  assert.equal(calculateLevelScore({
+    standardTurns: 5,
+    standardOperationsCount: 10,
+    turns: 12,
+    executedOperationsCount: 99,
+    taskObjectiveScore: 0,
+    unusedTalentDrawScore: 300,
+    scoreMultiplierPct: 150,
+    guaranteedScore: 250,
+  }), 250)
+
+  // negative unusedTalentDrawScore clamped to 0
+  assert.equal(calculateLevelScore({
+    standardTurns: 10,
+    standardOperationsCount: 20,
+    turns: 10,
+    executedOperationsCount: 20,
+    taskObjectiveScore: 0,
+    unusedTalentDrawScore: -100,
+    scoreMultiplierPct: 200,
+    guaranteedScore: 300,
+  }), 300)
 })
 
 test('talent buy pricing with buyPriceIncrement, buyOwnedPriceMultiplierPct, sellPrice anti-arbitrage, and reroll escalation', async () => {

@@ -15,6 +15,7 @@ export function createDefault(): WeaAddPlayerTalentDrawSimple {
         actChoiceCount             : Players_Constants.TalentDraw.DefaultChoiceCount,
         actDrawCount               : Players_Constants.TalentDraw.DefaultDrawCount,
         actRarityWeightMultipliers : [80, 70, 50, 25, 10],
+        actUnusedDrawScore         : Players_Constants.TalentDraw.DefaultUnusedDrawScore,
     });
 }
 
@@ -71,6 +72,14 @@ export function getErrorTip(
         return Lang_Utils.getText(Lang_TextType.TextType.InvalidRarityWeightsTip);
     }
 
+    const unusedDrawScore = data.getActUnusedDrawScore();
+    if ((!Number.isInteger(unusedDrawScore)) ||
+        (unusedDrawScore < Players_Constants.TalentDraw.MinUnusedDrawScore) ||
+        (unusedDrawScore > Players_Constants.TalentDraw.MaxUnusedDrawScore)
+    ) {
+        return Lang_Utils.getText(Lang_TextType.TextType.InvalidUnusedDrawScoreTip);
+    }
+
     return null;
 }
 
@@ -84,6 +93,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         data.getActDrawCount(),
         data.getActChoiceCount(),
         data.getActRarityWeightMultipliers().join(`,`),
+        data.getActUnusedDrawScore(),
     );
 }
 
@@ -102,6 +112,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     textArray.push(`- ${Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatChoiceCountDesc, data.getActChoiceCount())}`);
     textArray.push(`- ${Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatDrawCountDesc, data.getActDrawCount())}`);
     textArray.push(`- ${Lang_Utils.getText(Lang_TextType.TextType.RarityWeightMultipliers)}: [${data.getActRarityWeightMultipliers().join(`, `)}]`);
+    textArray.push(`- ${Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatUnusedDrawScoreDesc, data.getActUnusedDrawScore())}`);
     return textArray.join(`\n`);
 }
 
@@ -120,6 +131,7 @@ export async function executeAsLocalWar(
     const choiceCount     = action.getActChoiceCount();
     const drawCount       = action.getActDrawCount();
     const weights         = action.getActRarityWeightMultipliers();
+    const unusedDrawScore = action.getActUnusedDrawScore();
 
     for (const player of war.getPlayerManager().getAllPlayers()) {
         if (player.checkIsNeutral() || (player.getAliveState() === Players_Constants.AliveStateId.Dead)) {
@@ -129,7 +141,7 @@ export async function executeAsLocalWar(
             continue;
         }
 
-        player.enqueueTalentDrawTickets(choiceCount, weights, drawCount, !isFastExecute);
+        player.enqueueTalentDrawTickets(choiceCount, weights, drawCount, unusedDrawScore, !isFastExecute);
         changedThings.addPlayer(player);
     }
 

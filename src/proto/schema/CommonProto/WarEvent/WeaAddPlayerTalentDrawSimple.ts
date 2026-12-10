@@ -7,6 +7,7 @@ export interface WeaAddPlayerTalentDrawSimpleJson extends $ProtoSchemaJsonBase {
     actChoiceCount?: number | null | undefined;
     actDrawCount?: number | null | undefined;
     actRarityWeightMultipliers: number[];
+    actUnusedDrawScore?: number | null | undefined;
 }
 
 export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
@@ -14,6 +15,7 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
     private _actChoiceCount?: number | null | undefined;
     private _actDrawCount?: number | null | undefined;
     private _actRarityWeightMultipliers: number[] = [];
+    private _actUnusedDrawScore?: number | null | undefined;
 
     public static fromJson(obj: WeaAddPlayerTalentDrawSimpleJson): WeaAddPlayerTalentDrawSimple {
         return new WeaAddPlayerTalentDrawSimple().loadJson(obj);
@@ -23,6 +25,7 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
         this.setActChoiceCount(obj.actChoiceCount);
         this.setActDrawCount(obj.actDrawCount);
         this.setActRarityWeightMultipliers(obj.actRarityWeightMultipliers?.concat() ?? []);
+        this.setActUnusedDrawScore(obj.actUnusedDrawScore);
         return this;
     }
     public override toJson(obj?: WeaAddPlayerTalentDrawSimpleJson): WeaAddPlayerTalentDrawSimpleJson {
@@ -45,6 +48,11 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
 
         {
             obj.actRarityWeightMultipliers = this.getActRarityWeightMultipliers().concat();
+        }
+
+        {
+            const value = this.getActUnusedDrawScore();
+            (value != null) && (obj.actUnusedDrawScore = value);
         }
         return obj;
     }
@@ -80,6 +88,13 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
                     writer.int32(value[i]!);
                 }
                 writer.ldelim();
+            }
+        }
+
+        {
+            const value = this.getActUnusedDrawScore();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(104).int32(value);
             }
         }
 
@@ -120,6 +135,10 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
                             arr.push(reader.int32());
                         }
                     }
+                    break;
+
+                case 13:
+                    msg.setActUnusedDrawScore(reader.int32());
                     break;
 
                 default:
@@ -185,5 +204,19 @@ export class WeaAddPlayerTalentDrawSimple extends $ProtoSchemaBase {
     }
     public setActRarityWeightMultipliers(value: number[]): void {
         this._actRarityWeightMultipliers = value;
+    }
+
+    public checkHasActUnusedDrawScore(): boolean {
+        return this._actUnusedDrawScore != null;
+    }
+    public getActUnusedDrawScore(): number {
+        return this._actUnusedDrawScore ?? 0;
+    }
+    public setActUnusedDrawScore(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._actUnusedDrawScore = null;
+        } else {
+            this._actUnusedDrawScore = value;
+        }
     }
 }

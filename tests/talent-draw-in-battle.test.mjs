@@ -41,6 +41,7 @@ function makePlayer(internal, SerialPlayer, gcData, {
   ownedTalentArray = [],
   pendingTalentDrawTicketArray = [],
   activeTalentDrawOfferArray = [],
+  activeTalentDrawUnusedScore = 0,
   fogActive = false,
   fullFreeInfo = false,
   warOverride = null,
@@ -69,6 +70,7 @@ function makePlayer(internal, SerialPlayer, gcData, {
     ownedTalentArray,
     pendingTalentDrawTicketArray,
     activeTalentDrawOfferArray,
+    activeTalentDrawUnusedScore,
   }), gcData, false)
   player.getTeamIndex = () => teamIndex
   const warStub = warOverride ?? {
@@ -126,8 +128,30 @@ test('WeaAddPlayerTalentDrawSimple validates required fields and executes FIFO t
   const { AliveStateId } = internal.Players_Constants
 
   const valid = utils.createDefault()
+  assert.equal(valid.getActUnusedDrawScore(), internal.Players_Constants.TalentDraw.DefaultUnusedDrawScore)
   assert.equal(utils.checkIsValid(valid, baseGcData, 4), true)
   assert.equal(utils.getErrorTip(valid, 4, baseGcData), null)
+
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    actChoiceCount: 3,
+    actDrawCount: 1,
+    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actUnusedDrawScore: 0,
+  }), baseGcData, 4), true)
+
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    actChoiceCount: 3,
+    actDrawCount: 1,
+    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actUnusedDrawScore: -1,
+  }), baseGcData, 4), false)
+
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    actChoiceCount: 3,
+    actDrawCount: 1,
+    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actUnusedDrawScore: internal.Players_Constants.TalentDraw.MaxUnusedDrawScore + 1,
+  }), baseGcData, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 0,
@@ -163,6 +187,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields and executes FIFO t
     actChoiceCount: 4,
     actDrawCount: 2,
     actRarityWeightMultipliers: [100, 75, 45, 15, 5],
+    actUnusedDrawScore: 450,
   }), war, false)
 
   assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, 0)
@@ -170,11 +195,13 @@ test('WeaAddPlayerTalentDrawSimple validates required fields and executes FIFO t
   assert.equal(p1Human.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p2AiNoCo.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 4)
+  assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 450)
+  assert.equal(p1Human.getPendingTalentDrawTicketArray()[1].getUnusedScore(), 450)
   assert.deepEqual([...p1Human.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 75, 45, 15, 5])
 
   // Enforce FIFO cap = 50
   for (let i = 0; i < 6; ++i) {
-    p1Human.enqueueTalentDrawTickets(3, [80, 70, 50, 25, 10], 10, false)
+    p1Human.enqueueTalentDrawTickets(3, [80, 70, 50, 25, 10], 10, 300, false)
   }
   assert.equal(p1Human.getPendingTalentDrawTicketArray().length, internal.Players_Constants.TalentDraw.MaxPendingTicketsCount)
 })
@@ -203,8 +230,8 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
     playerIndex: 1,
     userId: 1001,
     pendingTalentDrawTicketArray: [
-      { choiceCount: 3, rarityWeightMultipliers: [80, 70, 50, 25, 10] },
-      { choiceCount: 2, rarityWeightMultipliers: [100, 75, 45, 15, 5] },
+      { choiceCount: 3, rarityWeightMultipliers: [80, 70, 50, 25, 10], unusedScore: 420 },
+      { choiceCount: 2, rarityWeightMultipliers: [100, 75, 45, 15, 5], unusedScore: 210 },
     ],
   })
   const rng = makeRng(internal, SeedRandomState, 'plan-b-seed')
@@ -223,6 +250,7 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
   const offers = p1.getActiveTalentDrawOfferArray()
   assert.equal(offers.length, 3)
+  assert.equal(p1.getActiveTalentDrawUnusedScore(), 420)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
 
   // Duplicate Open while active offer exists is rejected
@@ -236,22 +264,25 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   assert.equal(claimReviser.revise(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), 1001).errorCode, 0)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: chosenId }), true)
   assert.equal(p1.getActiveTalentDrawOfferArray().length, 0)
+  assert.equal(p1.getActiveTalentDrawUnusedScore(), 0)
   assert.equal(p1.getOwnedTalentArray().find(v => v.getTalentId() === chosenId)?.getCount(), 1)
 
   // Second ticket: Open then Skip (talentId = 0)
   assert.equal(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
   assert.equal(p1.getActiveTalentDrawOfferArray().length, 2)
+  assert.equal(p1.getActiveTalentDrawUnusedScore(), 210)
   assert.equal(claimReviser.revise(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), 1001).errorCode, 0)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), true)
   assert.equal(p1.getActiveTalentDrawOfferArray().length, 0)
+  assert.equal(p1.getActiveTalentDrawUnusedScore(), 0)
   assert.equal(p1.getOwnedTalentArray().length, 1)
 
   // Queue empty -> Open rejected
   assert.notEqual(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
 
   // Empty eligible pool -> rejected without consuming ticket
-  p1.enqueueTalentDrawTickets(3, [0, 0, 0, 0, 0], 1, false)
+  p1.enqueueTalentDrawTickets(3, [0, 0, 0, 0, 0], 1, 300, false)
   assert.notEqual(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
 })
@@ -318,28 +349,35 @@ test('serializeForTeamIndexes, serializeForCreateSfw, and serializeForCreateMfr 
     playerIndex: 2,
     teamIndex: 2,
     activeTalentDrawOfferArray: [1, 2, 3],
+    activeTalentDrawUnusedScore: 350,
     fullFreeInfo: false,
   })
   const pAlly = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 1,
     teamIndex: 1,
     activeTalentDrawOfferArray: [4, 5],
+    activeTalentDrawUnusedScore: 275,
   })
 
   const serializedForTeam1 = pEnemy.serializeForTeamIndexes(new Set([1]))
   assert.deepEqual([...serializedForTeam1.getActiveTalentDrawOfferArray()], [1, 2, 3])
+  assert.equal(serializedForTeam1.getActiveTalentDrawUnusedScore(), 350)
 
   const serializedForTeam2 = pEnemy.serializeForTeamIndexes(new Set([2]))
   assert.deepEqual([...serializedForTeam2.getActiveTalentDrawOfferArray()], [1, 2, 3])
+  assert.equal(serializedForTeam2.getActiveTalentDrawUnusedScore(), 350)
 
   const allyTeam1 = pAlly.serializeForTeamIndexes(new Set([1]))
   assert.deepEqual([...allyTeam1.getActiveTalentDrawOfferArray()], [4, 5])
+  assert.equal(allyTeam1.getActiveTalentDrawUnusedScore(), 275)
 
   const sfwEnemy = pEnemy.serializeForCreateSfw()
   assert.deepEqual([...sfwEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
+  assert.equal(sfwEnemy.getActiveTalentDrawUnusedScore(), 350)
 
   const mfrEnemy = pEnemy.serializeForCreateMfr()
   assert.deepEqual([...mfrEnemy.getActiveTalentDrawOfferArray()], [1, 2, 3])
+  assert.equal(mfrEnemy.getActiveTalentDrawUnusedScore(), 350)
 })
 
 test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config pool changes, and advances RNG once', async () => {

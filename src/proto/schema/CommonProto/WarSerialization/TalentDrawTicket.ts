@@ -4,11 +4,13 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 export interface TalentDrawTicketJson extends $ProtoSchemaJsonBase {
     choiceCount?: number | null | undefined;
     rarityWeightMultipliers: number[];
+    unusedScore?: number | null | undefined;
 }
 
 export class TalentDrawTicket extends $ProtoSchemaBase {
     private _choiceCount?: number | null | undefined;
     private _rarityWeightMultipliers: number[] = [];
+    private _unusedScore?: number | null | undefined;
 
     public static fromJson(obj: TalentDrawTicketJson): TalentDrawTicket {
         return new TalentDrawTicket().loadJson(obj);
@@ -16,6 +18,7 @@ export class TalentDrawTicket extends $ProtoSchemaBase {
     public override loadJson(obj: TalentDrawTicketJson): this {
         this.setChoiceCount(obj.choiceCount);
         this.setRarityWeightMultipliers(obj.rarityWeightMultipliers?.concat() ?? []);
+        this.setUnusedScore(obj.unusedScore);
         return this;
     }
     public override toJson(obj?: TalentDrawTicketJson): TalentDrawTicketJson {
@@ -28,6 +31,11 @@ export class TalentDrawTicket extends $ProtoSchemaBase {
 
         {
             obj.rarityWeightMultipliers = this.getRarityWeightMultipliers().concat();
+        }
+
+        {
+            const value = this.getUnusedScore();
+            (value != null) && (obj.unusedScore = value);
         }
         return obj;
     }
@@ -49,6 +57,13 @@ export class TalentDrawTicket extends $ProtoSchemaBase {
                     writer.int32(value[i]!);
                 }
                 writer.ldelim();
+            }
+        }
+
+        {
+            const value = this.getUnusedScore();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(24).int32(value);
             }
         }
 
@@ -81,6 +96,10 @@ export class TalentDrawTicket extends $ProtoSchemaBase {
                             arr.push(reader.int32());
                         }
                     }
+                    break;
+
+                case 3:
+                    msg.setUnusedScore(reader.int32());
                     break;
 
                 default:
@@ -119,5 +138,19 @@ export class TalentDrawTicket extends $ProtoSchemaBase {
     }
     public setRarityWeightMultipliers(value: number[]): void {
         this._rarityWeightMultipliers = value;
+    }
+
+    public checkHasUnusedScore(): boolean {
+        return this._unusedScore != null;
+    }
+    public getUnusedScore(): number {
+        return this._unusedScore ?? 0;
+    }
+    public setUnusedScore(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._unusedScore = null;
+        } else {
+            this._unusedScore = value;
+        }
     }
 }

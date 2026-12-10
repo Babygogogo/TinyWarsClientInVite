@@ -61,6 +61,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyActRarityWeights!  : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelActRarityWeights!        : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _btnActUnusedDrawScore!        : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupModifyActUnusedDrawScore!: Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelActUnusedDrawScore!      : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _btnPresetEasy!                : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnPresetNormal!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnPresetHard!                : Ui_Interfaces_IUiButton.IUiButton;
@@ -82,6 +86,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             { ui : this._groupModifyActRarityWeights,  callback : this._onTouchedGroupModifyActRarityWeights },
             { ui : this._btnActRarityWeights,          callback : this._onTouchedBtnActRarityWeights },
+
+            { ui : this._groupModifyActUnusedDrawScore, callback : this._onTouchedGroupModifyActUnusedDrawScore },
+            { ui : this._btnActUnusedDrawScore,         callback : this._onTouchedBtnActUnusedDrawScore },
 
             { ui : this._btnPresetEasy,                callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Easy) },
             { ui : this._btnPresetNormal,              callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Normal) },
@@ -205,6 +212,29 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.InvalidRarityWeightsTip),
         });
     }
+    private _onTouchedBtnActUnusedDrawScore(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.HelpUnusedDrawScore),
+        });
+    }
+    private _onTouchedGroupModifyActUnusedDrawScore(): void {
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.UnusedDrawScore),
+            minValue     : Players_Constants.TalentDraw.MinUnusedDrawScore,
+            maxValue     : Players_Constants.TalentDraw.MaxUnusedDrawScore,
+            currentValue : action.getActUnusedDrawScore(),
+            callback     : newValue => {
+                action.setActUnusedDrawScore(newValue);
+                Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
     private _onTouchedGroupModifyActRarityWeights(): void {
         const action = this._getAction();
         if (action == null) {
@@ -256,6 +286,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnActChoiceCount.setLangText(Lang_TextType.TextType.ChoiceCount);
         this._btnActDrawCount.setLangText(Lang_TextType.TextType.DrawCount);
         this._btnActRarityWeights.setLangText(Lang_TextType.TextType.RarityWeightMultipliers);
+        this._btnActUnusedDrawScore.setLangText(Lang_TextType.TextType.UnusedDrawScore);
 
         this._btnPresetEasy.setLangText(Lang_TextType.TextType.RlwDifficultyEasy);
         this._btnPresetNormal.setLangText(Lang_TextType.TextType.RlwDifficultyNormal);
@@ -288,6 +319,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelActChoiceCount.setText(action == null ? `` : `${action.getActChoiceCount()}`);
         this._labelActDrawCount.setText(action == null ? `` : `${action.getActDrawCount()}`);
         this._labelActRarityWeights.setText(action == null ? `` : action.getActRarityWeightMultipliers().join(`, `));
+        this._labelActUnusedDrawScore.setText(action == null ? `` : `${action.getActUnusedDrawScore()}`);
     }
 
     private _getAction(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaAddPlayerTalentDrawSimple> {

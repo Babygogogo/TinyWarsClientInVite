@@ -129,6 +129,7 @@ export class War extends SinglePlayerWars_War.War {
             turns                   : this.getTurnManager().getTurnIndex(),
             executedOperationsCount : this.getExecutedOperationManager().getExecutedOperationsCount(),
             taskObjectiveScore      : Numbers_Utils.getValueInInt32(this.getTaskObjectiveManager().getScore()),
+            unusedTalentDrawScore   : RogueLike_Utils.getUnusedTalentDrawScoreForWar(this),
             scoreMultiplierPct      : settings.getScoreMultiplierPct(),
             guaranteedScore         : settings.getGuaranteedScore(),
         });

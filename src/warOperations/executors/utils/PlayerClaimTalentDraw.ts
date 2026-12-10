@@ -63,6 +63,7 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     const changedThings                        = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
 
     playerInTurn.setActiveTalentDrawOfferArray([], false);
+    playerInTurn.setActiveTalentDrawUnusedScore(0, false);
     changedThings.addPlayer(playerInTurn);
 
     for (const affectedPlayer of RogueLike_Utils.applyClaimedInBattleTalentToWar({
@@ -103,6 +104,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     const talentId     = action.getTalentId();
 
     playerInTurn.setActiveTalentDrawOfferArray([], !isFast);
+    playerInTurn.setActiveTalentDrawUnusedScore(0, !isFast);
     RogueLike_Utils.applyClaimedInBattleTalentToWar({
         war,
         actingPlayer  : playerInTurn,

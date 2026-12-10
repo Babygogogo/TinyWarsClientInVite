@@ -32,6 +32,7 @@ export function calculateLevelScore({
     turns,
     executedOperationsCount,
     taskObjectiveScore,
+    unusedTalentDrawScore = 0,
     scoreMultiplierPct,
     guaranteedScore,
 }: {
@@ -40,10 +41,11 @@ export function calculateLevelScore({
     turns                   : number;
     executedOperationsCount : number;
     taskObjectiveScore      : number;
+    unusedTalentDrawScore?  : number;
     scoreMultiplierPct      : number;
     guaranteedScore         : number;
 }): number {
-    const rawDelta = (standardTurns - turns) * 100 + standardOperationsCount - executedOperationsCount + taskObjectiveScore;
+    const rawDelta   = (standardTurns - turns) * 100 + standardOperationsCount - executedOperationsCount + taskObjectiveScore + Math.max(0, unusedTalentDrawScore);
     const bonusScore = (rawDelta > 0 && scoreMultiplierPct > 0)
         ? Math.floor((rawDelta * scoreMultiplierPct) / 100)
         : 0;
@@ -52,6 +54,21 @@ export function calculateLevelScore({
         maxValue : Numbers_Constants.MaxInt32,
         rawValue : bonusScore + guaranteedScore,
     });
+}
+
+export function getUnusedTalentDrawScoreForWar(war: BaseWar_Model_War.War): number {
+    let totalScore = 0;
+    for (const player of war.getPlayerManager().getAllPlayers(false)) {
+        if (player.getUserId() != null) {
+            for (const ticket of player.getPendingTalentDrawTicketArray()) {
+                totalScore += Math.max(0, ticket.getUnusedScore());
+            }
+            if (player.getActiveTalentDrawOfferArray().length > 0) {
+                totalScore += Math.max(0, player.getActiveTalentDrawUnusedScore());
+            }
+        }
+    }
+    return totalScore;
 }
 
 export function calculateGoldEarned(levelScore: number): number {

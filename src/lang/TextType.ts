@@ -3587,11 +3587,14 @@ export const TextType = {
     ChoiceCount : 2647,
     DrawCount : 2648,
     RarityWeightMultipliers : 2649,
+    UnusedDrawScore : 2650,
     NoEligibleTalentsAvailable : 1054,
     InvalidChoiceCountTip : 1055,
     InvalidDrawCountTip : 1056,
     InvalidRarityWeightsTip : 1057,
     HelpInBattleTalentDraw : 1058,
+    HelpUnusedDrawScore : 1059,
+    InvalidUnusedDrawScoreTip : 1060,
     FormatPlayerTalentDrawGrant : 3379,
     FormatPlayerGainedTalent : 3380,
     FormatPlayerSkippedTalentDraw : 3381,
@@ -3599,6 +3602,7 @@ export const TextType = {
     FormatChoiceCountDesc : 3383,
     FormatDrawCountDesc : 3384,
     FormatPendingDrawTickets : 3385,
+    FormatUnusedDrawScoreDesc : 3386,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

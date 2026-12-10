@@ -28,6 +28,7 @@ export interface SerialPlayerJson extends $ProtoSchemaJsonBase {
     ownedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
     pendingTalentDrawTicketArray: $Json$CommonProto$WarSerialization$TalentDrawTicket[];
     activeTalentDrawOfferArray: number[];
+    activeTalentDrawUnusedScore?: number | null | undefined;
 }
 
 export class SerialPlayer extends $ProtoSchemaBase {
@@ -53,6 +54,7 @@ export class SerialPlayer extends $ProtoSchemaBase {
     private _ownedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
     private _pendingTalentDrawTicketArray: $Message$CommonProto$WarSerialization$TalentDrawTicket[] = [];
     private _activeTalentDrawOfferArray: number[] = [];
+    private _activeTalentDrawUnusedScore?: number | null | undefined;
 
     public static fromJson(obj: SerialPlayerJson): SerialPlayer {
         return new SerialPlayer().loadJson(obj);
@@ -80,6 +82,7 @@ export class SerialPlayer extends $ProtoSchemaBase {
         this.setOwnedTalentArray(obj.ownedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
         this.setPendingTalentDrawTicketArray(obj.pendingTalentDrawTicketArray?.map(v => $Message$CommonProto$WarSerialization$TalentDrawTicket.fromJson(v)) ?? []);
         this.setActiveTalentDrawOfferArray(obj.activeTalentDrawOfferArray?.concat() ?? []);
+        this.setActiveTalentDrawUnusedScore(obj.activeTalentDrawUnusedScore);
         return this;
     }
     public override toJson(obj?: SerialPlayerJson): SerialPlayerJson {
@@ -185,6 +188,11 @@ export class SerialPlayer extends $ProtoSchemaBase {
 
         {
             obj.activeTalentDrawOfferArray = this.getActiveTalentDrawOfferArray().concat();
+        }
+
+        {
+            const value = this.getActiveTalentDrawUnusedScore();
+            (value != null) && (obj.activeTalentDrawUnusedScore = value);
         }
         return obj;
     }
@@ -378,6 +386,13 @@ export class SerialPlayer extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActiveTalentDrawUnusedScore();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(184).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -536,6 +551,10 @@ export class SerialPlayer extends $ProtoSchemaBase {
                             arr.push(reader.int32());
                         }
                     }
+                    break;
+
+                case 23:
+                    msg.setActiveTalentDrawUnusedScore(reader.int32());
                     break;
 
                 default:
@@ -800,5 +819,19 @@ export class SerialPlayer extends $ProtoSchemaBase {
     }
     public setActiveTalentDrawOfferArray(value: number[]): void {
         this._activeTalentDrawOfferArray = value;
+    }
+
+    public checkHasActiveTalentDrawUnusedScore(): boolean {
+        return this._activeTalentDrawUnusedScore != null;
+    }
+    public getActiveTalentDrawUnusedScore(): number {
+        return this._activeTalentDrawUnusedScore ?? 0;
+    }
+    public setActiveTalentDrawUnusedScore(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._activeTalentDrawUnusedScore = null;
+        } else {
+            this._activeTalentDrawUnusedScore = value;
+        }
     }
 }

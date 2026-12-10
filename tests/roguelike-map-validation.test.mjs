@@ -252,7 +252,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     m.getRogueLikeMapData().setRlwCampaignId(badCampaignId)
     assert.equal(
       internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m),
-      internal.Utils_ClientErrorCode.ClientErrorCode.RmProvider_01,
+      internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_01,
     )
   }
   for (const badLevelId of [0, -1]) {
@@ -260,7 +260,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     m.getRogueLikeMapData().setLevelId(badLevelId)
     assert.equal(
       internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m),
-      internal.Utils_ClientErrorCode.ClientErrorCode.RmProvider_02,
+      internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_02,
     )
   }
 
@@ -274,7 +274,7 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     mDup.getRogueLikeMapData().getDifficultyRuleArray()[1].setTemplateWarRuleId(0)
     assert.equal(
       internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mDup),
-      internal.Utils_ClientErrorCode.ClientErrorCode.RmProvider_15,
+      internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_07,
     )
   }
 
@@ -298,14 +298,14 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     mEmptyReward.getRogueLikeMapData().getDifficultyRuleArray()[0].setRewardRarityWeightMultipliers([])
     assert.equal(
       internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyReward),
-      internal.Utils_ClientErrorCode.ClientErrorCode.RmProvider_11,
+      internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_12,
     )
 
     const mEmptyShop = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     mEmptyShop.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopRarityWeightMultipliers([])
     assert.equal(
       internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(mEmptyShop),
-      internal.Utils_ClientErrorCode.ClientErrorCode.RmProvider_13,
+      internal.Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_14,
     )
 
     const m1 = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
