@@ -134,9 +134,6 @@ export async function executeAsLocalWar(
     const unusedDrawScore = action.getActUnusedDrawScore();
 
     for (const player of war.getPlayerManager().getAllPlayers()) {
-        if (player.checkIsNeutral() || (player.getAliveState() === Players_Constants.AliveStateId.Dead)) {
-            continue;
-        }
         if ((conPlayerFilter != null) && (!Players_Utils_Filter.checkIsMeet(conPlayerFilter, player))) {
             continue;
         }

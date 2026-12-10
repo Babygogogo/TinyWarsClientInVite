@@ -724,12 +724,12 @@ src/rogueLike/
 ### 8.1 WarEvent 动作：`WeaAddPlayerTalentDrawSimple`
 - **协议位置**：`WarEvent.WeaAddPlayerTalentDrawSimple` 挂入 `WarEvent.WarEventAction`（Tag `61`）。
 - **配置字段**：
-  - `Structure.PlayerFilter conPlayerFilter = 1;`（目标玩家筛选；留空则匹配所有非中立存活势力）
+  - `Structure.PlayerFilter conPlayerFilter = 1;`（目标玩家筛选；留空则匹配所有势力，包含中立与已战败势力，与 `WeaSetPlayerStateSimple` 一致）
   - `int32 actChoiceCount = 10;`（必填，`1..10`，编辑器默认 `3`）
   - `int32 actDrawCount = 11;`（必填，`1..10`，编辑器默认 `1`）
   - `repeated int32 actRarityWeightMultipliers = 12;`（必填，长度固定为 `5`，全非负且总和 `> 0`；编辑器默认填入 Normal 权重 `[80, 70, 50, 25, 10]`，并提供 4 个难度快捷按钮一键填入 Easy/Normal/Hard/Nightmare 默认值）
 - **命中规则**：
-  - 跳过中立玩家（`playerIndex == 0`）及已阵亡玩家（`AliveStateId.Dead`）；
+  - 不再自动跳过中立玩家（`playerIndex == 0`）或已战败玩家（`AliveStateId.Dead`），完全由 `conPlayerFilter` 决定目标玩家（中立或战败状态下仍无法直接打开/领取抽奖；战败玩家若后续被事件复活，仍可使用队列中保留的抽奖券）；
   - **AI 玩家与无 CO（`coId == 0`）玩家均正常发放**；AI 不自动触发抽奖（仅在人类接管如自由模式时可操作）；
   - 按 FIFO 队列入队 `actDrawCount` 张 `TalentDrawTicket` 到 `SerialPlayer.pendingTalentDrawTicketArray`（单玩家待抽队列上限 `50` 张，超限时静默丢弃多余券）。
 

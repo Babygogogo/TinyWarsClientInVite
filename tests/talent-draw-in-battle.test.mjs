@@ -122,7 +122,7 @@ function makeUnifiedWar(internal, gcData, {
   return base
 }
 
-test('WeaAddPlayerTalentDrawSimple validates required fields and executes FIFO ticket grant across human/AI/no-CO', async () => {
+test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to all players when unfiltered, and respects conPlayerFilter', async () => {
   const { internal, SerialPlayer, WeaAddPlayerTalentDrawSimple, baseGcData } = await runtime
   const utils = internal.WarEvents_Actions_Utils_AddPlayerTalentDrawSimple
   const { AliveStateId } = internal.Players_Constants
@@ -190,14 +190,32 @@ test('WeaAddPlayerTalentDrawSimple validates required fields and executes FIFO t
     actUnusedDrawScore: 450,
   }), war, false)
 
-  assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, 0)
-  assert.equal(p3Dead.getPendingTalentDrawTicketArray().length, 0)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p3Dead.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p1Human.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p2AiNoCo.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 4)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 450)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[1].getUnusedScore(), 450)
   assert.deepEqual([...p1Human.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 75, 45, 15, 5])
+
+  // Respect conPlayerFilter when specified
+  const filteredAction = WeaAddPlayerTalentDrawSimple.fromJson({
+    conPlayerFilter: {
+      conPlayerIndex: { valueArray: [0], isOneOf: false },
+      conAliveState: { valueArray: [AliveStateId.Alive], isOneOf: true },
+    },
+    actChoiceCount: 3,
+    actDrawCount: 1,
+    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actUnusedDrawScore: 300,
+  })
+  assert.equal(utils.checkIsValid(filteredAction, baseGcData, 4), true)
+  await utils.executeAsLocalWar(filteredAction, war, false)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p3Dead.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p1Human.getPendingTalentDrawTicketArray().length, 3)
+  assert.equal(p2AiNoCo.getPendingTalentDrawTicketArray().length, 3)
 
   // Enforce FIFO cap = 50
   for (let i = 0; i < 6; ++i) {
