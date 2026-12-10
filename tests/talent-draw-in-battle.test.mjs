@@ -97,6 +97,8 @@ function makeRng(internal, SeedRandomState, seedText = 'seed-in-battle-draw') {
 
 function makeUnifiedWar(internal, gcData, {
   players,
+  tiles = [],
+  units = [],
   playerInTurnIndex = 1,
   turnPhaseCode = internal.Turns_Constants.PhaseCode.Main,
   warType = internal.WarTypes_Constants.WarTypeId.McwStd,
@@ -116,9 +118,15 @@ function makeUnifiedWar(internal, gcData, {
       getAllPlayers: (includeNeutral = true) =>
         includeNeutral ? players : players.filter(p => !p.checkIsNeutral()),
     }),
-    getTileMap: () => ({ generateAllTileAppearanceInfos: () => [] }),
+    getTileMap: () => ({
+      generateAllTileAppearanceInfos: () => [],
+      getAllTiles: () => tiles,
+    }),
     getVisibleThingsForEachTeam: () => new Map(),
-    getUnitMap: () => ({ getAllUnitsOnMap: () => [] }),
+    getUnitMap: () => ({
+      getAllUnitsOnMap: () => units,
+      getAllUnits: () => units,
+    }),
     updateTilesAndUnitsOnVisibilityChanged: () => { visibilityUpdated += 1 },
     getVisibilityUpdatedCount: () => visibilityUpdated,
   })
@@ -129,56 +137,57 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
   const { internal, SerialPlayer, WeaAddPlayerTalentDrawSimple, baseGcData } = await runtime
   const utils = internal.WarEvents_Actions_Utils_AddPlayerTalentDrawSimple
   const { AliveStateId } = internal.Players_Constants
+  const mapSize = { width: 10, height: 10 }
 
   const valid = utils.createDefault()
   assert.equal(valid.getActUnusedDrawScore(), internal.Players_Constants.TalentDraw.DefaultUnusedDrawScore)
-  assert.equal(utils.checkIsValid(valid, baseGcData, 4), true)
-  assert.equal(utils.getErrorTip(valid, 4, baseGcData), null)
+  assert.equal(utils.checkIsValid(valid, baseGcData, mapSize, 4), true)
+  assert.equal(utils.getErrorTip(valid, mapSize, 4, baseGcData), null)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
     actUnusedDrawScore: 0,
-  }), baseGcData, 4), true)
+  }), baseGcData, mapSize, 4), true)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
     actUnusedDrawScore: -1,
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
     actUnusedDrawScore: internal.Players_Constants.TalentDraw.MaxUnusedDrawScore + 1,
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 0,
     actDrawCount: 1,
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 11,
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
     actRarityWeightMultipliers: [0, 0, 0, 0, 0],
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
     actRarityWeightMultipliers: [80, 70, 50, 25],
-  }), baseGcData, 4), false)
+  }), baseGcData, mapSize, 4), false)
 
   const p0Neutral = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 0, userId: null })
   const p1Human = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 1001, coId: 0 })
@@ -213,7 +222,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
     actRarityWeightMultipliers: [80, 70, 50, 25, 10],
     actUnusedDrawScore: 300,
   })
-  assert.equal(utils.checkIsValid(filteredAction, baseGcData, 4), true)
+  assert.equal(utils.checkIsValid(filteredAction, baseGcData, mapSize, 4), true)
   await utils.executeAsLocalWar(filteredAction, war, false)
   assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p3Dead.getPendingTalentDrawTicketArray().length, 2)
@@ -225,6 +234,130 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
     p1Human.enqueueTalentDrawTickets(3, [80, 70, 50, 25, 10], 10, 300, false)
   }
   assert.equal(p1Human.getPendingTalentDrawTicketArray().length, internal.Players_Constants.TalentDraw.MaxPendingTicketsCount)
+})
+
+test('WeaAddPlayerTalentDrawSimple validates and applies conUnitFilter, conUnitComparator, conTileFilter, and conTileComparator', async () => {
+  const { internal, SerialPlayer, WeaAddPlayerTalentDrawSimple, baseGcData } = await runtime
+  const utils = internal.WarEvents_Actions_Utils_AddPlayerTalentDrawSimple
+  const { ComparatorId } = internal.ValueAndComparators_Constants
+  const mapSize = { width: 10, height: 10 }
+  const allUnitTypes = baseGcData.getAllUnitTypeArray()
+  const unitTypeA = allUnitTypes[0]
+  const unitTypeB = allUnitTypes[1]
+  const allTileTypes = baseGcData.getAllTileTypeArray()
+  const tileTypeA = allTileTypes[0]
+  const tileTypeB = allTileTypes[1]
+  const baseAct = {
+    actChoiceCount: 3,
+    actDrawCount: 1,
+    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actUnusedDrawScore: 300,
+  }
+
+  // Filter without comparator is invalid
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conUnitFilter: { conUnitType: { valueArray: [unitTypeA], isOneOf: true } },
+  }), baseGcData, mapSize, 4), false)
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conTileFilter: { conTileType: { valueArray: [tileTypeA], isOneOf: true } },
+  }), baseGcData, mapSize, 4), false)
+
+  // Invalid comparator ID is rejected
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conUnitComparator: { comparator: 9999, value: 1 },
+  }), baseGcData, mapSize, 4), false)
+  assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conTileComparator: { comparator: 9999, value: 1 },
+  }), baseGcData, mapSize, 4), false)
+
+  // Comparator without filter is valid
+  const unitCompOnly = WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conUnitComparator: { comparator: ComparatorId.NotLessThan, value: 2 },
+  })
+  assert.equal(utils.checkIsValid(unitCompOnly, baseGcData, mapSize, 4), true)
+  const descUnitOnly = utils.getDetailDesc(unitCompOnly)
+  assert.ok(descUnitOnly && !descUnitOnly.includes(internal.Lang_Utils.getText(internal.Lang_TextType.TextType.A0944)))
+  assert.ok(descUnitOnly.includes(internal.Lang_Utils.getText(internal.Lang_TextType.TextType.B1404)))
+
+  // Comparator with filter is valid
+  const tileCompWithFilter = WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conTileFilter: { conTileType: { valueArray: [tileTypeA], isOneOf: true } },
+    conTileComparator: { comparator: ComparatorId.EqualTo, value: 1 },
+  })
+  assert.equal(utils.checkIsValid(tileCompWithFilter, baseGcData, mapSize, 4), true)
+  const descTileWithFilter = utils.getDetailDesc(tileCompWithFilter)
+  assert.ok(descTileWithFilter && descTileWithFilter.includes(internal.Lang_Utils.getText(internal.Lang_TextType.TextType.B1407)))
+
+  // Proto encode/decode round-trip preserves all 4 new condition fields
+  const roundTrip = WeaAddPlayerTalentDrawSimple.decode(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conUnitFilter: { conUnitType: { valueArray: [unitTypeA], isOneOf: true } },
+    conUnitComparator: { comparator: ComparatorId.NotLessThan, value: 2 },
+    conTileFilter: { conTileType: { valueArray: [tileTypeA], isOneOf: true } },
+    conTileComparator: { comparator: ComparatorId.EqualTo, value: 1 },
+  }).encode())
+  assert.equal(utils.checkIsValid(roundTrip, baseGcData, mapSize, 4), true)
+  assert.equal(roundTrip.getConUnitComparator()?.getValue(), 2)
+  assert.equal(roundTrip.getConTileComparator()?.getValue(), 1)
+  assert.deepEqual([...(roundTrip.getConUnitFilter()?.getConUnitType()?.getValueArray() ?? [])], [unitTypeA])
+  assert.deepEqual([...(roundTrip.getConTileFilter()?.getConTileType()?.getValueArray() ?? [])], [tileTypeA])
+
+  // Execution filtering by owned units and owned tiles
+  const p1 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 1001 })
+  const p2 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 2, userId: 1002 })
+  const p3 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 3, userId: 1003 })
+  const units = [
+    { getPlayerIndex: () => 1, getUnitTypeId: () => unitTypeA },
+    { getPlayerIndex: () => 1, getUnitTypeId: () => unitTypeB },
+    { getPlayerIndex: () => 2, getUnitTypeId: () => unitTypeA },
+    { getPlayerIndex: () => 2, getUnitTypeId: () => unitTypeA },
+    { getPlayerIndex: () => 3, getUnitTypeId: () => unitTypeB },
+  ]
+  const tiles = [
+    { getPlayerIndex: () => 1, getTileTypeId: () => tileTypeA },
+    { getPlayerIndex: () => 1, getTileTypeId: () => tileTypeB },
+    { getPlayerIndex: () => 2, getTileTypeId: () => tileTypeB },
+    { getPlayerIndex: () => 3, getTileTypeId: () => tileTypeA },
+  ]
+  const war = makeUnifiedWar(internal, baseGcData, { players: [p1, p2, p3], units, tiles })
+
+  // All owned units >= 2 -> matches p1 (2) and p2 (2), excludes p3 (1)
+  await utils.executeAsLocalWar(unitCompOnly, war, false)
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
+  assert.equal(p2.getPendingTalentDrawTicketArray().length, 1)
+  assert.equal(p3.getPendingTalentDrawTicketArray().length, 0)
+
+  // Filtered units (unitTypeA) >= 2 -> matches only p2 (2), excludes p1 (1) and p3 (0)
+  await utils.executeAsLocalWar(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conUnitFilter: { conUnitType: { valueArray: [unitTypeA], isOneOf: true } },
+    conUnitComparator: { comparator: ComparatorId.NotLessThan, value: 2 },
+  }), war, false)
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
+  assert.equal(p2.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p3.getPendingTalentDrawTicketArray().length, 0)
+
+  // Filtered tiles (tileTypeA) == 1 -> matches p1 (1) and p3 (1), excludes p2 (0)
+  await utils.executeAsLocalWar(tileCompWithFilter, war, false)
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p2.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p3.getPendingTalentDrawTicketArray().length, 1)
+
+  // Combined: all owned tiles >= 2 AND conPlayerFilter (playerIndex != 2) -> matches only p1
+  await utils.executeAsLocalWar(WeaAddPlayerTalentDrawSimple.fromJson({
+    ...baseAct,
+    conPlayerFilter: { conPlayerIndex: { valueArray: [2], isOneOf: false } },
+    conTileComparator: { comparator: ComparatorId.NotLessThan, value: 2 },
+  }), war, false)
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 3)
+  assert.equal(p2.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p3.getPendingTalentDrawTicketArray().length, 1)
 })
 
 test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection', async () => {

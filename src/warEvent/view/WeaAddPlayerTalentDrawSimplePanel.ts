@@ -3,8 +3,10 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
+    Lang_Constants,
     Lang_TextType,
     Lang_Utils,
+    Maps_Constants,
     Notifications_Dispatcher,
     Players_Constants,
     RogueLike_Constants,
@@ -12,6 +14,8 @@ import {
     Sounds_Constants,
     Sounds_SoundPlayer,
     Ui_Components_UiPanel,
+    ValueAndComparators_Constants,
+    ValueAndComparators_Utils,
     WarEvents_Actions_Utils_Common,
     type AuxiliaryTypes_AuxiliaryTypes,
     type MapEditor_Models_MeWar,
@@ -22,6 +26,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
 } from "../../internal.ts";
+import { ValueAndComparator } from "../../proto/schema/CommonProto/Structure/ValueAndComparator.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 import type { WeaAddPlayerTalentDrawSimple } from "../../proto/schema/CommonProto/WarEvent/WeaAddPlayerTalentDrawSimple.ts";
@@ -49,6 +54,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyConPlayerFilter!   : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelConPlayerFilter!         : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _btnConUnitFilter!             : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupModifyConUnitFilter!     : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelConUnitFilter!           : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _btnConUnitComparator!         : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupModifyConUnitComparator! : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelConUnitComparator!       : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _btnConTileFilter!             : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupModifyConTileFilter!     : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelConTileFilter!           : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _btnConTileComparator!         : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupModifyConTileComparator! : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelConTileComparator!       : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _btnActChoiceCount!            : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _groupModifyActChoiceCount!    : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelActChoiceCount!          : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -72,28 +93,40 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
-            { ui : this._btnType,                      callback : this._onTouchedBtnType },
-            { ui : this._btnClose,                     callback : this.closePanel },
+            { ui : this._btnType,                       callback : this._onTouchedBtnType },
+            { ui : this._btnClose,                      callback : this.closePanel },
 
-            { ui : this._groupModifyConPlayerFilter,   callback : this._onTouchedGroupModifyConPlayerFilter },
-            { ui : this._btnConPlayerFilter,           callback : this._onTouchedBtnConPlayerFilter },
+            { ui : this._groupModifyConPlayerFilter,    callback : this._onTouchedGroupModifyConPlayerFilter },
+            { ui : this._btnConPlayerFilter,            callback : this._onTouchedBtnConPlayerFilter },
 
-            { ui : this._groupModifyActChoiceCount,    callback : this._onTouchedGroupModifyActChoiceCount },
-            { ui : this._btnActChoiceCount,            callback : this._onTouchedBtnActChoiceCount },
+            { ui : this._groupModifyConUnitFilter,      callback : this._onTouchedGroupModifyConUnitFilter },
+            { ui : this._btnConUnitFilter,              callback : this._onTouchedBtnConUnitFilter },
 
-            { ui : this._groupModifyActDrawCount,      callback : this._onTouchedGroupModifyActDrawCount },
-            { ui : this._btnActDrawCount,              callback : this._onTouchedBtnActDrawCount },
+            { ui : this._groupModifyConUnitComparator,  callback : this._onTouchedGroupModifyConUnitComparator },
+            { ui : this._btnConUnitComparator,          callback : this._onTouchedBtnConUnitComparator },
 
-            { ui : this._groupModifyActRarityWeights,  callback : this._onTouchedGroupModifyActRarityWeights },
-            { ui : this._btnActRarityWeights,          callback : this._onTouchedBtnActRarityWeights },
+            { ui : this._groupModifyConTileFilter,      callback : this._onTouchedGroupModifyConTileFilter },
+            { ui : this._btnConTileFilter,              callback : this._onTouchedBtnConTileFilter },
+
+            { ui : this._groupModifyConTileComparator,  callback : this._onTouchedGroupModifyConTileComparator },
+            { ui : this._btnConTileComparator,          callback : this._onTouchedBtnConTileComparator },
+
+            { ui : this._groupModifyActChoiceCount,     callback : this._onTouchedGroupModifyActChoiceCount },
+            { ui : this._btnActChoiceCount,             callback : this._onTouchedBtnActChoiceCount },
+
+            { ui : this._groupModifyActDrawCount,       callback : this._onTouchedGroupModifyActDrawCount },
+            { ui : this._btnActDrawCount,               callback : this._onTouchedBtnActDrawCount },
+
+            { ui : this._groupModifyActRarityWeights,   callback : this._onTouchedGroupModifyActRarityWeights },
+            { ui : this._btnActRarityWeights,           callback : this._onTouchedBtnActRarityWeights },
 
             { ui : this._groupModifyActUnusedDrawScore, callback : this._onTouchedGroupModifyActUnusedDrawScore },
             { ui : this._btnActUnusedDrawScore,         callback : this._onTouchedBtnActUnusedDrawScore },
 
-            { ui : this._btnPresetEasy,                callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Easy) },
-            { ui : this._btnPresetNormal,              callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Normal) },
-            { ui : this._btnPresetHard,                callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Hard) },
-            { ui : this._btnPresetNightmare,           callback : () => this._applyRarityPreset(RogueLike_Constants.DifficultyId.Nightmare) },
+            { ui : this._btnPresetEasy,                 callback : this._onTouchedBtnPresetEasy },
+            { ui : this._btnPresetNormal,               callback : this._onTouchedBtnPresetNormal },
+            { ui : this._btnPresetHard,                 callback : this._onTouchedBtnPresetHard },
+            { ui : this._btnPresetNightmare,            callback : this._onTouchedBtnPresetNightmare },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
@@ -154,6 +187,186 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             callback              : filter => {
                 action.setConPlayerFilter(filter);
                 Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
+    private _onTouchedBtnConUnitFilter(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1008),
+        });
+    }
+    private _onTouchedGroupModifyConUnitFilter(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeUnitFilterPanel, {
+            gameConfig            : war.getGcData(),
+            playersCountUnneutral : war.getPlayersCountUnneutral(),
+            mapSize               : war.getTileMap().getMapSize(),
+            currentFilter         : action.getConUnitFilter(),
+            callback              : filter => {
+                action.setConUnitFilter(filter);
+
+                if ((filter != null) && (!action.getConUnitComparator())) {
+                    action.setConUnitComparator(ValueAndComparator.fromJson({
+                        comparator : ValueAndComparators_Constants.ComparatorId.EqualTo,
+                        value      : 0,
+                    }));
+                }
+
+                Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
+    private _onTouchedBtnConUnitComparator(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1009),
+        });
+    }
+    private _onTouchedGroupModifyConUnitComparator(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        const oldCon = action.getConUnitComparator();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
+            getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.Comparator),
+            availableNumberArray : ValueAndComparators_Constants.AllComparatorIdArray,
+            currentNumber        : oldCon?.getComparator(),
+            getNumberMainText    : num => Lang_Utils.getComparatorName(num) ?? Lang_Constants.UndefinedError,
+            callbackOnConfirm    : sign => {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputNullableIntegerPanel, {
+                    getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0160),
+                    currentValue : oldCon?.getValue() ?? 0,
+                    minValue     : 0,
+                    maxValue     : 100000,
+                    callback     : unitsCount => {
+                        if (unitsCount == null) {
+                            action.setConUnitComparator(null);
+                            action.setConUnitFilter(null);
+                            Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                        } else {
+                            if (oldCon) {
+                                oldCon.setValue(unitsCount);
+                                oldCon.setComparator(sign);
+                            } else {
+                                action.setConUnitComparator(ValueAndComparator.fromJson({
+                                    value      : unitsCount,
+                                    comparator : sign,
+                                }));
+                            }
+
+                            Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                        }
+                    },
+                });
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
+    private _onTouchedBtnConTileFilter(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1010),
+        });
+    }
+    private _onTouchedGroupModifyConTileFilter(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeTileFilterPanel, {
+            gameConfig            : war.getGcData(),
+            playersCountUnneutral : war.getPlayersCountUnneutral(),
+            mapSize               : war.getTileMap().getMapSize(),
+            currentFilter         : action.getConTileFilter(),
+            callback              : filter => {
+                action.setConTileFilter(filter);
+
+                if ((filter != null) && (!action.getConTileComparator())) {
+                    action.setConTileComparator(ValueAndComparator.fromJson({
+                        comparator : ValueAndComparators_Constants.ComparatorId.EqualTo,
+                        value      : 0,
+                    }));
+                }
+
+                Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+            },
+        });
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+    }
+
+    private _onTouchedBtnConTileComparator(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1011),
+        });
+    }
+    private _onTouchedGroupModifyConTileComparator(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        const action = this._getAction();
+        if (action == null) {
+            return;
+        }
+
+        const oldCon = action.getConTileComparator();
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
+            getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.Comparator),
+            availableNumberArray : ValueAndComparators_Constants.AllComparatorIdArray,
+            currentNumber        : oldCon?.getComparator(),
+            getNumberMainText    : num => Lang_Utils.getComparatorName(num) ?? Lang_Constants.UndefinedError,
+            callbackOnConfirm    : sign => {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputNullableIntegerPanel, {
+                    getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0778),
+                    currentValue : oldCon?.getValue() ?? 0,
+                    minValue     : 0,
+                    maxValue     : Maps_Constants.Common.MaxGridsCount,
+                    callback     : tilesCount => {
+                        if (tilesCount == null) {
+                            action.setConTileComparator(null);
+                            action.setConTileFilter(null);
+                            Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                        } else {
+                            if (oldCon) {
+                                oldCon.setValue(tilesCount);
+                                oldCon.setComparator(sign);
+                            } else {
+                                action.setConTileComparator(ValueAndComparator.fromJson({
+                                    value      : tilesCount,
+                                    comparator : sign,
+                                }));
+                            }
+
+                            Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
+                        }
+                    },
+                });
             },
         });
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
@@ -263,6 +476,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
+    private _onTouchedBtnPresetEasy(): void {
+        this._applyRarityPreset(RogueLike_Constants.DifficultyId.Easy);
+    }
+
+    private _onTouchedBtnPresetNormal(): void {
+        this._applyRarityPreset(RogueLike_Constants.DifficultyId.Normal);
+    }
+
+    private _onTouchedBtnPresetHard(): void {
+        this._applyRarityPreset(RogueLike_Constants.DifficultyId.Hard);
+    }
+
+    private _onTouchedBtnPresetNightmare(): void {
+        this._applyRarityPreset(RogueLike_Constants.DifficultyId.Nightmare);
+    }
+
     private _applyRarityPreset(difficultyId: RogueLike_Constants.DifficultyId): void {
         const action = this._getAction();
         if (action == null) {
@@ -271,7 +500,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         action.setActRarityWeightMultipliers(RogueLike_Utils.getDefaultRewardRarityWeightMultipliers(difficultyId));
         Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
 
     private _updateView(): void {
@@ -283,6 +511,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnType.setLangText(Lang_TextType.TextType.B0516);
 
         this._btnConPlayerFilter.setLangText(Lang_TextType.TextType.PlayerFilter);
+        this._btnConUnitFilter.setLangText(Lang_TextType.TextType.UnitFilter);
+        this._btnConUnitComparator.setLangText(Lang_TextType.TextType.Comparator);
+        this._btnConTileFilter.setLangText(Lang_TextType.TextType.TileFilter);
+        this._btnConTileComparator.setLangText(Lang_TextType.TextType.Comparator);
         this._btnActChoiceCount.setLangText(Lang_TextType.TextType.ChoiceCount);
         this._btnActDrawCount.setLangText(Lang_TextType.TextType.DrawCount);
         this._btnActRarityWeights.setLangText(Lang_TextType.TextType.RarityWeightMultipliers);
@@ -314,8 +546,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateLabelsForAction(): void {
-        const action = this._getAction();
+        const action            = this._getAction();
+        const conUnitComparator = action?.getConUnitComparator();
+        const conTileComparator = action?.getConTileComparator();
         this._labelConPlayerFilter.setText(action?.getConPlayerFilter() == null ? `` : Lang_Utils.getText(Lang_TextType.TextType.B1408));
+        this._labelConUnitFilter.setText(action?.getConUnitFilter() == null ? `` : Lang_Utils.getText(Lang_TextType.TextType.B1408));
+        this._labelConUnitComparator.setText(conUnitComparator == null ? `` : ValueAndComparators_Utils.getBriefDesc(conUnitComparator));
+        this._labelConTileFilter.setText(action?.getConTileFilter() == null ? `` : Lang_Utils.getText(Lang_TextType.TextType.B1408));
+        this._labelConTileComparator.setText(conTileComparator == null ? `` : ValueAndComparators_Utils.getBriefDesc(conTileComparator));
         this._labelActChoiceCount.setText(action == null ? `` : `${action.getActChoiceCount()}`);
         this._labelActDrawCount.setText(action == null ? `` : `${action.getActDrawCount()}`);
         this._labelActRarityWeights.setText(action == null ? `` : action.getActRarityWeightMultipliers().join(`, `));

@@ -215,7 +215,7 @@ export function checkIsValidWarEventAction({ action, mapSize, gameConfig, player
         || (WarEvents_Actions_Utils_SetPlayerStateExpr.checkIsValid(action.getWeaSetPlayerStateExpr(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetPlayerStateSimple.checkIsValid(action.getWeaSetPlayerStateSimple(), gameConfig, mapSize, playersCountUnneutral))
         || (WarEvents_Actions_Utils_AddPlayerTalentDrawExpr.checkIsValid(action.getWeaAddPlayerTalentDrawExpr(), customCounterNameSet))
-        || (WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.checkIsValid(action.getWeaAddPlayerTalentDrawSimple(), gameConfig, playersCountUnneutral))
+        || (WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.checkIsValid(action.getWeaAddPlayerTalentDrawSimple(), gameConfig, mapSize, playersCountUnneutral))
         || (WarEvents_Actions_Utils_SetTaskObjectiveState.checkIsValid(action.getWeaSetTaskObjectiveState(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetUnitMovePathVisibility.checkIsValid(action.getWeaSetUnitMovePathVisibility(), customCounterNameSet))
         || (WarEvents_Actions_Utils_SetTileTypeExpr.checkIsValid(action.getWeaSetTileTypeExpr(), customCounterNameSet))
@@ -748,7 +748,7 @@ export function getErrorTipForAction(fullData: WarEventFullData, action: WarEven
 
     const weaAddPlayerTalentDrawSimple = action.getWeaAddPlayerTalentDrawSimple();
     if (weaAddPlayerTalentDrawSimple) {
-        return WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.getErrorTip(weaAddPlayerTalentDrawSimple, playersCountUnneutral, gameConfig);
+        return WarEvents_Actions_Utils_AddPlayerTalentDrawSimple.getErrorTip(weaAddPlayerTalentDrawSimple, mapSize, playersCountUnneutral, gameConfig);
     }
 
     const weaSetTaskObjectiveState = action.getWeaSetTaskObjectiveState();
