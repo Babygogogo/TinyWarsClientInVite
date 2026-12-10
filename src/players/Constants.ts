@@ -67,3 +67,5 @@ export const enum TalentDraw {
     MaxUnusedDrawScore     = 1000000,
     DefaultUnusedDrawScore = 300,
 }
+
+export const DefaultTalentDrawRarityWeightMultipliers: readonly number[] = [80, 70, 50, 25, 10];

@@ -954,6 +954,7 @@ export * as WarEvent_View_WeTileCustomLaserTurretPanel from "./warEvent/view/WeT
 export * as WarEvent_View_WeTileFilterPanel from "./warEvent/view/WeTileFilterPanel.ts";
 export * as WarEvent_View_WeUnitBuffFilterPanel from "./warEvent/view/WeUnitBuffFilterPanel.ts";
 export * as WarEvent_View_WeUnitFilterPanel from "./warEvent/view/WeUnitFilterPanel.ts";
+export * as WarEvent_View_WeaAddPlayerTalentDrawExprPanel from "./warEvent/view/WeaAddPlayerTalentDrawExprPanel.ts";
 export * as WarEvent_View_WeaAddPlayerTalentDrawSimplePanel from "./warEvent/view/WeaAddPlayerTalentDrawSimplePanel.ts";
 export * as WarEvent_View_WeaAddTileBuffExprPanel from "./warEvent/view/WeaAddTileBuffExprPanel.ts";
 export * as WarEvent_View_WeaAddTileBuffSimplePanel from "./warEvent/view/WeaAddTileBuffSimplePanel.ts";
@@ -1022,6 +1023,7 @@ export * as WarEvent_View_WecUnitPresencePanel from "./warEvent/view/WecUnitPres
 export * as WarEvent_View_WecWeatherAndFogPanel from "./warEvent/view/WecWeatherAndFogPanel.ts";
 export * as WarEvents_Constants from "./warEvents/Constants.ts";
 export * as WarEvents_Types from "./warEvents/Types.ts";
+export * as WarEvents_Actions_Constants_AddPlayerTalentDrawExpr from "./warEvents/actions/constants/AddPlayerTalentDrawExpr.ts";
 export * as WarEvents_Actions_Constants_AddTileBuffExpr from "./warEvents/actions/constants/AddTileBuffExpr.ts";
 export * as WarEvents_Actions_Constants_AddUnitOnMapSimple from "./warEvents/actions/constants/AddUnitOnMapSimple.ts";
 export * as WarEvents_Actions_Constants_Common from "./warEvents/actions/constants/Common.ts";
@@ -1051,6 +1053,7 @@ export * as WarEvents_Actions_Constants_SetUnitTypeExpr from "./warEvents/action
 export * as WarEvents_Actions_Constants_SetViewpointExpr from "./warEvents/actions/constants/SetViewpointExpr.ts";
 export * as WarEvents_Actions_Constants_SetViewpointSimple from "./warEvents/actions/constants/SetViewpointSimple.ts";
 export * as WarEvents_Actions_Constants_SetWeatherExpr from "./warEvents/actions/constants/SetWeatherExpr.ts";
+export * as WarEvents_Actions_Utils_AddPlayerTalentDrawExpr from "./warEvents/actions/utils/AddPlayerTalentDrawExpr.ts";
 export * as WarEvents_Actions_Utils_AddPlayerTalentDrawSimple from "./warEvents/actions/utils/AddPlayerTalentDrawSimple.ts";
 export * as WarEvents_Actions_Utils_AddTileBuffExpr from "./warEvents/actions/utils/AddTileBuffExpr.ts";
 export * as WarEvents_Actions_Utils_AddTileBuffSimple from "./warEvents/actions/utils/AddTileBuffSimple.ts";

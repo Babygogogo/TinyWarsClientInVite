@@ -14,6 +14,9 @@ const runtime = (async () => {
     'Config/FullConfig',
     'Config/RogueLikeTalentCfg',
     'Structure/SeedRandomState',
+    'WarEvent/WarEventAction',
+    'WarEvent/WarEventFullData',
+    'WarEvent/WeaAddPlayerTalentDrawExpr',
     'WarEvent/WeaAddPlayerTalentDrawSimple',
     'WarOperation/WoPlayerOpenTalentDraw',
     'WarOperation/WoPlayerClaimTalentDraw',
@@ -469,4 +472,186 @@ test('RLW claim in-battle talent applies only to playerInTurn and does not modif
   assert.equal(p2Other.getOwnedTalentArray().length, 0)
   assert.equal(p2Other.getCoZoneRadiusOffset(), 0)
   assert.equal(p3Ai.getOwnedTalentArray().length, 0)
+})
+
+test('WeaAddPlayerTalentDrawExpr validates expressions, custom counters, and integrates with WarEvents_Actions_Utils_Common', async () => {
+  const { internal, WarEventAction, WarEventFullData, WeaAddPlayerTalentDrawExpr, baseGcData } = await runtime
+  const exprUtils = internal.WarEvents_Actions_Utils_AddPlayerTalentDrawExpr
+  const commonUtils = internal.WarEvents_Actions_Utils_Common
+  const { ActionTypeId } = internal.WarEvents_Actions_Constants_Common
+  const customCounterNameSet = new Set(['bonusDraws'])
+
+  assert.equal(exprUtils.checkIsValid(null, customCounterNameSet), false)
+  assert.equal(exprUtils.checkIsValid(WeaAddPlayerTalentDrawExpr.fromJson({}), customCounterNameSet), false)
+
+  const minimalValid = WeaAddPlayerTalentDrawExpr.fromJson({ conPlayerFilter: '1' })
+  assert.equal(exprUtils.checkIsValid(minimalValid, customCounterNameSet), true)
+  assert.equal(exprUtils.getErrorTip(minimalValid, customCounterNameSet), null)
+  assert.equal(exprUtils.getBriefDesc(minimalValid)?.includes('1'), true)
+  assert.equal(exprUtils.getDetailDesc(minimalValid)?.includes('\n'), false)
+
+  const withCustomCounter = WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: 'playerIndex == 1',
+    actChoiceCount: '3',
+    actDrawCount: 'cc_bonusDraws',
+    actRarityWeightMultipliers: 'array(80, 70, 50, 25, 10)',
+    actUnusedDrawScore: '300',
+  })
+  assert.equal(exprUtils.checkIsValid(withCustomCounter, customCounterNameSet), true)
+  assert.equal(exprUtils.getErrorTip(withCustomCounter, customCounterNameSet), null)
+  assert.equal(exprUtils.checkIsValid(withCustomCounter, new Set()), false)
+  assert.equal(exprUtils.getDetailDesc(withCustomCounter)?.includes('\n'), true)
+
+  // Type mismatch: NumberArray field given a Number, and Number field given a NumberArray
+  assert.equal(exprUtils.checkIsValid(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: '1',
+    actRarityWeightMultipliers: '80',
+  }), customCounterNameSet), false)
+  assert.equal(exprUtils.checkIsValid(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: '1',
+    actChoiceCount: 'array(1, 2, 3)',
+  }), customCounterNameSet), false)
+  assert.equal(exprUtils.checkIsValid(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: '1 +',
+  }), customCounterNameSet), false)
+
+  const action = WarEventAction.fromJson({ WeaCommonData: { actionId: 1 } })
+  commonUtils.resetAction(action, ActionTypeId.AddPlayerTalentDrawExpr, baseGcData)
+  assert.equal(commonUtils.getActionTypeId(action), ActionTypeId.AddPlayerTalentDrawExpr)
+  assert.equal(commonUtils.checkIsValidWarEventAction({
+    action,
+    mapSize: { width: 10, height: 10 },
+    gameConfig: baseGcData,
+    playersCountUnneutral: 2,
+    customCounterNameSet,
+  }), false)
+
+  action.setWeaAddPlayerTalentDrawExpr(withCustomCounter)
+  assert.equal(commonUtils.checkIsValidWarEventAction({
+    action,
+    mapSize: { width: 10, height: 10 },
+    gameConfig: baseGcData,
+    playersCountUnneutral: 2,
+    customCounterNameSet,
+  }), true)
+  assert.equal(
+    commonUtils.getErrorTipForAction(
+      WarEventFullData.fromJson({ customCounterNameArray: [{ id: 1, name: 'bonusDraws' }] }),
+      action,
+      {
+        getGcData: () => baseGcData,
+        getTileMap: () => ({ getMapSize: () => ({ width: 10, height: 10 }) }),
+        getPlayersCountUnneutral: () => 2,
+      },
+    ),
+    null,
+  )
+  assert.equal(typeof commonUtils.getBriefDescForAction(action, baseGcData), 'string')
+  assert.equal(typeof commonUtils.getDetailDescForAction(action, baseGcData), 'string')
+})
+
+test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressions, defaults, clamping, and skips invalid runtime results', async () => {
+  const { internal, SerialPlayer, WeaAddPlayerTalentDrawExpr, baseGcData } = await runtime
+  const exprUtils = internal.WarEvents_Actions_Utils_AddPlayerTalentDrawExpr
+  const { TalentDraw } = internal.Players_Constants
+
+  const p0Neutral = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 0, userId: null })
+  const p1 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 1001 })
+  const p2 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 2, userId: 1002 })
+  const p3 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 3, userId: 1003 })
+  const war = makeUnifiedWar(internal, baseGcData, { players: [p0Neutral, p1, p2, p3] })
+  for (const p of [p0Neutral, p1, p2, p3]) {
+    p.startRunning(war)
+  }
+
+  // Defaults when optional fields omitted
+  const changedDefaults = await exprUtils.executeAsLocalWar(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: 'playerIndex == 0',
+  }), war, true)
+  assert.equal(changedDefaults.getPlayers()?.size ?? 0, 1)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, TalentDraw.DefaultDrawCount)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray()[0].getChoiceCount(), TalentDraw.DefaultChoiceCount)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray()[0].getUnusedScore(), TalentDraw.DefaultUnusedDrawScore)
+  assert.deepEqual(
+    [...p0Neutral.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()],
+    [...internal.Players_Constants.DefaultTalentDrawRarityWeightMultipliers],
+  )
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 0)
+
+  // Dynamic per-player expressions
+  const changedDynamic = await exprUtils.executeAsLocalWar(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: 'playerIndex >= 1',
+    actChoiceCount: 'playerIndex + 2',
+    actDrawCount: 'playerIndex',
+    actRarityWeightMultipliers: 'array(100, playerIndex * 20, 30, 10, 5)',
+    actUnusedDrawScore: 'playerIndex * 100',
+  }), war, true)
+  assert.equal(changedDynamic.getPlayers()?.size ?? 0, 3)
+  assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
+  assert.equal(p1.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 3)
+  assert.equal(p1.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 100)
+  assert.deepEqual([...p1.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 20, 30, 10, 5])
+
+  assert.equal(p2.getPendingTalentDrawTicketArray().length, 2)
+  assert.equal(p2.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 4)
+  assert.equal(p2.getPendingTalentDrawTicketArray()[1].getUnusedScore(), 200)
+  assert.deepEqual([...p2.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 40, 30, 10, 5])
+
+  assert.equal(p3.getPendingTalentDrawTicketArray().length, 3)
+  assert.equal(p3.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 5)
+  assert.equal(p3.getPendingTalentDrawTicketArray()[2].getUnusedScore(), 300)
+  assert.deepEqual([...p3.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 60, 30, 10, 5])
+
+  // Flooring & clamping + drawCount <= 0 skip
+  const pClamp = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 2001 })
+  const pSkipDraw0 = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 2, userId: 2002 })
+  const warClamp = makeUnifiedWar(internal, baseGcData, { players: [pClamp, pSkipDraw0] })
+  pClamp.startRunning(warClamp)
+  pSkipDraw0.startRunning(warClamp)
+
+  const changedClamp = await exprUtils.executeAsLocalWar(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: '1',
+    actChoiceCount: 'playerIndex == 1 ? 99.8 : 0.2',
+    actDrawCount: 'playerIndex == 1 ? 15.9 : 0.9',
+    actRarityWeightMultipliers: 'array(10.9, 0, 0, 0, 0)',
+    actUnusedDrawScore: 'playerIndex == 1 ? -50.2 : 2000000',
+  }), warClamp, true)
+  assert.equal(changedClamp.getPlayers()?.size ?? 0, 1)
+  assert.equal(pClamp.getPendingTalentDrawTicketArray().length, TalentDraw.MaxDrawCount)
+  assert.equal(pClamp.getPendingTalentDrawTicketArray()[0].getChoiceCount(), TalentDraw.MaxChoiceCount)
+  assert.equal(pClamp.getPendingTalentDrawTicketArray()[0].getUnusedScore(), TalentDraw.MinUnusedDrawScore)
+  assert.deepEqual([...pClamp.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [10, 0, 0, 0, 0])
+  assert.equal(pSkipDraw0.getPendingTalentDrawTicketArray().length, 0)
+
+  // Clamping min choiceCount and max unusedDrawScore
+  const pMinMax = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 2003 })
+  const warMinMax = makeUnifiedWar(internal, baseGcData, { players: [pMinMax] })
+  pMinMax.startRunning(warMinMax)
+  await exprUtils.executeAsLocalWar(WeaAddPlayerTalentDrawExpr.fromJson({
+    conPlayerFilter: '1',
+    actChoiceCount: '-3.7',
+    actDrawCount: '1',
+    actUnusedDrawScore: '9999999',
+  }), warMinMax, true)
+  assert.equal(pMinMax.getPendingTalentDrawTicketArray()[0].getChoiceCount(), TalentDraw.MinChoiceCount)
+  assert.equal(pMinMax.getPendingTalentDrawTicketArray()[0].getUnusedScore(), TalentDraw.MaxUnusedDrawScore)
+
+  // Invalid runtime results skip granting cleanly
+  const invalidCases = [
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 70, 50, 25)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, -1, 50, 25, 10)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(0, 0, 0, 0, 0)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 1 / 0, 50, 25, 10)' },
+    { conPlayerFilter: '1', actChoiceCount: '1 / 0' },
+    { conPlayerFilter: '1', actDrawCount: '1 / 0' },
+    { conPlayerFilter: '1', actUnusedDrawScore: '1 / 0' },
+  ]
+  for (const rawCase of invalidCases) {
+    const pTest = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 3001 })
+    const warTest = makeUnifiedWar(internal, baseGcData, { players: [pTest] })
+    pTest.startRunning(warTest)
+    const changed = await exprUtils.executeAsLocalWar(WeaAddPlayerTalentDrawExpr.fromJson(rawCase), warTest, true)
+    assert.equal(changed.getPlayers()?.size ?? 0, 0)
+    assert.equal(pTest.getPendingTalentDrawTicketArray().length, 0)
+  }
 })

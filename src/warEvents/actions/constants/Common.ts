@@ -54,6 +54,7 @@ export const enum ActionTypeId {
     SetPlayerStateExpr,
     SetPlayerStateSimple,
     AddPlayerTalentDrawSimple,
+    AddPlayerTalentDrawExpr,
 
     SetTaskObjectiveState,
     SetUnitMovePathVisibility,
@@ -137,6 +138,7 @@ export const TypeDict = new Map<CategoryId, ActionTypeId[]>([
     ]],
     [CategoryId.PlayerExpr, [
         ActionTypeId.SetPlayerStateExpr,
+        ActionTypeId.AddPlayerTalentDrawExpr,
         ActionTypeId.PersistentModifyPlayerAttribute,
     ]],
     [CategoryId.WeatherAndFogSimple, [

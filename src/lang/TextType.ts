@@ -3603,6 +3603,12 @@ export const TextType = {
     FormatDrawCountDesc : 3384,
     FormatPendingDrawTickets : 3385,
     FormatUnusedDrawScoreDesc : 3386,
+    HelpWeaAddPlayerTalentDrawExprConPlayerFilter : 1061,
+    HelpWeaAddPlayerTalentDrawExprActChoiceCount : 1062,
+    HelpWeaAddPlayerTalentDrawExprActDrawCount : 1063,
+    HelpWeaAddPlayerTalentDrawExprActRarityWeightMultipliers : 1064,
+    HelpWeaAddPlayerTalentDrawExprActUnusedDrawScore : 1065,
+    FormatPlayerTalentDrawExprBrief : 3387,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

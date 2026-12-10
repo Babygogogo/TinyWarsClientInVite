@@ -267,6 +267,7 @@ import {
     Users_Views_UserSetStageScalePanel,
     Users_Views_UserSettingsPanel,
     Users_Views_UserWarHistoryPanel,
+    WarEvent_View_WeaAddPlayerTalentDrawExprPanel,
     WarEvent_View_WeaAddPlayerTalentDrawSimplePanel,
     WarEvent_View_WeaAddTileBuffExprPanel,
     WarEvent_View_WeaAddTileBuffSimplePanel,
@@ -660,6 +661,7 @@ type DictType = {
     UserSettingsPanel                                       : GamePanels_Types.PanelConfig<Users_Views_UserSettingsPanel.OpenData>;
     UserWarHistoryPanel                                     : GamePanels_Types.PanelConfig<Users_Views_UserWarHistoryPanel.OpenData>;
 
+    WeaAddPlayerTalentDrawExprPanel                         : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddPlayerTalentDrawExprPanel.OpenData>;
     WeaAddPlayerTalentDrawSimplePanel                       : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.OpenData>;
     WeaAddTileBuffExprPanel                                 : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffExprPanel.OpenData>;
     WeaAddTileBuffSimplePanel                               : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffSimplePanel.OpenData>;
@@ -2443,6 +2445,12 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            WeaAddPlayerTalentDrawExprPanel : {
+                cls      : WarEvent_View_WeaAddPlayerTalentDrawExprPanel.Panel,
+                skinName : `warEvent/WeaAddPlayerTalentDrawExprPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             WeaAddPlayerTalentDrawSimplePanel : {
                 cls      : WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.Panel,
                 skinName : `warEvent/WeaAddPlayerTalentDrawSimplePanel.exml`,
