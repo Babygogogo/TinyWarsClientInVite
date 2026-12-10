@@ -272,7 +272,7 @@ test('ProviderForDualWars loads RogueLike_War pair, disables retract, computes s
   assert.equal(provider.getInnerWar(), undefined)
 })
 
-test('RogueLike_War.calculateTotalScore sums human pending ticket unusedScore and active offer unusedScore while ignoring neutral, AI, and empty active offers', async () => {
+test('RogueLike_War.calculateTotalScore sums single human pending ticket unusedScore and active offer unusedScore while ignoring neutral, AI, and empty active offers', async () => {
   const { internal, proto } = await runtime
   const provider = internal.SinglePlayerWars_ProviderForDualWars
 
@@ -300,13 +300,6 @@ test('RogueLike_War.calculateTotalScore sums human pending ticket unusedScore an
       },
       {
         playerIndex: 2,
-        userId: 1001,
-        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 }],
-        activeTalentDrawOfferArray: [],
-        activeTalentDrawUnusedScore: 999, // ignored because activeTalentDrawOfferArray is empty
-      },
-      {
-        playerIndex: 3,
         userId: null,
         pendingTalentDrawTicketArray: [
           { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 300 },
@@ -320,14 +313,43 @@ test('RogueLike_War.calculateTotalScore sums human pending ticket unusedScore an
   const outer = await provider.loadWar({ warData: source, slotIndex: null, slotExtraData: null })
   const inner = provider.getInnerWar()
 
-  // Human unused score = (100 + 250 + 150) + (100 + 0) = 600; neutral/AI & empty-offer score ignored
-  assert.equal(internal.RogueLike_Utils.getUnusedTalentDrawScoreForWar(inner), 600)
-  // rawDelta = 558 + 600 = 1158; bonus = floor(1158 * 120 / 100) = 1389; + 400 = 1789
-  assert.equal(inner.calculateTotalScore(), 1789)
-  assert.equal(outer.calculateTotalScore(), 1789)
+  // Human unused score = 100 + 250 + 150 = 500; neutral & AI scores ignored
+  assert.equal(internal.RogueLike_Utils.getUnusedTalentDrawScoreForWar(inner), 500)
+  // rawDelta = 558 + 500 = 1058; bonus = floor(1058 * 120 / 100) = 1269; + 400 = 1669
+  assert.equal(inner.calculateTotalScore(), 1669)
+  assert.equal(outer.calculateTotalScore(), 1669)
 
   const validationData = inner.serializeForValidation()
-  assert.equal(validationData.getSettingsForRlw().getTotalScore(), 1789)
+  assert.equal(validationData.getSettingsForRlw().getTotalScore(), 1669)
 
+  provider.unloadWar()
+
+  // Verify empty activeTalentDrawOfferArray ignores activeTalentDrawUnusedScore
+  const sourceEmptyOffers = makeRlwSerialWar(
+    proto.SerialWar,
+    false,
+    {},
+    [
+      {
+        playerIndex: 0,
+        userId: null,
+      },
+      {
+        playerIndex: 1,
+        userId: 1001,
+        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 }],
+        activeTalentDrawOfferArray: [],
+        activeTalentDrawUnusedScore: 999,
+      },
+      {
+        playerIndex: 2,
+        userId: null,
+      },
+    ],
+  )
+
+  await provider.loadWar({ warData: sourceEmptyOffers, slotIndex: null, slotExtraData: null })
+  const innerEmptyOffers = provider.getInnerWar()
+  assert.equal(internal.RogueLike_Utils.getUnusedTalentDrawScoreForWar(innerEmptyOffers), 100)
   provider.unloadWar()
 })

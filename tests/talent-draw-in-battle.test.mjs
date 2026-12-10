@@ -415,7 +415,7 @@ test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config p
   )
 })
 
-test('RLW multi-human userId sync applies claimed talent to all human slots sharing userId', async () => {
+test('RLW claim in-battle talent applies only to playerInTurn and does not modify other players', async () => {
   const { internal, SerialPlayer, WoPlayerClaimTalentDraw, RogueLikeTalentCfg, baseGcData } = await runtime
   const claimExec = internal.WarOperations_Executors_Utils_PlayerClaimTalentDraw
 
@@ -431,7 +431,7 @@ test('RLW multi-human userId sync applies claimed talent to all human slots shar
     userId: 5001,
     activeTalentDrawOfferArray: [9902],
   })
-  const p2SameHuman = makePlayer(internal, SerialPlayer, baseGcData, {
+  const p2Other = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 2,
     userId: 5001,
   })
@@ -440,14 +440,15 @@ test('RLW multi-human userId sync applies claimed talent to all human slots shar
     userId: null,
   })
   const war = makeUnifiedWar(internal, baseGcData, {
-    players: [p1, p2SameHuman, p3Ai],
+    players: [p1, p2Other, p3Ai],
     warType: internal.WarTypes_Constants.WarTypeId.RlwStd,
   })
 
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 9902 }), true)
 
   assert.equal(p1.getOwnedTalentArray().find(v => v.getTalentId() === 9902)?.getCount(), 1)
-  assert.equal(p2SameHuman.getOwnedTalentArray().find(v => v.getTalentId() === 9902)?.getCount(), 1)
-  assert.equal(p2SameHuman.getCoZoneRadiusOffset(), 1)
+  assert.equal(p1.getCoZoneRadiusOffset(), 1)
+  assert.equal(p2Other.getOwnedTalentArray().length, 0)
+  assert.equal(p2Other.getCoZoneRadiusOffset(), 0)
   assert.equal(p3Ai.getOwnedTalentArray().length, 0)
 })

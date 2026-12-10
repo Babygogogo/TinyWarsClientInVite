@@ -40,12 +40,9 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPl
 
     if (!isFast) {
         showClaimFloatText(war, playerInTurn.getPlayerIndex(), talentId);
-        const affectedPlayerIndexes = new Set<number>(
-            commonExtraData.getPlayerArrayAfterAction().map(v => v.getPlayerIndex()),
-        );
-        affectedPlayerIndexes.add(playerInTurn.getPlayerIndex());
+        const playerIndexInTurn = playerInTurn.getPlayerIndex();
         for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
-            if (affectedPlayerIndexes.has(unit.getPlayerIndex())) {
+            if (unit.getPlayerIndex() === playerIndexInTurn) {
                 unit.flushDataToView();
             }
         }
@@ -64,16 +61,10 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
 
     playerInTurn.setActiveTalentDrawOfferArray([], false);
     playerInTurn.setActiveTalentDrawUnusedScore(0, false);
-    changedThings.addPlayer(playerInTurn);
-
-    for (const affectedPlayer of RogueLike_Utils.applyClaimedInBattleTalentToWar({
-        war,
-        actingPlayer  : playerInTurn,
-        talentId,
-        isFastExecute : true,
-    })) {
-        changedThings.addPlayer(affectedPlayer);
+    if (talentId > 0) {
+        playerInTurn.addOwnedTalentAndApplyBonus(talentId, war.getGcData(), false);
     }
+    changedThings.addPlayer(playerInTurn);
 
     return (extraChangedThings, operationId) => WarOperations_Executors_Utils_Common.postProcessInnerWarOperation({
         war,
@@ -105,12 +96,9 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
 
     playerInTurn.setActiveTalentDrawOfferArray([], !isFast);
     playerInTurn.setActiveTalentDrawUnusedScore(0, !isFast);
-    RogueLike_Utils.applyClaimedInBattleTalentToWar({
-        war,
-        actingPlayer  : playerInTurn,
-        talentId,
-        isFastExecute : isFast,
-    });
+    if (talentId > 0) {
+        playerInTurn.addOwnedTalentAndApplyBonus(talentId, war.getGcData(), !isFast);
+    }
 
     if (!isFast) {
         showClaimFloatText(war, playerInTurn.getPlayerIndex(), talentId);

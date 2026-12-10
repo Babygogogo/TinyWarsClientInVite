@@ -317,33 +317,33 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
     assert.notEqual(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m2), 0)
   }
 
-  // PlayerRuleList: missing AI, missing human, or invalid rlwAiCoId
+  // PlayerRuleList: missing AI, missing human, multi-human, same-team AI ally, or invalid rlwAiCoId
   {
     const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
     const pList = m.getTemplateWarRuleArray()[0].getWarRuleCommonData().getPlayerRuleList()
 
     // Both human (no AI)
     pList[1].setRlwAiCoId(null)
-    assert.notEqual(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
+    assert.equal(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
       playerRuleList: pList,
       gameConfig: gcData,
       playersCountUnneutral: 2,
       ruleAvailability: null,
       isCampaignMap: false,
       isRogueLikeMap: true,
-    }), 0)
+    }), internal.Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_29)
 
     // Both AI (no human)
     pList[0].setRlwAiCoId(aiCoId)
     pList[1].setRlwAiCoId(aiCoId)
-    assert.notEqual(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
+    assert.equal(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
       playerRuleList: pList,
       gameConfig: gcData,
       playersCountUnneutral: 2,
       ruleAvailability: null,
       isCampaignMap: false,
       isRogueLikeMap: true,
-    }), 0)
+    }), internal.Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30)
 
     // Nonexistent rlwAiCoId
     pList[0].setRlwAiCoId(null)
@@ -352,6 +352,54 @@ test('RLW map validation rejects invalid difficulty rules, overrides, and RLW pl
       playerRuleList: pList,
       gameConfig: gcData,
       playersCountUnneutral: 2,
+      ruleAvailability: null,
+      isCampaignMap: false,
+      isRogueLikeMap: true,
+    }), 0)
+
+    // 3-player cases:
+    const rule3 = internal.WarRules_Utils_Template.createDefault(1, 3, gcData)
+    const pList3 = rule3.getWarRuleCommonData().getPlayerRuleList()
+
+    // 2 human forces on the same team + 1 enemy AI -> rejected (exactly 1 human force required)
+    pList3[0].setTeamIndex(1)
+    pList3[0].setRlwAiCoId(null)
+    pList3[1].setTeamIndex(1)
+    pList3[1].setRlwAiCoId(null)
+    pList3[2].setTeamIndex(2)
+    pList3[2].setRlwAiCoId(aiCoId)
+    assert.equal(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
+      playerRuleList: pList3,
+      gameConfig: gcData,
+      playersCountUnneutral: 3,
+      ruleAvailability: null,
+      isCampaignMap: false,
+      isRogueLikeMap: true,
+    }), internal.Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30)
+
+    // 2 human forces on different teams + 1 enemy AI -> rejected
+    pList3[1].setTeamIndex(2)
+    pList3[2].setTeamIndex(3)
+    assert.equal(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
+      playerRuleList: pList3,
+      gameConfig: gcData,
+      playersCountUnneutral: 3,
+      ruleAvailability: null,
+      isCampaignMap: false,
+      isRogueLikeMap: true,
+    }), internal.Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30)
+
+    // 1 human force + 1 same-team AI ally + 1 enemy AI -> valid
+    pList3[0].setTeamIndex(1)
+    pList3[0].setRlwAiCoId(null)
+    pList3[1].setTeamIndex(1)
+    pList3[1].setRlwAiCoId(aiCoId)
+    pList3[2].setTeamIndex(2)
+    pList3[2].setRlwAiCoId(aiCoId)
+    assert.equal(internal.PlayerRules_Utils.getErrorCodeForPlayerRuleList({
+      playerRuleList: pList3,
+      gameConfig: gcData,
+      playersCountUnneutral: 3,
       ruleAvailability: null,
       isCampaignMap: false,
       isRogueLikeMap: true,

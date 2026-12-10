@@ -12,7 +12,6 @@ import {
     RogueLike_Constants,
     Urls_Utils,
     Utils_ClientErrorCode,
-    WarTypes_Constants,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
     type Players_Player,
@@ -57,16 +56,17 @@ export function calculateLevelScore({
 }
 
 export function getUnusedTalentDrawScoreForWar(war: BaseWar_Model_War.War): number {
+    const humanPlayer = war.getPlayerManager().getAllPlayers(false).find(p => p.getUserId() != null);
+    if (humanPlayer == null) {
+        return 0;
+    }
+
     let totalScore = 0;
-    for (const player of war.getPlayerManager().getAllPlayers(false)) {
-        if (player.getUserId() != null) {
-            for (const ticket of player.getPendingTalentDrawTicketArray()) {
-                totalScore += Math.max(0, ticket.getUnusedScore());
-            }
-            if (player.getActiveTalentDrawOfferArray().length > 0) {
-                totalScore += Math.max(0, player.getActiveTalentDrawUnusedScore());
-            }
-        }
+    for (const ticket of humanPlayer.getPendingTalentDrawTicketArray()) {
+        totalScore += Math.max(0, ticket.getUnusedScore());
+    }
+    if (humanPlayer.getActiveTalentDrawOfferArray().length > 0) {
+        totalScore += Math.max(0, humanPlayer.getActiveTalentDrawUnusedScore());
     }
     return totalScore;
 }
@@ -902,39 +902,4 @@ export function sampleInBattleTalentOffers({
         targetCount      : choiceCount,
         nextRandomDouble : () => subRng.getNext(),
     }).map(t => t.getTalentId());
-}
-
-export function applyClaimedInBattleTalentToWar({
-    war,
-    actingPlayer,
-    talentId,
-    isFastExecute,
-}: {
-    war           : BaseWar_Model_War.War;
-    actingPlayer  : Players_Player.Player;
-    talentId      : number;
-    isFastExecute : boolean;
-}): Players_Player.Player[] {
-    if (talentId <= 0) {
-        return [];
-    }
-
-    const gcData         = war.getGcData();
-    const affectedPlayers: Players_Player.Player[] = [];
-    const actingUserId   = actingPlayer.getUserId();
-    const warType        = war.getWarType();
-    const isRlw          = (warType === WarTypes_Constants.WarTypeId.RlwStd) || (warType === WarTypes_Constants.WarTypeId.RlwFog);
-    if (isRlw && (actingUserId != null)) {
-        for (const player of war.getPlayerManager().getAllPlayers(false)) {
-            if ((!player.checkIsNeutral()) && (player.getUserId() === actingUserId)) {
-                player.addOwnedTalentAndApplyBonus(talentId, gcData, !isFastExecute);
-                affectedPlayers.push(player);
-            }
-        }
-    } else {
-        actingPlayer.addOwnedTalentAndApplyBonus(talentId, gcData, !isFastExecute);
-        affectedPlayers.push(actingPlayer);
-    }
-
-    return affectedPlayers;
 }

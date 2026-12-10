@@ -358,7 +358,7 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
     const campaignAllSkinIdSet      = new Set<number>();
     const campaignHumanTeamIndexSet = new Set<number>();
     const campaignAiTeamIndexSet    = new Set<number>();
-    const rlwHumanTeamIndexSet      = new Set<number>();
+    let rlwHumanPlayersCount        = 0;
     const rlwAiTeamIndexSet         = new Set<number>();
 
     for (const data of playerRuleList) {
@@ -435,7 +435,7 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
 
         if (isRogueLikeMap) {
             if (data.getRlwAiCoId() == null) {
-                rlwHumanTeamIndexSet.add(teamIndex);
+                ++rlwHumanPlayersCount;
             } else {
                 rlwAiTeamIndexSet.add(teamIndex);
             }
@@ -480,7 +480,7 @@ export function getErrorCodeForPlayerRuleList({ playerRuleList, gameConfig, play
         if (!rlwAiTeamIndexSet.size) {
             return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_29;
         }
-        if (rlwHumanTeamIndexSet.size !== 1) {
+        if (rlwHumanPlayersCount !== 1) {
             return Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30;
         }
     }

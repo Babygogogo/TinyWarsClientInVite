@@ -164,11 +164,11 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
             },
         });
     } else if (war instanceof RogueLike_War.War) {
-        const isDraw           = war.getDrawVoteManager().checkIsDraw();
-        const humanPlayerArray = war.getPlayerManager().getHumanPlayers();
-        const isVictory        = (!isDraw)
-            && (humanPlayerArray.length > 0)
-            && (!humanPlayerArray.every(v => v.getAliveState() === Players_Constants.AliveStateId.Dead));
+        const isDraw      = war.getDrawVoteManager().checkIsDraw();
+        const humanPlayer = war.getPlayerManager().getHumanPlayers()[0] ?? null;
+        const isVictory   = (!isDraw)
+            && (humanPlayer != null)
+            && (humanPlayer.getAliveState() !== Players_Constants.AliveStateId.Dead);
         if (isVictory) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
@@ -187,7 +187,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
             const warSave     = RogueLike_Mains_Provider.getCachedWarSave();
             const endMessage  = isDraw
                 ? Lang_Utils.getText(Lang_TextType.TextType.A0030)
-                : (humanPlayerArray.length <= 0
+                : (humanPlayer == null
                     ? Lang_Utils.getText(Lang_TextType.TextType.A0035)
                     : Lang_Utils.getText(Lang_TextType.TextType.A0023));
             if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {

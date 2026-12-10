@@ -586,8 +586,8 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `There must be at least 1 A.I. player in RogueLike mode.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30] : [
-        `RogueLike模式下，玩家操控的势力必须属于同一个队伍。`,
-        `The forces controlled by player must belong to the same team in RogueLike mode.`,
+        `RogueLike模式下，必须有且只有一个势力由玩家控制。`,
+        `There must be exactly 1 force controlled by the player in RogueLike mode.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForWarRuleArray_02] : [
         `预设规则数量太多。`,

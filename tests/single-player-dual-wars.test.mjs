@@ -458,6 +458,7 @@ test('victory validation retains the authoritative war even when leaving the gam
       SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: war => war === outer ? activeInner : undefined },
       SingleRankedWars_War: { War: Ranked },
       Campaigns_Wars_War: { War: Campaign },
+      RogueLike_War: { War: class {} },
       SingleFreeWars_War: { War: Free },
       Players_Constants: { AliveStateId: { Dead: 0 } },
       GamePanels_Dict: { getDict: () => ({ CommonAlertPanel: 'alert', CommonConfirmPanel: 'confirm' }) },
@@ -501,7 +502,7 @@ test('roguelike victory waits for alert confirmation before submitting validatio
   let activeInner = inner
   const auto = loadSource('warOperations/AutoWarOpManager.ts', {
     SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: war => war === outer ? activeInner : undefined },
-    RogueLike_Wars_War: { War: RogueLike },
+    RogueLike_War: { War: RogueLike },
     SingleFreeWars_War: { War: Free },
     Players_Constants: { AliveStateId: { Dead: 0 } },
     GamePanels_Dict: { getDict: () => ({ CommonAlertPanel: 'alert', CommonBlockPanel: 'block' }) },
@@ -554,7 +555,7 @@ test('multiplayer, replay and editor initial tile views match the initialized fo
   class Editor {}
   const base = loadSource('baseWar/model/War.ts', {
     HalfwayReplayWar_Model_HrwWar: { HrwWar: HalfwayReplay },
-    MapEditor_Model_MeWar: { MeWar: Editor },
+    MapEditor_Models_MeWar: { MeWar: Editor },
     MultiPlayerWar_Model_MpwWar: { MpwWar: Multiplayer },
     ReplayWar_Model_RwWar: { RwWar: Replay },
     Visibilities_Utils: {
@@ -679,7 +680,7 @@ test('real inner/outer executors synchronize movement, fog discovery, AI turns a
     rules[1].setCampaignSkinId(2)
     rules[1].setSrwAiCoId(emptyCo)
     const players = [0, 1, 2].map(index => {
-      const player = internal.MapEditor_Model_MeHelpers.createDefaultISerialPlayer(index)
+      const player = internal.MapEditor_Models_MeHelpers.createDefaultISerialPlayer(index)
       player.setUserId(index === 1 ? 123 : null)
       player.setFund(index === 2 ? 23456 : 1000)
       return player.toJson()
