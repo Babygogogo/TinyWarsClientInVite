@@ -3540,6 +3540,7 @@ export const TextType = {
     RlwCamp : 2606,
     RlwTalentShop : 2607,
     RlwOwnedTalents : 2608,
+    RlwAllTalents : 2651,
     RlwPostBattleTalent : 2609,
     RlwGold : 2610,
     RlwReroll : 2611,

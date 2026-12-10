@@ -48,6 +48,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelSinglePlayer!        : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelRogueLike!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelCamp!                : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnAllTalents!            : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _labelProgress!            : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupCo!                  : Ui_Interfaces_IUiContainer.IUiContainer;
@@ -106,6 +107,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnBack,                   callback : this._onTouchedBtnBack },
+            { ui : this._btnAllTalents,             callback : this._onTouchedBtnAllTalents },
             { ui : this._groupCo,                   callback : this._onTouchedGroupCo },
             { ui : this._btnAbandonRun,             callback : this._onTouchedBtnAbandonRun },
             { ui : this._btnToggleOwnedListMode,    callback : this._onTouchedBtnToggleOwnedListMode },
@@ -153,6 +155,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     protected override async _onClosed(): Promise<void> {
         ++this._refreshVersion;
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwAllTalentListPanel);
         this._zoomMap.clearMap();
         this._loadedMapLevelKey = ``;
         await Promise.all([
@@ -171,6 +174,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedBtnBack(): void {
         Helpers_GameFlow.gotoRlwCampaignListPanel();
+    }
+
+    private _onTouchedBtnAllTalents(): void {
+        const gameConfig = this._gameConfig;
+        if (gameConfig != null) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwAllTalentListPanel, {
+                gameConfig : gameConfig,
+            });
+        }
     }
 
     private _onTouchedGroupCo(): void {
@@ -405,6 +417,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         this._btnBack.setLangText(Lang_TextType.TextType.B0146);
+        this._btnAllTalents.setLangText(Lang_TextType.TextType.RlwAllTalents);
         this._labelSinglePlayer.setLangText(Lang_TextType.TextType.B0138);
         this._labelRogueLike.setLangText(Lang_TextType.TextType.RogueLike);
         this._labelCamp.setLangText(Lang_TextType.TextType.RlwCamp);
@@ -785,6 +798,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             endProps   : { customAlpha : 1, customY : 20 },
         });
         Tween_Executor.Executor.reset({
+            obj        : this._btnAllTalents,
+            beginProps : { customAlpha : 0, customY : -20 },
+            endProps   : { customAlpha : 1, customY : 20 },
+        });
+        Tween_Executor.Executor.reset({
             obj        : this._groupTalent,
             beginProps : { customAlpha : 0, customX : -20 },
             endProps   : { customAlpha : 1, customX : 20 },
@@ -804,6 +822,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
         Tween_Executor.Executor.reset({
             obj        : this._groupNavigator,
+            beginProps : { customAlpha : 1, customY : 20 },
+            endProps   : { customAlpha : 0, customY : -20 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._btnAllTalents,
             beginProps : { customAlpha : 1, customY : 20 },
             endProps   : { customAlpha : 0, customY : -20 },
         });

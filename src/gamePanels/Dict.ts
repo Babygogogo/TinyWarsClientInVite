@@ -220,6 +220,7 @@ import {
     RogueLike_Managements_Views_RmCampaignDesignersPanel,
     RogueLike_Managements_Views_RmCampaignListPanel,
     RogueLike_Managements_Views_RmCampaignMapsPanel,
+    RogueLike_Views_RlwAllTalentListPanel,
     RogueLike_Views_RlwCampPanel,
     RogueLike_Views_RlwCampaignListPanel,
     RogueLike_Views_RlwLeaderboardPanel,
@@ -609,6 +610,7 @@ type DictType = {
     RmCampaignListPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignListPanel.OpenData>;
     RmCampaignMapsPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignMapsPanel.OpenData>;
 
+    RlwAllTalentListPanel                                   : GamePanels_Types.PanelConfig<RogueLike_Views_RlwAllTalentListPanel.OpenData>;
     RlwCampPanel                                            : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampPanel.OpenData>;
     RlwCampaignListPanel                                    : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampaignListPanel.OpenData>;
     RlwLeaderboardPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Views_RlwLeaderboardPanel.OpenData>;
@@ -2168,6 +2170,12 @@ export function getDict(): DictType {
                 cls      : RogueLike_Views_RlwLeaderboardPanel.Panel,
                 skinName : `rogueLike/views/RlwLeaderboardPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwAllTalentListPanel : {
+                cls      : RogueLike_Views_RlwAllTalentListPanel.Panel,
+                skinName : `rogueLike/views/RlwAllTalentListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud3,
             },
 
             RlwOwnedTalentListPanel : {

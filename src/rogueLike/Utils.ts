@@ -680,6 +680,25 @@ export function getTalentDesc(gameConfig: GameConfigs_GameConfig.GameConfig, tal
         ?? ``;
 }
 
+export function getEnabledRogueLikeTalentCfgArray(
+    gameConfig : GameConfigs_GameConfig.GameConfig,
+    rarity?    : RogueLike_Constants.RarityId | null,
+): RogueLikeTalentCfg[] {
+    const result: RogueLikeTalentCfg[] = [];
+    for (const cfg of gameConfig.getAllRogueLikeTalentCfgArray()) {
+        if (!cfg.getIsEnabled()) {
+            continue;
+        }
+        if ((rarity != null) && (cfg.getRarity() !== rarity)) {
+            continue;
+        }
+        result.push(cfg);
+    }
+
+    result.sort((a, b) => (a.getRarity() - b.getRarity()) || (a.getTalentId() - b.getTalentId()));
+    return result;
+}
+
 export function createDefaultSkinIdArray(
     playersCountUnneutral : number,
     preferredSkinIdArray? : readonly number[] | null,

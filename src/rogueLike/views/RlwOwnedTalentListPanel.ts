@@ -1,4 +1,6 @@
 import {
+    GamePanels_Dict,
+    GamePanels_Manager,
     Helpers_ImageSource,
     Lang_TextType,
     Lang_Utils,
@@ -37,6 +39,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnNextPlayer!          : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _btnToggleOwnedListMode! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnAllTalents!          : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnClose!               : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _labelNoOwned!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _listOwnedTalent!        : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
@@ -51,6 +54,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnPreviousPlayer,      callback : this._onTouchedBtnPreviousPlayer },
             { ui : this._btnNextPlayer,          callback : this._onTouchedBtnNextPlayer },
             { ui : this._btnToggleOwnedListMode, callback : this._onTouchedBtnToggleOwnedListMode },
+            { ui : this._btnAllTalents,          callback : this._onTouchedBtnAllTalents },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
@@ -72,6 +76,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     protected override async _onClosed(): Promise<void> {
         this._playerIndex = null;
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwAllTalentListPanel);
         await Promise.all([
             this._listOwnedTalent.removeAllItems(),
             this._listOwnedTalentBrief.removeAllItems(),
@@ -145,10 +150,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateOwnedTalentList();
     }
 
+    private _onTouchedBtnAllTalents(): void {
+        const gameConfig = this.getOpenData()?.gameConfig;
+        if (gameConfig != null) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwAllTalentListPanel, {
+                gameConfig : gameConfig,
+            });
+        }
+    }
+
     private async _updateView(): Promise<void> {
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._labelNoOwned.setLangText(Lang_TextType.TextType.None);
         this._labelPlayerName.setLangText(Lang_TextType.TextType.B0168);
+        this._btnAllTalents.setLangText(Lang_TextType.TextType.RlwAllTalents);
 
         this._updateGroupPlayerSwitch();
         await this._updateOwnedTalentList();
