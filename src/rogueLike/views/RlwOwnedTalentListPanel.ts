@@ -1,34 +1,53 @@
 import {
     Lang_TextType,
+    Lang_Utils,
     RogueLike_Constants,
     RogueLike_Utils,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    type BaseWar_Model_War,
     type GameConfigs_GameConfig,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
 import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 
 export interface OpenData {
-    gameConfig       : GameConfigs_GameConfig.GameConfig;
-    ownedTalentArray : readonly OwnedTalentData[];
+    gameConfig          : GameConfigs_GameConfig.GameConfig;
+    ownedTalentArray?   : readonly OwnedTalentData[];
+    war?                : BaseWar_Model_War.War;
+    initialPlayerIndex? : number;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
-    private readonly _imgMask!         : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _group!           : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelTitle!      : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnClose!        : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _labelNoOwned!    : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listOwnedTalent! : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
+    private readonly _imgMask!                : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _group!                  : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelTitle!             : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnClose!               : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _groupPlayer!            : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelPlayerName!        : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelPlayer!            : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupButtons!           : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _btnPreviousPlayer!      : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnNextPlayer!          : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnToggleOwnedListMode! : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelNoOwned!           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listOwnedTalent!        : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentRenderer>;
+    private readonly _listOwnedTalentBrief!   : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForOwnedTalentBriefRenderer>;
+
+    private _isOwnedTalentBriefMode = true;
+    private _playerIndex            : number | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
-            { ui : this._btnClose, callback : this.closePanel },
+            { ui : this._btnClose,               callback : this.closePanel },
+            { ui : this._btnPreviousPlayer,      callback : this._onTouchedBtnPreviousPlayer },
+            { ui : this._btnNextPlayer,          callback : this._onTouchedBtnNextPlayer },
+            { ui : this._btnToggleOwnedListMode, callback : this._onTouchedBtnToggleOwnedListMode },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
@@ -39,51 +58,195 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
         this._listOwnedTalent.setItemRendererClass(OwnedTalentRenderer);
+        this._listOwnedTalentBrief.setItemRendererClass(OwnedTalentBriefRenderer);
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
+        this._isOwnedTalentBriefMode = true;
+        this._playerIndex            = this._resolveInitialPlayerIndex(this.getOpenData());
+        this._resetGroupButtons();
         await this._updateView();
     }
 
     protected override async _onClosed(): Promise<void> {
-        await this._listOwnedTalent.removeAllItems();
+        this._playerIndex = null;
+        await Promise.all([
+            this._listOwnedTalent.removeAllItems(),
+            this._listOwnedTalentBrief.removeAllItems(),
+        ]);
         await super._onClosed();
     }
 
+    private _resolveInitialPlayerIndex(openData: OpenData | null | undefined): number | null {
+        if (openData == null) {
+            return null;
+        }
+        const war = openData.war;
+        if (war == null) {
+            return null;
+        }
+        const playersCount = war.getPlayersCountUnneutral();
+        if (playersCount <= 0) {
+            return null;
+        }
+        const initialPlayerIndex = openData.initialPlayerIndex;
+        if ((initialPlayerIndex != null) && (initialPlayerIndex >= 1) && (initialPlayerIndex <= playersCount)) {
+            return initialPlayerIndex;
+        }
+        const playerIndexInTurn = war.getPlayerIndexInTurn();
+        if ((playerIndexInTurn >= 1) && (playerIndexInTurn <= playersCount)) {
+            return playerIndexInTurn;
+        }
+        return 1;
+    }
+
+    private _resetGroupButtons(): void {
+        const group = this._groupButtons;
+        group.removeAllItems(false);
+
+        const war = this.getOpenData()?.war;
+        if ((war != null) && (war.getPlayersCountUnneutral() > 1)) {
+            group.addItem(this._btnPreviousPlayer, false);
+            group.addItem(this._btnNextPlayer, false);
+        }
+        group.addItem(this._btnToggleOwnedListMode, false);
+
+        group.arrangeItems();
+    }
+
     private _onNotifyLanguageChanged(): void {
-        this._updateView();
+        void this._updateView();
+    }
+
+    private async _onTouchedBtnPreviousPlayer(): Promise<void> {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+        const playersCount = war.getPlayersCountUnneutral();
+        const playerIndex  = this._playerIndex;
+        if ((playersCount <= 1) || (playerIndex == null)) {
+            return;
+        }
+
+        const newPlayerIndex = playerIndex - 1;
+        this._playerIndex    = newPlayerIndex <= 0 ? playersCount : newPlayerIndex;
+        this._updatePlayerInfo();
+        await this._updateOwnedTalentList();
+    }
+
+    private async _onTouchedBtnNextPlayer(): Promise<void> {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+        const playersCount = war.getPlayersCountUnneutral();
+        const playerIndex  = this._playerIndex;
+        if ((playersCount <= 1) || (playerIndex == null)) {
+            return;
+        }
+
+        const newPlayerIndex = playerIndex + 1;
+        this._playerIndex    = newPlayerIndex > playersCount ? 1 : newPlayerIndex;
+        this._updatePlayerInfo();
+        await this._updateOwnedTalentList();
+    }
+
+    private async _onTouchedBtnToggleOwnedListMode(): Promise<void> {
+        this._isOwnedTalentBriefMode = !this._isOwnedTalentBriefMode;
+        await this._updateOwnedTalentList();
     }
 
     private async _updateView(): Promise<void> {
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
         this._labelNoOwned.setLangText(Lang_TextType.TextType.None);
+        this._labelPlayerName.setLangText(Lang_TextType.TextType.B0168);
+
+        this._updatePlayerInfo();
+        await this._updateOwnedTalentList();
+    }
+
+    private _updatePlayerInfo(): void {
+        const playerIndex = this._playerIndex;
+        const hasForce    = (this.getOpenData()?.war != null) && (playerIndex != null);
+        this._groupPlayer.setIsVisible(hasForce);
+        if (hasForce) {
+            this._labelPlayer.setText(Lang_Utils.getPlayerForceName(playerIndex));
+            this._groupPlayer.arrangeItems();
+        }
+    }
+
+    private _getCurrentOwnedTalentArray(openData: OpenData): readonly OwnedTalentData[] {
+        const war         = openData.war;
+        const playerIndex = this._playerIndex;
+        if ((war != null) && (playerIndex != null)) {
+            return war.getPlayer(playerIndex).getOwnedTalentArray();
+        }
+        return openData.ownedTalentArray ?? [];
+    }
+
+    private async _updateOwnedTalentList(): Promise<void> {
+        const isBrief = this._isOwnedTalentBriefMode;
+        this._btnToggleOwnedListMode.setLangText(isBrief ? Lang_TextType.TextType.B1187 : Lang_TextType.TextType.B1186);
+        this._listOwnedTalent.setIsVisible(!isBrief);
+        this._listOwnedTalentBrief.setIsVisible(isBrief);
 
         const openData = this.getOpenData();
         if (openData == null) {
             this._labelNoOwned.setIsVisible(true);
-            await this._listOwnedTalent.removeAllItems();
+            await Promise.all([
+                this._listOwnedTalent.removeAllItems(),
+                this._listOwnedTalentBrief.removeAllItems(),
+            ]);
             return;
         }
 
-        const { gameConfig, ownedTalentArray } = openData;
-        const dataArray: DataForOwnedTalentRenderer[] = [];
-        for (const owned of ownedTalentArray) {
-            const count = owned.getCount();
-            if (count <= 0) {
-                continue;
-            }
-            const talentId = owned.getTalentId();
-            if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
-                dataArray.push({
-                    talentId,
-                    count,
-                    gameConfig,
-                });
-            }
-        }
+        const gameConfig       = openData.gameConfig;
+        const ownedTalentArray = this._getCurrentOwnedTalentArray(openData);
 
-        this._labelNoOwned.setIsVisible(dataArray.length <= 0);
-        await this._listOwnedTalent.bindData(dataArray);
+        if (isBrief) {
+            const briefData: DataForOwnedTalentBriefRenderer[] = [];
+            for (const owned of ownedTalentArray) {
+                const count = owned.getCount();
+                if (count <= 0) {
+                    continue;
+                }
+                const talentId = owned.getTalentId();
+                if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
+                    briefData.push({
+                        talentId   : talentId,
+                        count      : count,
+                        gameConfig : gameConfig,
+                    });
+                }
+            }
+            this._labelNoOwned.setIsVisible(briefData.length <= 0);
+            await Promise.all([
+                this._listOwnedTalent.removeAllItems(),
+                this._listOwnedTalentBrief.bindData(briefData),
+            ]);
+        } else {
+            const dataArray: DataForOwnedTalentRenderer[] = [];
+            for (const owned of ownedTalentArray) {
+                const count = owned.getCount();
+                if (count <= 0) {
+                    continue;
+                }
+                const talentId = owned.getTalentId();
+                if (gameConfig.getRogueLikeTalentCfg(talentId) != null) {
+                    dataArray.push({
+                        talentId   : talentId,
+                        count      : count,
+                        gameConfig : gameConfig,
+                    });
+                }
+            }
+            this._labelNoOwned.setIsVisible(dataArray.length <= 0);
+            await Promise.all([
+                this._listOwnedTalentBrief.removeAllItems(),
+                this._listOwnedTalent.bindData(dataArray),
+            ]);
+        }
     }
 }
 
@@ -115,5 +278,34 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
         this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
+    }
+}
+
+interface DataForOwnedTalentBriefRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    talentId   : number;
+    count      : number;
+    gameConfig : GameConfigs_GameConfig.GameConfig;
+}
+class OwnedTalentBriefRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForOwnedTalentBriefRenderer> {
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const { talentId, count, gameConfig } = openData;
+        const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
+        if (cfg == null) {
+            return;
+        }
+
+        const rarity        = cfg.getRarity() as RogueLike_Constants.RarityId;
+        const maxStackCount = cfg.getMaxStackCount();
+        this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+        this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
+        this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
     }
 }

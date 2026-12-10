@@ -307,8 +307,16 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   const ownedListSkin = allSkins['rogueLike/views/RlwOwnedTalentListPanel.exml']
   const ownedListSkinText = JSON.stringify(ownedListSkin)
   assert.ok(ownedListSkinText.includes('_btnClose'), 'RlwOwnedTalentListPanel.exml must contain _btnClose')
+  assert.ok(ownedListSkinText.includes('_groupPlayer'), 'RlwOwnedTalentListPanel.exml must contain _groupPlayer')
+  assert.ok(ownedListSkinText.includes('_labelPlayerName'), 'RlwOwnedTalentListPanel.exml must contain _labelPlayerName')
+  assert.ok(ownedListSkinText.includes('_labelPlayer'), 'RlwOwnedTalentListPanel.exml must contain _labelPlayer')
+  assert.ok(ownedListSkinText.includes('_groupButtons'), 'RlwOwnedTalentListPanel.exml must contain _groupButtons')
+  assert.ok(ownedListSkinText.includes('_btnPreviousPlayer'), 'RlwOwnedTalentListPanel.exml must contain _btnPreviousPlayer')
+  assert.ok(ownedListSkinText.includes('_btnNextPlayer'), 'RlwOwnedTalentListPanel.exml must contain _btnNextPlayer')
+  assert.ok(ownedListSkinText.includes('_btnToggleOwnedListMode'), 'RlwOwnedTalentListPanel.exml must contain _btnToggleOwnedListMode')
   assert.ok(ownedListSkinText.includes('_labelNoOwned'), 'RlwOwnedTalentListPanel.exml must contain _labelNoOwned')
   assert.ok(ownedListSkinText.includes('_listOwnedTalent'), 'RlwOwnedTalentListPanel.exml must contain _listOwnedTalent')
+  assert.ok(ownedListSkinText.includes('_listOwnedTalentBrief'), 'RlwOwnedTalentListPanel.exml must contain _listOwnedTalentBrief')
 
   const ownedListNode = findNodeById(ownedListSkin, '_listOwnedTalent')
   assert.ok(ownedListNode, '_listOwnedTalent node must exist in RlwOwnedTalentListPanel.exml')
@@ -318,4 +326,200 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   assert.ok(ownedListItemSkinText.includes('_labelDesc'), 'RlwOwnedTalentListPanel item skin must contain _labelDesc')
   assert.equal(ownedListItemSkinText.includes('_btnBuyAgain'), false, 'RlwOwnedTalentListPanel item skin must not contain _btnBuyAgain')
   assert.equal(ownedListItemSkinText.includes('_btnSell'), false, 'RlwOwnedTalentListPanel item skin must not contain _btnSell')
+
+  const ownedBriefListNode = findNodeById(ownedListSkin, '_listOwnedTalentBrief')
+  assert.ok(ownedBriefListNode, '_listOwnedTalentBrief node must exist in RlwOwnedTalentListPanel.exml')
+  const ownedBriefItemSkinText = JSON.stringify(ownedBriefListNode.$$?.[0]?.itemSkin)
+  assert.ok(ownedBriefItemSkinText.includes('_labelName'), 'RlwOwnedTalentListPanel brief item skin must contain _labelName')
+  assert.ok(ownedBriefItemSkinText.includes('_labelOwnedCount'), 'RlwOwnedTalentListPanel brief item skin must contain _labelOwnedCount')
+  assert.equal(ownedBriefItemSkinText.includes('_labelDesc'), false, 'RlwOwnedTalentListPanel brief item skin must not contain _labelDesc')
+})
+
+test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists, and cycles forces', async () => {
+  const { proto, internal } = await runtime
+  const { GameConfig } = internal.GameConfigs_GameConfig
+
+  class FakeUiPanel {
+    _openData = null
+    _uiListeners = []
+    getOpenData() { return this._openData }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray() {}
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    closePanel() {}
+    async _onClosed() {}
+  }
+  class FakeUiListItemRenderer {
+    _openData = null
+    getOpenData() { return this._openData }
+  }
+
+  const panelInternal = {
+    ...internal,
+    Lang_TextType: {
+      TextType: {
+        ...internal.Lang_TextType.TextType,
+        RlwOwnedTalents: 'RlwOwnedTalents',
+        B0168: 'B0168',
+        B1186: 'B1186',
+        B1187: 'B1187',
+      },
+    },
+    Lang_Utils: {
+      ...internal.Lang_Utils,
+      getPlayerForceName: playerIndex => `P${playerIndex}`,
+      getLanguageText: ({ textArray }) => textArray?.[0]?.getText?.() ?? null,
+    },
+    Ui_Components_UiPanel: { UiPanel: FakeUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: FakeUiListItemRenderer },
+  }
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/views/RlwOwnedTalentListPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const ctx = {
+    exports: {},
+    require(specifier) {
+      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (specifier.includes('/proto/schema/CommonProto/')) return proto
+      throw new Error(`Unexpected import ${specifier}`)
+    },
+  }
+  vm.runInNewContext(compiled, ctx)
+  const { Panel } = ctx.exports
+
+  const createLabel = () => ({
+    text: '',
+    langText: null,
+    visible: true,
+    color: null,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setIsVisible(v) { this.visible = v },
+    setTextColor(v) { this.color = v },
+  })
+  const createButton = () => ({
+    langText: null,
+    setLangText(v) { this.langText = v },
+  })
+  const createLayout = () => ({
+    visible: true,
+    items: [],
+    arrangedCount: 0,
+    setIsVisible(v) { this.visible = v },
+    removeAllItems() { this.items = [] },
+    addItem(item) { this.items.push(item) },
+    arrangeItems() { ++this.arrangedCount },
+  })
+  const createScrollList = () => ({
+    visible: true,
+    rendererClass: null,
+    data: [],
+    setItemRendererClass(cls) { this.rendererClass = cls },
+    setIsVisible(v) { this.visible = v },
+    async bindData(arr) { this.data = [...arr] },
+    async removeAllItems() { this.data = [] },
+  })
+
+  const rawConfig = proto.FullConfig.fromJson({
+    System: [{}],
+    RogueLikeGlobal: [{
+      postBattleTalentChoiceCount: 3,
+      shopTalentSlotCount: 4,
+      rerollBasePrice: 100,
+      rerollPriceIncrement: 50,
+    }],
+    RogueLikeTalent: [
+      { talentId: 1, isEnabled: true, rarity: 1, baseWeight: 10, maxStackCount: 3, buyPrice: 100, sellPrice: 50 },
+      { talentId: 2, isEnabled: true, rarity: 3, baseWeight: 10, maxStackCount: 0, buyPrice: 200, sellPrice: 100 },
+    ],
+  })
+  const gameConfig = new GameConfig('test', rawConfig)
+
+  const panel = new Panel()
+  panel._imgMask = {}
+  panel._group = {}
+  panel._labelTitle = createLabel()
+  panel._btnClose = createButton()
+  panel._groupPlayer = createLayout()
+  panel._labelPlayerName = createLabel()
+  panel._labelPlayer = createLabel()
+  panel._groupButtons = createLayout()
+  panel._btnPreviousPlayer = createButton()
+  panel._btnNextPlayer = createButton()
+  panel._btnToggleOwnedListMode = createButton()
+  panel._labelNoOwned = createLabel()
+  panel._listOwnedTalent = createScrollList()
+  panel._listOwnedTalentBrief = createScrollList()
+  panel.updateOnLoadedSkin()
+
+  const click = async (btn) => {
+    const listener = panel._uiListeners.find(v => v.ui === btn)
+    assert.ok(listener, 'Expected UI listener for button')
+    await listener.callback.call(panel)
+  }
+
+  const p1Talents = [proto.OwnedTalentData.fromJson({ talentId: 1, count: 2 })]
+  const p2Talents = []
+  const p3Talents = [proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 })]
+  const fakeWar = {
+    getPlayersCountUnneutral: () => 3,
+    getPlayerIndexInTurn: () => 1,
+    getPlayer: idx => ({
+      getOwnedTalentArray: () => idx === 1 ? p1Talents : idx === 2 ? p2Talents : p3Talents,
+    }),
+  }
+
+  // Open in multi-force war mode: defaults to brief mode & initialPlayerIndex
+  panel._openData = { gameConfig, war: fakeWar, initialPlayerIndex: 1 }
+  await panel._doApplyOpenData()
+  assert.equal(panel._groupPlayer.visible, true)
+  assert.equal(panel._labelPlayer.text, 'P1')
+  assert.deepEqual(panel._groupButtons.items, [panel._btnPreviousPlayer, panel._btnNextPlayer, panel._btnToggleOwnedListMode])
+  assert.equal(panel._listOwnedTalentBrief.visible, true)
+  assert.equal(panel._listOwnedTalent.visible, false)
+  assert.equal(panel._btnToggleOwnedListMode.langText, 'B1187')
+  assert.equal(panel._listOwnedTalentBrief.data.length, 1)
+  assert.equal(panel._listOwnedTalentBrief.data[0].talentId, 1)
+  assert.equal(panel._listOwnedTalent.data.length, 0)
+  assert.equal(panel._labelNoOwned.visible, false)
+
+  // Toggle to normal (detailed) list
+  await click(panel._btnToggleOwnedListMode)
+  assert.equal(panel._listOwnedTalentBrief.visible, false)
+  assert.equal(panel._listOwnedTalent.visible, true)
+  assert.equal(panel._btnToggleOwnedListMode.langText, 'B1186')
+  assert.equal(panel._listOwnedTalent.data.length, 1)
+  assert.equal(panel._listOwnedTalentBrief.data.length, 0)
+
+  // Switch to next force (P2: empty) -> P3 -> wrap to P1, then previous -> wrap to P3
+  await click(panel._btnNextPlayer)
+  assert.equal(panel._labelPlayer.text, 'P2')
+  assert.equal(panel._listOwnedTalent.data.length, 0)
+  assert.equal(panel._labelNoOwned.visible, true)
+
+  await click(panel._btnNextPlayer)
+  assert.equal(panel._labelPlayer.text, 'P3')
+  assert.equal(panel._listOwnedTalent.data.length, 1)
+  assert.equal(panel._listOwnedTalent.data[0].talentId, 2)
+  assert.equal(panel._labelNoOwned.visible, false)
+
+  await click(panel._btnNextPlayer)
+  assert.equal(panel._labelPlayer.text, 'P1')
+
+  await click(panel._btnPreviousPlayer)
+  assert.equal(panel._labelPlayer.text, 'P3')
+
+  // Open in single-list mode (no war): hides force display & force switch buttons, resets to brief mode
+  panel._openData = { gameConfig, ownedTalentArray: p1Talents }
+  await panel._doApplyOpenData()
+  assert.equal(panel._groupPlayer.visible, false)
+  assert.deepEqual(panel._groupButtons.items, [panel._btnToggleOwnedListMode])
+  assert.equal(panel._listOwnedTalentBrief.visible, true)
+  assert.equal(panel._listOwnedTalent.visible, false)
+  assert.equal(panel._listOwnedTalentBrief.data.length, 1)
 })

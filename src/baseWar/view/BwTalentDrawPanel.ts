@@ -107,8 +107,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const playerInTurn = war.getPlayerInTurn();
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
-            gameConfig       : war.getGcData(),
-            ownedTalentArray : playerInTurn.getOwnedTalentArray(),
+            gameConfig         : war.getGcData(),
+            war                : war,
+            initialPlayerIndex : playerInTurn.getPlayerIndex(),
         });
     }
 

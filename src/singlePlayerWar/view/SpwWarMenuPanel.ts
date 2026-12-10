@@ -458,8 +458,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
-            gameConfig       : war.getGcData(),
-            ownedTalentArray : player.getOwnedTalentArray(),
+            gameConfig         : war.getGcData(),
+            war                : war,
+            initialPlayerIndex : player.getPlayerIndex(),
         });
     }
 
@@ -469,8 +470,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((!playerInTurn.checkIsNeutral()) && (playerInTurn.getUserId() === selfUserId) && (playerInTurn.getOwnedTalentArray().length > 0)) {
             return playerInTurn;
         }
-        return war.getPlayerManager().getAllPlayers(false).find(
+        const allPlayers = war.getPlayerManager().getAllPlayers(false);
+        return allPlayers.find(
             p => (!p.checkIsNeutral()) && (p.getUserId() === selfUserId) && (p.getOwnedTalentArray().length > 0),
+        ) ?? allPlayers.find(
+            p => (!p.checkIsNeutral()) && (p.getOwnedTalentArray().length > 0),
         ) ?? null;
     }
 
