@@ -306,7 +306,7 @@ class TalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
 
         const rarity      = cfg.getRarity() as RogueLike_Constants.RarityId;
         const rarityColor = RogueLike_Utils.getRarityColor(rarity);
-        this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+        this._labelName.setText(`${RogueLike_Utils.getTalentName(gameConfig, cfg)}(${cfg.getBuyPrice()})`);
         this._labelName.setTextColor(rarityColor);
         this._labelRarity.setLangText(RogueLike_Utils.getRarityNameTextType(rarity));
         this._labelRarity.setTextColor(rarityColor);
@@ -336,7 +336,7 @@ class TalentBriefRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 
         const rarity      = cfg.getRarity() as RogueLike_Constants.RarityId;
         const rarityColor = RogueLike_Utils.getRarityColor(rarity);
-        this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+        this._labelName.setText(`${RogueLike_Utils.getTalentName(gameConfig, cfg)}(${cfg.getBuyPrice()})`);
         this._labelName.setTextColor(rarityColor);
         this._labelRarity.setLangText(RogueLike_Utils.getRarityNameTextType(rarity));
         this._labelRarity.setTextColor(rarityColor);
