@@ -46,6 +46,7 @@ const runtime = (async () => {
     Lang_TextType: { TextType: { RlwDifficultyEasy: 2598, RlwDifficultyNormal: 2599, RlwDifficultyHard: 2600, RlwDifficultyNightmare: 2601 } },
     Lang_Utils: {
       checkIsValidLanguageTextArray: ({ list }) => Array.isArray(list) && list.length > 0,
+      getCurrentLanguageType: () => 0,
     },
     ForceSkins_Utils: {
       checkIsValidSkinId: () => true,
@@ -877,4 +878,301 @@ test('RLW difficulty player talent helpers edit, prune, and MeSimModel resets AI
   assert.equal(simPlayers[3].getOwnedTalentArray().length, 0)
   assert.equal(simPlayers[3].getPlayerAttributeBonus(), null)
 })
+
+test('MeRlwDifficultyPlayerTalentPanel splits selected/clear on left and available/rarity-filter on right', async () => {
+  const { internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg, MapRawData, RlwDifficultyPlayerTalentData } = await runtime
+
+  // Verify generated skin structure in AllSkins.json
+  const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
+  const skin = allSkins['mapEditors/views/MeRlwDifficultyPlayerTalentPanel.exml']
+  assert.ok(skin, 'MeRlwDifficultyPlayerTalentPanel.exml must exist in AllSkins.json')
+  const findById = (node, id) => {
+    if (!node || typeof node !== 'object') return null
+    if (node.id === id) return node
+    for (const v of Object.values(node)) {
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          const found = findById(item, id)
+          if (found) return found
+        }
+      } else {
+        const found = findById(v, id)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  const collectIds = (node, out = new Set()) => {
+    if (!node || typeof node !== 'object') return out
+    if (node.id) out.add(node.id)
+    for (const v of Object.values(node)) {
+      if (Array.isArray(v)) v.forEach(item => collectIds(item, out))
+      else collectIds(v, out)
+    }
+    return out
+  }
+  const leftGroup = findById(skin, '_groupLeft')
+  const rightGroup = findById(skin, '_groupRight')
+  assert.ok(leftGroup, '_groupLeft must exist in skin')
+  assert.ok(rightGroup, '_groupRight must exist in skin')
+  const leftIds = collectIds(leftGroup)
+  const rightIds = collectIds(rightGroup)
+  for (const id of [
+    '_labelSelectedTitle', '_btnToggleSelectedListMode', '_labelNoSelectedTalent',
+    '_listSelectedTalent', '_listSelectedTalentBrief', '_btnClearForce', '_btnClearInvalid',
+  ]) {
+    assert.ok(leftIds.has(id), `_groupLeft must contain ${id}`)
+  }
+  const briefListNode = findById(leftGroup, '_listSelectedTalentBrief')
+  assert.ok(findById(briefListNode, '_labelName'), '_listSelectedTalentBrief item skin must contain _labelName')
+  assert.ok(findById(briefListNode, '_labelOwnedCount'), '_listSelectedTalentBrief item skin must contain _labelOwnedCount')
+  for (const id of [
+    '_labelAvailableTitle', '_labelNoAvailableTalent', '_listAvailableTalent',
+    '_btnRarityAll', '_btnRarityCommon', '_btnRarityUncommon', '_btnRarityRare', '_btnRarityEpic', '_btnRarityLegendary',
+  ]) {
+    assert.ok(rightIds.has(id), `_groupRight must contain ${id}`)
+  }
+  assert.equal(findById(skin, '_btnToggleOnlySelected'), null)
+
+  // Load MeRlwDifficultyPlayerTalentPanel in VM with lightweight UI mocks
+  class FakeUiPanel {
+    constructor() {
+      this._openData = null
+      this._uiListeners = []
+    }
+    getOpenData() { return this._openData }
+    closePanel() {}
+    _setNotifyListenerArray() {}
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    async _onClosed() {}
+  }
+  class FakeUiListItemRenderer {
+    constructor() { this._openData = null }
+    getOpenData() { return this._openData }
+  }
+
+  const panelInternal = {
+    ...internal,
+    FloatText: { show() {} },
+    GamePanels_Dict: { getDict: () => ({ CommonInputIntegerPanel: {} }) },
+    GamePanels_Manager: { openPanel() {} },
+    Graphics_Constants: { ColorValue: { Yellow: 0xffff00, White: 0xffffff, Green: 0x00ff00, Red: 0xff0000, Dark: 0x888888 } },
+    Helpers_ImageSource: { getCoHead: () => '' },
+    Lang_TextType: { TextType: new Proxy({}, { get: (_, prop) => String(prop) }) },
+    Lang_Utils: {
+      getText: k => String(k),
+      getFormattedText: (k, ...args) => `${String(k)}:${args.join(',')}`,
+      getErrorText: code => `ERR_${code}`,
+      getPlayerForceName: idx => `P${idx}`,
+    },
+    Sounds_Constants: { ShortSfxCode: { ButtonNeutral01: 1, ButtonCancel01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx() {} },
+    Ui_Components_UiPanel: { UiPanel: FakeUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: FakeUiListItemRenderer },
+  }
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/mapEditors/views/MeRlwDifficultyPlayerTalentPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      throw new Error(`Unexpected import ${specifier}`)
+    },
+  }
+  vm.runInNewContext(compiled, context)
+  const { Panel } = context.exports
+
+  const createLabel = () => ({
+    text: '',
+    langText: '',
+    visible: true,
+    color: 0,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setTextColor(v) { this.color = v },
+    setIsVisible(v) { this.visible = v },
+  })
+  const createButton = () => ({
+    langText: '',
+    visible: true,
+    bold: false,
+    color: 0,
+    setLangText(v) { this.langText = v },
+    setIsVisible(v) { this.visible = v },
+    setTextBold(v) { this.bold = v },
+    setTextColor(v) { this.color = v },
+  })
+  const createScrollList = () => ({
+    rendererClass: null,
+    data: [],
+    visible: true,
+    lastResetPosition: null,
+    setItemRendererClass(cls) { this.rendererClass = cls },
+    setIsVisible(v) { this.visible = v },
+    async bindData(arr, resetPosition = false) {
+      this.data = [...arr]
+      this.lastResetPosition = resetPosition
+    },
+    async removeAllItems() { this.data = [] },
+  })
+
+  const panel = new Panel()
+  panel._imgMask = {}
+  panel._group = {}
+  panel._labelTitle = createLabel()
+  panel._groupPlayerSwitch = { visible: true, setIsVisible(v) { this.visible = v } }
+  panel._imgCoHead = { source: '', loadSource(v) { this.source = v } }
+  panel._labelPlayer = createLabel()
+  panel._btnPreviousPlayer = createButton()
+  panel._btnNextPlayer = createButton()
+  panel._btnClose = createButton()
+  panel._labelSelectedTitle = createLabel()
+  panel._btnToggleSelectedListMode = createButton()
+  panel._labelNoSelectedTalent = createLabel()
+  panel._listSelectedTalent = createScrollList()
+  panel._listSelectedTalentBrief = createScrollList()
+  panel._btnClearForce = createButton()
+  panel._btnClearInvalid = createButton()
+  panel._labelAvailableTitle = createLabel()
+  panel._btnRarityAll = createButton()
+  panel._btnRarityCommon = createButton()
+  panel._btnRarityUncommon = createButton()
+  panel._btnRarityRare = createButton()
+  panel._btnRarityEpic = createButton()
+  panel._btnRarityLegendary = createButton()
+  panel._labelNoAvailableTalent = createLabel()
+  panel._listAvailableTalent = createScrollList()
+  panel._labelStatus = createLabel()
+  panel.updateOnLoadedSkin()
+
+  const click = async (btn) => {
+    const listener = panel._uiListeners.find(v => v.ui === btn)
+    assert.ok(listener, 'Expected listener for button')
+    await listener.callback.call(panel)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+
+  const gcData = makeCustomTalentGameConfig({ internal, FullConfig, CoBasicCfg, CoSkillCfg, RogueLikeTalentCfg })
+  const m = make3PlayerRlwMap({
+    MapRawData,
+    RlwDifficultyPlayerTalentData,
+    p2CoId: 0,
+    p3CoId: 101,
+    playerTalentArray: [
+      { playerIndex: 2, ownedTalentArray: [{ talentId: 2, count: 1 }, { talentId: 7, count: 1 }] }, // valid Uncommon + disabled invalid
+      { playerIndex: 3, ownedTalentArray: [{ talentId: 3, count: 1 }] },
+    ],
+  })
+  const diff0 = m.getRogueLikeMapData().getDifficultyRuleArray()[0]
+  let isReviewing = false
+  let modifiedCount = 0
+  const fakeWar = {
+    getTemplateWarRuleArray: () => m.getTemplateWarRuleArray(),
+    getPlayersCountUnneutral: () => 3,
+    getGcData: () => gcData,
+    getIsReviewingMap: () => isReviewing,
+    setIsMapModified() {},
+  }
+
+  panel._openData = { war: fakeWar, difficultyRule: diff0, onModified: () => { ++modifiedCount } }
+  await panel._doApplyOpenData()
+
+  // Default mode is brief list: brief list visible & populated, regular list hidden & cleared, toggle button shows B1187 (Detailed)
+  assert.equal(panel._listSelectedTalentBrief.visible, true)
+  assert.equal(panel._listSelectedTalent.visible, false)
+  assert.equal(panel._btnToggleSelectedListMode.langText, 'B1187')
+  assert.deepEqual(panel._listSelectedTalentBrief.data.map(v => v.talentId), [7, 2])
+  assert.deepEqual(panel._listSelectedTalent.data, [])
+  assert.deepEqual(panel._listAvailableTalent.data.map(v => v.talentId), [1, 5, 6, 2])
+  assert.equal(panel._btnClearForce.visible, true)
+  assert.equal(panel._btnClearInvalid.visible, true)
+
+  // Verify brief renderer formatting for both valid and missing-config talents
+  const briefRenderer = new panel._listSelectedTalentBrief.rendererClass()
+  briefRenderer._labelName = createLabel()
+  briefRenderer._labelOwnedCount = createLabel()
+  briefRenderer._openData = panel._listSelectedTalentBrief.data.find(v => v.talentId === 2)
+  briefRenderer._doApplyOpenData()
+  assert.equal(briefRenderer._labelOwnedCount.text, 'x 1/2')
+  assert.equal(briefRenderer._labelOwnedCount.color, 0x69F0AE)
+  briefRenderer._openData = { talentId: 9999, cfg: null, count: 3, maxAllowed: 0, gameConfig: gcData }
+  briefRenderer._doApplyOpenData()
+  assert.equal(briefRenderer._labelName.text, '#9999')
+  assert.equal(briefRenderer._labelName.color, 0xff0000)
+  assert.equal(briefRenderer._labelOwnedCount.text, 'x 3')
+  assert.equal(briefRenderer._labelOwnedCount.color, 0xff0000)
+
+  // Toggle to regular list: regular list visible & populated, brief list hidden & cleared, toggle button shows B1186 (Brief)
+  await click(panel._btnToggleSelectedListMode)
+  assert.equal(panel._listSelectedTalent.visible, true)
+  assert.equal(panel._listSelectedTalentBrief.visible, false)
+  assert.equal(panel._btnToggleSelectedListMode.langText, 'B1186')
+  assert.deepEqual(panel._listSelectedTalent.data.map(v => v.talentId), [7, 2])
+  assert.deepEqual(panel._listSelectedTalentBrief.data, [])
+  assert.equal(panel._listSelectedTalent.lastResetPosition, true)
+
+  // Rarity filter (Common) filters only the right list; left list keeps showing all selected talents for P2
+  await click(panel._btnRarityCommon)
+  assert.deepEqual(panel._listSelectedTalent.data.map(v => v.talentId), [7, 2])
+  assert.deepEqual(panel._listAvailableTalent.data.map(v => v.talentId), [1, 5, 6])
+  assert.equal(panel._listAvailableTalent.lastResetPosition, true)
+  assert.equal(panel._listSelectedTalent.lastResetPosition, false)
+
+  // Selecting talent #5 updates left list and keeps right list order stable
+  panel.setTalentCountForSelectedPlayer(5, 1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(panel._listSelectedTalent.data.map(v => [v.talentId, v.count]), [[5, 1], [7, 1], [2, 1]])
+  assert.deepEqual(panel._listAvailableTalent.data.map(v => [v.talentId, v.count]), [[1, 0], [5, 1], [6, 0]])
+  assert.equal(modifiedCount, 1)
+
+  // Toggle back to brief list: reflects updated selected talents
+  await click(panel._btnToggleSelectedListMode)
+  assert.equal(panel._listSelectedTalentBrief.visible, true)
+  assert.equal(panel._listSelectedTalent.visible, false)
+  assert.equal(panel._btnToggleSelectedListMode.langText, 'B1187')
+  assert.deepEqual(panel._listSelectedTalentBrief.data.map(v => [v.talentId, v.count]), [[5, 1], [7, 1], [2, 1]])
+  assert.deepEqual(panel._listSelectedTalent.data, [])
+
+  // Clear invalid removes disabled #7 while preserving valid #5 and #2
+  await click(panel._btnClearInvalid)
+  assert.deepEqual(panel._listSelectedTalentBrief.data.map(v => [v.talentId, v.count]), [[5, 1], [2, 1]])
+
+  // Clear force clears P2 only
+  await click(panel._btnClearForce)
+  assert.deepEqual(panel._listSelectedTalentBrief.data, [])
+  assert.equal(panel._labelNoSelectedTalent.visible, true)
+
+  // Switch to P3 (DorZone2): left shows P3's selected #3 even while right filter is Common
+  await click(panel._btnNextPlayer)
+  assert.deepEqual(panel._listSelectedTalentBrief.data.map(v => [v.talentId, v.count]), [[3, 1]])
+  assert.deepEqual(panel._listAvailableTalent.data.map(v => v.talentId), [1, 5, 6])
+
+  // Switch right filter back to All: P3 sees compatible Rare #3 as well
+  await click(panel._btnRarityAll)
+  assert.deepEqual(panel._listAvailableTalent.data.map(v => v.talentId), [1, 5, 6, 2, 3])
+
+  // Toggle to regular mode, then re-open in reviewing mode: resets back to default brief mode and hides both clear buttons
+  await click(panel._btnToggleSelectedListMode)
+  assert.equal(panel._listSelectedTalent.visible, true)
+  isReviewing = true
+  await panel._doApplyOpenData()
+  assert.equal(panel._listSelectedTalentBrief.visible, true)
+  assert.equal(panel._listSelectedTalent.visible, false)
+  assert.equal(panel._btnToggleSelectedListMode.langText, 'B1187')
+  assert.equal(panel._btnClearForce.visible, false)
+  assert.equal(panel._btnClearInvalid.visible, false)
+
+  // Closing clears all lists
+  await panel._onClosed()
+  assert.deepEqual(panel._listSelectedTalent.data, [])
+  assert.deepEqual(panel._listSelectedTalentBrief.data, [])
+  assert.deepEqual(panel._listAvailableTalent.data, [])
+})
+
 

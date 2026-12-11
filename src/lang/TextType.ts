@@ -3619,6 +3619,8 @@ export const TextType = {
     RlwClearCurrentForce : 2655,
     RlwTalent : 2656,
     RlwOnlySelected : 2657,
+    RlwSelectedTalents : 2658,
+    RlwAvailableTalents : 2659,
     RlwFormatAiPresetTalentsBrief : 3389,
 } as const;
 

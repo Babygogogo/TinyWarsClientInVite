@@ -9,8 +9,6 @@ import {
     Players_Constants,
     RogueLike_Constants,
     RogueLike_Utils,
-    Sounds_Constants,
-    Sounds_SoundPlayer,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Utils_ClientErrorCode,
@@ -25,6 +23,7 @@ import {
 } from "../../internal.ts";
 import type { RogueLikeTalentCfg } from "../../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
 import type { RlwDifficultyRuleData } from "../../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
+import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 
 export interface OpenData {
@@ -39,72 +38,86 @@ interface AiPlayerOption {
 }
 
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
-    private readonly _imgMask!               : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _group!                 : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _labelTitle!            : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _groupPlayerSwitch!     : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _imgCoHead!             : Ui_Interfaces_IUiImage.IUiImage;
-    private readonly _labelPlayer!           : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _btnPreviousPlayer!     : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnNextPlayer!         : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnClearForce!         : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnClose!              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _imgMask!                 : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _group!                   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelTitle!              : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupPlayerSwitch!       : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _imgCoHead!               : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _labelPlayer!             : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnPreviousPlayer!       : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnNextPlayer!           : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnClose!                : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _btnRarityAll!          : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityCommon!       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityUncommon!     : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityRare!         : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityEpic!         : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityLegendary!    : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnToggleOnlySelected! : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnClearInvalid!       : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelSelectedTitle!         : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnToggleSelectedListMode!  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelNoSelectedTalent!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listSelectedTalent!         : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentRenderer>;
+    private readonly _listSelectedTalentBrief!    : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForSelectedTalentBriefRenderer>;
+    private readonly _btnClearForce!              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnClearInvalid!            : Ui_Interfaces_IUiButton.IUiButton;
 
-    private readonly _labelNoTalent!         : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _listTalent!            : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentRenderer>;
-    private readonly _labelStatus!           : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelAvailableTitle!        : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnRarityAll!               : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityCommon!            : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityUncommon!          : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityRare!              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityEpic!              : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRarityLegendary!         : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _labelNoAvailableTalent!     : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _listAvailableTalent!        : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForTalentRenderer>;
+    private readonly _labelStatus!                : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private _selectedPlayerIndex : number | null = null;
-    private _selectedRarity      : RogueLike_Constants.RarityId | null = null;
-    private _isOnlySelected      = false;
+    private _selectedPlayerIndex       : number | null = null;
+    private _selectedRarity            : RogueLike_Constants.RarityId | null = null;
+    private _isSelectedTalentBriefMode = true;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
         ]);
         this._setUiListenerArray([
-            { ui : this._btnClose,              callback : this.closePanel },
-            { ui : this._btnPreviousPlayer,     callback : this._onTouchedBtnPreviousPlayer },
-            { ui : this._btnNextPlayer,         callback : this._onTouchedBtnNextPlayer },
-            { ui : this._btnClearForce,         callback : this._onTouchedBtnClearForce },
-            { ui : this._btnClearInvalid,       callback : this._onTouchedBtnClearInvalid },
-            { ui : this._btnToggleOnlySelected, callback : this._onTouchedBtnToggleOnlySelected },
-            { ui : this._btnRarityAll,          callback : () => this._selectRarity(null) },
-            { ui : this._btnRarityCommon,       callback : () => this._selectRarity(RogueLike_Constants.RarityId.Common) },
-            { ui : this._btnRarityUncommon,     callback : () => this._selectRarity(RogueLike_Constants.RarityId.Uncommon) },
-            { ui : this._btnRarityRare,         callback : () => this._selectRarity(RogueLike_Constants.RarityId.Rare) },
-            { ui : this._btnRarityEpic,         callback : () => this._selectRarity(RogueLike_Constants.RarityId.Epic) },
-            { ui : this._btnRarityLegendary,    callback : () => this._selectRarity(RogueLike_Constants.RarityId.Legendary) },
+            { ui : this._btnClose,                  callback : this.closePanel },
+            { ui : this._btnPreviousPlayer,         callback : this._onTouchedBtnPreviousPlayer },
+            { ui : this._btnNextPlayer,             callback : this._onTouchedBtnNextPlayer },
+            { ui : this._btnToggleSelectedListMode, callback : this._onTouchedBtnToggleSelectedListMode },
+            { ui : this._btnClearForce,             callback : this._onTouchedBtnClearForce },
+            { ui : this._btnClearInvalid,           callback : this._onTouchedBtnClearInvalid },
+            { ui : this._btnRarityAll,              callback : () => this._selectRarity(null) },
+            { ui : this._btnRarityCommon,           callback : () => this._selectRarity(RogueLike_Constants.RarityId.Common) },
+            { ui : this._btnRarityUncommon,         callback : () => this._selectRarity(RogueLike_Constants.RarityId.Uncommon) },
+            { ui : this._btnRarityRare,             callback : () => this._selectRarity(RogueLike_Constants.RarityId.Rare) },
+            { ui : this._btnRarityEpic,             callback : () => this._selectRarity(RogueLike_Constants.RarityId.Epic) },
+            { ui : this._btnRarityLegendary,        callback : () => this._selectRarity(RogueLike_Constants.RarityId.Legendary) },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
         this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
-        this._listTalent.setItemRendererClass(TalentRenderer);
+        this._listSelectedTalent.setItemRendererClass(TalentRenderer);
+        this._listSelectedTalentBrief.setItemRendererClass(SelectedTalentBriefRenderer);
+        this._listAvailableTalent.setItemRendererClass(TalentRenderer);
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
-        this._selectedRarity = null;
-        this._isOnlySelected = false;
+        this._selectedRarity            = null;
+        this._isSelectedTalentBriefMode = true;
 
         const aiPlayers = this._getAiPlayerOptions();
         this._selectedPlayerIndex = aiPlayers[0]?.playerIndex ?? null;
-        await this._updateView();
+        await this._updateView({
+            resetSelectedPosition  : true,
+            resetAvailablePosition : true,
+        });
     }
 
     protected override async _onClosed(): Promise<void> {
         this._selectedPlayerIndex = null;
-        await this._listTalent.removeAllItems();
+        await Promise.all([
+            this._listSelectedTalent.removeAllItems(),
+            this._listSelectedTalentBrief.removeAllItems(),
+            this._listAvailableTalent.removeAllItems(),
+        ]);
         await super._onClosed();
     }
 
@@ -134,7 +147,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         for (let playerIndex = Players_Constants.PlayerIndex.First; playerIndex <= playersCount; ++playerIndex) {
             const aiCoId = playerRuleList.find(v => v.getPlayerIndex() === playerIndex)?.getRlwAiCoId();
             if (aiCoId != null) {
-                options.push({ playerIndex, coId : aiCoId });
+                options.push({ playerIndex : playerIndex, coId : aiCoId });
             }
         }
         return options;
@@ -162,8 +175,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const currIndex = options.findIndex(v => v.playerIndex === this._selectedPlayerIndex);
         const nextIndex = currIndex <= 0 ? options.length - 1 : currIndex - 1;
         this._selectedPlayerIndex = options[nextIndex].playerIndex;
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        void this._updateView();
+        void this._updateView({
+            resetSelectedPosition  : true,
+            resetAvailablePosition : true,
+        });
     }
 
     private _onTouchedBtnNextPlayer(): void {
@@ -174,8 +189,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const currIndex = options.findIndex(v => v.playerIndex === this._selectedPlayerIndex);
         const nextIndex = currIndex < 0 ? 0 : (currIndex + 1) % options.length;
         this._selectedPlayerIndex = options[nextIndex].playerIndex;
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        void this._updateView();
+        void this._updateView({
+            resetSelectedPosition  : true,
+            resetAvailablePosition : true,
+        });
+    }
+
+    private _onTouchedBtnToggleSelectedListMode(): void {
+        this._isSelectedTalentBriefMode = !this._isSelectedTalentBriefMode;
+        void this._updateSelectedTalentArea(true);
     }
 
     private _onTouchedBtnClearForce(): void {
@@ -186,7 +208,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (RogueLike_Utils.clearDifficultyPlayerTalents(openData.difficultyRule, option.playerIndex)) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             openData.war.setIsMapModified(true);
             openData.onModified?.();
             void this._updateView();
@@ -206,25 +227,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             gameConfig            : openData.war.getGcData(),
         });
         if (changed) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             openData.war.setIsMapModified(true);
             openData.onModified?.();
             void this._updateView();
-        } else {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
         }
-    }
-
-    private _onTouchedBtnToggleOnlySelected(): void {
-        this._isOnlySelected = !this._isOnlySelected;
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        void this._updateView();
     }
 
     private _selectRarity(rarity: RogueLike_Constants.RarityId | null): void {
         this._selectedRarity = rarity;
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        void this._updateView();
+        void this._updateView({
+            resetAvailablePosition : true,
+        });
     }
 
     public setTalentCountForSelectedPlayer(talentId: number, nextCount: number): void {
@@ -239,34 +252,29 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const target     = Math.max(0, Math.floor(nextCount));
         if (target > 0) {
             if ((talentCfg == null) || (!talentCfg.getIsEnabled()) || (talentCfg.getBaseWeight() <= 0)) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20));
                 return;
             }
 
             const coCfg = gameConfig.getCoBasicCfg(option.coId);
             if ((coCfg == null) || (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, talentCfg, option.coId, coCfg.getCoEnergyTypeId()))) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22));
                 return;
             }
 
             const maxAllowed = this._getMaxStackForTalent(talentCfg);
             if (target > maxAllowed) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21));
                 return;
             }
 
             const currentOwned = RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(openData.difficultyRule, option.playerIndex);
             if (RogueLike_Utils.hasTalentMutexConflict(gameConfig, currentOwned, talentCfg)) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23));
                 return;
             }
 
             if (this._checkWouldExceedSkillLimitAfterSet(gameConfig, currentOwned, talentCfg, target)) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24));
                 return;
             }
@@ -278,7 +286,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             talentId       : talentId,
             count          : target,
         })) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             openData.war.setIsMapModified(true);
             openData.onModified?.();
             void this._updateView();
@@ -294,7 +301,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const talentCfg  = gameConfig.getRogueLikeTalentCfg(talentId);
         const title      = talentCfg != null ? RogueLike_Utils.getTalentName(gameConfig, talentCfg) : `#${talentId}`;
 
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
             getTitle     : () => title,
             currentValue : currentCount,
@@ -315,7 +321,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _checkWouldExceedSkillLimitAfterSet(
         gameConfig   : GameConfigs_GameConfig.GameConfig,
-        currentOwned : readonly { getTalentId(): number; getCount(): number }[],
+        currentOwned : readonly OwnedTalentData[],
         targetCfg    : RogueLikeTalentCfg,
         targetCount  : number,
     ): boolean {
@@ -339,26 +345,30 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         return (passive > maxSkills) || (cop > maxSkills) || (scop > maxSkills);
     }
 
-    private async _updateView(): Promise<void> {
+    private async _updateView(options?: {
+        resetSelectedPosition?  : boolean;
+        resetAvailablePosition? : boolean;
+    }): Promise<void> {
         this._updateStaticTexts();
         this._updatePlayerSwitch();
         this._updateFilterButtons();
         this._updateStatus();
-        await this._updateTalentList();
+        await this._updateTalentLists(options);
     }
 
     private _updateStaticTexts(): void {
         const openData   = this.getOpenData();
         const isEditable = (openData != null) && (!openData.war.getIsReviewingMap());
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwAiPresetTalents);
-        this._labelNoTalent.setLangText(Lang_TextType.TextType.None);
-        this._btnClearForce.setLangText(Lang_TextType.TextType.RlwClearCurrentForce);
+        this._labelSelectedTitle.setLangText(Lang_TextType.TextType.RlwSelectedTalents);
+        this._labelAvailableTitle.setLangText(Lang_TextType.TextType.RlwAvailableTalents);
+        this._labelNoSelectedTalent.setLangText(Lang_TextType.TextType.None);
+        this._labelNoAvailableTalent.setLangText(Lang_TextType.TextType.None);
+        this._btnClearForce.setLangText(Lang_TextType.TextType.B0391);
         this._btnClearInvalid.setLangText(Lang_TextType.TextType.RlwClearInvalid);
-        this._btnToggleOnlySelected.setLangText(Lang_TextType.TextType.RlwOnlySelected);
-        this._btnClearForce.setIsVisible(isEditable);
         this._btnClearInvalid.setIsVisible(isEditable);
 
-        this._btnRarityAll.setLangText(Lang_TextType.TextType.B0366);
+        this._btnRarityAll.setLangText(Lang_TextType.TextType.B0120);
         this._btnRarityCommon.setLangText(Lang_TextType.TextType.RlwRarityCommon);
         this._btnRarityUncommon.setLangText(Lang_TextType.TextType.RlwRarityUncommon);
         this._btnRarityRare.setLangText(Lang_TextType.TextType.RlwRarityRare);
@@ -367,9 +377,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updatePlayerSwitch(): void {
-        const openData = this.getOpenData();
-        const options  = this._getAiPlayerOptions();
-        const option   = this._getSelectedAiOption();
+        const openData   = this.getOpenData();
+        const isEditable = (openData != null) && (!openData.war.getIsReviewingMap());
+        const options    = this._getAiPlayerOptions();
+        const option     = this._getSelectedAiOption();
         if ((openData == null) || (option == null)) {
             this._groupPlayerSwitch.setIsVisible(false);
             this._btnClearForce.setIsVisible(false);
@@ -379,6 +390,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const gameConfig = openData.war.getGcData();
         const coName     = gameConfig.getCoBasicCfg(option.coId)?.getName() ?? `CO#${option.coId}`;
         this._groupPlayerSwitch.setIsVisible(true);
+        this._btnClearForce.setIsVisible(isEditable);
         this._imgCoHead.loadSource(Helpers_ImageSource.getCoHead(gameConfig, option.coId) ?? ``);
         this._labelPlayer.setText(`${Lang_Utils.getPlayerForceName(option.playerIndex)} ${coName}`);
         this._btnPreviousPlayer.setIsVisible(options.length > 1);
@@ -396,12 +408,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ];
         for (const [rarity, btn] of buttons) {
             const isSelected = this._selectedRarity === rarity;
+            btn.setTextColor(rarity == null ? 0xFFFFFF : RogueLike_Utils.getRarityColor(rarity));
             btn.setTextBold(isSelected);
-            btn.setTextColor(isSelected ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
+            btn.setAlpha(isSelected ? 1 : 0.55);
         }
-
-        this._btnToggleOnlySelected.setTextBold(this._isOnlySelected);
-        this._btnToggleOnlySelected.setTextColor(this._isOnlySelected ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
     }
 
     private _updateStatus(): void {
@@ -433,106 +443,234 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private async _updateTalentList(): Promise<void> {
+    private _createTalentRendererData({
+        talentId,
+        cfg,
+        count,
+        currentOwned,
+        coId,
+        coEnergyTypeId,
+        isEditable,
+        gameConfig,
+    }: {
+        talentId       : number;
+        cfg            : RogueLikeTalentCfg | null;
+        count          : number;
+        currentOwned   : readonly OwnedTalentData[];
+        coId           : number;
+        coEnergyTypeId : number | null;
+        isEditable     : boolean;
+        gameConfig     : GameConfigs_GameConfig.GameConfig;
+    }): DataForTalentRenderer {
+        let hintText   = ``;
+        let canAddMore = isEditable;
+        let maxAllowed = 0;
+
+        if ((cfg == null) || (!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+            canAddMore = false;
+            hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20);
+        } else {
+            maxAllowed = this._getMaxStackForTalent(cfg);
+            if ((coEnergyTypeId == null) || (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, coEnergyTypeId))) {
+                canAddMore = false;
+                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22);
+            } else if (count > maxAllowed) {
+                canAddMore = false;
+                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21);
+            } else if (RogueLike_Utils.hasTalentMutexConflict(gameConfig, currentOwned, cfg)) {
+                canAddMore = false;
+                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23);
+            } else if ((count > 0) && this._checkWouldExceedSkillLimitAfterSet(gameConfig, currentOwned, cfg, count)) {
+                canAddMore = false;
+                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24);
+            } else if (count >= maxAllowed) {
+                canAddMore = false;
+            } else if (this._checkWouldExceedSkillLimitAfterSet(gameConfig, currentOwned, cfg, count + 1)) {
+                canAddMore = false;
+                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24);
+            }
+        }
+
+        return {
+            talentId   : talentId,
+            cfg        : cfg,
+            count      : count,
+            maxAllowed : maxAllowed,
+            canAddMore : canAddMore,
+            isEditable : isEditable,
+            hintText   : hintText,
+            gameConfig : gameConfig,
+            panel      : this,
+        };
+    }
+
+    private _compareTalentRendererData(a: DataForTalentRenderer, b: DataForTalentRenderer): number {
+        const aRarity = a.cfg?.getRarity() ?? 0;
+        const bRarity = b.cfg?.getRarity() ?? 0;
+        return (aRarity - bRarity) || (a.talentId - b.talentId);
+    }
+
+    private async _updateTalentLists(options?: {
+        resetSelectedPosition?  : boolean;
+        resetAvailablePosition? : boolean;
+    }): Promise<void> {
+        await Promise.all([
+            this._updateSelectedTalentArea(options?.resetSelectedPosition ?? false),
+            this._updateAvailableTalentList(options?.resetAvailablePosition ?? false),
+        ]);
+    }
+
+    private async _updateSelectedTalentArea(resetPosition: boolean): Promise<void> {
+        const isBrief = this._isSelectedTalentBriefMode;
+        this._btnToggleSelectedListMode.setLangText(isBrief ? Lang_TextType.TextType.B1187 : Lang_TextType.TextType.B1186);
+        this._listSelectedTalent.setIsVisible(!isBrief);
+        this._listSelectedTalentBrief.setIsVisible(isBrief);
+
         const openData = this.getOpenData();
         const option   = this._getSelectedAiOption();
         if ((openData == null) || (option == null)) {
-            this._labelNoTalent.setIsVisible(true);
-            await this._listTalent.removeAllItems();
+            this._labelNoSelectedTalent.setIsVisible(true);
+            await Promise.all([
+                this._listSelectedTalent.removeAllItems(),
+                this._listSelectedTalentBrief.removeAllItems(),
+            ]);
             return;
         }
 
-        const gameConfig     = openData.war.getGcData();
-        const isEditable     = !openData.war.getIsReviewingMap();
-        const currentOwned   = RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(openData.difficultyRule, option.playerIndex);
-        const countById      = new Map<number, number>();
+        const gameConfig   = openData.war.getGcData();
+        const isEditable   = !openData.war.getIsReviewingMap();
+        const currentOwned = RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(openData.difficultyRule, option.playerIndex);
+        const countById    = new Map<number, number>();
         for (const owned of currentOwned) {
-            countById.set(owned.getTalentId(), owned.getCount());
+            const count = owned.getCount();
+            if (count > 0) {
+                countById.set(owned.getTalentId(), count);
+            }
         }
 
         const coCfg          = gameConfig.getCoBasicCfg(option.coId);
         const coEnergyTypeId = coCfg?.getCoEnergyTypeId() ?? null;
-        const candidateMap   = new Map<number, RogueLikeTalentCfg | null>();
+        const selectedItems  : DataForTalentRenderer[] = [];
+        for (const [talentId, count] of countById) {
+            selectedItems.push(this._createTalentRendererData({
+                talentId       : talentId,
+                cfg            : gameConfig.getRogueLikeTalentCfg(talentId) ?? null,
+                count          : count,
+                currentOwned   : currentOwned,
+                coId           : option.coId,
+                coEnergyTypeId : coEnergyTypeId,
+                isEditable     : isEditable,
+                gameConfig     : gameConfig,
+            }));
+        }
+        selectedItems.sort((a, b) => this._compareTalentRendererData(a, b));
+
+        this._labelNoSelectedTalent.setIsVisible(selectedItems.length <= 0);
+        if (isBrief) {
+            const briefItems: DataForSelectedTalentBriefRenderer[] = selectedItems.map(item => ({
+                talentId   : item.talentId,
+                cfg        : item.cfg,
+                count      : item.count,
+                maxAllowed : item.maxAllowed,
+                gameConfig : item.gameConfig,
+            }));
+            await Promise.all([
+                this._listSelectedTalent.removeAllItems(),
+                this._listSelectedTalentBrief.bindData(briefItems, resetPosition),
+            ]);
+        } else {
+            await Promise.all([
+                this._listSelectedTalentBrief.removeAllItems(),
+                this._listSelectedTalent.bindData(selectedItems, resetPosition),
+            ]);
+        }
+    }
+
+    private async _updateAvailableTalentList(resetPosition: boolean): Promise<void> {
+        const openData = this.getOpenData();
+        const option   = this._getSelectedAiOption();
+        if ((openData == null) || (option == null)) {
+            this._labelNoAvailableTalent.setIsVisible(true);
+            await this._listAvailableTalent.removeAllItems();
+            return;
+        }
+
+        const gameConfig   = openData.war.getGcData();
+        const isEditable   = !openData.war.getIsReviewingMap();
+        const currentOwned = RogueLike_Utils.getDifficultyPlayerOwnedTalentArray(openData.difficultyRule, option.playerIndex);
+        const countById    = new Map<number, number>();
+        for (const owned of currentOwned) {
+            const count = owned.getCount();
+            if (count > 0) {
+                countById.set(owned.getTalentId(), count);
+            }
+        }
+
+        const coCfg          = gameConfig.getCoBasicCfg(option.coId);
+        const coEnergyTypeId = coCfg?.getCoEnergyTypeId() ?? null;
+        const availableItems : DataForTalentRenderer[] = [];
         for (const cfg of gameConfig.getAllRogueLikeTalentCfgArray()) {
-            if (cfg.getIsEnabled() && (cfg.getBaseWeight() > 0)) {
-                candidateMap.set(cfg.getTalentId(), cfg);
+            if ((!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+                continue;
             }
+            if ((coEnergyTypeId == null) || (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, option.coId, coEnergyTypeId))) {
+                continue;
+            }
+            if ((this._selectedRarity != null) && (cfg.getRarity() !== this._selectedRarity)) {
+                continue;
+            }
+
+            const talentId = cfg.getTalentId();
+            availableItems.push(this._createTalentRendererData({
+                talentId       : talentId,
+                cfg            : cfg,
+                count          : countById.get(talentId) ?? 0,
+                currentOwned   : currentOwned,
+                coId           : option.coId,
+                coEnergyTypeId : coEnergyTypeId,
+                isEditable     : isEditable,
+                gameConfig     : gameConfig,
+            }));
         }
-        for (const talentId of countById.keys()) {
-            if (!candidateMap.has(talentId)) {
-                candidateMap.set(talentId, gameConfig.getRogueLikeTalentCfg(talentId) ?? null);
-            }
-        }
+        availableItems.sort((a, b) => this._compareTalentRendererData(a, b));
 
-        const items: DataForTalentRenderer[] = [];
-        for (const [talentId, cfg] of candidateMap) {
-            const count = countById.get(talentId) ?? 0;
-            if ((this._isOnlySelected) && (count <= 0)) {
-                continue;
-            }
-            if ((this._selectedRarity != null) && (cfg != null) && (cfg.getRarity() !== this._selectedRarity)) {
-                continue;
-            }
-            if ((this._selectedRarity != null) && (cfg == null)) {
-                continue;
-            }
+        this._labelNoAvailableTalent.setIsVisible(availableItems.length <= 0);
+        await this._listAvailableTalent.bindData(availableItems, resetPosition);
+    }
+}
 
-            let hintText   = ``;
-            let canAddMore = isEditable;
-            let maxAllowed = 0;
+interface DataForSelectedTalentBriefRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    talentId   : number;
+    cfg        : RogueLikeTalentCfg | null;
+    count      : number;
+    maxAllowed : number;
+    gameConfig : GameConfigs_GameConfig.GameConfig;
+}
 
-            if ((cfg == null) || (!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
-                canAddMore = false;
-                hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20);
-            } else {
-                maxAllowed = this._getMaxStackForTalent(cfg);
-                if ((coEnergyTypeId == null) || (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, option.coId, coEnergyTypeId))) {
-                    canAddMore = false;
-                    hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22);
-                } else if (RogueLike_Utils.hasTalentMutexConflict(gameConfig, currentOwned, cfg)) {
-                    canAddMore = false;
-                    hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23);
-                } else if (count >= maxAllowed) {
-                    canAddMore = false;
-                } else if (this._checkWouldExceedSkillLimitAfterSet(gameConfig, currentOwned, cfg, count + 1)) {
-                    canAddMore = false;
-                    hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24);
-                }
-            }
+class SelectedTalentBriefRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForSelectedTalentBriefRenderer> {
+    private readonly _labelName!       : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelOwnedCount! : Ui_Interfaces_IUiLabel.IUiLabel;
 
-            // Default view hides incompatible unselected talents to keep the list focused on valid choices.
-            if ((count <= 0) && (!this._isOnlySelected) && (cfg != null) && (coEnergyTypeId != null) &&
-                (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, option.coId, coEnergyTypeId))
-            ) {
-                continue;
-            }
-
-            items.push({
-                talentId   : talentId,
-                cfg        : cfg,
-                count      : count,
-                maxAllowed : maxAllowed,
-                canAddMore : canAddMore,
-                isEditable : isEditable,
-                hintText   : hintText,
-                gameConfig : gameConfig,
-                panel      : this,
-            });
+    protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
         }
 
-        items.sort((a, b) => {
-            const aSelected = a.count > 0 ? 0 : 1;
-            const bSelected = b.count > 0 ? 0 : 1;
-            if (aSelected !== bSelected) {
-                return aSelected - bSelected;
-            }
-            const aRarity = a.cfg?.getRarity() ?? 0;
-            const bRarity = b.cfg?.getRarity() ?? 0;
-            return (aRarity - bRarity) || (a.talentId - b.talentId);
-        });
-
-        this._labelNoTalent.setIsVisible(items.length <= 0);
-        await this._listTalent.bindData(items);
+        const { talentId, cfg, count, maxAllowed, gameConfig } = openData;
+        if (cfg != null) {
+            const rarity        = cfg.getRarity() as RogueLike_Constants.RarityId;
+            const maxStackCount = cfg.getMaxStackCount() > 0 ? maxAllowed : 0;
+            this._labelName.setText(RogueLike_Utils.getTalentName(gameConfig, cfg));
+            this._labelName.setTextColor(RogueLike_Utils.getRarityColor(rarity));
+            this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
+            this._labelOwnedCount.setTextColor(0x69F0AE);
+        } else {
+            this._labelName.setText(`#${talentId}`);
+            this._labelName.setTextColor(Graphics_Constants.ColorValue.Red);
+            this._labelOwnedCount.setText(`x ${count}`);
+            this._labelOwnedCount.setTextColor(Graphics_Constants.ColorValue.Red);
+        }
     }
 }
 
@@ -563,6 +701,9 @@ class TalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
             { ui : this._btnPlus,    callback : this._onTouchedBtnPlus },
             { ui : this._labelCount, callback : this._onTouchedLabelCount },
         ]);
+
+        this._btnMinus.setText(`-`);
+        this._btnPlus.setText(`+`);
     }
 
     protected override _doApplyOpenData(): void {
