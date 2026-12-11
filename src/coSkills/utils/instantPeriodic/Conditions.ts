@@ -42,6 +42,13 @@ export function checkIsMeet({
         return false;
     }
 
+    {
+        const conIsCoOnboard = conditions.getIsCoOnboard();
+        if ((conIsCoOnboard != null) && (conIsCoOnboard !== unit.getIsCoOnboard())) {
+            return false;
+        }
+    }
+
     return (isSkillUserCoOnboard)
         || (gridIndex.checkIsInsideCoSkillArea({
             coSkillAreaType          : conditions.getCoSkillAreaTypeId(),

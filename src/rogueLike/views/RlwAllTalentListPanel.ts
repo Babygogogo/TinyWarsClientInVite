@@ -1,5 +1,4 @@
 import {
-    Cos_Constants,
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_ImageSource,
@@ -140,10 +139,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _getAvailableCoIdArray(gameConfig: GameConfigs_GameConfig.GameConfig): number[] {
-        const coIdArray = gameConfig.getAllEnabledCoArray()
-            .filter(v => v.getCoCategoryId() !== Cos_Constants.CategoryId.Random)
-            .map(v => v.getCoId());
-        const currentCoId = this._filterCoId;
+        const coIdArray     = gameConfig.getEnabledRlwInitialCoIdArray();
+        const currentCoId   = this._filterCoId;
         if ((currentCoId != null) && (gameConfig.getCoBasicCfg(currentCoId) != null) && (!coIdArray.includes(currentCoId))) {
             coIdArray.push(currentCoId);
         }

@@ -74,6 +74,7 @@ function loadRuntime() {
   internal.Turns_Phases_Utils_SortRepairUnits = load('../src/turns/phases/utils/SortRepairUnits.ts')
   internal.CoSkills_Utils_InstantPeriodic_Conditions = load('../src/coSkills/utils/instantPeriodic/Conditions.ts')
   return {
+    conditionsHelper: internal.CoSkills_Utils_InstantPeriodic_Conditions,
     recoverUnitByCo: load('../src/turns/phases/utils/RecoverUnitByCo.ts'),
   }
 }
@@ -152,6 +153,7 @@ function createTurnManager({ units, skills, skillCfgs, fund = 100000 }) {
     getCoGridIndexListOnMap: () => [],
     getFund() { return this.fund },
     setFund(value) { this.fund = value },
+    addAndValidateFund(delta) { this.fund = Math.max(0, this.fund + delta) },
   }
   const war = {
     getPlayer: () => player,
@@ -376,3 +378,128 @@ test('all generated configurations migrate selfFuelRecovery into instantPeriodic
     }
   }
 })
+
+test('InstantPeriodic.UnitAttributes.Conditions.isCoOnboard distinguishes unset, false, and true in protobuf round trips', async () => {
+  const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg/InstantPeriodic/UnitAttributes/Conditions.ts', import.meta.url))
+  const { Conditions } = await (await loadModules(schema))(schema)
+
+  for (const isCoOnboard of [undefined, false, true]) {
+    const encoded = Conditions.fromJson({
+      coSkillAreaTypeId: 2,
+      unitCategoryId: 1,
+      tileCategoryId: 1,
+      unitLoadedStateId: 0,
+      timing: 1,
+      isCoOnboard,
+    }).encode()
+    const decoded = Conditions.decode(encoded)
+    assert.equal(decoded.checkHasIsCoOnboard(), isCoOnboard != null)
+    assert.equal(decoded.getIsCoOnboard(), isCoOnboard)
+    assert.equal(decoded.toJson().isCoOnboard, isCoOnboard)
+  }
+})
+
+test('InstantPeriodic.UnitAttributes.Conditions.checkIsMeet enforces isCoOnboard alongside timing, categories, loadedState, and skill area', async () => {
+  const { conditionsHelper: { checkIsMeet } } = loadRuntime()
+  const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg/InstantPeriodic/UnitAttributes/Conditions.ts', import.meta.url))
+  const { Conditions } = await (await loadModules(schema))(schema)
+
+  const gameConfig = {
+    checkIsUnitTypeInCategory: (type, category) => category === 1 || type === category,
+    checkIsTileTypeInCategory: (type, category) => category === 1 || type === category,
+  }
+  const tileMap = {
+    getTile: grid => ({ getTileTypeId: () => grid.tileType }),
+  }
+
+  for (const conIsCoOnboard of [undefined, false, true]) {
+    const conditions = Conditions.fromJson({
+      coSkillAreaTypeId: 2,
+      unitCategoryId: 22,
+      tileCategoryId: 7,
+      unitLoadedStateId: 1,
+      timing: 1,
+      isCoOnboard: conIsCoOnboard,
+    })
+
+    for (const unitIsCoOnboard of [false, true]) {
+      for (const isSkillUserCoOnboard of [false, true]) {
+        for (const inArea of [false, true]) {
+          const unit = createUnit({
+            unitType: 22,
+            tileType: 7,
+            loaded: false,
+            isCoOnboard: unitIsCoOnboard,
+            inArea,
+          })
+          const expected = (conIsCoOnboard == null || conIsCoOnboard === unitIsCoOnboard)
+            && (isSkillUserCoOnboard || inArea)
+          assert.equal(checkIsMeet({
+            conditions,
+            timing: 1,
+            unit,
+            tileMap,
+            gameConfig,
+            getSkillUserCoGridIndexList: () => [],
+            skillUserCoZoneRadius: 2,
+            isSkillUserCoOnboard,
+          }), expected)
+        }
+      }
+    }
+  }
+})
+
+test('RecoverUnitByCo honors InstantPeriodic.UnitAttributes.Conditions.isCoOnboard across selfHp, selfFuel, and selfPrimaryAmmo', async () => {
+  const { recoverUnitByCo: { runAsLocalWar } } = loadRuntime()
+  const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
+  const { CoSkillCfg } = await (await loadModules(schema))(schema)
+
+  for (const conIsCoOnboard of [undefined, false, true]) {
+    const skill = CoSkillCfg.fromJson({
+      skillId: 100,
+      instantPeriodic: {
+        unitAttributes: {
+          conditions: {
+            coSkillAreaTypeId: 2,
+            unitCategoryId: 1,
+            tileCategoryId: 1,
+            unitLoadedStateId: 1,
+            timing: 0,
+            isCoOnboard: conIsCoOnboard,
+          },
+          selfHp: { actOffset: 2, actCostMultiplierPct: 0 },
+          selfFuel: { offsetPct: 50 },
+          selfPrimaryAmmo: { offsetPct: 50 },
+        },
+      },
+    })
+
+    const onboardOutside = createUnit({ unitId: 1, inArea: false, isCoOnboard: true, currentHp: 50, currentFuel: 10, maxFuel: 100, currentAmmo: 1, maxAmmo: 10 })
+    const nonOnboardInside = createUnit({ unitId: 2, inArea: true, isCoOnboard: false, currentHp: 50, currentFuel: 10, maxFuel: 100, currentAmmo: 1, maxAmmo: 10 })
+    const nonOnboardOutside = createUnit({ unitId: 3, inArea: false, isCoOnboard: false, currentHp: 50, currentFuel: 10, maxFuel: 100, currentAmmo: 1, maxAmmo: 10 })
+
+    const run = createTurnManager({
+      units: [onboardOutside, nonOnboardInside, nonOnboardOutside],
+      skills: [100],
+      skillCfgs: new Map([[100, skill]]),
+    })
+    runAsLocalWar(run.turnManager, 0, true)
+
+    const expectOnboard = conIsCoOnboard == null || conIsCoOnboard === true
+    const expectNonOnboardInside = conIsCoOnboard == null || conIsCoOnboard === false
+
+    assert.equal(onboardOutside.getCurrentHp(), expectOnboard ? 70 : 50)
+    assert.equal(onboardOutside.getCurrentFuel(), expectOnboard ? 60 : 10)
+    assert.equal(onboardOutside.getPrimaryWeaponCurrentAmmo(), expectOnboard ? 6 : 1)
+
+    assert.equal(nonOnboardInside.getCurrentHp(), expectNonOnboardInside ? 70 : 50)
+    assert.equal(nonOnboardInside.getCurrentFuel(), expectNonOnboardInside ? 60 : 10)
+    assert.equal(nonOnboardInside.getPrimaryWeaponCurrentAmmo(), expectNonOnboardInside ? 6 : 1)
+
+    assert.equal(nonOnboardOutside.getCurrentHp(), 50)
+    assert.equal(nonOnboardOutside.getCurrentFuel(), 10)
+    assert.equal(nonOnboardOutside.getPrimaryWeaponCurrentAmmo(), 1)
+  }
+})
+
