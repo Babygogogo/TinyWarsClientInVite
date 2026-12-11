@@ -119,6 +119,7 @@ function createPlayer({
     getCoCurrentEnergy: () => energy,
     getCoMaxEnergy: () => coMaxEnergy,
     getCoCurrentSkills: () => [],
+    getCoEnergyGrowthPercentageOffsetByCo: () => 0,
     getCoZoneRadius: () => 2,
     getCoGridIndexListOnMap: () => [],
     checkIsInCoZone: () => true,

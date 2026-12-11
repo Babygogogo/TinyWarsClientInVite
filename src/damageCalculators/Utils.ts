@@ -710,7 +710,8 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
             const energyParameters1 = gameConfig.getTrilogyEnergyGainRateForAttacker();
             const multiplier1       = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
-                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1);
+                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1)
+                + attackerPlayer.getCoEnergyGrowthPercentageOffsetByCo();
             attackerPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier1 * energyParameters1 / 100 / 100, !isEstimated);
 
         } else if (coEnergyType1 == Cos_Constants.EnergyTypeId.Dor) {
@@ -725,7 +726,8 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
                 const coUnitsCount1 = unitMap.getAllCoUnits(playerIndex1).length;
                 const multiplier1   = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
-                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1);
+                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1)
+                    + attackerPlayer.getCoEnergyGrowthPercentageOffsetByCo();
                 attackerPlayer.addAndValidateCoCurrentEnergy(
                     targetLostNormalizedHp * multiplier1 * gameConfig.getDorEnergyGainRateForAttacker() / 100 / Math.max(1, coUnitsCount1),
                     !isEstimated,
@@ -751,7 +753,8 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
             const energyParameters2 = gameConfig.getTrilogyEnergyGainRateForDefender();
             const multiplier2       = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
-                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2);
+                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2)
+                + targetPlayer.getCoEnergyGrowthPercentageOffsetByCo();
             targetPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier2 * energyParameters2 / 100 / 100, !isEstimated);
 
         } else if (coEnergyType2 == Cos_Constants.EnergyTypeId.Dor) {
@@ -766,7 +769,8 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
                 const coUnitsCount2 = unitMap.getAllCoUnits(playerIndex2).length;
                 const multiplier2   = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
-                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2);
+                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2)
+                    + targetPlayer.getCoEnergyGrowthPercentageOffsetByCo();
                 targetPlayer.addAndValidateCoCurrentEnergy(
                     targetLostNormalizedHp * multiplier2 * gameConfig.getDorEnergyGainRateForDefender() / 100 / Math.max(1, coUnitsCount2),
                     !isEstimated,

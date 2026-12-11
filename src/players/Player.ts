@@ -4,6 +4,7 @@ import {
     CoSkills_Constants,
     CoSkills_Types,
     CoSkills_Utils_Common,
+    CoSkills_Utils_Persistent_SelfCoEnergy,
     CoSkills_Utils_Persistent_SelfUnitCost,
     GridMarks_Utils,
     Helpers_Collection,
@@ -1023,6 +1024,22 @@ export class Player implements Players_Player.Player {
         }
 
         return modifier;
+    }
+    public getCoEnergyGrowthPercentageOffsetByCo(): number {
+        const currentSkills = this.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return 0;
+        }
+
+        const gameConfig    = this.getWar().getGcData();
+        let offset          = 0;
+        for (const skillId of currentSkills) {
+            offset += CoSkills_Utils_Persistent_SelfCoEnergy.getTotalGrowthPercentageOffset(
+                gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfCoEnergy(),
+            );
+        }
+
+        return offset;
     }
 
     public getCoBasicCfg(): CoBasicCfg {

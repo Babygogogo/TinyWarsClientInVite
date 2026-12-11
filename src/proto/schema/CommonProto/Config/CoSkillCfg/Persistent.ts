@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
+import { SelfCoEnergy as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy, type SelfCoEnergyJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy } from "./Persistent/SelfCoEnergy.js";
 import { SelfTileCommonAttributes as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes, type SelfTileCommonAttributesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes } from "./Persistent/SelfTileCommonAttributes.js";
 import { SelfUnitCommonAttributes as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes, type SelfUnitCommonAttributesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes } from "./Persistent/SelfUnitCommonAttributes.js";
 import { SelfUnitCost as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost, type SelfUnitCostJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost } from "./Persistent/SelfUnitCost.js";
@@ -8,12 +9,14 @@ export interface PersistentJson extends $ProtoSchemaJsonBase {
     selfUnitCommonAttributes?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes | null | undefined;
     selfUnitCost?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined;
     selfTileCommonAttributes?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes | null | undefined;
+    selfCoEnergy?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined;
 }
 
 export class Persistent extends $ProtoSchemaBase {
     private _selfUnitCommonAttributes?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes | null | undefined;
     private _selfUnitCost?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined;
     private _selfTileCommonAttributes?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes | null | undefined;
+    private _selfCoEnergy?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined;
 
     public static fromJson(obj: PersistentJson): Persistent {
         return new Persistent().loadJson(obj);
@@ -22,6 +25,7 @@ export class Persistent extends $ProtoSchemaBase {
         this.setSelfUnitCommonAttributes(obj.selfUnitCommonAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes.fromJson(obj.selfUnitCommonAttributes) : null);
         this.setSelfUnitCost(obj.selfUnitCost != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost.fromJson(obj.selfUnitCost) : null);
         this.setSelfTileCommonAttributes(obj.selfTileCommonAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes.fromJson(obj.selfTileCommonAttributes) : null);
+        this.setSelfCoEnergy(obj.selfCoEnergy != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy.fromJson(obj.selfCoEnergy) : null);
         return this;
     }
     public override toJson(obj?: PersistentJson): PersistentJson {
@@ -40,6 +44,11 @@ export class Persistent extends $ProtoSchemaBase {
         {
             const value = this.getSelfTileCommonAttributes();
             (value != null) && (obj.selfTileCommonAttributes = value.toJson());
+        }
+
+        {
+            const value = this.getSelfCoEnergy();
+            (value != null) && (obj.selfCoEnergy = value.toJson());
         }
         return obj;
     }
@@ -66,6 +75,13 @@ export class Persistent extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSelfCoEnergy();
+            if (value != null) {
+                value.toWriter(writer.uint32(130).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -89,6 +105,10 @@ export class Persistent extends $ProtoSchemaBase {
 
                 case 15:
                     msg.setSelfTileCommonAttributes($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes.decode(reader, reader.uint32()));
+                    break;
+
+                case 16:
+                    msg.setSelfCoEnergy($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -145,5 +165,18 @@ export class Persistent extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfTileCommonAttributes(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes {
         return this._selfTileCommonAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes();
+    }
+
+    public checkHasSelfCoEnergy(): boolean {
+        return this._selfCoEnergy != null;
+    }
+    public getSelfCoEnergy(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined {
+        return this._selfCoEnergy;
+    }
+    public setSelfCoEnergy(value: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined): void {
+        this._selfCoEnergy = value;
+    }
+    public createIfNotExistsSelfCoEnergy(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy {
+        return this._selfCoEnergy ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy();
     }
 }
