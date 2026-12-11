@@ -106,6 +106,7 @@ export function getTotalDefensePercentOffsetForDamageCalculatorPanel({
     unitTypeId2,
     tileTypeId2,
     weatherTypeId,
+    isCoOnboard,
     fund,
     promotion,
     hp,
@@ -119,6 +120,7 @@ export function getTotalDefensePercentOffsetForDamageCalculatorPanel({
     unitTypeId2         : number;
     tileTypeId2         : number;
     weatherTypeId       : number;
+    isCoOnboard         : boolean;
     fund                : number;
     promotion           : number;
     hp                  : number;
@@ -138,6 +140,7 @@ export function getTotalDefensePercentOffsetForDamageCalculatorPanel({
             unitTypeId    : unitTypeId2,
             tileTypeId    : tileTypeId2,
             weatherTypeId : weatherTypeId,
+            isCoOnboard   : isCoOnboard,
         }))
     ) {
         return 0;

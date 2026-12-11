@@ -56,12 +56,14 @@ export function getTotalOffsetForDamageCalculatorPanel({
     unitTypeId,
     tileTypeId,
     weatherTypeId,
+    isCoOnboard,
 }: {
     cfg                         : SelfUnitCommonAttributes | null | undefined;
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
     unitTypeId                  : number;
     tileTypeId                  : number;
     weatherTypeId               : number;
+    isCoOnboard                 : boolean;
 }): { lower: number; upper: number } {
     if (cfg == null) {
         return { lower : 0, upper : 0 };
@@ -75,6 +77,7 @@ export function getTotalOffsetForDamageCalculatorPanel({
             unitTypeId    : unitTypeId,
             tileTypeId    : tileTypeId,
             weatherTypeId : weatherTypeId,
+            isCoOnboard   : isCoOnboard,
         }))
     ) {
         return { lower : 0, upper : 0 };

@@ -1332,6 +1332,7 @@ function getLuckLimitModifierByCo(calculatorData: CalculatorData): { lower: numb
             unitTypeId    : attackerUnitTypeId,
             tileTypeId    : attackerData.tileType,
             weatherTypeId : calculatorData.weatherType,
+            isCoOnboard   : attackerData.coOnboard,
         });
         lowerModifier += offsets.lower;
         upperModifier += offsets.upper;
@@ -1350,7 +1351,7 @@ function getAttackerLuckLimit(calculatorData: CalculatorData): { lower: number, 
         upper : attackerData.upperLuck + limitFromCo.upper,
     };
 }
-function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, weatherType, tileCustomBuildingData, coId, coSkillType }: {
+function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, weatherType, tileCustomBuildingData, coId, coSkillType, isCoOnboard }: {
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     unitType                : number;
     unitHp                  : number;
@@ -1359,6 +1360,7 @@ function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, w
     tileCustomBuildingData  : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TileCustomBuildingData>;
     coId                    : number;
     coSkillType             : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    isCoOnboard             : boolean;
 }): number {
     const tileTemplateCfg = Helpers_Misc.getExisted(gameConfig.getTileTemplateCfg(tileType));
     if (!Tiles_Utils_Common.checkCanDefendUnit({
@@ -1386,6 +1388,7 @@ function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, w
                     unitTypeId    : unitType,
                     tileTypeId    : tileType,
                     weatherTypeId : weatherType,
+                    isCoOnboard   : isCoOnboard,
                 }))
             ) {
                 return rawDefenseAmount;
@@ -1485,6 +1488,7 @@ function getAttackModifierByWeather(calculatorData: CalculatorData): number {
             unitTypeId    : attackerUnitType,
             tileTypeId    : attackerTileType,
             weatherTypeId : weatherType,
+            isCoOnboard   : attackerData.coOnboard,
         })) {
             return 0;
         }
@@ -1519,6 +1523,7 @@ function getAttackerOffensePierce(calculatorData: CalculatorData): number[] {
                     unitTypeId    : attackerUnitType,
                     tileTypeId    : attackerData.tileType,
                     weatherTypeId : calculatorData.weatherType,
+                    isCoOnboard   : attackerData.coOnboard,
                 }))
             ) {
                 result[0] += cfg.getPierceTilePct();
@@ -1586,6 +1591,7 @@ function getDefenseModifierByCo(calculatorData: CalculatorData): number {
             unitTypeId2       : defenderUnitTypeId,
             tileTypeId2       : defenderTileTypeId,
             weatherTypeId     : weatherTypeId,
+            isCoOnboard       : defenderData.coOnboard,
             fund              : defenderFund,
             promotion         : defenderPromotion,
             hp                : defenderHp,
@@ -1612,6 +1618,7 @@ function getDefenseBonusMultiplier(calculatorData: CalculatorData): number {
         tileCustomBuildingData : defenderData.tileCustomBuildingData,
         coId                   : defenderData.coId,
         coSkillType            : defenderData.coSkillType,
+        isCoOnboard            : defenderData.coOnboard,
     });
     const attackerOffensePierce = getAttackerOffensePierce(calculatorData);
 
