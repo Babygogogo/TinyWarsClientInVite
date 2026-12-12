@@ -17,7 +17,7 @@ import {
 } from "../internal.ts";
 import { WsUnitStatistics } from "../proto/schema/CommonProto/WarSerialization/WsUnitStatistics.ts";
 
-export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex, showExplosionEffect: boolean): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
+export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex, showExplosionEffect: boolean, extraRestCoUnitsCount = 0): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const unitMap               = war.getUnitMap();
     const unit                  = Helpers_Misc.getExisted(unitMap.getUnitOnMap(gridIndex), Utils_ClientErrorCode.ClientErrorCode.DestructionHelpers_DestroyUnitOnMap_00);
     const tile                  = war.getTileMap().getTile(gridIndex);
@@ -50,7 +50,7 @@ export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: Auxiliar
     }
 
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
-    changedThings.addPlayers(updatePlayersOnUnitDestroyed(destroyedUnits, war, showExplosionEffect));
+    changedThings.addPlayers(updatePlayersOnUnitDestroyed(destroyedUnits, war, showExplosionEffect, extraRestCoUnitsCount));
     changedThings.addTile(tile);
     changedThings.addUnits(destroyedUnits);
 
@@ -164,13 +164,13 @@ export function destroyUnitLoaded(war: BaseWar_Model_War.War, unitId: number, ne
     return changedThings;
 }
 /** @param destroyedUnits 必须属于同一个玩家 */
-function updatePlayersOnUnitDestroyed(destroyedUnits: Units_Unit.Unit[], war: BaseWar_Model_War.War, needUpdateView: boolean): Set<Players_Player.Player> {
+function updatePlayersOnUnitDestroyed(destroyedUnits: Units_Unit.Unit[], war: BaseWar_Model_War.War, needUpdateView: boolean, extraRestCoUnitsCount = 0): Set<Players_Player.Player> {
     const changedPlayers        = new Set<Players_Player.Player>();
     const destroyedCoUnitsCount = destroyedUnits.filter(u => u.getIsCoOnboard()).length;
     if (destroyedCoUnitsCount > 0) {
         const player            = destroyedUnits[0].getPlayer();
         const playerIndex       = player.getPlayerIndex();
-        const restCoUnitsCount  = player.getWar().getUnitMap().getAllCoUnits(playerIndex).length;
+        const restCoUnitsCount  = player.getWar().getUnitMap().getAllCoUnits(playerIndex).length + extraRestCoUnitsCount;
         const energy            = player.getCoCurrentEnergy();
         player.setCoIsDestroyedInTurn(true);
         player.addAndValidateCoCurrentEnergy(

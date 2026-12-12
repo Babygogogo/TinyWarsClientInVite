@@ -23,6 +23,7 @@ import {
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions,
@@ -878,6 +879,42 @@ export class Unit {
             });
             if (isAble != null) {
                 return isAble;
+            }
+        }
+
+        return null;
+    }
+
+    public getRebornUnitTypeIdWhenDeleted(): number | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfGridIndex             = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const newUnitTypeId = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted.getNewUnitTypeId({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (newUnitTypeId != null) {
+                return newUnitTypeId === selfUnitTypeId ? null : newUnitTypeId;
             }
         }
 

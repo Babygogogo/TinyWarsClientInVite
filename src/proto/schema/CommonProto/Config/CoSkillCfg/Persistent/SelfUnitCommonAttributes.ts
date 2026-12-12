@@ -18,6 +18,7 @@ import { MoveCosts as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnit
 import { MoveRangeOffsets as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveRangeOffsets, type MoveRangeOffsetsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveRangeOffsets } from "./SelfUnitCommonAttributes/MoveRangeOffsets.js";
 import { OffensePercentOffsets as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$OffensePercentOffsets, type OffensePercentOffsetsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$OffensePercentOffsets } from "./SelfUnitCommonAttributes/OffensePercentOffsets.js";
 import { PromotionOffsetsWhenProduced as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced, type PromotionOffsetsWhenProducedJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced } from "./SelfUnitCommonAttributes/PromotionOffsetsWhenProduced.js";
+import { RebornWhenDeleted as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted, type RebornWhenDeletedJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted } from "./SelfUnitCommonAttributes/RebornWhenDeleted.js";
 import { ReceiveFullTileDefenseWhenDamaged as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$ReceiveFullTileDefenseWhenDamaged, type ReceiveFullTileDefenseWhenDamagedJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$ReceiveFullTileDefenseWhenDamaged } from "./SelfUnitCommonAttributes/ReceiveFullTileDefenseWhenDamaged.js";
 import { RepairAmounts as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairAmounts, type RepairAmountsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairAmounts } from "./SelfUnitCommonAttributes/RepairAmounts.js";
 import { RepairCosts as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts, type RepairCostsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts } from "./SelfUnitCommonAttributes/RepairCosts.js";
@@ -46,6 +47,7 @@ export interface SelfUnitCommonAttributesJson extends $ProtoSchemaJsonBase {
     promotionOffsetsWhenProduced?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced | null | undefined;
     repairCosts?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts | null | undefined;
     moveAndAttack?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined;
+    rebornWhenDeleted?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted | null | undefined;
 }
 
 export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
@@ -71,6 +73,7 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
     private _promotionOffsetsWhenProduced?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced | null | undefined;
     private _repairCosts?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts | null | undefined;
     private _moveAndAttack?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined;
+    private _rebornWhenDeleted?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted | null | undefined;
 
     public static fromJson(obj: SelfUnitCommonAttributesJson): SelfUnitCommonAttributes {
         return new SelfUnitCommonAttributes().loadJson(obj);
@@ -98,6 +101,7 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
         this.setPromotionOffsetsWhenProduced(obj.promotionOffsetsWhenProduced != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced.fromJson(obj.promotionOffsetsWhenProduced) : null);
         this.setRepairCosts(obj.repairCosts != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts.fromJson(obj.repairCosts) : null);
         this.setMoveAndAttack(obj.moveAndAttack != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack.fromJson(obj.moveAndAttack) : null);
+        this.setRebornWhenDeleted(obj.rebornWhenDeleted != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted.fromJson(obj.rebornWhenDeleted) : null);
         return this;
     }
     public override toJson(obj?: SelfUnitCommonAttributesJson): SelfUnitCommonAttributesJson {
@@ -211,6 +215,11 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
         {
             const value = this.getMoveAndAttack();
             (value != null) && (obj.moveAndAttack = value.toJson());
+        }
+
+        {
+            const value = this.getRebornWhenDeleted();
+            (value != null) && (obj.rebornWhenDeleted = value.toJson());
         }
         return obj;
     }
@@ -370,6 +379,13 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRebornWhenDeleted();
+            if (value != null) {
+                value.toWriter(writer.uint32(186).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -469,6 +485,10 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
 
                 case 22:
                     msg.setMoveAndAttack($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack.decode(reader, reader.uint32()));
+                    break;
+
+                case 23:
+                    msg.setRebornWhenDeleted($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -772,5 +792,18 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsMoveAndAttack(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack {
         return this._moveAndAttack ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack();
+    }
+
+    public checkHasRebornWhenDeleted(): boolean {
+        return this._rebornWhenDeleted != null;
+    }
+    public getRebornWhenDeleted(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted | null | undefined {
+        return this._rebornWhenDeleted;
+    }
+    public setRebornWhenDeleted(value: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted | null | undefined): void {
+        this._rebornWhenDeleted = value;
+    }
+    public createIfNotExistsRebornWhenDeleted(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted {
+        return this._rebornWhenDeleted ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RebornWhenDeleted();
     }
 }
