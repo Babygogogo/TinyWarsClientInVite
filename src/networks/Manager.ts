@@ -30,8 +30,8 @@ export function checkAndOverrideGameVersion(): void {
     }
 }
 function getFullUrl(): string {
-    // return GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
-    return "ws://localhost:4000";
+    return GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
+    // return "ws://localhost:4000";
 }
 
 ////////////////////////////////////////////////////////////////////////////////

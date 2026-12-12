@@ -13,6 +13,7 @@ import { ImmuneToCounterAttacks as $Message$CommonProto$Config$CoSkillCfg$Persis
 import { ImmuneToWeathers as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$ImmuneToWeathers, type ImmuneToWeathersJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$ImmuneToWeathers } from "./SelfUnitCommonAttributes/ImmuneToWeathers.js";
 import { Invisibilities as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$Invisibilities, type InvisibilitiesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$Invisibilities } from "./SelfUnitCommonAttributes/Invisibilities.js";
 import { LuckRangeOffsets as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$LuckRangeOffsets, type LuckRangeOffsetsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$LuckRangeOffsets } from "./SelfUnitCommonAttributes/LuckRangeOffsets.js";
+import { MoveAndAttack as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack, type MoveAndAttackJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack } from "./SelfUnitCommonAttributes/MoveAndAttack.js";
 import { MoveCosts as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveCosts, type MoveCostsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveCosts } from "./SelfUnitCommonAttributes/MoveCosts.js";
 import { MoveRangeOffsets as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveRangeOffsets, type MoveRangeOffsetsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveRangeOffsets } from "./SelfUnitCommonAttributes/MoveRangeOffsets.js";
 import { OffensePercentOffsets as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$OffensePercentOffsets, type OffensePercentOffsetsJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$OffensePercentOffsets } from "./SelfUnitCommonAttributes/OffensePercentOffsets.js";
@@ -44,6 +45,7 @@ export interface SelfUnitCommonAttributesJson extends $ProtoSchemaJsonBase {
     repairAmounts?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairAmounts | null | undefined;
     promotionOffsetsWhenProduced?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced | null | undefined;
     repairCosts?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts | null | undefined;
+    moveAndAttack?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined;
 }
 
 export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
@@ -68,6 +70,7 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
     private _repairAmounts?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairAmounts | null | undefined;
     private _promotionOffsetsWhenProduced?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced | null | undefined;
     private _repairCosts?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts | null | undefined;
+    private _moveAndAttack?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined;
 
     public static fromJson(obj: SelfUnitCommonAttributesJson): SelfUnitCommonAttributes {
         return new SelfUnitCommonAttributes().loadJson(obj);
@@ -94,6 +97,7 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
         this.setRepairAmounts(obj.repairAmounts != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairAmounts.fromJson(obj.repairAmounts) : null);
         this.setPromotionOffsetsWhenProduced(obj.promotionOffsetsWhenProduced != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$PromotionOffsetsWhenProduced.fromJson(obj.promotionOffsetsWhenProduced) : null);
         this.setRepairCosts(obj.repairCosts != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts.fromJson(obj.repairCosts) : null);
+        this.setMoveAndAttack(obj.moveAndAttack != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack.fromJson(obj.moveAndAttack) : null);
         return this;
     }
     public override toJson(obj?: SelfUnitCommonAttributesJson): SelfUnitCommonAttributesJson {
@@ -202,6 +206,11 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
         {
             const value = this.getRepairCosts();
             (value != null) && (obj.repairCosts = value.toJson());
+        }
+
+        {
+            const value = this.getMoveAndAttack();
+            (value != null) && (obj.moveAndAttack = value.toJson());
         }
         return obj;
     }
@@ -354,6 +363,13 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getMoveAndAttack();
+            if (value != null) {
+                value.toWriter(writer.uint32(178).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -449,6 +465,10 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
 
                 case 21:
                     msg.setRepairCosts($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts.decode(reader, reader.uint32()));
+                    break;
+
+                case 22:
+                    msg.setMoveAndAttack($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -739,5 +759,18 @@ export class SelfUnitCommonAttributes extends $ProtoSchemaBase {
     }
     public createIfNotExistsRepairCosts(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts {
         return this._repairCosts ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$RepairCosts();
+    }
+
+    public checkHasMoveAndAttack(): boolean {
+        return this._moveAndAttack != null;
+    }
+    public getMoveAndAttack(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined {
+        return this._moveAndAttack;
+    }
+    public setMoveAndAttack(value: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack | null | undefined): void {
+        this._moveAndAttack = value;
+    }
+    public createIfNotExistsMoveAndAttack(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack {
+        return this._moveAndAttack ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes$MoveAndAttack();
     }
 }

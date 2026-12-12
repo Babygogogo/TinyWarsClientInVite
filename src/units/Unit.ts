@@ -20,6 +20,7 @@ import {
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Invisibilities,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts,
@@ -841,8 +842,46 @@ export class Unit {
     public getCfgCanAttackAfterMoving(): boolean {
         return !!this.getTemplateCfg()?.getCanAttackAfterMove();
     }
+    /** 以移动前的状况计算，能否移动后攻击在移动和战斗过程中维持不变 */
     public getFinalCanAttackAfterMoving(): boolean {
-        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this) ?? this.getCfgCanAttackAfterMoving();
+        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this)
+            ?? this._getCanAttackAfterMovingByCo()
+            ?? this.getCfgCanAttackAfterMoving();
+    }
+    private _getCanAttackAfterMovingByCo(): boolean | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfOldGridIndex          = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfOldGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const isAble = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack.checkIsAble({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfOldGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (isAble != null) {
+                return isAble;
+            }
+        }
+
+        return null;
     }
 
     /** 此函数不考虑指定的移动路径是否合法。也就是说，如果移动路径上存在隐藏的敌军，也会返回true */
