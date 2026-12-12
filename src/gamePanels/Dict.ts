@@ -236,6 +236,7 @@ import {
     SinglePlayerMode_View_SpmMainMenuPanel,
     SinglePlayerMode_View_SpmMyWarRoomRecordPanel,
     SinglePlayerMode_View_SpmWarListPanel,
+    SinglePlayerWar_View_SpwPlayerTalentPanel,
     SinglePlayerWar_View_SpwSidePanel,
     SinglePlayerWar_View_SpwTopPanel,
     SinglePlayerWar_View_SpwWarAdvancedMenuPanel,
@@ -631,6 +632,7 @@ type DictType = {
     SpmWarListPanel                                         : GamePanels_Types.PanelConfig<SinglePlayerMode_View_SpmWarListPanel.OpenData>;
     SpmMyWarRoomRecordPanel                                 : GamePanels_Types.PanelConfig<SinglePlayerMode_View_SpmMyWarRoomRecordPanel.OpenData>;
 
+    SpwPlayerTalentPanel                                    : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwPlayerTalentPanel.OpenData>;
     SpwSidePanel                                            : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwSidePanel.OpenData>;
     SpwTopPanel                                             : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwTopPanel.OpenData>;
     SpwWarAdvancedMenuPanel                                 : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwWarAdvancedMenuPanel.OpenData>;
@@ -2266,6 +2268,12 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            SpwPlayerTalentPanel : {
+                cls      : SinglePlayerWar_View_SpwPlayerTalentPanel.Panel,
+                skinName : `singlePlayerWar/SpwPlayerTalentPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             SpwSidePanel : {
                 cls      : SinglePlayerWar_View_SpwSidePanel.Panel,
                 skinName : `singlePlayerWar/SpwSidePanel.exml`,

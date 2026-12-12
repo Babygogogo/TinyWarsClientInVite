@@ -14,6 +14,7 @@ import {
     Numbers_Utils,
     Players_Constants,
     Players_Utils_Common,
+    RogueLike_Utils,
     Users_Model,
     Utils_ClientErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -27,7 +28,7 @@ import type { CoBasicCfg } from "../proto/schema/CommonProto/Config/CoBasicCfg.t
 import { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 import type { GridIdAndMarkTypeId } from "../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
 import type { ActiveTalentDraw } from "../proto/schema/CommonProto/WarSerialization/ActiveTalentDraw.ts";
-import type { PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
+import type { PlayerAttributeBonus, PlayerAttributeBonusJson } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 import { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import { TalentDrawTicket } from "../proto/schema/CommonProto/WarSerialization/TalentDrawTicket.ts";
 
@@ -1132,6 +1133,45 @@ export class Player implements Players_Player.Player {
             }),
             needUpdateView,
         );
+    }
+
+    public applyPlayerAttributeBonus(
+        bonus          : PlayerAttributeBonus | null | undefined,
+        gcData         : GameConfigs_GameConfig.GameConfig,
+        needUpdateView : boolean,
+    ): void {
+        this.setAndValidateCoMaxBoardCountOffset(bonus?.getCoMaxBoardCountOffset() ?? 0);
+        this.setAndValidateCoBoardCostPercentageOffset(bonus?.getCoBoardCostPercentageOffset() ?? 0);
+        this.setAndValidateCopOverridingBaseEnergy(bonus?.getCopOverridingBaseEnergy() ?? null, needUpdateView);
+        this.setAndValidateScopOverridingBaseEnergy(bonus?.getScopOverridingBaseEnergy() ?? null, needUpdateView);
+        this.setAndValidateCoZoneRadiusOffset(bonus?.getCoZoneRadiusOffset() ?? 0);
+        this.setAndValidateAdditionalPassiveSkillIdList(bonus?.getAdditionalPassiveSkillIdList() ?? [], gcData);
+        this.setAndValidateAdditionalCopSkillIdList(bonus?.getAdditionalCopSkillIdList() ?? [], needUpdateView, gcData);
+        this.setAndValidateAdditionalScopSkillIdList(bonus?.getAdditionalScopSkillIdList() ?? [], needUpdateView, gcData);
+    }
+
+    public setOwnedTalentArrayAndRecalculateBonus(
+        talentArray    : readonly OwnedTalentData[],
+        gcData         : GameConfigs_GameConfig.GameConfig,
+        needUpdateView : boolean,
+    ): void {
+        this.setOwnedTalentArray(talentArray, false);
+
+        const bonus = RogueLike_Utils.buildPlayerAttributeBonusFromTalents(gcData, this._ownedTalentArray);
+        this.applyPlayerAttributeBonus(bonus, gcData, needUpdateView);
+
+        if ((needUpdateView) && (this.getWar2()?.getView())) {
+            const war         = this.getWar();
+            const playerIndex = this.getPlayerIndex();
+            for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
+                if (unit.getPlayerIndex() === playerIndex) {
+                    unit.flushDataToView();
+                }
+            }
+            war.getTileMap().getView()?.updateCoZone();
+            Notifications_Dispatcher.dispatch("BwCoEnergyChanged");
+            Notifications_Dispatcher.dispatch("BwPlayerTalentDrawChanged", { player : this });
+        }
     }
 
     public addOwnedTalentAndApplyBonus(talentId: number, gcData: GameConfigs_GameConfig.GameConfig, needUpdateView: boolean): void {

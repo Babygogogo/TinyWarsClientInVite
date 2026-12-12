@@ -69,6 +69,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _onClosed(): Promise<void> {
         this._isSubmitting = false;
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().SpwPlayerTalentPanel);
         await this._listOffer.removeAllItems();
         await super._onClosed();
     }

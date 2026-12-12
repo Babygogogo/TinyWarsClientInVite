@@ -692,6 +692,7 @@ export * as SinglePlayerWars_LocalGateway from "./singlePlayerWars/LocalGateway.
 export * as SinglePlayerWars_ProviderForUnifiedWar from "./singlePlayerWars/ProviderForUnifiedWar.ts";
 export * as WarOperations_AutoWarOpManager from "./warOperations/AutoWarOpManager.ts";
 export * as Retracts_RetractManager from "./retracts/RetractManager.ts";
+export * as SinglePlayerWar_View_SpwPlayerTalentPanel from "./singlePlayerWar/view/SpwPlayerTalentPanel.ts";
 export * as SinglePlayerWar_View_SpwSidePanel from "./singlePlayerWar/view/SpwSidePanel.ts";
 export * as SinglePlayerWar_View_SpwTopPanel from "./singlePlayerWar/view/SpwTopPanel.ts";
 export * as SinglePlayerWar_View_SpwWarAdvancedMenuPanel from "./singlePlayerWar/view/SpwWarAdvancedMenuPanel.ts";

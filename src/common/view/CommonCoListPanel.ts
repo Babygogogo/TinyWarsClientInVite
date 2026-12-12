@@ -4,6 +4,8 @@ import {
     Helpers_ImageSource,
     Lang_TextType,
     Players_Constants,
+    SingleCustomWars_War,
+    SingleFreeWars_War,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -90,11 +92,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
-            gameConfig         : war.getGcData(),
-            war                : war,
-            initialPlayerIndex : this._getPreviewingPlayerIndex() ?? undefined,
-        });
+        if ((war instanceof SingleCustomWars_War.War) || (war instanceof SingleFreeWars_War.War)) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpwPlayerTalentPanel, {
+                war                : war,
+                initialPlayerIndex : this._getPreviewingPlayerIndex() ?? undefined,
+            });
+
+        } else {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+                gameConfig         : war.getGcData(),
+                war                : war,
+                initialPlayerIndex : this._getPreviewingPlayerIndex() ?? undefined,
+            });
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////
