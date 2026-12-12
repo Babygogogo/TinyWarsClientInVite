@@ -2,33 +2,33 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../../$runtime.js";
 
 export interface RepairCostsJson extends $ProtoSchemaJsonBase {
-    multiplierPct?: number | null | undefined;
+    percentageOffset?: number | null | undefined;
 }
 
 export class RepairCosts extends $ProtoSchemaBase {
-    private _multiplierPct?: number | null | undefined;
+    private _percentageOffset?: number | null | undefined;
 
     public static fromJson(obj: RepairCostsJson): RepairCosts {
         return new RepairCosts().loadJson(obj);
     }
     public override loadJson(obj: RepairCostsJson): this {
-        this.setMultiplierPct(obj.multiplierPct);
+        this.setPercentageOffset(obj.percentageOffset);
         return this;
     }
     public override toJson(obj?: RepairCostsJson): RepairCostsJson {
         obj ??= ({} as RepairCostsJson);
 
         {
-            const value = this.getMultiplierPct();
-            (value != null) && (obj.multiplierPct = value);
+            const value = this.getPercentageOffset();
+            (value != null) && (obj.percentageOffset = value);
         }
         return obj;
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
         {
-            const value = this.getMultiplierPct();
-            if (value != null) {
+            const value = this.getPercentageOffset();
+            if ((value != null) && (value != 0)) {
                 writer.uint32(8).int32(value);
             }
         }
@@ -47,7 +47,7 @@ export class RepairCosts extends $ProtoSchemaBase {
             const tag = reader.uint32();
             switch (tag >>> 3) {
                 case 1:
-                    msg.setMultiplierPct(reader.int32());
+                    msg.setPercentageOffset(reader.int32());
                     break;
 
                 default:
@@ -67,13 +67,17 @@ export class RepairCosts extends $ProtoSchemaBase {
         return "RepairCosts";
     }
 
-    public checkHasMultiplierPct(): boolean {
-        return this._multiplierPct != null;
+    public checkHasPercentageOffset(): boolean {
+        return this._percentageOffset != null;
     }
-    public getMultiplierPct(): number | null | undefined {
-        return this._multiplierPct;
+    public getPercentageOffset(): number {
+        return this._percentageOffset ?? 0;
     }
-    public setMultiplierPct(value: number | null | undefined): void {
-        this._multiplierPct = value;
+    public setPercentageOffset(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._percentageOffset = null;
+        } else {
+            this._percentageOffset = value;
+        }
     }
 }

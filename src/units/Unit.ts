@@ -1715,13 +1715,13 @@ export class Unit {
                 coZoneRadius             : coZoneRadius,
                 getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
             };
-            const offset        = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts.getOffset(args);
-            const multiplierPct = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts.getMultiplierPct(args);
+            const offset                = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts.getOffset(args);
+            const costPercentageOffset  = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts.getPercentageOffset(args);
             if (offset != null) {
                 amountModifier += offset;
             }
-            if (multiplierPct != null) {
-                costMultiplierPct *= multiplierPct / 100;
+            if (costPercentageOffset != null) {
+                costMultiplierPct += costPercentageOffset;
             }
         }
 

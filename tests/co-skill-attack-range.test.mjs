@@ -337,7 +337,7 @@ test('production promotion filters the new unit, production tile and weather, an
   check(0, 0)
 })
 
-test('tile repair uses the tile, current weather and CO area, with optional and free costs', async () => {
+test('tile repair uses the tile, current weather and CO area, with additive percentageOffset including free and negative costs', async () => {
   const { internal, gameConfig, raw, CoSkillCfg } = await runtime
   const tile = categoryFixture(raw.getTileCategory(), raw.getTileTemplate().map(c => c.getTileTypeId()),
     c => c.getTileCategoryId(), (type, id) => gameConfig.checkIsTileTypeInCategory(type, id))
@@ -347,9 +347,11 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
     tileCategoryId: tile.id, weatherCategoryId: weather.id }
   const skills = [
     { repairAmounts: { offset: 3 } },
-    { repairAmounts: { offset: -1 }, repairCosts: { multiplierPct: 50 } },
-    { repairCosts: { multiplierPct: 80 } },
-    { repairCosts: { multiplierPct: 0 } },
+    { repairAmounts: { offset: -1 }, repairCosts: { percentageOffset: -50 } },
+    { repairCosts: { percentageOffset: -20 } },
+    { repairCosts: { percentageOffset: -30 } },
+    { repairCosts: { percentageOffset: -50 } },
+    { repairCosts: { percentageOffset: 25 } },
   ].map(effect => CoSkillCfg.decode(CoSkillCfg.fromJson({
       persistent: { selfTileCommonAttributes: { conditions, ...effect } },
     }).encode()))
@@ -359,9 +361,10 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
   let tileTypeId = tile.included
   let weatherTypeId = weather.included
   let gridIndex = new GridIndex(1, 0)
-  const ids = [0, 1, 2, 99]
+  let fund = 10000
+  let ids = [0, 1, 2, 99]
   const player = { getCoCurrentSkills: () => ids, getCoZoneRadius: () => 1,
-    getCoGridIndexListOnMap: () => [origin], getFund: () => 10000 }
+    getCoGridIndexListOnMap: () => [origin], getFund: () => fund }
   const repairingTile = Object.assign(Object.create(internal.Tiles_Tile.Tile.prototype), {
     getPlayer: () => player, getGameConfig: () => config, getGridIndex: () => gridIndex,
     getTileTypeId: () => tileTypeId, getTeamIndex: () => 1, getRepairNormalizedHp: () => 2,
@@ -375,7 +378,8 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
     assert.equal(actual.hp, hp)
     assert.equal(actual.cost, cost)
   }
-  check(40, 1600)
+  // 100 + (-50) + (-20) = 30% -> productionCost = 3000 -> 4 HP costs 1200
+  check(40, 1200)
   tileTypeId = tile.excluded
   check(20, 2000)
   tileTypeId = tile.included
@@ -385,26 +389,37 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
   gridIndex = new GridIndex(2, 0)
   check(20, 2000)
   gridIndex = origin
-  ids.push(3)
+  // Positive + negative stacking: 100 + (-50) + (-20) + 25 = 55% -> 4 HP costs 2200
+  ids = [0, 1, 2, 5]
+  check(40, 2200)
+  // Exact -100% total (free repair even with 0 fund): 100 + (-50) + (-20) + (-30) = 0%
+  fund = 0
+  ids = [0, 1, 2, 3]
   check(40, 0)
+  // Below -100% total (unclamped negative cost even with 0 fund): 100 + (-50) + (-20) + (-30) + (-50) = -50%
+  ids = [0, 1, 2, 3, 4]
+  check(40, -2000)
   const { getOffset } = internal.CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairAmounts
-  const { getMultiplierPct } = internal.CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairCosts
+  const { getPercentageOffset } = internal.CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairCosts
   const args = { gameConfig, tileTypeId, weatherTypeId, gridIndex, coZoneRadius: 1,
     getCoGridIndexArrayOnMap: () => [origin] }
   const cfg = i => skills[i].getPersistent().getSelfTileCommonAttributes()
   assert.equal(getOffset({ ...args, cfg: cfg(3) }), null)
-  assert.equal(getMultiplierPct({ ...args, cfg: cfg(0) }), null)
-  assert.equal(getMultiplierPct({ ...args, cfg: cfg(3) }), 0)
+  assert.equal(getPercentageOffset({ ...args, cfg: cfg(0) }), null)
+  assert.equal(getPercentageOffset({ ...args, cfg: cfg(3) }), -30)
+  assert.equal(getPercentageOffset({ ...args, cfg: cfg(5) }), 25)
   assert.equal(getOffset({ ...args, cfg: cfg(0), tileTypeId: tile.excluded }), null)
-  assert.equal(getMultiplierPct({ ...args, cfg: cfg(3), tileTypeId: tile.excluded }), null)
-  const empty = CoSkillCfg.fromJson({ persistent: { selfTileCommonAttributes: {
-    conditions, repairAmounts: {}, repairCosts: {},
-  } } }).getPersistent().getSelfTileCommonAttributes()
-  assert.equal(getOffset({ ...args, cfg: empty }), null)
-  assert.equal(getMultiplierPct({ ...args, cfg: empty }), null)
+  assert.equal(getPercentageOffset({ ...args, cfg: cfg(3), tileTypeId: tile.excluded }), null)
+  for (const repairCosts of [{}, { percentageOffset: 0 }]) {
+    const empty = CoSkillCfg.fromJson({ persistent: { selfTileCommonAttributes: {
+      conditions, repairAmounts: {}, repairCosts,
+    } } }).getPersistent().getSelfTileCommonAttributes()
+    assert.equal(getOffset({ ...args, cfg: empty }), null)
+    assert.equal(getPercentageOffset({ ...args, cfg: empty }), null)
+  }
 })
 
-  test('loaded-unit repair uses the repairing unit shared conditions, additive offsets and multiplicative optional costs', async () => {
+  test('loaded-unit repair uses the repairing unit shared conditions and additive repair amount and cost percentage offsets', async () => {
     const { internal, gameConfig, raw, CoSkillCfg, SelfUnitCommonAttributes } = await runtime
     const unitCategory = categoryFixture(raw.getUnitCategory(), raw.getUnitTemplate().map(c => c.getUnitTypeId()),
       c => c.getUnitCategoryId(), (type, id) => gameConfig.checkIsUnitTypeInCategory(type, id))
@@ -417,17 +432,21 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
     const origin = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0)
     const effects = [
       { repairAmounts: { offset: 3 } },
-      { repairAmounts: { offset: -1 }, repairCosts: { multiplierPct: 50 } },
-      { repairCosts: { multiplierPct: 80 } },
+      { repairAmounts: { offset: -1 }, repairCosts: { percentageOffset: -50 } },
+      { repairCosts: { percentageOffset: -20 } },
+      { repairCosts: { percentageOffset: -60 } },
+      { repairCosts: { percentageOffset: 40 } },
     ]
     const skills = effects.map(effect => CoSkillCfg.fromJson({
       persistent: { selfUnitCommonAttributes: { conditions, ...effect },
         selfTileCommonAttributes: { conditions: { coSkillAreaTypeId: 2, tileCategoryId: 1, weatherCategoryId: 1 },
-          repairAmounts: { offset: 9 }, repairCosts: { multiplierPct: 25 } } },
+          repairAmounts: { offset: 9 }, repairCosts: { percentageOffset: -75 } } },
     }))
     const config = Object.assign(Object.create(gameConfig), { getCoSkillCfg: id => skills[id] })
-    const player = { getCoCurrentSkills: () => [0, 1, 2, 99], getCoZoneRadius: () => 1,
-      getCoGridIndexListOnMap: () => [origin], getFund: () => 10000 }
+    let skillIds = [0, 1, 2, 99]
+    let fund = 10000
+    const player = { getCoCurrentSkills: () => skillIds, getCoZoneRadius: () => 1,
+      getCoGridIndexListOnMap: () => [origin], getFund: () => fund }
     let args, repairingUnit
     for (const unitTypeId of [unitCategory.excluded, unitCategory.included]) {
       for (const tileTypeId of [tileCategory.excluded, tileCategory.included]) {
@@ -453,37 +472,57 @@ test('tile repair uses the tile, current weather and CO area, with optional and 
                 && weatherTypeId === weather.included && (isCoOnboard || distance <= 1)
               const result = repairingUnit.getNormalizedRepairAmountAndCostModifier()
               assert.equal(result.amountModifier, matches ? 2 : 0)
-              assert.equal(result.costMultiplierPct, matches ? 40 : 100)
+              assert.equal(result.costMultiplierPct, matches ? 30 : 100)
               const loadedUnit = { getLoaderUnitId: () => 10, checkIsFullHp: () => false,
                 getNormalizedMaxHp: () => 10, getNormalizedCurrentHp: () => 1, getCurrentHp: () => 10,
                 getProductionFinalCost: () => 10000, getPlayer: () => player,
                 getUnitTypeId: () => unitCategory.excluded }
               const repair = repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit)
               assert.equal(repair.hp, matches ? 40 : 20)
-              assert.equal(repair.cost, matches ? 1600 : 2000)
+              assert.equal(repair.cost, matches ? 1200 : 2000)
             }
           }
         }
       }
     }
+    // Check positive + negative stacking, free (0%), and unclamped negative (< 0%) with 0 fund
+    const loadedUnit = { getLoaderUnitId: () => 10, checkIsFullHp: () => false,
+      getNormalizedMaxHp: () => 10, getNormalizedCurrentHp: () => 1, getCurrentHp: () => 10,
+      getProductionFinalCost: () => 10000, getPlayer: () => player,
+      getUnitTypeId: () => unitCategory.excluded }
+    skillIds = [0, 1, 2, 4]
+    assert.equal(repairingUnit.getNormalizedRepairAmountAndCostModifier().costMultiplierPct, 70)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).hp, 40)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).cost, 2800)
+    fund = 0
+    skillIds = [0, 1, 2, 3]
+    assert.equal(repairingUnit.getNormalizedRepairAmountAndCostModifier().costMultiplierPct, -30)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).hp, 40)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).cost, -1200)
+    skillIds = [0, 1, 1]
+    assert.equal(repairingUnit.getNormalizedRepairAmountAndCostModifier().costMultiplierPct, 0)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).hp, 30)
+    assert.equal(repairingUnit.getRepairHpAndCostForLoadedUnit(loadedUnit).cost, 0)
+
     const { getOffset } = internal.CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts
-    const { getMultiplierPct } = internal.CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts
+    const { getPercentageOffset } = internal.CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts
     for (const cfg of [null, undefined, SelfUnitCommonAttributes.fromJson({ conditions }),
       SelfUnitCommonAttributes.fromJson({ conditions, repairAmounts: {}, repairCosts: {} }),
-      SelfUnitCommonAttributes.fromJson({ repairAmounts: { offset: 1 }, repairCosts: { multiplierPct: 0 } })]) {
+      SelfUnitCommonAttributes.fromJson({ conditions, repairCosts: { percentageOffset: 0 } }),
+      SelfUnitCommonAttributes.fromJson({ repairAmounts: { offset: 1 }, repairCosts: { percentageOffset: -50 } })]) {
       assert.equal(getOffset({ ...args, cfg }), null)
-      assert.equal(getMultiplierPct({ ...args, cfg }), null)
+      assert.equal(getPercentageOffset({ ...args, cfg }), null)
     }
     const amountCfg = SelfUnitCommonAttributes.fromJson({ conditions, repairAmounts: { offset: -1 } })
     assert.equal(getOffset({ ...args, cfg: amountCfg }), -1)
     assert.equal(getOffset({ ...args, cfg: amountCfg, tileTypeId: tileCategory.excluded }), null)
-    for (const cost of [undefined, 0, 50, 100]) {
+    for (const cost of [undefined, 0, -150, -50, 50]) {
       const cfg = SelfUnitCommonAttributes.decode(SelfUnitCommonAttributes.fromJson({
-        conditions, repairCosts: { multiplierPct: cost },
+        conditions, repairCosts: { percentageOffset: cost },
       }).encode())
       assert.equal(getOffset({ ...args, cfg }), null)
-      assert.equal(getMultiplierPct({ ...args, cfg }), cost ?? null)
-      assert.equal(getMultiplierPct({ ...args, cfg, tileTypeId: tileCategory.excluded }), null)
+      assert.equal(getPercentageOffset({ ...args, cfg }), (cost == null || cost === 0) ? null : cost)
+      assert.equal(getPercentageOffset({ ...args, cfg, tileTypeId: tileCategory.excluded }), null)
     }
   })
 
