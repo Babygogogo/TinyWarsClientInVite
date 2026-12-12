@@ -285,6 +285,7 @@ export * as CoSkills_Utils_InstantManual_SelfPrimaryAmmo from "./coSkills/utils/
 export * as CoSkills_Utils_InstantManual_SelfPromotion from "./coSkills/utils/instantManual/SelfPromotion.ts";
 export * as CoSkills_Utils_InstantManual_SelfActionState from "./coSkills/utils/instantManual/SelfActionState.ts";
 export * as CoSkills_Utils_InstantPeriodic_Conditions from "./coSkills/utils/instantPeriodic/Conditions.ts";
+export * as CoSkills_Utils_InstantPeriodic_Fund from "./coSkills/utils/instantPeriodic/Fund.ts";
 export * as Common_Model_CommonModel from "./common/model/CommonModel.ts";
 export * as Common_Model_CommonProxy from "./common/model/CommonProxy.ts";
 export * as Common_View_CommonAlertPanel from "./common/view/CommonAlertPanel.ts";

@@ -1,19 +1,23 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
+import { Fund as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund, type FundJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund } from "./InstantPeriodic/Fund.js";
 import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes } from "./InstantPeriodic/UnitAttributes.js";
 
 export interface InstantPeriodicJson extends $ProtoSchemaJsonBase {
     unitAttributes?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
+    fund?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined;
 }
 
 export class InstantPeriodic extends $ProtoSchemaBase {
     private _unitAttributes?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
+    private _fund?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined;
 
     public static fromJson(obj: InstantPeriodicJson): InstantPeriodic {
         return new InstantPeriodic().loadJson(obj);
     }
     public override loadJson(obj: InstantPeriodicJson): this {
         this.setUnitAttributes(obj.unitAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.fromJson(obj.unitAttributes) : null);
+        this.setFund(obj.fund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund.fromJson(obj.fund) : null);
         return this;
     }
     public override toJson(obj?: InstantPeriodicJson): InstantPeriodicJson {
@@ -23,6 +27,11 @@ export class InstantPeriodic extends $ProtoSchemaBase {
             const value = this.getUnitAttributes();
             (value != null) && (obj.unitAttributes = value.toJson());
         }
+
+        {
+            const value = this.getFund();
+            (value != null) && (obj.fund = value.toJson());
+        }
         return obj;
     }
 
@@ -31,6 +40,13 @@ export class InstantPeriodic extends $ProtoSchemaBase {
             const value = this.getUnitAttributes();
             if (value != null) {
                 value.toWriter(writer.uint32(10).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getFund();
+            if (value != null) {
+                value.toWriter(writer.uint32(18).fork()).ldelim();
             }
         }
 
@@ -49,6 +65,10 @@ export class InstantPeriodic extends $ProtoSchemaBase {
             switch (tag >>> 3) {
                 case 1:
                     msg.setUnitAttributes($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.decode(reader, reader.uint32()));
+                    break;
+
+                case 2:
+                    msg.setFund($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -79,5 +99,18 @@ export class InstantPeriodic extends $ProtoSchemaBase {
     }
     public createIfNotExistsUnitAttributes(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes {
         return this._unitAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes();
+    }
+
+    public checkHasFund(): boolean {
+        return this._fund != null;
+    }
+    public getFund(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined {
+        return this._fund;
+    }
+    public setFund(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined): void {
+        this._fund = value;
+    }
+    public createIfNotExistsFund(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund {
+        return this._fund ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund();
     }
 }
