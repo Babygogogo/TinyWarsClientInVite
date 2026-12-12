@@ -9,5 +9,5 @@ export function getNewDatabaseName(): string {
     return "New" + getOldDatabaseName();
 }
 export function getNewDatabaseVersion(): number {
-    return 8;
+    return 9;
 }

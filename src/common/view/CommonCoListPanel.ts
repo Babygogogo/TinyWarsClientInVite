@@ -4,7 +4,6 @@ import {
     Helpers_ImageSource,
     Lang_TextType,
     Players_Constants,
-    RogueLike_War,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -58,7 +57,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _doApplyOpenData(): Promise<void> {
         this._updateComponentsForLanguage();
         this._updateListCo();
-        this._updateBtnTalent();
     }
     protected override async _onClosed(): Promise<void> {
         await Promise.all([
@@ -105,18 +103,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateComponentsForLanguage(): void {
         this._labelTitle.setLangText(Lang_TextType.TextType.B0140);
         this._btnTalent.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
-    }
-
-    private _updateBtnTalent(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        this._btnTalent.setIsVisible(
-            (war instanceof RogueLike_War.War)                                                      ||
-            (war.getPlayerManager().getAllPlayers().some(v => v.getOwnedTalentArray().length > 0)),
-        );
     }
 
     private async _updateListCo(): Promise<void> {

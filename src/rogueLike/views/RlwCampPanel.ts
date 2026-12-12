@@ -206,7 +206,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             });
         }
 
-        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
             gameConfig         : gameConfig,
             playerEntries      : playerEntries,
