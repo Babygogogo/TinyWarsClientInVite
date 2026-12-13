@@ -2,15 +2,18 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions } from "./AfterBattle/Conditions.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund } from "./AfterBattle/SelfFund.js";
+import { UnitPromotion as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion, type UnitPromotionJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion } from "./AfterBattle/UnitPromotion.js";
 
 export interface AfterBattleJson extends $ProtoSchemaJsonBase {
     conditions?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions | null | undefined;
     selfFund?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund | null | undefined;
+    unitPromotion?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined;
 }
 
 export class AfterBattle extends $ProtoSchemaBase {
     private _conditions?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions | null | undefined;
     private _selfFund?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund | null | undefined;
+    private _unitPromotion?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined;
 
     public static fromJson(obj: AfterBattleJson): AfterBattle {
         return new AfterBattle().loadJson(obj);
@@ -18,6 +21,7 @@ export class AfterBattle extends $ProtoSchemaBase {
     public override loadJson(obj: AfterBattleJson): this {
         this.setConditions(obj.conditions != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions.fromJson(obj.conditions) : null);
         this.setSelfFund(obj.selfFund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund.fromJson(obj.selfFund) : null);
+        this.setUnitPromotion(obj.unitPromotion != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion.fromJson(obj.unitPromotion) : null);
         return this;
     }
     public override toJson(obj?: AfterBattleJson): AfterBattleJson {
@@ -31,6 +35,11 @@ export class AfterBattle extends $ProtoSchemaBase {
         {
             const value = this.getSelfFund();
             (value != null) && (obj.selfFund = value.toJson());
+        }
+
+        {
+            const value = this.getUnitPromotion();
+            (value != null) && (obj.unitPromotion = value.toJson());
         }
         return obj;
     }
@@ -47,6 +56,13 @@ export class AfterBattle extends $ProtoSchemaBase {
             const value = this.getSelfFund();
             if (value != null) {
                 value.toWriter(writer.uint32(18).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getUnitPromotion();
+            if (value != null) {
+                value.toWriter(writer.uint32(26).fork()).ldelim();
             }
         }
 
@@ -69,6 +85,10 @@ export class AfterBattle extends $ProtoSchemaBase {
 
                 case 2:
                     msg.setSelfFund($Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund.decode(reader, reader.uint32()));
+                    break;
+
+                case 3:
+                    msg.setUnitPromotion($Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -112,5 +132,18 @@ export class AfterBattle extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfFund(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund {
         return this._selfFund ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund();
+    }
+
+    public checkHasUnitPromotion(): boolean {
+        return this._unitPromotion != null;
+    }
+    public getUnitPromotion(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined {
+        return this._unitPromotion;
+    }
+    public setUnitPromotion(value: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined): void {
+        this._unitPromotion = value;
+    }
+    public createIfNotExistsUnitPromotion(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion {
+        return this._unitPromotion ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion();
     }
 }

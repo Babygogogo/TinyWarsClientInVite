@@ -235,8 +235,8 @@ export * as CoSkills_Utils_DataGeneratorForUseCoSkill from "./coSkills/utils/Dat
 export * as CoSkills_Utils_Executor from "./coSkills/utils/Executor.ts";
 export * as CoSkills_Utils_InstantMisc_AfterBattle_Conditions from "./coSkills/utils/instantMisc/afterBattle/Conditions.ts";
 export * as CoSkills_Utils_InstantMisc_AfterBattle_SelfFund from "./coSkills/utils/instantMisc/afterBattle/SelfFund.ts";
+export * as CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion from "./coSkills/utils/instantMisc/afterBattle/UnitPromotion.ts";
 export * as CoSkills_Utils_InstantMisc_SelfUnitHpAfterWait from "./coSkills/utils/instantMisc/SelfUnitHpAfterWait.ts";
-export * as CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle from "./coSkills/utils/instantMisc/SelfUnitPromotionAfterBattle.ts";
 export * as CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingPermissions from "./coSkills/utils/persistent/selfUnitCommonAttributes/CoBoardingPermissions.ts";
 export * as CoSkills_Utils_Persistent_SelfTileCommonAttributes_UnitProductionPermissions from "./coSkills/utils/persistent/selfTileCommonAttributes/UnitProductionPermissions.ts";
 export * as CoSkills_Utils_Persistent_SelfTileCommonAttributes_Conditions from "./coSkills/utils/persistent/selfTileCommonAttributes/Conditions.ts";

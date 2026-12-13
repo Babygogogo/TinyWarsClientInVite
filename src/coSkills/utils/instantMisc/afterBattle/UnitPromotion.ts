@@ -1,8 +1,10 @@
 import {
-    type GameConfigs_GameConfig,
+    CoSkills_Utils_InstantMisc_AfterBattle_Conditions,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
-} from "../../../internal.ts";
-import type { SelfUnitPromotionAfterBattle } from "../../../proto/schema/CommonProto/Config/CoSkillCfg/InstantMisc/SelfUnitPromotionAfterBattle.ts";
+    type GameConfigs_GameConfig,
+} from "../../../../internal.ts";
+import type { AfterBattle } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg/InstantMisc/AfterBattle.ts";
 
 export function getTotalOffset({
     cfg,
@@ -15,7 +17,7 @@ export function getTotalOffset({
     targetLostNormalizedHp,
     isTargetKilled,
 }: {
-    cfg                         : SelfUnitPromotionAfterBattle | null | undefined;
+    cfg                         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<AfterBattle>;
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
     unitTypeId                  : number;
     isCoOnboard                 : boolean;
@@ -29,16 +31,14 @@ export function getTotalOffset({
         return 0;
     }
 
-    {
-        const unitCategoryId = cfg.getUnitCategoryId();
-        if ((unitCategoryId != null) && (!gameConfig.checkIsUnitTypeInCategory(unitTypeId, unitCategoryId))) {
-            return 0;
-        }
-    }
-
-    if ((!isCoOnboard)                                                  &&
-        (!gridIndex.checkIsInsideCoSkillArea({
-            coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
+    const unitPromotion = cfg.getUnitPromotion();
+    if ((unitPromotion == null)                                                     ||
+        (!CoSkills_Utils_InstantMisc_AfterBattle_Conditions.checkIsMeet({
+            conditions               : cfg.getConditions(),
+            gameConfig               : gameConfig,
+            unitTypeId               : unitTypeId,
+            isCoOnboard              : isCoOnboard,
+            gridIndex                : gridIndex,
             coZoneRadius             : coZoneRadius,
             getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
         }))
@@ -46,7 +46,7 @@ export function getTotalOffset({
         return 0;
     }
 
-    const arr = cfg.getOffsetFromDamageDealt();
+    const arr = unitPromotion.getOffsetFromDamageDealt();
     return (arr.length ? arr[Math.min(targetLostNormalizedHp, arr.length - 1)] : 0)
-        + (isTargetKilled ? cfg.getOffsetFromKill() : 0);
+        + (isTargetKilled ? unitPromotion.getOffsetFromKill() : 0);
 }

@@ -3,7 +3,7 @@ import {
     AuxiliaryTypes_GridIndex,
     Cos_Constants,
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund,
-    CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle,
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion,
     DamageCalculators_Constants,
     Destructions_Utils,
     Helpers_Misc,
@@ -601,8 +601,8 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
         const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
         let offset                      = 0;
         for (const skillId of currentSkills) {
-            offset += CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle.getTotalOffset({
-                cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfUnitPromotionAfterBattle(),
+            offset += CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion.getTotalOffset({
+                cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
                 gameConfig               : gcData,
                 unitTypeId               : attackerUnitTypeId,
                 coZoneRadius             : attackerCoZoneRadius,
