@@ -6338,6 +6338,10 @@ export const ClientErrorCode = {
     RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23 : 1006334,
     RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24 : 1006335,
     RogueLike_Utils_GetErrorCodeForRogueLikeMapData_25 : 1006336,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_26 : 1006337,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_27 : 1006338,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_28 : 1006339,
+    RogueLike_Utils_GetErrorCodeForRogueLikeMapData_29 : 1006340,
 } as const;
 
 export type ClientErrorCode = typeof ClientErrorCode[keyof typeof ClientErrorCode];

@@ -36,8 +36,17 @@ export const AllRarityIdArray = [
     RarityId.Legendary,
 ];
 
-export const MaxNameLength             = 30;
-export const MaxDescLength             = 1000;
-export const MaxMapsCount              = 100;
-export const MaxExtraLinkLength        = 100;
-export const MaxPresetTalentStackCount = 100;
+export const MaxNameLength                   = 30;
+export const MaxDescLength                   = 1000;
+export const MaxMapsCount                    = 100;
+export const MaxExtraLinkLength              = 100;
+export const MaxPresetTalentStackCount       = 100;
+export const DefaultPostBattleTalentDrawCount = 1;
+export const MinPostBattleTalentDrawCount    = 0;
+export const MaxPostBattleTalentDrawCount    = 10;
+export const MinPostBattleTalentChoiceCount  = 1;
+export const MaxPostBattleTalentChoiceCount  = 10;
+export const DefaultPostBattleSkipRewardGold = 100;
+export const MinPostBattleSkipRewardGold     = 0;
+export const MinShopTalentSlotCount          = 0;
+export const MaxShopTalentSlotCount          = 20;

@@ -21,6 +21,8 @@ const runtime = (async () => {
     'SinglePlayerMode/SpmWarSaveSlotExtraData',
     'WarSerialization/SerialWar',
     'Map/MapRawData',
+    'Map/RogueLikeMapData',
+    'Map/RlwDifficultyRuleData',
     'NetMessage/MsgRlwGetLeaderboard/S',
     'NetMessage/MsgRlwGetUserSaveTimestamps/S',
     'NetMessage/MsgRlwGetUserSaveFullData/S',
@@ -53,9 +55,11 @@ const runtime = (async () => {
   const panelDict = {
     CommonBlockPanel: 'CommonBlockPanel',
     CommonAlertPanel: 'CommonAlertPanel',
+    CommonConfirmPanel: 'CommonConfirmPanel',
     CommonHelpPanel: 'CommonHelpPanel',
     CommonInputPanel: 'CommonInputPanel',
     CommonInputIntegerPanel: 'CommonInputIntegerPanel',
+    MeRlwDifficultyPlayerTalentPanel: 'MeRlwDifficultyPlayerTalentPanel',
     RlwCampaignListPanel: 'RlwCampaignListPanel',
     RlwOwnedTalentListPanel: 'RlwOwnedTalentListPanel',
     RlwPostBattleConfirmPanel: 'RlwPostBattleConfirmPanel',
@@ -2232,5 +2236,418 @@ test('RlwLeaderboardPanel, RlwRunSummaryPanel, and RlwPostBattleConfirmPanel for
     internal.Lang_Constants = origLangConstants
     Object.assign(internal.Lang_Utils, origLangUtils)
     internal.RogueLike_Utils.getDifficultyNameTextType = origGetDiffText
+  }
+})
+
+test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', async () => {
+  const { internal, proto, openedPanels, flowEvents, resetEvents } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const noop = () => {}
+  const makeTrackedLabel = () => ({
+    text: '',
+    langText: null,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setTextColor: noop,
+    setIsVisible: noop,
+  })
+  const makeTrackedBtn = () => ({
+    text: '',
+    langText: null,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+  })
+  const makeTrackedList = () => {
+    const list = {
+      rendererCls: null,
+      boundData: [],
+      setItemRendererClass(cls) { list.rendererCls = cls },
+      removeAllItems: async () => { list.boundData = [] },
+      bindData: async arr => { list.boundData = arr },
+    }
+    return list
+  }
+  class MockUiPanel {
+    constructor() {
+      this._openData = null
+      this._panelConfig = null
+      this._uiListeners = []
+      this._notifyListeners = []
+      this._isClosed = false
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _setUiListenerArray(list) { this._uiListeners = list }
+    _setNotifyListenerArray(list) { this._notifyListeners = list }
+    _setIsTouchMaskEnabled() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    closePanel() { this._isClosed = true }
+    async _onClosed() {}
+  }
+  class MockUiListItemRenderer {
+    constructor() { this._openData = null }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+  }
+
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origGameConfigsProvider = internal.GameConfigs_Provider
+  const origGetWorldSave = provider.getWorldSave
+  const origLangUtils = { ...internal.Lang_Utils }
+  const fakeConfig = { getRogueLikeTalentCfg: id => (id === 11 ? { getRarity: () => 1 } : null) }
+
+  Object.assign(internal, {
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeConfig,
+      getLatestGameConfig: async () => fakeConfig,
+    },
+  })
+  internal.Lang_Utils.getFormattedText = (key, ...args) => `${key}:${args.join(',')}`
+
+  const loadPanel = filename => {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const context = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(compiled, context)
+    return context.exports
+  }
+
+  try {
+    const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
+    const panel = new RlwTalentRewardPanelMod.Panel()
+    panel._imgMask = {}
+    panel._group = {}
+    panel._labelTitle = makeTrackedLabel()
+    panel._labelStatus = makeTrackedLabel()
+    panel._listOffer = makeTrackedList()
+    panel._btnOwnedTalents = makeTrackedBtn()
+    panel._btnSkip = makeTrackedBtn()
+    panel.updateOnLoadedSkin()
+
+    // Case 1: Multi-draw with skipRewardGold = 100 and remaining draws = 1 (total 2 left including current)
+    const wsMulti = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.PostBattleReward,
+      gold: 50,
+      coId: 10001,
+      ownedTalentArray: [],
+      postBattleTalentOfferArray: [11],
+      postBattleRemainingDrawCount: 1,
+      postBattleSkipRewardGold: 100,
+    })
+    provider.getWorldSave = async () => wsMulti
+    await panel._doApplyOpenData()
+
+    assert.equal(panel._btnSkip.text, 'RlwSkip (+100)')
+    assert.ok(panel._labelStatus.text.includes('RlwFormatPostBattleRemainingDraws:2'))
+
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._btnSkip).callback.call(panel)
+    assert.equal(openedPanels[0].panel, 'CommonConfirmPanel')
+    assert.equal(openedPanels[0].data.getContent(), 'RlwFormatConfirmSkipPostBattleRewardWithGold:100')
+
+    // When MsgRlwClaimTalentReward returns a WorldSave still in PostBattleReward, panel stays open and updates
+    const wsNextDraw = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.PostBattleReward,
+      gold: 150,
+      coId: 10001,
+      ownedTalentArray: [],
+      postBattleTalentOfferArray: [11],
+      postBattleRemainingDrawCount: 0,
+      postBattleSkipRewardGold: 100,
+    })
+    provider.getWorldSave = async () => wsNextDraw
+    resetEvents()
+    panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
+      data: { msg: { getWorldSave: () => wsNextDraw } },
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(panel._isClosed, false)
+    assert.equal(flowEvents.length, 0)
+    assert.equal(panel._labelStatus.text.includes('RlwFormatPostBattleRemainingDraws'), false)
+
+    // Case 2: Skip reward gold = 0 uses A1039 and plain RlwSkip
+    const wsZeroGold = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.PostBattleReward,
+      gold: 150,
+      coId: 10001,
+      ownedTalentArray: [],
+      postBattleTalentOfferArray: [11],
+      postBattleRemainingDrawCount: 0,
+      postBattleSkipRewardGold: 0,
+    })
+    provider.getWorldSave = async () => wsZeroGold
+    await panel._doApplyOpenData()
+    assert.equal(panel._btnSkip.langText, 'RlwSkip')
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._btnSkip).callback.call(panel)
+    assert.equal(openedPanels[0].data.getContent(), 'A1039')
+
+    // Transitioning to LevelReady closes panel and navigates to camp
+    const wsDone = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      phase: internal.RogueLike_Constants.RunPhase.LevelReady,
+    })
+    resetEvents()
+    panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
+      data: { msg: { getWorldSave: () => wsDone } },
+    })
+    assert.equal(panel._isClosed, true)
+    assert.deepEqual(flowEvents, ['gotoRlwCampPanel'])
+  } finally {
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.GameConfigs_Provider = origGameConfigsProvider
+    provider.getWorldSave = origGetWorldSave
+    Object.assign(internal.Lang_Utils, origLangUtils)
+  }
+})
+
+test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCount, postBattleTalentChoiceCount, postBattleSkipRewardGold, and shopTalentSlotCount', async () => {
+  const { internal, proto, openedPanels, resetEvents } = await runtime
+
+  const noop = () => {}
+  const makeTrackedLabel = () => ({
+    text: '',
+    langText: null,
+    color: 0,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setTextColor(c) { this.color = c },
+  })
+  const makeTrackedBtn = () => ({
+    alpha: 1,
+    bold: false,
+    color: 0,
+    langText: null,
+    setAlpha(a) { this.alpha = a },
+    setTextBold(b) { this.bold = b },
+    setTextColor(c) { this.color = c },
+    setLangText(v) { this.langText = v },
+  })
+  class MockUiPanel {
+    constructor() {
+      this._openData = null
+      this._uiListeners = []
+      this._notifyListeners = []
+    }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _setUiListenerArray(list) { this._uiListeners = list }
+    _setNotifyListenerArray(list) { this._notifyListeners = list }
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    closePanel() {}
+    async _onClosed() {}
+  }
+
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origSoundsPlayer = internal.Sounds_SoundPlayer
+  const origSoundsConstants = internal.Sounds_Constants
+  const origFloatText = internal.FloatText
+  const origGraphicsConstants = internal.Graphics_Constants
+  const origNumbersConstants = internal.Numbers_Constants
+  const origClientErrorCode = internal.Utils_ClientErrorCode
+  const origLangUtils = { ...internal.Lang_Utils }
+  const origGetDiffTalentsSummary = internal.RogueLike_Utils.getDifficultyPlayerTalentCountSummary
+  const origGetErrDiffTalents = internal.RogueLike_Utils.getErrorCodeForDifficultyPlayerTalentArray
+  const origGetErrRlwMap = internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData
+
+  const floatTexts = []
+  Object.assign(internal, {
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    Sounds_Constants: { ShortSfxCode: { ButtonNeutral01: 1, ButtonCancel01: 2 } },
+    FloatText: { showLang: code => floatTexts.push(code) },
+    Graphics_Constants: { ColorValue: { White: 0xFFFFFF, Red: 0xFF0000, Green: 0x00FF00, Yellow: 0xFFFF00, Dark: 0x808080 } },
+    Numbers_Constants: { MaxInt32: 2147483647 },
+    Utils_ClientErrorCode: { ClientErrorCode: { NoError: 0, RogueLike_Utils_GetErrorCodeForRogueLikeMapData_06: 6 } },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'Rule0'
+  internal.RogueLike_Utils.getDifficultyPlayerTalentCountSummary = () => ({ forcesCount: 0, totalStacks: 0 })
+  internal.RogueLike_Utils.getErrorCodeForDifficultyPlayerTalentArray = () => 0
+  internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData = () => 0
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/mapEditors/views/MeRlwMapDataPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+
+  try {
+    const rule = proto.RlwDifficultyRuleData.fromJson({
+      difficultyId: 2,
+      templateWarRuleId: 0,
+      standardTurns: 10,
+      standardOperationsCount: 50,
+      scoreMultiplierPct: 100,
+      guaranteedScore: 1000,
+      postBattleSkipRewardGold: 100,
+      rewardRarityWeightMultipliers: [80, 70, 50, 25, 10],
+      shopRarityWeightMultipliers: [80, 70, 50, 25, 10],
+      playerTalentArray: [],
+    })
+    const rlwData = proto.RogueLikeMapData.fromJson({
+      rlwCampaignId: 1,
+      levelId: 1,
+      revision: 0,
+      difficultyRuleArray: [],
+    })
+    rlwData.setDifficultyRuleArray([rule])
+
+    let isMapModified = false
+    const fakeWar = {
+      getIsReviewingMap: () => false,
+      getRogueLikeMapData: () => rlwData,
+      getTemplateWarRuleArray: () => [{ getRuleId: () => 0, getRuleNameArray: () => [] }],
+      getPlayersCountUnneutral: () => 2,
+      getGcData: () => ({
+        getRogueLikeGlobalCfg: () => ({
+          getPostBattleTalentChoiceCount: () => 3,
+          getShopTalentSlotCount: () => 4,
+        }),
+      }),
+      setIsMapModified: v => { isMapModified = v },
+      serializeForMap: async () => proto.MapRawData.fromJson({ playersCountUnneutral: 2, rogueLikeMapData: rlwData.toJson() }),
+    }
+
+    const panel = new context.exports.Panel()
+    panel._imgMask = {}
+    panel._group = {}
+    panel._btnClose = {}
+    panel._groupTitle = { arrangeItems: noop }
+    for (const k of [
+      '_btnEasy', '_btnNormal', '_btnHard', '_btnNightmare',
+    ]) {
+      panel[k] = makeTrackedBtn()
+    }
+    for (const k of [
+      '_groupHelpEnableDifficulty', '_groupToggleDifficulty',
+      '_groupHelpTemplateWarRule', '_groupModifyTemplateWarRule',
+      '_groupHelpStandardTurns', '_groupModifyStandardTurns',
+      '_groupHelpStandardOps', '_groupModifyStandardOps',
+      '_groupHelpScoreMultiplierPct', '_groupModifyScoreMultiplierPct',
+      '_groupHelpGuaranteedScore', '_groupModifyGuaranteedScore',
+      '_groupHelpPostBattleTalentDrawCount', '_groupModifyPostBattleTalentDrawCount',
+      '_groupHelpPostBattleTalentChoiceCount', '_groupModifyPostBattleTalentChoiceCount',
+      '_groupHelpPostBattleSkipRewardGold', '_groupModifyPostBattleSkipRewardGold',
+      '_groupHelpRewardRarityMultipliers', '_groupModifyRewardRarityMultipliers',
+      '_groupHelpShopTalentSlotCount', '_groupModifyShopTalentSlotCount',
+      '_groupHelpShopRarityMultipliers', '_groupModifyShopRarityMultipliers',
+      '_groupHelpPlayerTalents', '_groupModifyPlayerTalents',
+    ]) {
+      panel[k] = {}
+    }
+    for (const k of [
+      '_labelTitle', '_labelMapInfo',
+      '_labelEnableDifficultyTitle', '_labelEnableDifficulty',
+      '_labelTemplateWarRuleTitle', '_labelTemplateWarRule',
+      '_labelStandardTurnsTitle', '_labelStandardTurns',
+      '_labelStandardOpsTitle', '_labelStandardOps',
+      '_labelScoreMultiplierPctTitle', '_labelScoreMultiplierPct',
+      '_labelGuaranteedScoreTitle', '_labelGuaranteedScore',
+      '_labelPostBattleTalentDrawCountTitle', '_labelPostBattleTalentDrawCount',
+      '_labelPostBattleTalentChoiceCountTitle', '_labelPostBattleTalentChoiceCount',
+      '_labelPostBattleSkipRewardGoldTitle', '_labelPostBattleSkipRewardGold',
+      '_labelRewardRarityMultipliersTitle', '_labelRewardRarityMultipliers',
+      '_labelShopTalentSlotCountTitle', '_labelShopTalentSlotCount',
+      '_labelShopRarityMultipliersTitle', '_labelShopRarityMultipliers',
+      '_labelPlayerTalentsTitle', '_labelPlayerTalents',
+      '_labelStatus',
+    ]) {
+      panel[k] = makeTrackedLabel()
+    }
+
+    panel.updateOnLoadedSkin()
+    panel.setOpenData({ war: fakeWar })
+    await panel._doApplyOpenData()
+
+    assert.equal(panel._labelPostBattleTalentDrawCount.text, 'B0543 (1)')
+    assert.equal(panel._labelPostBattleTalentChoiceCount.text, 'B0543 (3)')
+    assert.equal(panel._labelPostBattleSkipRewardGold.text, '100')
+    assert.equal(panel._labelShopTalentSlotCount.text, 'B0543 (4)')
+
+    // Edit postBattleTalentDrawCount -> invalid rejected, valid 2 applied, empty clears back to null
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentDrawCount).callback.call(panel)
+    assert.equal(openedPanels[0].panel, 'CommonInputPanel')
+    openedPanels[0].data.callback({ getInputText: () => '99', closePanel: noop })
+    assert.equal(floatTexts.at(-1), 'A0098')
+    assert.equal(rule.getPostBattleTalentDrawCount() ?? null, null)
+    openedPanels[0].data.callback({ getInputText: () => '2', closePanel: noop })
+    assert.equal(rule.getPostBattleTalentDrawCount(), 2)
+    assert.equal(panel._labelPostBattleTalentDrawCount.text, '2')
+    assert.equal(isMapModified, true)
+
+    openedPanels[0].data.callback({ getInputText: () => '', closePanel: noop })
+    assert.equal(rule.getPostBattleTalentDrawCount(), null)
+    assert.equal(panel._labelPostBattleTalentDrawCount.text, 'B0543 (1)')
+
+    // Edit postBattleTalentChoiceCount -> 5
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentChoiceCount).callback.call(panel)
+    openedPanels[0].data.callback({ getInputText: () => '5', closePanel: noop })
+    assert.equal(rule.getPostBattleTalentChoiceCount(), 5)
+    assert.equal(panel._labelPostBattleTalentChoiceCount.text, '5')
+
+    // Edit postBattleSkipRewardGold -> 250 via CommonInputIntegerPanel
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleSkipRewardGold).callback.call(panel)
+    assert.equal(openedPanels[0].panel, 'CommonInputIntegerPanel')
+    assert.equal(openedPanels[0].data.currentValue, 100)
+    openedPanels[0].data.callback(250)
+    assert.equal(rule.getPostBattleSkipRewardGold(), 250)
+    assert.equal(panel._labelPostBattleSkipRewardGold.text, '250')
+
+    // Edit shopTalentSlotCount -> 0
+    resetEvents()
+    panel._uiListeners.find(v => v.ui === panel._groupModifyShopTalentSlotCount).callback.call(panel)
+    openedPanels[0].data.callback({ getInputText: () => '0', closePanel: noop })
+    assert.equal(rule.getShopTalentSlotCount(), 0)
+    assert.equal(panel._labelShopTalentSlotCount.text, '0')
+    await new Promise(resolve => setImmediate(resolve))
+  } finally {
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Sounds_SoundPlayer = origSoundsPlayer
+    internal.Sounds_Constants = origSoundsConstants
+    internal.FloatText = origFloatText
+    internal.Graphics_Constants = origGraphicsConstants
+    internal.Numbers_Constants = origNumbersConstants
+    internal.Utils_ClientErrorCode = origClientErrorCode
+    Object.assign(internal.Lang_Utils, origLangUtils)
+    internal.RogueLike_Utils.getDifficultyPlayerTalentCountSummary = origGetDiffTalentsSummary
+    internal.RogueLike_Utils.getErrorCodeForDifficultyPlayerTalentArray = origGetErrDiffTalents
+    internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData = origGetErrRlwMap
   }
 })

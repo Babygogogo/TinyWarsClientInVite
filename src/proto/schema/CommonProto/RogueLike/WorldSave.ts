@@ -32,6 +32,8 @@ export interface WorldSaveJson extends $ProtoSchemaJsonBase {
     lastClearedDifficultyId?: number | null | undefined;
     lastClearedLevelId?: number | null | undefined;
     lastClearedLevelRevision?: number | null | undefined;
+    postBattleRemainingDrawCount?: number | null | undefined;
+    postBattleSkipRewardGold?: number | null | undefined;
 }
 
 export class WorldSave extends $ProtoSchemaBase {
@@ -60,6 +62,8 @@ export class WorldSave extends $ProtoSchemaBase {
     private _lastClearedDifficultyId?: number | null | undefined;
     private _lastClearedLevelId?: number | null | undefined;
     private _lastClearedLevelRevision?: number | null | undefined;
+    private _postBattleRemainingDrawCount?: number | null | undefined;
+    private _postBattleSkipRewardGold?: number | null | undefined;
 
     public static fromJson(obj: WorldSaveJson): WorldSave {
         return new WorldSave().loadJson(obj);
@@ -90,6 +94,8 @@ export class WorldSave extends $ProtoSchemaBase {
         this.setLastClearedDifficultyId(obj.lastClearedDifficultyId);
         this.setLastClearedLevelId(obj.lastClearedLevelId);
         this.setLastClearedLevelRevision(obj.lastClearedLevelRevision);
+        this.setPostBattleRemainingDrawCount(obj.postBattleRemainingDrawCount);
+        this.setPostBattleSkipRewardGold(obj.postBattleSkipRewardGold);
         return this;
     }
     public override toJson(obj?: WorldSaveJson): WorldSaveJson {
@@ -213,6 +219,16 @@ export class WorldSave extends $ProtoSchemaBase {
         {
             const value = this.getLastClearedLevelRevision();
             (value != null) && (obj.lastClearedLevelRevision = value);
+        }
+
+        {
+            const value = this.getPostBattleRemainingDrawCount();
+            (value != null) && (obj.postBattleRemainingDrawCount = value);
+        }
+
+        {
+            const value = this.getPostBattleSkipRewardGold();
+            (value != null) && (obj.postBattleSkipRewardGold = value);
         }
         return obj;
     }
@@ -412,6 +428,20 @@ export class WorldSave extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPostBattleRemainingDrawCount();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(368).int32(value);
+            }
+        }
+
+        {
+            const value = this.getPostBattleSkipRewardGold();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(376).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -552,6 +582,14 @@ export class WorldSave extends $ProtoSchemaBase {
 
                 case 45:
                     msg.setLastClearedLevelRevision(reader.int32());
+                    break;
+
+                case 46:
+                    msg.setPostBattleRemainingDrawCount(reader.int32());
+                    break;
+
+                case 47:
+                    msg.setPostBattleSkipRewardGold(reader.int32());
                     break;
 
                 default:
@@ -869,6 +907,34 @@ export class WorldSave extends $ProtoSchemaBase {
             this._lastClearedLevelRevision = null;
         } else {
             this._lastClearedLevelRevision = value;
+        }
+    }
+
+    public checkHasPostBattleRemainingDrawCount(): boolean {
+        return this._postBattleRemainingDrawCount != null;
+    }
+    public getPostBattleRemainingDrawCount(): number {
+        return this._postBattleRemainingDrawCount ?? 0;
+    }
+    public setPostBattleRemainingDrawCount(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._postBattleRemainingDrawCount = null;
+        } else {
+            this._postBattleRemainingDrawCount = value;
+        }
+    }
+
+    public checkHasPostBattleSkipRewardGold(): boolean {
+        return this._postBattleSkipRewardGold != null;
+    }
+    public getPostBattleSkipRewardGold(): number {
+        return this._postBattleSkipRewardGold ?? 0;
+    }
+    public setPostBattleSkipRewardGold(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._postBattleSkipRewardGold = null;
+        } else {
+            this._postBattleSkipRewardGold = value;
         }
     }
 }

@@ -69,10 +69,30 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupModifyGuaranteedScore!           : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelGuaranteedScore!                 : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupHelpPostBattleTalentDrawCount!     : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleTalentDrawCountTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyPostBattleTalentDrawCount!   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleTalentDrawCount!         : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupHelpPostBattleTalentChoiceCount!   : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleTalentChoiceCountTitle!  : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyPostBattleTalentChoiceCount! : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleTalentChoiceCount!       : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupHelpPostBattleSkipRewardGold!      : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleSkipRewardGoldTitle!     : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyPostBattleSkipRewardGold!    : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelPostBattleSkipRewardGold!          : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _groupHelpRewardRarityMultipliers!     : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelRewardRarityMultipliersTitle!    : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupModifyRewardRarityMultipliers!   : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelRewardRarityMultipliers!         : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupHelpShopTalentSlotCount!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelShopTalentSlotCountTitle!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _groupModifyShopTalentSlotCount!         : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _labelShopTalentSlotCount!               : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private readonly _groupHelpShopRarityMultipliers!       : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelShopRarityMultipliersTitle!      : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -109,10 +129,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupModifyStandardOps,                callback : this._onTouchedStandardOps },
             { ui : this._groupHelpScoreMultiplierPct,          callback : this._onTouchedGroupHelpScoreMultiplierPct },
             { ui : this._groupModifyScoreMultiplierPct,         callback : this._onTouchedScoreMultiplierPct },
-            { ui : this._groupHelpGuaranteedScore,             callback : this._onTouchedGroupHelpGuaranteedScore },
-            { ui : this._groupModifyGuaranteedScore,            callback : this._onTouchedGuaranteedScore },
-            { ui : this._groupHelpRewardRarityMultipliers,     callback : this._onTouchedGroupHelpRewardRarityMultipliers },
-            { ui : this._groupModifyRewardRarityMultipliers,    callback : this._onTouchedRewardRarityMultipliers },
+            { ui : this._groupHelpGuaranteedScore,                callback : this._onTouchedGroupHelpGuaranteedScore },
+            { ui : this._groupModifyGuaranteedScore,              callback : this._onTouchedGuaranteedScore },
+            { ui : this._groupHelpPostBattleTalentDrawCount,      callback : this._onTouchedGroupHelpPostBattleTalentDrawCount },
+            { ui : this._groupModifyPostBattleTalentDrawCount,    callback : this._onTouchedPostBattleTalentDrawCount },
+            { ui : this._groupHelpPostBattleTalentChoiceCount,    callback : this._onTouchedGroupHelpPostBattleTalentChoiceCount },
+            { ui : this._groupModifyPostBattleTalentChoiceCount,  callback : this._onTouchedPostBattleTalentChoiceCount },
+            { ui : this._groupHelpPostBattleSkipRewardGold,       callback : this._onTouchedGroupHelpPostBattleSkipRewardGold },
+            { ui : this._groupModifyPostBattleSkipRewardGold,     callback : this._onTouchedPostBattleSkipRewardGold },
+            { ui : this._groupHelpRewardRarityMultipliers,        callback : this._onTouchedGroupHelpRewardRarityMultipliers },
+            { ui : this._groupModifyRewardRarityMultipliers,      callback : this._onTouchedRewardRarityMultipliers },
+            { ui : this._groupHelpShopTalentSlotCount,            callback : this._onTouchedGroupHelpShopTalentSlotCount },
+            { ui : this._groupModifyShopTalentSlotCount,          callback : this._onTouchedShopTalentSlotCount },
             { ui : this._groupHelpShopRarityMultipliers,       callback : this._onTouchedGroupHelpShopRarityMultipliers },
             { ui : this._groupModifyShopRarityMultipliers,      callback : this._onTouchedShopRarityMultipliers },
             { ui : this._groupHelpPlayerTalents,                callback : this._onTouchedGroupHelpPlayerTalents },
@@ -355,6 +383,68 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _onTouchedGroupHelpPostBattleTalentDrawCount(): void {
+        this._openHelpPanel(
+            Lang_TextType.TextType.RlwPostBattleTalentDrawCount,
+            Lang_TextType.TextType.RlwHelpPostBattleTalentDrawCount,
+        );
+    }
+
+    private _onTouchedPostBattleTalentDrawCount(): void {
+        this._openOptionalIntegerInput({
+            getTitle : () => Lang_Utils.getText(Lang_TextType.TextType.RlwPostBattleTalentDrawCount),
+            minValue : RogueLike_Constants.MinPostBattleTalentDrawCount,
+            maxValue : RogueLike_Constants.MaxPostBattleTalentDrawCount,
+            getter   : rule => rule.getPostBattleTalentDrawCount(),
+            setter   : (rule, value) => rule.setPostBattleTalentDrawCount(value),
+        });
+    }
+
+    private _onTouchedGroupHelpPostBattleTalentChoiceCount(): void {
+        this._openHelpPanel(
+            Lang_TextType.TextType.RlwPostBattleTalentChoiceCount,
+            Lang_TextType.TextType.RlwHelpPostBattleTalentChoiceCount,
+        );
+    }
+
+    private _onTouchedPostBattleTalentChoiceCount(): void {
+        this._openOptionalIntegerInput({
+            getTitle : () => Lang_Utils.getText(Lang_TextType.TextType.RlwPostBattleTalentChoiceCount),
+            minValue : RogueLike_Constants.MinPostBattleTalentChoiceCount,
+            maxValue : RogueLike_Constants.MaxPostBattleTalentChoiceCount,
+            getter   : rule => rule.getPostBattleTalentChoiceCount(),
+            setter   : (rule, value) => rule.setPostBattleTalentChoiceCount(value),
+        });
+    }
+
+    private _onTouchedGroupHelpPostBattleSkipRewardGold(): void {
+        this._openHelpPanel(
+            Lang_TextType.TextType.RlwPostBattleSkipRewardGold,
+            Lang_TextType.TextType.RlwHelpPostBattleSkipRewardGold,
+        );
+    }
+
+    private _onTouchedPostBattleSkipRewardGold(): void {
+        const war  = this.getOpenData()?.war;
+        const rule = this._getSelectedDifficultyRule();
+        if ((war == null) || (rule == null) || (war.getIsReviewingMap())) {
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.RlwPostBattleSkipRewardGold),
+            currentValue : rule.getPostBattleSkipRewardGold(),
+            minValue     : RogueLike_Constants.MinPostBattleSkipRewardGold,
+            maxValue     : Numbers_Constants.MaxInt32,
+            callback     : value => {
+                rule.setPostBattleSkipRewardGold(value);
+                war.setIsMapModified(true);
+                this._updateView();
+            },
+        });
+    }
+
     private _onTouchedGroupHelpRewardRarityMultipliers(): void {
         this._openHelpPanel(Lang_TextType.TextType.RlwRewardRarityMultipliers, Lang_TextType.TextType.RlwHelpRewardRarityMultipliers);
     }
@@ -365,6 +455,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             rule => rule.getRewardRarityWeightMultipliers(),
             (rule, arr) => rule.setRewardRarityWeightMultipliers(arr),
         );
+    }
+
+    private _onTouchedGroupHelpShopTalentSlotCount(): void {
+        this._openHelpPanel(
+            Lang_TextType.TextType.RlwShopTalentSlotCount,
+            Lang_TextType.TextType.RlwHelpShopTalentSlotCount,
+        );
+    }
+
+    private _onTouchedShopTalentSlotCount(): void {
+        this._openOptionalIntegerInput({
+            getTitle : () => Lang_Utils.getText(Lang_TextType.TextType.RlwShopTalentSlotCount),
+            minValue : RogueLike_Constants.MinShopTalentSlotCount,
+            maxValue : RogueLike_Constants.MaxShopTalentSlotCount,
+            getter   : rule => rule.getShopTalentSlotCount(),
+            setter   : (rule, value) => rule.setShopTalentSlotCount(value),
+        });
     }
 
     private _onTouchedGroupHelpShopRarityMultipliers(): void {
@@ -435,6 +542,49 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
+    private _openOptionalIntegerInput({
+        getTitle,
+        minValue,
+        maxValue,
+        getter,
+        setter,
+    }: {
+        getTitle : () => string;
+        minValue : number;
+        maxValue : number;
+        getter   : (rule: RlwDifficultyRuleData) => number | null | undefined;
+        setter   : (rule: RlwDifficultyRuleData, value: number | null) => void;
+    }): void {
+        const war  = this.getOpenData()?.war;
+        const rule = this._getSelectedDifficultyRule();
+        if ((war == null) || (rule == null) || (war.getIsReviewingMap())) {
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        const currentValue = getter(rule);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputPanel, {
+            title        : getTitle(),
+            tips         : `[${minValue}, ${maxValue}]`,
+            currentValue : currentValue == null ? `` : `${currentValue}`,
+            maxChars     : 4,
+            charRestrict : `0-9`,
+            canBeEmpty   : true,
+            isAutoClose  : false,
+            callback     : panel => {
+                const parsed = RogueLike_Utils.parseOptionalIntegerInRange(panel.getInputText(), minValue, maxValue);
+                if (!parsed.isValid) {
+                    FloatText.showLang(Lang_TextType.TextType.A0098);
+                    return;
+                }
+                setter(rule, parsed.value);
+                war.setIsMapModified(true);
+                panel.closePanel();
+                this._updateView();
+            },
+        });
+    }
+
     private _getRogueLikeMapData(): RogueLikeMapData | null {
         return this.getOpenData()?.war.getRogueLikeMapData() ?? null;
     }
@@ -467,7 +617,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelStandardOpsTitle.setLangText(Lang_TextType.TextType.RlwStandardOps);
         this._labelScoreMultiplierPctTitle.setLangText(Lang_TextType.TextType.RlwScoreMultiplierPct);
         this._labelGuaranteedScoreTitle.setLangText(Lang_TextType.TextType.RlwGuaranteedScore);
+        this._labelPostBattleTalentDrawCountTitle.setLangText(Lang_TextType.TextType.RlwPostBattleTalentDrawCount);
+        this._labelPostBattleTalentChoiceCountTitle.setLangText(Lang_TextType.TextType.RlwPostBattleTalentChoiceCount);
+        this._labelPostBattleSkipRewardGoldTitle.setLangText(Lang_TextType.TextType.RlwPostBattleSkipRewardGold);
         this._labelRewardRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwRewardRarityMultipliers);
+        this._labelShopTalentSlotCountTitle.setLangText(Lang_TextType.TextType.RlwShopTalentSlotCount);
         this._labelShopRarityMultipliersTitle.setLangText(Lang_TextType.TextType.RlwShopRarityMultipliers);
         this._labelPlayerTalentsTitle.setLangText(Lang_TextType.TextType.RlwAiPresetTalents);
     }
@@ -524,8 +678,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._labelStandardOps.setText(`--`);
             this._labelScoreMultiplierPct.setText(`--`);
             this._labelGuaranteedScore.setText(`--`);
+            this._labelPostBattleTalentDrawCount.setText(`--`);
+            this._labelPostBattleTalentDrawCount.setTextColor(Graphics_Constants.ColorValue.Dark);
+            this._labelPostBattleTalentChoiceCount.setText(`--`);
+            this._labelPostBattleTalentChoiceCount.setTextColor(Graphics_Constants.ColorValue.Dark);
+            this._labelPostBattleSkipRewardGold.setText(`--`);
+            this._labelPostBattleSkipRewardGold.setTextColor(Graphics_Constants.ColorValue.Dark);
             this._labelRewardRarityMultipliers.setText(`--`);
             this._labelRewardRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
+            this._labelShopTalentSlotCount.setText(`--`);
+            this._labelShopTalentSlotCount.setTextColor(Graphics_Constants.ColorValue.Dark);
             this._labelShopRarityMultipliers.setText(`--`);
             this._labelShopRarityMultipliers.setTextColor(Graphics_Constants.ColorValue.Dark);
             this._labelPlayerTalents.setText(`--`);
@@ -552,10 +714,51 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelScoreMultiplierPct.setText(`${rule.getScoreMultiplierPct() ?? 0}%`);
         this._labelGuaranteedScore.setText(`${rule.getGuaranteedScore() ?? 0}`);
 
+        const globalCfg   = war.getGcData().getRogueLikeGlobalCfg();
+        const defaultText = Lang_Utils.getText(Lang_TextType.TextType.B0543);
+
+        const drawCount = rule.getPostBattleTalentDrawCount();
+        this._labelPostBattleTalentDrawCount.setText(drawCount == null
+            ? `${defaultText} (${RogueLike_Constants.DefaultPostBattleTalentDrawCount})`
+            : `${drawCount}`);
+        this._labelPostBattleTalentDrawCount.setTextColor(
+            (drawCount == null) || ((drawCount >= RogueLike_Constants.MinPostBattleTalentDrawCount) && (drawCount <= RogueLike_Constants.MaxPostBattleTalentDrawCount))
+                ? Graphics_Constants.ColorValue.White
+                : Graphics_Constants.ColorValue.Red,
+        );
+
+        const choiceCount = rule.getPostBattleTalentChoiceCount();
+        this._labelPostBattleTalentChoiceCount.setText(choiceCount == null
+            ? `${defaultText} (${globalCfg.getPostBattleTalentChoiceCount()})`
+            : `${choiceCount}`);
+        this._labelPostBattleTalentChoiceCount.setTextColor(
+            (choiceCount == null) || ((choiceCount >= RogueLike_Constants.MinPostBattleTalentChoiceCount) && (choiceCount <= RogueLike_Constants.MaxPostBattleTalentChoiceCount))
+                ? Graphics_Constants.ColorValue.White
+                : Graphics_Constants.ColorValue.Red,
+        );
+
+        const skipGold = rule.getPostBattleSkipRewardGold();
+        this._labelPostBattleSkipRewardGold.setText(`${skipGold}`);
+        this._labelPostBattleSkipRewardGold.setTextColor(
+            skipGold >= RogueLike_Constants.MinPostBattleSkipRewardGold
+                ? Graphics_Constants.ColorValue.White
+                : Graphics_Constants.ColorValue.Red,
+        );
+
         const rewardArr     = rule.getRewardRarityWeightMultipliers();
         const isRewardValid = (rewardArr.length === RogueLike_Constants.AllRarityIdArray.length) && (rewardArr.every(v => v >= 0));
         this._labelRewardRarityMultipliers.setText(rewardArr.length ? rewardArr.join(",") : Lang_Utils.getText(Lang_TextType.TextType.None));
         this._labelRewardRarityMultipliers.setTextColor(isRewardValid ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Red);
+
+        const slotCount = rule.getShopTalentSlotCount();
+        this._labelShopTalentSlotCount.setText(slotCount == null
+            ? `${defaultText} (${globalCfg.getShopTalentSlotCount()})`
+            : `${slotCount}`);
+        this._labelShopTalentSlotCount.setTextColor(
+            (slotCount == null) || ((slotCount >= RogueLike_Constants.MinShopTalentSlotCount) && (slotCount <= RogueLike_Constants.MaxShopTalentSlotCount))
+                ? Graphics_Constants.ColorValue.White
+                : Graphics_Constants.ColorValue.Red,
+        );
 
         const shopArr     = rule.getShopRarityWeightMultipliers();
         const isShopValid = (shopArr.length === RogueLike_Constants.AllRarityIdArray.length) && (shopArr.every(v => v >= 0));

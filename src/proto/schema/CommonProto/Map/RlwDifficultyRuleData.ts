@@ -12,6 +12,10 @@ export interface RlwDifficultyRuleDataJson extends $ProtoSchemaJsonBase {
     rewardRarityWeightMultipliers: number[];
     shopRarityWeightMultipliers: number[];
     playerTalentArray: $Json$CommonProto$Map$RlwDifficultyPlayerTalentData[];
+    postBattleTalentDrawCount?: number | null | undefined;
+    postBattleTalentChoiceCount?: number | null | undefined;
+    postBattleSkipRewardGold?: number | null | undefined;
+    shopTalentSlotCount?: number | null | undefined;
 }
 
 export class RlwDifficultyRuleData extends $ProtoSchemaBase {
@@ -24,6 +28,10 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
     private _rewardRarityWeightMultipliers: number[] = [];
     private _shopRarityWeightMultipliers: number[] = [];
     private _playerTalentArray: $Message$CommonProto$Map$RlwDifficultyPlayerTalentData[] = [];
+    private _postBattleTalentDrawCount?: number | null | undefined;
+    private _postBattleTalentChoiceCount?: number | null | undefined;
+    private _postBattleSkipRewardGold?: number | null | undefined;
+    private _shopTalentSlotCount?: number | null | undefined;
 
     public static fromJson(obj: RlwDifficultyRuleDataJson): RlwDifficultyRuleData {
         return new RlwDifficultyRuleData().loadJson(obj);
@@ -38,6 +46,10 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
         this.setRewardRarityWeightMultipliers(obj.rewardRarityWeightMultipliers?.concat() ?? []);
         this.setShopRarityWeightMultipliers(obj.shopRarityWeightMultipliers?.concat() ?? []);
         this.setPlayerTalentArray(obj.playerTalentArray?.map(v => $Message$CommonProto$Map$RlwDifficultyPlayerTalentData.fromJson(v)) ?? []);
+        this.setPostBattleTalentDrawCount(obj.postBattleTalentDrawCount);
+        this.setPostBattleTalentChoiceCount(obj.postBattleTalentChoiceCount);
+        this.setPostBattleSkipRewardGold(obj.postBattleSkipRewardGold);
+        this.setShopTalentSlotCount(obj.shopTalentSlotCount);
         return this;
     }
     public override toJson(obj?: RlwDifficultyRuleDataJson): RlwDifficultyRuleDataJson {
@@ -83,6 +95,26 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
 
         {
             obj.playerTalentArray = this.getPlayerTalentArray().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getPostBattleTalentDrawCount();
+            (value != null) && (obj.postBattleTalentDrawCount = value);
+        }
+
+        {
+            const value = this.getPostBattleTalentChoiceCount();
+            (value != null) && (obj.postBattleTalentChoiceCount = value);
+        }
+
+        {
+            const value = this.getPostBattleSkipRewardGold();
+            (value != null) && (obj.postBattleSkipRewardGold = value);
+        }
+
+        {
+            const value = this.getShopTalentSlotCount();
+            (value != null) && (obj.shopTalentSlotCount = value);
         }
         return obj;
     }
@@ -164,6 +196,34 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPostBattleTalentDrawCount();
+            if (value != null) {
+                writer.uint32(80).int32(value);
+            }
+        }
+
+        {
+            const value = this.getPostBattleTalentChoiceCount();
+            if (value != null) {
+                writer.uint32(88).int32(value);
+            }
+        }
+
+        {
+            const value = this.getPostBattleSkipRewardGold();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(96).int32(value);
+            }
+        }
+
+        {
+            const value = this.getShopTalentSlotCount();
+            if (value != null) {
+                writer.uint32(104).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -234,6 +294,22 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
                         const arr = msg._playerTalentArray;
                         arr.push($Message$CommonProto$Map$RlwDifficultyPlayerTalentData.decode(reader, reader.uint32()));
                     }
+                    break;
+
+                case 10:
+                    msg.setPostBattleTalentDrawCount(reader.int32());
+                    break;
+
+                case 11:
+                    msg.setPostBattleTalentChoiceCount(reader.int32());
+                    break;
+
+                case 12:
+                    msg.setPostBattleSkipRewardGold(reader.int32());
+                    break;
+
+                case 13:
+                    msg.setShopTalentSlotCount(reader.int32());
                     break;
 
                 default:
@@ -356,5 +432,49 @@ export class RlwDifficultyRuleData extends $ProtoSchemaBase {
     }
     public setPlayerTalentArray(value: $Message$CommonProto$Map$RlwDifficultyPlayerTalentData[]): void {
         this._playerTalentArray = value;
+    }
+
+    public checkHasPostBattleTalentDrawCount(): boolean {
+        return this._postBattleTalentDrawCount != null;
+    }
+    public getPostBattleTalentDrawCount(): number | null | undefined {
+        return this._postBattleTalentDrawCount;
+    }
+    public setPostBattleTalentDrawCount(value: number | null | undefined): void {
+        this._postBattleTalentDrawCount = value;
+    }
+
+    public checkHasPostBattleTalentChoiceCount(): boolean {
+        return this._postBattleTalentChoiceCount != null;
+    }
+    public getPostBattleTalentChoiceCount(): number | null | undefined {
+        return this._postBattleTalentChoiceCount;
+    }
+    public setPostBattleTalentChoiceCount(value: number | null | undefined): void {
+        this._postBattleTalentChoiceCount = value;
+    }
+
+    public checkHasPostBattleSkipRewardGold(): boolean {
+        return this._postBattleSkipRewardGold != null;
+    }
+    public getPostBattleSkipRewardGold(): number {
+        return this._postBattleSkipRewardGold ?? 0;
+    }
+    public setPostBattleSkipRewardGold(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._postBattleSkipRewardGold = null;
+        } else {
+            this._postBattleSkipRewardGold = value;
+        }
+    }
+
+    public checkHasShopTalentSlotCount(): boolean {
+        return this._shopTalentSlotCount != null;
+    }
+    public getShopTalentSlotCount(): number | null | undefined {
+        return this._shopTalentSlotCount;
+    }
+    public setShopTalentSlotCount(value: number | null | undefined): void {
+        this._shopTalentSlotCount = value;
     }
 }

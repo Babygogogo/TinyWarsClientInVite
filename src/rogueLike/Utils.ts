@@ -383,6 +383,7 @@ export function createDefaultRlwDifficultyRuleData(difficultyId: RogueLike_Const
         standardOperationsCount       : 50,
         scoreMultiplierPct            : 100,
         guaranteedScore               : 1000,
+        postBattleSkipRewardGold      : RogueLike_Constants.DefaultPostBattleSkipRewardGold,
         rewardRarityWeightMultipliers : getDefaultRewardRarityWeightMultipliers(difficultyId),
         shopRarityWeightMultipliers   : getDefaultShopRarityWeightMultipliers(difficultyId),
         playerTalentArray             : [],
@@ -531,6 +532,25 @@ export function parseRarityWeightMultipliers(rawText: string): number[] | null {
     return values;
 }
 
+export function parseOptionalIntegerInRange(
+    rawText  : string,
+    minValue : number,
+    maxValue : number,
+): { isValid: boolean; value: number | null } {
+    const trimmed = rawText.trim();
+    if (trimmed.length === 0) {
+        return { isValid : true, value : null };
+    }
+    if (!/^\d+$/.test(trimmed)) {
+        return { isValid : false, value : null };
+    }
+    const n = Number(trimmed);
+    if (!Number.isSafeInteger(n) || (n < minValue) || (n > maxValue)) {
+        return { isValid : false, value : null };
+    }
+    return { isValid : true, value : n };
+}
+
 export function getErrorCodeForRogueLikeMapData(
     mapRawData : MapRawData,
     gameConfig : GameConfigs_GameConfig.GameConfig,
@@ -607,6 +627,34 @@ export function getErrorCodeForRogueLikeMapData(
         }
         if (shopMultipliers.some(v => v < 0)) {
             return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_15;
+        }
+
+        const drawCount = rule.getPostBattleTalentDrawCount();
+        if ((drawCount != null) &&
+            ((drawCount < RogueLike_Constants.MinPostBattleTalentDrawCount) ||
+             (drawCount > RogueLike_Constants.MaxPostBattleTalentDrawCount))
+        ) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_26;
+        }
+
+        const choiceCount = rule.getPostBattleTalentChoiceCount();
+        if ((choiceCount != null) &&
+            ((choiceCount < RogueLike_Constants.MinPostBattleTalentChoiceCount) ||
+             (choiceCount > RogueLike_Constants.MaxPostBattleTalentChoiceCount))
+        ) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_27;
+        }
+
+        if (rule.getPostBattleSkipRewardGold() < RogueLike_Constants.MinPostBattleSkipRewardGold) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_28;
+        }
+
+        const slotCount = rule.getShopTalentSlotCount();
+        if ((slotCount != null) &&
+            ((slotCount < RogueLike_Constants.MinShopTalentSlotCount) ||
+             (slotCount > RogueLike_Constants.MaxShopTalentSlotCount))
+        ) {
+            return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_29;
         }
 
         const playerTalentError = getErrorCodeForDifficultyPlayerTalentArray({

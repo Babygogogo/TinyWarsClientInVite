@@ -459,7 +459,19 @@ test('parseRarityWeightMultipliers, createDefaultRlwDifficultyRuleData, checkIsV
     const rule = internal.RogueLike_Utils.createDefaultRlwDifficultyRuleData(difficultyId, difficultyId - 1)
     assert.deepEqual([...rule.getRewardRarityWeightMultipliers()], expected)
     assert.deepEqual([...rule.getShopRarityWeightMultipliers()], expected)
+    assert.equal(rule.getPostBattleTalentDrawCount() ?? null, null)
+    assert.equal(rule.getPostBattleTalentChoiceCount() ?? null, null)
+    assert.equal(rule.getPostBattleSkipRewardGold(), 100)
+    assert.equal(rule.getShopTalentSlotCount() ?? null, null)
   }
+
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('', 0, 10) }, { isValid: true, value: null })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('  ', 1, 10) }, { isValid: true, value: null })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('0', 0, 10) }, { isValid: true, value: 0 })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('10', 0, 10) }, { isValid: true, value: 10 })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('11', 0, 10) }, { isValid: false, value: null })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('-1', 0, 10) }, { isValid: false, value: null })
+  assert.deepEqual({ ...internal.RogueLike_Utils.parseOptionalIntegerInRange('abc', 0, 10) }, { isValid: false, value: null })
 
   assert.equal(internal.RogueLike_Utils.checkIsValidExtraLink('https://example.com/rlw'), true)
   assert.equal(internal.RogueLike_Utils.checkIsValidExtraLink('  https://example.com'), false)
@@ -1173,6 +1185,70 @@ test('MeRlwDifficultyPlayerTalentPanel splits selected/clear on left and availab
   assert.deepEqual(panel._listSelectedTalent.data, [])
   assert.deepEqual(panel._listSelectedTalentBrief.data, [])
   assert.deepEqual(panel._listAvailableTalent.data, [])
+})
+
+test('RLW map validation validates postBattleTalentDrawCount, postBattleTalentChoiceCount, postBattleSkipRewardGold, and shopTalentSlotCount', async () => {
+  const { internal, FullConfig, MapRawData, TemplateWarRule, LanguageText } = await runtime
+  const gcData = loadGameConfig(internal, FullConfig)
+  const aiCoId = gcData.getEnabledCoArrayForAi().find(v => v.getCoCategoryId() !== internal.Cos_Constants.CategoryId.Random).getCoId()
+  const { ClientErrorCode } = internal.Utils_ClientErrorCode
+
+  // Boundary valid values: drawCount=0..10, choiceCount=1..10, skipGold=0..max, slotCount=0..20
+  {
+    const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
+    const rule = m.getRogueLikeMapData().getDifficultyRuleArray()[0]
+    rule.setPostBattleTalentDrawCount(0)
+    rule.setPostBattleTalentChoiceCount(1)
+    rule.setPostBattleSkipRewardGold(0)
+    rule.setShopTalentSlotCount(0)
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), ClientErrorCode.NoError)
+
+    rule.setPostBattleTalentDrawCount(10)
+    rule.setPostBattleTalentChoiceCount(10)
+    rule.setPostBattleSkipRewardGold(250)
+    rule.setShopTalentSlotCount(20)
+    assert.equal(internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData), ClientErrorCode.NoError)
+  }
+
+  // Invalid drawCount (< 0 or > 10) -> error 26
+  for (const bad of [-1, 11]) {
+    const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setPostBattleTalentDrawCount(bad)
+    assert.equal(
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
+      ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_26,
+    )
+  }
+
+  // Invalid choiceCount (< 1 or > 10) -> error 27
+  for (const bad of [0, 11]) {
+    const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setPostBattleTalentChoiceCount(bad)
+    assert.equal(
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
+      ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_27,
+    )
+  }
+
+  // Invalid skipRewardGold (< 0) -> error 28
+  {
+    const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setPostBattleSkipRewardGold(-1)
+    assert.equal(
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
+      ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_28,
+    )
+  }
+
+  // Invalid shopTalentSlotCount (< 0 or > 20) -> error 29
+  for (const bad of [-1, 21]) {
+    const m = makeValidRlwMapData({ internal, MapRawData, TemplateWarRule, LanguageText, gcData, aiCoId })
+    m.getRogueLikeMapData().getDifficultyRuleArray()[0].setShopTalentSlotCount(bad)
+    assert.equal(
+      internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData(m, gcData),
+      ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_29,
+    )
+  }
 })
 
 

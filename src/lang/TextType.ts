@@ -3627,6 +3627,16 @@ export const TextType = {
     RlwInitialShopRarityMultipliers : 2662,
     RlwHelpInitialGold : 1068,
     RlwHelpInitialShopRarityMultipliers : 1069,
+    RlwPostBattleTalentDrawCount : 2663,
+    RlwPostBattleTalentChoiceCount : 2664,
+    RlwPostBattleSkipRewardGold : 2665,
+    RlwShopTalentSlotCount : 2666,
+    RlwHelpPostBattleTalentDrawCount : 1070,
+    RlwHelpPostBattleTalentChoiceCount : 1071,
+    RlwHelpPostBattleSkipRewardGold : 1072,
+    RlwHelpShopTalentSlotCount : 1073,
+    RlwFormatConfirmSkipPostBattleRewardWithGold : 3390,
+    RlwFormatPostBattleRemainingDraws : 3391,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

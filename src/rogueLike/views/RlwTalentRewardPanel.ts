@@ -12,7 +12,9 @@ import {
     RogueLike_Utils,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    type Egret_Egret,
     type GameConfigs_GameConfig,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -36,6 +38,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _gameConfig       : GameConfigs_GameConfig.GameConfig | null = null;
     private _ownedTalentArray : readonly OwnedTalentData[] = [];
     private _coId             : number | null = null;
+    private _skipRewardGold   = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -61,6 +64,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._gameConfig       = null;
         this._ownedTalentArray = [];
         this._coId             = null;
+        this._skipRewardGold   = 0;
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
         await this._listOffer.removeAllItems();
         await super._onClosed();
@@ -77,9 +81,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSkip(): void {
+        const skipRewardGold = this._skipRewardGold;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSkip),
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1039),
+            getContent : () => skipRewardGold > 0
+                ? Lang_Utils.getFormattedText(Lang_TextType.TextType.RlwFormatConfirmSkipPostBattleRewardWithGold, skipRewardGold)
+                : Lang_Utils.getText(Lang_TextType.TextType.A1039),
             callback   : () => RogueLike_Mains_Gateway.reqRlwClaimTalentReward(0),
         });
     }
@@ -88,7 +95,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateView();
     }
 
-    private _onNotifyMsgRlwClaimTalentReward(): void {
+    private _onNotifyMsgRlwClaimTalentReward(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwClaimTalentReward"]>): void {
+        const worldSave = e.data?.msg.getWorldSave() ?? RogueLike_Mains_Provider.getCachedWorldSave();
+        if (worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
+            void this._updateView();
+            return;
+        }
         this.closePanel();
         Helpers_GameFlow.gotoRlwCampPanel();
     }
@@ -96,7 +108,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _updateView(): Promise<void> {
         this._labelTitle.setLangText(Lang_TextType.TextType.RlwPostBattleTalent);
         this._btnOwnedTalents.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
-        this._btnSkip.setLangText(Lang_TextType.TextType.RlwSkip);
 
         const worldSave = await RogueLike_Mains_Provider.getWorldSave();
         if (worldSave == null) {
@@ -109,18 +120,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        const skipRewardGold = Math.max(0, worldSave.getPostBattleSkipRewardGold());
+        this._skipRewardGold = skipRewardGold;
+        if (skipRewardGold > 0) {
+            this._btnSkip.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwSkip)} (+${skipRewardGold})`);
+        } else {
+            this._btnSkip.setLangText(Lang_TextType.TextType.RlwSkip);
+        }
+
         const configVersion = worldSave.getConfigVersion();
         const gameConfig = configVersion
             ? await GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
             : await GameConfigs_Provider.getLatestGameConfig();
 
-        const ownedArray = worldSave.getOwnedTalentArray();
+        const ownedArray     = worldSave.getOwnedTalentArray();
+        const remainingDraws = Math.max(0, worldSave.getPostBattleRemainingDrawCount());
         this._gameConfig       = gameConfig;
         this._ownedTalentArray = ownedArray;
         this._coId             = worldSave.getCoId();
-        this._labelStatus.setText(
-            `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${RogueLike_Utils.getTotalOwnedTalentCount(ownedArray)}`,
-        );
+        const baseStatusText   = `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwOwnedTalents)}: ${RogueLike_Utils.getTotalOwnedTalentCount(ownedArray)}`;
+        this._labelStatus.setText(remainingDraws > 0
+            ? `${Lang_Utils.getFormattedText(Lang_TextType.TextType.RlwFormatPostBattleRemainingDraws, remainingDraws + 1)} | ${baseStatusText}`
+            : baseStatusText);
 
         const dataArray: DataForOfferRenderer[] = [];
         for (const talentId of worldSave.getPostBattleTalentOfferArray()) {
