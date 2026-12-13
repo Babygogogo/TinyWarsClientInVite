@@ -65,7 +65,7 @@ export const enum TalentDraw {
     RarityCount            = 5,
     MinUnusedDrawScore     = 0,
     MaxUnusedDrawScore     = 1000000,
-    DefaultUnusedDrawScore = 300,
+    DefaultUnusedDrawScore = 100,
 }
 
 export const DefaultTalentDrawRarityWeightMultipliers: readonly number[] = [80, 70, 50, 25, 10];

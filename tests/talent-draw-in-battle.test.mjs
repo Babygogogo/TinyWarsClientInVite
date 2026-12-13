@@ -140,6 +140,8 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
   const mapSize = { width: 10, height: 10 }
 
   const valid = utils.createDefault()
+  assert.equal(internal.Players_Constants.TalentDraw.DefaultUnusedDrawScore, 100)
+  assert.equal(valid.getActUnusedDrawScore(), 100)
   assert.equal(valid.getActUnusedDrawScore(), internal.Players_Constants.TalentDraw.DefaultUnusedDrawScore)
   assert.equal(utils.checkIsValid(valid, baseGcData, mapSize, 4), true)
   assert.equal(utils.getErrorTip(valid, mapSize, 4, baseGcData), null)
@@ -721,6 +723,7 @@ test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressi
   assert.equal(changedDefaults.getPlayers()?.size ?? 0, 1)
   assert.equal(p0Neutral.getPendingTalentDrawTicketArray().length, TalentDraw.DefaultDrawCount)
   assert.equal(p0Neutral.getPendingTalentDrawTicketArray()[0].getChoiceCount(), TalentDraw.DefaultChoiceCount)
+  assert.equal(p0Neutral.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 100)
   assert.equal(p0Neutral.getPendingTalentDrawTicketArray()[0].getUnusedScore(), TalentDraw.DefaultUnusedDrawScore)
   assert.deepEqual(
     [...p0Neutral.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()],
