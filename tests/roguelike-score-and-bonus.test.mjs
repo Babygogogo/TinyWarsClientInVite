@@ -37,7 +37,7 @@ const runtime = (async () => {
     Users_Model: { getUserNickname: async () => 'Tester' },
     GridMarks_Utils: {},
     CoSkills_Types: {},
-    CoSkills_Utils_Persistent_SelfUnitCost: {},
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: {},
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks: {},
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations: {},
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AttackRangeOffsets: {},

@@ -65,7 +65,8 @@ const runtime = (async () => {
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks: 'coSkills/utils/persistent/selfUnitCommonAttributes/AbleToDoCounterAttacks',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingPermissions: 'coSkills/utils/persistent/selfUnitCommonAttributes/CoBoardingPermissions',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingCosts: 'coSkills/utils/persistent/selfUnitCommonAttributes/CoBoardingCosts',
-    CoSkills_Utils_Persistent_SelfUnitCost: 'coSkills/utils/persistent/SelfUnitCost',
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Conditions: 'coSkills/utils/persistent/selfUnitPermanentAttributes/Conditions',
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: 'coSkills/utils/persistent/selfUnitPermanentAttributes/Cost',
     Players_Player: 'players/Player',
     Units_Unit: 'units/Unit',
   })) {
@@ -1081,13 +1082,16 @@ test('Additional skill lists concatenate with base skills, affect zone/targets/r
 
   const skillMap = new Map([
     // Base passive: 80% unit cost
-    [1, CoSkillCfg.fromJson({ skillId: 1, showZone: false, persistent: { selfUnitCost: { unitCategoryId: 1, multiplierPct: 80 } } })],
+    [1, CoSkillCfg.fromJson({ skillId: 1, showZone: false, persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 1 }, cost: { multiplierPct: 80 } } } })],
     // Additional passive: 50% unit cost + showZone + disable counterattack
     [2, CoSkillCfg.fromJson({
       skillId: 2,
       showZone: true,
       persistent: {
-        selfUnitCost: { unitCategoryId: 1, multiplierPct: 50 },
+        selfUnitPermanentAttributes: {
+          conditions: { unitCategoryId: 1 },
+          cost: { multiplierPct: 50 },
+        },
         selfUnitCommonAttributes: {
           conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, weatherCategoryId: 1 },
           ableToDoCounterAttacks: { isAble: false },

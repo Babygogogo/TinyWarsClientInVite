@@ -42,7 +42,7 @@ const runtime = (async () => {
     Users_Model: {},
     Players_Utils_Common: {},
     CoSkills_Utils_Common: {},
-    CoSkills_Utils_Persistent_SelfUnitCost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion: { getTotalOffset: () => 0 },
     AuxiliaryTypes_ChangedThingsForWarOperation: {
@@ -348,7 +348,7 @@ test('SelfCoEnergy helper and Player.getCoEnergyGrowthPercentageOffsetByCo stack
   const skillMap = makeSkillMap(proto, [
     [101, { persistent: { selfCoEnergy: { growthPercentageOffset: 50 } } }],
     [102, { persistent: { selfCoEnergy: { growthPercentageOffset: -20 } } }],
-    [103, { persistent: { selfUnitCost: { multiplierPct: 80 } } }],
+    [103, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 1 }, cost: { multiplierPct: 80 } } } }],
   ])
 
   const noSkillPlayer = createPlayer({

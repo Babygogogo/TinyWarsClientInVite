@@ -3,29 +3,29 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 import { SelfCoEnergy as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy, type SelfCoEnergyJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy } from "./Persistent/SelfCoEnergy.js";
 import { SelfTileCommonAttributes as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes, type SelfTileCommonAttributesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes } from "./Persistent/SelfTileCommonAttributes.js";
 import { SelfUnitCommonAttributes as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes, type SelfUnitCommonAttributesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes } from "./Persistent/SelfUnitCommonAttributes.js";
-import { SelfUnitCost as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost, type SelfUnitCostJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost } from "./Persistent/SelfUnitCost.js";
+import { SelfUnitPermanentAttributes as $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes, type SelfUnitPermanentAttributesJson as $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes } from "./Persistent/SelfUnitPermanentAttributes.js";
 
 export interface PersistentJson extends $ProtoSchemaJsonBase {
     selfUnitCommonAttributes?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes | null | undefined;
-    selfUnitCost?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined;
     selfTileCommonAttributes?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes | null | undefined;
     selfCoEnergy?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined;
+    selfUnitPermanentAttributes?: $Json$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes | null | undefined;
 }
 
 export class Persistent extends $ProtoSchemaBase {
     private _selfUnitCommonAttributes?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes | null | undefined;
-    private _selfUnitCost?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined;
     private _selfTileCommonAttributes?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes | null | undefined;
     private _selfCoEnergy?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy | null | undefined;
+    private _selfUnitPermanentAttributes?: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes | null | undefined;
 
     public static fromJson(obj: PersistentJson): Persistent {
         return new Persistent().loadJson(obj);
     }
     public override loadJson(obj: PersistentJson): this {
         this.setSelfUnitCommonAttributes(obj.selfUnitCommonAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes.fromJson(obj.selfUnitCommonAttributes) : null);
-        this.setSelfUnitCost(obj.selfUnitCost != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost.fromJson(obj.selfUnitCost) : null);
         this.setSelfTileCommonAttributes(obj.selfTileCommonAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes.fromJson(obj.selfTileCommonAttributes) : null);
         this.setSelfCoEnergy(obj.selfCoEnergy != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy.fromJson(obj.selfCoEnergy) : null);
+        this.setSelfUnitPermanentAttributes(obj.selfUnitPermanentAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes.fromJson(obj.selfUnitPermanentAttributes) : null);
         return this;
     }
     public override toJson(obj?: PersistentJson): PersistentJson {
@@ -37,11 +37,6 @@ export class Persistent extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfUnitCost();
-            (value != null) && (obj.selfUnitCost = value.toJson());
-        }
-
-        {
             const value = this.getSelfTileCommonAttributes();
             (value != null) && (obj.selfTileCommonAttributes = value.toJson());
         }
@@ -49,6 +44,11 @@ export class Persistent extends $ProtoSchemaBase {
         {
             const value = this.getSelfCoEnergy();
             (value != null) && (obj.selfCoEnergy = value.toJson());
+        }
+
+        {
+            const value = this.getSelfUnitPermanentAttributes();
+            (value != null) && (obj.selfUnitPermanentAttributes = value.toJson());
         }
         return obj;
     }
@@ -58,13 +58,6 @@ export class Persistent extends $ProtoSchemaBase {
             const value = this.getSelfUnitCommonAttributes();
             if (value != null) {
                 value.toWriter(writer.uint32(10).fork()).ldelim();
-            }
-        }
-
-        {
-            const value = this.getSelfUnitCost();
-            if (value != null) {
-                value.toWriter(writer.uint32(58).fork()).ldelim();
             }
         }
 
@@ -79,6 +72,13 @@ export class Persistent extends $ProtoSchemaBase {
             const value = this.getSelfCoEnergy();
             if (value != null) {
                 value.toWriter(writer.uint32(130).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getSelfUnitPermanentAttributes();
+            if (value != null) {
+                value.toWriter(writer.uint32(138).fork()).ldelim();
             }
         }
 
@@ -99,16 +99,16 @@ export class Persistent extends $ProtoSchemaBase {
                     msg.setSelfUnitCommonAttributes($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes.decode(reader, reader.uint32()));
                     break;
 
-                case 7:
-                    msg.setSelfUnitCost($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost.decode(reader, reader.uint32()));
-                    break;
-
                 case 15:
                     msg.setSelfTileCommonAttributes($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfTileCommonAttributes.decode(reader, reader.uint32()));
                     break;
 
                 case 16:
                     msg.setSelfCoEnergy($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy.decode(reader, reader.uint32()));
+                    break;
+
+                case 17:
+                    msg.setSelfUnitPermanentAttributes($Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -141,19 +141,6 @@ export class Persistent extends $ProtoSchemaBase {
         return this._selfUnitCommonAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCommonAttributes();
     }
 
-    public checkHasSelfUnitCost(): boolean {
-        return this._selfUnitCost != null;
-    }
-    public getSelfUnitCost(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined {
-        return this._selfUnitCost;
-    }
-    public setSelfUnitCost(value: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost | null | undefined): void {
-        this._selfUnitCost = value;
-    }
-    public createIfNotExistsSelfUnitCost(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost {
-        return this._selfUnitCost ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitCost();
-    }
-
     public checkHasSelfTileCommonAttributes(): boolean {
         return this._selfTileCommonAttributes != null;
     }
@@ -178,5 +165,18 @@ export class Persistent extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfCoEnergy(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy {
         return this._selfCoEnergy ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfCoEnergy();
+    }
+
+    public checkHasSelfUnitPermanentAttributes(): boolean {
+        return this._selfUnitPermanentAttributes != null;
+    }
+    public getSelfUnitPermanentAttributes(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes | null | undefined {
+        return this._selfUnitPermanentAttributes;
+    }
+    public setSelfUnitPermanentAttributes(value: $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes | null | undefined): void {
+        this._selfUnitPermanentAttributes = value;
+    }
+    public createIfNotExistsSelfUnitPermanentAttributes(): $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes {
+        return this._selfUnitPermanentAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$Persistent$SelfUnitPermanentAttributes();
     }
 }

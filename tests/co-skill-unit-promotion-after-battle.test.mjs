@@ -81,7 +81,7 @@ const runtime = (async () => {
     Users_Model: {},
     Players_Utils_Common: {},
     CoSkills_Utils_Common: {},
-    CoSkills_Utils_Persistent_SelfUnitCost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
     AuxiliaryTypes_ChangedThingsForWarOperation: {
       ChangedThingsForWarOperation: class {

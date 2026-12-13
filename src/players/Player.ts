@@ -5,7 +5,7 @@ import {
     CoSkills_Types,
     CoSkills_Utils_Common,
     CoSkills_Utils_Persistent_SelfCoEnergy,
-    CoSkills_Utils_Persistent_SelfUnitCost,
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost,
     GridMarks_Utils,
     Helpers_Collection,
     Helpers_Misc,
@@ -1017,9 +1017,9 @@ export class Player implements Players_Player.Player {
         const gameConfig                = this.getWar().getGcData();
         let modifier                    = 1;
         for (const skillId of currentSkills) {
-            modifier *= CoSkills_Utils_Persistent_SelfUnitCost.getTotalMultiplier({
+            modifier *= CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost.getTotalMultiplier({
                 gameConfig : gameConfig,
-                cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCost(),
+                cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitPermanentAttributes(),
                 unitTypeId : unitTypeId,
             });
         }
@@ -1035,9 +1035,9 @@ export class Player implements Players_Player.Player {
         const gameConfig    = this.getWar().getGcData();
         let offset          = 0;
         for (const skillId of currentSkills) {
-            offset += CoSkills_Utils_Persistent_SelfUnitCost.getTotalOffset({
+            offset += CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost.getTotalOffset({
                 gameConfig : gameConfig,
-                cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCost(),
+                cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitPermanentAttributes(),
                 unitTypeId : unitTypeId,
             });
         }

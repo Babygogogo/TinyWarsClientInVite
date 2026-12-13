@@ -1,33 +1,25 @@
 import protobuf from "protobufjs/minimal.js";
-import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
+import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../../$runtime.js";
 
-export interface SelfUnitCostJson extends $ProtoSchemaJsonBase {
-    unitCategoryId?: number | null | undefined;
+export interface CostJson extends $ProtoSchemaJsonBase {
     multiplierPct?: number | null | undefined;
     offset?: number | null | undefined;
 }
 
-export class SelfUnitCost extends $ProtoSchemaBase {
-    private _unitCategoryId?: number | null | undefined;
+export class Cost extends $ProtoSchemaBase {
     private _multiplierPct?: number | null | undefined;
     private _offset?: number | null | undefined;
 
-    public static fromJson(obj: SelfUnitCostJson): SelfUnitCost {
-        return new SelfUnitCost().loadJson(obj);
+    public static fromJson(obj: CostJson): Cost {
+        return new Cost().loadJson(obj);
     }
-    public override loadJson(obj: SelfUnitCostJson): this {
-        this.setUnitCategoryId(obj.unitCategoryId);
+    public override loadJson(obj: CostJson): this {
         this.setMultiplierPct(obj.multiplierPct);
         this.setOffset(obj.offset);
         return this;
     }
-    public override toJson(obj?: SelfUnitCostJson): SelfUnitCostJson {
-        obj ??= ({} as SelfUnitCostJson);
-
-        {
-            const value = this.getUnitCategoryId();
-            (value != null) && (obj.unitCategoryId = value);
-        }
+    public override toJson(obj?: CostJson): CostJson {
+        obj ??= ({} as CostJson);
 
         {
             const value = this.getMultiplierPct();
@@ -43,48 +35,37 @@ export class SelfUnitCost extends $ProtoSchemaBase {
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
         {
-            const value = this.getUnitCategoryId();
-            if (value != null) {
-                writer.uint32(16).int32(value);
-            }
-        }
-
-        {
             const value = this.getMultiplierPct();
             if ((value != null) && (value != 0)) {
-                writer.uint32(24).int32(value);
+                writer.uint32(8).int32(value);
             }
         }
 
         {
             const value = this.getOffset();
             if ((value != null) && (value != 0)) {
-                writer.uint32(32).int32(value);
+                writer.uint32(16).int32(value);
             }
         }
 
         return writer;
     }
 
-    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): SelfUnitCost {
+    public static decode(reader: Uint8Array | protobuf.Reader, length?: number): Cost {
         if (!(reader instanceof protobuf.Reader)) {
             reader = protobuf.Reader.create(reader);
         }
 
         const end = length == null ? reader.len : reader.pos + length;
-        const msg = new SelfUnitCost();
+        const msg = new Cost();
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 2:
-                    msg.setUnitCategoryId(reader.int32());
-                    break;
-
-                case 3:
+                case 1:
                     msg.setMultiplierPct(reader.int32());
                     break;
 
-                case 4:
+                case 2:
                     msg.setOffset(reader.int32());
                     break;
 
@@ -97,22 +78,12 @@ export class SelfUnitCost extends $ProtoSchemaBase {
         return msg;
     }
 
-    public override clone(): SelfUnitCost {
-        return SelfUnitCost.decode(this.encode());
+    public override clone(): Cost {
+        return Cost.decode(this.encode());
     }
 
-    public override getSchemaName(): "SelfUnitCost" {
-        return "SelfUnitCost";
-    }
-
-    public checkHasUnitCategoryId(): boolean {
-        return this._unitCategoryId != null;
-    }
-    public getUnitCategoryId(): number | null | undefined {
-        return this._unitCategoryId;
-    }
-    public setUnitCategoryId(value: number | null | undefined): void {
-        this._unitCategoryId = value;
+    public override getSchemaName(): "Cost" {
+        return "Cost";
     }
 
     public checkHasMultiplierPct(): boolean {

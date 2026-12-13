@@ -41,7 +41,7 @@ const runtime = (async () => {
       },
     },
     GridMarks_Utils: {},
-    CoSkills_Utils_Persistent_SelfUnitCost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     Tiles_Utils_Common: { checkCanCoBoard: () => true },
     HalfwayReplayWar_Model_HrwWar: { HrwWar: class {} },
     MapEditor_Models_MeWar: { MeWar: class {} },

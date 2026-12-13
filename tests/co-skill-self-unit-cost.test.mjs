@@ -14,7 +14,9 @@ const runtime = (async () => {
     'Config/CoBasicCfg',
     'Config/CoSkillCfg',
     'Config/CoSkillCfg/Persistent',
-    'Config/CoSkillCfg/Persistent/SelfUnitCost',
+    'Config/CoSkillCfg/Persistent/SelfUnitPermanentAttributes',
+    'Config/CoSkillCfg/Persistent/SelfUnitPermanentAttributes/Conditions',
+    'Config/CoSkillCfg/Persistent/SelfUnitPermanentAttributes/Cost',
     'Config/CoSkillCfg/Persistent/SelfTileCommonAttributes/UnitProductionPermissions',
     'Config/UnitTemplateCfg',
     'Config/UnitCategoryCfg',
@@ -115,7 +117,8 @@ const runtime = (async () => {
     Players_Constants: 'players/Constants',
     Players_Utils_Common: 'players/utils/Common',
     CoSkills_Utils_Persistent_SelfCoEnergy: 'coSkills/utils/persistent/SelfCoEnergy',
-    CoSkills_Utils_Persistent_SelfUnitCost: 'coSkills/utils/persistent/SelfUnitCost',
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Conditions: 'coSkills/utils/persistent/selfUnitPermanentAttributes/Conditions',
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: 'coSkills/utils/persistent/selfUnitPermanentAttributes/Cost',
     Players_Player: 'players/Player',
     Units_Unit: 'units/Unit',
     WarOperations_Revisers_Result: 'warOperations/revisers/Result',
@@ -167,6 +170,8 @@ function makeGameConfig(proto, { skills = [], unitTemplates = [], unitCategories
     getUnitCategoryCfg: id => categoryMap.get(id) ?? null,
     getUnitMaxPromotion: () => 3,
     checkIsUnitTypeInCategory: (unitTypeId, categoryId) => {
+      if (categoryId === 1) return true
+      if (categoryId === 0) return false
       const ids = categoryMap.get(categoryId)?.getUnitTypeIds() ?? []
       return ids.includes(unitTypeId)
     },
@@ -217,51 +222,82 @@ function makePlayer(proto, internal, gcData, skillIds, fund = 20000) {
   return { player, war }
 }
 
-test('SelfUnitCost helpers handle offset-only, multiplierPct-only, combined, and category filtering', async () => {
-  const { SelfUnitCost, internal } = await runtime
-  const helper = internal.CoSkills_Utils_Persistent_SelfUnitCost
+test('SelfUnitPermanentAttributes.Cost & Conditions helpers handle null/missing, None/All/specific categories, offset-only, multiplierPct-only, and combined', async () => {
+  const { SelfUnitPermanentAttributes, Conditions, Cost, internal } = await runtime
+  const condHelper = internal.CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Conditions
+  const costHelper = internal.CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost
   const gameConfig = makeGameConfig(await runtime, {
     unitCategories: [[10, [1]], [20, [2]]],
   })
 
-  // Null cfg
-  assert.equal(helper.getTotalMultiplier({ cfg: null, gameConfig, unitTypeId: 1 }), 1)
-  assert.equal(helper.getTotalOffset({ cfg: null, gameConfig, unitTypeId: 1 }), 0)
+  // Conditions helper
+  assert.equal(condHelper.checkIsMeet({ conditions: null, gameConfig, unitTypeId: 1 }), false)
+  assert.equal(condHelper.checkIsMeet({ conditions: Conditions.fromJson({}), gameConfig, unitTypeId: 1 }), false)
+  assert.equal(condHelper.checkIsMeet({ conditions: Conditions.fromJson({ unitCategoryId: 0 }), gameConfig, unitTypeId: 1 }), false)
+  assert.equal(condHelper.checkIsMeet({ conditions: Conditions.fromJson({ unitCategoryId: 1 }), gameConfig, unitTypeId: 99 }), true)
+  assert.equal(condHelper.checkIsMeet({ conditions: Conditions.fromJson({ unitCategoryId: 10 }), gameConfig, unitTypeId: 1 }), true)
+  assert.equal(condHelper.checkIsMeet({ conditions: Conditions.fromJson({ unitCategoryId: 10 }), gameConfig, unitTypeId: 2 }), false)
+
+  // Null cfg & missing conditions / missing cost
+  assert.equal(costHelper.getTotalMultiplier({ cfg: null, gameConfig, unitTypeId: 1 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: null, gameConfig, unitTypeId: 1 }), 0)
+
+  const noConditions = SelfUnitPermanentAttributes.fromJson({ cost: { multiplierPct: 50, offset: -500 } })
+  assert.equal(costHelper.getTotalMultiplier({ cfg: noConditions, gameConfig, unitTypeId: 1 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: noConditions, gameConfig, unitTypeId: 1 }), 0)
+
+  const noneCategory = SelfUnitPermanentAttributes.fromJson({ conditions: { unitCategoryId: 0 }, cost: { multiplierPct: 50, offset: -500 } })
+  assert.equal(costHelper.getTotalMultiplier({ cfg: noneCategory, gameConfig, unitTypeId: 1 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: noneCategory, gameConfig, unitTypeId: 1 }), 0)
+
+  const noCost = SelfUnitPermanentAttributes.fromJson({ conditions: { unitCategoryId: 1 } })
+  assert.equal(costHelper.getTotalMultiplier({ cfg: noCost, gameConfig, unitTypeId: 1 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: noCost, gameConfig, unitTypeId: 1 }), 0)
 
   // Offset-only cfg (multiplierPct unset -> must return 1, not 0)
-  const offsetOnly = SelfUnitCost.fromJson({ unitCategoryId: 10, offset: -1000 })
-  assert.equal(offsetOnly.checkHasMultiplierPct(), false)
-  assert.equal(helper.getTotalMultiplier({ cfg: offsetOnly, gameConfig, unitTypeId: 1 }), 1)
-  assert.equal(helper.getTotalOffset({ cfg: offsetOnly, gameConfig, unitTypeId: 1 }), -1000)
-  assert.equal(helper.getTotalOffset({ cfg: offsetOnly, gameConfig, unitTypeId: 2 }), 0)
+  const offsetOnly = SelfUnitPermanentAttributes.fromJson({
+    conditions: { unitCategoryId: 10 },
+    cost: { offset: -1000 },
+  })
+  assert.equal(offsetOnly.getCost().checkHasMultiplierPct(), false)
+  assert.equal(costHelper.getTotalMultiplier({ cfg: offsetOnly, gameConfig, unitTypeId: 1 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: offsetOnly, gameConfig, unitTypeId: 1 }), -1000)
+  assert.equal(costHelper.getTotalOffset({ cfg: offsetOnly, gameConfig, unitTypeId: 2 }), 0)
 
   // Multiplier-only cfg (offset unset -> must return 0)
-  const multOnly = SelfUnitCost.fromJson({ unitCategoryId: 10, multiplierPct: 80 })
-  assert.equal(helper.getTotalMultiplier({ cfg: multOnly, gameConfig, unitTypeId: 1 }), 0.8)
-  assert.equal(helper.getTotalMultiplier({ cfg: multOnly, gameConfig, unitTypeId: 2 }), 1)
-  assert.equal(helper.getTotalOffset({ cfg: multOnly, gameConfig, unitTypeId: 1 }), 0)
+  const multOnly = SelfUnitPermanentAttributes.fromJson({
+    conditions: { unitCategoryId: 10 },
+    cost: { multiplierPct: 80 },
+  })
+  assert.equal(costHelper.getTotalMultiplier({ cfg: multOnly, gameConfig, unitTypeId: 1 }), 0.8)
+  assert.equal(costHelper.getTotalMultiplier({ cfg: multOnly, gameConfig, unitTypeId: 2 }), 1)
+  assert.equal(costHelper.getTotalOffset({ cfg: multOnly, gameConfig, unitTypeId: 1 }), 0)
 
-  // Combined cfg with omitted unitCategoryId (applies to all units)
-  const combined = SelfUnitCost.fromJson({ multiplierPct: 120, offset: 500 })
-  assert.equal(helper.getTotalMultiplier({ cfg: combined, gameConfig, unitTypeId: 2 }), 1.2)
-  assert.equal(helper.getTotalOffset({ cfg: combined, gameConfig, unitTypeId: 2 }), 500)
+  // Combined cfg with unitCategoryId = 1 (All -> applies to all units)
+  const combinedAll = SelfUnitPermanentAttributes.fromJson({
+    conditions: { unitCategoryId: 1 },
+    cost: { multiplierPct: 120, offset: 500 },
+  })
+  assert.equal(costHelper.getTotalMultiplier({ cfg: combinedAll, gameConfig, unitTypeId: 2 }), 1.2)
+  assert.equal(costHelper.getTotalOffset({ cfg: combinedAll, gameConfig, unitTypeId: 2 }), 500)
+  assert.equal(Cost.fromJson({}).checkHasMultiplierPct(), false)
 })
 
 test('Player & Unit apply summed offsets before multipliers and clamp base cost >= 0', async () => {
   const proto = await runtime
   const { internal } = proto
   const gameConfig = makeGameConfig(proto, {
-    unitCategories: [[1, [1, 2, 3]], [2, [2]]],
+    unitCategories: [[10, [1, 2, 3]], [2, [2]]],
     unitTemplates: [
       [1, { productionCost: 7000 }],
       [2, { productionCost: 1000 }],
       [3, { productionCost: 10000, produceUnitTypeId: 1 }],
     ],
     skills: [
-      [101, { persistent: { selfUnitCost: { unitCategoryId: 1, offset: -1000 } } }],
-      [102, { persistent: { selfUnitCost: { unitCategoryId: 1, multiplierPct: 80 } } }],
-      [103, { persistent: { selfUnitCost: { unitCategoryId: 2, offset: -500 } } }],
-      [104, { persistent: { selfUnitCost: { offset: 500, multiplierPct: 50 } } }],
+      [101, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 10 }, cost: { offset: -1000 } } } }],
+      [102, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 10 }, cost: { multiplierPct: 80 } } } }],
+      [103, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 2 }, cost: { offset: -500 } } } }],
+      [104, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 1 }, cost: { offset: 500, multiplierPct: 50 } } } }],
     ],
   })
 
@@ -312,13 +348,13 @@ test('PlayerProduceUnit reviser and executors apply offset before multiplierPct,
     unitCategories: [[1, [1]]],
     unitTemplates: [[1, { productionCost: 7000 }]],
     skills: [
-      [101, { persistent: { selfUnitCost: { unitCategoryId: 1, offset: -1000 } } }],
-      [102, { persistent: { selfUnitCost: { unitCategoryId: 1, multiplierPct: 80 } } }],
+      [101, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 1 }, cost: { offset: -1000 } } } }],
+      [102, { persistent: { selfUnitPermanentAttributes: { conditions: { unitCategoryId: 1 }, cost: { multiplierPct: 80 } } } }],
     ],
   })
 
   // cfgCost = 7000, offset = -1000 -> base = 6000
-  // selfUnitCost multiplierPct = 80%, tile skill costMultiplierPct = 50%, unitHp = 50 (norm = 5 / 10)
+  // selfUnitPermanentAttributes.cost multiplierPct = 80%, tile skill costMultiplierPct = 50%, unitHp = 50 (norm = 5 / 10)
   // Expected finalCost = floor(6000 * 50 * 5 * 0.8 / 100 / 10) = 1200
   const prodSkillCfg = UnitProductionPermissions.fromJson({
     unitCategoryId: 1,
