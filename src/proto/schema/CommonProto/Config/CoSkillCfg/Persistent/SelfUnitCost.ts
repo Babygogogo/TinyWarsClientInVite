@@ -4,11 +4,13 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 export interface SelfUnitCostJson extends $ProtoSchemaJsonBase {
     unitCategoryId?: number | null | undefined;
     multiplierPct?: number | null | undefined;
+    offset?: number | null | undefined;
 }
 
 export class SelfUnitCost extends $ProtoSchemaBase {
     private _unitCategoryId?: number | null | undefined;
     private _multiplierPct?: number | null | undefined;
+    private _offset?: number | null | undefined;
 
     public static fromJson(obj: SelfUnitCostJson): SelfUnitCost {
         return new SelfUnitCost().loadJson(obj);
@@ -16,6 +18,7 @@ export class SelfUnitCost extends $ProtoSchemaBase {
     public override loadJson(obj: SelfUnitCostJson): this {
         this.setUnitCategoryId(obj.unitCategoryId);
         this.setMultiplierPct(obj.multiplierPct);
+        this.setOffset(obj.offset);
         return this;
     }
     public override toJson(obj?: SelfUnitCostJson): SelfUnitCostJson {
@@ -29,6 +32,11 @@ export class SelfUnitCost extends $ProtoSchemaBase {
         {
             const value = this.getMultiplierPct();
             (value != null) && (obj.multiplierPct = value);
+        }
+
+        {
+            const value = this.getOffset();
+            (value != null) && (obj.offset = value);
         }
         return obj;
     }
@@ -45,6 +53,13 @@ export class SelfUnitCost extends $ProtoSchemaBase {
             const value = this.getMultiplierPct();
             if ((value != null) && (value != 0)) {
                 writer.uint32(24).int32(value);
+            }
+        }
+
+        {
+            const value = this.getOffset();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(32).int32(value);
             }
         }
 
@@ -67,6 +82,10 @@ export class SelfUnitCost extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setMultiplierPct(reader.int32());
+                    break;
+
+                case 4:
+                    msg.setOffset(reader.int32());
                     break;
 
                 default:
@@ -107,6 +126,20 @@ export class SelfUnitCost extends $ProtoSchemaBase {
             this._multiplierPct = null;
         } else {
             this._multiplierPct = value;
+        }
+    }
+
+    public checkHasOffset(): boolean {
+        return this._offset != null;
+    }
+    public getOffset(): number {
+        return this._offset ?? 0;
+    }
+    public setOffset(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._offset = null;
+        } else {
+            this._offset = value;
         }
     }
 }

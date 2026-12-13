@@ -1355,9 +1355,11 @@ export class Unit {
             throw Helpers_Misc.newError(`Empty produceUnitType.`);
         }
 
+        const player    = this.getPlayer();
         const cfgCost   = Helpers_Misc.getExisted(this.getGcData().getUnitTemplateCfg(produceUnitType)?.getProductionCost());
-        const modifier  = this.getPlayer().getUnitCostModifier(produceUnitType);
-        return Math.floor(cfgCost * modifier);
+        const baseCost  = Math.max(0, cfgCost + player.getUnitCostOffset(produceUnitType));
+        const modifier  = player.getUnitCostModifier(produceUnitType);
+        return Math.floor(baseCost * modifier);
     }
 
     public getMaxProduceMaterial(): number | null {
@@ -1512,9 +1514,12 @@ export class Unit {
         return this.getTemplateCfg().getProductionCost();
     }
     public getProductionFinalCost(extraMultiplier = 1): number {
+        const player     = this.getPlayer();
+        const unitTypeId = this.getUnitTypeId();
+        const baseCost   = Math.max(0, this.getProductionCfgCost() + player.getUnitCostOffset(unitTypeId));
         return Math.floor(
-            this.getProductionCfgCost()                                 *
-            this.getPlayer().getUnitCostModifier(this.getUnitTypeId())    *
+            baseCost                                *
+            player.getUnitCostModifier(unitTypeId)  *
             extraMultiplier,
         );
     }

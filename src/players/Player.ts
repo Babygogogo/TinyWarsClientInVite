@@ -1026,6 +1026,24 @@ export class Player implements Players_Player.Player {
 
         return modifier;
     }
+    public getUnitCostOffset(unitTypeId: number): number {
+        const currentSkills = this.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return 0;
+        }
+
+        const gameConfig    = this.getWar().getGcData();
+        let offset          = 0;
+        for (const skillId of currentSkills) {
+            offset += CoSkills_Utils_Persistent_SelfUnitCost.getTotalOffset({
+                gameConfig : gameConfig,
+                cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCost(),
+                unitTypeId : unitTypeId,
+            });
+        }
+
+        return offset;
+    }
     public getCoEnergyGrowthPercentageOffsetByCo(): number {
         const currentSkills = this.getCoCurrentSkills();
         if (!currentSkills.length) {

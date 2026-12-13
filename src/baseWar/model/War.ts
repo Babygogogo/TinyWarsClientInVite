@@ -861,9 +861,10 @@ export abstract class War {
                 for (const unitType of unitTypeArray) {
                     const costModifier  = player.getUnitCostModifier(unitType);
                     const cfgCost       = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getProductionCost());
+                    const baseCost      = Math.max(0, cfgCost + player.getUnitCostOffset(unitType));
                     const minCost       = effectiveCoSkill
-                        ? Math.floor(cfgCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
-                        : Math.floor(cfgCost * costModifier);
+                        ? Math.floor(baseCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
+                        : Math.floor(baseCost * costModifier);
                     if (minCost <= currentFund) {
                         const tileType = tile.getTileTypeId();
                         if (!idleBuildingsDict.has(tileType)) {
