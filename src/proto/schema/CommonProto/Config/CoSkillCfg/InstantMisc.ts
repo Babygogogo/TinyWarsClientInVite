@@ -1,6 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
-import { SelfFundAfterBattle as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle, type SelfFundAfterBattleJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle } from "./InstantMisc/SelfFundAfterBattle.js";
+import { AfterBattle as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle, type AfterBattleJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle } from "./InstantMisc/AfterBattle.js";
 import { SelfPostOperationPlunder as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfPostOperationPlunder, type SelfPostOperationPlunderJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfPostOperationPlunder } from "./InstantMisc/SelfPostOperationPlunder.js";
 import { SelfUnitHpAfterWait as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait, type SelfUnitHpAfterWaitJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait } from "./InstantMisc/SelfUnitHpAfterWait.js";
 import { SelfUnitPromotionAfterBattle as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle, type SelfUnitPromotionAfterBattleJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle } from "./InstantMisc/SelfUnitPromotionAfterBattle.js";
@@ -9,17 +9,17 @@ import { SelfUnitTeleportAfterProduction as $Message$CommonProto$Config$CoSkillC
 export interface InstantMiscJson extends $ProtoSchemaJsonBase {
     selfPostOperationPlunder?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfPostOperationPlunder | null | undefined;
     selfUnitPromotionAfterBattle?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle | null | undefined;
-    selfFundAfterBattle?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle | null | undefined;
     selfUnitHpAfterWait?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait | null | undefined;
     selfUnitTeleportAfterProduction?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction | null | undefined;
+    afterBattle?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle | null | undefined;
 }
 
 export class InstantMisc extends $ProtoSchemaBase {
     private _selfPostOperationPlunder?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfPostOperationPlunder | null | undefined;
     private _selfUnitPromotionAfterBattle?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle | null | undefined;
-    private _selfFundAfterBattle?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle | null | undefined;
     private _selfUnitHpAfterWait?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait | null | undefined;
     private _selfUnitTeleportAfterProduction?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction | null | undefined;
+    private _afterBattle?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle | null | undefined;
 
     public static fromJson(obj: InstantMiscJson): InstantMisc {
         return new InstantMisc().loadJson(obj);
@@ -27,9 +27,9 @@ export class InstantMisc extends $ProtoSchemaBase {
     public override loadJson(obj: InstantMiscJson): this {
         this.setSelfPostOperationPlunder(obj.selfPostOperationPlunder != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfPostOperationPlunder.fromJson(obj.selfPostOperationPlunder) : null);
         this.setSelfUnitPromotionAfterBattle(obj.selfUnitPromotionAfterBattle != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle.fromJson(obj.selfUnitPromotionAfterBattle) : null);
-        this.setSelfFundAfterBattle(obj.selfFundAfterBattle != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle.fromJson(obj.selfFundAfterBattle) : null);
         this.setSelfUnitHpAfterWait(obj.selfUnitHpAfterWait != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait.fromJson(obj.selfUnitHpAfterWait) : null);
         this.setSelfUnitTeleportAfterProduction(obj.selfUnitTeleportAfterProduction != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction.fromJson(obj.selfUnitTeleportAfterProduction) : null);
+        this.setAfterBattle(obj.afterBattle != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle.fromJson(obj.afterBattle) : null);
         return this;
     }
     public override toJson(obj?: InstantMiscJson): InstantMiscJson {
@@ -46,11 +46,6 @@ export class InstantMisc extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfFundAfterBattle();
-            (value != null) && (obj.selfFundAfterBattle = value.toJson());
-        }
-
-        {
             const value = this.getSelfUnitHpAfterWait();
             (value != null) && (obj.selfUnitHpAfterWait = value.toJson());
         }
@@ -58,6 +53,11 @@ export class InstantMisc extends $ProtoSchemaBase {
         {
             const value = this.getSelfUnitTeleportAfterProduction();
             (value != null) && (obj.selfUnitTeleportAfterProduction = value.toJson());
+        }
+
+        {
+            const value = this.getAfterBattle();
+            (value != null) && (obj.afterBattle = value.toJson());
         }
         return obj;
     }
@@ -78,13 +78,6 @@ export class InstantMisc extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfFundAfterBattle();
-            if (value != null) {
-                value.toWriter(writer.uint32(26).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getSelfUnitHpAfterWait();
             if (value != null) {
                 value.toWriter(writer.uint32(34).fork()).ldelim();
@@ -95,6 +88,13 @@ export class InstantMisc extends $ProtoSchemaBase {
             const value = this.getSelfUnitTeleportAfterProduction();
             if (value != null) {
                 value.toWriter(writer.uint32(42).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getAfterBattle();
+            if (value != null) {
+                value.toWriter(writer.uint32(50).fork()).ldelim();
             }
         }
 
@@ -119,16 +119,16 @@ export class InstantMisc extends $ProtoSchemaBase {
                     msg.setSelfUnitPromotionAfterBattle($Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle.decode(reader, reader.uint32()));
                     break;
 
-                case 3:
-                    msg.setSelfFundAfterBattle($Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle.decode(reader, reader.uint32()));
-                    break;
-
                 case 4:
                     msg.setSelfUnitHpAfterWait($Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitHpAfterWait.decode(reader, reader.uint32()));
                     break;
 
                 case 5:
                     msg.setSelfUnitTeleportAfterProduction($Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction.decode(reader, reader.uint32()));
+                    break;
+
+                case 6:
+                    msg.setAfterBattle($Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -174,19 +174,6 @@ export class InstantMisc extends $ProtoSchemaBase {
         return this._selfUnitPromotionAfterBattle ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitPromotionAfterBattle();
     }
 
-    public checkHasSelfFundAfterBattle(): boolean {
-        return this._selfFundAfterBattle != null;
-    }
-    public getSelfFundAfterBattle(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle | null | undefined {
-        return this._selfFundAfterBattle;
-    }
-    public setSelfFundAfterBattle(value: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle | null | undefined): void {
-        this._selfFundAfterBattle = value;
-    }
-    public createIfNotExistsSelfFundAfterBattle(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle {
-        return this._selfFundAfterBattle ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfFundAfterBattle();
-    }
-
     public checkHasSelfUnitHpAfterWait(): boolean {
         return this._selfUnitHpAfterWait != null;
     }
@@ -211,5 +198,18 @@ export class InstantMisc extends $ProtoSchemaBase {
     }
     public createIfNotExistsSelfUnitTeleportAfterProduction(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction {
         return this._selfUnitTeleportAfterProduction ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$SelfUnitTeleportAfterProduction();
+    }
+
+    public checkHasAfterBattle(): boolean {
+        return this._afterBattle != null;
+    }
+    public getAfterBattle(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle | null | undefined {
+        return this._afterBattle;
+    }
+    public setAfterBattle(value: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle | null | undefined): void {
+        this._afterBattle = value;
+    }
+    public createIfNotExistsAfterBattle(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle {
+        return this._afterBattle ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle();
     }
 }

@@ -43,7 +43,7 @@ const runtime = (async () => {
         convertGridIndex: raw => raw ?? null,
       },
     },
-    CoSkills_Utils_InstantMisc_SelfFundAfterBattle: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle: { getTotalOffset: () => 0 },
     Destructions_Utils: { destroyUnitOnMapForWarDamageCalculator() {} },
     Visibilities_Utils: { getObserverTeamIndexListForUnitOnMap: () => null },

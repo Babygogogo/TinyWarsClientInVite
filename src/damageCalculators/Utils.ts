@@ -2,7 +2,7 @@ import {
     AuxiliaryTypes_BattleInfo,
     AuxiliaryTypes_GridIndex,
     Cos_Constants,
-    CoSkills_Utils_InstantMisc_SelfFundAfterBattle,
+    CoSkills_Utils_InstantMisc_AfterBattle_SelfFund,
     CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle,
     DamageCalculators_Constants,
     Destructions_Utils,
@@ -492,13 +492,13 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
         isTargetDestroyed            : isUnitDestroyed2,
     });
     handleFundForAttackUnit({
-        battleInfo                 : battleInfo,
-        isEstimated                : isEstimated,
-        attackerPlayer             : player1,
-        attackerUnit               : unit1,
-        targetUnit                 : unit2,
-        targetLostNormalizedHp     : unitLostNormalizedHp2,
-        isAttackerInAttackerCoZone : isInCoZone1,
+        battleInfo                   : battleInfo,
+        isEstimated                  : isEstimated,
+        attackerPlayer               : player1,
+        attackerUnit                 : unit1,
+        targetUnit                   : unit2,
+        targetLostNormalizedHp       : unitLostNormalizedHp2,
+        attackerCoGridIndexListOnMap : coGridIndexArray1,
     });
     handleEnergyForAttackUnit({
         battleInfo                 : battleInfo,
@@ -627,14 +627,14 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
         }
     }
 }
-function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, attackerUnit, targetUnit, targetLostNormalizedHp, isAttackerInAttackerCoZone }: {
-    battleInfo                  : AuxiliaryTypes_BattleInfo.BattleInfo;
-    isEstimated                 : boolean;
-    attackerPlayer              : Players_Player.Player;
-    attackerUnit                : Units_Unit.Unit;
-    targetUnit                  : Units_Unit.Unit;
-    targetLostNormalizedHp      : number;
-    isAttackerInAttackerCoZone  : boolean;
+function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, attackerUnit, targetUnit, targetLostNormalizedHp, attackerCoGridIndexListOnMap }: {
+    battleInfo                      : AuxiliaryTypes_BattleInfo.BattleInfo;
+    isEstimated                     : boolean;
+    attackerPlayer                  : Players_Player.Player;
+    attackerUnit                    : Units_Unit.Unit;
+    targetUnit                      : Units_Unit.Unit;
+    targetLostNormalizedHp          : number;
+    attackerCoGridIndexListOnMap    : AuxiliaryTypes_GridIndex.GridIndex[];
 }): void {
     if (targetLostNormalizedHp == 0) {
         return;
@@ -645,17 +645,24 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
         return;
     }
 
-    const gameConfig            = attackerUnit.getGcData();
-    const attackerUnitTypeId    = attackerUnit.getUnitTypeId();
-    const targetUnitCost        = targetUnit.getProductionFinalCost();
-    const targetNormalizedMaxHp = targetUnit.getNormalizedMaxHp();
-    let addFund                 = 0;
+    const gameConfig                = attackerUnit.getGcData();
+    const attackerUnitTypeId        = attackerUnit.getUnitTypeId();
+    const attackerGridIndex         = attackerUnit.getGridIndex();
+    const attackerCoZoneRadius      = attackerPlayer.getCoZoneRadius();
+    const isAttackerCoOnboard       = attackerUnit.getIsCoOnboard();
+    const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
+    const targetUnitCost            = targetUnit.getProductionFinalCost();
+    const targetNormalizedMaxHp     = targetUnit.getNormalizedMaxHp();
+    let addFund                     = 0;
     for (const skillId of currentSkills) {
-        addFund += CoSkills_Utils_InstantMisc_SelfFundAfterBattle.getTotalOffset({
-            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfFundAfterBattle(),
+        addFund += CoSkills_Utils_InstantMisc_AfterBattle_SelfFund.getTotalOffset({
+            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
             gameConfig               : gameConfig,
             selfUnitTypeId           : attackerUnitTypeId,
-            isSelfInCoZone           : isAttackerInAttackerCoZone,
+            isCoOnboard              : isAttackerCoOnboard,
+            gridIndex                : attackerGridIndex,
+            coZoneRadius             : attackerCoZoneRadius,
+            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
             enemyFinalProductionCost : targetUnitCost,
             enemyNormalizedLostHp    : targetLostNormalizedHp,
             enemyNormalizedMaxHp     : targetNormalizedMaxHp,
