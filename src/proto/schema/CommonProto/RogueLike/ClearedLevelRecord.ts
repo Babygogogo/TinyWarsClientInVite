@@ -6,6 +6,7 @@ export interface ClearedLevelRecordJson extends $ProtoSchemaJsonBase {
     levelRevision?: number | null | undefined;
     difficultyId?: number | null | undefined;
     score?: number | null | undefined;
+    initialGold?: number | null | undefined;
 }
 
 export class ClearedLevelRecord extends $ProtoSchemaBase {
@@ -13,6 +14,7 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
     private _levelRevision?: number | null | undefined;
     private _difficultyId?: number | null | undefined;
     private _score?: number | null | undefined;
+    private _initialGold?: number | null | undefined;
 
     public static fromJson(obj: ClearedLevelRecordJson): ClearedLevelRecord {
         return new ClearedLevelRecord().loadJson(obj);
@@ -22,6 +24,7 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
         this.setLevelRevision(obj.levelRevision);
         this.setDifficultyId(obj.difficultyId);
         this.setScore(obj.score);
+        this.setInitialGold(obj.initialGold);
         return this;
     }
     public override toJson(obj?: ClearedLevelRecordJson): ClearedLevelRecordJson {
@@ -45,6 +48,11 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
         {
             const value = this.getScore();
             (value != null) && (obj.score = value);
+        }
+
+        {
+            const value = this.getInitialGold();
+            (value != null) && (obj.initialGold = value);
         }
         return obj;
     }
@@ -78,6 +86,13 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getInitialGold();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(40).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -105,6 +120,10 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
 
                 case 4:
                     msg.setScore(reader.int32());
+                    break;
+
+                case 5:
+                    msg.setInitialGold(reader.int32());
                     break;
 
                 default:
@@ -177,6 +196,20 @@ export class ClearedLevelRecord extends $ProtoSchemaBase {
             this._score = null;
         } else {
             this._score = value;
+        }
+    }
+
+    public checkHasInitialGold(): boolean {
+        return this._initialGold != null;
+    }
+    public getInitialGold(): number {
+        return this._initialGold ?? 0;
+    }
+    public setInitialGold(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._initialGold = null;
+        } else {
+            this._initialGold = value;
         }
     }
 }

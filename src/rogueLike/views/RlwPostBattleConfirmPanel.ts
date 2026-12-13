@@ -88,13 +88,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const mapRawData  = await RogueLike_Mains_Provider.getLevelMapRawData(worldSave.getRlwCampaignId(), levelId);
         const levelName   = Lang_Utils.getLanguageText({ textArray : mapRawData?.getMapNameArray() }) ?? `#${levelId}`;
         const diffName    = Lang_Utils.getText(RogueLike_Utils.getDifficultyNameTextType(pending.getDifficultyId() as RogueLike_Constants.DifficultyId));
-        const levelScore  = pending.getScore();
-        const totalScore  = worldSave.getTotalScore() + levelScore;
+        const initialGold = Math.max(0, worldSave.getCurrentLevelInitialGold() ?? worldSave.getGold());
+        const levelScore  = Math.max(0, pending.getScore());
+        const totalScore  = Math.min(2147483647, worldSave.getTotalScore() + initialGold + levelScore);
 
         this._labelDetails.setText([
             `${Lang_Utils.getText(Lang_TextType.TextType.RlwLevel)}: #${levelId} ${levelName} (${diffName})`,
             `${Lang_Utils.getText(Lang_TextType.TextType.B0191)}: ${pending.getTurns()} | Ops: ${pending.getOperationsCount()}`,
-            `${Lang_Utils.getText(Lang_TextType.TextType.B0579)}: ${levelScore} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: +${levelScore}`,
+            `${Lang_Utils.getText(Lang_TextType.TextType.B0579)}: ${initialGold} + ${levelScore} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: +${levelScore}`,
             `${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()} -> ${totalScore}`,
         ].join(`\n`));
     }

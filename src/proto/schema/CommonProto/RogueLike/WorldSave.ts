@@ -23,6 +23,7 @@ export interface WorldSaveJson extends $ProtoSchemaJsonBase {
     activeWarSignature?: string | null | undefined;
     currentLevelSeedRandomState?: $Json$CommonProto$Structure$SeedRandomState | null | undefined;
     activeUnitAndTileSkinIdArray: number[];
+    currentLevelInitialGold?: number | null | undefined;
     pendingLevelClear?: $Json$CommonProto$RogueLike$PendingLevelClear | null | undefined;
     clearedLevelRecordArray: $Json$CommonProto$RogueLike$ClearedLevelRecord[];
     postBattleTalentOfferArray: number[];
@@ -50,6 +51,7 @@ export class WorldSave extends $ProtoSchemaBase {
     private _activeWarSignature?: string | null | undefined;
     private _currentLevelSeedRandomState?: $Message$CommonProto$Structure$SeedRandomState | null | undefined;
     private _activeUnitAndTileSkinIdArray: number[] = [];
+    private _currentLevelInitialGold?: number | null | undefined;
     private _pendingLevelClear?: $Message$CommonProto$RogueLike$PendingLevelClear | null | undefined;
     private _clearedLevelRecordArray: $Message$CommonProto$RogueLike$ClearedLevelRecord[] = [];
     private _postBattleTalentOfferArray: number[] = [];
@@ -79,6 +81,7 @@ export class WorldSave extends $ProtoSchemaBase {
         this.setActiveWarSignature(obj.activeWarSignature);
         this.setCurrentLevelSeedRandomState(obj.currentLevelSeedRandomState != null ? $Message$CommonProto$Structure$SeedRandomState.fromJson(obj.currentLevelSeedRandomState) : null);
         this.setActiveUnitAndTileSkinIdArray(obj.activeUnitAndTileSkinIdArray?.concat() ?? []);
+        this.setCurrentLevelInitialGold(obj.currentLevelInitialGold);
         this.setPendingLevelClear(obj.pendingLevelClear != null ? $Message$CommonProto$RogueLike$PendingLevelClear.fromJson(obj.pendingLevelClear) : null);
         this.setClearedLevelRecordArray(obj.clearedLevelRecordArray?.map(v => $Message$CommonProto$RogueLike$ClearedLevelRecord.fromJson(v)) ?? []);
         this.setPostBattleTalentOfferArray(obj.postBattleTalentOfferArray?.concat() ?? []);
@@ -168,6 +171,11 @@ export class WorldSave extends $ProtoSchemaBase {
 
         {
             obj.activeUnitAndTileSkinIdArray = this.getActiveUnitAndTileSkinIdArray().concat();
+        }
+
+        {
+            const value = this.getCurrentLevelInitialGold();
+            (value != null) && (obj.currentLevelInitialGold = value);
         }
 
         {
@@ -331,6 +339,13 @@ export class WorldSave extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getCurrentLevelInitialGold();
+            if (value != null) {
+                writer.uint32(216).int32(value);
+            }
+        }
+
+        {
             const value = this.getPendingLevelClear();
             if (value != null) {
                 value.toWriter(writer.uint32(242).fork()).ldelim();
@@ -485,6 +500,10 @@ export class WorldSave extends $ProtoSchemaBase {
                             arr.push(reader.int32());
                         }
                     }
+                    break;
+
+                case 27:
+                    msg.setCurrentLevelInitialGold(reader.int32());
                     break;
 
                 case 30:
@@ -751,6 +770,16 @@ export class WorldSave extends $ProtoSchemaBase {
     }
     public setActiveUnitAndTileSkinIdArray(value: number[]): void {
         this._activeUnitAndTileSkinIdArray = value;
+    }
+
+    public checkHasCurrentLevelInitialGold(): boolean {
+        return this._currentLevelInitialGold != null;
+    }
+    public getCurrentLevelInitialGold(): number | null | undefined {
+        return this._currentLevelInitialGold;
+    }
+    public setCurrentLevelInitialGold(value: number | null | undefined): void {
+        this._currentLevelInitialGold = value;
     }
 
     public checkHasPendingLevelClear(): boolean {

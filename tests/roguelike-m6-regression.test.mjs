@@ -12,10 +12,12 @@ const runtime = (async () => {
   for (const name of [
     'RogueLike/WorldSave',
     'RogueLike/WarSave',
+    'RogueLike/ClearedLevelRecord',
     'RogueLike/PendingLevelClear',
     'RogueLike/RlwCampaignCfg',
     'RogueLike/RlwCampaignInfo',
     'Leaderboard/LbRlwCampaign',
+    'Leaderboard/LbRlwCampaign/SingleData',
     'SinglePlayerMode/SpmWarSaveSlotExtraData',
     'WarSerialization/SerialWar',
     'Map/MapRawData',
@@ -1995,5 +1997,240 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     internal.Ui_Components_UiPanel = origUiPanel
     internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
     internal.FloatText = origFloatText
+  }
+})
+
+test('RlwLeaderboardPanel, RlwRunSummaryPanel, and RlwPostBattleConfirmPanel format initialGold + score', async () => {
+  const { internal, proto } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const noop = () => {}
+  const makeTrackedLabel = () => ({
+    text: '',
+    langText: null,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setTextColor: noop,
+    setIsVisible: noop,
+  })
+  const makeTrackedList = () => {
+    const list = {
+      rendererCls: null,
+      boundData: [],
+      setItemRendererClass(cls) { this.rendererCls = cls },
+      setSelectedItemIndex: noop,
+      getBoundDataArray() { return this.boundData },
+      removeAllItems: async () => { list.boundData = [] },
+      bindData: async arr => { list.boundData = arr },
+    }
+    return list
+  }
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setIsVisible: noop,
+    loadSource: noop,
+    setItemRendererClass: noop,
+    removeAllItems: async () => {},
+    bindData: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._openData = null
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _setUiListenerArray() {}
+    _setNotifyListenerArray() {}
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    closePanel() {}
+    async _onClosed() {}
+  }
+  class MockUiListItemRenderer {
+    constructor() { this._openData = null }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _applySettingsForWholeTouch() {}
+  }
+
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origGameConfigsProvider = internal.GameConfigs_Provider
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origGetLeaderboard = provider.getLeaderboard
+  const origGetLevelMapRawData = provider.getLevelMapRawData
+  const origGetWorldSave = provider.getWorldSave
+  const origGetUserNickname = internal.Users_Model.getUserNickname
+  const origHelpersText = internal.Helpers_Text
+  const origHelpersImageSource = internal.Helpers_ImageSource
+  const origLangConstants = internal.Lang_Constants
+  const origLangUtils = { ...internal.Lang_Utils }
+  const origGetDiffText = internal.RogueLike_Utils.getDifficultyNameTextType
+
+  const fakeConfig = {
+    getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+    getRogueLikeTalentCfg: () => null,
+    getRogueLikeGlobalCfg: () => ({}),
+  }
+  Object.assign(internal, {
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeConfig,
+      getLatestGameConfig: async () => fakeConfig,
+    },
+    Helpers_Text: { getSuffixForRankIndex: () => 'st' },
+    Helpers_ImageSource: { getCoHead: () => 'coHead0001' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+  })
+  internal.Users_Model.getUserNickname = async () => 'Tester'
+  internal.Lang_Utils.getLanguageText = () => 'LevelName'
+  internal.Lang_Utils.getTimestampShortText = () => '2026-12-13'
+  internal.Lang_Utils.getCoEnergyTypeName = () => 'Trilogy'
+  internal.RogueLike_Utils.getDifficultyNameTextType = () => 'Normal'
+
+  provider.getCampaignInfo = async () => proto.RlwCampaignInfo.fromJson({ rlwCampaignId: 1 })
+  provider.getLevelMapRawData = async (_cid, levelId) => proto.MapRawData.fromJson({ mapNameArray: [{ languageType: 1, text: `Map${levelId}` }] })
+
+  const loadPanel = filename => {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const context = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(compiled, context)
+    return context.exports
+  }
+
+  try {
+    // 1. RlwLeaderboardPanel DetailLevelRenderer renders "a + b" (and "0 + b" for legacy records without initialGold)
+    const lbEntry = proto.SingleData.fromJson({
+      score: 1850,
+      userId: 2000101,
+      coId: 10001,
+      completedTimestamp: 1000,
+      ownedTalentArray: [],
+      clearedLevelRecordArray: [
+        { levelId: 1, levelRevision: 1, difficultyId: 2, score: 500, initialGold: 250 },
+        { levelId: 2, levelRevision: 1, difficultyId: 3, score: 700 },
+      ],
+    })
+    provider.getLeaderboard = async () => proto.LbRlwCampaign.fromJson({
+      configVersion: 'D0000000',
+      rlwCampaignId: 1,
+      dataArray: [lbEntry.toJson()],
+    })
+
+    const lbMod = loadPanel('rogueLike/views/RlwLeaderboardPanel')
+    const lbPanel = new lbMod.Panel()
+    for (const key of ['_imgMask', '_group', '_labelTitle', '_labelVersion', '_btnClose', '_labelNoData', '_imgDetailCoHead', '_labelDetailHeader', '_btnDetailUser', '_btnDetailCo', '_labelDetailTalentsTitle', '_labelDetailLevelsTitle']) {
+      lbPanel[key] = makeUiStub()
+    }
+    lbPanel._listRank = makeTrackedList()
+    lbPanel._listDetailTalent = makeTrackedList()
+    lbPanel._listDetailLevel = makeTrackedList()
+    lbPanel.updateOnLoadedSkin()
+    lbPanel.setOpenData({ rlwCampaignId: 1 })
+    await lbPanel._doApplyOpenData()
+
+    assert.equal(lbPanel._listDetailLevel.boundData.length, 2)
+    for (const [idx, expectedScoreText] of [[0, '250 + 500'], [1, '0 + 700']]) {
+      const renderer = new lbPanel._listDetailLevel.rendererCls()
+      renderer._labelLevelInfo = makeTrackedLabel()
+      renderer._labelScore = makeTrackedLabel()
+      renderer.setOpenData(lbPanel._listDetailLevel.boundData[idx])
+      await renderer._doApplyOpenData()
+      assert.equal(renderer._labelScore.text, expectedScoreText)
+    }
+
+    // 2. RlwRunSummaryPanel LevelRenderer renders "a + b"
+    const summaryMod = loadPanel('rogueLike/views/RlwRunSummaryPanel')
+    const summaryPanel = new summaryMod.Panel()
+    for (const key of ['_imgMask', '_group', '_labelTitle', '_imgCoHead', '_labelHeaderInfo', '_labelLeaderboardNotice', '_labelTalentsTitle', '_labelLevelsTitle', '_btnLeaderboard', '_btnBack']) {
+      summaryPanel[key] = makeUiStub()
+    }
+    summaryPanel._listTalent = makeTrackedList()
+    summaryPanel._listLevel = makeTrackedList()
+    summaryPanel.updateOnLoadedSkin()
+    summaryPanel.setOpenData({
+      worldSave: proto.WorldSave.fromJson({
+        rlwCampaignId: 1,
+        configVersion: 'D0000000',
+        coId: 10001,
+        lockedCoEnergyTypeId: 2,
+        totalScore: 750,
+        ownedTalentArray: [],
+        clearedLevelRecordArray: [
+          { levelId: 1, levelRevision: 1, difficultyId: 2, score: 500, initialGold: 250 },
+        ],
+      }),
+    })
+    await summaryPanel._doApplyOpenData()
+
+    assert.equal(summaryPanel._listLevel.boundData.length, 1)
+    const summaryLevelRenderer = new summaryPanel._listLevel.rendererCls()
+    summaryLevelRenderer._labelLevelInfo = makeTrackedLabel()
+    summaryLevelRenderer._labelScore = makeTrackedLabel()
+    summaryLevelRenderer.setOpenData(summaryPanel._listLevel.boundData[0])
+    await summaryLevelRenderer._doApplyOpenData()
+    assert.equal(summaryLevelRenderer._labelScore.text, '250 + 500')
+
+    // 3. RlwPostBattleConfirmPanel handles currentLevelInitialGold=0 (distinguished from gold=350) and legacy unset fallback
+    const confirmMod = loadPanel('rogueLike/views/RlwPostBattleConfirmPanel')
+    const confirmPanel = new confirmMod.Panel()
+    for (const key of ['_imgMask', '_group', '_labelTitle', '_labelSubtitle', '_btnConfirmClear', '_btnDiscardClear']) {
+      confirmPanel[key] = makeUiStub()
+    }
+    confirmPanel._labelDetails = makeTrackedLabel()
+    confirmPanel.updateOnLoadedSkin()
+
+    provider.getWorldSave = async () => proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      gold: 350,
+      totalScore: 100,
+      currentLevelInitialGold: 0,
+      pendingLevelClear: { levelId: 1, levelRevision: 1, difficultyId: 2, score: 400, turns: 3, operationsCount: 10 },
+    })
+    await confirmPanel._doApplyOpenData()
+    assert.ok(confirmPanel._labelDetails.text.includes('0 + 400'), 'Must display currentLevelInitialGold=0 instead of gold=350')
+    assert.ok(confirmPanel._labelDetails.text.includes('100 -> 500'), 'Must preview 100 + 0 + 400 = 500')
+
+    provider.getWorldSave = async () => proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      gold: 350,
+      totalScore: 100,
+      pendingLevelClear: { levelId: 1, levelRevision: 1, difficultyId: 2, score: 400, turns: 3, operationsCount: 10 },
+    })
+    await confirmPanel._doApplyOpenData()
+    assert.ok(confirmPanel._labelDetails.text.includes('350 + 400'), 'Legacy save without currentLevelInitialGold must fall back to gold=350')
+    assert.ok(confirmPanel._labelDetails.text.includes('100 -> 850'), 'Legacy fallback must preview 100 + 350 + 400 = 850')
+  } finally {
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.GameConfigs_Provider = origGameConfigsProvider
+    provider.getCampaignInfo = origGetCampaignInfo
+    provider.getLeaderboard = origGetLeaderboard
+    provider.getLevelMapRawData = origGetLevelMapRawData
+    provider.getWorldSave = origGetWorldSave
+    internal.Users_Model.getUserNickname = origGetUserNickname
+    internal.Helpers_Text = origHelpersText
+    internal.Helpers_ImageSource = origHelpersImageSource
+    internal.Lang_Constants = origLangConstants
+    Object.assign(internal.Lang_Utils, origLangUtils)
+    internal.RogueLike_Utils.getDifficultyNameTextType = origGetDiffText
   }
 })

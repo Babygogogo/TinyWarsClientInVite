@@ -306,7 +306,7 @@ class DetailLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         const levelId  = record.getLevelId();
         const diffName = Lang_Utils.getText(RogueLike_Utils.getDifficultyNameTextType(record.getDifficultyId() as RogueLike_Constants.DifficultyId));
         this._labelLevelInfo.setText(`#${index + 1} (ID ${levelId}) (${diffName})`);
-        this._labelScore.setText(`${record.getScore()}`);
+        this._labelScore.setText(`${record.getInitialGold()} + ${record.getScore()}`);
 
         const mapRawData = await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId);
         if (this.getOpenData() === openData) {
