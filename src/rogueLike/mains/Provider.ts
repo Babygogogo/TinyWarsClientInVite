@@ -40,6 +40,7 @@ import type { S as RlwStartRunResponse } from "../../proto/schema/CommonProto/Ne
 import type { S as RmCreateCampaignResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmCreateCampaign/S.ts";
 import type { S as RmCreateLevelResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmCreateLevel/S.ts";
 import type { S as RmSetCampaignDescResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignDesc/S.ts";
+import type { S as RmSetCampaignCfgResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignCfg/S.ts";
 import type { S as RmSetCampaignEnabledResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignEnabled/S.ts";
 import type { S as RmSetCampaignNameResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignName/S.ts";
 import type { S as RmSetExtraLinkResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetExtraLink/S.ts";
@@ -532,6 +533,13 @@ export async function updateOnMsgRmUpdateCampaignDesigners(data: RmUpdateCampaig
 
 export async function updateOnMsgRmSetExtraLink(data: RmSetExtraLinkResponse): Promise<void> {
     (await getCampaignInfo(data.getRlwCampaignId() ?? 0))?.setExtraLink(data.getExtraLink());
+}
+
+export async function updateOnMsgRmSetCampaignCfg(data: RmSetCampaignCfgResponse): Promise<void> {
+    const campaignInfo = await getCampaignInfo(data.getRlwCampaignId() ?? 0);
+    if (campaignInfo != null) {
+        campaignInfo.setRlwCampaignCfg(data.getRlwCampaignCfg()?.clone() ?? null);
+    }
 }
 
 export function updateOnMsgRlwGetLeaderboard(data: RlwGetLeaderboardResponse): void {

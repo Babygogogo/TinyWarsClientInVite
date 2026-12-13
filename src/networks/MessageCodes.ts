@@ -266,6 +266,7 @@ export enum MessageCodes {
     MsgRmSetLevelMapWarEventAction = 552,
     MsgRmUpdateCampaignDesigners = 553,
     MsgRmSetExtraLink = 554,
+    MsgRmSetCampaignCfg = 555,
     MsgRlwGetEnabledCampaignIdArray = 560,
     MsgRlwGetCampaignInfo = 561,
     MsgRlwGetAllMapTimestampArray = 562,

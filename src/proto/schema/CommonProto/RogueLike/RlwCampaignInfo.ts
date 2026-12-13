@@ -1,5 +1,6 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { RlwCampaignCfg as $Message$CommonProto$RogueLike$RlwCampaignCfg, type RlwCampaignCfgJson as $Json$CommonProto$RogueLike$RlwCampaignCfg } from "./RlwCampaignCfg.js";
 import { LanguageText as $Message$CommonProto$Structure$LanguageText, type LanguageTextJson as $Json$CommonProto$Structure$LanguageText } from "../Structure/LanguageText.js";
 
 export interface RlwCampaignInfoJson extends $ProtoSchemaJsonBase {
@@ -12,6 +13,7 @@ export interface RlwCampaignInfoJson extends $ProtoSchemaJsonBase {
     nameArray: $Json$CommonProto$Structure$LanguageText[];
     descArray: $Json$CommonProto$Structure$LanguageText[];
     extraLink?: string | null | undefined;
+    rlwCampaignCfg?: $Json$CommonProto$RogueLike$RlwCampaignCfg | null | undefined;
 }
 
 export class RlwCampaignInfo extends $ProtoSchemaBase {
@@ -24,6 +26,7 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
     private _nameArray: $Message$CommonProto$Structure$LanguageText[] = [];
     private _descArray: $Message$CommonProto$Structure$LanguageText[] = [];
     private _extraLink?: string | null | undefined;
+    private _rlwCampaignCfg?: $Message$CommonProto$RogueLike$RlwCampaignCfg | null | undefined;
 
     public static fromJson(obj: RlwCampaignInfoJson): RlwCampaignInfo {
         return new RlwCampaignInfo().loadJson(obj);
@@ -38,6 +41,7 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
         this.setNameArray(obj.nameArray?.map(v => $Message$CommonProto$Structure$LanguageText.fromJson(v)) ?? []);
         this.setDescArray(obj.descArray?.map(v => $Message$CommonProto$Structure$LanguageText.fromJson(v)) ?? []);
         this.setExtraLink(obj.extraLink);
+        this.setRlwCampaignCfg(obj.rlwCampaignCfg != null ? $Message$CommonProto$RogueLike$RlwCampaignCfg.fromJson(obj.rlwCampaignCfg) : null);
         return this;
     }
     public override toJson(obj?: RlwCampaignInfoJson): RlwCampaignInfoJson {
@@ -81,6 +85,11 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
         {
             const value = this.getExtraLink();
             (value != null) && (obj.extraLink = value);
+        }
+
+        {
+            const value = this.getRlwCampaignCfg();
+            (value != null) && (obj.rlwCampaignCfg = value.toJson());
         }
         return obj;
     }
@@ -170,6 +179,13 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRlwCampaignCfg();
+            if (value != null) {
+                value.toWriter(writer.uint32(82).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -253,6 +269,10 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
 
                 case 9:
                     msg.setExtraLink(reader.string());
+                    break;
+
+                case 10:
+                    msg.setRlwCampaignCfg($Message$CommonProto$RogueLike$RlwCampaignCfg.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -357,5 +377,18 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
     }
     public setExtraLink(value: string | null | undefined): void {
         this._extraLink = value;
+    }
+
+    public checkHasRlwCampaignCfg(): boolean {
+        return this._rlwCampaignCfg != null;
+    }
+    public getRlwCampaignCfg(): $Message$CommonProto$RogueLike$RlwCampaignCfg | null | undefined {
+        return this._rlwCampaignCfg;
+    }
+    public setRlwCampaignCfg(value: $Message$CommonProto$RogueLike$RlwCampaignCfg | null | undefined): void {
+        this._rlwCampaignCfg = value;
+    }
+    public createIfNotExistsRlwCampaignCfg(): $Message$CommonProto$RogueLike$RlwCampaignCfg {
+        return this._rlwCampaignCfg ??= new $Message$CommonProto$RogueLike$RlwCampaignCfg();
     }
 }

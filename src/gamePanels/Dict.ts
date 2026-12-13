@@ -217,6 +217,7 @@ import {
     ReplayWar_View_RwReplayProgressPanel,
     ReplayWar_View_RwSearchReplayPanel,
     ReplayWar_View_RwTopPanel,
+    RogueLike_Managements_Views_RmCampaignCfgPanel,
     RogueLike_Managements_Views_RmCampaignCommandsPanel,
     RogueLike_Managements_Views_RmCampaignDesignersPanel,
     RogueLike_Managements_Views_RmCampaignListPanel,
@@ -608,6 +609,7 @@ type DictType = {
     RwTopPanel                                              : GamePanels_Types.PanelConfig<ReplayWar_View_RwTopPanel.OpenData>;
     RwWarMenuPanel                                          : GamePanels_Types.PanelConfig<ReplayWar_View_RwWarMenuPanel.OpenData>;
 
+    RmCampaignCfgPanel                                      : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignCfgPanel.OpenData>;
     RmCampaignCommandsPanel                                 : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignCommandsPanel.OpenData>;
     RmCampaignDesignersPanel                                : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignDesignersPanel.OpenData>;
     RmCampaignListPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignListPanel.OpenData>;
@@ -2136,6 +2138,12 @@ export function getDict(): DictType {
             RwTopPanel : {
                 cls      : ReplayWar_View_RwTopPanel.Panel,
                 skinName : `replayWar/RwTopPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignCfgPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignCfgPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignCfgPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 

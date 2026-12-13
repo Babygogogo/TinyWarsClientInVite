@@ -13,6 +13,8 @@ const runtime = (async () => {
     'RogueLike/WorldSave',
     'RogueLike/WarSave',
     'RogueLike/PendingLevelClear',
+    'RogueLike/RlwCampaignCfg',
+    'RogueLike/RlwCampaignInfo',
     'Leaderboard/LbRlwCampaign',
     'SinglePlayerMode/SpmWarSaveSlotExtraData',
     'WarSerialization/SerialWar',
@@ -28,6 +30,7 @@ const runtime = (async () => {
     'NetMessage/MsgRlwConfirmLevelClear/S',
     'NetMessage/MsgRlwDiscardPendingLevelClear/S',
     'NetMessage/MsgRlwLevelClearValidated/S',
+    'NetMessage/MsgRmSetCampaignCfg/S',
   ]) {
     Object.assign(proto, await module(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
   }
@@ -48,6 +51,9 @@ const runtime = (async () => {
   const panelDict = {
     CommonBlockPanel: 'CommonBlockPanel',
     CommonAlertPanel: 'CommonAlertPanel',
+    CommonHelpPanel: 'CommonHelpPanel',
+    CommonInputPanel: 'CommonInputPanel',
+    CommonInputIntegerPanel: 'CommonInputIntegerPanel',
     RlwCampaignListPanel: 'RlwCampaignListPanel',
     RlwOwnedTalentListPanel: 'RlwOwnedTalentListPanel',
     RlwPostBattleConfirmPanel: 'RlwPostBattleConfirmPanel',
@@ -1576,5 +1582,418 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     internal.RogueLike_Utils.getTalentDesc = origGetTalentDesc
     internal.RogueLike_Utils.formatTalentCountText = origFormatTalentCountText
     internal.RogueLike_Utils.getRarityColor = origGetRarityColor
+  }
+})
+
+test('RlwCampPanel enables shop before Level 1 clear, defaults to shop when initialGold > 0 and level when initialGold === 0', async () => {
+  const { internal, proto } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+
+  const noop = () => {}
+  const makeTrackedBtn = () => ({
+    visible: null,
+    langText: null,
+    text: null,
+    alpha: 1,
+    touchEnabled: true,
+    setLangText(t) { this.langText = t },
+    setText(t) { this.text = t },
+    setTextColor: noop,
+    setAlpha(a) { this.alpha = a },
+    setIsVisible(v) { this.visible = v },
+    setIsTouchEnabled(v) { this.touchEnabled = v },
+  })
+  const makeTrackedContainer = () => ({
+    visible: null,
+    setIsVisible(v) { this.visible = v },
+  })
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setTextColor: noop,
+    setAlpha: noop,
+    setIsVisible: noop,
+    setIsTouchEnabled: noop,
+    loadSource: noop,
+    clearMap: noop,
+    showMapByMapData: noop,
+    setItemRendererClass: noop,
+    addItem: noop,
+    removeAllItems: async () => {},
+    arrangeItems: noop,
+    bindData: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._uiListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel() {}
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() { this.close() }
+    async close() {
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {}
+
+  const talentCfg = {
+    getTalentId: () => 11,
+    getRarity: () => internal.RogueLike_Constants.RarityId.Common,
+    getMaxStackCount: () => 3,
+    getMutexGroupId: () => 0,
+    getNameTextId: () => 1001,
+    getDescTextId: () => 1002,
+    getIsEnabled: () => true,
+    getSellPrice: () => 50,
+    getCoEnergyTypeId: () => 0,
+    getConMinCoZoneRadius: () => null,
+    getConMaxCoZoneRadius: () => null,
+  }
+  const fakeGameConfig = {
+    getCoBasicCfg: () => ({ getName: () => 'TestCO' }),
+    getRogueLikeTalentCfg: id => (id === 11 ? talentCfg : null),
+    getRogueLikeGlobalCfg: () => ({ getRerollBasePrice: () => 100, getRerollPriceIncrement: () => 50 }),
+    getDefaultWeatherType: () => 1,
+  }
+
+  const origGetLevelMapRawData = provider.getLevelMapRawData
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origGetUserSave = provider.getUserSave
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origGameConfigsProvider = internal.GameConfigs_Provider
+  const origCalcReroll = internal.RogueLike_Utils.calculateShopRerollPrice
+  Object.assign(internal, {
+    FloatText: { showLang: noop },
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeGameConfig,
+      getLatestGameConfig: async () => fakeGameConfig,
+    },
+    Helpers_ImageSource: { getCoHead: () => '', getCoHeadFrame: () => '' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    TaskObjectives_Utils: { trimAndClone: () => null },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    WarRules_Utils_CommonData: { getPlayerRule: () => ({ getTeamIndex: () => 1, getRlwAiCoId: () => null }) },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'TestMap'
+  internal.RogueLike_Utils.createDefaultSkinIdArray = n => Array.from({ length: n }, (_, i) => i + 1)
+  internal.RogueLike_Utils.calculateShopRerollPrice = (_g, count) => 100 + count * 50
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+
+  const makeCampPanel = () => {
+    const p = new context.exports.Panel()
+    p.setPanelConfig('RlwCampPanel')
+    for (const key of [
+      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+      '_btnAllTalents', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
+      '_groupTalent', '_labelOwnedTitle', '_btnToggleOwnedListMode', '_labelNoOwned', '_listOwnedTalent', '_listOwnedTalentBrief',
+      '_groupMain', '_labelRightTitle', '_labelNoShopItems', '_listShopTalent', '_zoomMap',
+      '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4',
+      '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions',
+      '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel', '_btnAbandonRun',
+    ]) {
+      p[key] = makeUiStub()
+    }
+    p._btnToggleRightMode = makeTrackedBtn()
+    p._groupShop = makeTrackedContainer()
+    p._groupNextLevel = makeTrackedContainer()
+    p._btnReroll = makeTrackedBtn()
+    p.updateOnLoadedSkin()
+    return p
+  }
+
+  try {
+    // Case 1: initialGold > 0 before Level 1 clear -> defaults to Shop view, reroll enabled
+    const wsRich = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.LevelReady,
+      timestamp: 800,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      gold: 300,
+      currentLevelId: 1,
+      lastClearedDifficultyId: 0,
+      shopTalentItemArray: [{ talentId: 11, isSold: false }],
+    })
+    provider.getUserSave = async () => ({ worldSave: wsRich, warSave: null })
+    provider.getCampaignInfo = async () => proto.RlwCampaignInfo.fromJson({
+      rlwCampaignId: 1,
+      enabledLevelIdArray: [1],
+      rlwCampaignCfg: { initialGold: 300, initialShopRarityWeightMultipliers: [] },
+    })
+    provider.getLevelMapRawData = async () => null
+
+    const camp1 = makeCampPanel()
+    await camp1.open()
+    assert.equal(camp1._btnToggleRightMode.visible, true)
+    assert.equal(camp1._groupShop.visible, true)
+    assert.equal(camp1._groupNextLevel.visible, false)
+    assert.equal(camp1._btnReroll.touchEnabled, true)
+
+    camp1._onTouchedBtnToggleRightMode()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(camp1._groupShop.visible, false)
+    assert.equal(camp1._groupNextLevel.visible, true)
+    await camp1.close()
+
+    // Case 2: initialGold === 0 (gold === 0) before Level 1 clear -> defaults to Level 1 view, toggleable to Shop
+    const wsPoor = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.LevelReady,
+      timestamp: 801,
+      coId: 10001,
+      lockedCoEnergyTypeId: 1,
+      gold: 0,
+      currentLevelId: 1,
+      lastClearedDifficultyId: 0,
+      shopTalentItemArray: [{ talentId: 11, isSold: false }],
+    })
+    provider.getUserSave = async () => ({ worldSave: wsPoor, warSave: null })
+    provider.getCampaignInfo = async () => proto.RlwCampaignInfo.fromJson({
+      rlwCampaignId: 1,
+      enabledLevelIdArray: [1],
+      rlwCampaignCfg: { initialGold: 0, initialShopRarityWeightMultipliers: [] },
+    })
+
+    const camp2 = makeCampPanel()
+    await camp2.open()
+    assert.equal(camp2._btnToggleRightMode.visible, true)
+    assert.equal(camp2._groupShop.visible, false)
+    assert.equal(camp2._groupNextLevel.visible, true)
+
+    camp2._onTouchedBtnToggleRightMode()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(camp2._groupShop.visible, true)
+    assert.equal(camp2._groupNextLevel.visible, false)
+    assert.equal(camp2._btnReroll.touchEnabled, false)
+    await camp2.close()
+  } finally {
+    provider.getLevelMapRawData = origGetLevelMapRawData
+    provider.getCampaignInfo = origGetCampaignInfo
+    provider.getUserSave = origGetUserSave
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.GameConfigs_Provider = origGameConfigsProvider
+    internal.RogueLike_Utils.calculateShopRerollPrice = origCalcReroll
+  }
+})
+
+test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends MsgRmSetCampaignCfg with validation', async () => {
+  const { internal, proto, sentMessages, openedPanels, resetEvents } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+  const mgmtGatewayCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/managements/Gateway.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const mgmtCtx = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(mgmtGatewayCompiled, mgmtCtx)
+  internal.RogueLike_Managements_Gateway = mgmtCtx.exports
+  internal.Numbers_Constants = { MaxInt32: 2147483647 }
+  internal.RogueLike_Utils.getDefaultShopRarityWeightMultipliers = () => [100, 75, 45, 15, 5]
+  internal.RogueLike_Utils.parseRarityWeightMultipliers = raw => {
+    const parts = raw.trim().split(',').map(v => v.trim())
+    if (parts.length !== 5 || parts.some(p => !/^\d+$/.test(p))) return null
+    return parts.map(Number)
+  }
+
+  const noop = () => {}
+  const makeTrackedLabel = () => ({
+    text: '',
+    langText: null,
+    setText(v) { this.text = v },
+    setLangText(v) { this.langText = v },
+    setIsVisible: noop,
+  })
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setIsVisible: noop,
+    setItemRendererClass: noop,
+    getFirstSelectedData: () => ({ rlwCampaignId: 1 }),
+    getRevisedFirstIndex: () => 0,
+    setSelectedItemIndex: noop,
+    removeAllItems: async () => {},
+    bindData: async () => {},
+    addItem: noop,
+    arrangeItems: noop,
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._openData = null
+      this._uiListeners = []
+      this._notifyListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    setOpenData(d) { this._openData = d }
+    getOpenData() { return this._openData }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    closePanel() {}
+    async _onClosed() {}
+  }
+  class MockUiListItemRenderer {}
+
+  const floatErrors = []
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origFloatText = internal.FloatText
+  Object.assign(internal, {
+    FloatText: { showLang: lang => floatErrors.push(lang) },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'Test Campaign'
+
+  const campaignInfo = proto.RlwCampaignInfo.fromJson({
+    rlwCampaignId: 1,
+    designerUserIdArray: [2000101],
+    enabledLevelIdArray: [1, 2, 3],
+    rlwCampaignCfg: { initialGold: 250, initialShopRarityWeightMultipliers: [10, 20, 30, 40, 50] },
+  })
+  provider.getCampaignInfo = async () => campaignInfo
+
+  try {
+    // 1. Verify RlwCampaignListPanel shows initialGold
+    const listCompiled = ts.transpileModule(
+      readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const listCtx = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(listCompiled, listCtx)
+    const listPanel = new listCtx.exports.Panel()
+    for (const key of [
+      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_btnAllTalents',
+      '_groupCampaignList', '_listCampaign', '_labelNoCampaign', '_groupRight', '_labelCampaignName',
+      '_btnExtraLink', '_btnLeaderboard', '_labelCampaignDesc', '_labelSlotTitle', '_labelSlotInfo',
+      '_groupRun', '_btnNewRun', '_btnContinueRun', '_btnAbandonRun', '_btnReview',
+    ]) {
+      listPanel[key] = makeUiStub()
+    }
+    listPanel._labelLevelCount = makeTrackedLabel()
+    await listPanel._updateSelectedCampaignInfo()
+    assert.ok(listPanel._labelLevelCount.text.includes('3'), 'Level count must include 3')
+    assert.ok(listPanel._labelLevelCount.text.includes('250'), 'Level count label must display initialGold 250')
+
+    // 2. Verify RmCampaignCfgPanel loads, edits initialGold & multipliers, and rejects invalid multipliers
+    const cfgCompiled = ts.transpileModule(
+      readFileSync(new URL('../src/rogueLike/managements/views/RmCampaignCfgPanel.ts', import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const cfgCtx = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        assert.match(specifier, /\/proto\//)
+        return proto
+      },
+    }
+    vm.runInNewContext(cfgCompiled, cfgCtx)
+    const cfgPanel = new cfgCtx.exports.Panel()
+    cfgPanel._imgMask = {}
+    cfgPanel._group = {}
+    cfgPanel._labelTitle = makeTrackedLabel()
+    cfgPanel._btnClose = {}
+    cfgPanel._groupHelpInitialGold = {}
+    cfgPanel._labelInitialGoldTitle = makeTrackedLabel()
+    cfgPanel._groupModifyInitialGold = {}
+    cfgPanel._labelInitialGold = makeTrackedLabel()
+    cfgPanel._groupHelpInitialShopRarityMultipliers = {}
+    cfgPanel._labelInitialShopRarityMultipliersTitle = makeTrackedLabel()
+    cfgPanel._groupModifyInitialShopRarityMultipliers = {}
+    cfgPanel._labelInitialShopRarityMultipliers = makeTrackedLabel()
+    cfgPanel.updateOnLoadedSkin()
+    cfgPanel.setOpenData({ rlwCampaignId: 1 })
+    await cfgPanel._doApplyOpenData()
+
+    assert.equal(cfgPanel._labelInitialGold.text, '250')
+    assert.equal(cfgPanel._labelInitialShopRarityMultipliers.text, '10,20,30,40,50')
+
+    // Edit initialGold -> sends MsgRmSetCampaignCfg with preserved multipliers
+    resetEvents()
+    sentMessages.length = 0
+    await cfgPanel._onTouchedModifyInitialGold()
+    assert.equal(openedPanels.at(-1).panel, 'CommonInputIntegerPanel')
+    openedPanels.at(-1).data.callback(500)
+    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignId, 1)
+    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialGold, 500)
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [10, 20, 30, 40, 50])
+
+    // Edit multipliers: invalid text shows A0098 without sending, empty resets to []
+    await cfgPanel._onTouchedModifyInitialShopRarityMultipliers()
+    const inputCfg = openedPanels.at(-1).data
+    let closedInput = false
+    const countBefore = sentMessages.length
+    inputCfg.callback({ getInputText: () => '1,2,3', closePanel: () => { closedInput = true } })
+    assert.equal(floatErrors.includes('A0098'), true)
+    assert.equal(closedInput, false)
+    assert.equal(sentMessages.length, countBefore)
+
+    inputCfg.callback({ getInputText: () => '   ', closePanel: () => { closedInput = true } })
+    assert.equal(closedInput, true)
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [])
+  } finally {
+    provider.getCampaignInfo = origGetCampaignInfo
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.FloatText = origFloatText
   }
 })

@@ -32,6 +32,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnSetName!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSetDesc!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSetExtraLink!  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnSetCfg!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSetEnabled!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnModifyMap!     : Ui_Interfaces_IUiButton.IUiButton;
 
@@ -49,6 +50,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnSetName,      callback : this._onTouchedBtnSetName },
             { ui : this._btnSetDesc,      callback : this._onTouchedBtnSetDesc },
             { ui : this._btnSetExtraLink, callback : this._onTouchedBtnSetExtraLink },
+            { ui : this._btnSetCfg,       callback : this._onTouchedBtnSetCfg },
             { ui : this._btnSetEnabled,   callback : this._onTouchedBtnSetEnabled },
             { ui : this._btnModifyMap,    callback : this._onTouchedBtnModifyMap },
         ]);
@@ -178,6 +180,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             },
         });
     }
+    private _onTouchedBtnSetCfg(): void {
+        const rlwCampaignId = this.getOpenData()?.rlwCampaignId;
+        if (rlwCampaignId == null) {
+            return;
+        }
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RmCampaignCfgPanel, {
+            rlwCampaignId : rlwCampaignId,
+        });
+    }
     private async _onTouchedBtnSetEnabled(): Promise<void> {
         if (!Users_Model.getIsSelfRogueLikeManager()) {
             FloatText.showLang(Lang_TextType.TextType.A0102);
@@ -220,6 +231,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnSetName.setLangText(Lang_TextType.TextType.B0708);
         this._btnSetDesc.setLangText(Lang_TextType.TextType.B1137);
         this._btnSetExtraLink.setLangText(Lang_TextType.TextType.B1481);
+        this._btnSetCfg.setLangText(Lang_TextType.TextType.RlwCampaignSettings);
         this._btnModifyMap.setLangText(Lang_TextType.TextType.B1045);
 
         this._updateBtnSetEnabled();

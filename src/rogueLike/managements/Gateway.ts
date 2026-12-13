@@ -9,6 +9,7 @@ import {
 } from "../../internal.ts";
 import type { MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { RlwCampaignCfg } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignCfg.ts";
 import type { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 
@@ -27,6 +28,7 @@ export function init(): void {
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapName,            callback : _onMsgRmSetLevelMapName },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapWarEventAction,  callback : _onMsgRmSetLevelMapWarEventAction },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmUpdateCampaignDesigners,    callback : _onMsgRmUpdateCampaignDesigners },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignCfg,             callback : _onMsgRmSetCampaignCfg },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetExtraLink,               callback : _onMsgRmSetExtraLink },
     ]);
 }
@@ -272,5 +274,23 @@ async function _onMsgRmSetExtraLink(e: Egret_Egret.Event<Networks_Manager.Respon
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetExtraLink(data);
         Notifications_Dispatcher.dispatch("MsgRmSetExtraLink", { msg : data });
+    }
+}
+
+export function reqRmSetCampaignCfg(rlwCampaignId: number, rlwCampaignCfg: RlwCampaignCfg): void {
+    Networks_Manager.send({
+        MsgRmSetCampaignCfg : {
+            c : {
+                rlwCampaignId  : rlwCampaignId,
+                rlwCampaignCfg : rlwCampaignCfg.toJson(),
+            },
+        },
+    });
+}
+async function _onMsgRmSetCampaignCfg(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetCampaignCfg"]>): Promise<void> {
+    const data = Helpers_Misc.getExisted(e.data);
+    if (!data.getErrorCode()) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignCfg(data);
+        Notifications_Dispatcher.dispatch("MsgRmSetCampaignCfg", { msg : data });
     }
 }

@@ -3622,6 +3622,11 @@ export const TextType = {
     RlwSelectedTalents : 2658,
     RlwAvailableTalents : 2659,
     RlwFormatAiPresetTalentsBrief : 3389,
+    RlwCampaignSettings : 2660,
+    RlwInitialGold : 2661,
+    RlwInitialShopRarityMultipliers : 2662,
+    RlwHelpInitialGold : 1068,
+    RlwHelpInitialShopRarityMultipliers : 1069,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

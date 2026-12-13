@@ -948,3 +948,36 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   await panel._onClosed()
   assert.equal(closedPanels.includes(fakeDict.CommonChooseSingleCoIdPanel), true)
 })
+
+test('AllSkins.json, Dict.ts, and internal.ts register RmCampaignCfgPanel and RmCampaignCommandsPanel._btnSetCfg', () => {
+  const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
+  const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+
+  const rmCfgSkinKey = 'rogueLike/managements/views/RmCampaignCfgPanel.exml'
+  assert.ok(rmCfgSkinKey in allSkins, `Missing skin entry ${rmCfgSkinKey} in AllSkins.json`)
+  assert.ok(dictSrc.includes('RmCampaignCfgPanel :'), 'Missing Dict entry for RmCampaignCfgPanel')
+  assert.ok(dictSrc.includes(rmCfgSkinKey), `Missing skinName ${rmCfgSkinKey} in Dict.ts`)
+  assert.ok(internalSrc.includes('RogueLike_Managements_Views_RmCampaignCfgPanel'), 'Missing export RogueLike_Managements_Views_RmCampaignCfgPanel in internal.ts')
+
+  const rmCfgSkinText = JSON.stringify(allSkins[rmCfgSkinKey])
+  for (const id of [
+    '_imgMask',
+    '_group',
+    '_labelTitle',
+    '_btnClose',
+    '_groupHelpInitialGold',
+    '_labelInitialGoldTitle',
+    '_groupModifyInitialGold',
+    '_labelInitialGold',
+    '_groupHelpInitialShopRarityMultipliers',
+    '_labelInitialShopRarityMultipliersTitle',
+    '_groupModifyInitialShopRarityMultipliers',
+    '_labelInitialShopRarityMultipliers',
+  ]) {
+    assert.ok(rmCfgSkinText.includes(id), `RmCampaignCfgPanel.exml must contain ${id}`)
+  }
+
+  const rmCommandsSkinText = JSON.stringify(allSkins['rogueLike/managements/views/RmCampaignCommandsPanel.exml'])
+  assert.ok(rmCommandsSkinText.includes('_btnSetCfg'), 'RmCampaignCommandsPanel.exml must contain _btnSetCfg')
+})

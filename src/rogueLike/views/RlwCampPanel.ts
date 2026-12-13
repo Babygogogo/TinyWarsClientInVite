@@ -430,8 +430,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (!this._checkHasShop(worldSave)) {
             this._isViewingShop = false;
         } else if (this._isViewingShop == null) {
+            const isBeforeFirstClear = worldSave.getLastClearedDifficultyId() <= 0;
+            const hasInitialGold     = (this._campaignInfo?.getRlwCampaignCfg?.()?.getInitialGold() ?? 0) > 0;
             this._isViewingShop = (worldSave.getPhase() === RogueLike_Constants.RunPhase.LevelReady)
-                && (worldSave.getShopTalentItemArray().length > 0);
+                && (worldSave.getShopTalentItemArray().length > 0)
+                && ((!isBeforeFirstClear) || hasInitialGold || (worldSave.getGold() > 0));
         }
 
         await this._renderAll();
@@ -457,8 +460,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 || (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar));
     }
 
-    private _checkHasShop(worldSave: WorldSave): boolean {
-        return worldSave.getLastClearedDifficultyId() > 0;
+    private _checkHasShop(_worldSave: WorldSave): boolean {
+        return true;
     }
 
     private _checkWillClearWarSave(worldSave: WorldSave): boolean {

@@ -240,6 +240,7 @@ import type { S as MsgRmGetDesigningCampaignIdArrayS } from "../proto/schema/Com
 import type { S as MsgRmSetCampaignDescS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignDesc/S.ts";
 import type { S as MsgRmSetCampaignEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignEnabled/S.ts";
 import type { S as MsgRmSetCampaignNameS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignName/S.ts";
+import type { S as MsgRmSetCampaignCfgS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignCfg/S.ts";
 import type { S as MsgRmSetExtraLinkS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetExtraLink/S.ts";
 import type { S as MsgRmSetLevelEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelEnabled/S.ts";
 import type { S as MsgRmSetLevelMapExtraTextS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapExtraText/S.ts";
@@ -596,6 +597,7 @@ export type Mapping = {
     MsgRmSetLevelMapName: { msg: MsgRmSetLevelMapNameS };
     MsgRmSetLevelMapWarEventAction: { msg: MsgRmSetLevelMapWarEventActionS };
     MsgRmUpdateCampaignDesigners: { msg: MsgRmUpdateCampaignDesignersS };
+    MsgRmSetCampaignCfg: { msg: MsgRmSetCampaignCfgS };
     MsgRmSetExtraLink: { msg: MsgRmSetExtraLinkS };
 
     MsgMcrCreateRoom: { msg: MsgMcrCreateRoomS };

@@ -716,6 +716,7 @@ export * as RogueLike_Mains_Gateway from "./rogueLike/mains/Gateway.ts";
 export * as RogueLike_Mains_Provider from "./rogueLike/mains/Provider.ts";
 export * as RogueLike_Managements_Gateway from "./rogueLike/managements/Gateway.ts";
 export * as RogueLike_Managements_Provider from "./rogueLike/managements/Provider.ts";
+export * as RogueLike_Managements_Views_RmCampaignCfgPanel from "./rogueLike/managements/views/RmCampaignCfgPanel.ts";
 export * as RogueLike_Managements_Views_RmCampaignCommandsPanel from "./rogueLike/managements/views/RmCampaignCommandsPanel.ts";
 export * as RogueLike_Managements_Views_RmCampaignDesignersPanel from "./rogueLike/managements/views/RmCampaignDesignersPanel.ts";
 export * as RogueLike_Managements_Views_RmCampaignListPanel from "./rogueLike/managements/views/RmCampaignListPanel.ts";

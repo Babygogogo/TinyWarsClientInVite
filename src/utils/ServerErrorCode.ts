@@ -18449,6 +18449,9 @@ export const ServerErrorCode = {
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0025 : 18446,
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0026 : 18447,
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0027 : 18448,
+    GrainRlwCampaign_0030 : 18449,
+    NmhRm_0020 : 18450,
+    NmhRm_0021 : 18451,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

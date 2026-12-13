@@ -303,13 +303,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const name = Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? `#${rlwCampaignId}`;
-        const desc = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? ``;
-        const levelCount = info?.getEnabledLevelIdArray().length ?? 0;
-        const extraLink  = info?.getExtraLink() ?? ``;
+        const name        = Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? `#${rlwCampaignId}`;
+        const desc        = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? ``;
+        const levelCount  = info?.getEnabledLevelIdArray().length ?? 0;
+        const initialGold = info?.getRlwCampaignCfg()?.getInitialGold() ?? 0;
+        const extraLink   = info?.getExtraLink() ?? ``;
 
         this._labelCampaignName.setText(`#${rlwCampaignId} ${name}`);
-        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1535)}: ${levelCount}`);
+        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1535)}: ${levelCount} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwInitialGold)}: ${initialGold}`);
         this._labelCampaignDesc.setText(desc);
         this._btnExtraLink.setIsVisible(extraLink.length > 0);
     }
