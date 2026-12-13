@@ -3,15 +3,13 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 
 export interface SelfFundAfterBattleJson extends $ProtoSchemaJsonBase {
     coSkillAreaTypeId?: number | null | undefined;
-    selfUnitCategoryId?: number | null | undefined;
-    enemyUnitCategoryId?: number | null | undefined;
+    unitCategoryId?: number | null | undefined;
     conversionPctFromDamageDealt?: number | null | undefined;
 }
 
 export class SelfFundAfterBattle extends $ProtoSchemaBase {
     private _coSkillAreaTypeId?: number | null | undefined;
-    private _selfUnitCategoryId?: number | null | undefined;
-    private _enemyUnitCategoryId?: number | null | undefined;
+    private _unitCategoryId?: number | null | undefined;
     private _conversionPctFromDamageDealt?: number | null | undefined;
 
     public static fromJson(obj: SelfFundAfterBattleJson): SelfFundAfterBattle {
@@ -19,8 +17,7 @@ export class SelfFundAfterBattle extends $ProtoSchemaBase {
     }
     public override loadJson(obj: SelfFundAfterBattleJson): this {
         this.setCoSkillAreaTypeId(obj.coSkillAreaTypeId);
-        this.setSelfUnitCategoryId(obj.selfUnitCategoryId);
-        this.setEnemyUnitCategoryId(obj.enemyUnitCategoryId);
+        this.setUnitCategoryId(obj.unitCategoryId);
         this.setConversionPctFromDamageDealt(obj.conversionPctFromDamageDealt);
         return this;
     }
@@ -33,13 +30,8 @@ export class SelfFundAfterBattle extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfUnitCategoryId();
-            (value != null) && (obj.selfUnitCategoryId = value);
-        }
-
-        {
-            const value = this.getEnemyUnitCategoryId();
-            (value != null) && (obj.enemyUnitCategoryId = value);
+            const value = this.getUnitCategoryId();
+            (value != null) && (obj.unitCategoryId = value);
         }
 
         {
@@ -58,16 +50,9 @@ export class SelfFundAfterBattle extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getSelfUnitCategoryId();
-            if (value != null) {
+            const value = this.getUnitCategoryId();
+            if ((value != null) && (value != 0)) {
                 writer.uint32(16).int32(value);
-            }
-        }
-
-        {
-            const value = this.getEnemyUnitCategoryId();
-            if (value != null) {
-                writer.uint32(24).int32(value);
             }
         }
 
@@ -96,11 +81,7 @@ export class SelfFundAfterBattle extends $ProtoSchemaBase {
                     break;
 
                 case 2:
-                    msg.setSelfUnitCategoryId(reader.int32());
-                    break;
-
-                case 3:
-                    msg.setEnemyUnitCategoryId(reader.int32());
+                    msg.setUnitCategoryId(reader.int32());
                     break;
 
                 case 4:
@@ -138,24 +119,18 @@ export class SelfFundAfterBattle extends $ProtoSchemaBase {
         }
     }
 
-    public checkHasSelfUnitCategoryId(): boolean {
-        return this._selfUnitCategoryId != null;
+    public checkHasUnitCategoryId(): boolean {
+        return this._unitCategoryId != null;
     }
-    public getSelfUnitCategoryId(): number | null | undefined {
-        return this._selfUnitCategoryId;
+    public getUnitCategoryId(): number {
+        return this._unitCategoryId ?? 0;
     }
-    public setSelfUnitCategoryId(value: number | null | undefined): void {
-        this._selfUnitCategoryId = value;
-    }
-
-    public checkHasEnemyUnitCategoryId(): boolean {
-        return this._enemyUnitCategoryId != null;
-    }
-    public getEnemyUnitCategoryId(): number | null | undefined {
-        return this._enemyUnitCategoryId;
-    }
-    public setEnemyUnitCategoryId(value: number | null | undefined): void {
-        this._enemyUnitCategoryId = value;
+    public setUnitCategoryId(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._unitCategoryId = null;
+        } else {
+            this._unitCategoryId = value;
+        }
     }
 
     public checkHasConversionPctFromDamageDealt(): boolean {

@@ -21,7 +21,6 @@ import {
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
-    type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
 } from "../../internal.ts";
@@ -458,11 +457,10 @@ interface DataForCampaignRenderer extends Ui_Types_UiListItemData.UiListItemData
     rlwCampaignId : number;
     panel         : Panel;
 }
-class CampaignRenderer
-    extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForCampaignRenderer>
-    implements Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForCampaignRenderer> {
-    private readonly _labelId!   : Ui_Interfaces_IUiLabel.IUiLabel;
-    private readonly _labelName! : Ui_Interfaces_IUiLabel.IUiLabel;
+class CampaignRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForCampaignRenderer> {
+    private readonly _groupName!    : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelId!      : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelName!    : Ui_Interfaces_IUiLabel.IUiLabel;
 
     public updateOnLoadedSkin(): void {
         this._applySettingsForWholeTouch();
@@ -480,11 +478,15 @@ class CampaignRenderer
         if (rlwCampaignId == null) {
             return;
         }
+
         this._labelId.setText(`#${rlwCampaignId}`);
         this._labelName.setText(``);
+        this._groupName.arrangeItems();
+
         const info = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
         if (rlwCampaignId === this.getOpenData()?.rlwCampaignId) {
             this._labelName.setText(Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? Lang_Constants.UndefinedError);
+            this._groupName.arrangeItems();
         }
     }
 }

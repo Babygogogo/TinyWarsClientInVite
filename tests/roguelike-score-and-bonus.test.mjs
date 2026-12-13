@@ -255,6 +255,24 @@ test('talent buy pricing with buyPriceIncrement, buyOwnedPriceMultiplierPct, sel
   const overflowTalent = RogueLikeTalentCfg.fromJson({ talentId: 5, buyPrice: 2000000000, buyPriceIncrement: 0, buyOwnedPriceMultiplierPct: 200, sellPrice: 100 })
   assert.equal(calculateTalentBuyOwnedPrice(overflowTalent, 1), 2147483647)
 
+  const noDirectBuyTalent = RogueLikeTalentCfg.fromJson({ talentId: 6, buyPrice: 100, buyPriceIncrement: 50, sellPrice: 40 })
+  assert.equal(noDirectBuyTalent.checkHasBuyOwnedPriceMultiplierPct(), false)
+  assert.equal(noDirectBuyTalent.getBuyOwnedPriceMultiplierPct(), undefined)
+  assert.equal(calculateTalentBuyOwnedPrice(noDirectBuyTalent, 1), null)
+  const decodedNoDirectBuy = RogueLikeTalentCfg.decode(noDirectBuyTalent.encode())
+  assert.equal(decodedNoDirectBuy.checkHasBuyOwnedPriceMultiplierPct(), false)
+  assert.equal(decodedNoDirectBuy.getBuyOwnedPriceMultiplierPct(), undefined)
+  assert.equal(calculateTalentBuyOwnedPrice(decodedNoDirectBuy, 1), null)
+
+  const zeroMultiplierTalent = RogueLikeTalentCfg.fromJson({ talentId: 7, buyPrice: 100, buyPriceIncrement: 50, buyOwnedPriceMultiplierPct: 0, sellPrice: 40 })
+  assert.equal(zeroMultiplierTalent.checkHasBuyOwnedPriceMultiplierPct(), true)
+  assert.equal(zeroMultiplierTalent.getBuyOwnedPriceMultiplierPct(), 0)
+  assert.equal(calculateTalentBuyOwnedPrice(zeroMultiplierTalent, 1), null)
+  const decodedZeroMultiplier = RogueLikeTalentCfg.decode(zeroMultiplierTalent.encode())
+  assert.equal(decodedZeroMultiplier.checkHasBuyOwnedPriceMultiplierPct(), true)
+  assert.equal(decodedZeroMultiplier.getBuyOwnedPriceMultiplierPct(), 0)
+  assert.equal(calculateTalentBuyOwnedPrice(decodedZeroMultiplier, 1), null)
+
   const globalCfg = RogueLikeGlobalCfg.fromJson({
     rerollBasePrice: 50,
     rerollPriceIncrement: 25,

@@ -9,7 +9,6 @@ export function getTotalOffset({
     gameConfig,
     selfUnitTypeId,
     isSelfInCoZone,
-    enemyUnitTypeId,
     enemyNormalizedMaxHp,
     enemyNormalizedLostHp,
     enemyFinalProductionCost,
@@ -18,7 +17,6 @@ export function getTotalOffset({
     gameConfig                  : GameConfigs_GameConfig.GameConfig;
     selfUnitTypeId              : number;
     isSelfInCoZone              : boolean;
-    enemyUnitTypeId             : number;
     enemyNormalizedMaxHp        : number;
     enemyNormalizedLostHp       : number;
     enemyFinalProductionCost    : number;
@@ -30,18 +28,8 @@ export function getTotalOffset({
         return 0;
     }
 
-    {
-        const selfUnitCategoryId = cfg.getSelfUnitCategoryId();
-        if ((selfUnitCategoryId != null) && (!gameConfig.checkIsUnitTypeInCategory(selfUnitTypeId, selfUnitCategoryId))) {
-            return 0;
-        }
-    }
-
-    {
-        const enemyUnitCategoryId = cfg.getEnemyUnitCategoryId();
-        if ((enemyUnitCategoryId != null) && (!gameConfig.checkIsUnitTypeInCategory(enemyUnitTypeId, enemyUnitCategoryId))) {
-            return 0;
-        }
+    if (!gameConfig.checkIsUnitTypeInCategory(selfUnitTypeId, cfg.getUnitCategoryId())) {
+        return 0;
     }
 
     return enemyFinalProductionCost / enemyNormalizedMaxHp * enemyNormalizedLostHp * (cfg.getConversionPctFromDamageDealt()) / 100;

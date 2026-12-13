@@ -299,7 +299,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
 
         {
             const value = this.getBuyOwnedPriceMultiplierPct();
-            if ((value != null) && (value != 0)) {
+            if (value != null) {
                 writer.uint32(168).int32(value);
             }
         }
@@ -718,15 +718,11 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     public checkHasBuyOwnedPriceMultiplierPct(): boolean {
         return this._buyOwnedPriceMultiplierPct != null;
     }
-    public getBuyOwnedPriceMultiplierPct(): number {
-        return this._buyOwnedPriceMultiplierPct ?? 0;
+    public getBuyOwnedPriceMultiplierPct(): number | null | undefined {
+        return this._buyOwnedPriceMultiplierPct;
     }
     public setBuyOwnedPriceMultiplierPct(value: number | null | undefined): void {
-        if ((value == null) || (value == 0)) {
-            this._buyOwnedPriceMultiplierPct = null;
-        } else {
-            this._buyOwnedPriceMultiplierPct = value;
-        }
+        this._buyOwnedPriceMultiplierPct = value;
     }
 
     public checkHasCoMaxBoardCountOffset(): boolean {

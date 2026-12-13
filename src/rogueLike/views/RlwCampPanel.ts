@@ -949,14 +949,15 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         this._labelOwnedCount.setText(`x ${RogueLike_Utils.formatTalentCountText(count, maxStackCount)}`);
         this._labelDesc.setText(RogueLike_Utils.getTalentDesc(gameConfig, cfg));
 
+        const buyAgainPrice   = RogueLike_Utils.calculateTalentBuyOwnedPrice(cfg, count);
         const canShowBuyAgain = canUseShop
             && cfg.getIsEnabled()
+            && (buyAgainPrice != null)
             && RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, lockedCoEnergyTypeId)
             && ((maxStackCount <= 0) || (count < maxStackCount));
 
         this._btnBuyAgain.setIsVisible(canShowBuyAgain);
-        if (canShowBuyAgain) {
-            const buyAgainPrice = RogueLike_Utils.calculateTalentBuyOwnedPrice(cfg, count);
+        if (canShowBuyAgain && (buyAgainPrice != null)) {
             this._btnBuyAgain.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwBuyAgain)} (${buyAgainPrice})`);
             const canAfford = gold >= buyAgainPrice;
             this._btnBuyAgain.setIsTouchEnabled(canAfford);
@@ -976,7 +977,7 @@ class OwnedTalentRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
         }
         const talentId = openData.talentId;
         const cfg      = openData.gameConfig.getRogueLikeTalentCfg(talentId);
-        if (cfg == null) {
+        if ((cfg == null) || (RogueLike_Utils.calculateTalentBuyOwnedPrice(cfg, openData.count) == null)) {
             return;
         }
         if (RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit(openData.gameConfig, openData.ownedArray, cfg)) {

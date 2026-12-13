@@ -647,7 +647,6 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
 
     const gameConfig            = attackerUnit.getGcData();
     const attackerUnitTypeId    = attackerUnit.getUnitTypeId();
-    const targetUnitTypeId      = targetUnit.getUnitTypeId();
     const targetUnitCost        = targetUnit.getProductionFinalCost();
     const targetNormalizedMaxHp = targetUnit.getNormalizedMaxHp();
     let addFund                 = 0;
@@ -657,7 +656,6 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
             gameConfig               : gameConfig,
             selfUnitTypeId           : attackerUnitTypeId,
             isSelfInCoZone           : isAttackerInAttackerCoZone,
-            enemyUnitTypeId          : targetUnitTypeId,
             enemyFinalProductionCost : targetUnitCost,
             enemyNormalizedLostHp    : targetLostNormalizedHp,
             enemyNormalizedMaxHp     : targetNormalizedMaxHp,

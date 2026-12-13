@@ -151,9 +151,13 @@ export function calculateTalentBuyPrice(talentCfg: RogueLikeTalentCfg, ownedCoun
     });
 }
 
-export function calculateTalentBuyOwnedPrice(talentCfg: RogueLikeTalentCfg, ownedCount: number): number {
-    const basePrice     = calculateTalentBuyPrice(talentCfg, ownedCount);
-    const multiplierPct = Math.max(0, talentCfg.getBuyOwnedPriceMultiplierPct());
+export function calculateTalentBuyOwnedPrice(talentCfg: RogueLikeTalentCfg, ownedCount: number): number | null {
+    const multiplierPct = talentCfg.getBuyOwnedPriceMultiplierPct();
+    if ((multiplierPct == null) || (multiplierPct <= 0)) {
+        return null;
+    }
+
+    const basePrice = calculateTalentBuyPrice(talentCfg, ownedCount);
     return Numbers_Utils.getValueInRange({
         minValue : 0,
         maxValue : Numbers_Constants.MaxInt32,

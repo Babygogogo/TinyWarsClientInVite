@@ -758,6 +758,10 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `同一 AI 势力的预设天赋额外 CO 技能总数超出上限（100）。`,
         `Additional CO skills from preset talents for an AI force exceed the limit (100).`,
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0049] : [
+        `该天赋不能在商店中直接多买一层。`,
+        `This talent cannot be directly purchased again in the shop.`,
+    ],
     [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0050] : [
         `无法获取该天赋：额外 CO 技能数量将超出上限（100）。`,
         `Cannot acquire this talent: additional CO skills would exceed the limit (100).`,
