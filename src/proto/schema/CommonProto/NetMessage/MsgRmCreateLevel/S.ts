@@ -5,12 +5,14 @@ export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
     rlwCampaignId?: number | null | undefined;
     levelId?: number | null | undefined;
+    stageIndex?: number | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
     private _rlwCampaignId?: number | null | undefined;
     private _levelId?: number | null | undefined;
+    private _stageIndex?: number | null | undefined;
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
@@ -19,6 +21,7 @@ export class S extends $ProtoSchemaBase {
         this.setErrorCode(obj.errorCode);
         this.setRlwCampaignId(obj.rlwCampaignId);
         this.setLevelId(obj.levelId);
+        this.setStageIndex(obj.stageIndex);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -37,6 +40,11 @@ export class S extends $ProtoSchemaBase {
         {
             const value = this.getLevelId();
             (value != null) && (obj.levelId = value);
+        }
+
+        {
+            const value = this.getStageIndex();
+            (value != null) && (obj.stageIndex = value);
         }
         return obj;
     }
@@ -63,6 +71,13 @@ export class S extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getStageIndex();
+            if (value != null) {
+                writer.uint32(32).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -86,6 +101,10 @@ export class S extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setLevelId(reader.int32());
+                    break;
+
+                case 4:
+                    msg.setStageIndex(reader.int32());
                     break;
 
                 default:
@@ -133,5 +152,15 @@ export class S extends $ProtoSchemaBase {
     }
     public setLevelId(value: number | null | undefined): void {
         this._levelId = value;
+    }
+
+    public checkHasStageIndex(): boolean {
+        return this._stageIndex != null;
+    }
+    public getStageIndex(): number | null | undefined {
+        return this._stageIndex;
+    }
+    public setStageIndex(value: number | null | undefined): void {
+        this._stageIndex = value;
     }
 }

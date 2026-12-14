@@ -18464,6 +18464,11 @@ export const ServerErrorCode = {
     PhFullConfig_GetErrorCodeForCoSkillCfgArray_0165 : 18461,
     PhFullConfig_GetErrorCodeForCoSkillCfgArray_0166 : 18462,
     PhFullConfig_GetErrorCodeForCoSkillCfgArray_0167 : 18463,
+    GrainRlwCampaign_0031 : 18464,
+    GrainRlwCampaign_0032 : 18465,
+    GrainRlwCampaign_0033 : 18466,
+    NmhRm_0022 : 18467,
+    GrainUser_Rlw_0051 : 18468,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

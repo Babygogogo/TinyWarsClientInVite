@@ -8,8 +8,10 @@ import {
     Lang_Utils,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
+    RogueLike_Constants,
     RogueLike_Mains_Provider,
     RogueLike_Managements_Gateway,
+    RogueLike_Utils,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type Egret_Egret,
@@ -38,9 +40,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",       callback : this._onNotifyLanguageChanged },
-            { type : "MsgRmCreateLevel",      callback : this._onNotifyMsgRmCreateLevel },
-            { type : "MsgRmSetLevelEnabled",  callback : this._onNotifyMsgRmSetLevelEnabled },
-            { type : "MsgMeSubmitNormalMap",  callback : this._onNotifyMsgMeSubmitNormalMap },
+            { type : "MsgRmCreateLevel",        callback : this._onNotifyMsgRmCreateLevel },
+            { type : "MsgRmSetLevelEnabled",    callback : this._onNotifyMsgRmSetLevelEnabled },
+            { type : "MsgRmSetLevelStageIndex", callback : this._onNotifyMsgRmSetLevelStageIndex },
+            { type : "MsgMeSubmitNormalMap",    callback : this._onNotifyMsgMeSubmitNormalMap },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,  callback : this.closePanel },
@@ -88,6 +91,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForListMap();
     }
     private _onNotifyMsgRmSetLevelEnabled(): void {
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
+        this._updateComponentsForListMap();
+    }
+    private _onNotifyMsgRmSetLevelStageIndex(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
         this._updateComponentsForListMap();
     }
@@ -141,8 +148,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const label           = this._labelNoData;
         const list            = this._listMap;
-        const allLevelIdArray = (await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId))?.getAllLevelIdArray();
-        if (!allLevelIdArray?.length) {
+        const campaignInfo    = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
+        const allLevelIdArray = RogueLike_Utils.getSortedAllLevelIdArray(campaignInfo);
+        if (!allLevelIdArray.length) {
             label.setIsVisible(true);
             await list.removeAllItems();
         } else {
@@ -165,6 +173,7 @@ interface DataForRlwLevelRenderer extends Ui_Types_UiListItemData.UiListItemData
 class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRlwLevelRenderer> {
     private readonly _imgBg!       : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelName!   : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnStage!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnEnable!   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnImport!   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnModify!   : Ui_Interfaces_IUiButton.IUiButton;
@@ -174,6 +183,7 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
         ]);
         this._setUiListenerArray([
+            { ui : this._btnStage,    callback : this._onTouchedBtnStage },
             { ui : this._btnModify,   callback : this._onTouchedBtnModify },
             { ui : this._btnImport,   callback : this._onTouchedBtnImport },
             { ui : this._btnEnable,   callback : this._onTouchedBtnEnable },
@@ -273,6 +283,27 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             }),
         });
     }
+    private async _onTouchedBtnStage(): Promise<void> {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const { rlwCampaignId, levelId } = openData;
+        const campaignInfo = await RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId);
+        if (campaignInfo == null) {
+            return;
+        }
+
+        const currentStage = RogueLike_Utils.getLevelStageIndex(campaignInfo, levelId);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.RlwStage),
+            currentValue : Math.max(RogueLike_Constants.MinStageIndex, currentStage),
+            minValue     : RogueLike_Constants.MinStageIndex,
+            maxValue     : RogueLike_Constants.MaxStageIndex,
+            callback     : value => RogueLike_Managements_Gateway.reqRmSetLevelStageIndex(rlwCampaignId, levelId, value),
+        });
+    }
     private async _onTouchedBtnEnable(): Promise<void> {
         const openData = this.getOpenData();
         if (openData == null) {
@@ -313,10 +344,15 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
         }
 
         const { rlwCampaignId, levelId }    = openData;
-        const mapNameArray                  = (await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId))?.getMapNameArray();
+        const [campaignInfo, mapRawData]    = await Promise.all([
+            RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId),
+            RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId),
+        ]);
         const newOpenData                   = this.getOpenData();
         if ((rlwCampaignId === newOpenData?.rlwCampaignId) && (levelId === newOpenData?.levelId)) {
-            label.setText(`#${levelId} ${Lang_Utils.getLanguageText({ textArray : mapNameArray }) ?? Lang_Utils.getText(Lang_TextType.TextType.B0277)}`);
+            const stageIndex = RogueLike_Utils.getLevelStageIndex(campaignInfo, levelId);
+            const mapName    = Lang_Utils.getLanguageText({ textArray : mapRawData?.getMapNameArray() }) ?? Lang_Utils.getText(Lang_TextType.TextType.B0277);
+            label.setText(`[S${stageIndex}] #${levelId} ${mapName}`);
         }
     }
 
@@ -327,6 +363,7 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
         }
 
         const { rlwCampaignId, levelId } = openData;
+        this._btnStage.setIsVisible(false);
         this._btnEnable.setIsVisible(false);
         this._btnModify.setIsVisible(false);
         this._btnImport.setIsVisible(false);
@@ -338,6 +375,9 @@ class RlwLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             (rlwCampaignId === this.getOpenData()?.rlwCampaignId)   &&
             (levelId === this.getOpenData()?.levelId)
         ) {
+            const stageIndex = RogueLike_Utils.getLevelStageIndex(campaignInfo, levelId);
+            this._btnStage.setIsVisible(true);
+            this._btnStage.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwStage)}: ${stageIndex}`);
             this._btnEnable.setIsVisible(true);
             this._btnEnable.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1140)}: ${Lang_Utils.getTextForYesOrNo(campaignInfo.getEnabledLevelIdArray().includes(levelId))}`);
             this._btnModify.setIsVisible(true);

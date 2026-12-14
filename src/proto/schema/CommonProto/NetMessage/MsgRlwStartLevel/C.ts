@@ -6,12 +6,14 @@ export interface CJson extends $ProtoSchemaJsonBase {
     difficultyId?: number | null | undefined;
     unitAndTileSkinIdArray: number[];
     slotExtraData?: $Json$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData | null | undefined;
+    levelId?: number | null | undefined;
 }
 
 export class C extends $ProtoSchemaBase {
     private _difficultyId?: number | null | undefined;
     private _unitAndTileSkinIdArray: number[] = [];
     private _slotExtraData?: $Message$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData | null | undefined;
+    private _levelId?: number | null | undefined;
 
     public static fromJson(obj: CJson): C {
         return new C().loadJson(obj);
@@ -20,6 +22,7 @@ export class C extends $ProtoSchemaBase {
         this.setDifficultyId(obj.difficultyId);
         this.setUnitAndTileSkinIdArray(obj.unitAndTileSkinIdArray?.concat() ?? []);
         this.setSlotExtraData(obj.slotExtraData != null ? $Message$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData.fromJson(obj.slotExtraData) : null);
+        this.setLevelId(obj.levelId);
         return this;
     }
     public override toJson(obj?: CJson): CJson {
@@ -37,6 +40,11 @@ export class C extends $ProtoSchemaBase {
         {
             const value = this.getSlotExtraData();
             (value != null) && (obj.slotExtraData = value.toJson());
+        }
+
+        {
+            const value = this.getLevelId();
+            (value != null) && (obj.levelId = value);
         }
         return obj;
     }
@@ -65,6 +73,13 @@ export class C extends $ProtoSchemaBase {
             const value = this.getSlotExtraData();
             if (value != null) {
                 value.toWriter(writer.uint32(26).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getLevelId();
+            if (value != null) {
+                writer.uint32(32).int32(value);
             }
         }
 
@@ -101,6 +116,10 @@ export class C extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setSlotExtraData($Message$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData.decode(reader, reader.uint32()));
+                    break;
+
+                case 4:
+                    msg.setLevelId(reader.int32());
                     break;
 
                 default:
@@ -148,5 +167,15 @@ export class C extends $ProtoSchemaBase {
     }
     public createIfNotExistsSlotExtraData(): $Message$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData {
         return this._slotExtraData ??= new $Message$CommonProto$SinglePlayerMode$SpmWarSaveSlotExtraData();
+    }
+
+    public checkHasLevelId(): boolean {
+        return this._levelId != null;
+    }
+    public getLevelId(): number | null | undefined {
+        return this._levelId;
+    }
+    public setLevelId(value: number | null | undefined): void {
+        this._levelId = value;
     }
 }

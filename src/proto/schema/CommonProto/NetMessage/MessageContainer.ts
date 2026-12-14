@@ -249,6 +249,7 @@ import { MsgRmSetLevelMapExtraText as $Message$CommonProto$NetMessage$MsgRmSetLe
 import { MsgRmSetLevelMapName as $Message$CommonProto$NetMessage$MsgRmSetLevelMapName, type MsgRmSetLevelMapNameJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapName } from "./MsgRmSetLevelMapName.js";
 import { MsgRmSetLevelMapRawData as $Message$CommonProto$NetMessage$MsgRmSetLevelMapRawData, type MsgRmSetLevelMapRawDataJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapRawData } from "./MsgRmSetLevelMapRawData.js";
 import { MsgRmSetLevelMapWarEventAction as $Message$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction, type MsgRmSetLevelMapWarEventActionJson as $Json$CommonProto$NetMessage$MsgRmSetLevelMapWarEventAction } from "./MsgRmSetLevelMapWarEventAction.js";
+import { MsgRmSetLevelStageIndex as $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex, type MsgRmSetLevelStageIndexJson as $Json$CommonProto$NetMessage$MsgRmSetLevelStageIndex } from "./MsgRmSetLevelStageIndex.js";
 import { MsgRmUpdateCampaignDesigners as $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners, type MsgRmUpdateCampaignDesignersJson as $Json$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners } from "./MsgRmUpdateCampaignDesigners.js";
 import { MsgSpmCreateScw as $Message$CommonProto$NetMessage$MsgSpmCreateScw, type MsgSpmCreateScwJson as $Json$CommonProto$NetMessage$MsgSpmCreateScw } from "./MsgSpmCreateScw.js";
 import { MsgSpmCreateSfw as $Message$CommonProto$NetMessage$MsgSpmCreateSfw, type MsgSpmCreateSfwJson as $Json$CommonProto$NetMessage$MsgSpmCreateSfw } from "./MsgSpmCreateSfw.js";
@@ -559,6 +560,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgRmUpdateCampaignDesigners?: $Json$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined;
     MsgRmSetExtraLink?: $Json$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined;
     MsgRmSetCampaignCfg?: $Json$CommonProto$NetMessage$MsgRmSetCampaignCfg | null | undefined;
+    MsgRmSetLevelStageIndex?: $Json$CommonProto$NetMessage$MsgRmSetLevelStageIndex | null | undefined;
     MsgRlwGetEnabledCampaignIdArray?: $Json$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined;
     MsgRlwGetCampaignInfo?: $Json$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined;
     MsgRlwGetAllMapTimestampArray?: $Json$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined;
@@ -852,6 +854,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgRmUpdateCampaignDesigners?: $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners | null | undefined;
     private _MsgRmSetExtraLink?: $Message$CommonProto$NetMessage$MsgRmSetExtraLink | null | undefined;
     private _MsgRmSetCampaignCfg?: $Message$CommonProto$NetMessage$MsgRmSetCampaignCfg | null | undefined;
+    private _MsgRmSetLevelStageIndex?: $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex | null | undefined;
     private _MsgRlwGetEnabledCampaignIdArray?: $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray | null | undefined;
     private _MsgRlwGetCampaignInfo?: $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo | null | undefined;
     private _MsgRlwGetAllMapTimestampArray?: $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray | null | undefined;
@@ -1147,6 +1150,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgRmUpdateCampaignDesigners(obj.MsgRmUpdateCampaignDesigners != null ? $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners.fromJson(obj.MsgRmUpdateCampaignDesigners) : null);
         this.setMsgRmSetExtraLink(obj.MsgRmSetExtraLink != null ? $Message$CommonProto$NetMessage$MsgRmSetExtraLink.fromJson(obj.MsgRmSetExtraLink) : null);
         this.setMsgRmSetCampaignCfg(obj.MsgRmSetCampaignCfg != null ? $Message$CommonProto$NetMessage$MsgRmSetCampaignCfg.fromJson(obj.MsgRmSetCampaignCfg) : null);
+        this.setMsgRmSetLevelStageIndex(obj.MsgRmSetLevelStageIndex != null ? $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex.fromJson(obj.MsgRmSetLevelStageIndex) : null);
         this.setMsgRlwGetEnabledCampaignIdArray(obj.MsgRlwGetEnabledCampaignIdArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray.fromJson(obj.MsgRlwGetEnabledCampaignIdArray) : null);
         this.setMsgRlwGetCampaignInfo(obj.MsgRlwGetCampaignInfo != null ? $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo.fromJson(obj.MsgRlwGetCampaignInfo) : null);
         this.setMsgRlwGetAllMapTimestampArray(obj.MsgRlwGetAllMapTimestampArray != null ? $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray.fromJson(obj.MsgRlwGetAllMapTimestampArray) : null);
@@ -2508,6 +2512,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgRmSetCampaignCfg();
             (value != null) && (obj.MsgRmSetCampaignCfg = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRmSetLevelStageIndex();
+            (value != null) && (obj.MsgRmSetLevelStageIndex = value.toJson());
         }
 
         {
@@ -4498,6 +4507,13 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
+            const value = this.getMsgRmSetLevelStageIndex();
+            if (value != null) {
+                value.toWriter(writer.uint32(4450).fork()).ldelim();
+            }
+        }
+
+        {
             const value = this.getMsgRlwGetEnabledCampaignIdArray();
             if (value != null) {
                 value.toWriter(writer.uint32(4482).fork()).ldelim();
@@ -5739,6 +5755,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgRmSetCampaignCfg($Message$CommonProto$NetMessage$MsgRmSetCampaignCfg.decode(reader, reader.uint32()));
                     break;
 
+                case 556:
+                    msg.setMsgRmSetLevelStageIndex($Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex.decode(reader, reader.uint32()));
+                    break;
+
                 case 560:
                     msg.setMsgRlwGetEnabledCampaignIdArray($Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray.decode(reader, reader.uint32()));
                     break;
@@ -6118,6 +6138,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgRmUpdateCampaignDesigners |
         $Message$CommonProto$NetMessage$MsgRmSetExtraLink |
         $Message$CommonProto$NetMessage$MsgRmSetCampaignCfg |
+        $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex |
         $Message$CommonProto$NetMessage$MsgRlwGetEnabledCampaignIdArray |
         $Message$CommonProto$NetMessage$MsgRlwGetCampaignInfo |
         $Message$CommonProto$NetMessage$MsgRlwGetAllMapTimestampArray |
@@ -6409,6 +6430,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgRmUpdateCampaignDesigners
             ?? this._MsgRmSetExtraLink
             ?? this._MsgRmSetCampaignCfg
+            ?? this._MsgRmSetLevelStageIndex
             ?? this._MsgRlwGetEnabledCampaignIdArray
             ?? this._MsgRlwGetCampaignInfo
             ?? this._MsgRlwGetAllMapTimestampArray
@@ -9903,6 +9925,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgRmSetCampaignCfg(): $Message$CommonProto$NetMessage$MsgRmSetCampaignCfg {
         return this._MsgRmSetCampaignCfg ??= new $Message$CommonProto$NetMessage$MsgRmSetCampaignCfg();
+    }
+
+    public checkHasMsgRmSetLevelStageIndex(): boolean {
+        return this._MsgRmSetLevelStageIndex != null;
+    }
+    public getMsgRmSetLevelStageIndex(): $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex | null | undefined {
+        return this._MsgRmSetLevelStageIndex;
+    }
+    public setMsgRmSetLevelStageIndex(value: $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex | null | undefined): void {
+        this._MsgRmSetLevelStageIndex = value;
+    }
+    public createIfNotExistsMsgRmSetLevelStageIndex(): $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex {
+        return this._MsgRmSetLevelStageIndex ??= new $Message$CommonProto$NetMessage$MsgRmSetLevelStageIndex();
     }
 
     public checkHasMsgRlwGetEnabledCampaignIdArray(): boolean {

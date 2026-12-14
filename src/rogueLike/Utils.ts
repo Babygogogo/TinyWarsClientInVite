@@ -25,6 +25,8 @@ import { RlwDifficultyPlayerTalentData } from "../proto/schema/CommonProto/Map/R
 import { RlwDifficultyRuleData } from "../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
 import type { RogueLikeMapData } from "../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
 import { OwnedTalentData } from "../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
+import type { RlwCampaignInfo } from "../proto/schema/CommonProto/RogueLike/RlwCampaignInfo.ts";
+import type { WorldSave } from "../proto/schema/CommonProto/RogueLike/WorldSave.ts";
 import type { TemplateWarRule } from "../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 import { PlayerAttributeBonus } from "../proto/schema/CommonProto/WarSerialization/PlayerAttributeBonus.ts";
 import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
@@ -1707,5 +1709,159 @@ export function pruneInvalidOwnedTalentArray({
     return {
         changed       : prevJson !== nextJson,
         prunedTalents : validTalents,
+    };
+}
+
+export interface RlwActiveStage {
+    stageIndex   : number;
+    levelIdArray : number[];
+}
+
+export function checkIsValidStageIndex(stageIndex: number): boolean {
+    return Number.isInteger(stageIndex)
+        && (stageIndex >= RogueLike_Constants.MinStageIndex)
+        && (stageIndex <= RogueLike_Constants.MaxStageIndex);
+}
+
+export function getLevelStageIndex(
+    campaignInfo : RlwCampaignInfo | null | undefined,
+    levelId      : number,
+): number {
+    if ((campaignInfo == null) || (levelId <= 0)) {
+        return 0;
+    }
+
+    const stageList = campaignInfo.getLevelStageArray?.() ?? [];
+    for (const item of stageList) {
+        const stageIndex = item.getStageIndex() ?? 0;
+        if ((item.getLevelId() === levelId) && (stageIndex >= RogueLike_Constants.MinStageIndex)) {
+            return stageIndex;
+        }
+    }
+
+    const allLevelIds = campaignInfo.getAllLevelIdArray?.() ?? [];
+    const indexInAll  = allLevelIds.indexOf(levelId);
+    if (indexInAll >= 0) {
+        return indexInAll + 1;
+    }
+
+    const enabledLevelIds = campaignInfo.getEnabledLevelIdArray?.() ?? [];
+    const indexInEnabled  = enabledLevelIds.indexOf(levelId);
+    return indexInEnabled >= 0 ? indexInEnabled + 1 : 0;
+}
+
+export function getMaxStageIndex(campaignInfo: RlwCampaignInfo | null | undefined): number {
+    if (campaignInfo == null) {
+        return 0;
+    }
+
+    const allLevelIds = campaignInfo.getAllLevelIdArray?.() ?? [];
+    let maxStage = 0;
+    for (const levelId of allLevelIds) {
+        maxStage = Math.max(maxStage, getLevelStageIndex(campaignInfo, levelId));
+    }
+    return maxStage;
+}
+
+export function getSortedAllLevelIdArray(campaignInfo: RlwCampaignInfo | null | undefined): number[] {
+    const allLevelIds = (campaignInfo?.getAllLevelIdArray?.() ?? []).concat();
+    return allLevelIds.sort((a, b) => {
+        const stageDiff = getLevelStageIndex(campaignInfo, a) - getLevelStageIndex(campaignInfo, b);
+        return stageDiff !== 0 ? stageDiff : a - b;
+    });
+}
+
+export function getActiveStages(campaignInfo: RlwCampaignInfo | null | undefined): RlwActiveStage[] {
+    if (campaignInfo == null) {
+        return [];
+    }
+
+    const enabledIds = campaignInfo.getEnabledLevelIdArray?.() ?? [];
+    if (enabledIds.length <= 0) {
+        return [];
+    }
+
+    const allIds      = campaignInfo.getAllLevelIdArray?.() ?? [];
+    const enabledSet  = new Set(enabledIds);
+    const orderedIds  = allIds.length > 0 ? allIds.filter(id => enabledSet.has(id)) : enabledIds;
+    const stageMap    = new Map<number, number[]>();
+    const seenLevelId = new Set<number>();
+
+    for (const levelId of orderedIds) {
+        if (seenLevelId.has(levelId)) {
+            continue;
+        }
+        seenLevelId.add(levelId);
+
+        const stageIndex = getLevelStageIndex(campaignInfo, levelId);
+        if (stageIndex < RogueLike_Constants.MinStageIndex) {
+            continue;
+        }
+        let list = stageMap.get(stageIndex);
+        if (list == null) {
+            list = [];
+            stageMap.set(stageIndex, list);
+        }
+        list.push(levelId);
+    }
+
+    return [...stageMap.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([stageIndex, levelIdArray]) => ({ stageIndex, levelIdArray }));
+}
+
+export function resolveCurrentStageIndex(
+    campaignInfo : RlwCampaignInfo | null | undefined,
+    worldSave    : WorldSave | null | undefined,
+): number {
+    if ((campaignInfo == null) || (worldSave == null) || (worldSave.getPhase() === RogueLike_Constants.RunPhase.Completed)) {
+        return 0;
+    }
+
+    const explicitStage = worldSave.getCurrentStageIndex?.() ?? 0;
+    if (explicitStage >= RogueLike_Constants.MinStageIndex) {
+        return explicitStage;
+    }
+
+    const currentLevelStage = getLevelStageIndex(campaignInfo, worldSave.getCurrentLevelId());
+    if (currentLevelStage >= RogueLike_Constants.MinStageIndex) {
+        return currentLevelStage;
+    }
+
+    const activeStages     = getActiveStages(campaignInfo);
+    const lastClearedStage = getLevelStageIndex(campaignInfo, worldSave.getLastClearedLevelId());
+    if (lastClearedStage >= RogueLike_Constants.MinStageIndex) {
+        return activeStages.find(s => s.stageIndex > lastClearedStage)?.stageIndex ?? 0;
+    }
+
+    return activeStages[0]?.stageIndex ?? 0;
+}
+
+export function getCandidateLevelIdArrayForCurrentStage(
+    campaignInfo : RlwCampaignInfo | null | undefined,
+    worldSave    : WorldSave | null | undefined,
+): number[] {
+    const currentStageIndex = resolveCurrentStageIndex(campaignInfo, worldSave);
+    if (currentStageIndex < RogueLike_Constants.MinStageIndex) {
+        return [];
+    }
+    const stage = getActiveStages(campaignInfo).find(s => s.stageIndex === currentStageIndex);
+    return stage ? stage.levelIdArray.concat() : [];
+}
+
+export function getStageProgress(
+    campaignInfo : RlwCampaignInfo | null | undefined,
+    worldSave    : WorldSave | null | undefined,
+): { currentStageOrder: number; totalStages: number } {
+    const activeStages      = getActiveStages(campaignInfo);
+    const totalStages       = activeStages.length;
+    const currentStageIndex = resolveCurrentStageIndex(campaignInfo, worldSave);
+    const stageArrayIndex   = activeStages.findIndex(s => s.stageIndex === currentStageIndex);
+    const currentStageOrder = stageArrayIndex >= 0
+        ? stageArrayIndex + 1
+        : (worldSave?.getClearedLevelRecordArray().length ?? 0) + 1;
+    return {
+        currentStageOrder,
+        totalStages,
     };
 }

@@ -23,6 +23,7 @@ export function init(): void {
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignName,            callback : _onMsgRmSetCampaignName },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignEnabled,         callback : _onMsgRmSetCampaignEnabled },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelEnabled,            callback : _onMsgRmSetLevelEnabled },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex,         callback : _onMsgRmSetLevelStageIndex },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapRawData,         callback : _onMsgRmSetLevelMapRawData },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapExtraText,       callback : _onMsgRmSetLevelMapExtraText },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapName,            callback : _onMsgRmSetLevelMapName },
@@ -164,6 +165,25 @@ async function _onMsgRmSetLevelEnabled(e: Egret_Egret.Event<Networks_Manager.Res
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelEnabled(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelEnabled", { msg : data });
+    }
+}
+
+export function reqRmSetLevelStageIndex(rlwCampaignId: number, levelId: number, stageIndex: number): void {
+    Networks_Manager.send({
+        MsgRmSetLevelStageIndex : {
+            c : {
+                rlwCampaignId : rlwCampaignId,
+                levelId       : levelId,
+                stageIndex    : stageIndex,
+            },
+        },
+    });
+}
+async function _onMsgRmSetLevelStageIndex(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelStageIndex"]>): Promise<void> {
+    const data = Helpers_Misc.getExisted(e.data);
+    if (!data.getErrorCode()) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelStageIndex(data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelStageIndex", { msg : data });
     }
 }
 

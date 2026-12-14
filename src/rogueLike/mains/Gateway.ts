@@ -236,7 +236,8 @@ async function _onMsgRlwAbandonRun(e: Egret_Egret.Event<Networks_Manager.Respons
     }
 }
 
-export function reqRlwStartLevel({ difficultyId, unitAndTileSkinIdArray, slotExtraData }: {
+export function reqRlwStartLevel({ levelId, difficultyId, unitAndTileSkinIdArray, slotExtraData }: {
+    levelId?               : number;
     difficultyId           : number;
     unitAndTileSkinIdArray : number[];
     slotExtraData?         : SpmWarSaveSlotExtraData;
@@ -244,6 +245,7 @@ export function reqRlwStartLevel({ difficultyId, unitAndTileSkinIdArray, slotExt
     Networks_Manager.send({
         MsgRlwStartLevel : {
             c : {
+                levelId                : levelId,
                 difficultyId           : difficultyId,
                 unitAndTileSkinIdArray : unitAndTileSkinIdArray,
                 slotExtraData          : slotExtraData?.toJson(),

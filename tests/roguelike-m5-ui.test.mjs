@@ -279,6 +279,11 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   assert.ok(campSkinText.includes('_listUnitAltTalent'), 'RlwCampPanel.exml must contain _listUnitAltTalent')
   assert.ok(campSkinText.includes('_groupShopActions'), 'RlwCampPanel.exml must contain _groupShopActions')
   assert.ok(campSkinText.includes('_btnToggleUnitAltShop'), 'RlwCampPanel.exml must contain _btnToggleUnitAltShop')
+  assert.ok(campSkinText.includes('_listStageLevel'), 'RlwCampPanel.exml must contain _listStageLevel')
+  assert.ok(campSkinText.includes('_groupLevelDetail'), 'RlwCampPanel.exml must contain _groupLevelDetail')
+
+  const rmMapsSkinText = JSON.stringify(allSkins['rogueLike/managements/views/RmCampaignMapsPanel.exml'])
+  assert.ok(rmMapsSkinText.includes('_btnStage'), 'RmCampaignMapsPanel.exml must contain _btnStage')
 
   const findNodeById = (node, id) => {
     if ((node == null) || (typeof node !== 'object')) return null

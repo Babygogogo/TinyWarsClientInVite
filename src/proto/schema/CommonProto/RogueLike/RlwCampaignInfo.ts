@@ -1,6 +1,7 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
 import { RlwCampaignCfg as $Message$CommonProto$RogueLike$RlwCampaignCfg, type RlwCampaignCfgJson as $Json$CommonProto$RogueLike$RlwCampaignCfg } from "./RlwCampaignCfg.js";
+import { RlwLevelStageData as $Message$CommonProto$RogueLike$RlwLevelStageData, type RlwLevelStageDataJson as $Json$CommonProto$RogueLike$RlwLevelStageData } from "./RlwLevelStageData.js";
 import { LanguageText as $Message$CommonProto$Structure$LanguageText, type LanguageTextJson as $Json$CommonProto$Structure$LanguageText } from "../Structure/LanguageText.js";
 
 export interface RlwCampaignInfoJson extends $ProtoSchemaJsonBase {
@@ -14,6 +15,7 @@ export interface RlwCampaignInfoJson extends $ProtoSchemaJsonBase {
     descArray: $Json$CommonProto$Structure$LanguageText[];
     extraLink?: string | null | undefined;
     rlwCampaignCfg?: $Json$CommonProto$RogueLike$RlwCampaignCfg | null | undefined;
+    levelStageArray: $Json$CommonProto$RogueLike$RlwLevelStageData[];
 }
 
 export class RlwCampaignInfo extends $ProtoSchemaBase {
@@ -27,6 +29,7 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
     private _descArray: $Message$CommonProto$Structure$LanguageText[] = [];
     private _extraLink?: string | null | undefined;
     private _rlwCampaignCfg?: $Message$CommonProto$RogueLike$RlwCampaignCfg | null | undefined;
+    private _levelStageArray: $Message$CommonProto$RogueLike$RlwLevelStageData[] = [];
 
     public static fromJson(obj: RlwCampaignInfoJson): RlwCampaignInfo {
         return new RlwCampaignInfo().loadJson(obj);
@@ -42,6 +45,7 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
         this.setDescArray(obj.descArray?.map(v => $Message$CommonProto$Structure$LanguageText.fromJson(v)) ?? []);
         this.setExtraLink(obj.extraLink);
         this.setRlwCampaignCfg(obj.rlwCampaignCfg != null ? $Message$CommonProto$RogueLike$RlwCampaignCfg.fromJson(obj.rlwCampaignCfg) : null);
+        this.setLevelStageArray(obj.levelStageArray?.map(v => $Message$CommonProto$RogueLike$RlwLevelStageData.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: RlwCampaignInfoJson): RlwCampaignInfoJson {
@@ -90,6 +94,10 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
         {
             const value = this.getRlwCampaignCfg();
             (value != null) && (obj.rlwCampaignCfg = value.toJson());
+        }
+
+        {
+            obj.levelStageArray = this.getLevelStageArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -186,6 +194,16 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getLevelStageArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(90).fork()).ldelim();
+                }
+            }
+        }
+
         return writer;
     }
 
@@ -273,6 +291,13 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
 
                 case 10:
                     msg.setRlwCampaignCfg($Message$CommonProto$RogueLike$RlwCampaignCfg.decode(reader, reader.uint32()));
+                    break;
+
+                case 11:
+                    {
+                        const arr = msg._levelStageArray;
+                        arr.push($Message$CommonProto$RogueLike$RlwLevelStageData.decode(reader, reader.uint32()));
+                    }
                     break;
 
                 default:
@@ -390,5 +415,12 @@ export class RlwCampaignInfo extends $ProtoSchemaBase {
     }
     public createIfNotExistsRlwCampaignCfg(): $Message$CommonProto$RogueLike$RlwCampaignCfg {
         return this._rlwCampaignCfg ??= new $Message$CommonProto$RogueLike$RlwCampaignCfg();
+    }
+
+    public getLevelStageArray(): $Message$CommonProto$RogueLike$RlwLevelStageData[] {
+        return this._levelStageArray;
+    }
+    public setLevelStageArray(value: $Message$CommonProto$RogueLike$RlwLevelStageData[]): void {
+        this._levelStageArray = value;
     }
 }

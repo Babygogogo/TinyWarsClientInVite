@@ -10,6 +10,7 @@ import {
     RogueLike_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Mains_Provider,
+    RogueLike_Utils,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Timer_TimerModel,
@@ -305,12 +306,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const name        = Lang_Utils.getLanguageText({ textArray : info?.getNameArray() }) ?? `#${rlwCampaignId}`;
         const desc        = Lang_Utils.getLanguageText({ textArray : info?.getDescArray() }) ?? ``;
+        const stageCount  = RogueLike_Utils.getActiveStages(info).length;
         const levelCount  = info?.getEnabledLevelIdArray().length ?? 0;
         const initialGold = info?.getRlwCampaignCfg()?.getInitialGold() ?? 0;
         const extraLink   = info?.getExtraLink() ?? ``;
 
+        const countText   = levelCount > stageCount
+            ? `${Lang_Utils.getText(Lang_TextType.TextType.RlwStage)}: ${stageCount} (${levelCount})`
+            : `${Lang_Utils.getText(Lang_TextType.TextType.B1535)}: ${levelCount}`;
         this._labelCampaignName.setText(`#${rlwCampaignId} ${name}`);
-        this._labelLevelCount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1535)}: ${levelCount} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwInitialGold)}: ${initialGold}`);
+        this._labelLevelCount.setText(`${countText} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwInitialGold)}: ${initialGold}`);
         this._labelCampaignDesc.setText(desc);
         this._btnExtraLink.setIsVisible(extraLink.length > 0);
     }
@@ -346,13 +351,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const campaignName = Lang_Utils.getLanguageText({ textArray : campaignInfo?.getNameArray() }) ?? `#${worldSave.getRlwCampaignId()}`;
         const coName       = gameConfig.getCoBasicCfg(worldSave.getCoId())?.getName() ?? `CO#${worldSave.getCoId()}`;
-        const totalLevels  = campaignInfo?.getEnabledLevelIdArray().length ?? 0;
+        const totalStages  = RogueLike_Utils.getActiveStages(campaignInfo).length || (campaignInfo?.getEnabledLevelIdArray().length ?? 0);
         const clearedCount = worldSave.getClearedLevelRecordArray().length;
         const phaseText    = getPhaseDisplayText(worldSave);
 
         this._labelSlotInfo.setText([
             `${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)}: #${worldSave.getRlwCampaignId()} ${campaignName}`,
-            `CO: ${coName} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwLevel)}: ${clearedCount}/${totalLevels} | ${phaseText}`,
+            `CO: ${coName} | ${Lang_Utils.getText(Lang_TextType.TextType.RlwStage)}: ${clearedCount}/${totalStages} | ${phaseText}`,
             `${Lang_Utils.getText(Lang_TextType.TextType.RlwGold)}: ${worldSave.getGold()} | ${Lang_Utils.getText(Lang_TextType.TextType.B1114)}: ${worldSave.getTotalScore()}`,
         ].join(`\n`));
     }

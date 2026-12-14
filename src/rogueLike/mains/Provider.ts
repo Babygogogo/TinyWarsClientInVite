@@ -45,12 +45,14 @@ import type { S as RmSetCampaignEnabledResponse } from "../../proto/schema/Commo
 import type { S as RmSetCampaignNameResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignName/S.ts";
 import type { S as RmSetExtraLinkResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetExtraLink/S.ts";
 import type { S as RmSetLevelEnabledResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelEnabled/S.ts";
+import type { S as RmSetLevelStageIndexResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelStageIndex/S.ts";
 import type { S as RmSetLevelMapExtraTextResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapExtraText/S.ts";
 import type { S as RmSetLevelMapNameResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapName/S.ts";
 import type { S as RmSetLevelMapRawDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapRawData/S.ts";
 import type { S as RmSetLevelMapWarEventActionResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapWarEventAction/S.ts";
 import type { S as RmUpdateCampaignDesignersResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmUpdateCampaignDesigners/S.ts";
 import type { RlwCampaignInfo } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignInfo.ts";
+import { RlwLevelStageData } from "../../proto/schema/CommonProto/RogueLike/RlwLevelStageData.ts";
 import { WarSave } from "../../proto/schema/CommonProto/RogueLike/WarSave.ts";
 import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSave.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
@@ -392,8 +394,36 @@ export async function updateOnMsgRmCreateLevel(data: RmCreateLevelResponse): Pro
             allLevelIdArray.push(levelId);
         }
 
+        const stageIndex = (data.getStageIndex() ?? 0) > 0
+            ? data.getStageIndex()!
+            : Math.min(RogueLike_Constants.MaxStageIndex, RogueLike_Utils.getMaxStageIndex(campaignInfo) + 1);
+        upsertLevelStageEntry(campaignInfo, levelId, stageIndex);
+
         campaignInfo.setNextLevelId(Math.max(campaignInfo.getNextLevelId(), levelId + 1));
     }
+}
+
+export async function updateOnMsgRmSetLevelStageIndex(data: RmSetLevelStageIndexResponse): Promise<void> {
+    const campaignInfo = await getCampaignInfo(data.getRlwCampaignId() ?? 0);
+    const levelId      = data.getLevelId() ?? 0;
+    const stageIndex   = data.getStageIndex() ?? 0;
+    if ((campaignInfo != null) && (levelId > 0) && (stageIndex > 0)) {
+        upsertLevelStageEntry(campaignInfo, levelId, stageIndex);
+    }
+}
+
+function upsertLevelStageEntry(campaignInfo: RlwCampaignInfo, levelId: number, stageIndex: number): void {
+    const levelStageArray = campaignInfo.getLevelStageArray();
+    for (const entry of levelStageArray) {
+        if (entry.getLevelId() === levelId) {
+            entry.setStageIndex(stageIndex);
+            return;
+        }
+    }
+    const entry = new RlwLevelStageData();
+    entry.setLevelId(levelId);
+    entry.setStageIndex(stageIndex);
+    levelStageArray.push(entry);
 }
 
 export function updateOnMsgRlwGetCampaignInfo(data: RlwGetCampaignInfoResponse): void {

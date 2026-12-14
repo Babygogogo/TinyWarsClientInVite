@@ -19,6 +19,7 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    Ui_Types_UiVerticalAlign,
     Utils_ServerErrorCode,
     WarRules_Utils_CommonData,
     type Egret_Egret,
@@ -78,6 +79,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnToggleUnitAltShop!     : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupNextLevel!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _listStageLevel!           : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForStageLevelRenderer>;
+    private readonly _groupLevelDetail!         : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _zoomMap!                  : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
     private readonly _labelLevelName!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _groupDifficultyButtons!   : Ui_Interfaces_IUiLayout.IUiLayout;
@@ -106,6 +109,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _isViewingShop          : boolean | null = null;
     private _isViewingUnitAltShop   = false;
     private _isOwnedTalentBriefMode = false;
+    private _candidateLevelIdArray  : number[] = [];
+    private _candidateMapRawDataMap = new Map<number, MapRawData | null>();
+    private _selectedLevelId        = 0;
+    private _loadedStageKey         = ``;
     private _loadedMapLevelKey      = ``;
     private _refreshVersion         = 0;
 
@@ -153,12 +160,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listShopTalent.setItemRendererClass(ShopTalentRenderer);
         this._listUnitAltTalent.setItemRendererClass(UnitAltTalentRenderer);
         this._listForce.setItemRendererClass(ForceRenderer);
+        this._listStageLevel.setItemRendererClass(StageLevelRenderer);
     }
 
     protected override async _doApplyOpenData(): Promise<void> {
         this._isViewingShop          = null;
         this._isViewingUnitAltShop   = false;
         this._isOwnedTalentBriefMode = false;
+        this._candidateLevelIdArray  = [];
+        this._candidateMapRawDataMap.clear();
+        this._selectedLevelId        = 0;
+        this._loadedStageKey         = ``;
         await this._refreshAll(true);
     }
 
@@ -168,14 +180,61 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel);
         this._zoomMap.clearMap();
         this._loadedMapLevelKey = ``;
+        this._loadedStageKey    = ``;
+        this._selectedLevelId   = 0;
+        this._candidateLevelIdArray = [];
+        this._candidateMapRawDataMap.clear();
         await Promise.all([
             this._listOwnedTalent.removeAllItems(),
             this._listOwnedTalentBrief.removeAllItems(),
             this._listShopTalent.removeAllItems(),
             this._listUnitAltTalent.removeAllItems(),
             this._listForce.removeAllItems(),
+            this._listStageLevel.removeAllItems(),
         ]);
         await super._onClosed();
+    }
+
+    public async selectStageLevel(levelId: number): Promise<void> {
+        const worldSave  = this._worldSave;
+        const gameConfig = this._gameConfig;
+        if ((worldSave == null) ||
+            (gameConfig == null) ||
+            (levelId === this._selectedLevelId) ||
+            (!this._candidateLevelIdArray.includes(levelId))
+        ) {
+            return;
+        }
+
+        this._selectedLevelId = levelId;
+        if (!this._candidateMapRawDataMap.has(levelId)) {
+            const rlwCampaignId = worldSave.getRlwCampaignId();
+            const mapRawData    = levelId > 0 ? await RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : null;
+            if ((this._worldSave !== worldSave) || (!this._getIsOpened())) {
+                return;
+            }
+            this._candidateMapRawDataMap.set(levelId, mapRawData ?? null);
+        }
+        this._nextMapRawData = this._candidateMapRawDataMap.get(levelId) ?? null;
+
+        this._selectedDifficultyId = RogueLike_Utils.resolveSelectedDifficultyId({
+            availableDifficultyIdArray : RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData),
+            preferredDifficultyId      : levelId === worldSave.getCurrentLevelId() ? worldSave.getCurrentDifficultyId() : null,
+            fallbackDifficultyId       : this._selectedDifficultyId,
+        });
+
+        const playersCount = this._nextMapRawData?.getPlayersCountUnneutral() ?? 0;
+        if (playersCount > 0) {
+            const preferred = levelId === worldSave.getCurrentLevelId() ? worldSave.getActiveUnitAndTileSkinIdArray() : [];
+            this._skinIdArray = RogueLike_Utils.createDefaultSkinIdArray(
+                playersCount,
+                preferred.length === playersCount ? preferred : this._skinIdArray,
+            );
+        } else {
+            this._skinIdArray = [];
+        }
+
+        await this._updateNextLevelArea(worldSave, gameConfig);
     }
 
     public tickForceSkinId(playerIndex: number): void {
@@ -306,6 +365,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (worldSave == null) {
             return;
         }
+
+        const targetLevelId = this._selectedLevelId > 0 ? this._selectedLevelId : worldSave.getCurrentLevelId();
+        if (this._checkWillClearWarSave(worldSave) && (targetLevelId !== worldSave.getCurrentLevelId())) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwStartLevel),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.RlwConfirmSwitchBranch),
+                callback   : () => this._doStartLevel(targetLevelId),
+            });
+            return;
+        }
+
+        this._doStartLevel(targetLevelId);
+    }
+
+    private _doStartLevel(targetLevelId: number): void {
+        const worldSave = this._worldSave;
+        if (worldSave == null) {
+            return;
+        }
         if (this._nextMapRawData == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
@@ -326,6 +404,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const playersCount = this._nextMapRawData.getPlayersCountUnneutral();
         this._skinIdArray  = RogueLike_Utils.createDefaultSkinIdArray(playersCount, this._skinIdArray);
         RogueLike_Mains_Gateway.reqRlwStartLevel({
+            levelId                : targetLevelId > 0 ? targetLevelId : undefined,
             difficultyId           : difficultyId,
             unitAndTileSkinIdArray : this._skinIdArray,
             slotExtraData          : new SpmWarSaveSlotExtraData(),
@@ -348,10 +427,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnRestartLevel(): void {
+        const targetLevelId = this._selectedLevelId > 0
+            ? this._selectedLevelId
+            : (this._worldSave?.getCurrentLevelId() ?? 0);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
-            callback   : () => this._onTouchedBtnStartLevel(),
+            callback   : () => this._doStartLevel(targetLevelId),
         });
     }
 
@@ -374,10 +456,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onNotifyMsgRlwStartLevelFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwStartLevelFailed"]>): void {
         const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
-        if (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0040) {
+        if ((errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0040) ||
+            (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0051)
+        ) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1037),
+                callback   : () => { void this._refreshAll(true); },
             });
         }
     }
@@ -409,15 +494,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const rlwCampaignId = worldSave.getRlwCampaignId();
-        const levelId       = worldSave.getCurrentLevelId();
         const configVersion = worldSave.getConfigVersion();
-        const [gameConfig, campaignInfo, nextMapRawData] = await Promise.all([
+        const [gameConfig, campaignInfo] = await Promise.all([
             configVersion
                 ? GameConfigs_Provider.getGameConfig(configVersion).catch(() => GameConfigs_Provider.getLatestGameConfig())
                 : GameConfigs_Provider.getLatestGameConfig(),
             RogueLike_Mains_Provider.getCampaignInfo(rlwCampaignId),
-            levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null),
         ]);
+        if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
+            return;
+        }
+
+        const currentStageIndex     = RogueLike_Utils.resolveCurrentStageIndex(campaignInfo, worldSave);
+        const candidateLevelIdArray = RogueLike_Utils.getCandidateLevelIdArrayForCurrentStage(campaignInfo, worldSave);
+        const stageKey              = `${rlwCampaignId}_${currentStageIndex}`;
+        const worldLevelId          = worldSave.getCurrentLevelId();
+        const selectedLevelId       = ((this._loadedStageKey === stageKey) && candidateLevelIdArray.includes(this._selectedLevelId))
+            ? this._selectedLevelId
+            : (candidateLevelIdArray.includes(worldLevelId)
+                ? worldLevelId
+                : (candidateLevelIdArray[0] ?? worldLevelId));
+
+        const idsToFetch = candidateLevelIdArray.length > 0
+            ? candidateLevelIdArray
+            : (worldLevelId > 0 ? [worldLevelId] : []);
+        const mapEntries = await Promise.all(idsToFetch.map(async levelId => [
+            levelId,
+            (await (levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData(rlwCampaignId, levelId) : Promise.resolve(null))) ?? null,
+        ] as const));
         if ((this._refreshVersion !== refreshVersion) || (!this._getIsOpened())) {
             return;
         }
@@ -426,17 +530,24 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._warSave        = warSave;
         this._gameConfig     = gameConfig;
         this._campaignInfo   = campaignInfo ?? null;
-        this._nextMapRawData = nextMapRawData ?? null;
+        this._loadedStageKey = stageKey;
+        this._candidateLevelIdArray = candidateLevelIdArray;
+        this._candidateMapRawDataMap.clear();
+        for (const [id, data] of mapEntries) {
+            this._candidateMapRawDataMap.set(id, data);
+        }
+        this._selectedLevelId = selectedLevelId;
+        this._nextMapRawData  = this._candidateMapRawDataMap.get(selectedLevelId) ?? null;
 
         this._selectedDifficultyId = RogueLike_Utils.resolveSelectedDifficultyId({
             availableDifficultyIdArray : RogueLike_Utils.getAvailableDifficultyIdArray(this._nextMapRawData),
-            preferredDifficultyId      : worldSave.getCurrentDifficultyId(),
+            preferredDifficultyId      : selectedLevelId === worldLevelId ? worldSave.getCurrentDifficultyId() : null,
             fallbackDifficultyId       : this._selectedDifficultyId,
         });
 
         const playersCount = this._nextMapRawData?.getPlayersCountUnneutral() ?? 0;
         if (playersCount > 0) {
-            const preferred = worldSave.getActiveUnitAndTileSkinIdArray();
+            const preferred = selectedLevelId === worldLevelId ? worldSave.getActiveUnitAndTileSkinIdArray() : [];
             this._skinIdArray = RogueLike_Utils.createDefaultSkinIdArray(
                 playersCount,
                 preferred.length === playersCount ? preferred : this._skinIdArray,
@@ -518,12 +629,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // Top Bar
         const campaignName = Lang_Utils.getLanguageText({ textArray : this._campaignInfo?.getNameArray() })
             ?? `#${worldSave.getRlwCampaignId()}`;
-        const enabledIds   = this._campaignInfo?.getEnabledLevelIdArray() ?? [];
-        const totalLevels  = enabledIds.length;
-        const levelIndex   = enabledIds.indexOf(worldSave.getCurrentLevelId());
-        const currentOrder = levelIndex >= 0 ? (levelIndex + 1) : (worldSave.getClearedLevelRecordArray().length + 1);
+        const { currentStageOrder, totalStages } = RogueLike_Utils.getStageProgress(this._campaignInfo, worldSave);
 
-        this._labelProgress.setText(`${campaignName} (${currentOrder} / ${totalLevels})`);
+        this._labelProgress.setText(`${campaignName} (${currentStageOrder} / ${totalStages})`);
 
         const coId   = worldSave.getCoId();
         const coName = gameConfig.getCoBasicCfg(coId)?.getName() ?? `CO#${coId}`;
@@ -746,12 +854,43 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _updateNextLevelArea(worldSave: WorldSave, gameConfig: GameConfigs_GameConfig.GameConfig): Promise<void> {
+        const hasAnyValidWarSave = (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar)
+            && RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, this._warSave);
+        const levelId            = this._selectedLevelId > 0 ? this._selectedLevelId : worldSave.getCurrentLevelId();
+        const hasMultiBranch     = this._candidateLevelIdArray.length >= 2;
+        this._listStageLevel?.setIsVisible?.(hasMultiBranch);
+        const detailSizer = this._groupLevelDetail?.checkAndInitSizerInfo?.();
+        if (detailSizer != null) {
+            const topOffset = hasMultiBranch ? 32 : 0;
+            detailSizer.addSizerOptions({
+                height        : { percentage : 100, extension : -(topOffset + 40) },
+                verticalAlign : { align : Ui_Types_UiVerticalAlign.UiVerticalAlign.Top, offset : topOffset },
+            });
+        }
+
+        if (hasMultiBranch) {
+            const stageDataArray: DataForStageLevelRenderer[] = this._candidateLevelIdArray.map(candidateId => {
+                const candidateMap = this._candidateMapRawDataMap.get(candidateId);
+                const candidateName = Lang_Utils.getLanguageText({ textArray : candidateMap?.getMapNameArray() }) ?? `#${candidateId}`;
+                return {
+                    levelId          : candidateId,
+                    levelName        : candidateName,
+                    isSelected       : candidateId === levelId,
+                    hasActiveWarSave : hasAnyValidWarSave && (candidateId === worldSave.getCurrentLevelId()),
+                    panel            : this,
+                };
+            });
+            await this._listStageLevel?.bindData?.(stageDataArray);
+        } else {
+            await this._listStageLevel?.removeAllItems?.();
+        }
+
         const mapRawData      = this._nextMapRawData;
-        const levelId         = worldSave.getCurrentLevelId();
         const enabledIds      = this._campaignInfo?.getEnabledLevelIdArray() ?? [];
         const isLevelEnabled  = enabledIds.includes(levelId);
         const mapRevision     = mapRawData?.getRogueLikeMapData()?.getRevision();
         const isRevisionMatch = (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)
+            || (levelId !== worldSave.getCurrentLevelId())
             || ((mapRevision != null) && (mapRevision === worldSave.getCurrentLevelRevision()));
         const levelKey        = `${worldSave.getRlwCampaignId()}_${levelId}_${mapRevision ?? -1}`;
 
@@ -784,10 +923,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             await this._updateForceList();
         }
 
-        const hasValidWarSave = (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar)
+        const hasValidWarSave = hasAnyValidWarSave
+            && (levelId === worldSave.getCurrentLevelId())
             && isLevelEnabled
-            && isRevisionMatch
-            && RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, this._warSave);
+            && isRevisionMatch;
 
         {
             const group = this._groupBattleActions;
@@ -1349,6 +1488,43 @@ class ForceRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<
         const openData = this.getOpenData();
         if (openData != null) {
             openData.panel.tickForceSkinId(openData.playerIndex);
+        }
+    }
+}
+
+interface DataForStageLevelRenderer extends Ui_Types_UiListItemData.UiListItemData {
+    levelId          : number;
+    levelName        : string;
+    isSelected       : boolean;
+    hasActiveWarSave : boolean;
+    panel            : Panel;
+}
+class StageLevelRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForStageLevelRenderer> {
+    private readonly _imgBg!     : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _labelName! : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    public updateOnLoadedSkin(): void {
+        this._applySettingsForWholeTouch();
+    }
+
+    protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        if (openData == null) {
+            return;
+        }
+
+        const prefix = openData.hasActiveWarSave ? `▶ ` : ``;
+        this._labelName.setText(`${prefix}${openData.levelName}`);
+        this._labelName.setTextColor(openData.isSelected ? 0xFFD54F : 0xFFFFFF);
+        this._imgBg.setAlpha(openData.isSelected ? 0.55 : 0.25);
+        this.setAlpha(openData.isSelected ? 1 : 0.72);
+    }
+
+    public override onItemTapEvent(): void {
+        const openData = this.getOpenData();
+        if (openData != null) {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+            void openData.panel.selectStageLevel(openData.levelId);
         }
     }
 }
