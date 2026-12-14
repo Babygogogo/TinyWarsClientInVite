@@ -18456,6 +18456,14 @@ export const ServerErrorCode = {
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0029 : 18453,
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0030 : 18454,
     PhMapRawData_GetErrorCodeForRogueLikeMapData_0031 : 18455,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0160 : 18456,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0161 : 18457,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0162 : 18458,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0163 : 18459,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0164 : 18460,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0165 : 18461,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0166 : 18462,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0167 : 18463,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];
