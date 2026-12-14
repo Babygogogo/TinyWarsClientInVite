@@ -707,16 +707,16 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `Guaranteed Score cannot be less than 0.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_12] : [
-        `战后稀有度权重倍率的数量必须为 5。`,
-        `Reward Rarity Multipliers must contain 5 values.`,
+        `战后稀有度权重倍率的数量必须为 3。`,
+        `Reward Rarity Multipliers must contain 3 values.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_13] : [
         `战后稀有度权重倍率不能包含负数。`,
         `Reward Rarity Multipliers cannot contain negative values.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_14] : [
-        `商店稀有度权重倍率的数量必须为 5。`,
-        `Shop Rarity Multipliers must contain 5 values.`,
+        `商店稀有度权重倍率的数量必须为 3。`,
+        `Shop Rarity Multipliers must contain 3 values.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_15] : [
         `商店稀有度权重倍率不能包含负数。`,

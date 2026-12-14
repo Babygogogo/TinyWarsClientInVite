@@ -149,46 +149,46 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
     actUnusedDrawScore: 0,
   }), baseGcData, mapSize, 4), true)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
     actUnusedDrawScore: -1,
   }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
     actUnusedDrawScore: internal.Players_Constants.TalentDraw.MaxUnusedDrawScore + 1,
   }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 0,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
   }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 11,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
   }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [0, 0, 0, 0, 0],
+    actRarityWeightMultipliers: [0, 0, 0],
   }), baseGcData, mapSize, 4), false)
 
   assert.equal(utils.checkIsValid(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25],
+    actRarityWeightMultipliers: [80, 50],
   }), baseGcData, mapSize, 4), false)
 
   const p0Neutral = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 0, userId: null })
@@ -200,7 +200,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
   await utils.executeAsLocalWar(WeaAddPlayerTalentDrawSimple.fromJson({
     actChoiceCount: 4,
     actDrawCount: 2,
-    actRarityWeightMultipliers: [100, 75, 45, 15, 5],
+    actRarityWeightMultipliers: [100, 40, 10],
     actUnusedDrawScore: 450,
   }), war, false)
 
@@ -211,7 +211,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 4)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 450)
   assert.equal(p1Human.getPendingTalentDrawTicketArray()[1].getUnusedScore(), 450)
-  assert.deepEqual([...p1Human.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 75, 45, 15, 5])
+  assert.deepEqual([...p1Human.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 40, 10])
 
   // Respect conPlayerFilter when specified
   const filteredAction = WeaAddPlayerTalentDrawSimple.fromJson({
@@ -221,7 +221,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
     },
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
     actUnusedDrawScore: 300,
   })
   assert.equal(utils.checkIsValid(filteredAction, baseGcData, mapSize, 4), true)
@@ -233,7 +233,7 @@ test('WeaAddPlayerTalentDrawSimple validates required fields, grants tickets to 
 
   // Enforce FIFO cap = 50
   for (let i = 0; i < 6; ++i) {
-    p1Human.enqueueTalentDrawTickets(3, [80, 70, 50, 25, 10], 10, 300, false)
+    p1Human.enqueueTalentDrawTickets(3, [80, 50, 15], 10, 300, false)
   }
   assert.equal(p1Human.getPendingTalentDrawTicketArray().length, internal.Players_Constants.TalentDraw.MaxPendingTicketsCount)
 })
@@ -252,7 +252,7 @@ test('WeaAddPlayerTalentDrawSimple validates and applies conUnitFilter, conUnitC
   const baseAct = {
     actChoiceCount: 3,
     actDrawCount: 1,
-    actRarityWeightMultipliers: [80, 70, 50, 25, 10],
+    actRarityWeightMultipliers: [80, 50, 15],
     actUnusedDrawScore: 300,
   }
 
@@ -386,8 +386,8 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
     playerIndex: 1,
     userId: 1001,
     pendingTalentDrawTicketArray: [
-      { choiceCount: 3, rarityWeightMultipliers: [80, 70, 50, 25, 10], unusedScore: 420 },
-      { choiceCount: 2, rarityWeightMultipliers: [100, 75, 45, 15, 5], unusedScore: 210 },
+      { choiceCount: 3, rarityWeightMultipliers: [80, 50, 15], unusedScore: 420 },
+      { choiceCount: 2, rarityWeightMultipliers: [100, 40, 10], unusedScore: 210 },
     ],
   })
   const rng = makeRng(internal, SeedRandomState, 'plan-b-seed')
@@ -435,7 +435,7 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   assert.equal(p1.getOwnedTalentArray().length, 1)
 
   // Another skip accumulates onto skippedTalentDrawScore and round-trips through SerialPlayer serialization
-  p1.enqueueTalentDrawTickets(2, [80, 70, 50, 25, 10], 1, 150, false)
+  p1.enqueueTalentDrawTickets(2, [80, 50, 15], 1, 150, false)
   await openExec.executeAsUnifiedWar(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), true)
   await claimExec.executeAsUnifiedWar(war, WoPlayerClaimTalentDraw.fromJson({ talentId: 0 }), true)
   assert.equal(p1.getSkippedTalentDrawScore(), 360)
@@ -448,7 +448,7 @@ test('Plan B Open/Claim flow, reviser guards, and empty eligible pool protection
   assert.notEqual(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
 
   // Empty eligible pool -> rejected without consuming ticket
-  p1.enqueueTalentDrawTickets(3, [0, 0, 0, 0, 0], 1, 300, false)
+  p1.enqueueTalentDrawTickets(3, [0, 0, 0], 1, 300, false)
   assert.notEqual(openReviser.revise(war, WoPlayerOpenTalentDraw.fromJson({ recordedOfferedTalentIdArray: [] }), 1001).errorCode, 0)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
 })
@@ -566,7 +566,7 @@ test('RwWar replay immunity uses recordedOfferedTalentIdArray even when config p
   const p1 = makePlayer(internal, SerialPlayer, baseGcData, {
     playerIndex: 1,
     pendingTalentDrawTicketArray: [
-      { choiceCount: 3, rarityWeightMultipliers: [80, 70, 50, 25, 10] },
+      { choiceCount: 3, rarityWeightMultipliers: [80, 50, 15] },
     ],
   })
   const replayWar = makeUnifiedWar(internal, baseGcData, {
@@ -646,7 +646,7 @@ test('WeaAddPlayerTalentDrawExpr validates expressions, custom counters, and int
     conPlayerFilter: 'playerIndex == 1',
     actChoiceCount: '3',
     actDrawCount: 'cc_bonusDraws',
-    actRarityWeightMultipliers: 'array(80, 70, 50, 25, 10)',
+    actRarityWeightMultipliers: 'array(80, 50, 15)',
     actUnusedDrawScore: '300',
   })
   assert.equal(exprUtils.checkIsValid(withCustomCounter, customCounterNameSet), true)
@@ -736,24 +736,24 @@ test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressi
     conPlayerFilter: 'playerIndex >= 1',
     actChoiceCount: 'playerIndex + 2',
     actDrawCount: 'playerIndex',
-    actRarityWeightMultipliers: 'array(100, playerIndex * 20, 30, 10, 5)',
+    actRarityWeightMultipliers: 'array(100, playerIndex * 20, 15)',
     actUnusedDrawScore: 'playerIndex * 100',
   }), war, true)
   assert.equal(changedDynamic.getPlayers()?.size ?? 0, 3)
   assert.equal(p1.getPendingTalentDrawTicketArray().length, 1)
   assert.equal(p1.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 3)
   assert.equal(p1.getPendingTalentDrawTicketArray()[0].getUnusedScore(), 100)
-  assert.deepEqual([...p1.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 20, 30, 10, 5])
+  assert.deepEqual([...p1.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 20, 15])
 
   assert.equal(p2.getPendingTalentDrawTicketArray().length, 2)
   assert.equal(p2.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 4)
   assert.equal(p2.getPendingTalentDrawTicketArray()[1].getUnusedScore(), 200)
-  assert.deepEqual([...p2.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 40, 30, 10, 5])
+  assert.deepEqual([...p2.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 40, 15])
 
   assert.equal(p3.getPendingTalentDrawTicketArray().length, 3)
   assert.equal(p3.getPendingTalentDrawTicketArray()[0].getChoiceCount(), 5)
   assert.equal(p3.getPendingTalentDrawTicketArray()[2].getUnusedScore(), 300)
-  assert.deepEqual([...p3.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 60, 30, 10, 5])
+  assert.deepEqual([...p3.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [100, 60, 15])
 
   // Flooring & clamping + drawCount <= 0 skip
   const pClamp = makePlayer(internal, SerialPlayer, baseGcData, { playerIndex: 1, userId: 2001 })
@@ -766,14 +766,14 @@ test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressi
     conPlayerFilter: '1',
     actChoiceCount: 'playerIndex == 1 ? 99.8 : 0.2',
     actDrawCount: 'playerIndex == 1 ? 15.9 : 0.9',
-    actRarityWeightMultipliers: 'array(10.9, 0, 0, 0, 0)',
+    actRarityWeightMultipliers: 'array(10.9, 0, 0)',
     actUnusedDrawScore: 'playerIndex == 1 ? -50.2 : 2000000',
   }), warClamp, true)
   assert.equal(changedClamp.getPlayers()?.size ?? 0, 1)
   assert.equal(pClamp.getPendingTalentDrawTicketArray().length, TalentDraw.MaxDrawCount)
   assert.equal(pClamp.getPendingTalentDrawTicketArray()[0].getChoiceCount(), TalentDraw.MaxChoiceCount)
   assert.equal(pClamp.getPendingTalentDrawTicketArray()[0].getUnusedScore(), TalentDraw.MinUnusedDrawScore)
-  assert.deepEqual([...pClamp.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [10, 0, 0, 0, 0])
+  assert.deepEqual([...pClamp.getPendingTalentDrawTicketArray()[0].getRarityWeightMultipliers()], [10, 0, 0])
   assert.equal(pSkipDraw0.getPendingTalentDrawTicketArray().length, 0)
 
   // Clamping min choiceCount and max unusedDrawScore
@@ -791,10 +791,11 @@ test('WeaAddPlayerTalentDrawExpr executeAsLocalWar evaluates per-player expressi
 
   // Invalid runtime results skip granting cleanly
   const invalidCases = [
-    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 70, 50, 25)' },
-    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, -1, 50, 25, 10)' },
-    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(0, 0, 0, 0, 0)' },
-    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 1 / 0, 50, 25, 10)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 50)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 50, 15, 5)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, -1, 15)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(0, 0, 0)' },
+    { conPlayerFilter: '1', actRarityWeightMultipliers: 'array(80, 1 / 0, 15)' },
     { conPlayerFilter: '1', actChoiceCount: '1 / 0' },
     { conPlayerFilter: '1', actDrawCount: '1 / 0' },
     { conPlayerFilter: '1', actUnusedDrawScore: '1 / 0' },

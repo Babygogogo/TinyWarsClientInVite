@@ -927,8 +927,8 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
       levelId: 1,
       revision: 1,
       difficultyRuleArray: [
-        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 65, 55, 35, 20], shopRarityWeightMultipliers: [60, 65, 55, 35, 20] },
-        { difficultyId: 4, templateWarRuleId: 1, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000, rewardRarityWeightMultipliers: [40, 55, 60, 50, 35], shopRarityWeightMultipliers: [40, 55, 60, 50, 35] },
+        { difficultyId: 3, templateWarRuleId: 0, standardTurns: 9, standardOperationsCount: 40, scoreMultiplierPct: 150, guaranteedScore: 2000, rewardRarityWeightMultipliers: [60, 55, 25], shopRarityWeightMultipliers: [60, 55, 25] },
+        { difficultyId: 4, templateWarRuleId: 1, standardTurns: 7, standardOperationsCount: 30, scoreMultiplierPct: 200, guaranteedScore: 3000, rewardRarityWeightMultipliers: [40, 60, 40], shopRarityWeightMultipliers: [40, 60, 40] },
       ],
     },
   })
@@ -1837,10 +1837,10 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
   vm.runInNewContext(mgmtGatewayCompiled, mgmtCtx)
   internal.RogueLike_Managements_Gateway = mgmtCtx.exports
   internal.Numbers_Constants = { MaxInt32: 2147483647 }
-  internal.RogueLike_Utils.getDefaultShopRarityWeightMultipliers = () => [100, 75, 45, 15, 5]
+  internal.RogueLike_Utils.getDefaultShopRarityWeightMultipliers = () => [100, 40, 10]
   internal.RogueLike_Utils.parseRarityWeightMultipliers = raw => {
     const parts = raw.trim().split(',').map(v => v.trim())
-    if (parts.length !== 5 || parts.some(p => !/^\d+$/.test(p))) return null
+    if (parts.length !== 3 || parts.some(p => !/^\d+$/.test(p))) return null
     return parts.map(Number)
   }
 
@@ -1906,7 +1906,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     rlwCampaignId: 1,
     designerUserIdArray: [2000101],
     enabledLevelIdArray: [1, 2, 3],
-    rlwCampaignCfg: { initialGold: 250, initialShopRarityWeightMultipliers: [10, 20, 30, 40, 50] },
+    rlwCampaignCfg: { initialGold: 250, initialShopRarityWeightMultipliers: [10, 20, 30] },
   })
   provider.getCampaignInfo = async () => campaignInfo
 
@@ -1971,7 +1971,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     await cfgPanel._doApplyOpenData()
 
     assert.equal(cfgPanel._labelInitialGold.text, '250')
-    assert.equal(cfgPanel._labelInitialShopRarityMultipliers.text, '10,20,30,40,50')
+    assert.equal(cfgPanel._labelInitialShopRarityMultipliers.text, '10,20,30')
 
     // Edit initialGold -> sends MsgRmSetCampaignCfg with preserved multipliers
     resetEvents()
@@ -1981,14 +1981,14 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     openedPanels.at(-1).data.callback(500)
     assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignId, 1)
     assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialGold, 500)
-    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [10, 20, 30, 40, 50])
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [10, 20, 30])
 
     // Edit multipliers: invalid text shows A0098 without sending, empty resets to []
     await cfgPanel._onTouchedModifyInitialShopRarityMultipliers()
     const inputCfg = openedPanels.at(-1).data
     let closedInput = false
     const countBefore = sentMessages.length
-    inputCfg.callback({ getInputText: () => '1,2,3', closePanel: () => { closedInput = true } })
+    inputCfg.callback({ getInputText: () => '1,2', closePanel: () => { closedInput = true } })
     assert.equal(floatErrors.includes('A0098'), true)
     assert.equal(closedInput, false)
     assert.equal(sentMessages.length, countBefore)
@@ -2514,8 +2514,8 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
       scoreMultiplierPct: 100,
       guaranteedScore: 1000,
       postBattleSkipRewardGold: 100,
-      rewardRarityWeightMultipliers: [80, 70, 50, 25, 10],
-      shopRarityWeightMultipliers: [80, 70, 50, 25, 10],
+      rewardRarityWeightMultipliers: [80, 50, 15],
+      shopRarityWeightMultipliers: [80, 50, 15],
       playerTalentArray: [],
     })
     const rlwData = proto.RogueLikeMapData.fromJson({

@@ -19,7 +19,7 @@ export function createDefault(): WeaAddPlayerTalentDrawSimple {
     return WeaAddPlayerTalentDrawSimple.fromJson({
         actChoiceCount             : Players_Constants.TalentDraw.DefaultChoiceCount,
         actDrawCount               : Players_Constants.TalentDraw.DefaultDrawCount,
-        actRarityWeightMultipliers : [80, 70, 50, 25, 10],
+        actRarityWeightMultipliers : [80, 50, 15],
         actUnusedDrawScore         : Players_Constants.TalentDraw.DefaultUnusedDrawScore,
     });
 }

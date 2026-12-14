@@ -39,9 +39,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private readonly _btnRarityAll!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnRarityCommon!     : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityUncommon!   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnRarityRare!       : Ui_Interfaces_IUiButton.IUiButton;
-    private readonly _btnRarityEpic!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnRarityLegendary!  : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _labelNoTalent!       : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -61,9 +59,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnChangeCo,        callback : this._onTouchedBtnChangeCo },
             { ui : this._btnRarityAll,       callback : () => this._selectRarity(null) },
             { ui : this._btnRarityCommon,    callback : () => this._selectRarity(RogueLike_Constants.RarityId.Common) },
-            { ui : this._btnRarityUncommon,  callback : () => this._selectRarity(RogueLike_Constants.RarityId.Uncommon) },
             { ui : this._btnRarityRare,      callback : () => this._selectRarity(RogueLike_Constants.RarityId.Rare) },
-            { ui : this._btnRarityEpic,      callback : () => this._selectRarity(RogueLike_Constants.RarityId.Epic) },
             { ui : this._btnRarityLegendary, callback : () => this._selectRarity(RogueLike_Constants.RarityId.Legendary) },
         ]);
         this._setNotifyListenerArray([
@@ -195,9 +191,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._btnRarityAll.setLangText(Lang_TextType.TextType.B0120);
         this._btnRarityCommon.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Common));
-        this._btnRarityUncommon.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Uncommon));
         this._btnRarityRare.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Rare));
-        this._btnRarityEpic.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Epic));
         this._btnRarityLegendary.setLangText(RogueLike_Utils.getRarityNameTextType(RogueLike_Constants.RarityId.Legendary));
 
         this._updateCoFilterArea(isSwitchTween);
@@ -225,9 +219,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const rarityButtons: [RogueLike_Constants.RarityId | null, Ui_Interfaces_IUiButton.IUiButton][] = [
             [null,                                  this._btnRarityAll],
             [RogueLike_Constants.RarityId.Common,    this._btnRarityCommon],
-            [RogueLike_Constants.RarityId.Uncommon,  this._btnRarityUncommon],
             [RogueLike_Constants.RarityId.Rare,      this._btnRarityRare],
-            [RogueLike_Constants.RarityId.Epic,      this._btnRarityEpic],
             [RogueLike_Constants.RarityId.Legendary, this._btnRarityLegendary],
         ];
         for (const [rarity, btn] of rarityButtons) {

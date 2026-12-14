@@ -24,9 +24,7 @@ const runtime = (async () => {
 
   const textMap = {
     RlwRarityCommon: 'Common',
-    RlwRarityUncommon: 'Uncommon',
     RlwRarityRare: 'Rare',
-    RlwRarityEpic: 'Epic',
     RlwRarityLegendary: 'Legendary',
     B1489: 'CO Max Board Count Offset',
     CoBoardCostPercentageOffset: 'CO Board Cost Offset',
@@ -148,21 +146,17 @@ test('getRarityNameTextType and getRarityColor cover all rarities', async () => 
   const { RarityId } = internal.RogueLike_Constants
 
   assert.equal(RarityId.Common, 1)
-  assert.equal(RarityId.Uncommon, 2)
-  assert.equal(RarityId.Rare, 3)
-  assert.equal(RarityId.Epic, 4)
-  assert.equal(RarityId.Legendary, 5)
+  assert.equal(RarityId.Rare, 2)
+  assert.equal(RarityId.Legendary, 3)
 
   assert.equal(getRarityNameTextType(1), 'RlwRarityCommon')
-  assert.equal(getRarityNameTextType(2), 'RlwRarityUncommon')
-  assert.equal(getRarityNameTextType(3), 'RlwRarityRare')
-  assert.equal(getRarityNameTextType(4), 'RlwRarityEpic')
-  assert.equal(getRarityNameTextType(5), 'RlwRarityLegendary')
+  assert.equal(getRarityNameTextType(2), 'RlwRarityRare')
+  assert.equal(getRarityNameTextType(3), 'RlwRarityLegendary')
   assert.throws(() => getRarityNameTextType(0))
-  assert.throws(() => getRarityNameTextType(6))
+  assert.throws(() => getRarityNameTextType(4))
 
-  const colors = [1, 2, 3, 4, 5].map(r => getRarityColor(r))
-  assert.equal(new Set(colors).size, 5)
+  const colors = [1, 2, 3].map(r => getRarityColor(r))
+  assert.equal(new Set(colors).size, 3)
 })
 
 test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius, and conMaxCoZoneRadius', async () => {
@@ -353,9 +347,7 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
     '_btnChangeCo',
     '_btnRarityAll',
     '_btnRarityCommon',
-    '_btnRarityUncommon',
     '_btnRarityRare',
-    '_btnRarityEpic',
     '_btnRarityLegendary',
     '_labelNoTalent',
     '_listTalent',
@@ -660,11 +652,11 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
       rerollPriceIncrement: 50,
     }],
     RogueLikeTalent: [
-      { talentId: 20, isEnabled: true, coEnergyTypeId: EnergyTypeId.Trilogy, rarity: RarityId.Epic, baseWeight: 10, maxStackCount: 1, buyPrice: 300, sellPrice: 150 },
+      { talentId: 20, isEnabled: true, coEnergyTypeId: EnergyTypeId.Trilogy, rarity: RarityId.Legendary, baseWeight: 10, maxStackCount: 1, buyPrice: 300, sellPrice: 150 },
       { talentId: 10, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, conMinCoZoneRadius: 2, rarity: RarityId.Common, baseWeight: 10, maxStackCount: 3, buyPrice: 100, sellPrice: 50 },
       { talentId: 5, isEnabled: true, coEnergyTypeId: 0, rarity: RarityId.Common, baseWeight: 0, maxStackCount: 2, buyPrice: 100, sellPrice: 50 },
       { talentId: 30, isEnabled: false, coEnergyTypeId: 0, rarity: RarityId.Rare, baseWeight: 10, maxStackCount: 1, buyPrice: 200, sellPrice: 100 },
-      { talentId: 15, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, rarity: RarityId.Uncommon, baseWeight: 10, maxStackCount: 1, buyPrice: 150, sellPrice: 75 },
+      { talentId: 15, isEnabled: true, coEnergyTypeId: EnergyTypeId.Dor, rarity: RarityId.Legendary, baseWeight: 10, maxStackCount: 1, buyPrice: 150, sellPrice: 75 },
     ],
   })
   const gameConfig = new GameConfig('test', rawConfig)
@@ -825,9 +817,7 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   panel._btnChangeCo = createButton()
   panel._btnRarityAll = createButton()
   panel._btnRarityCommon = createButton()
-  panel._btnRarityUncommon = createButton()
   panel._btnRarityRare = createButton()
-  panel._btnRarityEpic = createButton()
   panel._btnRarityLegendary = createButton()
   panel._labelNoTalent = createLabel()
   panel._listTalent = createScrollList()

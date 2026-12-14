@@ -270,20 +270,20 @@ export function calculateShopRerollPrice(globalCfg: RogueLikeGlobalCfg, shopRero
 
 export function getDefaultRewardRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return [100, 75, 45, 15, 5];
-        case RogueLike_Constants.DifficultyId.Normal    : return [80, 70, 50, 25, 10];
-        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 55, 35, 20];
-        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 55, 60, 50, 35];
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 40, 10];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 50, 15];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 55, 25];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 40];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
 
 export function getDefaultShopRarityWeightMultipliers(difficultyId: RogueLike_Constants.DifficultyId): number[] {
     switch (difficultyId) {
-        case RogueLike_Constants.DifficultyId.Easy      : return [100, 75, 45, 15, 5];
-        case RogueLike_Constants.DifficultyId.Normal    : return [80, 70, 50, 25, 10];
-        case RogueLike_Constants.DifficultyId.Hard      : return [60, 65, 55, 35, 20];
-        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 55, 60, 50, 35];
+        case RogueLike_Constants.DifficultyId.Easy      : return [100, 40, 10];
+        case RogueLike_Constants.DifficultyId.Normal    : return [80, 50, 15];
+        case RogueLike_Constants.DifficultyId.Hard      : return [60, 55, 25];
+        case RogueLike_Constants.DifficultyId.Nightmare : return [40, 60, 40];
         default                                         : throw Helpers_Misc.newError(`Invalid difficultyId: ${difficultyId}`);
     }
 }
@@ -1080,9 +1080,7 @@ export function getNeededLevelIdsForTimestampSync(
 export function getRarityNameTextType(rarity: RogueLike_Constants.RarityId): Lang_TextType.TextType {
     switch (rarity) {
         case RogueLike_Constants.RarityId.Common    : return Lang_TextType.TextType.RlwRarityCommon;
-        case RogueLike_Constants.RarityId.Uncommon  : return Lang_TextType.TextType.RlwRarityUncommon;
         case RogueLike_Constants.RarityId.Rare      : return Lang_TextType.TextType.RlwRarityRare;
-        case RogueLike_Constants.RarityId.Epic      : return Lang_TextType.TextType.RlwRarityEpic;
         case RogueLike_Constants.RarityId.Legendary : return Lang_TextType.TextType.RlwRarityLegendary;
         default                                     : throw Helpers_Misc.newError(`Invalid rarity: ${rarity}`);
     }
@@ -1091,9 +1089,7 @@ export function getRarityNameTextType(rarity: RogueLike_Constants.RarityId): Lan
 export function getRarityColor(rarity: RogueLike_Constants.RarityId): number {
     switch (rarity) {
         case RogueLike_Constants.RarityId.Common    : return 0xFFFFFF;
-        case RogueLike_Constants.RarityId.Uncommon  : return 0x81C784;
         case RogueLike_Constants.RarityId.Rare      : return 0x4FC3F7;
-        case RogueLike_Constants.RarityId.Epic      : return 0xCE93D8;
         case RogueLike_Constants.RarityId.Legendary : return 0xFFD54F;
         default                                     : return 0xFFFFFF;
     }

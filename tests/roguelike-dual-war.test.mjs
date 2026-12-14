@@ -288,7 +288,7 @@ test('RogueLike_War.calculateTotalScore sums single human skipped, pending ticke
       {
         playerIndex: 0,
         userId: null,
-        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 500 }],
+        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1], unusedScore: 500 }],
         activeTalentDraw: { offerArray: [101], unusedScore: 500 },
         skippedTalentDrawScore: 500,
       },
@@ -296,8 +296,8 @@ test('RogueLike_War.calculateTotalScore sums single human skipped, pending ticke
         playerIndex: 1,
         userId: 1001,
         pendingTalentDrawTicketArray: [
-          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 },
-          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 250 },
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1], unusedScore: 100 },
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1], unusedScore: 250 },
         ],
         activeTalentDraw: { offerArray: [201, 202, 203], unusedScore: 150 },
         skippedTalentDrawScore: 200,
@@ -306,7 +306,7 @@ test('RogueLike_War.calculateTotalScore sums single human skipped, pending ticke
         playerIndex: 2,
         userId: null,
         pendingTalentDrawTicketArray: [
-          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 300 },
+          { choiceCount: 3, rarityWeightMultipliers: [1, 1, 1], unusedScore: 300 },
         ],
         activeTalentDraw: { offerArray: [301], unusedScore: 300 },
         skippedTalentDrawScore: 300,
@@ -347,7 +347,7 @@ test('RogueLike_War.calculateTotalScore sums single human skipped, pending ticke
       {
         playerIndex: 1,
         userId: 1001,
-        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1, 1, 1], unusedScore: 100 }],
+        pendingTalentDrawTicketArray: [{ choiceCount: 3, rarityWeightMultipliers: [1, 1, 1], unusedScore: 100 }],
         activeTalentDraw: { offerArray: [], unusedScore: 999 },
         skippedTalentDrawScore: 120,
       },

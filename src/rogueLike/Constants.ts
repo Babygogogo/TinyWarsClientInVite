@@ -22,17 +22,13 @@ export const enum RunPhase {
 
 export const enum RarityId {
     Common    = 1,
-    Uncommon  = 2,
-    Rare      = 3,
-    Epic      = 4,
-    Legendary = 5,
+    Rare      = 2,
+    Legendary = 3,
 }
 
 export const AllRarityIdArray = [
     RarityId.Common,
-    RarityId.Uncommon,
     RarityId.Rare,
-    RarityId.Epic,
     RarityId.Legendary,
 ];
 
