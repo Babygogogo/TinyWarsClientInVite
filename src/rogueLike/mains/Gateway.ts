@@ -33,6 +33,7 @@ export function init(): void {
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwClaimTalentReward,         callback : _onMsgRlwClaimTalentReward },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyTalent,             callback : _onMsgRlwShopBuyTalent },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyOwnedTalent,        callback : _onMsgRlwShopBuyOwnedTalent },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent,      callback : _onMsgRlwShopBuyUnitAltTalent },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopSellTalent,            callback : _onMsgRlwShopSellTalent },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwShopReroll,                callback : _onMsgRlwShopReroll },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgRlwLevelClearValidated,       callback : _onMsgRlwLevelClearValidated },
@@ -380,6 +381,23 @@ async function _onMsgRlwShopBuyOwnedTalent(e: Egret_Egret.Event<Networks_Manager
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopBuyOwnedTalent", { msg : data });
+    }
+}
+
+export function reqRlwShopBuyUnitAltTalent(talentId: number): void {
+    Networks_Manager.send({
+        MsgRlwShopBuyUnitAltTalent : {
+            c : {
+                talentId : talentId,
+            },
+        },
+    });
+}
+async function _onMsgRlwShopBuyUnitAltTalent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopBuyUnitAltTalent"]>): Promise<void> {
+    const data = Helpers_Misc.getExisted(e.data);
+    if (!data.getErrorCode()) {
+        await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
+        Notifications_Dispatcher.dispatch("MsgRlwShopBuyUnitAltTalent", { msg : data });
     }
 }
 

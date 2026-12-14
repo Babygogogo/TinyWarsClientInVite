@@ -549,7 +549,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
       '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
       '_groupMain', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
-      '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+      '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_groupShopActions', '_btnReroll', '_btnToggleUnitAltShop', '_groupNextLevel', '_zoomMap',
       '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4', '_labelRuleMetrics',
       '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions', '_btnStartLevel',
       '_btnLoadWarSave', '_btnRestartLevel',
@@ -1007,7 +1007,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
     '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
     '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
     '_groupMain', '_labelRightTitle', '_btnToggleRightMode', '_groupShop',
-    '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+    '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_groupShopActions', '_btnReroll', '_btnToggleUnitAltShop', '_groupNextLevel', '_zoomMap',
     '_labelLevelName', '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce',
     '_groupBattleActions', '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel',
   ]) {
@@ -1248,7 +1248,7 @@ test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list
     '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
     '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
     '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelNoOwned', '_groupMain', '_labelRightTitle', '_btnToggleRightMode',
-    '_groupShop', '_labelNoShopItems', '_listShopTalent', '_btnReroll', '_groupNextLevel', '_zoomMap',
+    '_groupShop', '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_groupShopActions', '_btnReroll', '_btnToggleUnitAltShop', '_groupNextLevel', '_zoomMap',
     '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4',
     '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions',
     '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel',
@@ -1726,7 +1726,7 @@ test('RlwCampPanel enables shop before Level 1 clear, defaults to shop when init
       '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
       '_btnAllTalents', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
       '_groupTalent', '_labelOwnedTitle', '_btnToggleOwnedListMode', '_labelNoOwned', '_listOwnedTalent', '_listOwnedTalentBrief',
-      '_groupMain', '_labelRightTitle', '_labelNoShopItems', '_listShopTalent', '_zoomMap',
+      '_groupMain', '_labelRightTitle', '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_zoomMap',
       '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4',
       '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions',
       '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel', '_btnAbandonRun',
@@ -1736,7 +1736,9 @@ test('RlwCampPanel enables shop before Level 1 clear, defaults to shop when init
     p._btnToggleRightMode = makeTrackedBtn()
     p._groupShop = makeTrackedContainer()
     p._groupNextLevel = makeTrackedContainer()
+    p._groupShopActions = makeUiStub()
     p._btnReroll = makeTrackedBtn()
+    p._btnToggleUnitAltShop = makeTrackedBtn()
     p.updateOnLoadedSkin()
     return p
   }
@@ -2649,5 +2651,401 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
     internal.RogueLike_Utils.getDifficultyPlayerTalentCountSummary = origGetDiffTalentsSummary
     internal.RogueLike_Utils.getErrorCodeForDifficultyPlayerTalentArray = origGetErrDiffTalents
     internal.RogueLike_Utils.getErrorCodeForRogueLikeMapData = origGetErrRlwMap
+  }
+})
+
+test('RlwCampPanel toggles unit-alt shop section beside reroll, binds all eligible unit-alt talents, and buys via MsgRlwShopBuyUnitAltTalent', async () => {
+  const { internal, proto, sentMessages, openedPanels, resetEvents } = await runtime
+  const provider = internal.RogueLike_Mains_Provider
+  const noop = () => {}
+
+  const makeTrackedBtn = () => ({
+    visible: null,
+    langText: null,
+    text: null,
+    alpha: 1,
+    touchEnabled: true,
+    setLangText(t) { this.langText = t; this.text = t },
+    setText(t) { this.text = t },
+    setTextColor: noop,
+    setAlpha(a) { this.alpha = a },
+    setIsVisible(v) { this.visible = v },
+    setIsTouchEnabled(v) { this.touchEnabled = v },
+  })
+  const makeTrackedLabel = () => ({
+    visible: null,
+    langText: null,
+    text: '',
+    setLangText(t) { this.langText = t; this.text = t },
+    setText(t) { this.text = t },
+    setTextColor: noop,
+    setIsVisible(v) { this.visible = v },
+  })
+  const makeTrackedList = () => ({
+    visible: null,
+    rendererCls: null,
+    data: [],
+    setIsVisible(v) { this.visible = v },
+    setItemRendererClass(cls) { this.rendererCls = cls },
+    async removeAllItems() { this.data = [] },
+    async bindData(arr) { this.data = arr.slice() },
+  })
+  const makeTrackedLayout = () => ({
+    items: [],
+    arrangeCount: 0,
+    removeAllItems() { this.items = [] },
+    addItem(item) { this.items.push(item) },
+    arrangeItems() { ++this.arrangeCount },
+  })
+  const makeUiStub = () => ({
+    setLangText: noop,
+    setText: noop,
+    setTextColor: noop,
+    setAlpha: noop,
+    setIsVisible: noop,
+    setIsTouchEnabled: noop,
+    loadSource: noop,
+    clearMap: noop,
+    showMapByMapData: noop,
+    setItemRendererClass: noop,
+    addItem: noop,
+    removeAllItems: async () => {},
+    arrangeItems: noop,
+    bindData: async () => {},
+  })
+
+  class MockUiPanel {
+    constructor() {
+      this._isOpened = false
+      this._notifyListeners = []
+      this._uiListeners = []
+      this._panelConfig = null
+    }
+    setPanelConfig(cfg) { this._panelConfig = cfg }
+    getPanelConfig() { return this._panelConfig }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+    _setNotifyListenerArray(arr) { this._notifyListeners = arr }
+    _setIsTouchMaskEnabled() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+    _enableKeyEscapeToClosePanel() {}
+    _getIsOpened() { return this._isOpened }
+    open() {
+      this._isOpened = true
+      return this._doApplyOpenData()
+    }
+    async _doApplyOpenData() {}
+    async _onClosed() {}
+    closePanel() { this.close() }
+    async close() {
+      await this._onClosed()
+      this._isOpened = false
+    }
+  }
+  class MockUiListItemRenderer {
+    constructor() {
+      this._openData = null
+      this._uiListeners = []
+    }
+    getOpenData() { return this._openData }
+    _setUiListenerArray(arr) { this._uiListeners = arr }
+  }
+
+  const talentRegular = {
+    getTalentId: () => 11,
+    getRarity: () => 1,
+    getIsEnabled: () => true,
+    getIsUnitAlt: () => false,
+    getBaseWeight: () => 10,
+    getMaxStackCount: () => 1,
+    getMutexGroupId: () => 0,
+    getBuyPrice: () => 100,
+    getBuyPriceIncrement: () => 0,
+    getSellPrice: () => 50,
+    getCoEnergyTypeId: () => 0,
+    getConMinCoZoneRadius: () => null,
+    getConMaxCoZoneRadius: () => null,
+    getAdditionalPassiveSkillIdList: () => [],
+    getAdditionalCopSkillIdList: () => [],
+    getAdditionalScopSkillIdList: () => [],
+  }
+  const talentUnitAlt1 = {
+    getTalentId: () => 201,
+    getRarity: () => 2,
+    getIsEnabled: () => true,
+    getIsUnitAlt: () => true,
+    getBaseWeight: () => 0,
+    getMaxStackCount: () => 2,
+    getMutexGroupId: () => 0,
+    getBuyPrice: () => 150,
+    getBuyPriceIncrement: () => 50,
+    getSellPrice: () => 50,
+    getCoEnergyTypeId: () => 0,
+    getConMinCoZoneRadius: () => null,
+    getConMaxCoZoneRadius: () => null,
+    getAdditionalPassiveSkillIdList: () => [],
+    getAdditionalCopSkillIdList: () => [],
+    getAdditionalScopSkillIdList: () => [],
+  }
+  const talentUnitAlt2 = {
+    getTalentId: () => 202,
+    getRarity: () => 1,
+    getIsEnabled: () => true,
+    getIsUnitAlt: () => true,
+    getBaseWeight: () => 0,
+    getMaxStackCount: () => 1,
+    getMutexGroupId: () => 88,
+    getBuyPrice: () => 300,
+    getBuyPriceIncrement: () => 0,
+    getSellPrice: () => 100,
+    getCoEnergyTypeId: () => 1,
+    getConMinCoZoneRadius: () => null,
+    getConMaxCoZoneRadius: () => null,
+    getAdditionalPassiveSkillIdList: () => [],
+    getAdditionalCopSkillIdList: () => [],
+    getAdditionalScopSkillIdList: () => [],
+  }
+  const talentMutexOwner = {
+    ...talentRegular,
+    getTalentId: () => 12,
+    getMutexGroupId: () => 88,
+  }
+  const talentWrongCo = {
+    ...talentUnitAlt2,
+    getTalentId: () => 203,
+    getMutexGroupId: () => 0,
+    getCoEnergyTypeId: () => 2,
+  }
+  const talentDisabled = {
+    ...talentUnitAlt2,
+    getTalentId: () => 204,
+    getMutexGroupId: () => 0,
+    getIsEnabled: () => false,
+    getCoEnergyTypeId: () => 0,
+  }
+  const allTalents = [talentRegular, talentUnitAlt1, talentUnitAlt2, talentMutexOwner, talentWrongCo, talentDisabled]
+  const talentMap = new Map(allTalents.map(t => [t.getTalentId(), t]))
+  const fakeGameConfig = {
+    getCoBasicCfg: () => ({ getName: () => 'TestCO', getCoEnergyTypeId: () => 1, getZoneRadius: () => 2 }),
+    getRogueLikeTalentCfg: id => talentMap.get(id) ?? null,
+    getAllRogueLikeTalentCfgArray: () => allTalents,
+    getRogueLikeGlobalCfg: () => ({ getRerollBasePrice: () => 100, getRerollPriceIncrement: () => 50 }),
+    getDefaultWeatherType: () => 1,
+  }
+
+  const origGetLevelMapRawData = provider.getLevelMapRawData
+  const origGetCampaignInfo = provider.getCampaignInfo
+  const origGetUserSave = provider.getUserSave
+  const origUiPanel = internal.Ui_Components_UiPanel
+  const origUiListItemRenderer = internal.Ui_Components_UiListItemRenderer
+  const origGameConfigsProvider = internal.GameConfigs_Provider
+  const origCosConstants = internal.Cos_Constants
+  const origNumbersConstants = internal.Numbers_Constants
+  const origNumbersUtils = internal.Numbers_Utils
+  const origPlayersConstants = internal.Players_Constants
+  const origGetShopUnitAlt = internal.RogueLike_Utils.getShopUnitAltTalentCfgArray
+  const origCheckCoCompat = internal.RogueLike_Utils.checkIsCoCompatibleWithTalent
+  const origCalcBuyPrice = internal.RogueLike_Utils.calculateTalentBuyPrice
+  const origCheckSkillLimit = internal.RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit
+  const origGetTalentName = internal.RogueLike_Utils.getTalentName
+  const origGetTalentDesc = internal.RogueLike_Utils.getTalentDesc
+  const origGetRarityName = internal.RogueLike_Utils.getRarityNameTextType
+  const origGetRarityColor = internal.RogueLike_Utils.getRarityColor
+  const origFormatOwned = internal.RogueLike_Utils.formatOwnedTalentCountText
+  const origCalcReroll = internal.RogueLike_Utils.calculateShopRerollPrice
+  const origCreateSkins = internal.RogueLike_Utils.createDefaultSkinIdArray
+
+  Object.assign(internal, {
+    Cos_Constants: { EnergyTypeId: { Dor: 1, Trilogy: 2 } },
+    Numbers_Constants: { MaxInt32: 2147483647 },
+    Numbers_Utils: { getValueInRange: ({ minValue, maxValue, rawValue }) => Math.max(minValue, Math.min(maxValue, rawValue)) },
+    Players_Constants: { AdditionalCoSkillIdList: { MaxCount: 100 } },
+    FloatText: { showLang: noop },
+    GameConfigs_Provider: {
+      getGameConfig: async () => fakeGameConfig,
+      getLatestGameConfig: async () => fakeGameConfig,
+    },
+    Helpers_ImageSource: { getCoHead: () => '', getCoHeadFrame: () => '' },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonNeutral01: 2 } },
+    Sounds_SoundPlayer: { playShortSfx: noop },
+    TaskObjectives_Utils: { trimAndClone: () => null },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: MockUiPanel },
+    WarRules_Utils_CommonData: { getPlayerRule: () => ({ getTeamIndex: () => 1, getRlwAiCoId: () => null }) },
+  })
+  internal.Lang_Utils.getLanguageText = () => 'TestMap'
+  internal.RogueLike_Utils.getTalentName = (_gc, cfg) => `T${cfg.getTalentId()}`
+  internal.RogueLike_Utils.getTalentDesc = (_gc, cfg) => `D${cfg.getTalentId()}`
+  internal.RogueLike_Utils.getRarityNameTextType = r => `R${r}`
+  internal.RogueLike_Utils.getRarityColor = () => 0xFFFFFF
+  internal.RogueLike_Utils.formatOwnedTalentCountText = (c, m) => `${c}/${m}`
+  internal.RogueLike_Utils.calculateShopRerollPrice = (_g, count) => 100 + count * 50
+  internal.RogueLike_Utils.createDefaultSkinIdArray = n => Array.from({ length: n }, (_, i) => i + 1)
+
+  const compiled = ts.transpileModule(
+    readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      assert.match(specifier, /\/proto\//)
+      return proto
+    },
+  }
+  vm.runInNewContext(compiled, context)
+
+  const campPanel = new context.exports.Panel()
+  campPanel.setPanelConfig('RlwCampPanel')
+  for (const key of [
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_btnAllTalents', '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
+    '_groupTalent', '_labelOwnedTitle', '_btnToggleOwnedListMode', '_labelNoOwned', '_listOwnedTalent', '_listOwnedTalentBrief',
+    '_groupMain', '_btnToggleRightMode', '_groupNextLevel', '_zoomMap',
+    '_labelLevelName', '_groupDifficultyButtons', '_btnDiff1', '_btnDiff2', '_btnDiff3', '_btnDiff4',
+    '_labelRuleMetrics', '_labelLevelIntel', '_labelForcesTitle', '_listForce', '_groupBattleActions',
+    '_btnStartLevel', '_btnLoadWarSave', '_btnRestartLevel', '_btnAbandonRun',
+  ]) {
+    campPanel[key] = makeUiStub()
+  }
+  campPanel._labelRightTitle = makeTrackedLabel()
+  campPanel._groupShop = { visible: null, setIsVisible(v) { this.visible = v } }
+  campPanel._labelNoShopItems = makeTrackedLabel()
+  campPanel._listShopTalent = makeTrackedList()
+  campPanel._listUnitAltTalent = makeTrackedList()
+  campPanel._groupShopActions = makeTrackedLayout()
+  campPanel._btnReroll = makeTrackedBtn()
+  campPanel._btnToggleUnitAltShop = makeTrackedBtn()
+  campPanel.updateOnLoadedSkin()
+
+  try {
+    const ws = proto.WorldSave.fromJson({
+      rlwCampaignId: 1,
+      configVersion: 'D0000000',
+      phase: internal.RogueLike_Constants.RunPhase.InWar,
+      timestamp: 900,
+      coId: 101,
+      lockedCoEnergyTypeId: 1,
+      gold: 500,
+      currentLevelId: 1,
+      activeWarSignature: 'sig-war-1',
+      lastClearedDifficultyId: 1,
+      ownedTalentArray: [
+        { talentId: 201, count: 1 },
+        { talentId: 12, count: 1 },
+      ],
+      shopTalentItemArray: [{ talentId: 11, isSold: false }],
+    })
+    const warSave = proto.WarSave.fromJson({
+      timestamp: 901,
+      warSignature: 'sig-war-1',
+      compressedWarData: new Uint8Array([1]),
+    })
+    provider.getUserSave = async () => ({ worldSave: ws, warSave })
+    provider.getCampaignInfo = async () => proto.RlwCampaignInfo.fromJson({
+      rlwCampaignId: 1,
+      enabledLevelIdArray: [1],
+    })
+    provider.getLevelMapRawData = async () => null
+
+    await campPanel.open()
+    // InWar opens in Level view; switch to Shop view via _btnToggleRightMode
+    assert.equal(campPanel._labelRightTitle.langText, 'RlwLevel')
+    campPanel._onTouchedBtnToggleRightMode()
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // In regular Shop view: reroll + unit-alt toggle side-by-side
+    assert.equal(campPanel._labelRightTitle.langText, 'RlwTalentShop')
+    assert.equal(campPanel._listShopTalent.visible, true)
+    assert.equal(campPanel._listUnitAltTalent.visible, false)
+    assert.equal(campPanel._btnReroll.visible, true)
+    assert.equal(campPanel._btnToggleUnitAltShop.langText, 'RlwUnitAltShop')
+    assert.deepEqual(campPanel._groupShopActions.items, [campPanel._btnReroll, campPanel._btnToggleUnitAltShop])
+
+    // Click Unit Alt entry button beside reroll -> switches to 部队改造专区
+    const toggleListener = campPanel._uiListeners.find(v => v.ui === campPanel._btnToggleUnitAltShop)
+    assert.ok(toggleListener, '_btnToggleUnitAltShop listener must be registered')
+    toggleListener.callback.call(campPanel)
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    assert.equal(campPanel._labelRightTitle.langText, 'RlwUnitAltShop')
+    assert.equal(campPanel._listShopTalent.visible, false)
+    assert.equal(campPanel._listUnitAltTalent.visible, true)
+    assert.equal(campPanel._btnReroll.visible, false)
+    assert.equal(campPanel._btnToggleUnitAltShop.langText, 'RlwTalentShop')
+    assert.deepEqual(campPanel._groupShopActions.items, [campPanel._btnToggleUnitAltShop])
+
+    // Verify sorted order (rarity 1 id 202 before rarity 2 id 201; 203 wrong CO and 204 disabled excluded)
+    assert.deepEqual(Array.from(campPanel._listUnitAltTalent.data, d => d.talentId), [202, 201])
+    assert.equal(campPanel._listUnitAltTalent.data[0].hasMutexConflict, true)
+    assert.equal(campPanel._listUnitAltTalent.data[1].hasMutexConflict, false)
+    assert.equal(campPanel._listUnitAltTalent.data[1].ownedCount, 1)
+
+    // Render card for talent 202 (mutex conflict -> disabled) and 201 (owned 1, price = 150 + 50 = 200 <= 500 -> enabled)
+    const UnitAltRenderer = campPanel._listUnitAltTalent.rendererCls
+    const rConflict = new UnitAltRenderer()
+    rConflict._labelRarity = makeTrackedLabel()
+    rConflict._labelName = makeTrackedLabel()
+    rConflict._labelOwnedCount = makeTrackedLabel()
+    rConflict._labelDesc = makeTrackedLabel()
+    rConflict._btnBuy = makeTrackedBtn()
+    rConflict.updateOnLoadedSkin()
+    rConflict._openData = campPanel._listUnitAltTalent.data[0]
+    rConflict._doApplyOpenData()
+    assert.equal(rConflict._btnBuy.touchEnabled, false)
+
+    const rBuyable = new UnitAltRenderer()
+    rBuyable._labelRarity = makeTrackedLabel()
+    rBuyable._labelName = makeTrackedLabel()
+    rBuyable._labelOwnedCount = makeTrackedLabel()
+    rBuyable._labelDesc = makeTrackedLabel()
+    rBuyable._btnBuy = makeTrackedBtn()
+    rBuyable.updateOnLoadedSkin()
+    rBuyable._openData = campPanel._listUnitAltTalent.data[1]
+    rBuyable._doApplyOpenData()
+    assert.equal(rBuyable._btnBuy.touchEnabled, true)
+    assert.equal(rBuyable._btnBuy.text, 'RlwBuy (200)')
+
+    // Clicking buy while WarSave is active prompts A1042 confirmation, then sends MsgRlwShopBuyUnitAltTalent(201)
+    resetEvents()
+    rBuyable._uiListeners.find(v => v.ui === rBuyable._btnBuy).callback.call(rBuyable)
+    assert.equal(openedPanels.length, 1)
+    assert.equal(openedPanels[0].panel, 'CommonConfirmPanel')
+    assert.equal(openedPanels[0].data.getContent(), 'A1042')
+    openedPanels[0].data.callback()
+    assert.ok(sentMessages.some(m => m.MsgRlwShopBuyUnitAltTalent?.c?.talentId === 201))
+
+    // Toggling back returns to regular Shop view
+    toggleListener.callback.call(campPanel)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(campPanel._labelRightTitle.langText, 'RlwTalentShop')
+    assert.equal(campPanel._listShopTalent.visible, true)
+    assert.equal(campPanel._btnReroll.visible, true)
+    assert.deepEqual(campPanel._groupShopActions.items, [campPanel._btnReroll, campPanel._btnToggleUnitAltShop])
+
+    await campPanel.close()
+  } finally {
+    provider.getLevelMapRawData = origGetLevelMapRawData
+    provider.getCampaignInfo = origGetCampaignInfo
+    provider.getUserSave = origGetUserSave
+    internal.Ui_Components_UiPanel = origUiPanel
+    internal.Ui_Components_UiListItemRenderer = origUiListItemRenderer
+    internal.GameConfigs_Provider = origGameConfigsProvider
+    internal.Cos_Constants = origCosConstants
+    internal.Numbers_Constants = origNumbersConstants
+    internal.Numbers_Utils = origNumbersUtils
+    internal.Players_Constants = origPlayersConstants
+    internal.RogueLike_Utils.getShopUnitAltTalentCfgArray = origGetShopUnitAlt
+    internal.RogueLike_Utils.checkIsCoCompatibleWithTalent = origCheckCoCompat
+    internal.RogueLike_Utils.calculateTalentBuyPrice = origCalcBuyPrice
+    internal.RogueLike_Utils.checkWouldExceedAdditionalCoSkillLimit = origCheckSkillLimit
+    internal.RogueLike_Utils.getTalentName = origGetTalentName
+    internal.RogueLike_Utils.getTalentDesc = origGetTalentDesc
+    internal.RogueLike_Utils.getRarityNameTextType = origGetRarityName
+    internal.RogueLike_Utils.getRarityColor = origGetRarityColor
+    internal.RogueLike_Utils.formatOwnedTalentCountText = origFormatOwned
+    internal.RogueLike_Utils.calculateShopRerollPrice = origCalcReroll
+    internal.RogueLike_Utils.createDefaultSkinIdArray = origCreateSkins
   }
 })

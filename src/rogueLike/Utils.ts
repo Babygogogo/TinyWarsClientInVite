@@ -943,7 +943,7 @@ export function pruneInvalidDifficultyPlayerTalents({
             seenTalentIds.add(talentId);
 
             const cfg = gameConfig.getRogueLikeTalentCfg(talentId);
-            if ((cfg == null) || (!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+            if ((cfg == null) || (!cfg.getIsEnabled()) || ((!cfg.getIsUnitAlt()) && (cfg.getBaseWeight() <= 0))) {
                 continue;
             }
             if (!checkIsCoCompatibleWithTalent(gameConfig, cfg, aiCoId, coEnergyTypeId)) {
@@ -1166,6 +1166,26 @@ export function getEnabledRogueLikeTalentCfgArray(
     return result;
 }
 
+export function getShopUnitAltTalentCfgArray(
+    gameConfig           : GameConfigs_GameConfig.GameConfig,
+    coId                 : number,
+    lockedCoEnergyTypeId : number,
+): RogueLikeTalentCfg[] {
+    const result: RogueLikeTalentCfg[] = [];
+    for (const cfg of gameConfig.getAllRogueLikeTalentCfgArray()) {
+        if ((!cfg.getIsEnabled()) || (!cfg.getIsUnitAlt())) {
+            continue;
+        }
+        if (!checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, lockedCoEnergyTypeId)) {
+            continue;
+        }
+        result.push(cfg);
+    }
+
+    result.sort((a, b) => (a.getRarity() - b.getRarity()) || (a.getTalentId() - b.getTalentId()));
+    return result;
+}
+
 export function createDefaultSkinIdArray(
     playersCountUnneutral : number,
     preferredSkinIdArray? : readonly number[] | null,
@@ -1264,7 +1284,7 @@ export function filterEligibleTalents({
 
     const result: RogueLikeTalentCfg[] = [];
     for (const t of gcData.getAllRogueLikeTalentCfgArray()) {
-        if ((!t.getIsEnabled()) || (t.getBaseWeight() <= 0)) {
+        if ((!t.getIsEnabled()) || (t.getIsUnitAlt()) || (t.getBaseWeight() <= 0)) {
             continue;
         }
 
@@ -1559,7 +1579,7 @@ export function getErrorCodeForPlayerOwnedTalentArray({
             return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19;
         }
 
-        if ((!talentCfg.getIsEnabled()) || (talentCfg.getBaseWeight() <= 0)) {
+        if ((!talentCfg.getIsEnabled()) || ((!talentCfg.getIsUnitAlt()) && (talentCfg.getBaseWeight() <= 0))) {
             return Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20;
         }
 

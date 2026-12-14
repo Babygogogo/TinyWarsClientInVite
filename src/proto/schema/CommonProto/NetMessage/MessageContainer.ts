@@ -229,6 +229,7 @@ import { MsgRlwLevelClearValidated as $Message$CommonProto$NetMessage$MsgRlwLeve
 import { MsgRlwSaveWar as $Message$CommonProto$NetMessage$MsgRlwSaveWar, type MsgRlwSaveWarJson as $Json$CommonProto$NetMessage$MsgRlwSaveWar } from "./MsgRlwSaveWar.js";
 import { MsgRlwShopBuyOwnedTalent as $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent, type MsgRlwShopBuyOwnedTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent } from "./MsgRlwShopBuyOwnedTalent.js";
 import { MsgRlwShopBuyTalent as $Message$CommonProto$NetMessage$MsgRlwShopBuyTalent, type MsgRlwShopBuyTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopBuyTalent } from "./MsgRlwShopBuyTalent.js";
+import { MsgRlwShopBuyUnitAltTalent as $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent, type MsgRlwShopBuyUnitAltTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent } from "./MsgRlwShopBuyUnitAltTalent.js";
 import { MsgRlwShopReroll as $Message$CommonProto$NetMessage$MsgRlwShopReroll, type MsgRlwShopRerollJson as $Json$CommonProto$NetMessage$MsgRlwShopReroll } from "./MsgRlwShopReroll.js";
 import { MsgRlwShopSellTalent as $Message$CommonProto$NetMessage$MsgRlwShopSellTalent, type MsgRlwShopSellTalentJson as $Json$CommonProto$NetMessage$MsgRlwShopSellTalent } from "./MsgRlwShopSellTalent.js";
 import { MsgRlwStartLevel as $Message$CommonProto$NetMessage$MsgRlwStartLevel, type MsgRlwStartLevelJson as $Json$CommonProto$NetMessage$MsgRlwStartLevel } from "./MsgRlwStartLevel.js";
@@ -580,6 +581,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgRlwShopReroll?: $Json$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
     MsgRlwLevelClearValidated?: $Json$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
     MsgRlwShopBuyOwnedTalent?: $Json$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent | null | undefined;
+    MsgRlwShopBuyUnitAltTalent?: $Json$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined;
 }
 
 export class MessageContainer extends $ProtoSchemaBase {
@@ -872,6 +874,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgRlwShopReroll?: $Message$CommonProto$NetMessage$MsgRlwShopReroll | null | undefined;
     private _MsgRlwLevelClearValidated?: $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated | null | undefined;
     private _MsgRlwShopBuyOwnedTalent?: $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent | null | undefined;
+    private _MsgRlwShopBuyUnitAltTalent?: $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined;
 
     public static fromJson(obj: MessageContainerJson): MessageContainer {
         return new MessageContainer().loadJson(obj);
@@ -1166,6 +1169,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgRlwShopReroll(obj.MsgRlwShopReroll != null ? $Message$CommonProto$NetMessage$MsgRlwShopReroll.fromJson(obj.MsgRlwShopReroll) : null);
         this.setMsgRlwLevelClearValidated(obj.MsgRlwLevelClearValidated != null ? $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated.fromJson(obj.MsgRlwLevelClearValidated) : null);
         this.setMsgRlwShopBuyOwnedTalent(obj.MsgRlwShopBuyOwnedTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent.fromJson(obj.MsgRlwShopBuyOwnedTalent) : null);
+        this.setMsgRlwShopBuyUnitAltTalent(obj.MsgRlwShopBuyUnitAltTalent != null ? $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent.fromJson(obj.MsgRlwShopBuyUnitAltTalent) : null);
         return this;
     }
     public override toJson(obj?: MessageContainerJson): MessageContainerJson {
@@ -2614,6 +2618,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgRlwShopBuyOwnedTalent();
             (value != null) && (obj.MsgRlwShopBuyOwnedTalent = value.toJson());
+        }
+
+        {
+            const value = this.getMsgRlwShopBuyUnitAltTalent();
+            (value != null) && (obj.MsgRlwShopBuyUnitAltTalent = value.toJson());
         }
         return obj;
     }
@@ -4642,6 +4651,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getMsgRlwShopBuyUnitAltTalent();
+            if (value != null) {
+                value.toWriter(writer.uint32(4674).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -5811,6 +5827,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgRlwShopBuyOwnedTalent($Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent.decode(reader, reader.uint32()));
                     break;
 
+                case 584:
+                    msg.setMsgRlwShopBuyUnitAltTalent($Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent.decode(reader, reader.uint32()));
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -6119,7 +6139,8 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgRlwShopSellTalent |
         $Message$CommonProto$NetMessage$MsgRlwShopReroll |
         $Message$CommonProto$NetMessage$MsgRlwLevelClearValidated |
-        $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent
+        $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent |
+        $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent
     {
         return this._MsgCommonHeartbeat
             ?? this._MsgCommonError
@@ -6409,7 +6430,8 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgRlwShopSellTalent
             ?? this._MsgRlwShopReroll
             ?? this._MsgRlwLevelClearValidated
-            ?? this._MsgRlwShopBuyOwnedTalent;
+            ?? this._MsgRlwShopBuyOwnedTalent
+            ?? this._MsgRlwShopBuyUnitAltTalent;
     }
 
     public checkHasMsgCommonHeartbeat(): boolean {
@@ -10167,5 +10189,18 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgRlwShopBuyOwnedTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent {
         return this._MsgRlwShopBuyOwnedTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopBuyOwnedTalent();
+    }
+
+    public checkHasMsgRlwShopBuyUnitAltTalent(): boolean {
+        return this._MsgRlwShopBuyUnitAltTalent != null;
+    }
+    public getMsgRlwShopBuyUnitAltTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined {
+        return this._MsgRlwShopBuyUnitAltTalent;
+    }
+    public setMsgRlwShopBuyUnitAltTalent(value: $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent | null | undefined): void {
+        this._MsgRlwShopBuyUnitAltTalent = value;
+    }
+    public createIfNotExistsMsgRlwShopBuyUnitAltTalent(): $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent {
+        return this._MsgRlwShopBuyUnitAltTalent ??= new $Message$CommonProto$NetMessage$MsgRlwShopBuyUnitAltTalent();
     }
 }

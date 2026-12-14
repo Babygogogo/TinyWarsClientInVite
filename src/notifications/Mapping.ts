@@ -228,6 +228,7 @@ import type { S as MsgRlwLevelClearValidatedS } from "../proto/schema/CommonProt
 import type { S as MsgRlwSaveWarS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSaveWar/S.ts";
 import type { S as MsgRlwShopBuyOwnedTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyOwnedTalent/S.ts";
 import type { S as MsgRlwShopBuyTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyTalent/S.ts";
+import type { S as MsgRlwShopBuyUnitAltTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyUnitAltTalent/S.ts";
 import type { S as MsgRlwShopRerollS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopReroll/S.ts";
 import type { S as MsgRlwShopSellTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopSellTalent/S.ts";
 import type { S as MsgRlwStartLevelS } from "../proto/schema/CommonProto/NetMessage/MsgRlwStartLevel/S.ts";
@@ -579,6 +580,7 @@ export type Mapping = {
     MsgRlwClaimTalentReward: { msg: MsgRlwClaimTalentRewardS };
     MsgRlwShopBuyTalent: { msg: MsgRlwShopBuyTalentS };
     MsgRlwShopBuyOwnedTalent: { msg: MsgRlwShopBuyOwnedTalentS };
+    MsgRlwShopBuyUnitAltTalent: { msg: MsgRlwShopBuyUnitAltTalentS };
     MsgRlwShopSellTalent: { msg: MsgRlwShopSellTalentS };
     MsgRlwShopReroll: { msg: MsgRlwShopRerollS };
     MsgRlwLevelClearValidated: { msg: MsgRlwLevelClearValidatedS };

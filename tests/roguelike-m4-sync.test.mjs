@@ -166,6 +166,7 @@ test('LocalData_Utils returns IndexedDB version 8 and Gateway registers all 22 M
     'MsgRlwClaimTalentReward',
     'MsgRlwShopBuyTalent',
     'MsgRlwShopBuyOwnedTalent',
+    'MsgRlwShopBuyUnitAltTalent',
     'MsgRlwShopSellTalent',
     'MsgRlwShopReroll',
     'MsgRlwLevelClearValidated',
@@ -176,7 +177,7 @@ test('LocalData_Utils returns IndexedDB version 8 and Gateway registers all 22 M
 })
 
 test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handles push/confirm/abandon and isolates accounts', async () => {
-  const { internal, proto, sentMessages, dispatched, storedUserSaves, setSelfUserId } = await runtime
+  const { internal, proto, sentMessages, dispatched, storedUserSaves, setSelfUserId, registeredListeners } = await runtime
   const provider = internal.RogueLike_Mains_Provider
   const gateway = internal.RogueLike_Mains_Gateway
 
@@ -300,4 +301,47 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   sentMessages.length = 0
   gateway.reqRlwShopReroll()
   assert.ok(sentMessages.some(m => m.MsgRlwShopReroll != null))
+
+  sentMessages.length = 0
+  gateway.reqRlwShopBuyUnitAltTalent(301)
+  assert.equal(sentMessages.length, 1)
+  assert.equal(sentMessages[0].MsgRlwShopBuyUnitAltTalent?.c?.talentId, 301)
+
+  const wsBeforeUnitAlt = proto.WorldSave.fromJson({
+    ...ws2.toJson(),
+    timestamp: 700,
+    activeWarSignature: 'sig-unit-alt',
+    gold: 500,
+  })
+  await provider.updateOnMsgRlwStartLevel({
+    getWorldSave: () => wsBeforeUnitAlt,
+    getWarSave: () => proto.WarSave.fromJson({
+      timestamp: 701,
+      warSignature: 'sig-unit-alt',
+      compressedWarData: new Uint8Array([1, 2, 3]),
+    }),
+  })
+  assert.equal(provider.getCachedWarSave()?.getWarSignature(), 'sig-unit-alt')
+
+  const wsAfterUnitAlt = proto.WorldSave.fromJson({
+    ...wsBeforeUnitAlt.toJson(),
+    phase: 1,
+    timestamp: 710,
+    activeWarSignature: '',
+    gold: 300,
+    ownedTalentArray: [{ talentId: 301, count: 1 }],
+  })
+  dispatched.length = 0
+  gateway.init()
+  const unitAltListener = registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent)
+  assert.ok(unitAltListener, 'MsgRlwShopBuyUnitAltTalent listener must be registered')
+  await unitAltListener({
+    data: {
+      getErrorCode: () => 0,
+      getWorldSave: () => wsAfterUnitAlt,
+    },
+  })
+  assert.equal(provider.getCachedWorldSave()?.getGold(), 300)
+  assert.equal(provider.getCachedWarSave(), null)
+  assert.ok(dispatched.some(d => d.type === 'MsgRlwShopBuyUnitAltTalent'))
 })

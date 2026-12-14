@@ -289,4 +289,5 @@ export enum MessageCodes {
     MsgRlwShopReroll = 580,
     MsgRlwLevelClearValidated = 582,
     MsgRlwShopBuyOwnedTalent = 583,
+    MsgRlwShopBuyUnitAltTalent = 584,
 }

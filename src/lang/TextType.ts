@@ -3635,6 +3635,7 @@ export const TextType = {
     RlwHelpShopTalentSlotCount : 1073,
     RlwFormatConfirmSkipPostBattleRewardWithGold : 3390,
     RlwFormatPostBattleRemainingDraws : 3391,
+    RlwUnitAltShop : 2667,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

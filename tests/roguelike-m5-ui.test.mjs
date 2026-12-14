@@ -276,6 +276,9 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
   assert.ok(campSkinText.includes('_btnAllTalents'), 'RlwCampPanel.exml must contain _btnAllTalents')
   assert.ok(campSkinText.includes('_btnToggleOwnedListMode'), 'RlwCampPanel.exml must contain _btnToggleOwnedListMode')
   assert.ok(campSkinText.includes('_listOwnedTalentBrief'), 'RlwCampPanel.exml must contain _listOwnedTalentBrief')
+  assert.ok(campSkinText.includes('_listUnitAltTalent'), 'RlwCampPanel.exml must contain _listUnitAltTalent')
+  assert.ok(campSkinText.includes('_groupShopActions'), 'RlwCampPanel.exml must contain _groupShopActions')
+  assert.ok(campSkinText.includes('_btnToggleUnitAltShop'), 'RlwCampPanel.exml must contain _btnToggleUnitAltShop')
 
   const findNodeById = (node, id) => {
     if ((node == null) || (typeof node !== 'object')) return null
@@ -287,6 +290,12 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
       }
     }
     return null
+  }
+  const unitAltListNode = findNodeById(campSkin, '_listUnitAltTalent')
+  assert.ok(unitAltListNode, '_listUnitAltTalent node must exist')
+  const unitAltItemSkinText = JSON.stringify(unitAltListNode.$$?.[0]?.itemSkin)
+  for (const id of ['_labelName', '_labelRarity', '_labelDesc', '_labelOwnedCount', '_btnBuy']) {
+    assert.ok(unitAltItemSkinText.includes(id), `UnitAlt item skin must contain ${id}`)
   }
   const briefListNode = findNodeById(campSkin, '_listOwnedTalentBrief')
   assert.ok(briefListNode, '_listOwnedTalentBrief node must exist')
@@ -970,4 +979,130 @@ test('AllSkins.json, Dict.ts, and internal.ts register RmCampaignCfgPanel and Rm
 
   const rmCommandsSkinText = JSON.stringify(allSkins['rogueLike/managements/views/RmCampaignCommandsPanel.exml'])
   assert.ok(rmCommandsSkinText.includes('_btnSetCfg'), 'RmCampaignCommandsPanel.exml must contain _btnSetCfg')
+})
+
+test('isUnitAlt talents: proto round-trip, random draw exclusion, shop listing, and preset validation', async () => {
+  const { proto, internal } = await runtime
+  const { GameConfig } = internal.GameConfigs_GameConfig
+  const { EnergyTypeId } = internal.Cos_Constants
+  const {
+    filterEligibleTalents,
+    checkHasEligibleTalentForInBattleDraw,
+    sampleInBattleTalentOffers,
+    getShopUnitAltTalentCfgArray,
+    getErrorCodeForPlayerOwnedTalentArray,
+    pruneInvalidOwnedTalentArray,
+  } = internal.RogueLike_Utils
+
+  // 1. Proto default & encode/decode round-trip
+  const cfgFalse = proto.RogueLikeTalentCfg.fromJson({ talentId: 1 })
+  assert.equal(cfgFalse.getIsUnitAlt(), false)
+  const cfgTrue = proto.RogueLikeTalentCfg.fromJson({ talentId: 2, isUnitAlt: true })
+  assert.equal(cfgTrue.getIsUnitAlt(), true)
+  const decodedTrue = proto.RogueLikeTalentCfg.decode(cfgTrue.encode())
+  assert.equal(decodedTrue.getIsUnitAlt(), true)
+
+  const rawConfig = proto.FullConfig.fromJson({
+    System: [{}],
+    CoBasic: [
+      { coId: 101, coEnergyTypeId: EnergyTypeId.Dor, zoneRadius: 2, isEnabled: true, isEnabledForRlw: true },
+      { coId: 201, coEnergyTypeId: EnergyTypeId.Trilogy, zoneRadius: 0, isEnabled: true, isEnabledForRlw: true },
+    ],
+    RogueLikeGlobal: [{
+      postBattleTalentChoiceCount: 3,
+      shopTalentSlotCount: 4,
+      rerollBasePrice: 100,
+      rerollPriceIncrement: 50,
+    }],
+    RogueLikeTalent: [
+      { talentId: 1, isEnabled: true, isUnitAlt: false, coEnergyTypeId: 0, rarity: 1, baseWeight: 10, maxStackCount: 1, buyPrice: 100, sellPrice: 50 },
+      { talentId: 2, isEnabled: true, isUnitAlt: true, coEnergyTypeId: 0, rarity: 3, baseWeight: 0, maxStackCount: 1, buyPrice: 200, sellPrice: 100 },
+      { talentId: 3, isEnabled: true, isUnitAlt: true, coEnergyTypeId: EnergyTypeId.Dor, rarity: 1, baseWeight: 100, maxStackCount: 2, buyPrice: 150, sellPrice: 50 },
+      { talentId: 4, isEnabled: true, isUnitAlt: true, coEnergyTypeId: EnergyTypeId.Trilogy, rarity: 2, baseWeight: 50, maxStackCount: 1, buyPrice: 150, sellPrice: 50 },
+      { talentId: 5, isEnabled: false, isUnitAlt: true, coEnergyTypeId: 0, rarity: 1, baseWeight: 100, maxStackCount: 1, buyPrice: 100, sellPrice: 50 },
+      { talentId: 6, isEnabled: true, isUnitAlt: false, coEnergyTypeId: 0, rarity: 1, baseWeight: 0, maxStackCount: 1, buyPrice: 100, sellPrice: 50 },
+    ],
+  })
+  const gcData = new GameConfig('test-unit-alt', rawConfig)
+
+  // 2. filterEligibleTalents & in-battle draw exclude isUnitAlt talents even if baseWeight > 0
+  const eligible = filterEligibleTalents({
+    gcData,
+    coId: 101,
+    lockedCoEnergyTypeId: EnergyTypeId.Dor,
+    ownedTalentArray: [],
+    currentPassiveSkillCount: 0,
+    currentCopSkillCount: 0,
+    currentScopSkillCount: 0,
+  })
+  assert.deepEqual(Array.from(eligible, t => t.getTalentId()), [1])
+
+  const fakePlayer = {
+    getCoId: () => 101,
+    getCoEnergyType: () => EnergyTypeId.Dor,
+    getOwnedTalentArray: () => [],
+    getAdditionalPassiveSkillIdList: () => [],
+    getAdditionalCopSkillIdList: () => [],
+    getAdditionalScopSkillIdList: () => [],
+  }
+  const fakePlayerOnlyUnitAlt = {
+    ...fakePlayer,
+    getOwnedTalentArray: () => [proto.OwnedTalentData.fromJson({ talentId: 1, count: 1 })],
+  }
+  assert.equal(checkHasEligibleTalentForInBattleDraw(gcData, fakePlayer, [100, 100, 100]), true)
+  assert.equal(checkHasEligibleTalentForInBattleDraw(gcData, fakePlayerOnlyUnitAlt, [100, 100, 100]), false)
+
+  // Mock SeedRandom for sampleInBattleTalentOffers
+  const origSeedRandom = internal.RandomNumbers_SeedRandom
+  internal.RandomNumbers_SeedRandom = {
+    Generator: class {
+      getNext() { return 0.25 }
+    },
+  }
+  try {
+    const offers = sampleInBattleTalentOffers({
+      gcData,
+      player: fakePlayer,
+      choiceCount: 3,
+      rarityTable: [100, 100, 100],
+      randomNumberManager: { getAndTickNextNumber: () => 0.5 },
+    })
+    assert.deepEqual(Array.from(offers), [1])
+  } finally {
+    internal.RandomNumbers_SeedRandom = origSeedRandom
+  }
+
+  // 3. getShopUnitAltTalentCfgArray returns all enabled CO-compatible isUnitAlt talents (including baseWeight=0), sorted by (rarity, talentId)
+  const dorUnitAlts = getShopUnitAltTalentCfgArray(gcData, 101, EnergyTypeId.Dor)
+  assert.deepEqual(Array.from(dorUnitAlts, t => t.getTalentId()), [3, 2])
+  const trilogyUnitAlts = getShopUnitAltTalentCfgArray(gcData, 201, EnergyTypeId.Trilogy)
+  assert.deepEqual(Array.from(trilogyUnitAlts, t => t.getTalentId()), [4, 2])
+
+  // 4. Preset talent validation & pruning accept enabled isUnitAlt with baseWeight=0, while still rejecting non-unit-alt with baseWeight=0
+  assert.equal(
+    getErrorCodeForPlayerOwnedTalentArray({
+      ownedTalentArray: [proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 })],
+      coId: 101,
+      gameConfig: gcData,
+    }),
+    internal.Utils_ClientErrorCode.ClientErrorCode.NoError,
+  )
+  assert.notEqual(
+    getErrorCodeForPlayerOwnedTalentArray({
+      ownedTalentArray: [proto.OwnedTalentData.fromJson({ talentId: 6, count: 1 })],
+      coId: 101,
+      gameConfig: gcData,
+    }),
+    internal.Utils_ClientErrorCode.ClientErrorCode.NoError,
+  )
+  const pruned = pruneInvalidOwnedTalentArray({
+    ownedTalentArray: [
+      proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 }),
+      proto.OwnedTalentData.fromJson({ talentId: 6, count: 1 }),
+    ],
+    coId: 101,
+    gameConfig: gcData,
+  })
+  assert.equal(pruned.changed, true)
+  assert.deepEqual(Array.from(pruned.prunedTalents, v => v.getTalentId()), [2])
 })

@@ -6,6 +6,7 @@ export interface RogueLikeTalentCfgJson extends $ProtoSchemaJsonBase {
     nameTextId?: number | null | undefined;
     descTextId?: number | null | undefined;
     isEnabled?: boolean | null | undefined;
+    isUnitAlt?: boolean | null | undefined;
     mutexGroupId?: number | null | undefined;
     coEnergyTypeId?: number | null | undefined;
     rarity?: number | null | undefined;
@@ -32,6 +33,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
     private _nameTextId?: number | null | undefined;
     private _descTextId?: number | null | undefined;
     private _isEnabled?: boolean | null | undefined;
+    private _isUnitAlt?: boolean | null | undefined;
     private _mutexGroupId?: number | null | undefined;
     private _coEnergyTypeId?: number | null | undefined;
     private _rarity?: number | null | undefined;
@@ -60,6 +62,7 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         this.setNameTextId(obj.nameTextId);
         this.setDescTextId(obj.descTextId);
         this.setIsEnabled(obj.isEnabled);
+        this.setIsUnitAlt(obj.isUnitAlt);
         this.setMutexGroupId(obj.mutexGroupId);
         this.setCoEnergyTypeId(obj.coEnergyTypeId);
         this.setRarity(obj.rarity);
@@ -102,6 +105,11 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
         {
             const value = this.getIsEnabled();
             (value != null) && (obj.isEnabled = value);
+        }
+
+        {
+            const value = this.getIsUnitAlt();
+            (value != null) && (obj.isUnitAlt = value);
         }
 
         {
@@ -224,6 +232,13 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             const value = this.getIsEnabled();
             if ((value != null) && (value != false)) {
                 writer.uint32(32).bool(value);
+            }
+        }
+
+        {
+            const value = this.getIsUnitAlt();
+            if ((value != null) && (value != false)) {
+                writer.uint32(56).bool(value);
             }
         }
 
@@ -404,6 +419,10 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
                     msg.setIsEnabled(reader.bool());
                     break;
 
+                case 7:
+                    msg.setIsUnitAlt(reader.bool());
+                    break;
+
                 case 8:
                     msg.setMutexGroupId(reader.int32());
                     break;
@@ -580,6 +599,20 @@ export class RogueLikeTalentCfg extends $ProtoSchemaBase {
             this._isEnabled = null;
         } else {
             this._isEnabled = value;
+        }
+    }
+
+    public checkHasIsUnitAlt(): boolean {
+        return this._isUnitAlt != null;
+    }
+    public getIsUnitAlt(): boolean {
+        return this._isUnitAlt ?? false;
+    }
+    public setIsUnitAlt(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._isUnitAlt = null;
+        } else {
+            this._isUnitAlt = value;
         }
     }
 

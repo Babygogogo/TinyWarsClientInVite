@@ -281,7 +281,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const currentOwned = player.getOwnedTalentArray();
         const currentCount = RogueLike_Utils.getOwnedTalentCount(currentOwned, talentId);
         if (target > currentCount) {
-            if ((talentCfg == null) || (!talentCfg.getIsEnabled()) || (talentCfg.getBaseWeight() <= 0)) {
+            if ((talentCfg == null) || (!talentCfg.getIsEnabled()) || ((!talentCfg.getIsUnitAlt()) && (talentCfg.getBaseWeight() <= 0))) {
                 FloatText.show(Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20));
                 return;
             }
@@ -462,7 +462,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         let canAddMore = true;
         let maxAllowed = 0;
 
-        if ((cfg == null) || (!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+        if ((cfg == null) || (!cfg.getIsEnabled()) || ((!cfg.getIsUnitAlt()) && (cfg.getBaseWeight() <= 0))) {
             canAddMore = false;
             hintText   = Lang_Utils.getErrorText(Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20);
         } else {
@@ -604,7 +604,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const coEnergyTypeId = coCfg?.getCoEnergyTypeId() ?? null;
         const availableItems : DataForTalentRenderer[] = [];
         for (const cfg of gameConfig.getAllRogueLikeTalentCfgArray()) {
-            if ((!cfg.getIsEnabled()) || (cfg.getBaseWeight() <= 0)) {
+            if ((!cfg.getIsEnabled()) || ((!cfg.getIsUnitAlt()) && (cfg.getBaseWeight() <= 0))) {
                 continue;
             }
             if ((coEnergyTypeId == null) || (!RogueLike_Utils.checkIsCoCompatibleWithTalent(gameConfig, cfg, coId, coEnergyTypeId))) {
