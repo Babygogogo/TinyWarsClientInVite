@@ -3,6 +3,7 @@ import {
     AuxiliaryTypes_GridIndex,
     Cos_Constants,
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund,
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard,
     CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion,
     DamageCalculators_Constants,
     Destructions_Utils,
@@ -453,6 +454,7 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
     const isUnitDestroyed2        = unitNewHp2 <= 0;
     const unitLostNormalizedHp2   = Units_Utils_Common.getNormalizedHp(unitOldHp2) - Units_Utils_Common.getNormalizedHp(unitNewHp2);
     const isInCoZone1             = (unit1.getIsCoOnboard()) || (player1.checkIsInCoZone(unitGridIndex1, coGridIndexArray1));
+    const unitOldPromotion1       = unit1.getCurrentPromotion();
     if ((!isEstimated) && (unitLostNormalizedHp2 != 0)) {
         const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
             war       : war,
@@ -510,6 +512,15 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
         targetCfgEnergyValue       : unit2.getTemplateCfg().getEnergyPerNormalizedHp(),
         isAttackerInAttackerCoZone : isInCoZone1,
         isTargetInTargetCoZone     : (unit2.getIsCoOnboard()) || (player2.checkIsInCoZone(unitGridIndex2, coGridIndexArray2)),
+    });
+    handleCoOnboardForAttackUnit({
+        battleInfo                   : battleInfo,
+        isEstimated                  : isEstimated,
+        player1                      : player1,
+        unit1                        : unit1,
+        attackerPromotionBeforeBattle: unitOldPromotion1,
+        attackerCoGridIndexListOnMap : coGridIndexArray1,
+        isTargetDestroyed            : isUnitDestroyed2,
     });
     handleDestructionForAttackUnit({
         battleInfo      : battleInfo,
@@ -680,6 +691,55 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
         }
 
         attackerPlayer.addAndValidateFund(addFund, !isEstimated);
+    }
+}
+function handleCoOnboardForAttackUnit({ battleInfo, isEstimated, player1, unit1, attackerPromotionBeforeBattle, attackerCoGridIndexListOnMap, isTargetDestroyed }: {
+    battleInfo                      : AuxiliaryTypes_BattleInfo.BattleInfo;
+    isEstimated                     : boolean;
+    player1                         : Players_Player.Player;
+    unit1                           : Units_Unit.Unit;
+    attackerPromotionBeforeBattle   : number;
+    attackerCoGridIndexListOnMap    : AuxiliaryTypes_GridIndex.GridIndex[];
+    isTargetDestroyed               : boolean;
+}): void {
+    if ((!isTargetDestroyed) || (unit1.getIsCoOnboard())) {
+        return;
+    }
+
+    const currentSkills = player1.getCoCurrentSkills();
+    if (currentSkills.length === 0) {
+        return;
+    }
+
+    const gcData                    = unit1.getGcData();
+    const attackerUnitTypeId        = unit1.getUnitTypeId();
+    const attackerGridIndex         = unit1.getGridIndex();
+    const attackerCoZoneRadius      = player1.getCoZoneRadius();
+    const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
+    for (const skillId of currentSkills) {
+        if (CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard.checkCanCoOnboard({
+            cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
+            gameConfig               : gcData,
+            unitTypeId               : attackerUnitTypeId,
+            unitPromotion            : attackerPromotionBeforeBattle,
+            isCoOnboard              : false,
+            gridIndex                : attackerGridIndex,
+            coZoneRadius             : attackerCoZoneRadius,
+            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            isTargetKilled           : true,
+        })) {
+            if (!isEstimated) {
+                battleInfo.changedThings.addUnit(unit1);
+            } else {
+                const unitId1 = unit1.getUnitId();
+                if (!battleInfo.oldUnits.has(unitId1)) {
+                    battleInfo.oldUnits.set(unitId1, unit1.serialize());
+                }
+            }
+
+            unit1.setIsCoOnboard(true);
+            break;
+        }
     }
 }
 function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlayer, targetPlayer, targetLostNormalizedHp, targetCfgEnergyValue, isAttackerInAttackerCoZone, isTargetInTargetCoZone }: {

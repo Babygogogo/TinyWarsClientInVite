@@ -83,6 +83,7 @@ const runtime = (async () => {
     CoSkills_Utils_Common: {},
     CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard: { checkCanCoOnboard: () => false },
     AuxiliaryTypes_ChangedThingsForWarOperation: {
       ChangedThingsForWarOperation: class {
         addUnit() {}
@@ -555,6 +556,7 @@ test('DamageCalculators_Utils.runBattleForAttackUnit applies stacked AfterBattle
       getEffectiveOffensePierce: () => [0, 0, 0, 0, 0, 0],
       getLuckLimitModifierByCo: () => ({ lower: 0, upper: 0 }),
       checkIsArmorAffectByLuck: () => false,
+      getCurrentPromotion: () => promotion,
       addAndReviseCurrentPromotion(offset) { promotion += offset },
       getTemplateCfg: () => ({ getEnergyPerNormalizedHp: () => 0, getDiveCfg: () => null }),
       getGcData: () => gcData,

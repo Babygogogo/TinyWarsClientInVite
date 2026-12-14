@@ -18469,6 +18469,7 @@ export const ServerErrorCode = {
     GrainRlwCampaign_0033 : 18466,
     NmhRm_0022 : 18467,
     GrainUser_Rlw_0051 : 18468,
+    PhFullConfig_GetErrorCodeForCoSkillCfgArray_0168 : 18469,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

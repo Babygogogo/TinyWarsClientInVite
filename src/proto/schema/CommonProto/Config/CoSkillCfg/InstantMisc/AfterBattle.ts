@@ -2,18 +2,21 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../../$runtime.js";
 import { Conditions as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions, type ConditionsJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions } from "./AfterBattle/Conditions.js";
 import { SelfFund as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund, type SelfFundJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund } from "./AfterBattle/SelfFund.js";
+import { UnitCoOnboard as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard, type UnitCoOnboardJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard } from "./AfterBattle/UnitCoOnboard.js";
 import { UnitPromotion as $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion, type UnitPromotionJson as $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion } from "./AfterBattle/UnitPromotion.js";
 
 export interface AfterBattleJson extends $ProtoSchemaJsonBase {
     conditions?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions | null | undefined;
     selfFund?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund | null | undefined;
     unitPromotion?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined;
+    unitCoOnboard?: $Json$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard | null | undefined;
 }
 
 export class AfterBattle extends $ProtoSchemaBase {
     private _conditions?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions | null | undefined;
     private _selfFund?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund | null | undefined;
     private _unitPromotion?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion | null | undefined;
+    private _unitCoOnboard?: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard | null | undefined;
 
     public static fromJson(obj: AfterBattleJson): AfterBattle {
         return new AfterBattle().loadJson(obj);
@@ -22,6 +25,7 @@ export class AfterBattle extends $ProtoSchemaBase {
         this.setConditions(obj.conditions != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$Conditions.fromJson(obj.conditions) : null);
         this.setSelfFund(obj.selfFund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$SelfFund.fromJson(obj.selfFund) : null);
         this.setUnitPromotion(obj.unitPromotion != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion.fromJson(obj.unitPromotion) : null);
+        this.setUnitCoOnboard(obj.unitCoOnboard != null ? $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard.fromJson(obj.unitCoOnboard) : null);
         return this;
     }
     public override toJson(obj?: AfterBattleJson): AfterBattleJson {
@@ -40,6 +44,11 @@ export class AfterBattle extends $ProtoSchemaBase {
         {
             const value = this.getUnitPromotion();
             (value != null) && (obj.unitPromotion = value.toJson());
+        }
+
+        {
+            const value = this.getUnitCoOnboard();
+            (value != null) && (obj.unitCoOnboard = value.toJson());
         }
         return obj;
     }
@@ -66,6 +75,13 @@ export class AfterBattle extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getUnitCoOnboard();
+            if (value != null) {
+                value.toWriter(writer.uint32(34).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -89,6 +105,10 @@ export class AfterBattle extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setUnitPromotion($Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion.decode(reader, reader.uint32()));
+                    break;
+
+                case 4:
+                    msg.setUnitCoOnboard($Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -145,5 +165,18 @@ export class AfterBattle extends $ProtoSchemaBase {
     }
     public createIfNotExistsUnitPromotion(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion {
         return this._unitPromotion ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitPromotion();
+    }
+
+    public checkHasUnitCoOnboard(): boolean {
+        return this._unitCoOnboard != null;
+    }
+    public getUnitCoOnboard(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard | null | undefined {
+        return this._unitCoOnboard;
+    }
+    public setUnitCoOnboard(value: $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard | null | undefined): void {
+        this._unitCoOnboard = value;
+    }
+    public createIfNotExistsUnitCoOnboard(): $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard {
+        return this._unitCoOnboard ??= new $Message$CommonProto$Config$CoSkillCfg$InstantMisc$AfterBattle$UnitCoOnboard();
     }
 }
