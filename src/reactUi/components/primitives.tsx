@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, Info, X } from "lucide-react";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
@@ -28,64 +28,102 @@ export function TwButton({
         lg : "h-11 px-5 text-sm font-semibold gap-2",
     };
 
-    const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
-        primary : {
-            background  : "var(--tw-accent-primary)",
-            color       : "var(--tw-text-on-accent)",
-            borderColor : "var(--tw-accent-primary)",
-            boxShadow   : "0 4px 14px var(--tw-accent-glow)",
-        },
-        secondary : {
-            background  : "var(--tw-bg-elevated)",
-            color       : "var(--tw-text-primary)",
-            borderColor : "var(--tw-border-strong)",
-        },
-        danger : {
-            background  : "var(--tw-danger)",
-            color       : "#ffffff",
-            borderColor : "var(--tw-danger)",
-        },
-        ghost : {
-            background  : "transparent",
-            color       : "var(--tw-text-secondary)",
-            borderColor : "transparent",
-        },
-    };
+    if (variant === "ghost") {
+        return (
+            <div className="relative inline-flex shrink-0">
+                <button
+                    type={rest.type ?? "button"}
+                    disabled={disabled}
+                    className={`tw-chamfer-control-inner relative inline-flex items-center justify-center font-medium transition-all duration-150 select-none cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-white/10 ${sizeClasses[size]} ${className}`}
+                    style={{
+                        backgroundColor : "transparent",
+                        color           : "var(--tw-text-secondary)",
+                        ...style,
+                    }}
+                    {...rest}
+                >
+                    {icon}
+                    {children}
+                </button>
+                {badgeDot && (
+                    <span
+                        className="pointer-events-none absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2"
+                        style={{
+                            backgroundColor   : "var(--tw-danger)",
+                            "--tw-ring-color" : "var(--tw-bg-surface)",
+                        } as CSSProperties}
+                    />
+                )}
+            </div>
+        );
+    }
+
+    const frameBorder = variant === "primary"
+        ? "var(--tw-metallic-border-accent)"
+        : (variant === "danger" ? "var(--tw-metallic-border-danger)" : "var(--tw-metallic-border)");
+
+    const innerStyle: CSSProperties = variant === "primary"
+        ? {
+            background : "var(--tw-accent-primary)",
+            color      : "var(--tw-text-on-accent)",
+        }
+        : variant === "danger"
+            ? {
+                background : "var(--tw-danger)",
+                color      : "#ffffff",
+            }
+            : {
+                background : "var(--tw-bg-elevated)",
+                color      : "var(--tw-text-primary)",
+            };
 
     return (
-        <button
-            type={rest.type ?? "button"}
-            disabled={disabled}
-            className={`relative inline-flex items-center justify-center border font-medium transition-all duration-150 select-none cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 hover:brightness-110 ${sizeClasses[size]} ${className}`}
+        <div
+            className={`relative inline-flex shrink-0 ${className.includes("w-full") ? "w-full" : ""}`}
             style={{
-                borderRadius : "var(--tw-radius-control)",
-                ...variantStyles[variant],
-                ...style,
+                filter : variant === "primary" ? "drop-shadow(0 4px 12px var(--tw-accent-glow))" : undefined,
             }}
-            {...rest}
         >
-            {icon}
-            {children}
+            <div
+                className={`tw-chamfer-control transition-all duration-150 ${className.includes("w-full") ? "w-full" : ""}`}
+                style={{ background : frameBorder }}
+            >
+                <button
+                    type={rest.type ?? "button"}
+                    disabled={disabled}
+                    className={`tw-chamfer-control-inner relative inline-flex items-center justify-center font-medium tracking-wide transition-all duration-150 select-none cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 hover:brightness-110 ${sizeClasses[size]} ${className}`}
+                    style={{
+                        ...innerStyle,
+                        ...style,
+                    }}
+                    {...rest}
+                >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 tw-metallic-top-line opacity-65" />
+                    {icon}
+                    {children}
+                </button>
+            </div>
             {badgeDot && (
                 <span
-                    className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ring-2"
+                    className="pointer-events-none absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ring-2"
                     style={{
-                        backgroundColor : "var(--tw-danger)",
+                        backgroundColor   : "var(--tw-danger)",
                         "--tw-ring-color" : "var(--tw-bg-surface)",
-                    } as React.CSSProperties}
+                    } as CSSProperties}
                 />
             )}
-        </button>
+        </div>
     );
 }
 
 export interface TwPanelProps {
-    title?      : ReactNode;
-    subtitle?   : ReactNode;
-    headerRight?: ReactNode;
-    className?  : string;
-    bodyClassName?: string;
-    children    : ReactNode;
+    title?          : ReactNode;
+    subtitle?       : ReactNode;
+    headerRight?    : ReactNode;
+    className?      : string;
+    bodyClassName?  : string;
+    accentBorder?   : boolean;
+    children        : ReactNode;
 }
 
 export function TwPanel({
@@ -94,52 +132,51 @@ export function TwPanel({
     headerRight,
     className = "",
     bodyClassName = "",
+    accentBorder = false,
     children,
 }: TwPanelProps): ReactNode {
     return (
-        <div className={`tw-panel-surface relative overflow-hidden ${className}`}>
-            {/* Tactical bracket corners visible in tactical-dark theme */}
-            <span
-                className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t-2 border-l-2"
+        <div className={`tw-chamfer-shell ${className}`}>
+            <div
+                className="tw-chamfer-panel h-full w-full"
                 style={{
-                    borderColor : "var(--tw-accent-primary)",
-                    opacity     : "var(--tw-corner-visible)",
+                    background : accentBorder ? "var(--tw-metallic-border-accent)" : "var(--tw-metallic-border)",
                 }}
-            />
-            <span
-                className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t-2 border-r-2"
-                style={{
-                    borderColor : "var(--tw-accent-primary)",
-                    opacity     : "var(--tw-corner-visible)",
-                }}
-            />
-            {(title || headerRight) && (
-                <div
-                    className="flex items-center justify-between gap-3 border-b px-4 py-2.5"
-                    style={{ borderColor : "var(--tw-border-subtle)" }}
-                >
-                    <div className="min-w-0">
-                        {title && (
-                            <div
-                                className="truncate text-sm font-semibold tracking-wide"
-                                style={{ color : "var(--tw-text-primary)" }}
-                            >
-                                {title}
+            >
+                <div className="tw-chamfer-panel-inner relative flex h-full w-full flex-col overflow-hidden">
+                    <div className="tw-metallic-top-line shrink-0 opacity-75" />
+                    {(title || headerRight) && (
+                        <div
+                            className="flex items-center justify-between gap-3 border-b px-5 py-3"
+                            style={{
+                                borderColor     : "var(--tw-border-subtle)",
+                                backgroundColor : "var(--tw-bg-elevated)",
+                            }}
+                        >
+                            <div className="min-w-0">
+                                {title && (
+                                    <div
+                                        className="truncate text-sm font-bold tracking-wide"
+                                        style={{ color : "var(--tw-text-primary)" }}
+                                    >
+                                        {title}
+                                    </div>
+                                )}
+                                {subtitle && (
+                                    <div
+                                        className="truncate text-[11px]"
+                                        style={{ color : "var(--tw-text-muted)" }}
+                                    >
+                                        {subtitle}
+                                    </div>
+                                )}
                             </div>
-                        )}
-                        {subtitle && (
-                            <div
-                                className="truncate text-[11px]"
-                                style={{ color : "var(--tw-text-muted)" }}
-                            >
-                                {subtitle}
-                            </div>
-                        )}
-                    </div>
-                    {headerRight && <div className="shrink-0">{headerRight}</div>}
+                            {headerRight && <div className="shrink-0">{headerRight}</div>}
+                        </div>
+                    )}
+                    <div className={`flex-1 ${bodyClassName}`}>{children}</div>
                 </div>
-            )}
-            <div className={bodyClassName}>{children}</div>
+            </div>
         </div>
     );
 }
@@ -164,46 +201,43 @@ export function TwInput({
         <label className="block space-y-1.5">
             {label && (
                 <span
-                    className="block text-xs font-medium tracking-wide"
+                    className="block text-xs font-semibold tracking-wide"
                     style={{ color : "var(--tw-text-secondary)" }}
                 >
                     {label}
                 </span>
             )}
-            <div
-                className="flex items-center gap-2 border px-3 transition-colors focus-within:ring-2"
-                style={{
-                    backgroundColor     : "var(--tw-bg-input)",
-                    borderColor         : "var(--tw-border-strong)",
-                    borderRadius        : "var(--tw-radius-control)",
-                    "--tw-ring-color"   : "var(--tw-accent-glow)",
-                } as React.CSSProperties}
-            >
-                {icon && (
-                    <span className="shrink-0" style={{ color : "var(--tw-text-muted)" }}>
-                        {icon}
-                    </span>
-                )}
-                <input
-                    {...rest}
-                    type={isPassword ? (showPassword ? "text" : "password") : rest.type}
-                    className={`h-10 w-full bg-transparent text-sm outline-none placeholder:opacity-55 ${className}`}
-                    style={{
-                        color : "var(--tw-text-primary)",
-                        ...style,
-                    }}
-                />
-                {isPassword && (
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword(v => !v)}
-                        className="shrink-0 cursor-pointer p-1 opacity-70 hover:opacity-100"
-                        style={{ color : "var(--tw-text-secondary)" }}
-                        tabIndex={-1}
-                    >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                )}
+            <div className="tw-chamfer-control transition-all focus-within:brightness-110">
+                <div
+                    className="tw-chamfer-control-inner flex items-center gap-2 px-3"
+                    style={{ backgroundColor : "var(--tw-bg-input)" }}
+                >
+                    {icon && (
+                        <span className="shrink-0" style={{ color : "var(--tw-text-muted)" }}>
+                            {icon}
+                        </span>
+                    )}
+                    <input
+                        {...rest}
+                        type={isPassword ? (showPassword ? "text" : "password") : rest.type}
+                        className={`h-10 w-full bg-transparent text-sm outline-none placeholder:opacity-55 ${className}`}
+                        style={{
+                            color : "var(--tw-text-primary)",
+                            ...style,
+                        }}
+                    />
+                    {isPassword && (
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword(v => !v)}
+                            className="shrink-0 cursor-pointer p-1 opacity-70 hover:opacity-100"
+                            style={{ color : "var(--tw-text-secondary)" }}
+                            tabIndex={-1}
+                        >
+                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                    )}
+                </div>
             </div>
         </label>
     );
@@ -220,41 +254,170 @@ export function TwBadge({
     className?  : string;
     children    : ReactNode;
 }): ReactNode {
-    const toneStyle: Record<BadgeTone, React.CSSProperties> = {
+    const toneStyle: Record<BadgeTone, CSSProperties> = {
         neutral : {
             backgroundColor : "var(--tw-bg-subtle)",
             color           : "var(--tw-text-secondary)",
-            borderColor     : "var(--tw-border-subtle)",
         },
         accent : {
             backgroundColor : "var(--tw-accent-glow)",
             color           : "var(--tw-accent-primary)",
-            borderColor     : "var(--tw-border-accent)",
         },
         danger : {
-            backgroundColor : "rgba(239, 68, 68, 0.16)",
+            backgroundColor : "rgba(239, 68, 68, 0.2)",
             color           : "var(--tw-danger)",
-            borderColor     : "rgba(239, 68, 68, 0.42)",
         },
         success : {
-            backgroundColor : "rgba(34, 197, 94, 0.16)",
+            backgroundColor : "rgba(34, 197, 94, 0.2)",
             color           : "var(--tw-success)",
-            borderColor     : "rgba(34, 197, 94, 0.42)",
         },
         info : {
-            backgroundColor : "rgba(56, 189, 248, 0.16)",
+            backgroundColor : "rgba(56, 189, 248, 0.2)",
             color           : "var(--tw-accent-secondary)",
-            borderColor     : "rgba(56, 189, 248, 0.4)",
         },
+    };
+
+    const borderBg: Record<BadgeTone, string> = {
+        neutral : "var(--tw-border-strong)",
+        accent  : "var(--tw-border-accent)",
+        danger  : "rgba(239, 68, 68, 0.55)",
+        success : "rgba(34, 197, 94, 0.55)",
+        info    : "rgba(56, 189, 248, 0.55)",
     };
 
     return (
         <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${className}`}
-            style={toneStyle[tone]}
+            className="tw-chamfer-badge inline-flex p-[1px]"
+            style={{ background : borderBg[tone] }}
         >
-            {children}
+            <span
+                className={`tw-chamfer-badge inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide tabular-nums ${className}`}
+                style={toneStyle[tone]}
+            >
+                {children}
+            </span>
         </span>
+    );
+}
+
+export interface TwModalFrameProps {
+    isOpen          : boolean;
+    title           : ReactNode;
+    subtitle?       : ReactNode;
+    icon?           : ReactNode;
+    accentTone?     : "accent" | "danger" | "info";
+    maxWidthClass?  : string;
+    showCloseButton?: boolean;
+    closeOnBackdrop?: boolean;
+    onClose?        : () => void;
+    footer?         : ReactNode;
+    children        : ReactNode;
+}
+
+export function TwModalFrame({
+    isOpen,
+    title,
+    subtitle,
+    icon,
+    accentTone = "accent",
+    maxWidthClass = "max-w-lg",
+    showCloseButton = false,
+    closeOnBackdrop = false,
+    onClose,
+    footer,
+    children,
+}: TwModalFrameProps): ReactNode {
+    if (!isOpen) {
+        return null;
+    }
+
+    const frameGradient = accentTone === "danger"
+        ? "var(--tw-metallic-border-danger)"
+        : "var(--tw-metallic-border)";
+
+    return (
+        <div
+            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+            style={{ backgroundColor : "var(--tw-bg-overlay)" }}
+            onContextMenu={e => {
+                e.preventDefault();
+                e.stopPropagation();
+            }}
+            onClick={() => {
+                if (closeOnBackdrop && onClose) {
+                    onClose();
+                }
+            }}
+        >
+            <div
+                className={`tw-chamfer-shell tw-animate-modal-in w-full ${maxWidthClass}`}
+                onClick={e => e.stopPropagation()}
+            >
+                <div className="tw-chamfer-panel w-full" style={{ background : frameGradient }}>
+                    <div className="tw-chamfer-panel-inner flex max-h-[86vh] w-full flex-col overflow-hidden">
+                        <div className="tw-metallic-top-line shrink-0 opacity-85" />
+
+                        {/* Header */}
+                        <div
+                            className="flex items-center justify-between gap-3 border-b px-5 py-3.5"
+                            style={{
+                                borderColor     : "var(--tw-border-subtle)",
+                                backgroundColor : "var(--tw-bg-elevated)",
+                            }}
+                        >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                                {icon && <span className="shrink-0">{icon}</span>}
+                                <div className="min-w-0">
+                                    <h3
+                                        className="truncate text-base font-bold tracking-wide"
+                                        style={{ color : "var(--tw-text-primary)" }}
+                                    >
+                                        {title}
+                                    </h3>
+                                    {subtitle && (
+                                        <div className="truncate text-[11px]" style={{ color : "var(--tw-text-muted)" }}>
+                                            {subtitle}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            {showCloseButton && onClose && (
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="tw-chamfer-badge cursor-pointer p-1.5 opacity-75 transition hover:bg-white/10 hover:opacity-100"
+                                    style={{ color : "var(--tw-text-secondary)" }}
+                                    aria-label="Close"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Spacious Scrollable Body */}
+                        <div
+                            className="tw-scrollbar tw-touch-scroll flex-1 overflow-y-auto px-6 py-5 text-sm leading-relaxed"
+                            style={{ color : "var(--tw-text-secondary)" }}
+                        >
+                            {children}
+                        </div>
+
+                        {/* Optional Footer Action Bar */}
+                        {footer && (
+                            <div
+                                className="flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-3.5"
+                                style={{
+                                    borderColor     : "var(--tw-border-subtle)",
+                                    backgroundColor : "var(--tw-bg-elevated)",
+                                }}
+                            >
+                                {footer}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
     );
 }
 
@@ -297,73 +460,30 @@ export function TwConfirmModal({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen, onCancel, onClose]);
 
-    if (!isOpen) {
-        return null;
-    }
-
     return (
-        <div
-            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4"
-            style={{ backgroundColor : "var(--tw-bg-overlay)" }}
-            onClick={() => {
-                if (showCloseButton) {
-                    (onClose ?? onCancel)();
-                }
-            }}
-        >
-            <div
-                className="tw-panel-surface tw-animate-modal-in w-full max-w-md overflow-hidden"
-                onClick={e => e.stopPropagation()}
-            >
-                <div
-                    className="flex items-center justify-between border-b px-5 py-3.5"
-                    style={{ borderColor : "var(--tw-border-subtle)" }}
-                >
-                    <div className="flex items-center gap-2.5">
-                        {dangerConfirm ? (
-                            <AlertTriangle className="h-4 w-4 shrink-0" style={{ color : "var(--tw-danger)" }} />
-                        ) : (
-                            <Info className="h-4 w-4 shrink-0" style={{ color : "var(--tw-accent-primary)" }} />
-                        )}
-                        <h3 className="text-base font-semibold" style={{ color : "var(--tw-text-primary)" }}>
-                            {title}
-                        </h3>
-                    </div>
-                    {showCloseButton && (
-                        <button
-                            type="button"
-                            onClick={onClose ?? onCancel}
-                            className="cursor-pointer rounded p-1 opacity-70 transition hover:opacity-100"
-                            style={{ color : "var(--tw-text-secondary)" }}
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
-                    )}
-                </div>
-
-                <div
-                    className="tw-scrollbar tw-touch-scroll max-h-64 overflow-y-auto px-5 py-4 text-sm leading-relaxed whitespace-pre-wrap"
-                    style={{ color : "var(--tw-text-secondary)" }}
-                >
-                    {content}
-                </div>
-
-                <div
-                    className="flex items-center justify-end gap-2.5 border-t px-5 py-3"
-                    style={{
-                        borderColor     : "var(--tw-border-subtle)",
-                        backgroundColor : "var(--tw-bg-elevated)",
-                    }}
-                >
+        <TwModalFrame
+            isOpen={isOpen}
+            title={title}
+            accentTone={dangerConfirm ? "danger" : "accent"}
+            showCloseButton={showCloseButton}
+            closeOnBackdrop={showCloseButton}
+            onClose={onClose ?? onCancel}
+            icon={dangerConfirm
+                ? <AlertTriangle className="h-4 w-4" style={{ color : "var(--tw-danger)" }} />
+                : <Info className="h-4 w-4" style={{ color : "var(--tw-accent-primary)" }} />}
+            footer={(
+                <>
                     <TwButton variant="secondary" onClick={onCancel}>
                         {cancelText}
                     </TwButton>
                     <TwButton variant={dangerConfirm ? "danger" : "primary"} onClick={onConfirm}>
                         {confirmText}
                     </TwButton>
-                </div>
-            </div>
-        </div>
+                </>
+            )}
+        >
+            <div className="whitespace-pre-wrap">{content}</div>
+        </TwModalFrame>
     );
 }
 
@@ -378,33 +498,48 @@ export function TwToastStack({
     onDismiss,
 }: {
     toasts      : readonly ToastMessage[];
-    onDismiss   : (id: number) => void;
+    onDismiss?  : (id: number) => void;
 }): ReactNode {
     if (toasts.length === 0) {
         return null;
     }
 
     return (
-        <div className="pointer-events-none fixed top-16 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
+        <div className="pointer-events-none fixed top-14 left-1/2 z-[990] flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-2 px-4">
             {toasts.map(toast => {
                 const iconColor = toast.tone === "success"
                     ? "var(--tw-success)"
-                    : (toast.tone === "warning" ? "var(--tw-warning)" : "var(--tw-accent-secondary)");
+                    : (toast.tone === "warning" ? "var(--tw-warning)" : "var(--tw-accent-primary)");
                 return (
                     <div
                         key={toast.id}
-                        className="tw-panel-surface tw-animate-modal-in pointer-events-auto flex items-center gap-2.5 px-4 py-2 text-xs font-medium shadow-xl"
+                        className="tw-chamfer-shell tw-animate-toast-in pointer-events-auto max-w-full"
                     >
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color : iconColor }} />
-                        <span style={{ color : "var(--tw-text-primary)" }}>{toast.text}</span>
-                        <button
-                            type="button"
-                            onClick={() => onDismiss(toast.id)}
-                            className="cursor-pointer opacity-60 hover:opacity-100"
-                            style={{ color : "var(--tw-text-muted)" }}
-                        >
-                            <X className="h-3 w-3" />
-                        </button>
+                        <div className="tw-chamfer-control" style={{ background : "var(--tw-metallic-border)" }}>
+                            <div
+                                className="tw-chamfer-control-inner relative flex items-center gap-2.5 px-4 py-2 text-xs font-medium"
+                                style={{ background : "var(--tw-bg-surface)" }}
+                            >
+                                <span
+                                    className="h-3.5 w-0.5 shrink-0"
+                                    style={{ backgroundColor : iconColor }}
+                                />
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color : iconColor }} />
+                                <span className="leading-snug break-words" style={{ color : "var(--tw-text-primary)" }}>
+                                    {toast.text}
+                                </span>
+                                {onDismiss && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onDismiss(toast.id)}
+                                        className="ml-1 shrink-0 cursor-pointer opacity-60 hover:opacity-100"
+                                        style={{ color : "var(--tw-text-muted)" }}
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                     </div>
                 );
             })}

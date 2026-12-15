@@ -33,6 +33,7 @@ const KEY_PASSWORD                              = "Password";
 const KEY_REMEMBER_PASSWORD                     = "RememberPassword";
 const KEY_SILENT_LOGIN_TOKEN                    = "SilentLoginToken";
 const KEY_LANGUAGE                              = "Language";
+const KEY_UI_THEME                              = "UiTheme";
 const KEY_SCREEN_ORIENTATION                    = "ScreenOrientation";
 const KEY_SHOW_TILE_ANIMATION                   = "ShowTileAnimation";
 const KEY_SHOW_UNIT_ANIMATION                   = "ShowUnitAnimation";
@@ -127,6 +128,21 @@ export function getLanguageType(): Lang_Constants.LanguageType {
         return t;
     } else {
         return Lang_Constants.LanguageType.English;
+    }
+}
+
+export type UiThemeId = "tactical-dark" | "warroom-light" | "command-glass";
+export const DEFAULT_UI_THEME: UiThemeId = "tactical-dark";
+
+export function setUiTheme(theme: UiThemeId): void {
+    setValue(KEY_UI_THEME, theme);
+}
+export function getUiTheme(): UiThemeId {
+    const raw = getString(KEY_UI_THEME);
+    if ((raw === "tactical-dark") || (raw === "warroom-light") || (raw === "command-glass")) {
+        return raw;
+    } else {
+        return DEFAULT_UI_THEME;
     }
 }
 

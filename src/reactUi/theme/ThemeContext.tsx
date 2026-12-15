@@ -1,6 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+    LocalData_Storage,
+    Notifications_Dispatcher,
+} from "../../internal.ts";
+import { useNotify } from "../hooks/useNotify.tsx";
 
-export type UiThemeId = "tactical-dark" | "warroom-light" | "command-glass";
+export type UiThemeId = LocalData_Storage.UiThemeId;
 export type UiLang = "zh" | "en";
 
 export interface ThemeOption {
@@ -17,30 +22,29 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
         id       : "tactical-dark",
         nameZh   : "暗钢战术风",
         nameEn   : "Tactical Steel",
-        descZh   : "承袭 DoR 深色军工钢板与琥珀/雷达青信号，低疲劳高对比",
-        descEn   : "Days of Ruin dark steel panels with amber & radar-cyan accents",
-        swatches : ["#131c2b", "#f5b841", "#38bdf8"],
+        descZh   : "承袭 DoR 深色军工钢板与拉丝金属切角边框，低疲劳高对比",
+        descEn   : "Days of Ruin dark steel cards with brushed metallic bevels",
+        swatches : ["#121b2a", "#f5b841", "#38bdf8"],
     },
     {
         id       : "warroom-light",
         nameZh   : "战情图轻明风",
         nameEn   : "Modern War-Room",
-        descZh   : "高可读浅色作战地图板面，适合长列表、规则配置与编辑器",
-        descEn   : "Crisp light briefing cards suited for long lists & rule editors",
+        descZh   : "高可读浅色作战板面配精工银线切角，适合长列表与规则配置",
+        descEn   : "Crisp light briefing cards with machined silver-cobalt hairlines",
         swatches : ["#ffffff", "#1d4ed8", "#d97706"],
     },
     {
         id       : "command-glass",
         nameZh   : "透明指挥终端",
         nameEn   : "Translucent HUD",
-        descZh   : "毛玻璃悬浮层配合青色高亮框线，最大限度透出底层战棋地图",
-        descEn   : "Frosted floating HUD preserving maximum battlefield visibility",
-        swatches : ["#0d1829", "#22d3ee", "#fbbf24"],
+        descZh   : "毛玻璃悬浮切角卡片配青色镀铬框线，最大限度透出底层战棋地图",
+        descEn   : "Frosted chamfered HUD with luminous chrome-cyan hairlines",
+        swatches : ["#0c1626", "#22d3ee", "#fbbf24"],
     },
 ];
 
-const STORAGE_KEY_THEME = "tw_react_proto_theme";
-const STORAGE_KEY_LANG  = "tw_react_proto_lang";
+const STORAGE_KEY_LANG = "tw_react_proto_lang";
 
 interface ThemeContextValue {
     themeId     : UiThemeId;
@@ -54,14 +58,10 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function loadStoredTheme(): UiThemeId {
     try {
-        const raw = localStorage.getItem(STORAGE_KEY_THEME);
-        if ((raw === "tactical-dark") || (raw === "warroom-light") || (raw === "command-glass")) {
-            return raw;
-        }
+        return LocalData_Storage.getUiTheme();
     } catch {
-        // ignore storage restrictions
+        return "tactical-dark";
     }
-    return "tactical-dark";
 }
 
 function loadStoredLang(): UiLang {
@@ -77,16 +77,23 @@ function loadStoredLang(): UiLang {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }): ReactNode {
-    const [themeId, setThemeId] = useState<UiThemeId>(loadStoredTheme);
-    const [lang, setLang]       = useState<UiLang>(loadStoredLang);
+    const [themeId, setThemeIdState]    = useState<UiThemeId>(loadStoredTheme);
+    const [lang, setLang]               = useState<UiLang>(loadStoredLang);
 
-    useEffect(() => {
+    const setThemeId = useCallback((nextId: UiThemeId) => {
+        setThemeIdState(nextId);
         try {
-            localStorage.setItem(STORAGE_KEY_THEME, themeId);
+            LocalData_Storage.setUiTheme(nextId);
+            Notifications_Dispatcher.dispatch("UiThemeChanged");
         } catch {
-            // ignore
+            // ignore storage errors in restricted environments
         }
-    }, [themeId]);
+    }, []);
+
+    useNotify("UiThemeChanged", () => {
+        const next = loadStoredTheme();
+        setThemeIdState(prev => (prev === next ? prev : next));
+    });
 
     useEffect(() => {
         try {

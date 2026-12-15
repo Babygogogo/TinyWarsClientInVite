@@ -322,6 +322,7 @@ export type Mapping = {
     ZoomableContentsMoved: undefined;
 
     LanguageChanged: undefined;
+    UiThemeChanged: undefined;
 
     SoundManagerPlayingBgmCodeChanged: undefined;
 

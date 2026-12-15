@@ -1,4 +1,5 @@
 import {
+    GamePanels_ReactBridge,
     Stages_Constants,
     Graphics_Constants,
     Tween_Executor,
@@ -15,6 +16,11 @@ const StartY    = 100;
 let Container   : Ui_Interfaces_IUiLayer.IUiLayer;
 
 export function show(text: string): void {
+    if (GamePanels_ReactBridge.shouldHandleFloatText()) {
+        GamePanels_ReactBridge.pushFloatText(text);
+        return;
+    }
+
     Container ??= Stages_StageManager.getLayer(Graphics_Constants.DisplayLayerId.FloatText);
 
     const uiTextCount = Container.getUiChildren().length;

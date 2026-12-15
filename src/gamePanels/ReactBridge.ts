@@ -9,6 +9,13 @@ export interface ReactPanelEntry<T = unknown> {
     config       : GamePanels_Types.PanelConfig<T>;
     openData     : T;
     openedAt     : number;
+    order        : number;
+}
+
+export interface ReactFloatTextItem {
+    id        : number;
+    text      : string;
+    createdAt : number;
 }
 
 type AnyPanelConfig     = GamePanels_Types.PanelConfig<unknown>;
@@ -17,13 +24,22 @@ type PanelAdapter<T>    = Ui_Interfaces_IUiPanel.IUiPanel<T> & {
     _openData?         : T;
 };
 
-let _isEnabled                              = false;
-let _snapshot : readonly ReactPanelEntry[]  = [];
-const _registeredKeys                       = new Map<AnyPanelConfig, string>();
-const _openEntries                          = new Map<AnyPanelConfig, ReactPanelEntry>();
-const _adapters                             = new Map<AnyPanelConfig, PanelAdapter<unknown>>();
-const _managedAdapters                      = new WeakSet<object>();
-const _listeners                            = new Set<() => void>();
+const MAX_FLOAT_TEXT_COUNT = 6;
+
+let _isEnabled                                      = true;
+let _orderCounter                                   = 0;
+let _snapshot : readonly ReactPanelEntry[]          = [];
+const _registeredKeys                               = new Map<AnyPanelConfig, string>();
+const _openEntries                                  = new Map<AnyPanelConfig, ReactPanelEntry>();
+const _adapters                                     = new Map<AnyPanelConfig, PanelAdapter<unknown>>();
+const _managedAdapters                              = new WeakSet<object>();
+const _listeners                                    = new Set<() => void>();
+
+let _hasFloatTextHost                               = false;
+let _floatTextCounter                               = 0;
+let _floatTextList : ReactFloatTextItem[]           = [];
+let _floatTextSnapshot : readonly ReactFloatTextItem[] = [];
+const _floatTextListeners                           = new Set<() => void>();
 
 export function setIsEnabled(enabled: boolean): void {
     if (_isEnabled === enabled) {
@@ -31,6 +47,7 @@ export function setIsEnabled(enabled: boolean): void {
     }
     _isEnabled = enabled;
     _emitChange();
+    _emitFloatTextChange();
 }
 
 export function getIsEnabled(): boolean {
@@ -58,6 +75,7 @@ export function openPanel<T>(config: GamePanels_Types.PanelConfig<T>, openData: 
         config       : config,
         openData     : openData,
         openedAt     : prevEntry?.openedAt ?? Date.now(),
+        order        : ++_orderCounter,
     };
     _openEntries.set(keyConfig, entry as ReactPanelEntry);
 
@@ -101,12 +119,78 @@ export function getSnapshot(): readonly ReactPanelEntry[] {
     return _snapshot;
 }
 
+export function setHasFloatTextHost(hasHost: boolean): void {
+    if (_hasFloatTextHost === hasHost) {
+        return;
+    }
+    _hasFloatTextHost = hasHost;
+    _emitFloatTextChange();
+}
+
+export function shouldHandleFloatText(): boolean {
+    return (_isEnabled) && (_hasFloatTextHost);
+}
+
+export function pushFloatText(text: string): number {
+    const id    = ++_floatTextCounter;
+    const item  : ReactFloatTextItem = {
+        id        : id,
+        text      : text,
+        createdAt : Date.now(),
+    };
+    const nextList = [..._floatTextList, item];
+    if (nextList.length > MAX_FLOAT_TEXT_COUNT) {
+        nextList.splice(0, nextList.length - MAX_FLOAT_TEXT_COUNT);
+    }
+    _floatTextList      = nextList;
+    _floatTextSnapshot  = nextList.slice();
+    _emitFloatTextChange();
+    return id;
+}
+
+export function dismissFloatText(id: number): void {
+    const idx = _floatTextList.findIndex(item => item.id === id);
+    if (idx < 0) {
+        return;
+    }
+    const nextList      = _floatTextList.filter(item => item.id !== id);
+    _floatTextList      = nextList;
+    _floatTextSnapshot  = nextList.slice();
+    _emitFloatTextChange();
+}
+
+export function clearFloatTexts(): void {
+    if (_floatTextList.length === 0) {
+        return;
+    }
+    _floatTextList      = [];
+    _floatTextSnapshot  = [];
+    _emitFloatTextChange();
+}
+
+export function subscribeFloatText(listener: () => void): () => void {
+    _floatTextListeners.add(listener);
+    return () => {
+        _floatTextListeners.delete(listener);
+    };
+}
+
+export function getFloatTextSnapshot(): readonly ReactFloatTextItem[] {
+    return _floatTextSnapshot;
+}
+
 function _rebuildSnapshot(): void {
     _snapshot = Array.from(_openEntries.values());
 }
 
 function _emitChange(): void {
     for (const listener of _listeners) {
+        listener();
+    }
+}
+
+function _emitFloatTextChange(): void {
+    for (const listener of _floatTextListeners) {
         listener();
     }
 }
@@ -156,6 +240,7 @@ function _createAdapter<T>(
                     config       : existing.config,
                     openData     : adapter._openData,
                     openedAt     : existing.openedAt,
+                    order        : existing.order,
                 });
                 _rebuildSnapshot();
                 _emitChange();
