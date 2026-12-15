@@ -41,13 +41,13 @@
 ```powershell
 npx eslint src/gamePanels/ReactBridge.ts   # 如改了纯 TS 桥接层
 npm run check                              # tsc --noEmit
-- `node --experimental-vm-modules --test tests/react-bridge-phase1.test.mjs tests/react-bridge-phase2.test.mjs tests/internal-modules.test.mjs tests/egret-modules.test.mjs tests/notifications-dispatcher.test.mjs tests/ui-text-input-mobile.test.mjs`
+node --experimental-vm-modules --test tests/react-bridge-phase1.test.mjs tests/react-bridge-phase2.test.mjs tests/react-bridge-phase3.test.mjs tests/internal-modules.test.mjs tests/egret-modules.test.mjs tests/notifications-dispatcher.test.mjs tests/ui-text-input-mobile.test.mjs
 npm run build                              # tsc && vite build
 ```
 
 ---
 
-## 3. 当前已完成进度（Phase 0 ~ Phase 2）
+## 3. 当前已完成进度（Phase 0 ~ Phase 3）
 
 ### Phase 0：工程底座、桥接器与视觉原型 ✅ 已完成
 - [x] Vite 8 + React 19 + Tailwind CSS v4 配置（`vite.config.ts`, `tsconfig.json`, `package.json`）
@@ -78,6 +78,14 @@ npm run build                              # tsc && vite build
 - [x] Phase 2C 设置与音频（9）：`src/reactUi/panels/settings/`（`UserSettingsPanel`, `UserGraphicSettingsPanel`, `UserMiscSettingsPanel`, `UserSetOpacityPanel`, `UserSetStageScalePanel`, `SoundsSettingsPanel`, `SoundsChooseSingleBgmPanel`, `UserSceneBgmSettingsPanel`, `UserSetCoBgmSettingsPanel`，正式开放 UI 主题切换）
 - [x] Phase 2C 个人资料与账号安全（10）：`src/reactUi/panels/user/`（`UserPanel`, `UserProfileSettingsPanel`, `UserSetAvatarPanel`, `UserMedalPanel`, `UserMpwStatisticsPanel`, `UserWarHistoryPanel`, `UserSetRelationPanel`, `UserSetDiscordInfoPanel`, `UserSetEmailPanel`, `UserSetPasswordPanel`）
 - [x] Phase 2C 社交与状态（5）：`src/reactUi/panels/social/`（`UserOnlineUsersPanel`, `MailPanel`, `ChatPanel`, `ChatCommandPanel`, `CommonServerStatusPanel`）
+
+### Phase 3：通用选择器、输入弹窗与共用列表基础组件（62 个面板） ✅ 已完成
+- [x] Phase 3A 高复用基础组件：`src/reactUi/components/TwModalPage.tsx`, `MiniMapCanvas.tsx`, `GenericModals.tsx`, `GameSprites.tsx`, `ReactCoInfoCard.tsx`, `CoGroupedGrid.tsx`
+- [x] Group 1 通用输入类（8）：`src/reactUi/panels/common/inputs/`（`ReactCommonInputPanel`, `ReactCommonInputIntegerPanel`, `ReactCommonInputNullableIntegerPanel`, `ReactCommonInputDurationPanel`, `ReactCommonInputLanguageTextPanel`, `ReactCommonInputShortLangTextPanel`, `ReactCommonInputExpressionPanel`, `ReactCommonDoubleSliderPanel`）
+- [x] Group 2 数字/枚举选择类（10）：`src/reactUi/panels/common/selectors/`（`ReactCommonChooseSingleNumberPanel`, `ReactCommonChooseMultiIntegerPanel`, `ReactCommonChooseMultiNumberPanel`, `ReactCommonChooseGridIndexPanel`, `ReactCommonChooseSingleGridMarkPanel`, `ReactCommonChooseSfxPanel`, `ReactCommonExpressionTypeIdPanel`, `ReactCommonChooseMapSorterPanel`, `ReactCommonChooseSingleMapEditorSlotPanel`, `ReactCommonChooseSingleSpmSaveSlotPanel`）
+- [x] Group 3 CO / 皮肤 / 单位 / 地形与筛选（26）：`src/reactUi/panels/common/entities/`
+- [x] Group 4 展示与工具类（18）：`src/reactUi/panels/common/display/`
+- [x] 注册表接入与测试：`src/reactUi/panels/common/phase3Registry.tsx`, `src/reactUi/mountLiveOverlay.tsx`, `tests/react-bridge-phase3.test.mjs`
 - [x] 单元测试：`tests/react-bridge-phase2.test.mjs`
 
 ---
@@ -116,19 +124,19 @@ npm run build                              # tsc && vite build
 
 ---
 
-### Phase 3：通用选择器、输入弹窗与共用列表基础组件（约 62 个 `Common*` 面板）
+### Phase 3：通用选择器、输入弹窗与共用列表基础组件（约 62 个 `Common*` 面板） ✅ 已完成
 > 目标：为后续「开房 / 选图 / 战中 / 编辑器」提供标准化 React 基础弹窗，避免后续重复造轮子。
 
 #### Phase 3A — 先行抽取高复用 React 基础组件
-- [ ] `<TwModalPage />`：带标题栏、筛选栏、分页/虚拟滚动列表、底部栏的全屏/大弹窗骨架
-- [ ] `<MiniMapCanvas />`：轻量化 Canvas 缩略地图渲染器（供选图列表、`CommonShowMapPanel`、房间预览复用，替代 `UiZoomableMap` 在纯预览场景的 Egret 依赖）
-- [ ] `<GenericSelectModal />` 与 `<GenericInputModal />`：模板化单选/多选/数值/文本输入弹窗
+- [x] `<TwModalPage />`：带标题栏、筛选栏、分页/虚拟滚动列表、底部栏的全屏/大弹窗骨架
+- [x] `<MiniMapCanvas />`：轻量化 Canvas 缩略地图渲染器（供选图列表、`CommonShowMapPanel`、房间预览复用，替代 `UiZoomableMap` 在纯预览场景的 Egret 依赖）
+- [x] `<GenericSelectModal />` 与 `<GenericInputModal />`：模板化单选/多选/数值/文本输入弹窗
 
 #### Phase 3B — 迁移通用输入与展示弹窗（`Common*`）
-- [ ] 通用输入类（8）：`CommonInputPanel`、`CommonInputIntegerPanel`、`CommonInputNullableIntegerPanel`、`CommonInputDurationPanel`、`CommonInputLanguageTextPanel`、`CommonInputShortLangTextPanel`、`CommonInputExpressionPanel`、`CommonDoubleSliderPanel`
-- [ ] 通用数字/枚举选择（10）：`CommonChooseSingleNumberPanel`、`CommonChooseMultiIntegerPanel`、`CommonChooseMultiNumberPanel`、`CommonChooseGridIndexPanel`、`CommonChooseSingleGridMarkPanel`、`CommonChooseSfxPanel`、`CommonExpressionTypeIdPanel`、`CommonChooseMapSorterPanel`、`CommonChooseSingleMapEditorSlotPanel`、`CommonChooseSingleSpmSaveSlotPanel`
-- [ ] CO / 皮肤 / 单位 / 地形选择与展示（26）：`CommonCoListPanel`、`CommonCoInfoPanel`、`CommonCoStatisticsPanel`、`CommonCoStatisticsFilterPanel`、`CommonChooseSingleCoIdPanel`、`CommonChooseMultiCoIdPanel`、`CommonChooseSingleCoCategoryIdPanel`、`CommonChooseMultiCoCategoryIdPanel`、`CommonChooseCoAndColorPanel`、`CommonChooseSingleSkinIdPanel`、`CommonChooseOverridingSkinIdPanel`、`CommonChooseSingleUnitTypePanel`、`CommonChooseMultiUnitTypePanel`、`CommonChooseUnitAndPlayerIndexPanel`、`CommonChooseUnitAttrPanel`、`CommonChooseUnitTagPanel`、`CommonChooseSingleTileTypePanel`、`CommonChooseMultiTileTypePanel`、`CommonChooseTileTypePanel`、`CommonChooseTileBasePanel`、`CommonChooseTileDecorationPanel`、`CommonChooseTileObjectPanel`、`CommonChooseTileInfoPanel`、`CommonChooseSingleNormalMapIdPanel`、`CommonMapFilterPanel`、`CommonRoomFilterPanel`
-- [ ] 展示与工具类（18）：`CommonShowMapPanel`、`CommonShowMapTagIdPanel`、`CommonShowCoIdPanel`、`CommonShowCoCategoryIdPanel`、`CommonShowSelectedCoCategoryIdPanel`、`CommonShowGameModePanel`、`CommonShowLangTextPanel`、`CommonShowPlayerListPanel`、`CommonShowUnitTypePanel`、`CommonApiPanel`、`CommonGameChartPanel`、`CommonDamageChartPanel`、`CommonTileChartPanel`、`CommonDamageCalculatorPanel`、`CommonMapWarStatisticsPanel`、`CommonSearchSingleUserPanel`、`CommonSearchMultiUserPanel`、`CommonWarEventListPanel`
+- [x] 通用输入类（8）：`CommonInputPanel`、`CommonInputIntegerPanel`、`CommonInputNullableIntegerPanel`、`CommonInputDurationPanel`、`CommonInputLanguageTextPanel`、`CommonInputShortLangTextPanel`、`CommonInputExpressionPanel`、`CommonDoubleSliderPanel`
+- [x] 通用数字/枚举选择（10）：`CommonChooseSingleNumberPanel`、`CommonChooseMultiIntegerPanel`、`CommonChooseMultiNumberPanel`、`CommonChooseGridIndexPanel`、`CommonChooseSingleGridMarkPanel`、`CommonChooseSfxPanel`、`CommonExpressionTypeIdPanel`、`CommonChooseMapSorterPanel`、`CommonChooseSingleMapEditorSlotPanel`、`CommonChooseSingleSpmSaveSlotPanel`
+- [x] CO / 皮肤 / 单位 / 地形选择与展示（26）：`CommonCoListPanel`、`CommonCoInfoPanel`、`CommonCoStatisticsPanel`、`CommonCoStatisticsFilterPanel`、`CommonChooseSingleCoIdPanel`、`CommonChooseMultiCoIdPanel`、`CommonChooseSingleCoCategoryIdPanel`、`CommonChooseMultiCoCategoryIdPanel`、`CommonChooseCoAndColorPanel`、`CommonChooseSingleSkinIdPanel`、`CommonChooseOverridingSkinIdPanel`、`CommonChooseSingleUnitTypePanel`、`CommonChooseMultiUnitTypePanel`、`CommonChooseUnitAndPlayerIndexPanel`、`CommonChooseUnitAttrPanel`、`CommonChooseUnitTagPanel`、`CommonChooseSingleTileTypePanel`、`CommonChooseMultiTileTypePanel`、`CommonChooseTileTypePanel`、`CommonChooseTileBasePanel`、`CommonChooseTileDecorationPanel`、`CommonChooseTileObjectPanel`、`CommonChooseTileInfoPanel`、`CommonChooseSingleNormalMapIdPanel`、`CommonMapFilterPanel`、`CommonRoomFilterPanel`
+- [x] 展示与工具类（18）：`CommonShowMapPanel`、`CommonShowMapTagIdPanel`、`CommonShowCoIdPanel`、`CommonShowCoCategoryIdPanel`、`CommonShowSelectedCoCategoryIdPanel`、`CommonShowGameModePanel`、`CommonShowLangTextPanel`、`CommonShowPlayerListPanel`、`CommonShowUnitTypePanel`、`CommonApiPanel`、`CommonGameChartPanel`、`CommonDamageChartPanel`、`CommonTileChartPanel`、`CommonDamageCalculatorPanel`、`CommonMapWarStatisticsPanel`、`CommonSearchSingleUserPanel`、`CommonSearchMultiUserPanel`、`CommonWarEventListPanel`
 
 ---
 

@@ -93,6 +93,7 @@ import { ReactUserSetEmailPanel } from "./panels/user/ReactUserSetEmailPanel.tsx
 import { ReactUserSetPasswordPanel } from "./panels/user/ReactUserSetPasswordPanel.tsx";
 import { ReactUserSetRelationPanel } from "./panels/user/ReactUserSetRelationPanel.tsx";
 import { ReactUserWarHistoryPanel } from "./panels/user/ReactUserWarHistoryPanel.tsx";
+import { registerPhase3Panels, renderPhase3Panel } from "./panels/common/phase3Registry.tsx";
 import { THEME_OPTIONS, ThemeProvider, useTheme } from "./theme/ThemeContext.tsx";
 
 function renderBridgedPanel(entry: GamePanels_ReactBridge.ReactPanelEntry<unknown>): ReactNode {
@@ -420,7 +421,7 @@ function renderBridgedPanel(entry: GamePanels_ReactBridge.ReactPanelEntry<unknow
             );
 
         default:
-            return null;
+            return renderPhase3Panel(entry);
     }
 }
 
@@ -586,6 +587,9 @@ export function mountLiveReactOverlay(rootElement: HTMLElement): void {
     GamePanels_ReactBridge.registerPanel(dict.ChatPanel, "ChatPanel");
     GamePanels_ReactBridge.registerPanel(dict.ChatCommandPanel, "ChatCommandPanel");
     GamePanels_ReactBridge.registerPanel(dict.CommonServerStatusPanel, "CommonServerStatusPanel");
+
+    // Phase 3 — Common Selectors, Inputs, Display & Charts (62)
+    registerPhase3Panels();
 
     createRoot(rootElement).render(
         <StrictMode>
