@@ -1,11 +1,11 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     type AuxiliaryTypes_GridIndex,
-    CoSkills_Utils_InstantManual_Conditions,
+    CoSkills_Utils_InstantManual_UnitAttributes_Conditions,
     Helpers_Misc,
     type Players_Player,
-} from "../../../internal";
-import type { CoSkillCfg } from "../../../proto/schema/CommonProto/Config/CoSkillCfg";
+} from "../../../../internal";
+import type { CoSkillCfg } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function executeAsOuterWar({ isFastExecute }: {
@@ -23,22 +23,17 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
 }): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     const attributes    = skillCfg.getInstantManual()?.getUnitAttributes();
-    const modifier      = attributes?.getEnemyPrimaryAmmo()?.getOffsetPct();
+    const modifier      = attributes?.getEnemyFuel()?.getOffsetPct();
     const conditions    = attributes?.getConditions();
     if ((modifier != null) && (conditions != null)) {
-        const playerIndex   = player.getPlayerIndex();
+        const teamIndex     = player.getTeamIndex();
         const war           = player.getWar();
         const gameConfig    = war.getGcData();
         const tileMap       = war.getTileMap();
         const weatherTypeId = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         for (const unit of war.getUnitMap().getAllUnits()) {
-            const maxAmmo = unit.getPrimaryWeaponMaxAmmo();
-            if (maxAmmo == null) {
-                continue;
-            }
-
-            if ((unit.getPlayerIndex() !== playerIndex) &&
-                (CoSkills_Utils_InstantManual_Conditions.checkIsMeet({
+            if ((unit.getTeamIndex() !== teamIndex) &&
+                (CoSkills_Utils_InstantManual_UnitAttributes_Conditions.checkIsMeet({
                     conditions               : conditions,
                     unit                     : unit,
                     tileMap                  : tileMap,
@@ -49,10 +44,18 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
                     isSkillUserCoOnboard     : false,
                 }))
             ) {
+                const maxFuel     = unit.getMaxFuel();
+                const currentFuel = unit.getCurrentFuel();
                 if (modifier > 0) {
-                    unit.addAndValidatePrimaryWeaponCurrentAmmo(maxAmmo * modifier / 100);
+                    unit.setCurrentFuel(Math.min(
+                        maxFuel,
+                        currentFuel + Math.floor(maxFuel * modifier / 100),
+                    ));
                 } else {
-                    unit.addAndValidatePrimaryWeaponCurrentAmmo(unit.getPrimaryWeaponCurrentAmmo() * modifier / 100);
+                    unit.setCurrentFuel(Math.max(
+                        0,
+                        Math.floor(currentFuel * (100 + modifier) / 100),
+                    ));
                 }
                 changedThings.addUnit(unit);
 
@@ -62,6 +65,5 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
             }
         }
     }
-
     return changedThings;
 }

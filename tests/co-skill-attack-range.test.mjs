@@ -51,9 +51,9 @@ const runtime = (async () => {
     CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairCosts: 'coSkills/utils/persistent/selfTileCommonAttributes/RepairCosts',
     CoSkills_Utils_Persistent_SelfTileCommonAttributes_UnitProductionPermissions: 'coSkills/utils/persistent/selfTileCommonAttributes/UnitProductionPermissions',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Conditions: 'coSkills/utils/persistent/selfUnitCommonAttributes/Conditions',
-    CoSkills_Utils_InstantManual_Conditions: 'coSkills/utils/instantManual/Conditions',
-    CoSkills_Utils_InstantManual_SelfHp: 'coSkills/utils/instantManual/SelfHp',
-    CoSkills_Utils_InstantManual_EnemyHpGain: 'coSkills/utils/instantManual/EnemyHpGain',
+    CoSkills_Utils_InstantManual_UnitAttributes_Conditions: 'coSkills/utils/instantManual/unitAttributes/Conditions',
+    CoSkills_Utils_InstantManual_UnitAttributes_SelfHp: 'coSkills/utils/instantManual/unitAttributes/SelfHp',
+    CoSkills_Utils_InstantManual_UnitAttributes_EnemyHp: 'coSkills/utils/instantManual/unitAttributes/EnemyHp',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations: 'coSkills/utils/persistent/selfUnitCommonAttributes/ArmorPenetrations',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveCosts: 'coSkills/utils/persistent/selfUnitCommonAttributes/MoveCosts',
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ReceiveFullTileDefenseWhenDamaged: 'coSkills/utils/persistent/selfUnitCommonAttributes/ReceiveFullTileDefenseWhenDamaged',
@@ -144,7 +144,7 @@ test('manual HP conditions waive the area check only for the skill user’s CO',
     }
     const player = { getPlayerIndex: () => 1, getTeamIndex: () => 1, getWar: () => war }
     const skillCfg = CoSkillCfg.decode(CoSkillCfg.fromJson({ instantManual: { unitAttributes: attributes } }).encode())
-    const effect = enemy ? internal.CoSkills_Utils_InstantManual_EnemyHpGain : internal.CoSkills_Utils_InstantManual_SelfHp
+    const effect = enemy ? internal.CoSkills_Utils_InstantManual_UnitAttributes_EnemyHp : internal.CoSkills_Utils_InstantManual_UnitAttributes_SelfHp
     const changes = effect.executeAsLocalWar({
       skillCfg, player, coGridIndexList: [new GridIndex(0, 0)], skillUserCoZoneRadius: radius, isFastExecute: true,
     })
@@ -187,7 +187,7 @@ test('manual HP conditions waive the area check only for the skill user’s CO',
     tileMap: { getTile: () => ({ getTileTypeId: () => tileCategory.included }) },
     weatherTypeId: weatherCategory.included, coGridIndexList: [new GridIndex(0, 0)], coZoneRadius: 1, gameConfig,
   }
-  const { checkIsMeet } = internal.CoSkills_Utils_InstantManual_Conditions
+  const { checkIsMeet } = internal.CoSkills_Utils_InstantManual_UnitAttributes_Conditions
   assert.equal(checkIsMeet({ ...outsideArea, isCoOnboard: true }), true)
   assert.equal(checkIsMeet({ ...outsideArea, isCoOnboard: false }), false)
 })

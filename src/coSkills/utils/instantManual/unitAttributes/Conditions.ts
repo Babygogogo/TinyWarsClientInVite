@@ -3,8 +3,8 @@ import type {
     GameConfigs_GameConfig,
     Tiles_TileMap,
     Units_Unit,
-} from "../../../internal.ts";
-import type { Conditions } from "../../../proto/schema/CommonProto/Config/CoSkillCfg/InstantManual/UnitAttributes/Conditions.ts";
+} from "../../../../internal.ts";
+import type { Conditions } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg/InstantManual/UnitAttributes/Conditions.ts";
 
 export function checkIsMeet({
     conditions,

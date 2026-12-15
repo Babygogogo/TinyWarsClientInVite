@@ -17,7 +17,7 @@ function loadExecutor() {
     },
   }
   function load(name) {
-    const source = readFileSync(new URL(`../src/coSkills/utils/instantManual/${name}.ts`, import.meta.url), 'utf8')
+    const source = readFileSync(new URL(`../src/coSkills/utils/instantManual/unitAttributes/${name}.ts`, import.meta.url), 'utf8')
     const compiled = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
     }).outputText
@@ -25,7 +25,7 @@ function loadExecutor() {
     vm.runInNewContext(compiled, { exports, require: () => internal })
     return exports
   }
-  internal.CoSkills_Utils_InstantManual_Conditions = load('Conditions')
+  internal.CoSkills_Utils_InstantManual_UnitAttributes_Conditions = load('Conditions')
   return load('EnemyPrimaryAmmo')
 }
 

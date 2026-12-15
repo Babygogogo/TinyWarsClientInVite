@@ -2,10 +2,10 @@ import {
     type AuxiliaryTypes_GridIndex,
     type Players_Player,
     AuxiliaryTypes_ChangedThingsForWarOperation,
-    CoSkills_Utils_InstantManual_Conditions,
+    CoSkills_Utils_InstantManual_UnitAttributes_Conditions,
     Helpers_Misc,
-} from "../../../internal";
-import type { CoSkillCfg } from "../../../proto/schema/CommonProto/Config/CoSkillCfg";
+} from "../../../../internal";
+import type { CoSkillCfg } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function executeAsOuterWar({ isFastExecute }: {
@@ -35,7 +35,7 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
         for (const unit of war.getUnitMap().getAllUnits()) {
             if ((unit.getPlayerIndex() === playerIndex)     &&
                 (unit.getIsCoOnboard() !== actIsCoOnboard)  &&
-                (CoSkills_Utils_InstantManual_Conditions.checkIsMeet({
+                (CoSkills_Utils_InstantManual_UnitAttributes_Conditions.checkIsMeet({
                     conditions               : conditions,
                     unit                     : unit,
                     tileMap                  : tileMap,

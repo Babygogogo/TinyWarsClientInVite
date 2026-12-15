@@ -44,9 +44,9 @@ function loadExecutors() {
     vm.runInNewContext(compiled, { exports, require: () => internalProxy })
     return exports
   }
-  internal.CoSkills_Utils_InstantManual_Conditions = load('../src/coSkills/utils/instantManual/Conditions.ts')
+  internal.CoSkills_Utils_InstantManual_UnitAttributes_Conditions = load('../src/coSkills/utils/instantManual/unitAttributes/Conditions.ts')
   return {
-    selfActionState: load('../src/coSkills/utils/instantManual/SelfActionState.ts'),
+    selfActionState: load('../src/coSkills/utils/instantManual/unitAttributes/SelfActionState.ts'),
     botsUtils: load('../src/bots/Utils.ts'),
   }
 }

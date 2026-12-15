@@ -17,7 +17,7 @@ test('manual primary ammo uses shared conditions and keeps the two percentage ba
     },
   }
   function load(name) {
-    const source = readFileSync(new URL(`../src/coSkills/utils/instantManual/${name}.ts`, import.meta.url), 'utf8')
+    const source = readFileSync(new URL(`../src/coSkills/utils/instantManual/unitAttributes/${name}.ts`, import.meta.url), 'utf8')
     const compiled = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
     }).outputText
@@ -25,7 +25,7 @@ test('manual primary ammo uses shared conditions and keeps the two percentage ba
     vm.runInNewContext(compiled, { exports, require: () => internal })
     return exports
   }
-  internal.CoSkills_Utils_InstantManual_Conditions = load('Conditions')
+  internal.CoSkills_Utils_InstantManual_UnitAttributes_Conditions = load('Conditions')
   const { executeAsLocalWar } = load('SelfPrimaryAmmo')
   const schema = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
   const { CoSkillCfg } = await (await loadModules(schema))(schema)

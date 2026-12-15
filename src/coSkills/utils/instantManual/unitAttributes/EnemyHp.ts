@@ -1,15 +1,15 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
-    CoSkills_Utils_InstantManual_Conditions,
+    CoSkills_Utils_InstantManual_UnitAttributes_Conditions,
     Helpers_Misc,
     Helpers_Team,
     Players_Player,
     Units_Constants,
     Visibilities_Utils,
-} from "../../../internal";
-import type { CoSkillCfg } from "../../../proto/schema/CommonProto/Config/CoSkillCfg";
-import { WsUnitStatistics } from "../../../proto/schema/CommonProto/WarSerialization/WsUnitStatistics";
+} from "../../../../internal";
+import type { CoSkillCfg } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg";
+import { WsUnitStatistics } from "../../../../proto/schema/CommonProto/WarSerialization/WsUnitStatistics";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function executeAsOuterWar({ isFastExecute }: {
@@ -43,7 +43,7 @@ export function executeAsLocalWar({ skillCfg, player, skillUserCoGridIndexList, 
             const maxHp     = unit.getMaxHp();
             const currentHp = unit.getCurrentHp();
             if ((unit.getTeamIndex() !== teamIndex) &&
-                (CoSkills_Utils_InstantManual_Conditions.checkIsMeet({
+                (CoSkills_Utils_InstantManual_UnitAttributes_Conditions.checkIsMeet({
                     conditions               : conditions,
                     unit                     : unit,
                     tileMap                  : tileMap,
