@@ -14,18 +14,26 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/js-cookie": "^3.0.6",
     "@types/pako": "^2.0.4",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "jiti": "^2.7.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.72.0",
     "vite": "^8.3.0"
   },
   "dependencies": {
     "js-cookie": "^3.0.5",
+    "lucide-react": "^1.92.0",
     "pako": "^2.1.0",
-    "protobufjs": "^8.8.1"
+    "protobufjs": "^8.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

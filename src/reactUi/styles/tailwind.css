@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * TinyWars React UI — Multi-Theme Semantic Design Tokens
+ * Three selectable directions for visual co-design:
+ *   1. tactical-dark  : 暗钢战术风 (Days of Ruin dark steel + amber/radar cyan)
+ *   2. warroom-light  : 战情图轻明风 (Modern clean war-room + cobalt/vermilion)
+ *   3. command-glass  : 透明指挥终端风 (Translucent tactical HUD + luminous cyan)
+ * ============================================================================ */
+
+[data-tw-theme="tactical-dark"] {
+    --tw-bg-canvas: #0b1019;
+    --tw-bg-surface: #131c2b;
+    --tw-bg-elevated: #1b273b;
+    --tw-bg-subtle: #23324a;
+    --tw-bg-input: #0e1623;
+    --tw-bg-overlay: rgba(6, 10, 17, 0.78);
+
+    --tw-border-subtle: rgba(130, 160, 205, 0.18);
+    --tw-border-strong: rgba(143, 179, 240, 0.38);
+    --tw-border-accent: rgba(245, 184, 65, 0.65);
+
+    --tw-text-primary: #eef3fb;
+    --tw-text-secondary: #a8b9d4;
+    --tw-text-muted: #6f83a3;
+    --tw-text-on-accent: #0f141d;
+
+    --tw-accent-primary: #f5b841;
+    --tw-accent-primary-hover: #ffd06b;
+    --tw-accent-secondary: #38bdf8;
+    --tw-accent-glow: rgba(245, 184, 65, 0.24);
+
+    --tw-danger: #ef4444;
+    --tw-danger-hover: #f87171;
+    --tw-success: #22c55e;
+    --tw-warning: #f59e0b;
+
+    --tw-panel-shadow: 0 18px 44px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --tw-panel-blur: blur(8px);
+    --tw-radius-panel: 6px;
+    --tw-radius-control: 4px;
+    --tw-grid-line: rgba(96, 130, 185, 0.08);
+    --tw-corner-visible: 1;
+}
+
+[data-tw-theme="warroom-light"] {
+    --tw-bg-canvas: #eef2f7;
+    --tw-bg-surface: #ffffff;
+    --tw-bg-elevated: #f7f9fc;
+    --tw-bg-subtle: #e4ebf5;
+    --tw-bg-input: #f8fafd;
+    --tw-bg-overlay: rgba(15, 23, 42, 0.45);
+
+    --tw-border-subtle: rgba(30, 58, 108, 0.12);
+    --tw-border-strong: rgba(30, 58, 108, 0.24);
+    --tw-border-accent: rgba(29, 78, 216, 0.55);
+
+    --tw-text-primary: #111827;
+    --tw-text-secondary: #475569;
+    --tw-text-muted: #64748b;
+    --tw-text-on-accent: #ffffff;
+
+    --tw-accent-primary: #1d4ed8;
+    --tw-accent-primary-hover: #1e40af;
+    --tw-accent-secondary: #d97706;
+    --tw-accent-glow: rgba(29, 78, 216, 0.16);
+
+    --tw-danger: #dc2626;
+    --tw-danger-hover: #b91c1c;
+    --tw-success: #16a34a;
+    --tw-warning: #d97706;
+
+    --tw-panel-shadow: 0 12px 32px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.06);
+    --tw-panel-blur: blur(6px);
+    --tw-radius-panel: 12px;
+    --tw-radius-control: 8px;
+    --tw-grid-line: rgba(30, 64, 175, 0.06);
+    --tw-corner-visible: 0;
+}
+
+[data-tw-theme="command-glass"] {
+    --tw-bg-canvas: #070d16;
+    --tw-bg-surface: rgba(13, 24, 41, 0.72);
+    --tw-bg-elevated: rgba(20, 36, 60, 0.82);
+    --tw-bg-subtle: rgba(33, 56, 90, 0.6);
+    --tw-bg-input: rgba(8, 16, 29, 0.76);
+    --tw-bg-overlay: rgba(3, 8, 16, 0.66);
+
+    --tw-border-subtle: rgba(103, 232, 249, 0.22);
+    --tw-border-strong: rgba(56, 189, 248, 0.45);
+    --tw-border-accent: rgba(34, 211, 238, 0.8);
+
+    --tw-text-primary: #f0f9ff;
+    --tw-text-secondary: #bae6fd;
+    --tw-text-muted: #7dd3fc;
+    --tw-text-on-accent: #04131e;
+
+    --tw-accent-primary: #22d3ee;
+    --tw-accent-primary-hover: #67e8f9;
+    --tw-accent-secondary: #fbbf24;
+    --tw-accent-glow: rgba(34, 211, 238, 0.26);
+
+    --tw-danger: #fb7185;
+    --tw-danger-hover: #fda4af;
+    --tw-success: #34d399;
+    --tw-warning: #fbbf24;
+
+    --tw-panel-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(186, 230, 253, 0.16);
+    --tw-panel-blur: blur(18px);
+    --tw-radius-panel: 14px;
+    --tw-radius-control: 10px;
+    --tw-grid-line: rgba(34, 211, 238, 0.08);
+    --tw-corner-visible: 0;
+}
+
+.tw-tactical-grid {
+    background-image:
+        linear-gradient(to right, var(--tw-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--tw-grid-line) 1px, transparent 1px);
+    background-size: 28px 28px;
+}
+
+.tw-panel-surface {
+    background: var(--tw-bg-surface);
+    border: 1px solid var(--tw-border-subtle);
+    border-radius: var(--tw-radius-panel);
+    box-shadow: var(--tw-panel-shadow);
+    backdrop-filter: var(--tw-panel-blur);
+    -webkit-backdrop-filter: var(--tw-panel-blur);
+}
+
+.tw-elevated-surface {
+    background: var(--tw-bg-elevated);
+    border: 1px solid var(--tw-border-strong);
+    border-radius: var(--tw-radius-control);
+    backdrop-filter: var(--tw-panel-blur);
+    -webkit-backdrop-filter: var(--tw-panel-blur);
+}
+
+.tw-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.tw-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tw-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--tw-border-strong);
+    border-radius: 999px;
+}
+
+.tw-touch-scroll {
+    touch-action: pan-y;
+}
+
+@keyframes tw-modal-in {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.tw-animate-modal-in {
+    animation: tw-modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}

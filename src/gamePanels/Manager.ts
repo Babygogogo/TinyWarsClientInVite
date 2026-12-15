@@ -4,6 +4,7 @@ import {
     Stages_StageManager,
     ResManager,
     Ui_Utils_UiSkinHelpers,
+    GamePanels_ReactBridge,
     Logger,
     type Graphics_Constants,
     type Ui_Interfaces_IUiPanel,
@@ -32,12 +33,27 @@ export async function openPanel<T>(config: GamePanels_Types.PanelConfig<T>, open
     return addToQueue(config, () => doOpen(config, openData));
 }
 async function doOpen<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
+    if (GamePanels_ReactBridge.shouldHandlePanel(config)) {
+        return openViaReactBridge(config, openData);
+    }
+
     return getRunningPanel(config)
         ? openViaRunningPanel(config, openData)
         : (getCachedPanel(config)
             ? openViaCachedPanel(config, openData)
             : openViaCreatePanel(config, openData)
         );
+}
+async function openViaReactBridge<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
+    if ((getRunningPanel(config) == null) && (config.isExclusive)) {
+        await closeAllPanelsInLayerExcept(config.layer, [config]);
+    }
+
+    const panel = GamePanels_ReactBridge.openPanel(config, openData);
+    addRunningPanel(config, panel);
+
+    Logger.warn(`Panel opened via React bridge: ${config.skinName}`);
+    return panel;
 }
 async function openViaRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
     const panel = Helpers_Misc.getExisted(getRunningPanel(config), Utils_ClientErrorCode.ClientErrorCode.PanelManager_OpenViaRunningPanel_00);
@@ -107,6 +123,13 @@ async function doClose<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void
     const panel = getRunningPanel(config);
     if (panel == null) {
         // Logger.warn(`Panel close ignored because it's not opened: ${config.skinName}`);
+        return;
+    }
+
+    if (GamePanels_ReactBridge.isManagedAdapter(panel)) {
+        GamePanels_ReactBridge.closePanel(config);
+        deleteRunningPanel(config);
+        Logger.warn(`Panel closed via React bridge: ${config.skinName}`);
         return;
     }
 

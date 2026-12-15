@@ -37,6 +37,14 @@ function _onKeyDown(e: KeyboardEvent): void {
         return;
     }
 
+    const activeElement = document.activeElement;
+    if ((activeElement instanceof HTMLElement) && (key.toLowerCase() !== "escape")) {
+        const tagName = activeElement.tagName;
+        if ((tagName === "INPUT") || (tagName === "TEXTAREA") || (tagName === "SELECT") || (activeElement.isContentEditable)) {
+            return;
+        }
+    }
+
     if (((key.toLowerCase() === "s") && (e.ctrlKey)) ||
         ((key.toLowerCase() === " ") && (e.altKey))
     ) {

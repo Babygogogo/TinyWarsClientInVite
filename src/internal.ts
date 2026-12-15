@@ -482,6 +482,7 @@ export * as GameConfigs_Provider from "./gameConfigs/Provider.ts";
 export * as GameModes_Constants from "./gameModes/Constants.ts";
 export * as GameModes_Utils from "./gameModes/Utils.ts";
 export * as GamePanels_Dict from "./gamePanels/Dict.ts";
+export * as GamePanels_ReactBridge from "./gamePanels/ReactBridge.ts";
 export * as GamePanels_Manager from "./gamePanels/Manager.ts";
 export * as GamePanels_Types from "./gamePanels/Types.ts";
 export * as GameVersions_Constants from "./gameVersions/Constants.ts";
