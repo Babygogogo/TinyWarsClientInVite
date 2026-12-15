@@ -751,7 +751,7 @@ function evalActCurrentProduceMaterial(action: WeaFillUnitOnMapExpr, tile: Tiles
     }
 }
 function evalActCurrentPromotion(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile): number {
-    const defaultValue    = tile.getGameConfig().getUnitMaxPromotion();
+    const defaultValue    = 0;
     const act             = action.getActCurrentPromotion();
     if (!act) {
         return defaultValue;

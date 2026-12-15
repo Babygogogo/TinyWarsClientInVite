@@ -95,6 +95,7 @@ export class UiPlayerRuleRenderer extends Ui_Components_UiListItemRenderer.UiLis
             case PlayerRules_Constants.RuleTypeId.WarRoomAiCoId                   : return this._onTapAsWarRoomAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.CampaignAiCoId                  : return this._onTapAsCampaignAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.CampaignSkinId                  : return this._onTapAsCampaignSkinId(openData);
+            case PlayerRules_Constants.RuleTypeId.RlwAiCoId                       : return this._onTapAsRlwAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.AttackPowerModifier             : return this._onTapAsAttackPowerModifier(openData);
             case PlayerRules_Constants.RuleTypeId.DefenseModifier                 : return this._onTapAsDefenseModifier(openData);
             case PlayerRules_Constants.RuleTypeId.LuckLowerLimit                  : return this._onTapAsLuckLowerLimit(openData);
@@ -1059,6 +1060,39 @@ export class UiPlayerRuleRenderer extends Ui_Components_UiListItemRenderer.UiLis
             });
         });
     }
+    private _onTapAsRlwAiCoId(openData: DataForUiPlayerRuleRenderer): void {
+        const gcData     = openData.gcData;
+        const playerRule = openData.playerRule;
+
+        checkAndSetCustomWarRuleId(openData.instanceWarRule, () => {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseMultiCoIdPanel, {
+                gameConfig         : gcData,
+                currentCoIdArray   : Helpers_Collection.getNonNullElements([playerRule.getRlwAiCoId()]),
+                availableCoIdArray : gcData.getEnabledCoArrayForAi().filter(v => v.getCoCategoryId() !== Cos_Constants.CategoryId.Random).map(v => v.getCoId()),
+                minChooseCount     : null,
+                maxChooseCount     : 1,
+                isBan              : false,
+                callbackOnConfirm  : newCoIdArray => {
+                    const ruleType = openData.playerRuleType;
+                    if (!openData.getIsBatch()) {
+                        playerRule.setRlwAiCoId(newCoIdArray[0] ?? null);
+                        Notifications_Dispatcher.dispatch(
+                            "RuleEditor_PlayerRuleChanged",
+                            { playerIndex : playerRule.getPlayerIndex(), ruleType : ruleType },
+                        );
+                    } else {
+                        for (const p of openData.warRuleCommonData.getPlayerRuleList()) {
+                            p.setRlwAiCoId(newCoIdArray[0] ?? null);
+                            Notifications_Dispatcher.dispatch(
+                                "RuleEditor_PlayerRuleChanged",
+                                { playerIndex : p.getPlayerIndex(), ruleType : ruleType },
+                            );
+                        }
+                    }
+                },
+            });
+        });
+    }
     private _onTapAsCampaignSkinId(openData: DataForUiPlayerRuleRenderer): void {
         const playerRule = openData.playerRule;
 
@@ -1235,6 +1269,7 @@ export class UiPlayerRuleRenderer extends Ui_Components_UiListItemRenderer.UiLis
             case PlayerRules_Constants.RuleTypeId.WarRoomAiCoId                   : return this._updateViewAsWarRoomAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.CampaignAiCoId                  : return this._updateViewAsCampaignAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.CampaignSkinId                  : return this._updateViewAsCampaignSkinId(openData);
+            case PlayerRules_Constants.RuleTypeId.RlwAiCoId                       : return this._updateViewAsRlwAiCoId(openData);
             case PlayerRules_Constants.RuleTypeId.AttackPowerModifier             : return this._updateViewAsAttackPowerModifier(openData);
             case PlayerRules_Constants.RuleTypeId.DefenseModifier                 : return this._updateViewAsDefenseModifier(openData);
             case PlayerRules_Constants.RuleTypeId.LuckLowerLimit                  : return this._updateViewAsLuckLowerLimit(openData);
@@ -1471,6 +1506,14 @@ export class UiPlayerRuleRenderer extends Ui_Components_UiListItemRenderer.UiLis
     private _updateViewAsCampaignAiCoId(openData: DataForUiPlayerRuleRenderer): void {
         const coId      = openData.playerRule.getCampaignAiCoId();
         const label     = this._labelValue;
+        label.setText(coId == null ? `--` : (openData.gcData.getCoNameAndTierText(coId) ?? Lang_Constants.UndefinedError));
+        label.setTextColor(coId == null ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Green);
+
+        this._applySettingsForWholeTouch(openData.canModify);
+    }
+    private _updateViewAsRlwAiCoId(openData: DataForUiPlayerRuleRenderer): void {
+        const coId  = openData.playerRule.getRlwAiCoId();
+        const label = this._labelValue;
         label.setText(coId == null ? `--` : (openData.gcData.getCoNameAndTierText(coId) ?? Lang_Constants.UndefinedError));
         label.setTextColor(coId == null ? Graphics_Constants.ColorValue.White : Graphics_Constants.ColorValue.Green);
 

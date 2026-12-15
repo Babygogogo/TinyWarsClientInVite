@@ -49,12 +49,14 @@ export function checkIsImmuneToWeatherForDamageCalculatorPanel({
     unitTypeId,
     tileTypeId,
     weatherTypeId,
+    isCoOnboard,
 }: {
     cfg             : SelfUnitCommonAttributes | null | undefined;
     gameConfig      : GameConfigs_GameConfig.GameConfig;
     unitTypeId      : number;
     tileTypeId      : number;
     weatherTypeId   : number;
+    isCoOnboard     : boolean;
 }): boolean {
     return (cfg?.getImmuneToWeathers()?.getIsImmune() ?? false)
         && CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Conditions.checkIsMeetForDamageCalculatorPanel({
@@ -63,5 +65,6 @@ export function checkIsImmuneToWeatherForDamageCalculatorPanel({
             unitTypeId    : unitTypeId,
             tileTypeId    : tileTypeId,
             weatherTypeId : weatherTypeId,
+            isCoOnboard   : isCoOnboard,
         });
 }

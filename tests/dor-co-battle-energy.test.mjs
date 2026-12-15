@@ -43,8 +43,8 @@ const runtime = (async () => {
         convertGridIndex: raw => raw ?? null,
       },
     },
-    CoSkills_Utils_InstantMisc_SelfFundAfterBattle: { getTotalOffset: () => 0 },
-    CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion: { getTotalOffset: () => 0 },
     Destructions_Utils: { destroyUnitOnMapForWarDamageCalculator() {} },
     Visibilities_Utils: { getObserverTeamIndexListForUnitOnMap: () => null },
     Units_Constants: {
@@ -119,6 +119,7 @@ function createPlayer({
     getCoCurrentEnergy: () => energy,
     getCoMaxEnergy: () => coMaxEnergy,
     getCoCurrentSkills: () => [],
+    getCoEnergyGrowthPercentageOffsetByCo: () => 0,
     getCoZoneRadius: () => 2,
     getCoGridIndexListOnMap: () => [],
     checkIsInCoZone: () => true,

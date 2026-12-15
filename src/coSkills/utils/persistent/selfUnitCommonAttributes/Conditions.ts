@@ -44,6 +44,13 @@ export function checkIsMeet({
         return false;
     }
 
+    {
+        const conIsCoOnboard = conditions.getIsCoOnboard();
+        if ((conIsCoOnboard != null) && (conIsCoOnboard !== isCoOnboard)) {
+            return false;
+        }
+    }
+
     if ((!isCoOnboard)                                                  &&
         (!isInCozByPreviewSettings)                                     &&
         (!gridIndex.checkIsInsideCoSkillArea({
@@ -64,12 +71,14 @@ export function checkIsMeetForDamageCalculatorPanel({
     unitTypeId,
     tileTypeId,
     weatherTypeId,
+    isCoOnboard,
 }: {
     conditions      : AuxiliaryTypes_AuxiliaryTypes.Undefinable<Conditions>;
     gameConfig      : GameConfigs_GameConfig.GameConfig;
     unitTypeId      : number;
     tileTypeId      : number;
     weatherTypeId   : number;
+    isCoOnboard     : boolean;
 }): boolean {
     if (conditions == null) {
         return false;
@@ -85,6 +94,13 @@ export function checkIsMeetForDamageCalculatorPanel({
 
     if (!gameConfig.checkIsWeatherTypeInCategory(weatherTypeId, conditions.getWeatherCategoryId())) {
         return false;
+    }
+
+    {
+        const conIsCoOnboard = conditions.getIsCoOnboard();
+        if ((conIsCoOnboard != null) && (conIsCoOnboard !== isCoOnboard)) {
+            return false;
+        }
     }
 
     return true;

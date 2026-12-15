@@ -8,8 +8,11 @@ import {
     Lang_Utils,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
+    RogueLike_Constants,
+    RogueLike_Mains_Provider,
     Ui_Components_UiPanel,
     Timer_TimerModel,
+    Users_Model,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
@@ -25,6 +28,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _layoutCampaign!           : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _labelCampaign1!           : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelCampaign2!           : Ui_Interfaces_IUiLabel.IUiLabel;
+
+    private readonly _groupRogueLike!           : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _btnRogueLike!             : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _layoutRogueLike!          : Ui_Interfaces_IUiLayout.IUiLayout;
+    private readonly _labelRogueLike1!          : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _labelRogueLike2!          : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private readonly _groupCreateWarRoom!       : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _btnCreateWarRoom!         : Ui_Interfaces_IUiButton.IUiButton;
@@ -54,6 +63,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMultiPlayer,     callback : this._onTouchedBtnMultiPlayer },
             { ui : this._btnRanking,         callback : this._onTouchedBtnRanking },
             { ui : this._btnCampaign,        callback : this._onTouchedBtnCampaign },
+            { ui : this._btnRogueLike,       callback : this._onTouchedBtnRogueLike },
             { ui : this._btnCreateWarRoom,   callback : this._onTouchedBtnCreateWarRoom },
             { ui : this._btnCreateCustomWar, callback : this._onTouchedBtnCreateCustomWar },
             { ui : this._btnContinueWar,     callback : this._onTouchedBtnContinueWar },
@@ -67,6 +77,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetCreateCustomWarPublicInfoList },
             { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
             { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "MsgRlwGetUserSaveTimestamps",         callback : this._onNotifyRlwSaveChanged },
+            { type : "MsgRlwStartRun",                      callback : this._onNotifyRlwSaveChanged },
+            { type : "MsgRlwAbandonRun",                    callback : this._onNotifyRlwSaveChanged },
+            { type : "MsgRlwConfirmLevelClear",             callback : this._onNotifyRlwSaveChanged },
+            { type : "MsgRlwDiscardPendingLevelClear",      callback : this._onNotifyRlwSaveChanged },
+            { type : "MsgRlwLevelClearValidated",           callback : this._onNotifyRlwSaveChanged },
         ]);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -97,6 +113,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateCampaignsPanel, void 0);
+    }
+    private _onTouchedBtnRogueLike(): void {
+        this.closePanel();
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
+        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
     }
     private _onTouchedBtnCreateWarRoom(): void {
         this.closePanel();
@@ -146,6 +168,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgMpwWatchGetRequestedWarIdArray(): void {
         this._updateBtnMultiPlayer();
     }
+    private _onNotifyRlwSaveChanged(): void {
+        this._updateBtnRogueLike();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////
     // Private functions.
@@ -154,12 +179,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
+        this._updateBtnRogueLike();
     }
 
     private _updateComponentsForLanguage(): void {
         const languageType2 = Lang_Utils.getSecondaryLanguageType();
         this._labelCampaign1.setLangText(Lang_TextType.TextType.B1135);
         this._labelCampaign2.setLangText(Lang_TextType.TextType.B1135, languageType2);
+        this._labelRogueLike1.setLangText(Lang_TextType.TextType.RogueLike);
+        this._labelRogueLike2.setLangText(Lang_TextType.TextType.RogueLike, languageType2);
         this._labelCreateWarRoom1.setLangText(Lang_TextType.TextType.B0614);
         this._labelCreateWarRoom2.setLangText(Lang_TextType.TextType.B0614, languageType2);
         this._labelCreateCustomWar1.setLangText(Lang_TextType.TextType.B0603);
@@ -168,9 +196,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelContinueWar2.setLangText(Lang_TextType.TextType.B0024, languageType2);
 
         this._layoutCampaign.arrangeItems();
+        this._layoutRogueLike.arrangeItems();
         this._layoutCreateWarRoom.arrangeItems();
         this._layoutCreateCustomWar.arrangeItems();
         this._layoutContinueWar.arrangeItems();
+        this._updateBtnRogueLike();
     }
 
     private async _updateBtnMultiPlayer(): Promise<void> {
@@ -182,6 +212,29 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (await MultiPlayerWar_Model_MpwModel.checkIsRedForMyMrwWars())   ||
             (await MultiRankRoom_Model_MrrModel.checkIsRed()),
         );
+    }
+
+    private async _updateBtnRogueLike(): Promise<void> {
+        const userId = Users_Model.getSelfUserId();
+        if ((!Users_Model.getIsLoggedIn()) || (userId == null) || ((userId >= 10000) && (userId <= 10099))) {
+            this._btnRogueLike.setRedVisible(false);
+            this._labelRogueLike2.setLangText(Lang_TextType.TextType.RogueLike, Lang_Utils.getSecondaryLanguageType());
+            this._layoutRogueLike.arrangeItems();
+            return;
+        }
+
+        const worldSave = await RogueLike_Mains_Provider.getWorldSave();
+        if (worldSave?.getPendingLevelClear() != null) {
+            this._btnRogueLike.setRedVisible(true);
+            this._labelRogueLike2.setLangText(Lang_TextType.TextType.RlwPendingClear);
+        } else if ((worldSave != null) && (worldSave.getPhase() !== RogueLike_Constants.RunPhase.Completed)) {
+            this._btnRogueLike.setRedVisible(true);
+            this._labelRogueLike2.setLangText(Lang_TextType.TextType.RlwContinueRun);
+        } else {
+            this._btnRogueLike.setRedVisible(false);
+            this._labelRogueLike2.setLangText(Lang_TextType.TextType.RogueLike, Lang_Utils.getSecondaryLanguageType());
+        }
+        this._layoutRogueLike.arrangeItems();
     }
 
     protected async _showOpenAnimation(): Promise<void> {
@@ -209,16 +262,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             endProps   : { customAlpha : 1, customX : 0 },
         });
         Tween_Executor.Executor.reset({
+            obj        : this._groupRogueLike,
+            beginProps : { customAlpha : 0, customX : -40 },
+            endProps   : { customAlpha : 1, customX : 0 },
+            waitTime   : 50,
+        });
+        Tween_Executor.Executor.reset({
             obj        : this._groupCreateWarRoom,
             beginProps : { customAlpha : 0, customX : -40 },
             endProps   : { customAlpha : 1, customX : 0 },
-            waitTime   : 66,
+            waitTime   : 100,
         });
         Tween_Executor.Executor.reset({
             obj        : this._groupCreateCustomWar,
             beginProps : { customAlpha : 0, customX : -40 },
             endProps   : { customAlpha : 1, customX : 0 },
-            waitTime   : 133,
+            waitTime   : 150,
         });
         Tween_Executor.Executor.reset({
             obj        : this._groupContinueWar,
@@ -248,6 +307,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         Tween_Executor.Executor.reset({
             obj        : this._groupCampaign,
+            beginProps : { customAlpha : 1, customX : 0 },
+            endProps   : { customAlpha : 0, customX : -40 },
+        });
+        Tween_Executor.Executor.reset({
+            obj        : this._groupRogueLike,
             beginProps : { customAlpha : 1, customX : 0 },
             endProps   : { customAlpha : 0, customX : -40 },
         });

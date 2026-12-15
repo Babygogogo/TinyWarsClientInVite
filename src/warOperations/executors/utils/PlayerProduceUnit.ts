@@ -55,8 +55,9 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     const playerIndexInTurn     = playerInTurn.getPlayerIndex();
     const tile                  = tileMap.getTile(gridIndex);
     const productionSkillCfg    = tile.getEffectiveSelfUnitProductionSkillCfg(playerIndexInTurn);
+    const baseCost              = Math.max(0, unitTemplateCfg.getProductionCost() + playerInTurn.getUnitCostOffset(unitType));
     const finalCost             = Math.floor(
-        unitTemplateCfg.getProductionCost()                 *
+        baseCost                                            *
         (productionSkillCfg?.getCostMultiplierPct() ?? 100) *
         Units_Utils_Common.getNormalizedHp(unitHp)          *
         playerInTurn.getUnitCostModifier(unitType)          /
@@ -229,8 +230,9 @@ function handlePlayerProduceUnit(war: BaseWar_Model_War.War, action: WoPlayerPro
         const skillCfg          = tileMap.getTile(tileGridIndex).getEffectiveSelfUnitProductionSkillCfg(playerIndex);
         const unitTemplateCfg   = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType));
         const cfgCost           = unitTemplateCfg.getProductionCost();
+        const baseCost          = Math.max(0, cfgCost + playerInTurn.getUnitCostOffset(unitType));
         const cost              = Math.floor(
-            cfgCost
+            baseCost
             * (skillCfg ? (skillCfg.getCostMultiplierPct()) : 100)
             * Units_Utils_Common.getNormalizedHp(unitHp)
             * playerInTurn.getUnitCostModifier(unitType)

@@ -378,7 +378,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-        if (war.getCampaignMapData()) {
+        if (war.getCampaignMapData() || war.getRogueLikeMapData()) {
             FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             return;
         }
@@ -655,6 +655,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const label = this._labelRuleAvailability;
         if (this.getOpenData()?.war.getCampaignMapData()) {
             label.setLangText(Lang_TextType.TextType.B1135);
+        } else if (this.getOpenData()?.war.getRogueLikeMapData()) {
+            label.setLangText(Lang_TextType.TextType.RogueLike);
         } else {
             const availability = templateWarRule?.getRuleAvailability();
             let count           = 0;

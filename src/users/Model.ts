@@ -162,6 +162,9 @@ export function getIsSelfAutoTourneyCommittee(): boolean {
 export function getIsSelfCampaignManager(): boolean {
     return !!getSelfUserPrivilege()?.getIsCampaignManager();
 }
+export function getIsSelfRogueLikeManager(): boolean {
+    return !!getSelfUserPrivilege()?.getIsRogueLikeManager();
+}
 
 export function getSelfNickname(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<string> {
     return getSelfInfo()?.getNickname();

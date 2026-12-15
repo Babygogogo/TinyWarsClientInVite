@@ -132,6 +132,7 @@ export function getTotalOffsetPctForDamageCalculatorPanel({
             unitTypeId    : unitTypeId,
             tileTypeId    : tileTypeId,
             weatherTypeId : weatherTypeId,
+            isCoOnboard   : isCoOnboard,
         }))
     ) {
         return 0;

@@ -53,3 +53,19 @@ export const enum CoZoneRadiusOffset {
 export const enum AdditionalCoSkillIdList {
     MaxCount = 100,
 }
+
+export const enum TalentDraw {
+    MaxPendingTicketsCount = 50,
+    MinChoiceCount         = 1,
+    MaxChoiceCount         = 10,
+    DefaultChoiceCount     = 3,
+    MinDrawCount           = 1,
+    MaxDrawCount           = 10,
+    DefaultDrawCount       = 1,
+    RarityCount            = 3,
+    MinUnusedDrawScore     = 0,
+    MaxUnusedDrawScore     = 1000000,
+    DefaultUnusedDrawScore = 100,
+}
+
+export const DefaultTalentDrawRarityWeightMultipliers: readonly number[] = [80, 50, 15];

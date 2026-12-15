@@ -1,6 +1,7 @@
 import {
     NormalMap_Model_NormalMapModel,
     Campaigns_Managements_Provider,
+    RogueLike_Managements_Provider,
     GamePanels_Dict,
     Helpers_Misc,
     Users_Model,
@@ -32,6 +33,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnManageBroadcast!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnAutoTourneyManagement! : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnCampaignManagement!    : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnRogueLikeManagement!   : Ui_Interfaces_IUiButton.IUiButton;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -46,6 +48,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnManageBroadcast,         callback : this._onTouchedBtnManageBroadcast },
             { ui : this._btnAutoTourneyManagement,   callback : this._onTouchedBtnAutoTourneyManagement },
             { ui : this._btnCampaignManagement,      callback : this._onTouchedBtnCampaignManagement },
+            { ui : this._btnRogueLikeManagement,     callback : this._onTouchedBtnRogueLikeManagement },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -85,6 +88,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onTouchedBtnCampaignManagement(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CmCampaignListPanel, void 0);
     }
+    private _onTouchedBtnRogueLikeManagement(): void {
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RmCampaignListPanel, void 0);
+    }
 
     private _updateView(): void {
         this._updateComponentsForLanguage();
@@ -100,6 +106,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnManageBroadcast.setLangText(Lang_TextType.TextType.B0880);
         this._btnAutoTourneyManagement.setLangText(Lang_TextType.TextType.B1036);
         this._btnCampaignManagement.setLangText(Lang_TextType.TextType.B1133);
+        this._btnRogueLikeManagement.setLangText(Lang_TextType.TextType.RogueLikeManagement);
     }
 
     private async _updateGroupButtons(): Promise<void> {
@@ -121,6 +128,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             ((await Campaigns_Managements_Provider.getDesigningCampaignIdArray())?.length)
         ) {
             group.addItem(this._btnCampaignManagement, false);
+        }
+        if ((Users_Model.getIsSelfRogueLikeManager())                                ||
+            ((await RogueLike_Managements_Provider.getDesigningCampaignIdArray())?.length)
+        ) {
+            group.addItem(this._btnRogueLikeManagement, false);
         }
 
         group.arrangeItems();

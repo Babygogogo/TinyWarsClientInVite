@@ -18,6 +18,8 @@ export interface IUiButton extends Ui_Interfaces_IUiContainer.IUiContainer {
 
     setTextColor(color: number): void;
 
+    setTextBold(isBold: boolean): void;
+
     setText(text: string): void;
     setLangText(langTextType: Lang_TextType.TextType, languageType?: Lang_Constants.LanguageType): void;
 

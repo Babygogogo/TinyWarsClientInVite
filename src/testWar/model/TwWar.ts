@@ -214,6 +214,7 @@ async function _createInitialPlayerManagerDataForTw(mapRawData: MapRawData, game
         playersCountUnneutral : playersCountUnneutral,
         ruleAvailability      : templateWarRule.getRuleAvailability() ?? null,
         isCampaignMap         : mapRawData.getCampaignMapData() != null,
+        isRogueLikeMap        : mapRawData.getRogueLikeMapData() != null,
     }))                                                                     ||
         (playerRuleList.length !== playersCountUnneutral)
     ) {
@@ -282,5 +283,8 @@ function _createInitialSinglePlayerData(data: DataForCreateSinglePlayerData): Se
         markedGridArray             : [],
         hiddenGridMarkTypeIdArray   : [],
         deprecatedMarkedGridIdArray : [],
+        ownedTalentArray            : [],
+        pendingTalentDrawTicketArray: [],
+        activeTalentDraw            : null,
     });
 }

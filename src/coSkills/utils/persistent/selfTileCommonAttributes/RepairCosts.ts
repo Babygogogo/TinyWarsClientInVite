@@ -5,7 +5,7 @@ import {
 } from "../../../../internal.ts";
 import type { SelfTileCommonAttributes } from "../../../../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileCommonAttributes.ts";
 
-export function getMultiplierPct({
+export function getPercentageOffset({
     cfg,
     ...context
 }: {
@@ -17,8 +17,9 @@ export function getMultiplierPct({
     coZoneRadius                : number;
     getCoGridIndexArrayOnMap    : () => AuxiliaryTypes_GridIndex.GridIndex[];
 }): number | null {
-    const multiplierPct = cfg?.getRepairCosts()?.getMultiplierPct();
-    if ((multiplierPct == null) ||
+    const costEffect = cfg?.getRepairCosts();
+    if ((costEffect == null) ||
+        (!costEffect.checkHasPercentageOffset()) ||
         (!CoSkills_Utils_Persistent_SelfTileCommonAttributes_Conditions.checkIsMeet({
             ...context,
             conditions : cfg?.getConditions(),
@@ -27,5 +28,5 @@ export function getMultiplierPct({
         return null;
     }
 
-    return multiplierPct;
+    return costEffect.getPercentageOffset();
 }

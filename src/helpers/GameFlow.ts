@@ -18,6 +18,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    type GamePanels_Types,
     type Geometries_Constants,
     Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
@@ -57,6 +58,11 @@ import {
     ReplayWar_Model_RwProxy,
     type ReplayWar_View_RwReplayListPanel,
     ResManager,
+    RogueLike_Constants,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    RogueLike_Managements_Gateway,
+    RogueLike_Utils,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_ProviderForDualWars,
@@ -165,6 +171,9 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     AutoTourneys_Rooms_Gateway.init();
     Campaigns_Mains_Gateway.init();
     Campaigns_Managements_Gateway.init();
+    RogueLike_Mains_Gateway.init();
+    RogueLike_Mains_Provider.init();
+    RogueLike_Managements_Gateway.init();
     Gm_Model_GmProxy.init();
 
     _removeLoadingDom();
@@ -310,7 +319,7 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
 }): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw())
+    const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw() || warData.getSettingsForRlw())
         ? await SinglePlayerWars_ProviderForDualWars.loadWar({
             warData                     : warData,
             slotIndex                   : slotIndex,
@@ -402,6 +411,8 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
         (warType === WarTypes_Constants.WarTypeId.CampFog) || (warType === WarTypes_Constants.WarTypeId.CampStd)
     ) {
         _gotoSpmWarListPanel();
+    } else if ((warType === WarTypes_Constants.WarTypeId.RlwFog) || (warType === WarTypes_Constants.WarTypeId.RlwStd)) {
+        gotoRlwCampPanel();
     } else if (warType === WarTypes_Constants.WarTypeId.Me) {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, {
             currentSlotIndex     : 0,
@@ -541,6 +552,16 @@ export function gotoCampaignCreateMapsPanel(campaignId: number): void {
     });
 }
 
+export function gotoRlwCampaignListPanel(): void {
+    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel]);
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
+}
+
+export function gotoRlwCampPanel(): void {
+    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel]);
+    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampPanel, void 0);
+}
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Callbacks.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -586,6 +607,7 @@ function _onMsgUserLogin(): void {
         if (mcwWar) {
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonSyncWar(mcwWar, Wars_Constants.SyncRequestTypeId.ReconnectionRequest);
         }
+        void RogueLike_Mains_Provider.recoverOnReconnect();
     }
 }
 function _onMsgUserSilentLogin(): void {
@@ -614,6 +636,7 @@ function _onMsgUserLogout(): void {
 function _resetToLogin(): void {
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
+    RogueLike_Mains_Provider.resetUserSaveCache();
     gotoLogin();
 }
 
@@ -642,7 +665,7 @@ function _removeLoadingDom(): void {
     }
 }
 
-export function unloadAllWarsAndOpenCommonPanels(): void {
+export function unloadAllWarsAndOpenCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<unknown>[] = []): void {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
@@ -654,6 +677,7 @@ export function unloadAllWarsAndOpenCommonPanels(): void {
         GamePanels_Dict.getDict().BroadcastPanel,
         GamePanels_Dict.getDict().LobbyBackgroundPanel,
         GamePanels_Dict.getDict().LobbyTopRightPanel,
+        ...extraPanelExceptions,
     ]);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBackgroundPanel, void 0);
@@ -780,7 +804,18 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
             availableNumberArray : templateWarRuleArray.map(v => v.getRuleId()),
             showNumber           : true,
             getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B1242),
-            getNumberMainText    : ruleId => Lang_Utils.getLanguageText({ textArray : templateWarRuleArray.find(v => (v.getRuleId()) === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError,
+            getNumberMainText    : ruleId => {
+                const ruleName = Lang_Utils.getLanguageText({ textArray : templateWarRuleArray.find(v => (v.getRuleId()) === ruleId)?.getRuleNameArray() }) ?? Lang_Constants.UndefinedError;
+                const diffRule = mapRawData.getRogueLikeMapData()?.getDifficultyRuleArray().find(v => v.getTemplateWarRuleId() === ruleId);
+                if (diffRule == null) {
+                    return ruleName;
+                }
+                const diffId = diffRule.getDifficultyId() as RogueLike_Constants.DifficultyId;
+                if (!RogueLike_Constants.AllDifficultyIdArray.includes(diffId)) {
+                    return ruleName;
+                }
+                return `${ruleName} (${Lang_Utils.getText(RogueLike_Utils.getDifficultyNameTextType(diffId))})`;
+            },
             callbackOnConfirm    : ruleId => {
                 const warRule = templateWarRuleArray.find(v => (v.getRuleId()) === ruleId);
                 if (warRule) {

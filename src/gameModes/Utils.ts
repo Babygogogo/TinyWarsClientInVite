@@ -45,6 +45,8 @@ export function getGameModeIdByWarData(warData: SerialWar): GameModes_Constants.
         return GameModes_Constants.ModeId.WarRoom;
     } else if (warData.getSettingsForCaw()) {
         return GameModes_Constants.ModeId.SingleCampaign;
+    } else if (warData.getSettingsForRlw()) {
+        return GameModes_Constants.ModeId.SingleRogueLike;
     } else {
         return null;
     }
@@ -67,6 +69,8 @@ export function getEnum(warType: WarTypes_Constants.WarTypeId): GameModes_Consta
         case WarTypes_Constants.WarTypeId.MmwStd      : return GameModes_Constants.ModeId.UnrankedMatch;
         case WarTypes_Constants.WarTypeId.MrwFog      : return GameModes_Constants.ModeId.RankedMatch;
         case WarTypes_Constants.WarTypeId.MrwStd      : return GameModes_Constants.ModeId.RankedMatch;
+        case WarTypes_Constants.WarTypeId.RlwFog      : return GameModes_Constants.ModeId.SingleRogueLike;
+        case WarTypes_Constants.WarTypeId.RlwStd      : return GameModes_Constants.ModeId.SingleRogueLike;
         case WarTypes_Constants.WarTypeId.ScwFog      : return GameModes_Constants.ModeId.SingleCustom;
         case WarTypes_Constants.WarTypeId.ScwStd      : return GameModes_Constants.ModeId.SingleCustom;
         case WarTypes_Constants.WarTypeId.SfwFog      : return GameModes_Constants.ModeId.SingleSandbox;

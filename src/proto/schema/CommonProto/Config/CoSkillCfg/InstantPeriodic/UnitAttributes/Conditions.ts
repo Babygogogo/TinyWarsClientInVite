@@ -7,6 +7,7 @@ export interface ConditionsJson extends $ProtoSchemaJsonBase {
     tileCategoryId?: number | null | undefined;
     unitLoadedStateId?: number | null | undefined;
     timing?: number | null | undefined;
+    isCoOnboard?: boolean | null | undefined;
 }
 
 export class Conditions extends $ProtoSchemaBase {
@@ -15,6 +16,7 @@ export class Conditions extends $ProtoSchemaBase {
     private _tileCategoryId?: number | null | undefined;
     private _unitLoadedStateId?: number | null | undefined;
     private _timing?: number | null | undefined;
+    private _isCoOnboard?: boolean | null | undefined;
 
     public static fromJson(obj: ConditionsJson): Conditions {
         return new Conditions().loadJson(obj);
@@ -25,6 +27,7 @@ export class Conditions extends $ProtoSchemaBase {
         this.setTileCategoryId(obj.tileCategoryId);
         this.setUnitLoadedStateId(obj.unitLoadedStateId);
         this.setTiming(obj.timing);
+        this.setIsCoOnboard(obj.isCoOnboard);
         return this;
     }
     public override toJson(obj?: ConditionsJson): ConditionsJson {
@@ -53,6 +56,11 @@ export class Conditions extends $ProtoSchemaBase {
         {
             const value = this.getTiming();
             (value != null) && (obj.timing = value);
+        }
+
+        {
+            const value = this.getIsCoOnboard();
+            (value != null) && (obj.isCoOnboard = value);
         }
         return obj;
     }
@@ -93,6 +101,13 @@ export class Conditions extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getIsCoOnboard();
+            if (value != null) {
+                writer.uint32(48).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -124,6 +139,10 @@ export class Conditions extends $ProtoSchemaBase {
 
                 case 5:
                     msg.setTiming(reader.int32());
+                    break;
+
+                case 6:
+                    msg.setIsCoOnboard(reader.bool());
                     break;
 
                 default:
@@ -211,5 +230,15 @@ export class Conditions extends $ProtoSchemaBase {
         } else {
             this._timing = value;
         }
+    }
+
+    public checkHasIsCoOnboard(): boolean {
+        return this._isCoOnboard != null;
+    }
+    public getIsCoOnboard(): boolean | null | undefined {
+        return this._isCoOnboard;
+    }
+    public setIsCoOnboard(value: boolean | null | undefined): void {
+        this._isCoOnboard = value;
     }
 }

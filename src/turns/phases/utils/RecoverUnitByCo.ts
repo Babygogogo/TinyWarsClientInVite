@@ -7,6 +7,8 @@ import {
     Turns_Phases_Utils_SortRepairUnits,
     Units_Constants,
     Visibilities_Utils,
+    type BaseWar_Model_BwWarStatisticsManager,
+    type BaseWar_Model_War,
     type Turns_Manager,
     type Units_Unit,
 } from "../../../internal.ts";
@@ -211,7 +213,158 @@ export function runAsLocalWar(turnManager: Turns_Manager.Manager, timing: number
                 }
             }
         }
+
+        {
+            const attributes = skillCfg?.getInstantPeriodic()?.getEnemyUnitAttributes();
+            const hpCfg      = attributes?.getHp();
+            const conditions = attributes?.getConditions();
+            const actOffset  = hpCfg?.getActOffset();
+            if ((hpCfg != null) && (conditions != null) && (actOffset != null) && (conditions.getTiming() === timing)) {
+                const teamIndex   = player.getTeamIndex();
+                const targetUnits : Units_Unit.Unit[] = [];
+                for (const unit of unitMap.getAllUnits()) {
+                    if ((unit.getTeamIndex() === teamIndex) ||
+                        (!CoSkills_Utils_InstantPeriodic_Conditions.checkIsMeetForEnemyUnitAttributes({
+                            conditions                  : conditions,
+                            timing                      : timing,
+                            unit                        : unit,
+                            tileMap                     : tileMap,
+                            gameConfig                  : gameConfig,
+                            getSkillUserCoGridIndexList : getCoGridIndexArrayOnMap,
+                            skillUserCoZoneRadius       : coZoneRadius,
+                        }))
+                    ) {
+                        continue;
+                    }
+
+                    targetUnits.push(unit);
+                }
+
+                const actCostMultiplierPct = hpCfg.getActCostMultiplierPct();
+                const isCostingFund        = (actOffset > 0) !== (actCostMultiplierPct > 0);
+                const absCostModifier      = Math.abs(actCostMultiplierPct) / 100;
+                const costModifier         = isCostingFund ? absCostModifier : -absCostModifier;
+                for (const unit of targetUnits.sort(Turns_Phases_Utils_SortRepairUnits.sorterForRepairUnits)) {
+                    const normalizedMaxHp       = unit.getNormalizedMaxHp();
+                    const normalizedCurrentHp   = unit.getNormalizedCurrentHp();
+                    const currentFund           = player.getFund();
+                    const revisedProductionCost = unit.getProductionFinalCost() * costModifier;
+                    const currentHp             = unit.getCurrentHp();
+
+                    if (actOffset >= 0) {
+                        const normalizedRepairHp = revisedProductionCost <= 0
+                            ? Math.min(
+                                normalizedMaxHp - normalizedCurrentHp,
+                                actOffset,
+                            )
+                            : Math.min(
+                                normalizedMaxHp - normalizedCurrentHp,
+                                actOffset,
+                                Math.floor(Math.max(0, currentFund) * normalizedMaxHp / revisedProductionCost),
+                            );
+                        const repairAmount = (normalizedRepairHp + normalizedCurrentHp) * Units_Constants.Hp.Normalizer - currentHp;
+
+                        if (repairAmount > 0) {
+                            unit.addCurrentHp(repairAmount);
+
+                            const offsetFund = (normalizedRepairHp === 0) || (revisedProductionCost === 0)
+                                ? 0
+                                : -Math.floor(normalizedRepairHp * revisedProductionCost / normalizedMaxHp);
+                            if (offsetFund !== 0) {
+                                player.addAndValidateFund(offsetFund, !isFastExecute);
+                                changedThings.addPlayer(player);
+                            }
+
+                            recordUnitHpStatistics({
+                                war                  : war,
+                                warStatisticsManager : warStatisticsManager,
+                                unit                 : unit,
+                                offsetNormalizedHp   : unit.getNormalizedCurrentHp() - normalizedCurrentHp,
+                            });
+
+                            changedThings.addUnit(unit);
+
+                            if (!isFastExecute) {
+                                if (visibleUnits?.has(unit)) {
+                                    gridVisionEffect?.showEffectRepair(unit.getGridIndex());
+                                }
+                                unit.flushDataToView();
+                            }
+                        }
+                    } else {
+                        const maxDamageSteps     = -actOffset;
+                        const allowedDamageSteps = revisedProductionCost <= 0
+                            ? maxDamageSteps
+                            : Math.min(
+                                maxDamageSteps,
+                                Math.floor(Math.max(0, currentFund) * normalizedMaxHp / revisedProductionCost),
+                            );
+                        if (allowedDamageSteps > 0) {
+                            const newHp    = Math.max(1, currentHp - allowedDamageSteps * Units_Constants.Hp.Normalizer);
+                            const hpOffset = newHp - currentHp;
+                            if (hpOffset < 0) {
+                                unit.addCurrentHp(hpOffset);
+
+                                const normalizedLostHp = normalizedCurrentHp - unit.getNormalizedCurrentHp();
+                                const offsetFund       = (normalizedLostHp === 0) || (revisedProductionCost === 0)
+                                    ? 0
+                                    : -Math.floor(normalizedLostHp * revisedProductionCost / normalizedMaxHp);
+                                if (offsetFund !== 0) {
+                                    player.addAndValidateFund(offsetFund, !isFastExecute);
+                                    changedThings.addPlayer(player);
+                                }
+
+                                recordUnitHpStatistics({
+                                    war                  : war,
+                                    warStatisticsManager : warStatisticsManager,
+                                    unit                 : unit,
+                                    offsetNormalizedHp   : unit.getNormalizedCurrentHp() - normalizedCurrentHp,
+                                });
+
+                                changedThings.addUnit(unit);
+
+                                if (!isFastExecute) {
+                                    if (visibleUnits?.has(unit)) {
+                                        gridVisionEffect?.showEffectDamage(unit.getGridIndex());
+                                    }
+                                    unit.flushDataToView();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     return changedThings;
+}
+
+function recordUnitHpStatistics({
+    war,
+    warStatisticsManager,
+    unit,
+    offsetNormalizedHp,
+}: {
+    war                  : BaseWar_Model_War.War;
+    warStatisticsManager : BaseWar_Model_BwWarStatisticsManager.BwWarStatisticsManager;
+    unit                 : Units_Unit.Unit;
+    offsetNormalizedHp   : number;
+}): void {
+    if (offsetNormalizedHp === 0) {
+        return;
+    }
+
+    const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : unit.getGridIndex() });
+    if (observerTeamIndexes != null) {
+        warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
+            unitType                   : unit.getUnitTypeId(),
+            dstPlayerIndex             : unit.getPlayerIndex(),
+            unitGain                   : 0,
+            unitLoss                   : 0,
+            normalizedHpGain           : offsetNormalizedHp > 0 ? offsetNormalizedHp : 0,
+            normalizedHpLoss           : offsetNormalizedHp < 0 ? -offsetNormalizedHp : 0,
+            groupedObserverTeamIndexes : Helpers_Team.encodeTeamIndex(observerTeamIndexes),
+        }));
+    }
 }

@@ -21,6 +21,7 @@ import {
     BaseWar_View_BwMarkGridPanel,
     BaseWar_View_BwProduceUnitPanel,
     BaseWar_View_BwSmallDialoguePanel,
+    BaseWar_View_BwTalentDrawPanel,
     BaseWar_View_BwTaskObjectivePanel,
     BaseWar_View_BwTileBriefPanel,
     BaseWar_View_BwTileBuffListPanel,
@@ -151,8 +152,11 @@ import {
     MapEditors_Views_MeMapSimpleDialogueMainPanel,
     MapEditors_Views_MeMapSimpleDialogueUtilPanel,
     MapEditors_Views_MeResizePanel,
+    MapEditors_Views_MeRlwDifficultyPlayerTalentPanel,
+    MapEditors_Views_MeRlwMapDataPanel,
     MapEditors_Views_MeSaveCampaignMapPanel,
     MapEditors_Views_MeSaveNormalMapPanel,
+    MapEditors_Views_MeSaveRlwMapPanel,
     MapEditors_Views_MeSetTileCustomNamePanel,
     MapEditors_Views_MeSetUnitCustomNamePanel,
     MapEditors_Views_MeSymmetricalPlayerIndexPanel,
@@ -213,6 +217,19 @@ import {
     ReplayWar_View_RwReplayProgressPanel,
     ReplayWar_View_RwSearchReplayPanel,
     ReplayWar_View_RwTopPanel,
+    RogueLike_Managements_Views_RmCampaignCfgPanel,
+    RogueLike_Managements_Views_RmCampaignCommandsPanel,
+    RogueLike_Managements_Views_RmCampaignDesignersPanel,
+    RogueLike_Managements_Views_RmCampaignListPanel,
+    RogueLike_Managements_Views_RmCampaignMapsPanel,
+    RogueLike_Views_RlwAllTalentListPanel,
+    RogueLike_Views_RlwCampPanel,
+    RogueLike_Views_RlwCampaignListPanel,
+    RogueLike_Views_RlwLeaderboardPanel,
+    RogueLike_Views_RlwOwnedTalentListPanel,
+    RogueLike_Views_RlwPostBattleConfirmPanel,
+    RogueLike_Views_RlwRunSummaryPanel,
+    RogueLike_Views_RlwTalentRewardPanel,
     ReplayWar_View_RwWarMenuPanel,
     ResManager,
     SingleCustomRoom_View_ScrCreateMapListPanel,
@@ -220,6 +237,7 @@ import {
     SinglePlayerMode_View_SpmMainMenuPanel,
     SinglePlayerMode_View_SpmMyWarRoomRecordPanel,
     SinglePlayerMode_View_SpmWarListPanel,
+    SinglePlayerWar_View_SpwPlayerTalentPanel,
     SinglePlayerWar_View_SpwSidePanel,
     SinglePlayerWar_View_SpwTopPanel,
     SinglePlayerWar_View_SpwWarAdvancedMenuPanel,
@@ -253,6 +271,8 @@ import {
     Users_Views_UserSetStageScalePanel,
     Users_Views_UserSettingsPanel,
     Users_Views_UserWarHistoryPanel,
+    WarEvent_View_WeaAddPlayerTalentDrawExprPanel,
+    WarEvent_View_WeaAddPlayerTalentDrawSimplePanel,
     WarEvent_View_WeaAddTileBuffExprPanel,
     WarEvent_View_WeaAddTileBuffSimplePanel,
     WarEvent_View_WeaAddUnitBuffSimplePanel,
@@ -373,6 +393,7 @@ type DictType = {
     BwMapSimpleDialoguePanel                                : GamePanels_Types.PanelConfig<BaseWar_View_BwMapSimpleDialoguePanel.OpenData>;
     BwMarkGridPanel                                         : GamePanels_Types.PanelConfig<BaseWar_View_BwMarkGridPanel.OpenData>;
     BwProduceUnitPanel                                      : GamePanels_Types.PanelConfig<BaseWar_View_BwProduceUnitPanel.OpenData>;
+    BwTalentDrawPanel                                       : GamePanels_Types.PanelConfig<BaseWar_View_BwTalentDrawPanel.OpenData>;
     BwTaskObjectivePanel                                    : GamePanels_Types.PanelConfig<BaseWar_View_BwTaskObjectivePanel.OpenData>;
     BwTileBriefPanel                                        : GamePanels_Types.PanelConfig<BaseWar_View_BwTileBriefPanel.OpenData>;
     BwTileBuffListPanel                                     : GamePanels_Types.PanelConfig<BaseWar_View_BwTileBuffListPanel.OpenData>;
@@ -519,8 +540,11 @@ type DictType = {
     MeMapSimpleDialogueMainPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueMainPanel.OpenData>;
     MeMapSimpleDialogueUtilPanel                            : GamePanels_Types.PanelConfig<MapEditors_Views_MeMapSimpleDialogueUtilPanel.OpenData>;
     MeResizePanel                                           : GamePanels_Types.PanelConfig<MapEditors_Views_MeResizePanel.OpenData>;
+    MeRlwDifficultyPlayerTalentPanel                        : GamePanels_Types.PanelConfig<MapEditors_Views_MeRlwDifficultyPlayerTalentPanel.OpenData>;
+    MeRlwMapDataPanel                                       : GamePanels_Types.PanelConfig<MapEditors_Views_MeRlwMapDataPanel.OpenData>;
     MeSaveCampaignMapPanel                                  : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveCampaignMapPanel.OpenData>;
     MeSaveNormalMapPanel                                    : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveNormalMapPanel.OpenData>;
+    MeSaveRlwMapPanel                                       : GamePanels_Types.PanelConfig<MapEditors_Views_MeSaveRlwMapPanel.OpenData>;
     MeSetTileCustomNamePanel                                : GamePanels_Types.PanelConfig<MapEditors_Views_MeSetTileCustomNamePanel.OpenData>;
     MeSetUnitCustomNamePanel                                : GamePanels_Types.PanelConfig<MapEditors_Views_MeSetUnitCustomNamePanel.OpenData>;
     MeSymmetricalPlayerIndexPanel                           : GamePanels_Types.PanelConfig<MapEditors_Views_MeSymmetricalPlayerIndexPanel.OpenData>;
@@ -585,6 +609,21 @@ type DictType = {
     RwTopPanel                                              : GamePanels_Types.PanelConfig<ReplayWar_View_RwTopPanel.OpenData>;
     RwWarMenuPanel                                          : GamePanels_Types.PanelConfig<ReplayWar_View_RwWarMenuPanel.OpenData>;
 
+    RmCampaignCfgPanel                                      : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignCfgPanel.OpenData>;
+    RmCampaignCommandsPanel                                 : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignCommandsPanel.OpenData>;
+    RmCampaignDesignersPanel                                : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignDesignersPanel.OpenData>;
+    RmCampaignListPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignListPanel.OpenData>;
+    RmCampaignMapsPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Managements_Views_RmCampaignMapsPanel.OpenData>;
+
+    RlwAllTalentListPanel                                   : GamePanels_Types.PanelConfig<RogueLike_Views_RlwAllTalentListPanel.OpenData>;
+    RlwCampPanel                                            : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampPanel.OpenData>;
+    RlwCampaignListPanel                                    : GamePanels_Types.PanelConfig<RogueLike_Views_RlwCampaignListPanel.OpenData>;
+    RlwLeaderboardPanel                                     : GamePanels_Types.PanelConfig<RogueLike_Views_RlwLeaderboardPanel.OpenData>;
+    RlwOwnedTalentListPanel                                 : GamePanels_Types.PanelConfig<RogueLike_Views_RlwOwnedTalentListPanel.OpenData>;
+    RlwPostBattleConfirmPanel                               : GamePanels_Types.PanelConfig<RogueLike_Views_RlwPostBattleConfirmPanel.OpenData>;
+    RlwRunSummaryPanel                                      : GamePanels_Types.PanelConfig<RogueLike_Views_RlwRunSummaryPanel.OpenData>;
+    RlwTalentRewardPanel                                    : GamePanels_Types.PanelConfig<RogueLike_Views_RlwTalentRewardPanel.OpenData>;
+
     ScrCreateMapListPanel                                   : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateMapListPanel.OpenData>;
     ScrCreateSettingsPanel                                  : GamePanels_Types.PanelConfig<SingleCustomRoom_View_ScrCreateSettingsPanel.OpenData>;
 
@@ -595,6 +634,7 @@ type DictType = {
     SpmWarListPanel                                         : GamePanels_Types.PanelConfig<SinglePlayerMode_View_SpmWarListPanel.OpenData>;
     SpmMyWarRoomRecordPanel                                 : GamePanels_Types.PanelConfig<SinglePlayerMode_View_SpmMyWarRoomRecordPanel.OpenData>;
 
+    SpwPlayerTalentPanel                                    : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwPlayerTalentPanel.OpenData>;
     SpwSidePanel                                            : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwSidePanel.OpenData>;
     SpwTopPanel                                             : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwTopPanel.OpenData>;
     SpwWarAdvancedMenuPanel                                 : GamePanels_Types.PanelConfig<SinglePlayerWar_View_SpwWarAdvancedMenuPanel.OpenData>;
@@ -629,6 +669,8 @@ type DictType = {
     UserSettingsPanel                                       : GamePanels_Types.PanelConfig<Users_Views_UserSettingsPanel.OpenData>;
     UserWarHistoryPanel                                     : GamePanels_Types.PanelConfig<Users_Views_UserWarHistoryPanel.OpenData>;
 
+    WeaAddPlayerTalentDrawExprPanel                         : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddPlayerTalentDrawExprPanel.OpenData>;
+    WeaAddPlayerTalentDrawSimplePanel                       : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.OpenData>;
     WeaAddTileBuffExprPanel                                 : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffExprPanel.OpenData>;
     WeaAddTileBuffSimplePanel                               : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddTileBuffSimplePanel.OpenData>;
     WeaAddUnitBuffSimplePanel                               : GamePanels_Types.PanelConfig<WarEvent_View_WeaAddUnitBuffSimplePanel.OpenData>;
@@ -865,6 +907,12 @@ export function getDict(): DictType {
                 skinName  : `baseWar/BwProduceUnitPanel.exml`,
                 layer     : Graphics_Constants.DisplayLayerId.Hud0,
                 needCache : true,
+            },
+
+            BwTalentDrawPanel : {
+                cls      : BaseWar_View_BwTalentDrawPanel.Panel,
+                skinName : `baseWar/BwTalentDrawPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
             BwTaskObjectivePanel : {
@@ -1707,6 +1755,17 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
+            MeRlwDifficultyPlayerTalentPanel : {
+                cls      : MapEditors_Views_MeRlwDifficultyPlayerTalentPanel.Panel,
+                skinName : `mapEditors/views/MeRlwDifficultyPlayerTalentPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+            MeRlwMapDataPanel : {
+                cls      : MapEditors_Views_MeRlwMapDataPanel.Panel,
+                skinName : `mapEditors/views/MeRlwMapDataPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             MeSaveCampaignMapPanel : {
                 cls      : MapEditors_Views_MeSaveCampaignMapPanel.Panel,
                 skinName : `mapEditors/views/MeSaveCampaignMapPanel.exml`,
@@ -1716,6 +1775,12 @@ export function getDict(): DictType {
             MeSaveNormalMapPanel : {
                 cls      : MapEditors_Views_MeSaveNormalMapPanel.Panel,
                 skinName : `mapEditors/views/MeSaveNormalMapPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            MeSaveRlwMapPanel : {
+                cls      : MapEditors_Views_MeSaveRlwMapPanel.Panel,
+                skinName : `mapEditors/views/MeSaveRlwMapPanel.exml`,
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
@@ -2076,6 +2141,85 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
 
+            RmCampaignCfgPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignCfgPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignCfgPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignCommandsPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignCommandsPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignCommandsPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignDesignersPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignDesignersPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignDesignersPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignListPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignListPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RmCampaignMapsPanel : {
+                cls      : RogueLike_Managements_Views_RmCampaignMapsPanel.Panel,
+                skinName : `rogueLike/managements/views/RmCampaignMapsPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            ////////////////////////////////////////////////////////////////////////////////////////////////////
+            RlwCampPanel : {
+                cls      : RogueLike_Views_RlwCampPanel.Panel,
+                skinName : `rogueLike/views/RlwCampPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Scene,
+            },
+
+            RlwCampaignListPanel : {
+                cls      : RogueLike_Views_RlwCampaignListPanel.Panel,
+                skinName : `rogueLike/views/RlwCampaignListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Scene,
+            },
+
+            RlwLeaderboardPanel : {
+                cls      : RogueLike_Views_RlwLeaderboardPanel.Panel,
+                skinName : `rogueLike/views/RlwLeaderboardPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwAllTalentListPanel : {
+                cls      : RogueLike_Views_RlwAllTalentListPanel.Panel,
+                skinName : `rogueLike/views/RlwAllTalentListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwOwnedTalentListPanel : {
+                cls      : RogueLike_Views_RlwOwnedTalentListPanel.Panel,
+                skinName : `rogueLike/views/RlwOwnedTalentListPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwPostBattleConfirmPanel : {
+                cls      : RogueLike_Views_RlwPostBattleConfirmPanel.Panel,
+                skinName : `rogueLike/views/RlwPostBattleConfirmPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwRunSummaryPanel : {
+                cls      : RogueLike_Views_RlwRunSummaryPanel.Panel,
+                skinName : `rogueLike/views/RlwRunSummaryPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            RlwTalentRewardPanel : {
+                cls      : RogueLike_Views_RlwTalentRewardPanel.Panel,
+                skinName : `rogueLike/views/RlwTalentRewardPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             RwWarMenuPanel : {
                 cls      : ReplayWar_View_RwWarMenuPanel.Panel,
                 skinName : `replayWar/RwWarMenuPanel.exml`,
@@ -2132,6 +2276,12 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            SpwPlayerTalentPanel : {
+                cls      : SinglePlayerWar_View_SpwPlayerTalentPanel.Panel,
+                skinName : `singlePlayerWar/SpwPlayerTalentPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             SpwSidePanel : {
                 cls      : SinglePlayerWar_View_SpwSidePanel.Panel,
                 skinName : `singlePlayerWar/SpwSidePanel.exml`,
@@ -2327,6 +2477,18 @@ export function getDict(): DictType {
             },
 
             ////////////////////////////////////////////////////////////////////////////////////////////////////
+            WeaAddPlayerTalentDrawExprPanel : {
+                cls      : WarEvent_View_WeaAddPlayerTalentDrawExprPanel.Panel,
+                skinName : `warEvent/WeaAddPlayerTalentDrawExprPanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
+            WeaAddPlayerTalentDrawSimplePanel : {
+                cls      : WarEvent_View_WeaAddPlayerTalentDrawSimplePanel.Panel,
+                skinName : `warEvent/WeaAddPlayerTalentDrawSimplePanel.exml`,
+                layer    : Graphics_Constants.DisplayLayerId.Hud0,
+            },
+
             WeaAddTileBuffExprPanel : {
                 cls      : WarEvent_View_WeaAddTileBuffExprPanel.Panel,
                 skinName : `warEvent/WeaAddTileBuffExprPanel.exml`,

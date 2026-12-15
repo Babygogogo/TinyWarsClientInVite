@@ -1,7 +1,9 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { WoPlayerClaimTalentDraw as $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw, type WoPlayerClaimTalentDrawJson as $Json$CommonProto$WarOperation$WoPlayerClaimTalentDraw } from "./WoPlayerClaimTalentDraw.js";
 import { WoPlayerDeleteUnit as $Message$CommonProto$WarOperation$WoPlayerDeleteUnit, type WoPlayerDeleteUnitJson as $Json$CommonProto$WarOperation$WoPlayerDeleteUnit } from "./WoPlayerDeleteUnit.js";
 import { WoPlayerEndTurn as $Message$CommonProto$WarOperation$WoPlayerEndTurn, type WoPlayerEndTurnJson as $Json$CommonProto$WarOperation$WoPlayerEndTurn } from "./WoPlayerEndTurn.js";
+import { WoPlayerOpenTalentDraw as $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw, type WoPlayerOpenTalentDrawJson as $Json$CommonProto$WarOperation$WoPlayerOpenTalentDraw } from "./WoPlayerOpenTalentDraw.js";
 import { WoPlayerProduceUnit as $Message$CommonProto$WarOperation$WoPlayerProduceUnit, type WoPlayerProduceUnitJson as $Json$CommonProto$WarOperation$WoPlayerProduceUnit } from "./WoPlayerProduceUnit.js";
 import { WoPlayerSurrender as $Message$CommonProto$WarOperation$WoPlayerSurrender, type WoPlayerSurrenderJson as $Json$CommonProto$WarOperation$WoPlayerSurrender } from "./WoPlayerSurrender.js";
 import { WoPlayerUseCoSkill as $Message$CommonProto$WarOperation$WoPlayerUseCoSkill, type WoPlayerUseCoSkillJson as $Json$CommonProto$WarOperation$WoPlayerUseCoSkill } from "./WoPlayerUseCoSkill.js";
@@ -48,6 +50,8 @@ export interface WoContainerJson extends $ProtoSchemaJsonBase {
     WoPlayerDeleteUnit?: $Json$CommonProto$WarOperation$WoPlayerDeleteUnit | null | undefined;
     WoPlayerVoteForDraw?: $Json$CommonProto$WarOperation$WoPlayerVoteForDraw | null | undefined;
     WoPlayerUseCoSkill?: $Json$CommonProto$WarOperation$WoPlayerUseCoSkill | null | undefined;
+    WoPlayerOpenTalentDraw?: $Json$CommonProto$WarOperation$WoPlayerOpenTalentDraw | null | undefined;
+    WoPlayerClaimTalentDraw?: $Json$CommonProto$WarOperation$WoPlayerClaimTalentDraw | null | undefined;
     WoUnitWait?: $Json$CommonProto$WarOperation$WoUnitWait | null | undefined;
     WoUnitBeLoaded?: $Json$CommonProto$WarOperation$WoUnitBeLoaded | null | undefined;
     WoUnitCaptureTile?: $Json$CommonProto$WarOperation$WoUnitCaptureTile | null | undefined;
@@ -84,6 +88,8 @@ export class WoContainer extends $ProtoSchemaBase {
     private _WoPlayerDeleteUnit?: $Message$CommonProto$WarOperation$WoPlayerDeleteUnit | null | undefined;
     private _WoPlayerVoteForDraw?: $Message$CommonProto$WarOperation$WoPlayerVoteForDraw | null | undefined;
     private _WoPlayerUseCoSkill?: $Message$CommonProto$WarOperation$WoPlayerUseCoSkill | null | undefined;
+    private _WoPlayerOpenTalentDraw?: $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw | null | undefined;
+    private _WoPlayerClaimTalentDraw?: $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw | null | undefined;
     private _WoUnitWait?: $Message$CommonProto$WarOperation$WoUnitWait | null | undefined;
     private _WoUnitBeLoaded?: $Message$CommonProto$WarOperation$WoUnitBeLoaded | null | undefined;
     private _WoUnitCaptureTile?: $Message$CommonProto$WarOperation$WoUnitCaptureTile | null | undefined;
@@ -122,6 +128,8 @@ export class WoContainer extends $ProtoSchemaBase {
         this.setWoPlayerDeleteUnit(obj.WoPlayerDeleteUnit != null ? $Message$CommonProto$WarOperation$WoPlayerDeleteUnit.fromJson(obj.WoPlayerDeleteUnit) : null);
         this.setWoPlayerVoteForDraw(obj.WoPlayerVoteForDraw != null ? $Message$CommonProto$WarOperation$WoPlayerVoteForDraw.fromJson(obj.WoPlayerVoteForDraw) : null);
         this.setWoPlayerUseCoSkill(obj.WoPlayerUseCoSkill != null ? $Message$CommonProto$WarOperation$WoPlayerUseCoSkill.fromJson(obj.WoPlayerUseCoSkill) : null);
+        this.setWoPlayerOpenTalentDraw(obj.WoPlayerOpenTalentDraw != null ? $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw.fromJson(obj.WoPlayerOpenTalentDraw) : null);
+        this.setWoPlayerClaimTalentDraw(obj.WoPlayerClaimTalentDraw != null ? $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw.fromJson(obj.WoPlayerClaimTalentDraw) : null);
         this.setWoUnitWait(obj.WoUnitWait != null ? $Message$CommonProto$WarOperation$WoUnitWait.fromJson(obj.WoUnitWait) : null);
         this.setWoUnitBeLoaded(obj.WoUnitBeLoaded != null ? $Message$CommonProto$WarOperation$WoUnitBeLoaded.fromJson(obj.WoUnitBeLoaded) : null);
         this.setWoUnitCaptureTile(obj.WoUnitCaptureTile != null ? $Message$CommonProto$WarOperation$WoUnitCaptureTile.fromJson(obj.WoUnitCaptureTile) : null);
@@ -214,6 +222,16 @@ export class WoContainer extends $ProtoSchemaBase {
         {
             const value = this.getWoPlayerUseCoSkill();
             (value != null) && (obj.WoPlayerUseCoSkill = value.toJson());
+        }
+
+        {
+            const value = this.getWoPlayerOpenTalentDraw();
+            (value != null) && (obj.WoPlayerOpenTalentDraw = value.toJson());
+        }
+
+        {
+            const value = this.getWoPlayerClaimTalentDraw();
+            (value != null) && (obj.WoPlayerClaimTalentDraw = value.toJson());
         }
 
         {
@@ -409,6 +427,20 @@ export class WoContainer extends $ProtoSchemaBase {
             const value = this.getWoPlayerUseCoSkill();
             if (value != null) {
                 value.toWriter(writer.uint32(202).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getWoPlayerOpenTalentDraw();
+            if (value != null) {
+                value.toWriter(writer.uint32(210).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getWoPlayerClaimTalentDraw();
+            if (value != null) {
+                value.toWriter(writer.uint32(218).fork()).ldelim();
             }
         }
 
@@ -612,6 +644,14 @@ export class WoContainer extends $ProtoSchemaBase {
 
                 case 25:
                     msg.setWoPlayerUseCoSkill($Message$CommonProto$WarOperation$WoPlayerUseCoSkill.decode(reader, reader.uint32()));
+                    break;
+
+                case 26:
+                    msg.setWoPlayerOpenTalentDraw($Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw.decode(reader, reader.uint32()));
+                    break;
+
+                case 27:
+                    msg.setWoPlayerClaimTalentDraw($Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw.decode(reader, reader.uint32()));
                     break;
 
                 case 30:
@@ -884,6 +924,32 @@ export class WoContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsWoPlayerUseCoSkill(): $Message$CommonProto$WarOperation$WoPlayerUseCoSkill {
         return this._WoPlayerUseCoSkill ??= new $Message$CommonProto$WarOperation$WoPlayerUseCoSkill();
+    }
+
+    public checkHasWoPlayerOpenTalentDraw(): boolean {
+        return this._WoPlayerOpenTalentDraw != null;
+    }
+    public getWoPlayerOpenTalentDraw(): $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw | null | undefined {
+        return this._WoPlayerOpenTalentDraw;
+    }
+    public setWoPlayerOpenTalentDraw(value: $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw | null | undefined): void {
+        this._WoPlayerOpenTalentDraw = value;
+    }
+    public createIfNotExistsWoPlayerOpenTalentDraw(): $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw {
+        return this._WoPlayerOpenTalentDraw ??= new $Message$CommonProto$WarOperation$WoPlayerOpenTalentDraw();
+    }
+
+    public checkHasWoPlayerClaimTalentDraw(): boolean {
+        return this._WoPlayerClaimTalentDraw != null;
+    }
+    public getWoPlayerClaimTalentDraw(): $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw | null | undefined {
+        return this._WoPlayerClaimTalentDraw;
+    }
+    public setWoPlayerClaimTalentDraw(value: $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw | null | undefined): void {
+        this._WoPlayerClaimTalentDraw = value;
+    }
+    public createIfNotExistsWoPlayerClaimTalentDraw(): $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw {
+        return this._WoPlayerClaimTalentDraw ??= new $Message$CommonProto$WarOperation$WoPlayerClaimTalentDraw();
     }
 
     public checkHasWoUnitWait(): boolean {

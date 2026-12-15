@@ -3,6 +3,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
+    RogueLike_War,
     Chat_Provider,
     CoSkills_Constants,
     FloatText,
@@ -16,6 +17,8 @@ import {
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     Players_Constants,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
     SingleCustomWars_War,
     SingleFreeWars_War,
     SinglePlayerMode_Model_SpmModel,
@@ -105,6 +108,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwCoIdChanged",                   callback : this._onNotifyBwCoIdChanged },
             { type : "BwForceWeatherTypeChanged",       callback : this._onNotifyBwForceWeatherTypeChanged },
             { type : "BwOverridingSkinIdChanged",       callback : this._onNotifyBwOverridingSkinIdChanged },
+            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
             { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
             { type : "MsgChatGetAllReadProgressList",   callback : this._onNotifyMsgChatGetAllReadProgressList },
@@ -116,6 +120,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgSpmSaveSfw",                   callback : this._onNotifyMsgSpmSaveSfw },
             { type : "MsgSpmSaveSrw",                   callback : this._onNotifyMsgSpmSaveSrw },
             { type : "MsgCampaignSaveWar",              callback : this._onNotifyMsgCampaignSaveWar },
+            { type : "MsgRlwSaveWar",                   callback : this._onNotifyMsgRlwSaveWar },
         ]);
         this._setUiListenerArray([
             { ui : this._btnWeather,         callback : this._onTouchedBtnWeather },
@@ -196,6 +201,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwOverridingSkinIdChanged(): void {
         this._updateImgSkinAndCo();
     }
+    private _onNotifyBwPlayerTalentDrawChanged(): void {
+        this._updateGroupScore();
+    }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateLabelFundAndAddFund();
         this._updateGroupScore();
@@ -245,6 +253,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
     private _onNotifyMsgCampaignSaveWar(): void {
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
+    }
+    private _onNotifyMsgRlwSaveWar(): void {
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
 
@@ -332,6 +343,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        if (war instanceof RogueLike_War.War) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSaveWar),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwSaveWar(war, war.getSaveSlotExtraData()),
+            });
+            return;
+        }
+
         if (war.getSaveSlotIndex() == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel, {
                 currentSlotIndex     : await SinglePlayerMode_Model_SpmModel.getAvailableSlotIndex(),
@@ -383,6 +403,43 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const war = this.getOpenData()?.war;
         if (war == null) {
             FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+            return;
+        }
+
+        if (war instanceof RogueLike_War.War) {
+            const save = await RogueLike_Mains_Provider.getUserSave();
+            const worldSave = save?.worldSave ?? null;
+            const warSave   = save?.warSave ?? null;
+            if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0261),
+                    getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0072),
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwLoadWarSave),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    showButtonClose   : true,
+                    callback          : () => {
+                        Helpers_GameFlow.gotoSinglePlayerWar({
+                            slotIndex         : null,
+                            warData           : RogueLike_Mains_Provider.decodeWarSaveData(warSave),
+                            slotExtraData     : warSave.getExtraData() ?? null,
+                            overridingBgmCode : war.getOverridingBgmCode(),
+                        });
+                    },
+                    callbackOnCancel : () => {
+                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                            callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                        });
+                    },
+                });
+            } else {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                    callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                });
+            }
             return;
         }
 
@@ -526,7 +583,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
         if ((!(war instanceof SingleRankedWars_War.War)) &&
-            (!(war instanceof Campaigns_Wars_War.War))
+            (!(war instanceof Campaigns_Wars_War.War)) &&
+            (!(war instanceof RogueLike_War.War))
         ) {
             group.setIsVisible(false);
             return;

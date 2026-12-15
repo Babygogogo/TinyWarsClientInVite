@@ -2,18 +2,21 @@ import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
 import { UserCawStatistics as $Message$CommonProto$User$UserWarStatistics$UserCawStatistics, type UserCawStatisticsJson as $Json$CommonProto$User$UserWarStatistics$UserCawStatistics } from "./UserWarStatistics/UserCawStatistics.js";
 import { UserMpwStatistics as $Message$CommonProto$User$UserWarStatistics$UserMpwStatistics, type UserMpwStatisticsJson as $Json$CommonProto$User$UserWarStatistics$UserMpwStatistics } from "./UserWarStatistics/UserMpwStatistics.js";
+import { UserRlwStatistics as $Message$CommonProto$User$UserWarStatistics$UserRlwStatistics, type UserRlwStatisticsJson as $Json$CommonProto$User$UserWarStatistics$UserRlwStatistics } from "./UserWarStatistics/UserRlwStatistics.js";
 import { UserSrwStatistics as $Message$CommonProto$User$UserWarStatistics$UserSrwStatistics, type UserSrwStatisticsJson as $Json$CommonProto$User$UserWarStatistics$UserSrwStatistics } from "./UserWarStatistics/UserSrwStatistics.js";
 
 export interface UserWarStatisticsJson extends $ProtoSchemaJsonBase {
     mpwArray: $Json$CommonProto$User$UserWarStatistics$UserMpwStatistics[];
     srwArray: $Json$CommonProto$User$UserWarStatistics$UserSrwStatistics[];
     cawArray: $Json$CommonProto$User$UserWarStatistics$UserCawStatistics[];
+    rlwArray: $Json$CommonProto$User$UserWarStatistics$UserRlwStatistics[];
 }
 
 export class UserWarStatistics extends $ProtoSchemaBase {
     private _mpwArray: $Message$CommonProto$User$UserWarStatistics$UserMpwStatistics[] = [];
     private _srwArray: $Message$CommonProto$User$UserWarStatistics$UserSrwStatistics[] = [];
     private _cawArray: $Message$CommonProto$User$UserWarStatistics$UserCawStatistics[] = [];
+    private _rlwArray: $Message$CommonProto$User$UserWarStatistics$UserRlwStatistics[] = [];
 
     public static fromJson(obj: UserWarStatisticsJson): UserWarStatistics {
         return new UserWarStatistics().loadJson(obj);
@@ -22,6 +25,7 @@ export class UserWarStatistics extends $ProtoSchemaBase {
         this.setMpwArray(obj.mpwArray?.map(v => $Message$CommonProto$User$UserWarStatistics$UserMpwStatistics.fromJson(v)) ?? []);
         this.setSrwArray(obj.srwArray?.map(v => $Message$CommonProto$User$UserWarStatistics$UserSrwStatistics.fromJson(v)) ?? []);
         this.setCawArray(obj.cawArray?.map(v => $Message$CommonProto$User$UserWarStatistics$UserCawStatistics.fromJson(v)) ?? []);
+        this.setRlwArray(obj.rlwArray?.map(v => $Message$CommonProto$User$UserWarStatistics$UserRlwStatistics.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: UserWarStatisticsJson): UserWarStatisticsJson {
@@ -37,6 +41,10 @@ export class UserWarStatistics extends $ProtoSchemaBase {
 
         {
             obj.cawArray = this.getCawArray().map(v => v.toJson());
+        }
+
+        {
+            obj.rlwArray = this.getRlwArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -72,6 +80,16 @@ export class UserWarStatistics extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRlwArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(34).fork()).ldelim();
+                }
+            }
+        }
+
         return writer;
     }
 
@@ -103,6 +121,13 @@ export class UserWarStatistics extends $ProtoSchemaBase {
                     {
                         const arr = msg._cawArray;
                         arr.push($Message$CommonProto$User$UserWarStatistics$UserCawStatistics.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 4:
+                    {
+                        const arr = msg._rlwArray;
+                        arr.push($Message$CommonProto$User$UserWarStatistics$UserRlwStatistics.decode(reader, reader.uint32()));
                     }
                     break;
 
@@ -142,5 +167,12 @@ export class UserWarStatistics extends $ProtoSchemaBase {
     }
     public setCawArray(value: $Message$CommonProto$User$UserWarStatistics$UserCawStatistics[]): void {
         this._cawArray = value;
+    }
+
+    public getRlwArray(): $Message$CommonProto$User$UserWarStatistics$UserRlwStatistics[] {
+        return this._rlwArray;
+    }
+    public setRlwArray(value: $Message$CommonProto$User$UserWarStatistics$UserRlwStatistics[]): void {
+        this._rlwArray = value;
     }
 }

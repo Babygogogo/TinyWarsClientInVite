@@ -20,8 +20,10 @@ import {
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Invisibilities,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts,
     CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions,
@@ -841,8 +843,82 @@ export class Unit {
     public getCfgCanAttackAfterMoving(): boolean {
         return !!this.getTemplateCfg()?.getCanAttackAfterMove();
     }
+    /** 以移动前的状况计算，能否移动后攻击在移动和战斗过程中维持不变 */
     public getFinalCanAttackAfterMoving(): boolean {
-        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this) ?? this.getCfgCanAttackAfterMoving();
+        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this)
+            ?? this._getCanAttackAfterMovingByCo()
+            ?? this.getCfgCanAttackAfterMoving();
+    }
+    private _getCanAttackAfterMovingByCo(): boolean | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfOldGridIndex          = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfOldGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const isAble = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack.checkIsAble({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfOldGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (isAble != null) {
+                return isAble;
+            }
+        }
+
+        return null;
+    }
+
+    public getRebornUnitTypeIdWhenDeleted(): number | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfGridIndex             = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const newUnitTypeId = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted.getNewUnitTypeId({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (newUnitTypeId != null) {
+                return newUnitTypeId === selfUnitTypeId ? null : newUnitTypeId;
+            }
+        }
+
+        return null;
     }
 
     /** 此函数不考虑指定的移动路径是否合法。也就是说，如果移动路径上存在隐藏的敌军，也会返回true */
@@ -1279,9 +1355,11 @@ export class Unit {
             throw Helpers_Misc.newError(`Empty produceUnitType.`);
         }
 
+        const player    = this.getPlayer();
         const cfgCost   = Helpers_Misc.getExisted(this.getGcData().getUnitTemplateCfg(produceUnitType)?.getProductionCost());
-        const modifier  = this.getPlayer().getUnitCostModifier(produceUnitType);
-        return Math.floor(cfgCost * modifier);
+        const baseCost  = Math.max(0, cfgCost + player.getUnitCostOffset(produceUnitType));
+        const modifier  = player.getUnitCostModifier(produceUnitType);
+        return Math.floor(baseCost * modifier);
     }
 
     public getMaxProduceMaterial(): number | null {
@@ -1436,9 +1514,12 @@ export class Unit {
         return this.getTemplateCfg().getProductionCost();
     }
     public getProductionFinalCost(extraMultiplier = 1): number {
+        const player     = this.getPlayer();
+        const unitTypeId = this.getUnitTypeId();
+        const baseCost   = Math.max(0, this.getProductionCfgCost() + player.getUnitCostOffset(unitTypeId));
         return Math.floor(
-            this.getProductionCfgCost()                                 *
-            this.getPlayer().getUnitCostModifier(this.getUnitTypeId())    *
+            baseCost                                *
+            player.getUnitCostModifier(unitTypeId)  *
             extraMultiplier,
         );
     }
@@ -1639,13 +1720,13 @@ export class Unit {
                 coZoneRadius             : coZoneRadius,
                 getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
             };
-            const offset        = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts.getOffset(args);
-            const multiplierPct = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts.getMultiplierPct(args);
+            const offset                = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts.getOffset(args);
+            const costPercentageOffset  = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts.getPercentageOffset(args);
             if (offset != null) {
                 amountModifier += offset;
             }
-            if (multiplierPct != null) {
-                costMultiplierPct *= multiplierPct / 100;
+            if (costPercentageOffset != null) {
+                costMultiplierPct += costPercentageOffset;
             }
         }
 

@@ -24,6 +24,7 @@ import {
     Players_Utils_Common,
     RandomNumbers_Manager,
     ReplayWar_Model_RwWar,
+    RogueLike_War,
     SingleCustomWars_War,
     SingleFreeWars_War,
     SinglePlayerWars_War,
@@ -309,6 +310,7 @@ export abstract class War {
             playersCountUnneutral : this.getPlayerManager().getTotalPlayersCount(false),
             modifiedTime          : timestamp,
             campaignMapData       : null,
+            rogueLikeMapData      : null,
             tileDataArray         : serialTileMap.getTiles().map(v => v.toJson()),
             unitDataArray         : serialUnitMap.getUnits().map(v => v.toJson()),
             templateWarRuleArray  : [{
@@ -389,6 +391,9 @@ export abstract class War {
                 this.updateTilesAndUnitsOnVisibilityChanged(false);
 
             } else if (this instanceof SingleRankedWars_War.War) {
+                this.updateTilesAndUnitsOnVisibilityChanged(false);
+
+            } else if (this instanceof RogueLike_War.War) {
                 this.updateTilesAndUnitsOnVisibilityChanged(false);
 
             } else if (this instanceof SinglePlayerWars_War.War) {
@@ -856,9 +861,10 @@ export abstract class War {
                 for (const unitType of unitTypeArray) {
                     const costModifier  = player.getUnitCostModifier(unitType);
                     const cfgCost       = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getProductionCost());
+                    const baseCost      = Math.max(0, cfgCost + player.getUnitCostOffset(unitType));
                     const minCost       = effectiveCoSkill
-                        ? Math.floor(cfgCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
-                        : Math.floor(cfgCost * costModifier);
+                        ? Math.floor(baseCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
+                        : Math.floor(baseCost * costModifier);
                     if (minCost <= currentFund) {
                         const tileType = tile.getTileTypeId();
                         if (!idleBuildingsDict.has(tileType)) {

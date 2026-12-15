@@ -286,18 +286,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             const costModifier  = player.getUnitCostModifier(unitType);
             const cfgCost       = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getProductionCost());
+            const baseCost      = Math.max(0, cfgCost + player.getUnitCostOffset(unitType));
             dataList.push({
                 unitType,
                 currentFund,
                 actionPlanner,
                 gridIndex,
                 unit,
-                cfgCost,
+                baseCost,
                 costModifier,
                 unitProductionSkillCfg : skillCfg,
                 minCost                : skillCfg
-                    ? Math.floor(cfgCost * costModifier * minNormalizedHp * (skillCfg.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
-                    : Math.floor(cfgCost * costModifier),
+                    ? Math.floor(baseCost * costModifier * minNormalizedHp * (skillCfg.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
+                    : Math.floor(baseCost * costModifier),
                 panel : this,
             });
         }
@@ -314,7 +315,7 @@ interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
     unitType                : number;
     unit                    : Units_Unit.Unit;
     minCost                 : number;
-    cfgCost                 : number;
+    baseCost                : number;
     costModifier            : number;
     currentFund             : number;
     actionPlanner           : ActionPlanners_IActionPlanner.IActionPlanner;
@@ -491,10 +492,13 @@ function handleProduce(data: DataForUnitRenderer): void {
         } else {
             const normalizer    = Units_Constants.Hp.Normalizer;
             const minHp         = rawMinHp;
-            const maxHp         = Math.min(
-                rawMaxHp,
-                Math.floor(data.currentFund * Units_Constants.Hp.MaxHp / (data.cfgCost * data.costModifier * (skillCfg.getCostMultiplierPct()) / 100) / normalizer) * normalizer,
-            );
+            const fullHpCost    = data.baseCost * data.costModifier * (skillCfg.getCostMultiplierPct()) / 100;
+            const maxHp         = fullHpCost > 0
+                ? Math.min(
+                    rawMaxHp,
+                    Math.floor(data.currentFund * Units_Constants.Hp.MaxHp / fullHpCost / normalizer) * normalizer,
+                )
+                : rawMaxHp;
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
                 getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Hp),
                 currentValue : maxHp,

@@ -97,6 +97,7 @@ export function getErrorCode({ instanceWarRule, gameConfig, playersCountUnneutra
         playersCountUnneutral : playersCountUnneutral,
         ruleAvailability      : ruleAvailability,
         isCampaignMap         : (warType === WarTypes_Constants.WarTypeId.CampFog) || (warType === WarTypes_Constants.WarTypeId.CampStd),
+        isRogueLikeMap        : (warType === WarTypes_Constants.WarTypeId.RlwFog) || (warType === WarTypes_Constants.WarTypeId.RlwStd),
     });
     if (errorCodeForRuleForPlayers) {
         return errorCodeForRuleForPlayers;

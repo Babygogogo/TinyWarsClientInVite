@@ -22,6 +22,7 @@ import { MfrRoomStaticInfo } from "../proto/schema/CommonProto/MultiFreeRoom/Mfr
 import { MpwWarProgressInfo } from "../proto/schema/CommonProto/MultiPlayerWar/MpwWarProgressInfo.ts";
 import { MpwWarSettings } from "../proto/schema/CommonProto/MultiPlayerWar/MpwWarSettings.ts";
 import { S as MpwCommonGetUnitStatisticsResponse } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetUnitStatistics/S.ts";
+import { S as RlwGetUserSaveFullDataResponse } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveFullData/S.ts";
 import { ReplayInfo } from "../proto/schema/CommonProto/Replay/ReplayInfo.ts";
 import { SpmWarSaveSlotExtraData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 import { SpmWarSaveSlotFullData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotFullData.ts";
@@ -71,6 +72,8 @@ export function init(): Promise<void> {
         StoreSpmWarSaveSlotFullData.initStore(database);
         StoreMeFullData.initStore(database);
         StoreCampaignMapRawData.initStore(database);
+        StoreRlwMapRawData.initStore(database);
+        StoreRlwUserSave.initStore(database);
         StoreMcrRoomStaticInfo.initStore(database);
         StoreCcrRoomStaticInfo.initStore(database);
         StoreMfrRoomStaticInfo.initStore(database);
@@ -406,6 +409,25 @@ export const StoreCampaignMapRawData = new LocalData_IndexedDbAccessor.Store2<Ma
     storeName : "CampaignMapRawData",
     encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
     decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
+});
+export const StoreRlwMapRawData = new LocalData_IndexedDbAccessor.Store2<MapRawData, Uint8Array>({
+    storeName : "RlwMapRawData",
+    encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
+    decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
+});
+export const StoreRlwUserSave = new LocalData_IndexedDbAccessor.Store1<number, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave, Uint8Array>({
+    storeName : "RlwUserSave",
+    encode    : data => Helpers_Gzip.compress(RlwGetUserSaveFullDataResponse.fromJson({
+        worldSave : data.worldSave?.toJson(),
+        warSave   : data.warSave?.toJson(),
+    }).encode()),
+    decode : encodedData => {
+        const data = RlwGetUserSaveFullDataResponse.decode(Helpers_Gzip.decompress(encodedData));
+        return {
+            worldSave : data.getWorldSave() ?? null,
+            warSave   : data.getWarSave() ?? null,
+        };
+    },
 });
 export const StoreMpwHalfwayReplayData = new LocalData_IndexedDbAccessor.Store2<SerialWar, Uint8Array>({ // userId, warId
     storeName : "MpwHalfwayReplayData",

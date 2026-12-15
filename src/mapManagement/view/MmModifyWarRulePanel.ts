@@ -120,8 +120,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     gameConfig                  : gameConfig,
                     allWarEventIdArray          : Helpers_Collection.getNonNullElements(mapRawData.getWarEventFullData()?.getEventArray().map(v => v.getEventId()) ?? []),
                     allMapSimpleDialogueIdArray : mapRawData.getMapSimpleDialogueArray().map(v => v.getDialogueId()),
-                    isCampaignMap               : false,
                     allTaskObjectiveIdSet       : new Set(mapRawData.getTaskObjectiveFullData()?.getTaskObjectiveArray().map(v => v.getObjectiveId())),
+                    isCampaignMap               : false,
+                    isRogueLikeMap              : false,
                 });
                 if (errorCode) {
                     FloatText.show(Lang_Utils.getErrorText(errorCode));

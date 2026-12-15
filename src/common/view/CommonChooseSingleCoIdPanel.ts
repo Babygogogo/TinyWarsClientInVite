@@ -27,6 +27,7 @@ export interface OpenData {
     availableCoIdArray  : number[];
     gameConfig          : GameConfigs_GameConfig.GameConfig;
     isBan               : boolean;
+    keepOpenOnConfirm?  : boolean;
     callbackOnConfirm   : (coId: number) => void;
     callbackOnSetNull?  : () => void;
 }
@@ -103,8 +104,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setPreviewCoId(coId);
 
         if (renderer.getIsSelected()) {
-            this.getOpenData()?.callbackOnConfirm(coId);
-            this.closePanel();
+            const openData = this.getOpenData();
+            if (openData) {
+                openData.callbackOnConfirm(coId);
+            }
+            if (!openData?.keepOpenOnConfirm) {
+                this.closePanel();
+            }
         } else {
             this._chosenCoId = coId;
             this._updateComponentsForSelectedCo();

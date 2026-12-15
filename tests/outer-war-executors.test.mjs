@@ -129,7 +129,7 @@ function fixture({ visible = false, blocked = true, skillType = 1, vibrated = fa
     },
     Sounds_Constants: { ShortSfxCode: { Explode: 'explode', Block: 'block', UnitProduction: 'produce' } },
     Sounds_SoundPlayer: { playShortSfx: sound => events.push(['sound', sound]) },
-    MapEditor_Model_MeWar: { MeWar: class {} },
+    MapEditor_Models_MeWar: { MeWar: class {} },
     MultiPlayerWar_Model_MpwWar: { MpwWar: class {} },
     ReplayWar_Model_RwWarBase: { RwWarBase: class {} },
     SinglePlayerWars_War: { War: class {} },
@@ -163,8 +163,9 @@ for (const name of commonExecutors) {
       assert.deepEqual(events, expected)
     }
   })
+}
 
-  test('ending a turn forwards the execution mode before refreshing visibility', async () => {
+test('ending a turn forwards the execution mode before refreshing visibility', async () => {
     for (const name of ['PlayerEndTurn', 'SystemEndTurn']) {
       for (const isFast of [false, true]) {
         const state = fixture()
@@ -225,7 +226,7 @@ for (const name of commonExecutors) {
     for (const isFast of [false, true]) {
       const state = fixture()
       state.action.getWarEventId = () => 42
-      state.dependencies.Lang_Constants = { TextType: { B0451: 'event' } }
+      state.dependencies.Lang_TextType = { TextType: { B0451: 'event' } }
       state.dependencies.Lang_Utils = { getText: () => 'event' }
       state.dependencies.FloatText = { show: text => state.events.push(['desc', text]) }
       state.war.getView = () => ({ updatePersistentText: () => state.events.push(['text']) })
@@ -249,15 +250,19 @@ for (const name of commonExecutors) {
     for (const isFast of [false, true]) {
       const state = fixture()
       Object.setPrototypeOf(state.war, state.dependencies.SinglePlayerWars_War.War.prototype)
-      state.dependencies.Lang_Constants = { TextType: { B0087: 'ended' } }
+      state.dependencies.Lang_TextType = { TextType: { B0087: 'ended' } }
       state.dependencies.Lang_Utils = { getText: () => 'ended' }
       state.dependencies.FloatText = { show: text => state.events.push(['desc', text]) }
       state.war.setIsEnded = value => state.events.push(['ended', value])
       await loadExecutor('SystemEndWar', state.dependencies)(state.war, state.action, isFast)
-      assert.deepEqual(state.events, [...isFast ? [] : [['desc', 'ended']], ['ended', true]])
+      assert.deepEqual(state.events, [
+        ...isFast ? [] : [['desc', 'ended']],
+        ['common', isFast, false],
+        ['visibility', isFast],
+        ['ended', true],
+      ])
     }
   })
-}
 
 test('CO skills execute in both modes but activate allied unit views only in normal mode', async () => {
   for (const name of ['PlayerUseCoSkill', 'UnitUseCoSkill']) {
@@ -353,7 +358,7 @@ test('failed animation rejects before common data or visibility updates', async 
 })
 
 test('missing common data keeps mode-specific diagnostics', async () => {
-  for (const [name, fastSuffix] of [['PlayerDeleteUnit', 'PlayerDeleteUnit_00'], ['UnitLaunchFlare', 'UnitLaunchFlare_01'], ['UnitLaunchSilo', 'UnitLaunchFlare_00']]) {
+  for (const [name, fastSuffix] of [['UnitWait', 'UnitWait_00'], ['UnitLaunchFlare', 'UnitLaunchFlare_01'], ['UnitLaunchSilo', 'UnitLaunchFlare_00']]) {
     for (const isFast of [false, true]) {
       const state = fixture()
       state.extraData.getCommonExtraData = () => undefined

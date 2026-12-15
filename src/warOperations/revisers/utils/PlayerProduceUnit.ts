@@ -106,8 +106,9 @@ export function revise(war: BaseWar_Model_War.War, rawAction: WoPlayerProduceUni
         return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_RevisePlayerProduceUnit_14);
     }
 
+    const baseCost  = Math.max(0, cfgCost + playerInTurn.getUnitCostOffset(unitType));
     const cost      = Math.floor(
-        cfgCost
+        baseCost
         * (skillCfg ? (skillCfg.getCostMultiplierPct()) : 100)
         * Units_Utils_Common.getNormalizedHp(unitHp)
         * playerInTurn.getUnitCostModifier(unitType)

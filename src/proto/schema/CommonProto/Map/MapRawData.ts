@@ -3,6 +3,7 @@ import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $Proto
 import { CampaignMapData as $Message$CommonProto$Map$CampaignMapData, type CampaignMapDataJson as $Json$CommonProto$Map$CampaignMapData } from "./CampaignMapData.js";
 import { MapExtraText as $Message$CommonProto$Map$MapExtraText, type MapExtraTextJson as $Json$CommonProto$Map$MapExtraText } from "./MapExtraText.js";
 import { MapSimpleDialogue as $Message$CommonProto$Map$MapSimpleDialogue, type MapSimpleDialogueJson as $Json$CommonProto$Map$MapSimpleDialogue } from "./MapSimpleDialogue.js";
+import { RogueLikeMapData as $Message$CommonProto$Map$RogueLikeMapData, type RogueLikeMapDataJson as $Json$CommonProto$Map$RogueLikeMapData } from "./RogueLikeMapData.js";
 import { LanguageText as $Message$CommonProto$Structure$LanguageText, type LanguageTextJson as $Json$CommonProto$Structure$LanguageText } from "../Structure/LanguageText.js";
 import { TileCustomName as $Message$CommonProto$Structure$TileCustomName, type TileCustomNameJson as $Json$CommonProto$Structure$TileCustomName } from "../Structure/TileCustomName.js";
 import { UnitCustomName as $Message$CommonProto$Structure$UnitCustomName, type UnitCustomNameJson as $Json$CommonProto$Structure$UnitCustomName } from "../Structure/UnitCustomName.js";
@@ -32,6 +33,7 @@ export interface MapRawDataJson extends $ProtoSchemaJsonBase {
     mapSimpleDialogueArray: $Json$CommonProto$Map$MapSimpleDialogue[];
     tileCustomNameArray: $Json$CommonProto$Structure$TileCustomName[];
     unitCustomNameArray: $Json$CommonProto$Structure$UnitCustomName[];
+    rogueLikeMapData?: $Json$CommonProto$Map$RogueLikeMapData | null | undefined;
 }
 
 export class MapRawData extends $ProtoSchemaBase {
@@ -54,6 +56,7 @@ export class MapRawData extends $ProtoSchemaBase {
     private _mapSimpleDialogueArray: $Message$CommonProto$Map$MapSimpleDialogue[] = [];
     private _tileCustomNameArray: $Message$CommonProto$Structure$TileCustomName[] = [];
     private _unitCustomNameArray: $Message$CommonProto$Structure$UnitCustomName[] = [];
+    private _rogueLikeMapData?: $Message$CommonProto$Map$RogueLikeMapData | null | undefined;
 
     public static fromJson(obj: MapRawDataJson): MapRawData {
         return new MapRawData().loadJson(obj);
@@ -78,6 +81,7 @@ export class MapRawData extends $ProtoSchemaBase {
         this.setMapSimpleDialogueArray(obj.mapSimpleDialogueArray?.map(v => $Message$CommonProto$Map$MapSimpleDialogue.fromJson(v)) ?? []);
         this.setTileCustomNameArray(obj.tileCustomNameArray?.map(v => $Message$CommonProto$Structure$TileCustomName.fromJson(v)) ?? []);
         this.setUnitCustomNameArray(obj.unitCustomNameArray?.map(v => $Message$CommonProto$Structure$UnitCustomName.fromJson(v)) ?? []);
+        this.setRogueLikeMapData(obj.rogueLikeMapData != null ? $Message$CommonProto$Map$RogueLikeMapData.fromJson(obj.rogueLikeMapData) : null);
         return this;
     }
     public override toJson(obj?: MapRawDataJson): MapRawDataJson {
@@ -169,6 +173,11 @@ export class MapRawData extends $ProtoSchemaBase {
 
         {
             obj.unitCustomNameArray = this.getUnitCustomNameArray().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getRogueLikeMapData();
+            (value != null) && (obj.rogueLikeMapData = value.toJson());
         }
         return obj;
     }
@@ -328,6 +337,13 @@ export class MapRawData extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRogueLikeMapData();
+            if (value != null) {
+                value.toWriter(writer.uint32(162).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -436,6 +452,10 @@ export class MapRawData extends $ProtoSchemaBase {
                         const arr = msg._unitCustomNameArray;
                         arr.push($Message$CommonProto$Structure$UnitCustomName.decode(reader, reader.uint32()));
                     }
+                    break;
+
+                case 20:
+                    msg.setRogueLikeMapData($Message$CommonProto$Map$RogueLikeMapData.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -658,5 +678,18 @@ export class MapRawData extends $ProtoSchemaBase {
     }
     public setUnitCustomNameArray(value: $Message$CommonProto$Structure$UnitCustomName[]): void {
         this._unitCustomNameArray = value;
+    }
+
+    public checkHasRogueLikeMapData(): boolean {
+        return this._rogueLikeMapData != null;
+    }
+    public getRogueLikeMapData(): $Message$CommonProto$Map$RogueLikeMapData | null | undefined {
+        return this._rogueLikeMapData;
+    }
+    public setRogueLikeMapData(value: $Message$CommonProto$Map$RogueLikeMapData | null | undefined): void {
+        this._rogueLikeMapData = value;
+    }
+    public createIfNotExistsRogueLikeMapData(): $Message$CommonProto$Map$RogueLikeMapData {
+        return this._rogueLikeMapData ??= new $Message$CommonProto$Map$RogueLikeMapData();
     }
 }

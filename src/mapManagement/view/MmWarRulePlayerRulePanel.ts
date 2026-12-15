@@ -199,6 +199,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 { index : 0, itemWidth : itemWidth, ruleType : PlayerRules_Constants.RuleTypeId.CampaignAiCoId },
                 { index : 0, itemWidth : itemWidth, ruleType : PlayerRules_Constants.RuleTypeId.CampaignSkinId },
             );
+        } else if (this.getOpenData()?.mapRawData.getRogueLikeMapData()) {
+            dataArray.push(
+                { index : 0, itemWidth : itemWidth, ruleType : PlayerRules_Constants.RuleTypeId.RlwAiCoId },
+            );
         } else {
             dataArray.push(
                 { index : 0, itemWidth : itemWidth, ruleType : PlayerRules_Constants.RuleTypeId.McwHumanCoCategoryIdArray },

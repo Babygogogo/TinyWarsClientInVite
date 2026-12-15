@@ -1,8 +1,12 @@
 import {
-    Players_Constants,
-    Tween_Executor,
+    GamePanels_Dict,
+    GamePanels_Manager,
     Helpers_ImageSource,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
+    Players_Constants,
+    SingleCustomWars_War,
+    SingleFreeWars_War,
+    Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type BaseWar_Model_War,
@@ -24,6 +28,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!      : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _group!        : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _labelTitle!   : Ui_Interfaces_IUiLabel.IUiLabel;
+    private readonly _btnTalent!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnClose!     : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _listCo!       : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForCoRenderer>;
@@ -34,6 +39,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
             { ui : this._btnClose,   callback : this.closePanel },
+            { ui : this._btnTalent,  callback : this._onTouchedBtnTalent },
         ]);
         this._setNotifyListenerArray([
             { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
@@ -80,11 +86,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
+    private _onTouchedBtnTalent(): void {
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        if ((war instanceof SingleCustomWars_War.War) || (war instanceof SingleFreeWars_War.War)) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpwPlayerTalentPanel, {
+                war                : war,
+                initialPlayerIndex : this._getPreviewingPlayerIndex() ?? undefined,
+            });
+
+        } else {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwOwnedTalentListPanel, {
+                gameConfig         : war.getGcData(),
+                war                : war,
+                initialPlayerIndex : this._getPreviewingPlayerIndex() ?? undefined,
+            });
+        }
+    }
+
     ////////////////////////////////////////////////////////////////////////////////
     // View functions.
     ////////////////////////////////////////////////////////////////////////////////
     private _updateComponentsForLanguage(): void {
         this._labelTitle.setLangText(Lang_TextType.TextType.B0140);
+        this._btnTalent.setLangText(Lang_TextType.TextType.RlwOwnedTalents);
     }
 
     private async _updateListCo(): Promise<void> {

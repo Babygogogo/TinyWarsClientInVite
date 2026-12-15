@@ -29,7 +29,7 @@ const runtime = (async () => {
       pickRandomElement: arr => arr[0],
     },
     GridMarks_Utils: {},
-    CoSkills_Utils_Persistent_SelfUnitCost: { getTotalMultiplier: () => 1 },
+    CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     Tiles_Utils_Common: { checkCanCoBoard: () => true },
   }
 

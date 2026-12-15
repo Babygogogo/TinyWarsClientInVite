@@ -10,6 +10,7 @@ export interface UserPrivilegeJson extends $ProtoSchemaJsonBase {
     isChatManager?: boolean | null | undefined;
     isAutoTourneyCommittee?: boolean | null | undefined;
     isCampaignManager?: boolean | null | undefined;
+    isRogueLikeManager?: boolean | null | undefined;
 }
 
 export class UserPrivilege extends $ProtoSchemaBase {
@@ -21,6 +22,7 @@ export class UserPrivilege extends $ProtoSchemaBase {
     private _isChatManager?: boolean | null | undefined;
     private _isAutoTourneyCommittee?: boolean | null | undefined;
     private _isCampaignManager?: boolean | null | undefined;
+    private _isRogueLikeManager?: boolean | null | undefined;
 
     public static fromJson(obj: UserPrivilegeJson): UserPrivilege {
         return new UserPrivilege().loadJson(obj);
@@ -34,6 +36,7 @@ export class UserPrivilege extends $ProtoSchemaBase {
         this.setIsChatManager(obj.isChatManager);
         this.setIsAutoTourneyCommittee(obj.isAutoTourneyCommittee);
         this.setIsCampaignManager(obj.isCampaignManager);
+        this.setIsRogueLikeManager(obj.isRogueLikeManager);
         return this;
     }
     public override toJson(obj?: UserPrivilegeJson): UserPrivilegeJson {
@@ -77,6 +80,11 @@ export class UserPrivilege extends $ProtoSchemaBase {
         {
             const value = this.getIsCampaignManager();
             (value != null) && (obj.isCampaignManager = value);
+        }
+
+        {
+            const value = this.getIsRogueLikeManager();
+            (value != null) && (obj.isRogueLikeManager = value);
         }
         return obj;
     }
@@ -138,6 +146,13 @@ export class UserPrivilege extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getIsRogueLikeManager();
+            if ((value != null) && (value != false)) {
+                writer.uint32(128).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -181,6 +196,10 @@ export class UserPrivilege extends $ProtoSchemaBase {
 
                 case 15:
                     msg.setIsCampaignManager(reader.bool());
+                    break;
+
+                case 16:
+                    msg.setIsRogueLikeManager(reader.bool());
                     break;
 
                 default:
@@ -309,6 +328,20 @@ export class UserPrivilege extends $ProtoSchemaBase {
             this._isCampaignManager = null;
         } else {
             this._isCampaignManager = value;
+        }
+    }
+
+    public checkHasIsRogueLikeManager(): boolean {
+        return this._isRogueLikeManager != null;
+    }
+    public getIsRogueLikeManager(): boolean {
+        return this._isRogueLikeManager ?? false;
+    }
+    public setIsRogueLikeManager(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._isRogueLikeManager = null;
+        } else {
+            this._isRogueLikeManager = value;
         }
     }
 }

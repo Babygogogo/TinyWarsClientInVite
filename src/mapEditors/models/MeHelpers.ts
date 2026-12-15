@@ -207,21 +207,22 @@ export function createDefaultTileDataArray(mapWidth: number, mapHeight: number, 
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function createISerialWar(rawMapRawData: MapRawData): Promise<SerialWar> {
-    const mapRawData            = rawMapRawData.clone();
+export async function createISerialWar(mapRawData: MapRawData): Promise<SerialWar> {
     const templateWarRuleArray  = mapRawData.getTemplateWarRuleArray();
     const unitDataArray         = mapRawData.getUnitDataArray();
+    const gameConfig            = await GameConfigs_Provider.getLatestGameConfig();
     const instanceWarRule       = WarRules_Utils_Instance.create({
-        templateWarRule           : createRevisedTemplateWarRuleForMeWar(templateWarRuleArray ? templateWarRuleArray[0] : null, await GameConfigs_Provider.getLatestGameConfig()),
+        templateWarRule           : createRevisedTemplateWarRuleForMeWar(templateWarRuleArray ? templateWarRuleArray[0] : null, gameConfig),
         warEventFullData          : mapRawData.getWarEventFullData(),
         allMapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray(),
         taskObjectiveFullData     : mapRawData.getTaskObjectiveFullData(),
     });
     instanceWarRule.setWarEventFullData(mapRawData.getWarEventFullData());
 
+    const tileDataArray = mapRawData.getTileDataArray().map(v => v.toJson());
     return SerialWar.fromJson({
         settingsForCommon : {
-            configVersion      : await GameConfigs_Provider.getLatestConfigVersion(),
+            configVersion      : gameConfig.getVersion(),
             instanceWarRule    : instanceWarRule.toJson(),
             turnsLimit         : Turns_Constants.TurnIndex.DefaultLimit,
             warOperationsLimit : WarOperations_Constants.Common.DefaultLimit,
@@ -250,7 +251,7 @@ export async function createISerialWar(rawMapRawData: MapRawData): Promise<Seria
                 mapsFromPath           : [],
             },
             tileMap : {
-                tiles               : mapRawData.getTileDataArray().map(v => v.toJson()),
+                tiles               : tileDataArray.length ? tileDataArray : createDefaultTileDataArray(20, 15, TileBases_Utils.getDefaultTileBaseType(), gameConfig).map(v => v.toJson()),
                 tileCustomNameArray : mapRawData.getTileCustomNameArray().map(v => v.toJson()),
             },
             unitMap : {
@@ -288,6 +289,10 @@ export function createDefaultISerialPlayer(playerIndex: number): SerialPlayer {
         markedGridArray             : [],
         hiddenGridMarkTypeIdArray   : [],
         deprecatedMarkedGridIdArray : [],
+        ownedTalentArray            : [],
+        pendingTalentDrawTicketArray: [],
+        activeTalentDraw            : null,
+        skippedTalentDrawScore      : 0,
     });
 }
 
@@ -341,6 +346,7 @@ export function clearMap({ mapRawData, newWidth, newHeight, gameConfig }: {
         playersCountUnneutral  : mapRawData.getPlayersCountUnneutral(),
         warEventFullData       : mapRawData.getWarEventFullData()?.toJson(),
         campaignMapData        : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData       : mapRawData.getRogueLikeMapData()?.toJson(),
         modifiedTime           : Timer_TimerModel.getServerTimestamp(),
         tileDataArray          : createDefaultTileDataArray(newWidth, newHeight, TileBases_Utils.getDefaultTileBaseType(), gameConfig).map(v => v.toJson()),
         unitDataArray          : [],
@@ -367,6 +373,7 @@ export function resizeMap({ mapRawData, newWidth, newHeight, gameConfig }: {
         warEventFullData       : mapRawData.getWarEventFullData()?.toJson(),
         templateWarRuleArray   : mapRawData.getTemplateWarRuleArray().map(v => v.toJson()),
         campaignMapData        : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData       : mapRawData.getRogueLikeMapData()?.toJson(),
         mapSimpleDialogueArray : mapRawData.getMapSimpleDialogueArray().map(v => v.toJson()),
         taskObjectiveFullData  : mapRawData.getTaskObjectiveFullData()?.toJson(),
         mapExtraText           : mapRawData.getMapExtraText()?.toJson(),
@@ -456,6 +463,7 @@ export function addOffset({ mapRawData, offsetX, offsetY, gameConfig }: {
         mapHeight             : mapRawData.getMapHeight(),
         playersCountUnneutral : mapRawData.getPlayersCountUnneutral(),
         campaignMapData       : mapRawData.getCampaignMapData()?.toJson(),
+        rogueLikeMapData      : mapRawData.getRogueLikeMapData()?.toJson(),
         modifiedTime          : Timer_TimerModel.getServerTimestamp(),
         tileDataArray         : getNewTileDataListForOffset({
             mapRawData, offsetX, offsetY, gameConfig,
