@@ -1,6 +1,7 @@
 import {
     GamePanels_Manager,
     type GamePanels_Types,
+    type Graphics_Constants,
     type Ui_Interfaces_IUiPanel,
 } from "../internal.ts";
 
@@ -10,6 +11,12 @@ export interface ReactPanelEntry<T = unknown> {
     openData     : T;
     openedAt     : number;
     order        : number;
+}
+
+export interface ActiveEgretPanelEntry {
+    config : GamePanels_Types.PanelConfig<unknown>;
+    layer  : Graphics_Constants.DisplayLayerId;
+    order  : number;
 }
 
 export interface ReactFloatTextItem {
@@ -31,6 +38,8 @@ let _orderCounter                                   = 0;
 let _snapshot : readonly ReactPanelEntry[]          = [];
 const _registeredKeys                               = new Map<AnyPanelConfig, string>();
 const _openEntries                                  = new Map<AnyPanelConfig, ReactPanelEntry>();
+const _activeEgretPanels                            = new Map<AnyPanelConfig, ActiveEgretPanelEntry>();
+let _topEgretPanel : ActiveEgretPanelEntry | null   = null;
 const _adapters                                     = new Map<AnyPanelConfig, PanelAdapter<unknown>>();
 const _managedAdapters                              = new WeakSet<object>();
 const _listeners                                    = new Set<() => void>();
@@ -119,6 +128,41 @@ export function getSnapshot(): readonly ReactPanelEntry[] {
     return _snapshot;
 }
 
+export function notifyEgretPanelOpened<T>(config: GamePanels_Types.PanelConfig<T>): void {
+    const keyConfig = config as AnyPanelConfig;
+    _activeEgretPanels.set(keyConfig, {
+        config : keyConfig,
+        layer  : config.layer,
+        order  : ++_orderCounter,
+    });
+    _recomputeTopEgretPanel();
+    _emitChange();
+}
+
+export function notifyEgretPanelClosed<T>(config: GamePanels_Types.PanelConfig<T>): void {
+    const keyConfig = config as AnyPanelConfig;
+    if (!_activeEgretPanels.has(keyConfig)) {
+        return;
+    }
+    _activeEgretPanels.delete(keyConfig);
+    _recomputeTopEgretPanel();
+    _emitChange();
+}
+
+export function getTopEgretPanel(): ActiveEgretPanelEntry | null {
+    return _topEgretPanel;
+}
+
+export function isReactPanelBelowTopEgret(entry: ReactPanelEntry): boolean {
+    if (_topEgretPanel == null) {
+        return false;
+    }
+    if (entry.config.layer > _topEgretPanel.layer) {
+        return true;
+    }
+    return (entry.config.layer === _topEgretPanel.layer) && (entry.order < _topEgretPanel.order);
+}
+
 export function setHasFloatTextHost(hasHost: boolean): void {
     if (_hasFloatTextHost === hasHost) {
         return;
@@ -181,6 +225,19 @@ export function getFloatTextSnapshot(): readonly ReactFloatTextItem[] {
 
 function _rebuildSnapshot(): void {
     _snapshot = Array.from(_openEntries.values());
+}
+
+function _recomputeTopEgretPanel(): void {
+    let best: ActiveEgretPanelEntry | null = null;
+    for (const entry of _activeEgretPanels.values()) {
+        if ((best == null)
+            || (entry.layer < best.layer)
+            || ((entry.layer === best.layer) && (entry.order > best.order))
+        ) {
+            best = entry;
+        }
+    }
+    _topEgretPanel = best;
 }
 
 function _emitChange(): void {

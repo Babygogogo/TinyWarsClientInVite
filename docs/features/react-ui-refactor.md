@@ -17,10 +17,10 @@
 ## 2. 架构红线与开发约定（新会话必读）
 
 ### 2.1 混合渲染与指针穿透
-- 挂载点：`index.html` 中的 `#react-ui-root`（`position: fixed; inset: 0; pointer-events: none; z-index: 200`）。
+- 挂载点：`index.html` 中的 `#react-ui-root`（Live 模式下为 `display: contents` 无独立层叠上下文；原型模式 `/?prototype=1` 动态设为全屏 `z-index: 2000`）。`.egret-player` 位于 `z-index: 1000`。
 - 原则：所有容器/叠加层保持 `pointer-events: none`，**仅具体可交互面板/卡片/按钮开启 `pointer-events: auto`**，确保不阻挡底层 Egret Canvas 拖拽与点选。
-- 层级映射：`mountLiveOverlay.tsx` 中按 `(100 - entry.config.layer) * 100 + index` 排序渲染（`DisplayLayerId` 数值越小越靠上：`Top=0`, `FloatText=1`, `Notify1=2`, `Notify0=3`, `Hud3=4` ... `Bottom=9`）。
-- **防遮挡注意**：因 React 根层整体在 Egret Canvas 之上，若在同层或跨层同时存在「旧 Egret 弹窗」与「新 React 全屏背景/底栏」，React 会盖住旧 Egret 面板。因此**尽量按「从高层到底层」或「整条页面流一起切换」的节奏推进**。
+- 动态混合层级映射：`GamePanels_ReactBridge` 同时追踪在场 Egret 面板（`notifyEgretPanelOpened/Closed`）与 React 面板的 `(DisplayLayerId, order)`；`mountLiveOverlay.tsx` 中若某 React 面板位于当前最高 Egret 面板之下（`isReactPanelBelowTopEgret`），则渲染在 `z-index: 100~999`（让透明背景后的未迁移 Egret 弹窗浮到最前），否则渲染在 `z-index >= 2000`（`FloatText` 固定 `12000`，开发开关条 `15000`）。
+- **防遮挡注意**：因新旧面板会同时在场（例如 React 大厅背景与尚未迁移的 Egret 房间创建/选图列表共存），所有全屏背景/空容器均不得在有上层 Egret 面板时抢占 `z-index > 1000`。
 
 ### 2.2 模块边界与 Node VM 测试红线
 - **禁止在 `src/internal.ts` 及任何 `.ts` 核心模块中导入 `.tsx` 或 `.css`**。
@@ -41,13 +41,13 @@
 ```powershell
 npx eslint src/gamePanels/ReactBridge.ts   # 如改了纯 TS 桥接层
 npm run check                              # tsc --noEmit
-node --experimental-vm-modules --test tests/react-bridge-phase1.test.mjs tests/internal-modules.test.mjs tests/egret-modules.test.mjs tests/notifications-dispatcher.test.mjs tests/ui-text-input-mobile.test.mjs
+- `node --experimental-vm-modules --test tests/react-bridge-phase1.test.mjs tests/react-bridge-phase2.test.mjs tests/internal-modules.test.mjs tests/egret-modules.test.mjs tests/notifications-dispatcher.test.mjs tests/ui-text-input-mobile.test.mjs`
 npm run build                              # tsc && vite build
 ```
 
 ---
 
-## 3. 当前已完成进度（Phase 0 & Phase 1）
+## 3. 当前已完成进度（Phase 0 ~ Phase 2）
 
 ### Phase 0：工程底座、桥接器与视觉原型 ✅ 已完成
 - [x] Vite 8 + React 19 + Tailwind CSS v4 配置（`vite.config.ts`, `tsconfig.json`, `package.json`）
@@ -70,36 +70,46 @@ npm run build                              # tsc && vite build
 - [x] 通用 Hooks & 入口：`useNotify.tsx`, `useGameLanguage.tsx`, `useModalKeyboard.tsx`, `mountLiveOverlay.tsx`（含 `DEVELOP` 模式右上/右下对比切换器）
 - [x] 单元测试：`tests/react-bridge-phase1.test.mjs`
 
+### Phase 2：核心门面、个人中心与系统设置（38 个面板） ✅ 已完成
+- [x] 混合渲染动态层叠：`index.html` (`display: contents` + `.egret-player z-index: 1000`)、`ReactBridge` (`notifyEgretPanelOpened/Closed`, `isReactPanelBelowTopEgret`)、`GamePanels_Manager`、`mountLiveOverlay.tsx`
+- [x] 设计系统与图集扩展：`SpriteImage.tsx`（新增 `medal`, `tutorial` 图集）、`primitives.tsx`（新增 `TwSwitch`, `TwSlider`, `TwTabs`, `TwEmptyState`）
+- [x] Phase 2A（7）：`src/reactUi/panels/login/`（`UserLoginBackgroundPanel`, `UserLoginPanel`, `UserRegisterPanel`, `UserSetPasswordWithEmailPanel`, `UserCompleteAccountPanel`, `CommonTutorialPanel`, `CommonChangeVersionPanel`）
+- [x] Phase 2B（7）：`src/reactUi/panels/lobby/`（`LobbyBackgroundPanel`, `LobbyTopPanel`, `LobbyTopRightPanel`, `LobbyBottomPanel`, `LobbyPanel`, `LobbyStartPanel`, `ChangeLogPanel`）
+- [x] Phase 2C 设置与音频（9）：`src/reactUi/panels/settings/`（`UserSettingsPanel`, `UserGraphicSettingsPanel`, `UserMiscSettingsPanel`, `UserSetOpacityPanel`, `UserSetStageScalePanel`, `SoundsSettingsPanel`, `SoundsChooseSingleBgmPanel`, `UserSceneBgmSettingsPanel`, `UserSetCoBgmSettingsPanel`，正式开放 UI 主题切换）
+- [x] Phase 2C 个人资料与账号安全（10）：`src/reactUi/panels/user/`（`UserPanel`, `UserProfileSettingsPanel`, `UserSetAvatarPanel`, `UserMedalPanel`, `UserMpwStatisticsPanel`, `UserWarHistoryPanel`, `UserSetRelationPanel`, `UserSetDiscordInfoPanel`, `UserSetEmailPanel`, `UserSetPasswordPanel`）
+- [x] Phase 2C 社交与状态（5）：`src/reactUi/panels/social/`（`UserOnlineUsersPanel`, `MailPanel`, `ChatPanel`, `ChatCommandPanel`, `CommonServerStatusPanel`）
+- [x] 单元测试：`tests/react-bridge-phase2.test.mjs`
+
 ---
 
-## 4. 后续分阶段推进计划（Phase 2 ~ Phase 6）
+## 4. 后续分阶段推进计划（Phase 3 ~ Phase 6）
 
-> 统计口径：基于 `src/gamePanels/Dict.ts` 共 **362 个注册面板**（另有 `FloatText`）。建议每个子阶段（2A、2B、2C……）单开一个新会话完成，保持上下文轻量。
+> 统计口径：基于 `src/gamePanels/Dict.ts` 共 **362 个注册面板**（另有 `FloatText`）。建议每个子阶段（3A、3B……）单开一个新会话完成，保持上下文轻量。
 
-### Phase 2：核心门面、个人中心与系统设置（约 37 个面板）
+### Phase 2：核心门面、个人中心与系统设置（38 个面板） ✅ 已完成
 > 目标：把玩家进入游戏最先看到的完整链路全部替换为 React，并在设置中正式开放「UI 主题切换」。
 
-#### Phase 2A — 登录与账号引导流（6 个面板）
-- [ ] `UserLoginBackgroundPanel`、`UserLoginPanel`
-- [ ] `UserRegisterPanel`、`UserSetPasswordWithEmailPanel`、`UserCompleteAccountPanel`
-- [ ] `CommonTutorialPanel`（需将 `tutorial.json` / `tutorial.webp` 接入 `SpriteImage` 或资源加载）
-- [ ] `CommonChangeVersionPanel`（版本切换弹窗，登录页与大厅共用）
+#### Phase 2A — 登录与账号引导流（7 个面板）
+- [x] `UserLoginBackgroundPanel`、`UserLoginPanel`
+- [x] `UserRegisterPanel`、`UserSetPasswordWithEmailPanel`、`UserCompleteAccountPanel`
+- [x] `CommonTutorialPanel`（已将 `tutorial.json` / `tutorial.webp` 接入 `SpriteImage`）
+- [x] `CommonChangeVersionPanel`（版本切换弹窗，登录页与大厅共用）
 
 #### Phase 2B — 主大厅壳层与开始菜单（7 个面板）
-- [ ] `LobbyBackgroundPanel`、`LobbyTopPanel`、`LobbyTopRightPanel`、`LobbyBottomPanel`、`LobbyPanel`
-- [ ] `LobbyStartPanel`（三栏级联菜单）
-- [ ] `ChangeLogs_ChangeLogPanel`（`ChangeLogPanel`，大厅公告入口常用）
+- [x] `LobbyBackgroundPanel`、`LobbyTopPanel`、`LobbyTopRightPanel`、`LobbyBottomPanel`、`LobbyPanel`
+- [x] `LobbyStartPanel`（三栏级联菜单）
+- [x] `ChangeLogs_ChangeLogPanel`（`ChangeLogPanel`，大厅公告入口常用）
 
-#### Phase 2C — 系统设置、个人资料与社交（约 24 个面板）
-- [ ] 设置中心（**在此加入「UI 主题切换」正式入口**）：
+#### Phase 2C — 系统设置、个人资料与社交（24 个面板）
+- [x] 设置中心（**已加入「UI 主题切换」正式入口**）：
   - `UserSettingsPanel`、`UserGraphicSettingsPanel`、`UserMiscSettingsPanel`
   - `UserSetOpacityPanel`、`UserSetStageScalePanel`
   - `SoundsSettingsPanel`、`SoundsChooseSingleBgmPanel`、`UserSceneBgmSettingsPanel`、`UserSetCoBgmSettingsPanel`
-- [ ] 个人名片与账号安全：
+- [x] 个人名片与账号安全：
   - `UserPanel`、`UserProfileSettingsPanel`、`UserSetAvatarPanel`、`UserMedalPanel`
   - `UserMpwStatisticsPanel`、`UserWarHistoryPanel`、`UserSetRelationPanel`
   - `UserSetDiscordInfoPanel`、`UserSetEmailPanel`、`UserSetPasswordPanel`
-- [ ] 社交与通知：
+- [x] 社交与通知：
   - `UserOnlineUsersPanel`、`MailPanel`
   - `ChatPanel`、`ChatCommandPanel`
   - `CommonServerStatusPanel`

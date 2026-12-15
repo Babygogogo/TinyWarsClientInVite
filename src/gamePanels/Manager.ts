@@ -59,6 +59,9 @@ async function openViaRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, o
     const panel = Helpers_Misc.getExisted(getRunningPanel(config), Utils_ClientErrorCode.ClientErrorCode.PanelManager_OpenViaRunningPanel_00);
     panel.setOpenData(openData);
     await panel.applyOpenData();
+    if (!GamePanels_ReactBridge.isManagedAdapter(panel)) {
+        GamePanels_ReactBridge.notifyEgretPanelOpened(config);
+    }
 
     Logger.warn(`Panel opened via running: ${config.skinName}`);
     return panel;
@@ -78,6 +81,7 @@ async function openViaCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     ]);
 
     addRunningPanel(config, panel);
+    GamePanels_ReactBridge.notifyEgretPanelOpened(config);
 
     Logger.warn(`Panel opened via cache: ${config.skinName}`);
     return panel;
@@ -101,6 +105,7 @@ async function openViaCreatePanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     ]);
 
     addRunningPanel(config, panel);
+    GamePanels_ReactBridge.notifyEgretPanelOpened(config);
     if ((_IS_CACHE_ENABLED) && (config.needCache)) {
         addCachedPanel(config, panel);
     }
@@ -137,6 +142,7 @@ async function doClose<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void
 
     Stages_StageManager.getLayer(config.layer).removeUiChild(panel);
     deleteRunningPanel(config);
+    GamePanels_ReactBridge.notifyEgretPanelClosed(config);
 
     Logger.warn(`Panel closed: ${config.skinName}`);
 }

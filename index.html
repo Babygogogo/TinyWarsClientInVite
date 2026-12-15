@@ -114,6 +114,7 @@
       width: 100%;
       height: 100%;
       position: fixed;
+      z-index: 1500;
       pointer-events: none;
       touch-action: none;
       background-color: rgba(0, 0, 0, 0);
@@ -213,15 +214,18 @@
       width: 100%;
       height: 100%;
       position: fixed;
+      z-index: 1400;
       pointer-events: none;
       touch-action: none;
     }
 
+    .egret-player {
+      position: relative;
+      z-index: 1000;
+    }
+
     #react-ui-root {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 200;
+      display: contents;
     }
   </style>
 </head>

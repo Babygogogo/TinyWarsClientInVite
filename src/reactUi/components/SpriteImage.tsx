@@ -9,6 +9,10 @@ import coBust0002Sheet from "../../assets/resource/assets/texture/co/coBust0002.
 import coBust0002Img from "../../assets/resource/assets/texture/co/coBust0002.webp";
 import coBust0004Sheet from "../../assets/resource/assets/texture/co/coBust0004.json";
 import coBust0004Img from "../../assets/resource/assets/texture/co/coBust0004.webp";
+import medalSheet from "../../assets/resource/assets/texture/common/medal.json";
+import medalImg from "../../assets/resource/assets/texture/common/medal.webp";
+import tutorialSheet from "../../assets/resource/assets/texture/common/tutorial.json";
+import tutorialImg from "../../assets/resource/assets/texture/common/tutorial.webp";
 
 interface SpriteFrame {
     x       : number;
@@ -51,9 +55,11 @@ const ATLASES: Record<SpriteAtlasId, LoadedAtlas> = {
     coBust0001 : parseAtlas(coBust0001Img, coBust0001Sheet as unknown as SpriteAtlas),
     coBust0002 : parseAtlas(coBust0002Img, coBust0002Sheet as unknown as SpriteAtlas),
     coBust0004 : parseAtlas(coBust0004Img, coBust0004Sheet as unknown as SpriteAtlas),
+    medal      : parseAtlas(medalImg, medalSheet as unknown as SpriteAtlas),
+    tutorial   : parseAtlas(tutorialImg, tutorialSheet as unknown as SpriteAtlas),
 };
 
-export type SpriteAtlasId = "userAvatar" | "coHead" | "coBust0001" | "coBust0002" | "coBust0004";
+export type SpriteAtlasId = "userAvatar" | "coHead" | "coBust0001" | "coBust0002" | "coBust0004" | "medal" | "tutorial";
 
 export interface SpriteImageProps {
     atlas       : SpriteAtlasId;

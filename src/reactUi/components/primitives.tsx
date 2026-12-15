@@ -1,5 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Info, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, HelpCircle, Info, X } from "lucide-react";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -528,21 +528,227 @@ export function TwToastStack({
                                 <span className="leading-snug break-words" style={{ color : "var(--tw-text-primary)" }}>
                                     {toast.text}
                                 </span>
-                                {onDismiss && (
-                                    <button
-                                        type="button"
-                                        onClick={() => onDismiss(toast.id)}
-                                        className="ml-1 shrink-0 cursor-pointer opacity-60 hover:opacity-100"
-                                        style={{ color : "var(--tw-text-muted)" }}
-                                    >
-                                        <X className="h-3 w-3" />
-                                    </button>
-                                )}
-                            </div>
+                            {onDismiss && (
+                                <button
+                                    type="button"
+                                    onClick={() => onDismiss(toast.id)}
+                                    className="ml-1 shrink-0 cursor-pointer opacity-60 hover:opacity-100"
+                                    style={{ color : "var(--tw-text-muted)" }}
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
+                            )}
                         </div>
+                    </div>
+                </div>
+            );
+        })}
+    </div>
+    );
+}
+
+export interface TwSwitchProps {
+    label       : ReactNode;
+    description?: ReactNode;
+    checked     : boolean;
+    disabled?   : boolean;
+    onChange    : (next: boolean) => void;
+    onHelp?     : () => void;
+    className?  : string;
+}
+
+export function TwSwitch({
+    label,
+    description,
+    checked,
+    disabled = false,
+    onChange,
+    onHelp,
+    className = "",
+}: TwSwitchProps): ReactNode {
+    return (
+        <div
+            className={`tw-elevated-surface flex items-center justify-between gap-3 px-3.5 py-2.5 ${className}`}
+        >
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium" style={{ color : "var(--tw-text-primary)" }}>
+                        {label}
+                    </div>
+                    {description && (
+                        <div className="truncate text-[11px]" style={{ color : "var(--tw-text-muted)" }}>
+                            {description}
+                        </div>
+                    )}
+                </div>
+                {onHelp && (
+                    <button
+                        type="button"
+                        onClick={onHelp}
+                        className="tw-chamfer-badge shrink-0 cursor-pointer p-1 opacity-75 transition hover:bg-white/10 hover:opacity-100"
+                        style={{ color : "var(--tw-accent-secondary)" }}
+                        aria-label="Help"
+                    >
+                        <HelpCircle className="h-4 w-4" />
+                    </button>
+                )}
+            </div>
+
+            <button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                disabled={disabled}
+                onClick={() => onChange(!checked)}
+                className="tw-chamfer-control relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center transition disabled:cursor-not-allowed disabled:opacity-45"
+                style={{
+                    background : checked ? "var(--tw-metallic-border-accent)" : "var(--tw-metallic-border)",
+                }}
+            >
+                <span
+                    className="tw-chamfer-control-inner relative flex h-full w-full items-center px-0.5 transition-colors"
+                    style={{
+                        backgroundColor : checked ? "var(--tw-accent-primary)" : "var(--tw-bg-input)",
+                    }}
+                >
+                    <span
+                        className="tw-chamfer-badge h-4 w-4 transition-transform duration-150"
+                        style={{
+                            transform       : checked ? "translateX(20px)" : "translateX(0px)",
+                            backgroundColor : checked ? "var(--tw-text-on-accent)" : "var(--tw-text-muted)",
+                        }}
+                    />
+                </span>
+            </button>
+        </div>
+    );
+}
+
+export interface TwSliderProps {
+    label       : ReactNode;
+    value       : number;
+    min         : number;
+    max         : number;
+    step?       : number;
+    valueText?  : string;
+    disabled?   : boolean;
+    onChange    : (next: number) => void;
+    onCommit?   : (next: number) => void;
+    leftAddon?  : ReactNode;
+    className?  : string;
+}
+
+export function TwSlider({
+    label,
+    value,
+    min,
+    max,
+    step = 1,
+    valueText,
+    disabled = false,
+    onChange,
+    onCommit,
+    leftAddon,
+    className = "",
+}: TwSliderProps): ReactNode {
+    return (
+        <div className={`tw-elevated-surface space-y-2 px-3.5 py-2.5 ${className}`}>
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                    {leftAddon}
+                    <span className="truncate text-xs font-semibold" style={{ color : "var(--tw-text-primary)" }}>
+                        {label}
+                    </span>
+                </div>
+                <TwBadge tone="accent">{valueText ?? String(value)}</TwBadge>
+            </div>
+            <input
+                type="range"
+                min={min}
+                max={max}
+                step={step}
+                value={value}
+                disabled={disabled}
+                onChange={e => onChange(Number(e.target.value))}
+                onPointerUp={e => onCommit?.(Number((e.target as HTMLInputElement).value))}
+                onKeyUp={e => onCommit?.(Number((e.target as HTMLInputElement).value))}
+                className="h-2 w-full cursor-pointer accent-amber-400 disabled:cursor-not-allowed disabled:opacity-45"
+                style={{ accentColor : "var(--tw-accent-primary)" }}
+            />
+        </div>
+    );
+}
+
+export interface TwTabItem<T extends string | number = string> {
+    id          : T;
+    label       : ReactNode;
+    hasRedDot?  : boolean;
+}
+
+export function TwTabs<T extends string | number>({
+    items,
+    activeId,
+    onSelect,
+    className = "",
+}: {
+    items       : readonly TwTabItem<T>[];
+    activeId    : T;
+    onSelect    : (id: T) => void;
+    className?  : string;
+}): ReactNode {
+    return (
+        <div className={`flex flex-wrap gap-1.5 ${className}`}>
+            {items.map(item => {
+                const isActive = item.id === activeId;
+                return (
+                    <div key={String(item.id)} className="relative inline-flex">
+                        <button
+                            type="button"
+                            onClick={() => onSelect(item.id)}
+                            className="tw-chamfer-control cursor-pointer transition hover:brightness-110"
+                            style={{
+                                background : isActive ? "var(--tw-metallic-border-accent)" : "var(--tw-metallic-border)",
+                            }}
+                        >
+                            <span
+                                className="tw-chamfer-control-inner flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                                style={{
+                                    backgroundColor : isActive ? "var(--tw-accent-primary)" : "var(--tw-bg-elevated)",
+                                    color           : isActive ? "var(--tw-text-on-accent)" : "var(--tw-text-secondary)",
+                                }}
+                            >
+                                <span>{item.label}</span>
+                            </span>
+                        </button>
+                        {item.hasRedDot && (
+                            <span
+                                className="pointer-events-none absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ring-2"
+                                style={{
+                                    backgroundColor   : "var(--tw-danger)",
+                                    "--tw-ring-color" : "var(--tw-bg-surface)",
+                                } as CSSProperties}
+                            />
+                        )}
                     </div>
                 );
             })}
+        </div>
+    );
+}
+
+export function TwEmptyState({
+    text,
+    className = "",
+}: {
+    text        : ReactNode;
+    className?  : string;
+}): ReactNode {
+    return (
+        <div
+            className={`tw-elevated-surface flex min-h-[120px] items-center justify-center p-6 text-center text-xs ${className}`}
+            style={{ color : "var(--tw-text-muted)" }}
+        >
+            {text}
         </div>
     );
 }
