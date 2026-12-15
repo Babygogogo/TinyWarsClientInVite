@@ -25,3 +25,7 @@ export function getFloat(key: string): number | null {
 export function getString(key: string): string | null {
     return Cookies.get(key) ?? null;
 }
+
+export function removeValue(key: string): void {
+    Cookies.remove(key);
+}

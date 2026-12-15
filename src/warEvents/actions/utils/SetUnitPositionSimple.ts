@@ -1,17 +1,18 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Players_Player,
     Players_Utils_Filter,
     Tiles_Utils_Filter,
     Units_Utils_Filter,
-    Lang_Utils,
-    Lang_Constants,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_GridIndex,
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type AuxiliaryTypes_GridIndex,
-    type Players_IPlayer,
     type Tiles_Tile,
     type Units_Unit,
-    type AuxiliaryTypes_MapSize,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../../internal.ts";
 import type { PlayerFilter } from "../../../proto/schema/CommonProto/Structure/PlayerFilter.ts";
 import type { TileFilter } from "../../../proto/schema/CommonProto/Structure/TileFilter.ts";
@@ -26,7 +27,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getText(Lang_Constants.TextType.A0956);
+    return Lang_Utils.getText(Lang_TextType.TextType.A0956);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetUnitPositionSimple>): string | null {
     if (!data) {
@@ -43,18 +44,18 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     {
         const filter = data.getConPlayerFilter();
         if (filter != null) {
-            conTextArray.push(`- (${Lang_Utils.getText(Lang_Constants.TextType.B1422)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
+            conTextArray.push(`- (${Lang_Utils.getText(Lang_TextType.TextType.B1422)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
         }
     }
     {
         const filter = data.getConTileFilter();
         if (filter != null) {
-            conTextArray.push(`- (${Lang_Utils.getText(Lang_Constants.TextType.B1423)}) ${Tiles_Utils_Filter.getDescForEmbed(filter)}`);
+            conTextArray.push(`- (${Lang_Utils.getText(Lang_TextType.TextType.B1423)}) ${Tiles_Utils_Filter.getDescForEmbed(filter)}`);
         }
     }
 
     if (!conTextArray.length) {
-        conTextArray.push(`- ${Lang_Utils.getText(Lang_Constants.TextType.A0944)}`);
+        conTextArray.push(`- ${Lang_Utils.getText(Lang_TextType.TextType.A0944)}`);
     }
 
     const actTextArray: string[] = [];
@@ -67,16 +68,16 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     {
         const filter = data.getActPlayerFilter();
         if (filter != null) {
-            actTextArray.push(`- (${Lang_Utils.getText(Lang_Constants.TextType.B1421)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
+            actTextArray.push(`- (${Lang_Utils.getText(Lang_TextType.TextType.B1421)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
         }
     }
 
     if (!actTextArray.length) {
-        actTextArray.push(`- ${Lang_Utils.getText(Lang_Constants.TextType.A0944)}`);
+        actTextArray.push(`- ${Lang_Utils.getText(Lang_TextType.TextType.A0944)}`);
     }
 
     return Lang_Utils.getFormattedText(
-        Lang_Constants.TextType.F0249,
+        Lang_TextType.TextType.F0249,
         conTextArray.join(`\n`),
         actTextArray.join(`\n`),
     );
@@ -88,7 +89,7 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
         if ((filter != null)                                                                            &&
             (!Units_Utils_Filter.checkIsValid(filter, playersCountUnneutral, mapSize, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.UnitFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.UnitFilter));
         }
     }
 
@@ -97,7 +98,7 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
         if ((filter != null)                                                                    &&
             (!Players_Utils_Filter.checkIsValid(filter, playersCountUnneutral, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.PlayerFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.PlayerFilter));
         }
     }
 
@@ -106,7 +107,7 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
         if ((filter != null)                                                                            &&
             (!Tiles_Utils_Filter.checkIsValid(filter, playersCountUnneutral, mapSize, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.TileFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.TileFilter));
         }
     }
 
@@ -115,7 +116,7 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
         if ((filter != null)                                                                            &&
             (!Tiles_Utils_Filter.checkIsValid(filter, playersCountUnneutral, mapSize, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.TileFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.TileFilter));
         }
     }
 
@@ -124,7 +125,7 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
         if ((filter != null)                                                                    &&
             (!Players_Utils_Filter.checkIsValid(filter, playersCountUnneutral, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.PlayerFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.PlayerFilter));
         }
     }
 
@@ -132,17 +133,18 @@ export function getErrorTip(data: WeaSetUnitPositionSimple, mapSize: AuxiliaryTy
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetUnitPositionSimple): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetUnitPositionSimple): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFastExecute: boolean, war: BaseWar_Model_War.War): Promise<void> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function executeAsLocalWar(data: WeaSetUnitPositionSimple, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const unitMap           = war.getUnitMap();
     const tileMap           = war.getTileMap();
     const targetUnitArray   : Units_Unit.Unit[] = [];
     {
         const conUnitFilter     = data.getConUnitFilter();
         const conPlayerFilter   = data.getConPlayerFilter();
-        const playerFilterDict  = new Map<Players_IPlayer.IPlayer, boolean>();
+        const playerFilterDict  = new Map<Players_Player.Player, boolean>();
         const conTileFilter     = data.getConTileFilter();
         const tileFilterDict    = new Map<Tiles_Tile.Tile, boolean>();
         for (const unit of unitMap.getAllUnits()) {
@@ -164,7 +166,7 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
         targetUnitArray.sort((v1, v2) => v1.getUnitId() - v2.getUnitId());
 
         if (!targetUnitArray.length) {
-            return;
+            return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
         }
     }
 
@@ -172,7 +174,7 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
     {
         const actTileFilter     = data.getActTileFilter();
         const actPlayerFilter   = data.getActPlayerFilter();
-        const playerFilterDict  = new Map<Players_IPlayer.IPlayer, boolean>();
+        const playerFilterDict  = new Map<Players_Player.Player, boolean>();
         for (const column of tileMap.getMap()) {
             for (const tile of column) {
                 if ((actTileFilter != null) && (!Tiles_Utils_Filter.checkIsMeet(actTileFilter, tile))) {
@@ -188,10 +190,11 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
         }
 
         if (!targetTileArray.length) {
-            return;
+            return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
         }
     }
 
+    const affectedUnits = new Set<Units_Unit.Unit>();
     for (const unit of targetUnitArray) {
         const oldGridIndex = unit.getGridIndex();
 
@@ -203,7 +206,9 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
 
             const existingUnit = unitMap.getUnitOnMap(newGridIndex);
             if (existingUnit == null) {
-                moveUnit(unit, newGridIndex);
+                for (const affectedUnit of moveUnit(unit, newGridIndex)) {
+                    affectedUnits.add(affectedUnit);
+                }
                 unit.setLoaderUnitId(null);
                 unitMap.setUnitOnMap(unit);
                 break;
@@ -211,7 +216,9 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
             } else {
                 const loader = getAvailableLoader(existingUnit, unit);
                 if (loader != null) {
-                    moveUnit(unit, newGridIndex);
+                    for (const affectedUnit of moveUnit(unit, newGridIndex)) {
+                        affectedUnits.add(affectedUnit);
+                    }
                     unit.setLoaderUnitId(loader.getUnitId());
                     unitMap.setUnitLoaded(unit);
                     break;
@@ -219,8 +226,9 @@ export async function applyWithoutExtraData(data: WeaSetUnitPositionSimple, isFa
             }
         }
     }
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ units : affectedUnits });
 }
-function checkIsMeetConPlayerFilter(resultDict: Map<Players_IPlayer.IPlayer, boolean>, filter: PlayerFilter, player: Players_IPlayer.IPlayer): boolean {
+function checkIsMeetConPlayerFilter(resultDict: Map<Players_Player.Player, boolean>, filter: PlayerFilter, player: Players_Player.Player): boolean {
     if (!resultDict.has(player)) {
         resultDict.set(player, Players_Utils_Filter.checkIsMeet(filter, player));
     }
@@ -244,16 +252,19 @@ function getAvailableLoader(rootLoader: Units_Unit.Unit, target: Units_Unit.Unit
     }
     return null;
 }
-function moveUnit(unit: Units_Unit.Unit, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
+function moveUnit(unit: Units_Unit.Unit, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): Units_Unit.Unit[] {
     const unitMap = unit.getWar().getUnitMap();
     if (unit.getLoaderUnitId() == null) {
-        unitMap.removeUnitOnMap(unit.getGridIndex(), false);
+        unitMap.deleteUnitOnMap(unit.getGridIndex(), false);
     } else {
-        unitMap.removeUnitLoaded(unit.getUnitId());
+        unitMap.deleteUnitLoaded(unit.getUnitId());
     }
 
+    const affectedUnits = [unit];
     unit.setGridIndex(gridIndex);
     for (const loadedUnit of unitMap.getUnitsLoadedByLoader(unit, true)) {
         loadedUnit.setGridIndex(gridIndex);
+        affectedUnits.push(loadedUnit);
     }
+    return affectedUnits;
 }

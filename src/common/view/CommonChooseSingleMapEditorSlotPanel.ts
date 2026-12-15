@@ -6,9 +6,9 @@ import {
     Helpers_GameFlow,
     Helpers_Misc,
     Helpers_PointerInput,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeModel,
+    MapEditor_Models_MeModel,
     Maps_Constants,
     Maps_Utils_MapRawData,
     Sounds_Constants,
@@ -87,7 +87,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const zoomMap       = this._zoomMap;
         const labelNoData   = this._labelNoData;
-        const mapData       = slotIndex == null ? null : (await MapEditor_Model_MeModel.getMapEditorData(slotIndex))?.mapRawData;
+        const mapData       = slotIndex == null ? null : (await MapEditor_Models_MeModel.getMapEditorData(slotIndex))?.mapRawData;
         if (!mapData) {
             labelNoData.setIsVisible(true);
             zoomMap.setIsVisible(false);
@@ -110,9 +110,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const isEmptySlot = (await MapEditor_Model_MeModel.getMapEditorData(slotIndex))?.mapRawData == null;
+        const isEmptySlot = (await MapEditor_Models_MeModel.getMapEditorData(slotIndex))?.mapRawData == null;
         if ((openData.needNonEmptySlot) && (isEmptySlot)) {
-            FloatText.showLang(Lang_Constants.TextType.A0442);
+            FloatText.showLang(Lang_TextType.TextType.A0442);
             return;
         }
 
@@ -124,7 +124,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             callback();
         } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0070),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0070),
                 callback   : callback,
             });
         }
@@ -147,7 +147,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private async _onTouchedGroupZoomMap(): Promise<void> {
-        const mapRawData = (await MapEditor_Model_MeModel.getMapEditorData(this._slotIndexForShowMap))?.mapRawData;
+        const mapRawData = (await MapEditor_Models_MeModel.getMapEditorData(this._slotIndexForShowMap))?.mapRawData;
         if (mapRawData) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonShowMapPanel, {
                 mapInfo : {
@@ -183,13 +183,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setText(this.getOpenData()?.getTitleText?.() ?? Lang_Utils.getText(Lang_Constants.TextType.B1256));
-        this._labelNoData.setLangText(Lang_Constants.TextType.B0278);
-        this._labelTips.setLangText(Lang_Constants.TextType.B1249);
+        this._labelTitle.setText(this.getOpenData()?.getTitleText?.() ?? Lang_Utils.getText(Lang_TextType.TextType.B1256));
+        this._labelNoData.setLangText(Lang_TextType.TextType.B0278);
+        this._labelTips.setLangText(Lang_TextType.TextType.B1249);
     }
 
     private async _createDataForList(): Promise<DataForSlotRenderer[]> {
-        const maxSlotsCount = MapEditor_Model_MeModel.getMaxSlotsCount();
+        const maxSlotsCount = MapEditor_Models_MeModel.getMaxSlotsCount();
         const allowPlay     = !!this.getOpenData()?.allowPlay;
         const dataArray     : DataForSlotRenderer[] = [];
         for (let slotIndex = 0; slotIndex < maxSlotsCount; ++slotIndex) {
@@ -258,7 +258,7 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
             return;
         }
 
-        const mapEditorData = await MapEditor_Model_MeModel.getMapEditorData(openData.slotIndex);
+        const mapEditorData = await MapEditor_Models_MeModel.getMapEditorData(openData.slotIndex);
         const mapRawData    = mapEditorData?.mapRawData;
         if (mapRawData == null) {
             return;
@@ -267,11 +267,11 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
             availableNumberArray : [1, 2],
             currentNumber        : 1,
-            getTitleText         : () => Lang_Utils.getText(Lang_Constants.TextType.B0401),
+            getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B0401),
             getNumberMainText    : num => {
                 switch (num) {
-                    case 1  : return Lang_Utils.getText(Lang_Constants.TextType.B0325);
-                    case 2  : return Lang_Utils.getText(Lang_Constants.TextType.B0557);
+                    case 1  : return Lang_Utils.getText(Lang_TextType.TextType.B0325);
+                    case 2  : return Lang_Utils.getText(Lang_TextType.TextType.B0557);
                     default : throw Helpers_Misc.newError(`Invalid num: ${num}`);
                 }
             },
@@ -303,7 +303,7 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         }
 
         const slotIndex     = openData.slotIndex;
-        const mapEditorData = await MapEditor_Model_MeModel.getMapEditorData(slotIndex);
+        const mapEditorData = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
         if (slotIndex !== this.getOpenData()?.slotIndex) {
             return;
         }
@@ -325,17 +325,20 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         const status            = mapEditorData?.reviewStatus ?? 0;
         const labelSlotIndex    = this._labelSlotIndex;
         labelSlotIndex.setTextColor(getReviewStatusTextColor(status));
-        this._labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapRawData ? mapRawData.getMapNameArray() : [] }) || `(${Lang_Utils.getText(Lang_Constants.TextType.B0277)})`);
+        this._labelMapName.setText(Lang_Utils.getLanguageText({ textArray : mapRawData ? mapRawData.getMapNameArray() : [] }) || `(${Lang_Utils.getText(Lang_TextType.TextType.B0277)})`);
 
         const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent;
         if (srcNormalMapIdForAddEvent != null) {
-            labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_Constants.TextType.B1006)} #${srcNormalMapIdForAddEvent}`);
+            labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.B1006)} #${srcNormalMapIdForAddEvent}`);
         } else {
-            const campaignMapData = mapRawData?.getCampaignMapData();
-            if (campaignMapData == null) {
-                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getMapReviewStatusText(status) ?? Lang_Constants.UndefinedError}`);
+            const campaignMapData  = mapRawData?.getCampaignMapData();
+            const rogueLikeMapData = mapRawData?.getRogueLikeMapData();
+            if (campaignMapData != null) {
+                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.B1135)} ${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()}`);
+            } else if (rogueLikeMapData != null) {
+                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)} ${rogueLikeMapData.getRlwCampaignId()}-${rogueLikeMapData.getLevelId()}`);
             } else {
-                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getText(Lang_Constants.TextType.B1135)} ${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()}`);
+                labelSlotIndex.setText(`#${slotIndex} ${Lang_Utils.getMapReviewStatusText(status) ?? Lang_Constants.UndefinedError}`);
             }
         }
         this._layoutName.arrangeItems();

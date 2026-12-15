@@ -1,13 +1,12 @@
 import {
-    GameConfigs_Provider,
     AuxiliaryTypes_GridIndex,
+    GameConfigs_Provider,
     HalfwayReplayWar_Model_HrwWar,
-    type AuxiliaryTypes_AuxiliaryTypes,
-    Utils_ClientErrorCode,
-    Helpers_Misc,
     Helpers_Collection,
+    Helpers_Misc,
     Logger,
-    type HalfwayReplayWar_Interface_IHrwWar,
+    Utils_ClientErrorCode,
+    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 
 import { CommonExtraDataForWarOperation } from "../../proto/schema/CommonProto/Structure/CommonExtraDataForWarOperation.ts";
@@ -20,6 +19,8 @@ import { WoPlayerProduceUnit } from "../../proto/schema/CommonProto/WarOperation
 import { WoPlayerSurrender } from "../../proto/schema/CommonProto/WarOperation/WoPlayerSurrender.ts";
 import { WoPlayerUseCoSkill } from "../../proto/schema/CommonProto/WarOperation/WoPlayerUseCoSkill.ts";
 import { WoPlayerVoteForDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerVoteForDraw.ts";
+import { WoPlayerOpenTalentDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerOpenTalentDraw.ts";
+import { WoPlayerClaimTalentDraw } from "../../proto/schema/CommonProto/WarOperation/WoPlayerClaimTalentDraw.ts";
 import { WoSystemBeginTurn } from "../../proto/schema/CommonProto/WarOperation/WoSystemBeginTurn.ts";
 import { WoSystemCallWarEvent } from "../../proto/schema/CommonProto/WarOperation/WoSystemCallWarEvent.ts";
 import { WoSystemDestroyPlayerForce } from "../../proto/schema/CommonProto/WarOperation/WoSystemDestroyPlayerForce.ts";
@@ -53,7 +54,7 @@ import type { SerialUnit } from "../../proto/schema/CommonProto/WarSerialization
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 import type { SerialWeatherManager } from "../../proto/schema/CommonProto/WarSerialization/SerialWeatherManager.ts";
 
-let _war    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<HalfwayReplayWar_Interface_IHrwWar.IHrwWar>;
+let _war    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<HalfwayReplayWar_Model_HrwWar.HrwWar>;
 
 export function init(): void {
     // nothing to do
@@ -62,7 +63,7 @@ export function init(): void {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for managing war.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function loadWar(warData: SerialWar): Promise<HalfwayReplayWar_Interface_IHrwWar.IHrwWar> {
+export async function loadWar(warData: SerialWar): Promise<HalfwayReplayWar_Model_HrwWar.HrwWar> {
     if (_war) {
         Logger.warn(`HrwModel.loadWar() another war has been loaded already!`);
         unloadWar();
@@ -82,7 +83,7 @@ export function unloadWar(): void {
     }
 }
 
-export function getWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<HalfwayReplayWar_Interface_IHrwWar.IHrwWar> {
+export function getWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<HalfwayReplayWar_Model_HrwWar.HrwWar> {
     return _war;
 }
 
@@ -110,6 +111,8 @@ export function generateExecutedActions(warData: SerialWar): WoContainer[] {
             WoPlayerSurrender          : mergePlayerSurrender(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerSurrender())))?.toJson(),
             WoPlayerUseCoSkill         : mergePlayerUseCoSkill(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerUseCoSkill())))?.toJson(),
             WoPlayerVoteForDraw        : mergePlayerVoteForDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerVoteForDraw())))?.toJson(),
+            WoPlayerOpenTalentDraw     : mergePlayerOpenTalentDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerOpenTalentDraw())))?.toJson(),
+            WoPlayerClaimTalentDraw    : mergePlayerClaimTalentDraw(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoPlayerClaimTalentDraw())))?.toJson(),
             WoSystemBeginTurn          : mergeSystemBeginTurn(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemBeginTurn())))?.toJson(),
             WoSystemCallWarEvent       : mergeSystemCallWarEvent(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemCallWarEvent())))?.toJson(),
             WoSystemDestroyPlayerForce : mergeSystemDestroyPlayerForce(Helpers_Collection.getNonNullElements(actionForTeams.map(v => v.getWoSystemDestroyPlayerForce())))?.toJson(),
@@ -197,6 +200,27 @@ function mergePlayerVoteForDraw(actionArray: WoPlayerVoteForDraw[]): WoPlayerVot
             extraData : {
                 commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
                 isAgree         : actionArray[0].getExtraData()?.getIsAgree(),
+            },
+        })
+        : null;
+}
+function mergePlayerOpenTalentDraw(actionArray: WoPlayerOpenTalentDraw[]): WoPlayerOpenTalentDraw | null {
+    return actionArray.length
+        ? WoPlayerOpenTalentDraw.fromJson({
+            recordedOfferedTalentIdArray : [],
+            extraData                    : {
+                commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
+            },
+        })
+        : null;
+}
+function mergePlayerClaimTalentDraw(actionArray: WoPlayerClaimTalentDraw[]): WoPlayerClaimTalentDraw | null {
+    return actionArray.length
+        ? WoPlayerClaimTalentDraw.fromJson({
+            talentId  : actionArray[0].getTalentId(),
+            extraData : {
+                commonExtraData : mergeCommonExtraData(actionArray.map(v => Helpers_Misc.getExisted(v.getExtraData()?.getCommonExtraData()))).toJson(),
+                talentId        : actionArray[0].getExtraData()?.getTalentId(),
             },
         })
         : null;

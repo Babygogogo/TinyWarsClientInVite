@@ -3,9 +3,11 @@ import {
     AuxiliaryTypes_DamageCalculatorPlayerData,
     Cos_Constants,
     CoSkills_Constants,
-    CoSkills_Utils_Persistent_SelfUnitDefense,
-    CoSkills_Utils_Persistent_SelfUnitLuckRange,
-    CoSkills_Utils_Persistent_SelfUnitOffense,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Conditions,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_DefensePercentOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets,
     DamageCalculators_Utils,
     FloatText,
     ForceSkins_Utils,
@@ -16,7 +18,7 @@ import {
     Helpers_ImageSource,
     Helpers_Misc,
     Helpers_Text,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     PlayerRules_Constants,
     Players_Constants,
@@ -323,19 +325,24 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _setCalculatorData(data: CalculatorData): void {
         this._calculatorData = data;
     }
-    private _getCalculatorData(): CalculatorData {
-        return Helpers_Misc.getExisted(this._calculatorData);
+    private _getCalculatorData(): CalculatorData | undefined {
+        return this._calculatorData;
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnHelp(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B1111),
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0033),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B1111),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0033),
         });
     }
 
     private _onTouchedBtnSelect1(): void {
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const war = Helpers_Misc.getExisted(this.getOpenData()?.war);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitListPanel, {
             war                   : war,
@@ -343,7 +350,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 // nothing to do
             },
             callbackForSelectUnit : unit => {
-                this._getCalculatorData().attackerData = this._createPlayerDataForUnit(unit);
+                calculatorData.attackerData = this._createPlayerDataForUnit(unit);
                 this._reviseWeaponType();
                 this._updateView();
                 GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitListPanel);
@@ -351,6 +358,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
     private _onTouchedBtnSelect2(): void {
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const war = Helpers_Misc.getExisted(this.getOpenData()?.war);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitListPanel, {
             war                   : war,
@@ -358,7 +370,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 // nothing to do
             },
             callbackForSelectUnit : unit => {
-                this._getCalculatorData().defenderData = this._createPlayerDataForUnit(unit);
+                calculatorData.defenderData = this._createPlayerDataForUnit(unit);
                 this._reviseWeaponType();
                 this._updateView();
                 GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitListPanel);
@@ -394,7 +406,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             coSkillType : attackerPlayer.checkCoIsUsingActiveSkill()
                 ? attackerPlayer.getCoUsingSkillType()
                 : (getIsAffectedByCo1() ? CoSkills_Constants.SkillTypeId.Passive : null),
-            unitType               : attackerUnit.getUnitType(),
+            unitType               : attackerUnit.getUnitTypeId(),
             unitHp                 : attackerUnit.getCurrentHp(),
             unitWeaponType         : null,
             unitPromotion          : attackerUnit.getCurrentPromotion(),
@@ -413,13 +425,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedImgCo1(): void {
-        this._handleTouchedImgCo(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedImgCo(calculatorData.attackerData);
     }
     private _onTouchedImgCo2(): void {
-        this._handleTouchedImgCo(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedImgCo(calculatorData.defenderData);
     }
     private _handleTouchedImgCo(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
-        const gameConfig = this._getCalculatorData().gameConfig;
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const gameConfig = calculatorData.gameConfig;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleCoIdPanel, {
             gameConfig         : gameConfig,
             currentCoId        : playerData.coId,
@@ -435,24 +460,50 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSkill1(): void {
-        this._handleTouchedBtnSkill(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnSkill(calculatorData.attackerData);
     }
     private _onTouchedBtnSkill2(): void {
-        this._handleTouchedBtnSkill(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnSkill(calculatorData.defenderData);
     }
     private _handleTouchedBtnSkill(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
-        playerData.coSkillType  = getNextCoSkillType(this._getCalculatorData().gameConfig, playerData.coId, playerData.coSkillType);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        playerData.coSkillType = getNextCoSkillType(calculatorData.gameConfig, playerData.coId, playerData.coSkillType);
         this._updateView();
     }
 
     private _onTouchedBtnUnitView1(): void {
-        this._handleTouchedConUnitView(this.getOpenData()?.war, this._getCalculatorData().attackerData, 1);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedConUnitView(this.getOpenData()?.war, calculatorData.attackerData, 1);
     }
     private _onTouchedBtnUnitView2(): void {
-        this._handleTouchedConUnitView(this.getOpenData()?.war, this._getCalculatorData().defenderData, 2);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedConUnitView(this.getOpenData()?.war, calculatorData.defenderData, 2);
     }
     private _handleTouchedConUnitView(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseWar_Model_War.War>, playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData, playerIndex: number): void {
-        const gameConfig = this._getCalculatorData().gameConfig;
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const gameConfig = calculatorData.gameConfig;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleUnitTypePanel, {
             gameConfig       : gameConfig,
             currentUnitType  : playerData.unitType,
@@ -472,14 +523,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
     private _reviseWeaponType(): void {
-        const calculatorData    = this._getCalculatorData();
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const playerData1       = calculatorData.attackerData;
         const playerData2       = calculatorData.defenderData;
         this._doReviseWeaponType(playerData1, playerData2);
         this._doReviseWeaponType(playerData2, playerData1);
     }
     private _doReviseWeaponType(playerData1: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData, playerData2: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
-        const gameConfig    = this._getCalculatorData().gameConfig;
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const gameConfig    = calculatorData.gameConfig;
         const armorType2    = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(playerData2.unitType)?.getArmorTypeId());
         const damageCfg     = (gameConfig.getDamageChartCfgs(playerData1.unitType) ?? {})[armorType2];
         if ((damageCfg[Units_Constants.WeaponTypeId.Primary].getDamage() != null) && (playerData1.hasPrimaryAmmo)) {
@@ -492,13 +552,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnTileView1(): void {
-        this._handleTouchedConTileView(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedConTileView(calculatorData.attackerData);
     }
     private _onTouchedBtnTileView2(): void {
-        this._handleTouchedConTileView(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedConTileView(calculatorData.defenderData);
     }
     private _handleTouchedConTileView(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
-        const gameConfig = this._getCalculatorData().gameConfig;
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const gameConfig = calculatorData.gameConfig;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleTileTypePanel, {
             gameConfig      : gameConfig,
             currentTileType : playerData.tileType,
@@ -511,20 +584,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnHp1(): void {
-        this._handleTouchedBtnHp(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnHp(calculatorData.attackerData);
     }
     private _onTouchedBtnHp2(): void {
-        this._handleTouchedBtnHp(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnHp(calculatorData.defenderData);
     }
     private _handleTouchedBtnHp(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.unitHp;
         const minValue      = 1;
         const maxValue      = Units_Constants.Hp.MaxHp;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.Hp),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Hp),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.unitHp = value;
                 this._updateView();
@@ -533,45 +614,79 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnWeapon1(): void {
-        this._handleTouchedBtnWeapon(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnWeapon(calculatorData.attackerData);
     }
     private _onTouchedBtnWeapon2(): void {
-        this._handleTouchedBtnWeapon(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnWeapon(calculatorData.defenderData);
     }
     private _handleTouchedBtnWeapon(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
-        playerData.unitWeaponType = getNextUnitWeaponType(this._getCalculatorData().gameConfig, playerData.unitType, playerData.unitWeaponType);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        playerData.unitWeaponType = getNextUnitWeaponType(calculatorData.gameConfig, playerData.unitType, playerData.unitWeaponType);
         this._updateView();
     }
 
     private _onTouchedBtnPromotion1(): void {
-        this._handleTouchedBtnPromotion(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnPromotion(calculatorData.attackerData);
     }
     private _onTouchedBtnPromotion2(): void {
-        this._handleTouchedBtnPromotion(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnPromotion(calculatorData.defenderData);
     }
     private _handleTouchedBtnPromotion(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const minValue              = 0;
-        const maxValue              = this._getCalculatorData().gameConfig.getUnitMaxPromotion();
+        const maxValue              = calculatorData.gameConfig.getUnitMaxPromotion();
         const newValue              = playerData.unitPromotion + 1;
         playerData.unitPromotion    = newValue > maxValue ? minValue : newValue;
         this._updateView();
     }
 
     private _onTouchedBtnTower1(): void {
-        this._handleTouchedBtnTower(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnTower(calculatorData.attackerData);
     }
     private _onTouchedBtnTower2(): void {
-        this._handleTouchedBtnTower(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnTower(calculatorData.defenderData);
     }
     private _handleTouchedBtnTower(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.towersCount;
         const minValue      = 0;
         const maxValue      = 999;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.B0833),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0833),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.towersCount = value;
                 this._updateView();
@@ -580,20 +695,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnOffenseBonus1(): void {
-        this._handleTouchedBtnOffenseBonus(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnOffenseBonus(calculatorData.attackerData);
     }
     private _onTouchedBtnOffenseBonus2(): void {
-        this._handleTouchedBtnOffenseBonus(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnOffenseBonus(calculatorData.defenderData);
     }
     private _handleTouchedBtnOffenseBonus(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.offenseBonus;
         const minValue      = -10000;
         const maxValue      = 10000;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.B0183),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0183),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.offenseBonus = value;
                 this._updateView();
@@ -602,20 +725,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnDefenseBonus1(): void {
-        this._handleTouchedBtnDefenseBonus(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnDefenseBonus(calculatorData.attackerData);
     }
     private _onTouchedBtnDefenseBonus2(): void {
-        this._handleTouchedBtnDefenseBonus(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnDefenseBonus(calculatorData.defenderData);
     }
     private _handleTouchedBtnDefenseBonus(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.defenseBonus;
         const minValue      = PlayerRules_Constants.DefenseModifier.MinLimit;
         const maxValue      = PlayerRules_Constants.DefenseModifier.MaxLimit;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.DefBonus$),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.DefBonus$),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.defenseBonus = value;
                 this._updateView();
@@ -624,14 +755,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnLuck1(): void {
-        this._handleTouchedBtnLuck(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnLuck(calculatorData.attackerData);
     }
     private _onTouchedBtnLuck2(): void {
-        this._handleTouchedBtnLuck(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnLuck(calculatorData.defenderData);
     }
     private _handleTouchedBtnLuck(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.B0189),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0189),
             currentValue : playerData.lowerLuck,
             minValue     : -10000,
             maxValue     : playerData.upperLuck,
@@ -640,7 +779,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 this._updateView();
 
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-                    getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.B0190),
+                    getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0190),
                     currentValue : playerData.upperLuck,
                     minValue     : playerData.lowerLuck,
                     maxValue     : 10000,
@@ -654,10 +793,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnCoOnboard1(): void {
-        this._handleTouchedBtnCoOnboard(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnCoOnboard(calculatorData.attackerData);
     }
     private _onTouchedBtnCoOnboard2(): void {
-        this._handleTouchedBtnCoOnboard(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnCoOnboard(calculatorData.defenderData);
     }
     private _handleTouchedBtnCoOnboard(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         playerData.coOnboard = !playerData.coOnboard;
@@ -665,20 +812,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnFund1(): void {
-        this._handleTouchedBtnFund(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnFund(calculatorData.attackerData);
     }
     private _onTouchedBtnFund2(): void {
-        this._handleTouchedBtnFund(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnFund(calculatorData.defenderData);
     }
     private _handleTouchedBtnFund(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.fund;
         const minValue      = -10000000;
         const maxValue      = 10000000;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.Fund),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Fund),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.fund = value;
                 this._updateView();
@@ -687,20 +842,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnCity1(): void {
-        this._handleTouchedBtnProperty(this._getCalculatorData().attackerData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnProperty(calculatorData.attackerData);
     }
     private _onTouchedBtnCity2(): void {
-        this._handleTouchedBtnProperty(this._getCalculatorData().defenderData);
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+        this._handleTouchedBtnProperty(calculatorData.defenderData);
     }
     private _handleTouchedBtnProperty(playerData: AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData): void {
         const currValue     = playerData.citiesCount;
         const minValue      = 0;
         const maxValue      = 999;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.B0834),
+            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0834),
             currentValue : currValue,
-            minValue,
-            maxValue,
+            minValue     : minValue,
+            maxValue     : maxValue,
             callback     : value => {
                 playerData.citiesCount = value;
                 this._updateView();
@@ -709,20 +872,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSwitchPlayer(): void {
-        const data                              = this._getCalculatorData();
+        const data = this._getCalculatorData();
+        if (data == null) {
+            return;
+        }
+
         [data.attackerData, data.defenderData]  = [data.defenderData, data.attackerData];
         this._updateView();
     }
 
     private _onTouchedBtnSaveState(): void {
-        _savedData = cloneCalculatorData(this._getCalculatorData());
+        const data = this._getCalculatorData();
+        if (data == null) {
+            return;
+        }
 
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0288));
+        _savedData = cloneCalculatorData(data);
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0288));
     }
     private _onTouchedBtnLoadState(): void {
         const savedData = _savedData;
         if (savedData == null) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0289));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0289));
         } else {
             this._setCalculatorData(cloneCalculatorData(savedData));
             this._updateView();
@@ -730,7 +901,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnWeather(): void {
-        const data          = this._getCalculatorData();
+        const data = this._getCalculatorData();
+        if (data == null) {
+            return;
+        }
+
         const typeArray     = data.gameConfig.getAllWeatherTypeArray();
         data.weatherType    = typeArray[(typeArray.indexOf(data.weatherType) + 1) % typeArray.length];
         this._updateView();
@@ -745,7 +920,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateView(): void {
         this._updateComponentsForLanguage();
 
-        const data          = this._getCalculatorData();
+        const data = this._getCalculatorData();
+        if (data == null) {
+            return;
+        }
+
         const attackerData  = data.attackerData;
         const defenderData  = data.defenderData;
         const gameConfig    = data.gameConfig;
@@ -769,8 +948,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelLuck2.setText(`${defenderData.lowerLuck}\n${defenderData.upperLuck}`);
         this._labelFund1.setText(`${attackerData.fund}`);
         this._labelFund2.setText(`${defenderData.fund}`);
-        this._labelCoOnboard1.setLangText(attackerData.coOnboard ? Lang_Constants.TextType.Yes : Lang_Constants.TextType.No);
-        this._labelCoOnboard2.setLangText(defenderData.coOnboard ? Lang_Constants.TextType.Yes : Lang_Constants.TextType.No);
+        this._labelCoOnboard1.setLangText(attackerData.coOnboard ? Lang_TextType.TextType.Yes : Lang_TextType.TextType.No);
+        this._labelCoOnboard2.setLangText(defenderData.coOnboard ? Lang_TextType.TextType.Yes : Lang_TextType.TextType.No);
         this._labelCity1.setText(`${attackerData.citiesCount}`);
         this._labelCity2.setText(`${defenderData.citiesCount}`);
         this._labelWeapon1.setText(getWeaponTypeName(attackerData.unitWeaponType));
@@ -780,8 +959,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         {
             const coSkillType1  = attackerData.coSkillType;
             const coSkillType2  = defenderData.coSkillType;
-            this._btnSkill1.setText(coSkillType1 == null ? Lang_Utils.getText(Lang_Constants.TextType.B0829) : (Lang_Utils.getCoSkillTypeName(coSkillType1) ?? Lang_Constants.UndefinedError));
-            this._btnSkill2.setText(coSkillType2 == null ? Lang_Utils.getText(Lang_Constants.TextType.B0829) : (Lang_Utils.getCoSkillTypeName(coSkillType2) ?? Lang_Constants.UndefinedError));
+            this._btnSkill1.setText(coSkillType1 == null ? Lang_Utils.getText(Lang_TextType.TextType.B0829) : (Lang_Utils.getCoSkillTypeName(coSkillType1) ?? Lang_Constants.UndefinedError));
+            this._btnSkill2.setText(coSkillType2 == null ? Lang_Utils.getText(Lang_TextType.TextType.B0829) : (Lang_Utils.getCoSkillTypeName(coSkillType2) ?? Lang_Constants.UndefinedError));
         }
 
         this._updateUnitView1();
@@ -797,11 +976,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const war           = openData.war;
         const playerIndex   = 1;
         const unitView1     = this._unitView1;
         unitView1?.loadViewData({
-            unitTypeId  : this._getCalculatorData().attackerData.unitType,
+            unitTypeId  : calculatorData.attackerData.unitType,
             playerIndex : playerIndex,
             skinId      : war == null ? ForceSkins_Utils.getDefaultSkinId(playerIndex) : ForceSkins_Utils.getFinalSkinId(war, playerIndex),
         }, true);
@@ -814,11 +998,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const war           = openData.war;
         const playerIndex   = 2;
         const unitView2     = this._unitView2;
         unitView2?.loadViewData({
-            unitTypeId  : this._getCalculatorData().defenderData.unitType,
+            unitTypeId  : calculatorData.defenderData.unitType,
             playerIndex : playerIndex,
             skinId      : war == null ? ForceSkins_Utils.getDefaultSkinId(playerIndex) : ForceSkins_Utils.getFinalSkinId(war, playerIndex),
         }, true);
@@ -831,8 +1020,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const calculatorData    = this._getCalculatorData();
-        const tileView1         = this._tileView1?.getView();
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const tileView1 = this._tileView1?.getView();
         tileView1?.loadViewData(createTileViewData(openData.war, calculatorData.attackerData.tileType, 1, calculatorData.gameConfig));
         tileView1?.refreshAllViews();
     }
@@ -843,52 +1036,60 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const calculatorData    = this._getCalculatorData();
-        const tileView2         = this._tileView2?.getView();
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
+        const tileView2 = this._tileView2?.getView();
         tileView2?.loadViewData(createTileViewData(openData.war, calculatorData.defenderData.tileType, 2, calculatorData.gameConfig));
         tileView2?.refreshAllViews();
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0828);
-        this._labelPlayer1.setLangText(Lang_Constants.TextType.B0831);
-        this._labelPlayer2.setLangText(Lang_Constants.TextType.B0832);
-        this._btnSelect1.setLangText(Lang_Constants.TextType.B0258);
-        this._btnSelect2.setLangText(Lang_Constants.TextType.B0258);
-        this._btnHp1.setLangText(Lang_Constants.TextType.Hp);
-        this._btnHp2.setLangText(Lang_Constants.TextType.Hp);
-        this._btnWeapon1.setLangText(Lang_Constants.TextType.B0830);
-        this._btnWeapon2.setLangText(Lang_Constants.TextType.B0830);
-        this._btnPromotion1.setLangText(Lang_Constants.TextType.Promotion);
-        this._btnPromotion2.setLangText(Lang_Constants.TextType.Promotion);
-        this._btnTower1.setLangText(Lang_Constants.TextType.B0833);
-        this._btnTower2.setLangText(Lang_Constants.TextType.B0833);
-        this._btnOffenseBonus1.setLangText(Lang_Constants.TextType.B0183);
-        this._btnOffenseBonus2.setLangText(Lang_Constants.TextType.B0183);
-        this._btnDefenseBonus1.setLangText(Lang_Constants.TextType.DefBonus$);
-        this._btnDefenseBonus2.setLangText(Lang_Constants.TextType.DefBonus$);
-        this._btnLuck1.setLangText(Lang_Constants.TextType.B1352);
-        this._btnLuck2.setLangText(Lang_Constants.TextType.B1352);
-        this._btnCoOnboard1.setLangText(Lang_Constants.TextType.CoOnboard);
-        this._btnCoOnboard2.setLangText(Lang_Constants.TextType.CoOnboard);
-        this._btnFund1.setLangText(Lang_Constants.TextType.Fund);
-        this._btnFund2.setLangText(Lang_Constants.TextType.Fund);
-        this._btnCity1.setLangText(Lang_Constants.TextType.B0834);
-        this._btnCity2.setLangText(Lang_Constants.TextType.B0834);
-        this._btnSwitchPlayer.setLangText(Lang_Constants.TextType.B0835);
-        this._btnSaveState.setLangText(Lang_Constants.TextType.B0844);
-        this._btnLoadState.setLangText(Lang_Constants.TextType.B0845);
-        this._btnWeather.setLangText(Lang_Constants.TextType.Weather);
-        this._labelAttackTitle.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0039)}:`);
-        this._labelDefendTitle.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0837)}:`);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0828);
+        this._labelPlayer1.setLangText(Lang_TextType.TextType.B0831);
+        this._labelPlayer2.setLangText(Lang_TextType.TextType.B0832);
+        this._btnSelect1.setLangText(Lang_TextType.TextType.B0258);
+        this._btnSelect2.setLangText(Lang_TextType.TextType.B0258);
+        this._btnHp1.setLangText(Lang_TextType.TextType.Hp);
+        this._btnHp2.setLangText(Lang_TextType.TextType.Hp);
+        this._btnWeapon1.setLangText(Lang_TextType.TextType.B0830);
+        this._btnWeapon2.setLangText(Lang_TextType.TextType.B0830);
+        this._btnPromotion1.setLangText(Lang_TextType.TextType.Promotion);
+        this._btnPromotion2.setLangText(Lang_TextType.TextType.Promotion);
+        this._btnTower1.setLangText(Lang_TextType.TextType.B0833);
+        this._btnTower2.setLangText(Lang_TextType.TextType.B0833);
+        this._btnOffenseBonus1.setLangText(Lang_TextType.TextType.B0183);
+        this._btnOffenseBonus2.setLangText(Lang_TextType.TextType.B0183);
+        this._btnDefenseBonus1.setLangText(Lang_TextType.TextType.DefBonus$);
+        this._btnDefenseBonus2.setLangText(Lang_TextType.TextType.DefBonus$);
+        this._btnLuck1.setLangText(Lang_TextType.TextType.B1352);
+        this._btnLuck2.setLangText(Lang_TextType.TextType.B1352);
+        this._btnCoOnboard1.setLangText(Lang_TextType.TextType.CoOnboard);
+        this._btnCoOnboard2.setLangText(Lang_TextType.TextType.CoOnboard);
+        this._btnFund1.setLangText(Lang_TextType.TextType.Fund);
+        this._btnFund2.setLangText(Lang_TextType.TextType.Fund);
+        this._btnCity1.setLangText(Lang_TextType.TextType.B0834);
+        this._btnCity2.setLangText(Lang_TextType.TextType.B0834);
+        this._btnSwitchPlayer.setLangText(Lang_TextType.TextType.B0835);
+        this._btnSaveState.setLangText(Lang_TextType.TextType.B0844);
+        this._btnLoadState.setLangText(Lang_TextType.TextType.B0845);
+        this._btnWeather.setLangText(Lang_TextType.TextType.Weather);
+        this._labelAttackTitle.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0039)}:`);
+        this._labelDefendTitle.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0837)}:`);
     }
 
     private _updateComponentsForDamage(): void {
-        const calculatorData        = this._getCalculatorData();
+        const calculatorData = this._getCalculatorData();
+        if (calculatorData == null) {
+            return;
+        }
+
         const attackDamageInfoArray = getAttackDamageInfoArray(calculatorData, false);
         const labelAttackDamage     = this._labelAttackDamage;
         if (!attackDamageInfoArray.length) {
-            labelAttackDamage.setLangText(Lang_Constants.TextType.B0836);
+            labelAttackDamage.setLangText(Lang_TextType.TextType.B0836);
         } else {
             labelAttackDamage.setText(`${attackDamageInfoArray[0].damage} ~ ${attackDamageInfoArray[attackDamageInfoArray.length - 1].damage}`);
         }
@@ -922,7 +1123,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const range                 = info.range;
             const textForPossibility    = `(${Helpers_Text.format(`%.2f`, info.possibility * 100)}%)`;
             if (range == null) {
-                textArray.push(`@${normalizedHp}HP${textForPossibility}: ${Lang_Utils.getText(Lang_Constants.TextType.B0836)}`);
+                textArray.push(`@${normalizedHp}HP${textForPossibility}: ${Lang_Utils.getText(Lang_TextType.TextType.B0836)}`);
             } else {
                 textArray.push(`@${normalizedHp}HP${textForPossibility}: ${range.minDamage} ~ ${range.maxDamage}`);
             }
@@ -948,7 +1149,7 @@ function cloneCalculatorData(data: CalculatorData): CalculatorData {
 async function createDefaultCalculatorData(): Promise<CalculatorData> {
     const gameConfig = await GameConfigs_Provider.getLatestGameConfig();
     return {
-        gameConfig,
+        gameConfig   : gameConfig,
         weatherType  : gameConfig.getDefaultWeatherType(),
         attackerData : Panel.createDefaultPlayerData(gameConfig),
         defenderData : Panel.createDefaultPlayerData(gameConfig),
@@ -1030,9 +1231,9 @@ function createTileViewData(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseW
 
 function getWeaponTypeName(weaponType: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Units_Constants.WeaponTypeId>): string {
     if (weaponType == null) {
-        return Lang_Utils.getText(Lang_Constants.TextType.None);
+        return Lang_Utils.getText(Lang_TextType.TextType.None);
     } else {
-        return Lang_Utils.getText(weaponType === Units_Constants.WeaponTypeId.Primary ? Lang_Constants.TextType.B0692 : Lang_Constants.TextType.B0693);
+        return Lang_Utils.getText(weaponType === Units_Constants.WeaponTypeId.Primary ? Lang_TextType.TextType.B0692 : Lang_TextType.TextType.B0693);
     }
 }
 
@@ -1044,7 +1245,7 @@ function getAttackDamageInfoArray(calculatorData: CalculatorData, isCounter: boo
     const attackerUnitType  = attackerData.unitType;
     const defenderUnitType  = defenderData.unitType;
     const cfgAttackDamage   = getCfgDamage({
-        gameConfig, attackerUnitType, defenderUnitType, weaponType : attackerData.unitWeaponType,
+        gameConfig : gameConfig, attackerUnitType : attackerUnitType, defenderUnitType : defenderUnitType, weaponType : attackerData.unitWeaponType,
     });
     if (cfgAttackDamage == null) {
         return [];
@@ -1054,14 +1255,14 @@ function getAttackDamageInfoArray(calculatorData: CalculatorData, isCounter: boo
     const attackerLuckLimit = getAttackerLuckLimit(calculatorData);
     for (let luckValue = attackerLuckLimit.lower; luckValue <= attackerLuckLimit.upper; ++luckValue) {
         const damage    = getAttackDamage({
-            luckValue, isCounter, calculatorData, cfgAttackDamage,
+            luckValue : luckValue, isCounter : isCounter, calculatorData : calculatorData, cfgAttackDamage : cfgAttackDamage,
         });
         const info      = damageInfoArray.find(v => v.damage === damage);
         if (info) {
             ++info.times;
         } else {
             damageInfoArray.push({
-                damage,
+                damage      : damage,
                 times       : 1,
                 possibility : 0,
             });
@@ -1082,7 +1283,7 @@ function getAttackDamageRange(calculatorData: CalculatorData, isCounter: boolean
     const attackerUnitType  = attackerData.unitType;
     const defenderUnitType  = defenderData.unitType;
     const cfgAttackDamage   = getCfgDamage({
-        gameConfig, attackerUnitType, defenderUnitType, weaponType : attackerData.unitWeaponType,
+        gameConfig : gameConfig, attackerUnitType : attackerUnitType, defenderUnitType : defenderUnitType, weaponType : attackerData.unitWeaponType,
     });
     if (cfgAttackDamage == null) {
         return null;
@@ -1091,16 +1292,16 @@ function getAttackDamageRange(calculatorData: CalculatorData, isCounter: boolean
     const attackerLuckLimit = getAttackerLuckLimit(calculatorData);
     return {
         minDamage : getAttackDamage({
-            luckValue : attackerLuckLimit.lower,
-            isCounter,
-            calculatorData,
-            cfgAttackDamage,
+            luckValue       : attackerLuckLimit.lower,
+            isCounter       : isCounter,
+            calculatorData  : calculatorData,
+            cfgAttackDamage : cfgAttackDamage,
         }),
         maxDamage : getAttackDamage({
-            luckValue : attackerLuckLimit.upper,
-            isCounter,
-            calculatorData,
-            cfgAttackDamage,
+            luckValue       : attackerLuckLimit.upper,
+            isCounter       : isCounter,
+            calculatorData  : calculatorData,
+            cfgAttackDamage : cfgAttackDamage,
         }),
     };
 }
@@ -1125,10 +1326,13 @@ function getLuckLimitModifierByCo(calculatorData: CalculatorData): { lower: numb
     let lowerModifier           = 0;
     let upperModifier           = 0;
     for (const skillId of getCoSkillIdArray(gameConfig, attackerData.coId, attackerData.coSkillType)) {
-        const offsets = CoSkills_Utils_Persistent_SelfUnitLuckRange.getTotalOffsetForDamageCalculatorPanel({
-            cfg        : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitLuckRange(),
-            gameConfig : gameConfig,
-            unitTypeId : attackerUnitTypeId,
+        const offsets = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets.getTotalOffsetForDamageCalculatorPanel({
+            cfg           : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+            gameConfig    : gameConfig,
+            unitTypeId    : attackerUnitTypeId,
+            tileTypeId    : attackerData.tileType,
+            weatherTypeId : calculatorData.weatherType,
+            isCoOnboard   : attackerData.coOnboard,
         });
         lowerModifier += offsets.lower;
         upperModifier += offsets.upper;
@@ -1147,14 +1351,16 @@ function getAttackerLuckLimit(calculatorData: CalculatorData): { lower: number, 
         upper : attackerData.upperLuck + limitFromCo.upper,
     };
 }
-function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, tileCustomBuildingData, coId, coSkillType }: {
+function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, weatherType, tileCustomBuildingData, coId, coSkillType, isCoOnboard }: {
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     unitType                : number;
     unitHp                  : number;
     tileType                : number;
+    weatherType             : number;
     tileCustomBuildingData  : AuxiliaryTypes_AuxiliaryTypes.Undefinable<TileCustomBuildingData>;
     coId                    : number;
     coSkillType             : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    isCoOnboard             : boolean;
 }): number {
     const tileTemplateCfg = Helpers_Misc.getExisted(gameConfig.getTileTemplateCfg(tileType));
     if (!Tiles_Utils_Common.checkCanDefendUnit({
@@ -1174,9 +1380,16 @@ function getTileDefenseAmountForUnit({ gameConfig, unitType, unitHp, tileType, t
         }
 
         {
-            const cfg = skillCfg.getPersistent()?.getSelfDefenseBonusByTileIgnoreHp();
-            if ((cfg)                                                                   &&
-                (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))
+            const cfg = skillCfg.getPersistent()?.getSelfUnitCommonAttributes();
+            if ((cfg?.getReceiveFullTileDefenseWhenDamaged()?.getIsEnabled()) &&
+                (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Conditions.checkIsMeetForDamageCalculatorPanel({
+                    conditions    : cfg.getConditions(),
+                    gameConfig    : gameConfig,
+                    unitTypeId    : unitType,
+                    tileTypeId    : tileType,
+                    weatherTypeId : weatherType,
+                    isCoOnboard   : isCoOnboard,
+                }))
             ) {
                 return rawDefenseAmount;
             }
@@ -1230,7 +1443,7 @@ function getAttackModifierByCo({ isCounter, calculatorData }: {
     const getOwnTilesCount                  = Helpers_Misc.createLazyFunc2(() => attackerData.citiesCount);  // TODO: 这里做了简化处理（因为只有kindle有这个技能），以后如果有类似的新技能，就需要完整实现地形计数逻辑
     let modifier                            = 0;
     for (const skillId of getCoSkillIdArray(gameConfig, attackerCoId, attackerCoSkillType)) {
-        modifier += CoSkills_Utils_Persistent_SelfUnitOffense.getTotalOffsetPctForDamageCalculatorPanel({
+        modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets.getTotalOffsetPctForDamageCalculatorPanel({
             cfg               : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
             gameConfig        : gameConfig,
             unitTypeId        : attackerUnitTypeId,
@@ -1269,12 +1482,14 @@ function getAttackModifierByWeather(calculatorData: CalculatorData): number {
     }
 
     for (const skillId of getCoSkillIdArray(gameConfig, attackerData.coId, attackerData.coSkillType)) {
-        const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitIgnoreWeather();
-        if ((cfg)                                                                                   &&
-            (gameConfig.checkIsUnitTypeInCategory(attackerUnitType, cfg.getUnitCategoryId()))  &&
-            (gameConfig.checkIsTileTypeInCategory(attackerTileType, cfg.getTileCategoryId()))  &&
-            (gameConfig.checkIsWeatherTypeInCategory(weatherType, cfg.getWeatherCategoryId()))
-        ) {
+        if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers.checkIsImmuneToWeatherForDamageCalculatorPanel({
+            cfg           : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+            gameConfig    : gameConfig,
+            unitTypeId    : attackerUnitType,
+            tileTypeId    : attackerTileType,
+            weatherTypeId : weatherType,
+            isCoOnboard   : attackerData.coOnboard,
+        })) {
             return 0;
         }
     }
@@ -1299,9 +1514,17 @@ function getAttackerOffensePierce(calculatorData: CalculatorData): number[] {
         }
 
         {
-            const cfg = skillCfg.getPersistent()?.getSelfOffensePierce();
-            if ((cfg)                                                                           &&
-                (gameConfig.checkIsUnitTypeInCategory(attackerUnitType, cfg.getUnitCategoryId()))
+            const commonCfg = skillCfg.getPersistent()?.getSelfUnitCommonAttributes();
+            const cfg = commonCfg?.getArmorPenetrations();
+            if ((cfg != null) &&
+                (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Conditions.checkIsMeetForDamageCalculatorPanel({
+                    conditions    : commonCfg?.getConditions(),
+                    gameConfig    : gameConfig,
+                    unitTypeId    : attackerUnitType,
+                    tileTypeId    : attackerData.tileType,
+                    weatherTypeId : calculatorData.weatherType,
+                    isCoOnboard   : attackerData.coOnboard,
+                }))
             ) {
                 result[0] += cfg.getPierceTilePct();
                 result[1] += cfg.getPiercePromotionPct();
@@ -1325,7 +1548,7 @@ function getAttackBonusMultiplier({ isCounter, calculatorData }: {
     const amountFromPromotion       = gameConfig.getUnitPromotionAttackBonus(attackerData.unitPromotion);
     const amountFromWarRule         = attackerData.offenseBonus;
     const amountFromGlobalTiles     = attackerData.towersCount * (commandTowerTemplateCfg == null ? 0 : commandTowerTemplateCfg.getGlobalAttackBonus());
-    const amountFromCo              = getAttackModifierByCo({ isCounter, calculatorData });
+    const amountFromCo              = getAttackModifierByCo({ isCounter : isCounter, calculatorData : calculatorData });
 
     const totalAmount = amountFromWarRule
         + amountFromPromotion
@@ -1361,13 +1584,14 @@ function getDefenseModifierByCo(calculatorData: CalculatorData): number {
     });
     let modifier                            = 0;
     for (const skillId of getCoSkillIdArray(gameConfig, defenderCoId, defenderCoSkillType)) {
-        modifier += CoSkills_Utils_Persistent_SelfUnitDefense.getTotalDefensePercentOffsetForDamageCalculatorPanel({
+        modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_DefensePercentOffsets.getTotalDefensePercentOffsetForDamageCalculatorPanel({
             cfg               : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
             gameConfig        : gameConfig,
             unitTypeId1       : calculatorData.attackerData.unitType,
             unitTypeId2       : defenderUnitTypeId,
             tileTypeId2       : defenderTileTypeId,
             weatherTypeId     : weatherTypeId,
+            isCoOnboard       : defenderData.coOnboard,
             fund              : defenderFund,
             promotion         : defenderPromotion,
             hp                : defenderHp,
@@ -1390,9 +1614,11 @@ function getDefenseBonusMultiplier(calculatorData: CalculatorData): number {
         unitType               : defenderData.unitType,
         unitHp                 : defenderData.unitHp,
         tileType               : defenderData.tileType,
+        weatherType            : calculatorData.weatherType,
         tileCustomBuildingData : defenderData.tileCustomBuildingData,
         coId                   : defenderData.coId,
         coSkillType            : defenderData.coSkillType,
+        isCoOnboard            : defenderData.coOnboard,
     });
     const attackerOffensePierce = getAttackerOffensePierce(calculatorData);
 
@@ -1417,7 +1643,7 @@ function getAttackDamage({ luckValue, isCounter, calculatorData, cfgAttackDamage
         return 0;
     }
 
-    const attackBonusMultiplier     = getAttackBonusMultiplier({ isCounter, calculatorData });
+    const attackBonusMultiplier     = getAttackBonusMultiplier({ isCounter : isCounter, calculatorData : calculatorData });
     const defenseBonusMultiplier    = getDefenseBonusMultiplier(calculatorData);
     return Math.max(0, Math.floor(0.000001 +
         (cfgAttackDamage * attackBonusMultiplier + luckValue)   *

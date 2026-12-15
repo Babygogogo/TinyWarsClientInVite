@@ -1,18 +1,19 @@
 import {
-    Units_Utils_Serialization,
-    Helpers_Team,
-    WarEvents_Actions_Constants_SetUnitTypeExpr,
-    Lang_Utils,
-    Units_Utils_Common,
-    Visibilities_Utils,
+    AuxiliaryTypes_ChangedThingsForWarOperation,
+    ExpressionParsers_Contexts_Unit,
+    ExpressionParsers_Parser,
     ExpressionParsers_Results_NullableUnit,
     ExpressionParsers_Results_Num,
-    ExpressionParsers_Parser,
-    Lang_Constants,
-    ExpressionParsers_Contexts_Unit,
+    Helpers_Team,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Units_Utils_Common,
+    Units_Utils_Serialization,
+    Visibilities_Utils,
+    WarEvents_Actions_Constants_SetUnitTypeExpr,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     type Units_Unit,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../../internal.ts";
 import type { WeaSetUnitTypeExpr } from "../../../proto/schema/CommonProto/WarEvent/WeaSetUnitTypeExpr.ts";
 import type { SerialUnit } from "../../../proto/schema/CommonProto/WarSerialization/SerialUnit.ts";
@@ -51,7 +52,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0051, data.getConUnitFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0051, data.getConUnitFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetUnitTypeExpr>): string | null {
     if (data == null) {
@@ -62,7 +63,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActUnitType()    ? `${WarEvents_Actions_Constants_SetUnitTypeExpr.ExpressionInfoDict.ActUnitType.getTitleText()}: ${data.getActUnitType()}`   : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0051, data.getConUnitFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0051, data.getConUnitFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaSetUnitTypeExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -73,7 +74,7 @@ export function getErrorTip(data: WeaSetUnitTypeExpr, customCounterNameSet: Set<
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -85,7 +86,7 @@ export function getErrorTip(data: WeaSetUnitTypeExpr, customCounterNameSet: Set<
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -96,7 +97,7 @@ function checkIsMeetConditionForUnit(action: WeaSetUnitTypeExpr, unit: Units_Uni
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConUnitFilter() ?? ``).eval(new ExpressionParsers_Contexts_Unit.Unit(new ExpressionParsers_Results_NullableUnit.NullableUnit(unit.getWar(), unit)), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -110,7 +111,7 @@ function evalActUnitType(action: WeaSetUnitTypeExpr, unit: Units_Unit.Unit): num
         const epResult = ExpressionParsers_Parser.Parser.getParseResult(act).eval(new ExpressionParsers_Contexts_Unit.Unit(new ExpressionParsers_Results_NullableUnit.NullableUnit(unit.getWar(), unit)), false);
         if (epResult instanceof ExpressionParsers_Results_Num.Num) {
             const newUnitType = Math.floor(epResult.num);
-            if (newUnitType === unit.getUnitType()) {
+            if (newUnitType === unit.getUnitTypeId()) {
                 return null;
             }
 
@@ -142,7 +143,7 @@ function evalActUnitType(action: WeaSetUnitTypeExpr, unit: Units_Unit.Unit): num
 
                     const loadUnitCategoryId = newUnitTemplateCfg.getLoadUnitCategoryId();
                     if ((loadUnitCategoryId == null)                                                                          ||
-                        (loadedUnits.some(v => !gameConfig.checkIsUnitTypeInCategory(v.getUnitType(), loadUnitCategoryId)))
+                        (loadedUnits.some(v => !gameConfig.checkIsUnitTypeInCategory(v.getUnitTypeId(), loadUnitCategoryId)))
                     ) {
                         return null;
                     }
@@ -160,10 +161,10 @@ function evalActUnitType(action: WeaSetUnitTypeExpr, unit: Units_Unit.Unit): num
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetUnitTypeExpr): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetUnitTypeExpr): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(action: WeaSetUnitTypeExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaSetUnitTypeExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const newUnitDataDict = new Map<Units_Unit.Unit, SerialUnit>();
     for (const unit of war.getUnitMap().getAllUnits().sort((v1, v2) => v1.getUnitId() - v2.getUnitId())) {
         if (!checkIsMeetConditionForUnit(action, unit)) {
@@ -176,7 +177,7 @@ export async function applyWithoutExtraData(action: WeaSetUnitTypeExpr, isFast: 
         }
     }
 
-    applyNewUnitDataDict(newUnitDataDict, war, isFast);
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ units : applyNewUnitDataDict(newUnitDataDict, war, isFastExecute) });
 }
 function createNewUnitData(action: WeaSetUnitTypeExpr, unit: Units_Unit.Unit): SerialUnit | null {
     const newUnitType = evalActUnitType(action, unit);
@@ -186,26 +187,30 @@ function createNewUnitData(action: WeaSetUnitTypeExpr, unit: Units_Unit.Unit): S
 
     return Units_Utils_Serialization.createNewUnitDataForChangeType(unit, newUnitType);
 }
-function applyNewUnitDataDict(dict: Map<Units_Unit.Unit, SerialUnit>, war: BaseWar_Model_War.War, isFast: boolean): void {
+function applyNewUnitDataDict(dict: Map<Units_Unit.Unit, SerialUnit>, war: BaseWar_Model_War.War, isFast: boolean): Units_Unit.Unit[] {
     const mapSize                 = war.getTileMap().getMapSize();
     const observerTeamIndexesDict = new Map<number, number[] | null>();
     for (const [unit] of dict) {
         const gridIndex   = unit.getGridIndex();
         const gridId      = gridIndex.getGridId(mapSize);
         if (!observerTeamIndexesDict.has(gridId)) {
-            observerTeamIndexesDict.set(gridId, Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex }));
+            observerTeamIndexesDict.set(gridId, Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
+                war       : war,
+                gridIndex : gridIndex,
+            }));
         }
     }
 
     const gameConfig              = war.getGcData();
     const warStatisticsManager    = war.getWarStatisticsManager();
+    const affectedUnits           : Units_Unit.Unit[] = [];
     for (const [unit, unitData] of dict) {
         {
             const observerTeamIndexes = observerTeamIndexesDict.get(unit.getGridIndex().getGridId(mapSize));
             if (observerTeamIndexes != null) {
                 const groupedObserverTeamIndexes = Helpers_Team.encodeTeamIndex(observerTeamIndexes);
                 warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                    unitType                   : unit.getUnitType(),
+                    unitType                   : unit.getUnitTypeId(),
                     dstPlayerIndex             : unit.getPlayerIndex(),
                     normalizedHpGain           : 0,
                     normalizedHpLoss           : unit.getNormalizedCurrentHp(),
@@ -229,8 +234,10 @@ function applyNewUnitDataDict(dict: Map<Units_Unit.Unit, SerialUnit>, war: BaseW
 
         unit.init(unitData, gameConfig);
         unit.startRunning(war);
+        affectedUnits.push(unit);
         if (!isFast) {
             unit.flushDataToView();
         }
     }
+    return affectedUnits;
 }

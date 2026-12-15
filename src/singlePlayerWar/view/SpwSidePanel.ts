@@ -6,12 +6,15 @@ import {
     ActionPlanners_States_RequestingPlayerUseCoActiveSkill,
     Cos_Constants,
     CoSkills_Constants,
-    CoSkills_Utils_Common,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Lang_Constants,
+    Lang_TextType,
     Lang_Utils,
+    Notifications_Dispatcher,
+    Players_Constants,
+    RogueLike_Utils,
+    SinglePlayerWars_LocalGateway,
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -30,7 +33,6 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
 } from "../../internal.ts";
-
 import type { TaskObjective } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjective.ts";
 import type { TaskObjectiveState } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjectiveState.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
@@ -44,6 +46,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupLeft!                : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _btnCop!                   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnScop!                  : Ui_Interfaces_IUiButton.IUiButton;
+    private readonly _btnTalentDraw!            : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupRight!               : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _btnUndo!                  : Ui_Interfaces_IUiButton.IUiButton;
@@ -71,10 +74,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwCoUsingSkillTypeChanged",       callback : this._onNotifyBwCoUsingSkillChanged },
             { type : "ActionPlannerStateChanged",       callback : this._onNotifyActionPlannerStateChanged },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
+            { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
+            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnCop,                 callback : this._onTouchedBtnCop },
             { ui : this._btnScop,                callback : this._onTouchedBtnScop },
+            { ui : this._btnTalentDraw,          callback : this._onTouchedBtnTalentDraw },
             { ui : this._btnUndo,                callback : this._onTouchedBtnUndo },
             { ui : this._btnRedo,                callback : this._onTouchedBtnRedo },
             { ui : this._btnNextUnit,            callback : this._onTouchedBtnNextUnit },
@@ -88,6 +94,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         ]);
         this._btnCop.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnScop.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
+        this._btnTalentDraw.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnNextUnit.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
         this._btnNextTile.setShortSfxCode(Sounds_Constants.ShortSfxCode.None);
     }
@@ -157,6 +164,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateComponentsForTaskObjective();
     }
+    private _onNotifyBwPlayerTalentDrawChanged(): void {
+        this._updateBtnTalentDraw();
+    }
+    private _onNotifySpwRetractStateLoaded(): void {
+        this._updateView();
+    }
 
     private _onTouchedBtnCop(): void {
         const war = this.getOpenData()?.war;
@@ -176,16 +189,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-            const targetsCount  = CoSkills_Utils_Common.getPowerSkillTargetsCount(playerInTurn.getCoBasicCfg(), skillType);
+            const targetsCount  = playerInTurn.getPowerSkillTargetsCount(skillType);
             if (targetsCount <= 0) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0142),
-                    getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0054),
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0142),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0054),
                     callback   : () => ActionPlanners_States_RequestingPlayerUseCoActiveSkill.RequestingPlayerUseCoActiveSkill.getInstance().doApplyOnChooseAction(actionPlanner, skillType, null),
                 });
             } else {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getContent : () => Lang_Utils.getFormattedText(Lang_Constants.TextType.F0205, targetsCount),
+                    getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0205, targetsCount),
                     callback   : () => ActionPlanners_States_ChoosingCoActiveSkillTarget.ChoosingCoActiveSkillTarget.getInstance().doApplyOnTouchButton(actionPlanner, skillType),
                 });
             }
@@ -209,16 +222,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-            const targetsCount  = CoSkills_Utils_Common.getPowerSkillTargetsCount(playerInTurn.getCoBasicCfg(), skillType);
+            const targetsCount  = playerInTurn.getPowerSkillTargetsCount(skillType);
             if (targetsCount <= 0) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0144),
-                    getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0058),
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0144),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0058),
                     callback   : () => ActionPlanners_States_RequestingPlayerUseCoActiveSkill.RequestingPlayerUseCoActiveSkill.getInstance().doApplyOnChooseAction(actionPlanner, skillType, null),
                 });
             } else {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getContent : () => Lang_Utils.getFormattedText(Lang_Constants.TextType.F0205, targetsCount),
+                    getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0205, targetsCount),
                     callback   : () => ActionPlanners_States_ChoosingCoActiveSkillTarget.ChoosingCoActiveSkillTarget.getInstance().doApplyOnTouchButton(actionPlanner, skillType),
                 });
             }
@@ -231,11 +244,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0374));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0374));
             return;
         }
         if (!war.checkIsHumanInTurn()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0239));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0239));
             return;
         }
 
@@ -243,7 +256,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const retractId         = retractManager.getNextRetractId() - 2;
         const retractState      = retractManager.getRetractState(retractId);
         if (retractState == null) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0318));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0318));
         } else {
             war.fastLoadState(SerialWar.decode(retractState));
             retractManager.setNextRetractId(retractId + 1);
@@ -252,6 +265,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 force                          : false,
                 coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
             });
+
+            Notifications_Dispatcher.dispatch("SpwRetractStateLoaded");
         }
     }
     private _onTouchedBtnRedo(): void {
@@ -261,11 +276,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0374));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0374));
             return;
         }
         if (!war.checkIsHumanInTurn()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0239));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0239));
             return;
         }
 
@@ -273,7 +288,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const retractId         = Math.max(1, retractManager.getNextRetractId());
         const retractState      = retractManager.getRetractState(retractId);
         if (retractState == null) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0319));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0319));
         } else {
             war.fastLoadState(SerialWar.decode(retractState));
             retractManager.setNextRetractId(retractId + 1);
@@ -282,6 +297,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 force                          : false,
                 coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
             });
+
+            Notifications_Dispatcher.dispatch("SpwRetractStateLoaded");
         }
     }
     private _onTouchedBtnNextUnit(): void {
@@ -352,10 +369,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (war.getDrawVoteManager().checkNeedVoteBeforeEndTurn(war.getPlayerIndexInTurn())) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0034));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0034));
         } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0036),
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0036),
                 getContent : () => war.getHintForEndTurn(),
                 callback   : () => ActionPlanners_States_RequestingPlayerEndTurn.RequestingPlayerEndTurn.getInstance().doApplyOnChooseAction(planner),
             });
@@ -386,7 +403,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((planner != null) && (!planner.checkIsStateRequesting())) {
             ActionPlanners_States_Idle.Idle.getInstance().apply(planner);
         }
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war : war });
     }
     private _onTouchedBtnMenu(): void {
         const war = this.getOpenData()?.war;
@@ -421,6 +438,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _updateDynamicButtons(): void {
         this._updateBtnCop();
         this._updateBtnScop();
+        this._updateBtnTalentDraw();
         this._updateButtonsForRetract();
         this._updateBtnEndTurn();
         this._updateBtnNextUnit();
@@ -429,18 +447,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._btnCop.setLangText(Lang_Constants.TextType.B0142);
-        this._btnScop.setLangText(Lang_Constants.TextType.B0144);
-        this._btnUndo.setLangText(Lang_Constants.TextType.B0923);
-        this._btnRedo.setLangText(Lang_Constants.TextType.B0924);
-        this._btnNextUnit.setLangText(Lang_Constants.TextType.B0685);
-        this._btnNextTile.setLangText(Lang_Constants.TextType.B0686);
-        this._btnEndTurn.setLangText(Lang_Constants.TextType.B0036);
-        this._btnCancel.setLangText(Lang_Constants.TextType.B0154);
-        this._btnInfo.setLangText(Lang_Constants.TextType.B0223);
-        this._btnMenu.setLangText(Lang_Constants.TextType.B0155);
-        this._btnTaskObjective.setLangText(Lang_Constants.TextType.B1480);
+        this._btnCop.setLangText(Lang_TextType.TextType.B0142);
+        this._btnScop.setLangText(Lang_TextType.TextType.B0144);
+        this._btnUndo.setLangText(Lang_TextType.TextType.B0923);
+        this._btnRedo.setLangText(Lang_TextType.TextType.B0924);
+        this._btnNextUnit.setLangText(Lang_TextType.TextType.B0685);
+        this._btnNextTile.setLangText(Lang_TextType.TextType.B0686);
+        this._btnEndTurn.setLangText(Lang_TextType.TextType.B0036);
+        this._btnCancel.setLangText(Lang_TextType.TextType.B0154);
+        this._btnInfo.setLangText(Lang_TextType.TextType.B0223);
+        this._btnMenu.setLangText(Lang_TextType.TextType.B0155);
+        this._btnTaskObjective.setLangText(Lang_TextType.TextType.B1480);
 
+        this._updateBtnTalentDraw();
         this._updateComponentsForTaskObjective();
     }
     private _updateComponentsForTaskObjective(): void {
@@ -475,7 +494,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             group.removeAllItems(false);
 
             if (mainDataArray.length) {
-                group.addItem(createLabelForTaskObjectiveCategory(Lang_Utils.getText(Lang_Constants.TextType.B1217)), false);
+                group.addItem(createLabelForTaskObjectiveCategory(Lang_Utils.getText(Lang_TextType.TextType.B1217)), false);
 
                 for (const data of mainDataArray) {
                     group.addItem(createTaskObjectiveRenderer(data), false);
@@ -483,7 +502,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
 
             if (subDataArray.length) {
-                group.addItem(createLabelForTaskObjectiveCategory(Lang_Utils.getText(Lang_Constants.TextType.B1220)), false);
+                group.addItem(createLabelForTaskObjectiveCategory(Lang_Utils.getText(Lang_TextType.TextType.B1220)), false);
 
                 for (const data of subDataArray) {
                     group.addItem(createTaskObjectiveRenderer(data), false);
@@ -506,6 +525,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (!war.checkIsHumanInTurn())                                                         ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.Power).length)                  ||
             (player.getCoPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);
@@ -527,6 +547,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)            ||
             (!war.checkIsHumanInTurn())                                                         ||
             (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Trilogy)                   ||
+            (!player.getCoSkills(CoSkills_Constants.SkillTypeId.SuperPower).length)             ||
             (player.getCoSuperPowerEnergy() == null)
         ) {
             btn.setIsVisible(false);
@@ -534,6 +555,86 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             btn.setIsVisible(true);
             btn.setIconSource(player.checkCanUseCoSkill(CoSkills_Constants.SkillTypeId.SuperPower) ? `commonIcon0011` : `commonIcon0012`);
         }
+    }
+
+    private _updateBtnTalentDraw(): void {
+        const war = this.getOpenData()?.war;
+        const btn = this._btnTalentDraw;
+        if ((war == null) || (!war.getIsRunning())) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        const player = war.getPlayerInTurn();
+        if ((war.getActionPlanner()?.getStateId() !== ActionPlanners_Constants.StateId.Idle) ||
+            (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)         ||
+            (!war.checkIsHumanInTurn())                                                      ||
+            (player.checkIsNeutral())                                                        ||
+            (player.getAliveState() !== Players_Constants.AliveStateId.Alive)                ||
+            (player.getUserId() !== Users_Model.getSelfUserId())
+        ) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        const remainingCount = (player.getActiveTalentDraw() != null ? 1 : 0) + player.getPendingTalentDrawTicketArray().length;
+        if (remainingCount <= 0) {
+            btn.setIsVisible(false);
+            return;
+        }
+
+        btn.setIsVisible(true);
+        btn.setText(`${Lang_Utils.getText(Lang_TextType.TextType.TalentDraw)}(${remainingCount})`);
+    }
+
+    private _onTouchedBtnTalentDraw(): void {
+        const war = this.getOpenData()?.war;
+        if ((war == null) || (!war.getIsRunning()) || (war.getIsExecutingAction())) {
+            return;
+        }
+        if ((war.getActionPlanner()?.getStateId() !== ActionPlanners_Constants.StateId.Idle) ||
+            (war.getTurnManager().getPhaseCode() !== Turns_Constants.PhaseCode.Main)         ||
+            (!war.checkIsHumanInTurn())
+        ) {
+            return;
+        }
+
+        const playerInTurn = war.getPlayerInTurn();
+        if (playerInTurn.checkIsNeutral() ||
+            (playerInTurn.getAliveState() !== Players_Constants.AliveStateId.Alive) ||
+            (playerInTurn.getUserId() !== Users_Model.getSelfUserId())
+        ) {
+            return;
+        }
+
+        if (playerInTurn.getActiveTalentDraw() != null) {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war : war });
+            return;
+        }
+
+        const pendingTickets = playerInTurn.getPendingTalentDrawTicketArray();
+        if (pendingTickets.length <= 0) {
+            return;
+        }
+
+        if (!RogueLike_Utils.checkHasEligibleTalentForInBattleDraw(
+            war.getGcData(),
+            playerInTurn,
+            pendingTickets[0].getRarityWeightMultipliers(),
+        )) {
+            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
+            FloatText.showLang(Lang_TextType.TextType.NoEligibleTalentsAvailable);
+            return;
+        }
+
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        void (async () => {
+            await SinglePlayerWars_LocalGateway.reqPlayerOpenTalentDraw(war);
+            if (war.getIsRunning() && (war.getPlayerInTurn().getActiveTalentDraw() != null)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTalentDrawPanel, { war : war });
+            }
+        })();
     }
 
     private _updateButtonsForRetract(): void {

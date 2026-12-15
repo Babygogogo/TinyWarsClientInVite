@@ -1,11 +1,12 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     WarEvents_Actions_Constants_SetTaskObjectiveState,
     Lang_Utils,
     Numbers_Utils,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Parser,
     ExpressionParsers_Contexts_TaskObjective,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
 } from "../../../internal.ts";
@@ -65,7 +66,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0078, data.getConTaskObjectiveFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0078, data.getConTaskObjectiveFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetTaskObjectiveState>): string | null {
     if (data == null) {
@@ -78,7 +79,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActIsProgressUpdaterDisabled()   ? `${WarEvents_Actions_Constants_SetTaskObjectiveState.ExpressionInfoDict.ActIsProgressUpdaterDisabled.getTitleText()}: ${data.getActIsProgressUpdaterDisabled()}` : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0078, data.getConTaskObjectiveFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0078, data.getConTaskObjectiveFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 
 export function getErrorTip(data: WeaSetTaskObjectiveState, customCounterNameSet: Set<string>): string | null {
@@ -90,7 +91,7 @@ export function getErrorTip(data: WeaSetTaskObjectiveState, customCounterNameSet
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -102,7 +103,7 @@ export function getErrorTip(data: WeaSetTaskObjectiveState, customCounterNameSet
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -114,7 +115,7 @@ export function getErrorTip(data: WeaSetTaskObjectiveState, customCounterNameSet
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -126,7 +127,7 @@ export function getErrorTip(data: WeaSetTaskObjectiveState, customCounterNameSet
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -175,7 +176,7 @@ function evalActIsHidden(action: WeaSetTaskObjectiveState, war: BaseWar_Model_Wa
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -194,27 +195,37 @@ function evalActIsProgressUpdaterDisabled(action: WeaSetTaskObjectiveState, war:
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function applyWithExtraData(_action: WeaSetTaskObjectiveState): void {
+export function executeAsOuterWar(_action: WeaSetTaskObjectiveState): void {
     // nothing to do
 }
-export function applyWithoutExtraData(action: WeaSetTaskObjectiveState, war: BaseWar_Model_War.War): void {
+export function executeAsLocalWar(action: WeaSetTaskObjectiveState, war: BaseWar_Model_War.War): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
+    const objectiveIdArray = war.getInstanceWarRule().getTaskObjectiveFullData()?.getTaskObjectiveArray().map(v => v.getObjectiveId());
+    if (objectiveIdArray == null) {
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
+    }
+
     const newStateArray: TaskObjectiveState[] = [];
-    for (const objectiveId of war.getInstanceWarRule().getTaskObjectiveFullData()?.getTaskObjectiveArray().map(v => v.getObjectiveId()).sort((v1, v2) => v1 - v2) ?? []) {
+    for (const objectiveId of objectiveIdArray.sort((v1, v2) => v1 - v2)) {
         if (checkIsMeetConditionForTaskObjective(action, war, objectiveId)) {
             newStateArray.push(createNewTaskObjectiveState(action, war, objectiveId));
         }
     }
 
     const taskObjectiveManager = war.getTaskObjectiveManager();
+    const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     for (const newState of newStateArray) {
-        taskObjectiveManager.updateState(newState);
+        if (taskObjectiveManager.updateState(newState)) {
+            changedThings.addTaskObjectiveState(newState);
+        }
     }
+
+    return changedThings;
 }
 
 function createNewTaskObjectiveState(action: WeaSetTaskObjectiveState, war: BaseWar_Model_War.War, objectiveId: number): TaskObjectiveState {

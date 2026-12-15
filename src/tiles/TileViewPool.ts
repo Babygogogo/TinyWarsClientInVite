@@ -50,7 +50,7 @@ export class TileViewPool {
         const view = this._availableViews.pop() ?? new Tiles_TileView.TileView();
         this._acquiredViews.add(view);
 
-        Logger.log(`Acquired TileView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
+        // Logger.log(`Acquired TileView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
 
         return view;
     }
@@ -69,7 +69,7 @@ export class TileViewPool {
         this._acquiredViews.delete(view);
         this._availableViews.push(view);
 
-        Logger.log(`Released TileView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
+        // Logger.log(`Released TileView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
     }
 
     public getSize(): number {

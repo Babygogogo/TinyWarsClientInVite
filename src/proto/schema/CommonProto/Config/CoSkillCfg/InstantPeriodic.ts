@@ -1,68 +1,68 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
-import { SelfFuelRecovery as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery, type SelfFuelRecoveryJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery } from "./InstantPeriodic/SelfFuelRecovery.js";
-import { SelfHpRecovery as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery, type SelfHpRecoveryJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery } from "./InstantPeriodic/SelfHpRecovery.js";
-import { SelfPrimaryAmmoRecovery as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery, type SelfPrimaryAmmoRecoveryJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery } from "./InstantPeriodic/SelfPrimaryAmmoRecovery.js";
+import { EnemyUnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes, type EnemyUnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes } from "./InstantPeriodic/EnemyUnitAttributes.js";
+import { Fund as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund, type FundJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund } from "./InstantPeriodic/Fund.js";
+import { UnitAttributes as $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes, type UnitAttributesJson as $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes } from "./InstantPeriodic/UnitAttributes.js";
 
 export interface InstantPeriodicJson extends $ProtoSchemaJsonBase {
-    selfHpRecovery?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery | null | undefined;
-    selfPrimaryAmmoRecovery?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery | null | undefined;
-    selfFuelRecovery?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined;
+    unitAttributes?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
+    fund?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined;
+    enemyUnitAttributes?: $Json$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes | null | undefined;
 }
 
 export class InstantPeriodic extends $ProtoSchemaBase {
-    private _selfHpRecovery?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery | null | undefined;
-    private _selfPrimaryAmmoRecovery?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery | null | undefined;
-    private _selfFuelRecovery?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined;
+    private _unitAttributes?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined;
+    private _fund?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined;
+    private _enemyUnitAttributes?: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes | null | undefined;
 
     public static fromJson(obj: InstantPeriodicJson): InstantPeriodic {
         return new InstantPeriodic().loadJson(obj);
     }
     public override loadJson(obj: InstantPeriodicJson): this {
-        this.setSelfHpRecovery(obj.selfHpRecovery != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery.fromJson(obj.selfHpRecovery) : null);
-        this.setSelfPrimaryAmmoRecovery(obj.selfPrimaryAmmoRecovery != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery.fromJson(obj.selfPrimaryAmmoRecovery) : null);
-        this.setSelfFuelRecovery(obj.selfFuelRecovery != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery.fromJson(obj.selfFuelRecovery) : null);
+        this.setUnitAttributes(obj.unitAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.fromJson(obj.unitAttributes) : null);
+        this.setFund(obj.fund != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund.fromJson(obj.fund) : null);
+        this.setEnemyUnitAttributes(obj.enemyUnitAttributes != null ? $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes.fromJson(obj.enemyUnitAttributes) : null);
         return this;
     }
     public override toJson(obj?: InstantPeriodicJson): InstantPeriodicJson {
         obj ??= ({} as InstantPeriodicJson);
 
         {
-            const value = this.getSelfHpRecovery();
-            (value != null) && (obj.selfHpRecovery = value.toJson());
+            const value = this.getUnitAttributes();
+            (value != null) && (obj.unitAttributes = value.toJson());
         }
 
         {
-            const value = this.getSelfPrimaryAmmoRecovery();
-            (value != null) && (obj.selfPrimaryAmmoRecovery = value.toJson());
+            const value = this.getFund();
+            (value != null) && (obj.fund = value.toJson());
         }
 
         {
-            const value = this.getSelfFuelRecovery();
-            (value != null) && (obj.selfFuelRecovery = value.toJson());
+            const value = this.getEnemyUnitAttributes();
+            (value != null) && (obj.enemyUnitAttributes = value.toJson());
         }
         return obj;
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
         {
-            const value = this.getSelfHpRecovery();
+            const value = this.getUnitAttributes();
             if (value != null) {
-                value.toWriter(writer.uint32(562).fork()).ldelim();
+                value.toWriter(writer.uint32(10).fork()).ldelim();
             }
         }
 
         {
-            const value = this.getSelfPrimaryAmmoRecovery();
+            const value = this.getFund();
             if (value != null) {
-                value.toWriter(writer.uint32(570).fork()).ldelim();
+                value.toWriter(writer.uint32(18).fork()).ldelim();
             }
         }
 
         {
-            const value = this.getSelfFuelRecovery();
+            const value = this.getEnemyUnitAttributes();
             if (value != null) {
-                value.toWriter(writer.uint32(578).fork()).ldelim();
+                value.toWriter(writer.uint32(26).fork()).ldelim();
             }
         }
 
@@ -79,16 +79,16 @@ export class InstantPeriodic extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
-                case 70:
-                    msg.setSelfHpRecovery($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery.decode(reader, reader.uint32()));
+                case 1:
+                    msg.setUnitAttributes($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes.decode(reader, reader.uint32()));
                     break;
 
-                case 71:
-                    msg.setSelfPrimaryAmmoRecovery($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery.decode(reader, reader.uint32()));
+                case 2:
+                    msg.setFund($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund.decode(reader, reader.uint32()));
                     break;
 
-                case 72:
-                    msg.setSelfFuelRecovery($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery.decode(reader, reader.uint32()));
+                case 3:
+                    msg.setEnemyUnitAttributes($Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -108,42 +108,42 @@ export class InstantPeriodic extends $ProtoSchemaBase {
         return "InstantPeriodic";
     }
 
-    public checkHasSelfHpRecovery(): boolean {
-        return this._selfHpRecovery != null;
+    public checkHasUnitAttributes(): boolean {
+        return this._unitAttributes != null;
     }
-    public getSelfHpRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery | null | undefined {
-        return this._selfHpRecovery;
+    public getUnitAttributes(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined {
+        return this._unitAttributes;
     }
-    public setSelfHpRecovery(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery | null | undefined): void {
-        this._selfHpRecovery = value;
+    public setUnitAttributes(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes | null | undefined): void {
+        this._unitAttributes = value;
     }
-    public createIfNotExistsSelfHpRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery {
-        return this._selfHpRecovery ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfHpRecovery();
-    }
-
-    public checkHasSelfPrimaryAmmoRecovery(): boolean {
-        return this._selfPrimaryAmmoRecovery != null;
-    }
-    public getSelfPrimaryAmmoRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery | null | undefined {
-        return this._selfPrimaryAmmoRecovery;
-    }
-    public setSelfPrimaryAmmoRecovery(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery | null | undefined): void {
-        this._selfPrimaryAmmoRecovery = value;
-    }
-    public createIfNotExistsSelfPrimaryAmmoRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery {
-        return this._selfPrimaryAmmoRecovery ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfPrimaryAmmoRecovery();
+    public createIfNotExistsUnitAttributes(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes {
+        return this._unitAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$UnitAttributes();
     }
 
-    public checkHasSelfFuelRecovery(): boolean {
-        return this._selfFuelRecovery != null;
+    public checkHasFund(): boolean {
+        return this._fund != null;
     }
-    public getSelfFuelRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined {
-        return this._selfFuelRecovery;
+    public getFund(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined {
+        return this._fund;
     }
-    public setSelfFuelRecovery(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery | null | undefined): void {
-        this._selfFuelRecovery = value;
+    public setFund(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund | null | undefined): void {
+        this._fund = value;
     }
-    public createIfNotExistsSelfFuelRecovery(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery {
-        return this._selfFuelRecovery ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$SelfFuelRecovery();
+    public createIfNotExistsFund(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund {
+        return this._fund ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$Fund();
+    }
+
+    public checkHasEnemyUnitAttributes(): boolean {
+        return this._enemyUnitAttributes != null;
+    }
+    public getEnemyUnitAttributes(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes | null | undefined {
+        return this._enemyUnitAttributes;
+    }
+    public setEnemyUnitAttributes(value: $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes | null | undefined): void {
+        this._enemyUnitAttributes = value;
+    }
+    public createIfNotExistsEnemyUnitAttributes(): $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes {
+        return this._enemyUnitAttributes ??= new $Message$CommonProto$Config$CoSkillCfg$InstantPeriodic$EnemyUnitAttributes();
     }
 }

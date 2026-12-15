@@ -8,15 +8,12 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     zoneRadius?: number | null | undefined;
     boardCostPercentage?: number | null | undefined;
     zoneExpansionEnergyList: number[];
-    powerEnergyList: number[];
     isEnabled?: boolean | null | undefined;
     isEnabledForMrwAndAtw?: boolean | null | undefined;
     isEnabledForAi?: boolean | null | undefined;
     isEnabledForDialogue?: boolean | null | undefined;
     artDesigner?: string | null | undefined;
     dataDesigner?: string | null | undefined;
-    powerSkillTargetsCountArray: number[];
-    powerSkillTargetsRadiusArray: number[];
     image?: number | null | undefined;
     maxBoardCount?: number | null | undefined;
     coEnergyTypeId?: number | null | undefined;
@@ -28,6 +25,9 @@ export interface CoBasicCfgJson extends $ProtoSchemaJsonBase {
     passiveSkillIds: number[];
     powerSkillIds: number[];
     superPowerSkillIds: number[];
+    powerEnergy?: number | null | undefined;
+    superPowerEnergy?: number | null | undefined;
+    isEnabledForRlw?: boolean | null | undefined;
 }
 
 export class CoBasicCfg extends $ProtoSchemaBase {
@@ -37,15 +37,12 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _zoneRadius?: number | null | undefined;
     private _boardCostPercentage?: number | null | undefined;
     private _zoneExpansionEnergyList: number[] = [];
-    private _powerEnergyList: number[] = [];
     private _isEnabled?: boolean | null | undefined;
     private _isEnabledForMrwAndAtw?: boolean | null | undefined;
     private _isEnabledForAi?: boolean | null | undefined;
     private _isEnabledForDialogue?: boolean | null | undefined;
     private _artDesigner?: string | null | undefined;
     private _dataDesigner?: string | null | undefined;
-    private _powerSkillTargetsCountArray: number[] = [];
-    private _powerSkillTargetsRadiusArray: number[] = [];
     private _image?: number | null | undefined;
     private _maxBoardCount?: number | null | undefined;
     private _coEnergyTypeId?: number | null | undefined;
@@ -57,6 +54,9 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     private _passiveSkillIds: number[] = [];
     private _powerSkillIds: number[] = [];
     private _superPowerSkillIds: number[] = [];
+    private _powerEnergy?: number | null | undefined;
+    private _superPowerEnergy?: number | null | undefined;
+    private _isEnabledForRlw?: boolean | null | undefined;
 
     public static fromJson(obj: CoBasicCfgJson): CoBasicCfg {
         return new CoBasicCfg().loadJson(obj);
@@ -68,15 +68,12 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setZoneRadius(obj.zoneRadius);
         this.setBoardCostPercentage(obj.boardCostPercentage);
         this.setZoneExpansionEnergyList(obj.zoneExpansionEnergyList?.concat() ?? []);
-        this.setPowerEnergyList(obj.powerEnergyList?.concat() ?? []);
         this.setIsEnabled(obj.isEnabled);
         this.setIsEnabledForMrwAndAtw(obj.isEnabledForMrwAndAtw);
         this.setIsEnabledForAi(obj.isEnabledForAi);
         this.setIsEnabledForDialogue(obj.isEnabledForDialogue);
         this.setArtDesigner(obj.artDesigner);
         this.setDataDesigner(obj.dataDesigner);
-        this.setPowerSkillTargetsCountArray(obj.powerSkillTargetsCountArray?.concat() ?? []);
-        this.setPowerSkillTargetsRadiusArray(obj.powerSkillTargetsRadiusArray?.concat() ?? []);
         this.setImage(obj.image);
         this.setMaxBoardCount(obj.maxBoardCount);
         this.setCoEnergyTypeId(obj.coEnergyTypeId);
@@ -88,6 +85,9 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this.setPassiveSkillIds(obj.passiveSkillIds?.concat() ?? []);
         this.setPowerSkillIds(obj.powerSkillIds?.concat() ?? []);
         this.setSuperPowerSkillIds(obj.superPowerSkillIds?.concat() ?? []);
+        this.setPowerEnergy(obj.powerEnergy);
+        this.setSuperPowerEnergy(obj.superPowerEnergy);
+        this.setIsEnabledForRlw(obj.isEnabledForRlw);
         return this;
     }
     public override toJson(obj?: CoBasicCfgJson): CoBasicCfgJson {
@@ -123,10 +123,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         }
 
         {
-            obj.powerEnergyList = this.getPowerEnergyList().concat();
-        }
-
-        {
             const value = this.getIsEnabled();
             (value != null) && (obj.isEnabled = value);
         }
@@ -154,14 +150,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         {
             const value = this.getDataDesigner();
             (value != null) && (obj.dataDesigner = value);
-        }
-
-        {
-            obj.powerSkillTargetsCountArray = this.getPowerSkillTargetsCountArray().concat();
-        }
-
-        {
-            obj.powerSkillTargetsRadiusArray = this.getPowerSkillTargetsRadiusArray().concat();
         }
 
         {
@@ -212,6 +200,21 @@ export class CoBasicCfg extends $ProtoSchemaBase {
 
         {
             obj.superPowerSkillIds = this.getSuperPowerSkillIds().concat();
+        }
+
+        {
+            const value = this.getPowerEnergy();
+            (value != null) && (obj.powerEnergy = value);
+        }
+
+        {
+            const value = this.getSuperPowerEnergy();
+            (value != null) && (obj.superPowerEnergy = value);
+        }
+
+        {
+            const value = this.getIsEnabledForRlw();
+            (value != null) && (obj.isEnabledForRlw = value);
         }
         return obj;
     }
@@ -265,18 +268,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getPowerEnergyList();
-            const length = value.length;
-            if (length) {
-                writer.uint32(58).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
             const value = this.getIsEnabled();
             if ((value != null) && (value != false)) {
                 writer.uint32(64).bool(value);
@@ -315,30 +306,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             const value = this.getDataDesigner();
             if (value != null) {
                 writer.uint32(106).string(value);
-            }
-        }
-
-        {
-            const value = this.getPowerSkillTargetsCountArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(114).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
-            }
-        }
-
-        {
-            const value = this.getPowerSkillTargetsRadiusArray();
-            const length = value.length;
-            if (length) {
-                writer.uint32(122).fork();
-                for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
-                }
-                writer.ldelim();
             }
         }
 
@@ -444,6 +411,27 @@ export class CoBasicCfg extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPowerEnergy();
+            if (value != null) {
+                writer.uint32(216).int32(value);
+            }
+        }
+
+        {
+            const value = this.getSuperPowerEnergy();
+            if (value != null) {
+                writer.uint32(224).int32(value);
+            }
+        }
+
+        {
+            const value = this.getIsEnabledForRlw();
+            if ((value != null) && (value != false)) {
+                writer.uint32(232).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -491,20 +479,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
                     }
                     break;
 
-                case 7:
-                    {
-                        const arr = msg._powerEnergyList;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
                 case 8:
                     msg.setIsEnabled(reader.bool());
                     break;
@@ -527,34 +501,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
 
                 case 13:
                     msg.setDataDesigner(reader.string());
-                    break;
-
-                case 14:
-                    {
-                        const arr = msg._powerSkillTargetsCountArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
-                    break;
-
-                case 15:
-                    {
-                        const arr = msg._powerSkillTargetsRadiusArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
-                    }
                     break;
 
                 case 16:
@@ -651,6 +597,18 @@ export class CoBasicCfg extends $ProtoSchemaBase {
                     }
                     break;
 
+                case 27:
+                    msg.setPowerEnergy(reader.int32());
+                    break;
+
+                case 28:
+                    msg.setSuperPowerEnergy(reader.int32());
+                    break;
+
+                case 29:
+                    msg.setIsEnabledForRlw(reader.bool());
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -745,13 +703,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
         this._zoneExpansionEnergyList = value;
     }
 
-    public getPowerEnergyList(): number[] {
-        return this._powerEnergyList;
-    }
-    public setPowerEnergyList(value: number[]): void {
-        this._powerEnergyList = value;
-    }
-
     public checkHasIsEnabled(): boolean {
         return this._isEnabled != null;
     }
@@ -826,20 +777,6 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setDataDesigner(value: string | null | undefined): void {
         this._dataDesigner = value;
-    }
-
-    public getPowerSkillTargetsCountArray(): number[] {
-        return this._powerSkillTargetsCountArray;
-    }
-    public setPowerSkillTargetsCountArray(value: number[]): void {
-        this._powerSkillTargetsCountArray = value;
-    }
-
-    public getPowerSkillTargetsRadiusArray(): number[] {
-        return this._powerSkillTargetsRadiusArray;
-    }
-    public setPowerSkillTargetsRadiusArray(value: number[]): void {
-        this._powerSkillTargetsRadiusArray = value;
     }
 
     public checkHasImage(): boolean {
@@ -959,5 +896,39 @@ export class CoBasicCfg extends $ProtoSchemaBase {
     }
     public setSuperPowerSkillIds(value: number[]): void {
         this._superPowerSkillIds = value;
+    }
+
+    public checkHasPowerEnergy(): boolean {
+        return this._powerEnergy != null;
+    }
+    public getPowerEnergy(): number | null | undefined {
+        return this._powerEnergy;
+    }
+    public setPowerEnergy(value: number | null | undefined): void {
+        this._powerEnergy = value;
+    }
+
+    public checkHasSuperPowerEnergy(): boolean {
+        return this._superPowerEnergy != null;
+    }
+    public getSuperPowerEnergy(): number | null | undefined {
+        return this._superPowerEnergy;
+    }
+    public setSuperPowerEnergy(value: number | null | undefined): void {
+        this._superPowerEnergy = value;
+    }
+
+    public checkHasIsEnabledForRlw(): boolean {
+        return this._isEnabledForRlw != null;
+    }
+    public getIsEnabledForRlw(): boolean {
+        return this._isEnabledForRlw ?? false;
+    }
+    public setIsEnabledForRlw(value: boolean | null | undefined): void {
+        if ((value == null) || (value == false)) {
+            this._isEnabledForRlw = null;
+        } else {
+            this._isEnabledForRlw = value;
+        }
     }
 }

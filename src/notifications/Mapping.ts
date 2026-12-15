@@ -1,11 +1,11 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
-    type BaseWar_Interface_IBwCursor,
+    type BaseWar_Model_BwCursor,
     type BaseWar_Model_War,
     type Helpers_PointerInput,
     type PlayerRules_Constants,
-    type Players_IPlayer,
+    type Players_Player,
     type Tiles_Tile,
     type Units_Unit,
 } from "../internal.ts";
@@ -211,6 +211,45 @@ import type { S as MsgReplayGetReplayInfoS } from "../proto/schema/CommonProto/N
 import type { S as MsgReplayGetReplayInfoArrayS } from "../proto/schema/CommonProto/NetMessage/MsgReplayGetReplayInfoArray/S.ts";
 import type { S as MsgReplayGetSelfRatingS } from "../proto/schema/CommonProto/NetMessage/MsgReplayGetSelfRating/S.ts";
 import type { S as MsgReplaySetSelfRatingS } from "../proto/schema/CommonProto/NetMessage/MsgReplaySetSelfRating/S.ts";
+import type { S as MsgRlwAbandonRunS } from "../proto/schema/CommonProto/NetMessage/MsgRlwAbandonRun/S.ts";
+import type { S as MsgRlwClaimTalentRewardS } from "../proto/schema/CommonProto/NetMessage/MsgRlwClaimTalentReward/S.ts";
+import type { S as MsgRlwConfirmLevelClearS } from "../proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts";
+import type { S as MsgRlwDiscardPendingLevelClearS } from "../proto/schema/CommonProto/NetMessage/MsgRlwDiscardPendingLevelClear/S.ts";
+import type { S as MsgRlwGetAllMapTimestampArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetAllMapTimestampArray/S.ts";
+import type { S as MsgRlwGetCampaignInfoS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetCampaignInfo/S.ts";
+import type { S as MsgRlwGetEnabledCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetEnabledCampaignIdArray/S.ts";
+import type { S as MsgRlwGetLeaderboardS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetLeaderboard/S.ts";
+import type { S as MsgRlwGetMapRawDataS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawData/S.ts";
+import type { S as MsgRlwGetMapRawDataArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapRawDataArray/S.ts";
+import type { S as MsgRlwGetMapTimestampS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetMapTimestamp/S.ts";
+import type { S as MsgRlwGetUserSaveFullDataS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveFullData/S.ts";
+import type { S as MsgRlwGetUserSaveTimestampsS } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveTimestamps/S.ts";
+import type { S as MsgRlwLevelClearValidatedS } from "../proto/schema/CommonProto/NetMessage/MsgRlwLevelClearValidated/S.ts";
+import type { S as MsgRlwSaveWarS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSaveWar/S.ts";
+import type { S as MsgRlwShopBuyOwnedTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyOwnedTalent/S.ts";
+import type { S as MsgRlwShopBuyTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyTalent/S.ts";
+import type { S as MsgRlwShopBuyUnitAltTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopBuyUnitAltTalent/S.ts";
+import type { S as MsgRlwShopRerollS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopReroll/S.ts";
+import type { S as MsgRlwShopSellTalentS } from "../proto/schema/CommonProto/NetMessage/MsgRlwShopSellTalent/S.ts";
+import type { S as MsgRlwStartLevelS } from "../proto/schema/CommonProto/NetMessage/MsgRlwStartLevel/S.ts";
+import type { S as MsgRlwStartRunS } from "../proto/schema/CommonProto/NetMessage/MsgRlwStartRun/S.ts";
+import type { S as MsgRlwSubmitLevelClearS } from "../proto/schema/CommonProto/NetMessage/MsgRlwSubmitLevelClear/S.ts";
+import type { S as MsgRmCreateCampaignS } from "../proto/schema/CommonProto/NetMessage/MsgRmCreateCampaign/S.ts";
+import type { S as MsgRmCreateLevelS } from "../proto/schema/CommonProto/NetMessage/MsgRmCreateLevel/S.ts";
+import type { S as MsgRmGetAllCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRmGetAllCampaignIdArray/S.ts";
+import type { S as MsgRmGetDesigningCampaignIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgRmGetDesigningCampaignIdArray/S.ts";
+import type { S as MsgRmSetCampaignDescS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignDesc/S.ts";
+import type { S as MsgRmSetCampaignEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignEnabled/S.ts";
+import type { S as MsgRmSetCampaignNameS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignName/S.ts";
+import type { S as MsgRmSetCampaignCfgS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetCampaignCfg/S.ts";
+import type { S as MsgRmSetExtraLinkS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetExtraLink/S.ts";
+import type { S as MsgRmSetLevelEnabledS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelEnabled/S.ts";
+import type { S as MsgRmSetLevelStageIndexS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelStageIndex/S.ts";
+import type { S as MsgRmSetLevelMapExtraTextS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapExtraText/S.ts";
+import type { S as MsgRmSetLevelMapNameS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapName/S.ts";
+import type { S as MsgRmSetLevelMapRawDataS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapRawData/S.ts";
+import type { S as MsgRmSetLevelMapWarEventActionS } from "../proto/schema/CommonProto/NetMessage/MsgRmSetLevelMapWarEventAction/S.ts";
+import type { S as MsgRmUpdateCampaignDesignersS } from "../proto/schema/CommonProto/NetMessage/MsgRmUpdateCampaignDesigners/S.ts";
 import type { S as MsgSpmCreateScwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateScw/S.ts";
 import type { S as MsgSpmCreateSfwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateSfw/S.ts";
 import type { S as MsgSpmCreateSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmCreateSrw/S.ts";
@@ -224,6 +263,7 @@ import type { S as MsgSpmSaveScwS } from "../proto/schema/CommonProto/NetMessage
 import type { S as MsgSpmSaveSfwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmSaveSfw/S.ts";
 import type { S as MsgSpmSaveSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmSaveSrw/S.ts";
 import type { S as MsgSpmValidateSrwS } from "../proto/schema/CommonProto/NetMessage/MsgSpmValidateSrw/S.ts";
+import type { S as MsgUserCompleteAccountS } from "../proto/schema/CommonProto/NetMessage/MsgUserCompleteAccount/S.ts";
 import type { S as MsgUserGetBriefInfoS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetBriefInfo/S.ts";
 import type { S as MsgUserGetOnlineStateS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineState/S.ts";
 import type { S as MsgUserGetOnlineUserIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineUserIdArray/S.ts";
@@ -231,7 +271,6 @@ import type { S as MsgUserGetPublicInfoS } from "../proto/schema/CommonProto/Net
 import type { S as MsgUserGetPublicInfoArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetPublicInfoArray/S.ts";
 import type { S as MsgUserGetUsersByNicknameS } from "../proto/schema/CommonProto/NetMessage/MsgUserGetUsersByNickname/S.ts";
 import type { S as MsgUserLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
-import type { S as MsgUserLoginAsGuestS } from "../proto/schema/CommonProto/NetMessage/MsgUserLoginAsGuest/S.ts";
 import type { S as MsgUserLogoutS } from "../proto/schema/CommonProto/NetMessage/MsgUserLogout/S.ts";
 import type { S as MsgUserModifyFavoriteReplayIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserModifyFavoriteReplayIdArray/S.ts";
 import type { S as MsgUserRegisterS } from "../proto/schema/CommonProto/NetMessage/MsgUserRegister/S.ts";
@@ -249,6 +288,7 @@ import type { S as MsgUserSetRelationS } from "../proto/schema/CommonProto/NetMe
 import type { S as MsgUserSetSceneBgmSettingsS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSceneBgmSettings/S.ts";
 import type { S as MsgUserSetSettingsS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSettings/S.ts";
 import type { S as MsgUserSetShowMedalIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgUserSetShowMedalIdArray/S.ts";
+import type { S as MsgUserSilentLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserSilentLogin/S.ts";
 import type { S as MsgUserVerifyEmailS } from "../proto/schema/CommonProto/NetMessage/MsgUserVerifyEmail/S.ts";
 
 export type Mapping = {
@@ -311,20 +351,21 @@ export type Mapping = {
     GridMarkDeleted: { war: BaseWar_Model_War.War, gridId: number };
     HiddenGridMarkTypeIdListChanged: { war: BaseWar_Model_War.War };
 
-    BwPlayerFundChanged: { player: Players_IPlayer.IPlayer };
+    BwPlayerFundChanged: { player: Players_Player.Player };
     GridMarkListChanged: { war: BaseWar_Model_War.War };
-    BwPlayerPlayerIndexArrayForShowMarkedGridUpdated: { player: Players_IPlayer.IPlayer };
+    BwPlayerPlayerIndexArrayForShowMarkedGridUpdated: { player: Players_Player.Player };
     BwCoEnergyChanged: undefined;
     BwCoUsingSkillTypeChanged: undefined;
-    BwCoIdChanged: { player: Players_IPlayer.IPlayer };
+    BwCoIdChanged: { player: Players_Player.Player };
     BwForceWeatherTypeChanged: undefined;
     BwOverridingSkinIdChanged: { war: BaseWar_Model_War.War };
+    BwBoardViewTransformChanged: { war: BaseWar_Model_War.War };
     BwCustomCountersChanged: undefined;
 
     BwCursorTapped: { current: AuxiliaryTypes_GridIndex.GridIndex, tappedOn: AuxiliaryTypes_GridIndex.GridIndex };
     BwCursorDragged: { current: AuxiliaryTypes_GridIndex.GridIndex, draggedTo: AuxiliaryTypes_GridIndex.GridIndex };
     BwCursorDragEnded: undefined;
-    BwCursorGridIndexChanged: { cursor: BaseWar_Interface_IBwCursor.IBwCursor };
+    BwCursorGridIndexChanged: { cursor: BaseWar_Model_BwCursor.BwCursor };
 
     BwFieldZoomedByTouch: { previous: AuxiliaryTypes_AuxiliaryTypes.TouchPoints, current: AuxiliaryTypes_AuxiliaryTypes.TouchPoints };
     BwFieldDragged: { previous: AuxiliaryTypes_AuxiliaryTypes.Point, current: AuxiliaryTypes_AuxiliaryTypes.Point };
@@ -348,9 +389,9 @@ export type Mapping = {
     BwTileCustomNameArrayChanged: undefined;
     BwTileCustomNameIdChanged: undefined;
 
-    BwTileMapLocationVisibleSet: undefined;
-
     WarOperationNormalExecuted: undefined;
+
+    SpwRetractStateLoaded: undefined;
 
     ReplayAutoReplayChanged: undefined;
     ReplayTick: undefined;
@@ -394,7 +435,10 @@ export type Mapping = {
     MsgMailSetIsNew: { msg: MsgMailSetIsNewS };
 
     MsgUserLogin: { msg: MsgUserLoginS };
-    MsgUserLoginAsGuest: { msg: MsgUserLoginAsGuestS };
+    MsgUserLoginFailed: { msg: MsgUserLoginS };
+    MsgUserSilentLogin: { msg: MsgUserSilentLoginS };
+    MsgUserSilentLoginFailed: { msg: MsgUserSilentLoginS };
+    MsgUserCompleteAccount: { msg: MsgUserCompleteAccountS };
     MsgUserRegister: { msg: MsgUserRegisterS };
     MsgUserLogout: { msg: MsgUserLogoutS };
 
@@ -512,6 +556,53 @@ export type Mapping = {
     MsgCmSetCampaignMapWarEventAction: { msg: MsgCmSetCampaignMapWarEventActionS };
     MsgCmUpdateCampaignDesigners: { msg: MsgCmUpdateCampaignDesignersS };
     MsgCmSetExtraLink: { msg: MsgCmSetExtraLinkS };
+
+    MsgRlwGetCampaignInfo: { msg: MsgRlwGetCampaignInfoS };
+    MsgRlwGetEnabledCampaignIdArray: { msg: MsgRlwGetEnabledCampaignIdArrayS };
+    MsgRlwGetMapRawData: { msg: MsgRlwGetMapRawDataS };
+    MsgRlwGetMapRawDataArray: { msg: MsgRlwGetMapRawDataArrayS };
+    MsgRlwGetMapTimestamp: { msg: MsgRlwGetMapTimestampS };
+    MsgRlwGetAllMapTimestampArray: { msg: MsgRlwGetAllMapTimestampArrayS };
+    MsgRlwGetLeaderboard: { msg: MsgRlwGetLeaderboardS };
+    MsgRlwGetUserSaveTimestamps: { msg: MsgRlwGetUserSaveTimestampsS };
+    MsgRlwGetUserSaveFullData: { msg: MsgRlwGetUserSaveFullDataS };
+    MsgRlwStartRun: { msg: MsgRlwStartRunS };
+    MsgRlwStartRunFailed: { msg: MsgRlwStartRunS };
+    MsgRlwAbandonRun: { msg: MsgRlwAbandonRunS };
+    MsgRlwStartLevel: { msg: MsgRlwStartLevelS };
+    MsgRlwStartLevelFailed: { msg: MsgRlwStartLevelS };
+    MsgRlwSaveWar: { msg: MsgRlwSaveWarS };
+    MsgRlwSaveWarFailed: { msg: MsgRlwSaveWarS };
+    MsgRlwSubmitLevelClear: { msg: MsgRlwSubmitLevelClearS };
+    MsgRlwSubmitLevelClearFailed: { msg: MsgRlwSubmitLevelClearS };
+    MsgRlwConfirmLevelClear: { msg: MsgRlwConfirmLevelClearS };
+    MsgRlwConfirmLevelClearFailed: { msg: MsgRlwConfirmLevelClearS };
+    MsgRlwDiscardPendingLevelClear: { msg: MsgRlwDiscardPendingLevelClearS };
+    MsgRlwClaimTalentReward: { msg: MsgRlwClaimTalentRewardS };
+    MsgRlwShopBuyTalent: { msg: MsgRlwShopBuyTalentS };
+    MsgRlwShopBuyOwnedTalent: { msg: MsgRlwShopBuyOwnedTalentS };
+    MsgRlwShopBuyUnitAltTalent: { msg: MsgRlwShopBuyUnitAltTalentS };
+    MsgRlwShopSellTalent: { msg: MsgRlwShopSellTalentS };
+    MsgRlwShopReroll: { msg: MsgRlwShopRerollS };
+    MsgRlwLevelClearValidated: { msg: MsgRlwLevelClearValidatedS };
+    MsgRlwLevelClearValidatedFailed: { msg: MsgRlwLevelClearValidatedS };
+
+    MsgRmCreateCampaign: { msg: MsgRmCreateCampaignS };
+    MsgRmCreateLevel: { msg: MsgRmCreateLevelS };
+    MsgRmGetAllCampaignIdArray: { msg: MsgRmGetAllCampaignIdArrayS };
+    MsgRmGetDesigningCampaignIdArray: { msg: MsgRmGetDesigningCampaignIdArrayS };
+    MsgRmSetCampaignDesc: { msg: MsgRmSetCampaignDescS };
+    MsgRmSetCampaignName: { msg: MsgRmSetCampaignNameS };
+    MsgRmSetCampaignEnabled: { msg: MsgRmSetCampaignEnabledS };
+    MsgRmSetLevelEnabled: { msg: MsgRmSetLevelEnabledS };
+    MsgRmSetLevelStageIndex: { msg: MsgRmSetLevelStageIndexS };
+    MsgRmSetLevelMapRawData: { msg: MsgRmSetLevelMapRawDataS };
+    MsgRmSetLevelMapExtraText: { msg: MsgRmSetLevelMapExtraTextS };
+    MsgRmSetLevelMapName: { msg: MsgRmSetLevelMapNameS };
+    MsgRmSetLevelMapWarEventAction: { msg: MsgRmSetLevelMapWarEventActionS };
+    MsgRmUpdateCampaignDesigners: { msg: MsgRmUpdateCampaignDesignersS };
+    MsgRmSetCampaignCfg: { msg: MsgRmSetCampaignCfgS };
+    MsgRmSetExtraLink: { msg: MsgRmSetExtraLinkS };
 
     MsgMcrCreateRoom: { msg: MsgMcrCreateRoomS };
     MsgMcrCreateRoomFailed: { msg: MsgMcrCreateRoomS };
@@ -651,4 +742,6 @@ export type Mapping = {
     MsgLbSpmOverallGetTopDataArray: { msg: MsgLbSpmOverallGetTopDataArrayS };
     MsgLbSpmOverallGetRankInfo: { msg: MsgLbSpmOverallGetRankInfoS };
     MsgLbMrwGetRankIndex: { msg: MsgLbMrwGetRankIndexS };
+
+    BwPlayerTalentDrawChanged: { player: Players_Player.Player };
 };

@@ -1,41 +1,41 @@
 import {
-    Players_Constants,
-    Units_Constants,
+    ActionPlanners_States_Idle,
     AuxiliaryTypes_ChatToTarget,
-    Timer_TimerModel,
-    Chat_Model,
-    GamePanels_Manager,
-    Notifications_Dispatcher,
-    Cos_Constants,
-    Keyboard_KbTypes,
+    Chat_Provider,
     Common_Model_CommonModel,
-    Helpers_ImageSource,
-    GamePanels_Dict,
+    Cos_Constants,
+    CoSkills_Constants,
+    FloatText,
     ForceSkins_Utils,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    HalfwayReplayWar_Model_HrwWar,
+    Helpers_ImageSource,
+    Keyboard_KbTypes,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
-    Users_Model,
+    Notifications_Dispatcher,
+    Players_Constants,
+    Sounds_Constants,
+    Sounds_SoundPlayer,
     Stages_StageManager,
-    ActionPlanners_States_Idle,
-    type HalfwayReplayWar_Interface_IHrwWar,
+    Timer_TimerModel,
+    Ui_Components_UiListItemRenderer,
+    Ui_Components_UiPanel,
+    Units_Constants,
+    Users_Model,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
-    FloatText,
-    CoSkills_Constants,
-    Lang_Constants,
     type Ui_Types_UiListItemData,
-    Ui_Components_UiListItemRenderer,
-    Ui_Components_UiPanel,
 } from "../../internal.ts";
 
 export interface OpenData {
-    war : HalfwayReplayWar_Interface_IHrwWar.IHrwWar;
+    war : HalfwayReplayWar_Model_HrwWar.HrwWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnPlayerList!        : Ui_Interfaces_IUiButton.IUiButton;
@@ -226,8 +226,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.Weather),
-            getContent : () => war.getWeatherManager().getDesc(),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.Weather),
+            getContent : () => war.getWeatherManager().getDesc() ?? Lang_Constants.UndefinedError,
         });
     }
     private _onTouchedBtnInfo(): void {
@@ -240,7 +240,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((actionPlanner) && (!actionPlanner.checkIsStateRequesting())) {
             ActionPlanners_States_Idle.Idle.getInstance().apply(actionPlanner);
         }
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarInfoPanel, { war : war });
     }
     private _onTouchedBtnUnitInfo(): void {
         const war = this.getOpenData()?.war;
@@ -249,7 +249,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if ((war.getIsAutoReplay()) || (war.getIsExecutingAction())) {
-            FloatText.showLang(Lang_Constants.TextType.A0412);
+            FloatText.showLang(Lang_TextType.TextType.A0412);
             return;
         }
 
@@ -286,7 +286,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwPauseTimePanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwPauseTimePanel, { war : war });
     }
     private _onTouchedGroupProgress(): void {
         const war = this.getOpenData()?.war;
@@ -302,11 +302,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayProgressPanel, { war });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayProgressPanel, { war : war });
         }
     }
     private _onTouchedGroupVisionTeam(): void {
@@ -330,13 +330,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0042));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
             await war.loadPreviousAction();
@@ -352,13 +352,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0042));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
             await war.loadPreviousCheckpoint();
@@ -374,13 +374,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0042));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
             await war.loadCheckpoint(0);
@@ -396,13 +396,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0043));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
             await war.loadNextAction();
@@ -418,13 +418,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0043));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
             await war.loadNextCheckpoint();
@@ -440,19 +440,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         war.setIsAutoReplay(false);
 
         if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0040));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
         } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0044));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
         } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0043));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
         } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
         } else {
             await Timer_TimerModel.checkAndCallLater();
 
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
-                title   : Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                content : Lang_Utils.getText(Lang_Constants.TextType.A0040),
+                title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
             });
             await war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1);
             GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
@@ -468,7 +468,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0041));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0041));
         } else {
             war.setIsAutoReplay(true);
         }
@@ -483,7 +483,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0041));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0041));
         } else {
             war.setIsAutoReplay(true);
             war.setIsAutoReplay(false);
@@ -500,7 +500,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             ActionPlanners_States_Idle.Idle.getInstance().apply(actionPlanner);
         }
 
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().HrwWarMenuPanel, { war });
+        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().HrwWarMenuPanel, { war : war });
     }
 
     private _onKeyboard(data: Keyboard_KbTypes.EventData): void {
@@ -595,16 +595,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTurnTitle.setLangText(Lang_Constants.TextType.Turns);
-        this._labelActionTitle.setLangText(Lang_Constants.TextType.B0090);
-        this._labelPauseTimeTitle.setLangText(Lang_Constants.TextType.B0846);
-        this._labelVisionTeamTitle.setLangText(Lang_Constants.TextType.B0891);
-        this._btnRewindAction.setLangText(Lang_Constants.TextType.B0616);
-        this._btnRewindTurn.setLangText(Lang_Constants.TextType.B0191);
-        this._btnForwardTurn.setLangText(Lang_Constants.TextType.B0191);
-        this._btnForwardAction.setLangText(Lang_Constants.TextType.B0616);
-        this._btnInfo.setLangText(Lang_Constants.TextType.B0223);
-        this._btnMenu.setLangText(Lang_Constants.TextType.B0155);
+        this._labelTurnTitle.setLangText(Lang_TextType.TextType.Turns);
+        this._labelActionTitle.setLangText(Lang_TextType.TextType.B0090);
+        this._labelPauseTimeTitle.setLangText(Lang_TextType.TextType.B0846);
+        this._labelVisionTeamTitle.setLangText(Lang_TextType.TextType.B0891);
+        this._btnRewindAction.setLangText(Lang_TextType.TextType.B0616);
+        this._btnRewindTurn.setLangText(Lang_TextType.TextType.B0191);
+        this._btnForwardTurn.setLangText(Lang_TextType.TextType.B0191);
+        this._btnForwardAction.setLangText(Lang_TextType.TextType.B0616);
+        this._btnInfo.setLangText(Lang_TextType.TextType.B0223);
+        this._btnMenu.setLangText(Lang_TextType.TextType.B0155);
 
         this._layoutPauseTime.arrangeItems();
         this._layoutVisionTeam.arrangeItems();
@@ -622,11 +622,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(war.getWeatherManager().getCurrentWeatherType())?.getIcon() ?? ``);
+        const weatherTypeId = war.getWeatherManager().getCurrentWeatherType();
+        if (weatherTypeId == null) {
+            return;
+        }
+
+        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(weatherTypeId)?.getIcon() ?? ``);
     }
 
     private _updateLabelPauseTime(): void {
-        this._labelPauseTime.setText(`${LocalData_Storage.getReplayPauseTime()}${Lang_Utils.getText(Lang_Constants.TextType.B1290)}`);
+        this._labelPauseTime.setText(`${LocalData_Storage.getReplayPauseTime()}${Lang_Utils.getText(Lang_TextType.TextType.B1290)}`);
         this._layoutPauseTime.arrangeItems();
     }
 
@@ -634,7 +639,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const teamIndex = this.getOpenData()?.war.getVisionTeamIndex();
         const label     = this._labelVisionTeam;
         if (teamIndex == null) {
-            label.setLangText(Lang_Constants.TextType.B0890);
+            label.setLangText(Lang_TextType.TextType.B0890);
         } else {
             label.setText((Lang_Utils.getPlayerTeamName(teamIndex) ?? Lang_Constants.UndefinedError));
         }
@@ -671,12 +676,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 }
 
 interface DataForListPlayer extends Ui_Types_UiListItemData.UiListItemData {
-    war         : HalfwayReplayWar_Interface_IHrwWar.IHrwWar;
+    war         : HalfwayReplayWar_Model_HrwWar.HrwWar;
     playerIndex : number;
 }
 class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForListPlayer> {
@@ -729,7 +734,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
 
         const userId = openData.war.getPlayer(openData.playerIndex).getUserId();
         if (userId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId });
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId : userId });
         }
     }
 
@@ -777,7 +782,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
 
         const labelNickname = this._labelNickname;
         if (userId == null) {
-            labelNickname.setLangText(Lang_Constants.TextType.B0607);
+            labelNickname.setLangText(Lang_TextType.TextType.B0607);
         } else {
             labelNickname.setText((await Users_Model.getUserNickname(userId) ?? Lang_Constants.UndefinedError));
         }

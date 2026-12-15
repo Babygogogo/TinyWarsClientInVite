@@ -1,7 +1,9 @@
 import {
     ActionPlanners_Constants,
+    type Egret_Egret,
     Helpers_Misc,
     Notifications_Dispatcher,
+    type Notifications_Mapping,
     type Notifications_Types,
     ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
@@ -22,6 +24,7 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     private readonly _notifyListeners   : Notifications_Types.Listener[] = [
         { type : "ActionPlannerStateSet",               callback : this._onNotifyActionPlannerStateChanged },
         { type : "UserSettingsOpacitySettingsChanged",  callback : this._onNotifyUserSettingsOpacitySettingsChanged },
+        { type : "BwBoardViewTransformChanged",         callback : this._onNotifyBwBoardViewTransformChanged },
     ];
 
     private _unitMap    : Units_UnitMap.UnitMap | null = null;
@@ -55,6 +58,7 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
 
     public startRunning(): void {
         Notifications_Dispatcher.addEventListeners(this._notifyListeners, this);
+        this._resetZOrderForAllLayers();
     }
     public stopRunning(): void {
         Notifications_Dispatcher.removeEventListeners(this._notifyListeners, this);
@@ -190,6 +194,17 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     private _onNotifyUserSettingsOpacitySettingsChanged(): void {
         this._updateOpacityForAllLayers();
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const unitMap = this._unitMap;
+        if ((unitMap == null) || (Helpers_Misc.getExisted(e.data).war !== unitMap.getWar())) {
+            return;
+        }
+
+        for (const unit of unitMap.getAllUnits()) {
+            unit.flushDataToView();
+        }
+        this._resetZOrderForAllLayers();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other private functions.
@@ -206,7 +221,11 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
         for (let i = 0; i < viewsCount; ++i) {
             views[i] = layer.getUiChildAt(i) as Units_UnitView.UnitView;
         }
-        views.sort((v1, v2) => v1.getViewData().gridY - v2.getViewData().gridY);
+        views.sort((v1, v2) => {
+            const d1 = v1.getViewData();
+            const d2 = v2.getViewData();
+            return (d1.gridY - d2.gridY) || (d1.gridX - d2.gridX);
+        });
         for (let i = 0; i < viewsCount; ++i) {
             layer.setUiChildIndex(views[i], i);
         }

@@ -23,7 +23,7 @@ import {
     ExpressionParsers_Results_PositionArray,
     ExpressionParsers_Results_Lambda,
     ExpressionParsers_Results_TaskObjective,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Results_Tile,
     ExpressionParsers_Results_TileArray,
     ExpressionParsers_Results_TileBuff,
@@ -35,7 +35,7 @@ import {
     ExpressionParsers_Results_WeatherManager,
     type BaseWar_Model_War,
     type ExpressionParsers_Types,
-    type Players_IPlayer,
+    type Players_Player,
     type Tiles_Tile,
     type ExpressionParsers_Results_Base,
 } from "../../internal.ts";
@@ -98,9 +98,9 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
     public static readonly Functions    = War.generateFunctions();
     private static generateVariables(): ExpressionParsers_Types.EpVariableInfoDict {
         const variables = new Map<string, ExpressionParsers_Types.EpVariableInfo>();
-        variables.set(War.VnTurn,        { desc : Lang_Constants.TextType.A0447, resultType : ExpressionParsers_Enums.ResultType.Turn,    isExtension : false } );
-        variables.set(War.VnWeather,     { desc : Lang_Constants.TextType.A0461, resultType : ExpressionParsers_Enums.ResultType.Weather, isExtension : false } );
-        variables.set(War.VnFog,         { desc : Lang_Constants.TextType.A0458, resultType : ExpressionParsers_Enums.ResultType.Fog,     isExtension : false } );
+        variables.set(War.VnTurn,        { desc : Lang_TextType.TextType.A0447, resultType : ExpressionParsers_Enums.ResultType.Turn,    isExtension : false } );
+        variables.set(War.VnWeather,     { desc : Lang_TextType.TextType.A0461, resultType : ExpressionParsers_Enums.ResultType.Weather, isExtension : false } );
+        variables.set(War.VnFog,         { desc : Lang_TextType.TextType.A0458, resultType : ExpressionParsers_Enums.ResultType.Fog,     isExtension : false } );
 
         return variables;
     }
@@ -109,7 +109,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAbs,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0455,
+                Lang_TextType.TextType.A0455,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -119,7 +119,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -135,7 +135,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnFloor,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0119,
+                Lang_TextType.TextType.A0119,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -145,7 +145,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -161,7 +161,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnCeil,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0474,
+                Lang_TextType.TextType.A0474,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -171,7 +171,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -187,7 +187,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnMin,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0468,
+                Lang_TextType.TextType.A0468,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length < 2) {
                         throw Helpers_Misc.newError(
@@ -198,7 +198,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -215,7 +215,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnMax,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0469,
+                Lang_TextType.TextType.A0469,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length < 2) {
                         throw Helpers_Misc.newError(
@@ -226,7 +226,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -243,7 +243,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnIsAmong,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0130,
+                Lang_TextType.TextType.A0130,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length < 2) {
                         throw Helpers_Misc.newError(
@@ -253,7 +253,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType0 = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (War.ParameterTypesForIsAmong.indexOf(argType0) < 0) {
                         throw Helpers_Misc.newError(
@@ -264,7 +264,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 1; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== argType0) {
                             throw Helpers_Misc.newError(
@@ -281,7 +281,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnRandom,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0120,
+                Lang_TextType.TextType.A0120,
                 // eslint-disable-next-line @typescript-eslint/no-unused-vars
                 (argArray, contextType, lambdaArgumentInfoDict) => {
                     if (argArray.length !== 0) {
@@ -298,7 +298,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnRandomInt,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0525,
+                Lang_TextType.TextType.A0525,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -309,7 +309,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -326,7 +326,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnRandomPick,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0661,
+                Lang_TextType.TextType.A0661,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 3) {
                         throw Helpers_Misc.newError(
@@ -336,7 +336,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const arg0                  = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     const supportedArg0Array    = [
                         ExpressionParsers_Enums.ResultType.NumberArray,
@@ -356,7 +356,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 1; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -373,7 +373,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnCustomCounter,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0121,
+                Lang_TextType.TextType.A0121,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -383,7 +383,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -399,7 +399,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnPlayer,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0385,
+                Lang_TextType.TextType.A0385,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -409,7 +409,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -425,7 +425,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnHasUnit,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0122,
+                Lang_TextType.TextType.A0122,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -436,7 +436,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -453,7 +453,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnUnit,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0467,
+                Lang_TextType.TextType.A0467,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -464,7 +464,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -481,7 +481,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnTeamIndex,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0142,
+                Lang_TextType.TextType.A0142,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -491,7 +491,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -507,7 +507,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnTile,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0413,
+                Lang_TextType.TextType.A0413,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -518,7 +518,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -535,7 +535,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnWarEventTriggeredTimes,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0702,
+                Lang_TextType.TextType.A0702,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -546,7 +546,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -563,7 +563,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnWarOperation,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0706,
+                Lang_TextType.TextType.A0706,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -574,7 +574,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -591,7 +591,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnTaskObjective,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0726,
+                Lang_TextType.TextType.A0726,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -602,7 +602,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -619,7 +619,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllUnits,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0479,
+                Lang_TextType.TextType.A0479,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -632,7 +632,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllUnits, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_38,
                         );
@@ -659,7 +659,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllTiles,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0493,
+                Lang_TextType.TextType.A0493,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -672,7 +672,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllTiles, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_41,
                         );
@@ -699,7 +699,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllPlayers,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0494,
+                Lang_TextType.TextType.A0494,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -712,7 +712,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllPlayers, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_44,
                         );
@@ -739,7 +739,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllUnitStatistics,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0512,
+                Lang_TextType.TextType.A0512,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -752,7 +752,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllUnitStatistics, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_47,
                         );
@@ -779,7 +779,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllCustomCounterIds,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0529,
+                Lang_TextType.TextType.A0529,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -792,7 +792,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllCustomCounterIds, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_50,
                         );
@@ -819,7 +819,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllUnitTypes,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0700,
+                Lang_TextType.TextType.A0700,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -832,7 +832,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllUnitTypes, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_53,
                         );
@@ -859,7 +859,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllTileTypes,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0701,
+                Lang_TextType.TextType.A0701,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -872,7 +872,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllTileTypes, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_56,
                         );
@@ -899,7 +899,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllPositions,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0578,
+                Lang_TextType.TextType.A0578,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -912,7 +912,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     if (!(lambda instanceof ExpressionParsers_Nodes_Lambda.Lambda)) {
                         throw Helpers_Misc.newError(
                             ExpressionParsers_Utils.getErrorTextForParameterType(War.FnAllPositions, 1, ExpressionParsers_Enums.ResultType.Lambda, lambda.getResultType({
-                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                                contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                             })),
                             Utils_ClientErrorCode.ClientErrorCode.EpContextWar_GenerateFunctions_59,
                         );
@@ -939,7 +939,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnAllPersistentActionIds,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0703,
+                Lang_TextType.TextType.A0703,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 1) {
                         throw Helpers_Misc.newError(
@@ -949,7 +949,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                         throw Helpers_Misc.newError(
@@ -965,7 +965,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnArray,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0498,
+                Lang_TextType.TextType.A0498,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length < 1) {
                         throw Helpers_Misc.newError(
@@ -975,7 +975,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
                     }
 
                     const argType0 = argArray[0].getResultType({
-                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                        contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                     });
                     if ((argType0 !== ExpressionParsers_Enums.ResultType.Number)          &&
                         (argType0 !== ExpressionParsers_Enums.ResultType.Player)          &&
@@ -1006,7 +1006,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 1; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== argType0) {
                             throw Helpers_Misc.newError(
@@ -1048,7 +1048,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnMakePos,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0579,
+                Lang_TextType.TextType.A0579,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -1059,7 +1059,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -1076,7 +1076,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnPow,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0855,
+                Lang_TextType.TextType.A0855,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -1087,7 +1087,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -1104,7 +1104,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         functions.set(
             War.FnMoveCost,
             new ExpressionParsers_FunctionInfo.FunctionInfo(
-                Lang_Constants.TextType.A0928,
+                Lang_TextType.TextType.A0928,
                 (argArray, contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet) => {
                     if (argArray.length !== 2) {
                         throw Helpers_Misc.newError(
@@ -1115,7 +1115,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
                     for (let i = 0; i < argArray.length; ++i) {
                         const argType = argArray[i].getResultType({
-                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet, 
+                            contextType, lambdaArgumentInfoDict, localVariableDict, customCounterNameSet,
                         });
                         if (argType !== ExpressionParsers_Enums.ResultType.Number) {
                             throw Helpers_Misc.newError(
@@ -1148,7 +1148,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
             case War.VnWeather     : return new ExpressionParsers_Results_WeatherManager.WeatherManager(war.getWeatherManager());
             case War.VnFog         : return new ExpressionParsers_Results_FogMap.FogMap(war.getFogMap());
             default                         : throw Helpers_Misc.newError(
-                Lang_Utils.getFormattedText(Lang_Constants.TextType.F0021, identifierName),
+                Lang_Utils.getFormattedText(Lang_TextType.TextType.F0021, identifierName),
                 Utils_ClientErrorCode.ClientErrorCode.EpContextWar_ResolveVariable_00,
             );
         }
@@ -1188,7 +1188,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
             case War.FnPow                     : return this.callPow(argumentArray);
             case War.FnMoveCost                : return this.callMoveCost(argumentArray);
             default                                     : throw Helpers_Misc.newError(
-                Lang_Utils.getFormattedText(Lang_Constants.TextType.F0024, identifierName),
+                Lang_Utils.getFormattedText(Lang_TextType.TextType.F0024, identifierName),
                 Utils_ClientErrorCode.ClientErrorCode.EpContextWar_CallFunction_00,
             );
         }
@@ -1368,7 +1368,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
         }
 
         const indexList   = this.getRandomIndexList(srcCount, dstCount, needSort);
-        const dstArray    : Players_IPlayer.IPlayer[] = [];
+        const dstArray    : Players_Player.Player[] = [];
         for (let i = 0; i < dstCount; ++i) {
             dstArray[i] = srcArray[indexList[i]];
         }
@@ -1727,7 +1727,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
 
         const war           = this.getWar();
         const players       = war.getPlayerManager().getAllPlayers();
-        const resultArray   : Players_IPlayer.IPlayer[] = [];
+        const resultArray   : Players_Player.Player[] = [];
         for (const player of players) {
             const result = node.evalLambda(rootCtx, [new ExpressionParsers_Results_Player.Player(player)], null, localVariableDict, isRestricted);
             if (!(result instanceof ExpressionParsers_Results_Num.Num)) {
@@ -1971,7 +1971,7 @@ export class War extends ExpressionParsers_Contexts_Base.Base {
             return new ExpressionParsers_Results_TileBuffArray.TileBuffArray(this.getWar(), dataArray);
 
         } else if (value0 instanceof ExpressionParsers_Results_Player.Player) {
-            const playerArray: Players_IPlayer.IPlayer[] = [value0.player];
+            const playerArray: Players_Player.Player[] = [value0.player];
             for (let i = 1; i < argumentArray.length; ++i) {
                 const v = argumentArray[i];
                 if (!(v instanceof ExpressionParsers_Results_Player.Player)) {

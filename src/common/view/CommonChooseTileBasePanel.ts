@@ -1,7 +1,7 @@
 import {
     GameConfigs_GameConfig,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Players_Constants,
     TileBases_Utils,
@@ -10,7 +10,7 @@ import {
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -89,7 +89,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.TileBase);
+        this._labelTitle.setLangText(Lang_TextType.TextType.TileBase);
     }
 
     private _createDataForListTileBase(): DataForTileBaseRenderer[] {
@@ -190,7 +190,7 @@ class TypeRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 }
 
 interface DataForTileBaseRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileBase : MapEditor_Model_MeTypes.DataForDrawTileBase;
+    dataForDrawTileBase : MapEditor_Models_MeTypes.DataForDrawTileBase;
     panel               : Panel;
     gameConfig          : GameConfigs_GameConfig.GameConfig;
     callback            : (baseType: number, shapeId: number) => void;

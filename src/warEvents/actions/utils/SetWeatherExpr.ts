@@ -1,9 +1,10 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     ExpressionParsers_Contexts_Weather,
     ExpressionParsers_Parser,
     ExpressionParsers_Results_Num,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Numbers_Constants,
     Numbers_Utils,
@@ -48,7 +49,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
     }
 
     return Lang_Utils.getFormattedText(
-        Lang_Constants.TextType.F0012,
+        Lang_TextType.TextType.F0012,
         data.getWeatherType() ?? Lang_Constants.UndefinedError,
         data.getWeatherTurnsCount() ?? Lang_Constants.UndefinedError,
     );
@@ -66,7 +67,7 @@ export function getErrorTip(data: WeaSetWeatherExpr, customCounterNameSet: Set<s
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -78,7 +79,7 @@ export function getErrorTip(data: WeaSetWeatherExpr, customCounterNameSet: Set<s
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -86,10 +87,10 @@ export function getErrorTip(data: WeaSetWeatherExpr, customCounterNameSet: Set<s
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(action: WeaSetWeatherExpr): Promise<void> {
+export async function executeAsOuterWar(action: WeaSetWeatherExpr): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(action: WeaSetWeatherExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaSetWeatherExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const weatherManager = war.getWeatherManager();
     try {
         const context           = new ExpressionParsers_Contexts_Weather.Weather(weatherManager);
@@ -113,7 +114,7 @@ export async function applyWithoutExtraData(action: WeaSetWeatherExpr, isFast: b
             throw Helpers_Misc.newError(`Invalid turnsCount: ${turnsCount}.`, Utils_ClientErrorCode.ClientErrorCode.BwWarEventManager_CallActionSetWeatherWithoutExtraData_03);
         }
 
-        weatherManager.setForceWeatherType(weatherType);
+        weatherManager.setForceWeatherType(weatherType, !isFastExecute);
         if (turnsCount <= 0) {
             weatherManager.setExpirePlayerIndex(null);
             weatherManager.setExpireTurnIndex(null);
@@ -127,11 +128,12 @@ export async function applyWithoutExtraData(action: WeaSetWeatherExpr, isFast: b
             }));
         }
 
-        if (!isFast) {
+        if (!isFastExecute) {
             weatherManager.getView()?.resetView(false);
         }
 
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ weatherManager : weatherManager.serialize() });
     } catch {
-        // ignored
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 }

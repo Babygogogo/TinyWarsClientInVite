@@ -4,6 +4,8 @@ import {
     ForceSkins_Constants,
     ForceSkins_Utils,
     GameConfigs_GameConfig,
+    Geometries_Utils_BoardViewTransform,
+    Geometries_Constants,
     Helpers_Collection,
     Numbers_Constants,
     Players_Constants,
@@ -67,18 +69,28 @@ export class UnitViewData implements IUnitViewData {
         const player            = unit.getPlayer();
         const playerIndex       = unit.getPlayerIndex();
         const coUsingSkillType  = player.getCoUsingSkillType();
+        const powerEnergy       = player.getCoSkills(CoSkills_Constants.SkillTypeId.Power).length > 0 ? player.getCoPowerEnergy() : null;
+        const superPowerEnergy  = player.getCoSkills(CoSkills_Constants.SkillTypeId.SuperPower).length > 0 ? player.getCoSuperPowerEnergy() : null;
+        const visualGridXY      = ignorePosition
+            ? { x : 0, y : 0 }
+            : Geometries_Utils_BoardViewTransform.getVisualGridXY(
+                unit.getGridX(),
+                unit.getGridY(),
+                war.getTileMap().getMapSize(),
+                war.getView()?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity,
+            );
 
         return new UnitViewData({
-            unitTypeId           : unit.getUnitType(),
-            gridX                : ignorePosition ? 0 : unit.getGridX(),
-            gridY                : ignorePosition ? 0 : unit.getGridY(),
+            unitTypeId           : unit.getUnitTypeId(),
+            gridX                : visualGridXY.x,
+            gridY                : visualGridXY.y,
             playerIndex          : playerIndex,
             skinId               : ForceSkins_Utils.getFinalSkinId(war, playerIndex),
             normalizedHp         : unit.getNormalizedCurrentHp(),
             animationTypeId      : Units_Constants.AnimationTypeId.Stand,
             isDark               : unit.getActionState() === Units_Constants.ActionStateId.Acted,
             isLoadedByUnit       : unit.getLoaderUnitId() != null,
-            isActiveCoSkillReady : (player.getCoCurrentEnergy() >= (player.getCoPowerEnergy() ?? player.getCoSuperPowerEnergy() ?? Numbers_Constants.MaxInt32))
+            isActiveCoSkillReady : (player.getCoCurrentEnergy() >= Math.min(powerEnergy ?? Numbers_Constants.MaxInt32, superPowerEnergy ?? Numbers_Constants.MaxInt32))
                 && (coUsingSkillType === CoSkills_Constants.SkillTypeId.Passive),
 
             promotion          : unit.getCurrentPromotion(),

@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
     Egret_Egret,
     ExpressionParsers_Contexts_War,
@@ -10,7 +11,7 @@ import {
     ExpressionParsers_Results_PositionArray,
     ExpressionParsers_Results_Tile,
     ExpressionParsers_Results_TileArray,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Numbers_Utils,
     WarEvents_Actions_Constants_SetViewpointExpr,
@@ -72,7 +73,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0046, data.getTargets());
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0046, data.getTargets());
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetViewpointExpr>): string | null {
     if (data == null) {
@@ -85,7 +86,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getInterval()           ? `${WarEvents_Actions_Constants_SetViewpointExpr.ExpressionInfoDict.Interval.getTitleText()}: ${data.getInterval()}`                 : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0046, data.getTargets() ?? Lang_Constants.UndefinedError)}\n${textArray}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0046, data.getTargets() ?? Lang_Constants.UndefinedError)}\n${textArray}`;
 }
 
 export function getErrorTip(data: WeaSetViewpointExpr, customCounterNameSet: Set<string>): string | null {
@@ -97,7 +98,7 @@ export function getErrorTip(data: WeaSetViewpointExpr, customCounterNameSet: Set
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -109,7 +110,7 @@ export function getErrorTip(data: WeaSetViewpointExpr, customCounterNameSet: Set
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -121,7 +122,7 @@ export function getErrorTip(data: WeaSetViewpointExpr, customCounterNameSet: Set
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -133,25 +134,27 @@ export function getErrorTip(data: WeaSetViewpointExpr, customCounterNameSet: Set
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
     return null;
 }
 
-export async function applyWithExtraData(action: WeaSetViewpointExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
-    return applyWithoutExtraData(action, isFast, war);
+export async function executeAsOuterWar(action: WeaSetViewpointExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
+    return executeAsLocalWar(action, war, isFast);
 }
-export async function applyWithoutExtraData(action: WeaSetViewpointExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
-    return doApply({
+export async function executeAsLocalWar(action: WeaSetViewpointExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
+    await doApply({
         gridIndexArray    : getTargetGridIndexArray(action.getTargets() ?? ``, war),
         isNeedFocusEffect : getIsNeedFocusEffect(action.getNeedFocusEffect(), war),
         isOneByOne        : getIsOneByOne(action.getIsOneByOne(), war),
         interval          : getInterval(action.getInterval(), war),
         war               : war,
-        isFastExecute     : isFast,
+        isFastExecute     : isFastExecute,
     });
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
 }
 export async function doApply({ gridIndexArray, isNeedFocusEffect, isOneByOne, interval, war, isFastExecute }: {
     gridIndexArray      : AuxiliaryTypes_GridIndex.GridIndex[];

@@ -24,3 +24,48 @@ export const enum Fund {
     MaxFund     = 1000000000,
     MinFund     = -1000000000,
 }
+
+export const enum CoMaxBoardCountOffset {
+    Min = -1000,
+    Max = 1000,
+}
+
+export const enum CoBoardCostPercentageOffset {
+    Min = -1000,
+    Max = 1000,
+}
+
+export const enum CopOverridingBaseEnergy {
+    Min = -1,
+    Max = 1000000,
+}
+
+export const enum ScopOverridingBaseEnergy {
+    Min = -1,
+    Max = 1000000,
+}
+
+export const enum CoZoneRadiusOffset {
+    Min = -1000,
+    Max = 1000,
+}
+
+export const enum AdditionalCoSkillIdList {
+    MaxCount = 100,
+}
+
+export const enum TalentDraw {
+    MaxPendingTicketsCount = 50,
+    MinChoiceCount         = 1,
+    MaxChoiceCount         = 10,
+    DefaultChoiceCount     = 3,
+    MinDrawCount           = 1,
+    MaxDrawCount           = 10,
+    DefaultDrawCount       = 1,
+    RarityCount            = 3,
+    MinUnusedDrawScore     = 0,
+    MaxUnusedDrawScore     = 1000000,
+    DefaultUnusedDrawScore = 100,
+}
+
+export const DefaultTalentDrawRarityWeightMultipliers: readonly number[] = [80, 50, 15];

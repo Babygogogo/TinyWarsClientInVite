@@ -4,8 +4,6 @@ import {
     BaseWar_View_BwCursorView,
     AuxiliaryTypes_GridIndex,
     ReplayWar_Model_RwWarBase,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwCursorView,
     type AuxiliaryTypes_MapSize,
     Notifications_Dispatcher,
     Helpers_Misc,
@@ -15,7 +13,7 @@ import {
     type Notifications_Types,
 } from "../../internal.ts";
 
-export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
+export class BwCursor {
     private _gridX              = 0;
     private _gridY              = 0;
     private _previousGridIndex  : AuxiliaryTypes_GridIndex.GridIndex | null = null;
@@ -88,8 +86,11 @@ export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
     public getWar(): BaseWar_Model_War.War {
         return Helpers_Misc.getExisted(this._war);
     }
+    public getRawWar(): BaseWar_Model_War.War | undefined {
+        return this._war;
+    }
 
-    public getView(): BaseWar_Interface_IBwCursorView.IBwCursorView {
+    public getView(): BaseWar_View_BwCursorView.BwCursorView {
         return this._view;
     }
     public updateView(): void {
@@ -121,7 +122,7 @@ export class BwCursor implements BaseWar_Interface_IBwCursor.IBwCursor {
 
         this._gridX = gridIndex.getX();
         this._gridY = gridIndex.getY();
-        Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor: this });
+        Notifications_Dispatcher.dispatch("BwCursorGridIndexChanged", { cursor : this });
     }
     public getGridIndex(): AuxiliaryTypes_GridIndex.GridIndex {
         return new AuxiliaryTypes_GridIndex.GridIndex(this.getGridX(), this.getGridY());

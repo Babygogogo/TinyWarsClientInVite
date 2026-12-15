@@ -1,25 +1,26 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_GridIndexAndWeight,
+    ExpressionParsers_Contexts_Tile,
+    ExpressionParsers_Parser,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Results_NumArray,
-    ExpressionParsers_Parser,
-    ExpressionParsers_Contexts_Tile,
-    Units_Unit,
-    type AuxiliaryTypes_AuxiliaryTypes,
+    Helpers_Misc,
+    Helpers_Team,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Locations_Constants,
+    Locations_Utils,
+    Numbers_Utils,
+    Players_Constants,
     Units_Constants,
+    Units_Unit,
     Units_Utils_Common,
     Units_Utils_Serialization,
-    Locations_Utils,
-    Helpers_Team,
-    WarEvents_Actions_Constants_FillUnitOnMapExpr,
-    Helpers_Misc,
-    Lang_Utils,
     Visibilities_Utils,
-    Numbers_Utils,
-    Locations_Constants,
-    Players_Constants,
-    Lang_Constants,
+    WarEvents_Actions_Constants_FillUnitOnMapExpr,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     type Tiles_Tile,
 } from "../../../internal.ts";
@@ -231,7 +232,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0048, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0048, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaFillUnitOnMapExpr>): string | null {
     if (data == null) {
@@ -259,7 +260,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActAiWeightedDestination()           ? `${WarEvents_Actions_Constants_FillUnitOnMapExpr.ExpressionInfoDict.ActAiWeightedDestination.getTitleText()}: ${data.getActAiWeightedDestination()}`                     : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0048, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0048, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -270,7 +271,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -282,7 +283,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -294,7 +295,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -306,7 +307,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -318,7 +319,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -330,7 +331,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -342,7 +343,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -354,7 +355,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -366,7 +367,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -378,7 +379,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -390,7 +391,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -402,7 +403,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -414,7 +415,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -426,7 +427,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -438,7 +439,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -450,7 +451,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -462,7 +463,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -474,7 +475,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -486,7 +487,7 @@ export function getErrorTip(data: WeaFillUnitOnMapExpr, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -497,7 +498,7 @@ function checkIsMeetConditionForTile(action: WeaFillUnitOnMapExpr, tile: Tiles_T
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConTileFilter() ?? ``).eval(new ExpressionParsers_Contexts_Tile.Tile(tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -515,7 +516,7 @@ function evalActPlayerIndex(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile)
         } else {
             return null;
         }
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }
@@ -533,7 +534,7 @@ function evalActUnitType(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile): n
         } else {
             return null;
         }
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }
@@ -552,7 +553,7 @@ function evalActActionState(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile)
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -578,7 +579,7 @@ function evalActPrimaryWeaponCurrentAmmo(action: WeaFillUnitOnMapExpr, tile: Til
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -600,7 +601,7 @@ function evalActCurrentHp(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile, u
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -622,7 +623,7 @@ function evalActCurrentHp(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile, u
 //         } else {
 //             return defaultValue;
 //         }
-//     } catch (Exception) {
+//     } catch {
 //         return defaultValue;
 //     }
 // }
@@ -645,7 +646,7 @@ function evalActIsDiving(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile, un
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -671,7 +672,7 @@ function evalActFlareCurrentAmmo(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -693,7 +694,7 @@ function evalActCurrentFuel(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile,
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -719,7 +720,7 @@ function evalActCurrentBuildMaterial(action: WeaFillUnitOnMapExpr, tile: Tiles_T
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -745,12 +746,12 @@ function evalActCurrentProduceMaterial(action: WeaFillUnitOnMapExpr, tile: Tiles
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
 function evalActCurrentPromotion(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile): number {
-    const defaultValue    = tile.getGameConfig().getUnitMaxPromotion();
+    const defaultValue    = 0;
     const act             = action.getActCurrentPromotion();
     if (!act) {
         return defaultValue;
@@ -767,7 +768,7 @@ function evalActCurrentPromotion(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -790,7 +791,7 @@ function evalActCurrentPromotion(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.
 //         } else {
 //             return defaultValue;
 //         }
-//     } catch (Exception) {
+//     } catch {
 //         return defaultValue;
 //     }
 // }
@@ -808,7 +809,7 @@ function evalActIsCoOnboard(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile)
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -827,7 +828,7 @@ function evalActAiMode(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile): num
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -849,7 +850,7 @@ function evalActGroupedTagId(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -870,7 +871,7 @@ function evalActForbiddenGroupedLocationIdArray(action: WeaFillUnitOnMapExpr, ti
         } else {
             return [];
         }
-    } catch (Exception) {
+    } catch {
         return [];
     }
 }
@@ -897,16 +898,16 @@ function evalActAiWeightedDestination(action: WeaFillUnitOnMapExpr, tile: Tiles_
         } else {
             return null;
         }
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaFillUnitOnMapExpr): Promise<void> {
+export async function executeAsOuterWar(_action: WeaFillUnitOnMapExpr): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(action: WeaFillUnitOnMapExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaFillUnitOnMapExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const unitMap         = war.getUnitMap();
     let nextUnitId      = unitMap.getNextUnitId();
     const newUnitDataList : SerialUnit[] = [];
@@ -927,7 +928,7 @@ export async function applyWithoutExtraData(action: WeaFillUnitOnMapExpr, isFast
     }
 
     unitMap.setNextUnitId(nextUnitId);
-    applyNewUnitDataArray(newUnitDataList, war, isFast);
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ units : applyNewUnitDataArray(newUnitDataList, war, isFastExecute) });
 }
 function createNewUnitData(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile, unitId: number): SerialUnit | null {
     const unitType = evalActUnitType(action, tile);
@@ -985,7 +986,7 @@ function createNewUnitData(action: WeaFillUnitOnMapExpr, tile: Tiles_Tile.Tile, 
         loaderUnitId             : null,
     });
 }
-function applyNewUnitDataArray(unitDataArray: SerialUnit[], war: BaseWar_Model_War.War, isFast: boolean): void {
+function applyNewUnitDataArray(unitDataArray: SerialUnit[], war: BaseWar_Model_War.War, isFastExecute: boolean): Units_Unit.Unit[] {
     const unitMap       = war.getUnitMap();
     const gameConfig    = war.getGcData();
     const unitArray     : Units_Unit.Unit[] = [];
@@ -995,17 +996,22 @@ function applyNewUnitDataArray(unitDataArray: SerialUnit[], war: BaseWar_Model_W
         unit.startRunning(war);
         unit.flushDataToView();
         unitMap.setUnitOnMap(unit);
-        (!isFast) && (unit.flushDataToView());
+        if (!isFastExecute) {
+            unit.flushDataToView();
+        }
 
         unitArray.push(unit);
     }
 
     const warStatisticsManager = war.getWarStatisticsManager();
     for (const unit of unitArray) {
-        const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex : unit.getGridIndex() });
+        const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
+            war       : war,
+            gridIndex : unit.getGridIndex(),
+        });
         if (observerTeamIndexes != null) {
             warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                unitType                   : unit.getUnitType(),
+                unitType                   : unit.getUnitTypeId(),
                 dstPlayerIndex             : unit.getPlayerIndex(),
                 unitGain                   : 1,
                 unitLoss                   : 0,
@@ -1015,4 +1021,5 @@ function applyNewUnitDataArray(unitDataArray: SerialUnit[], war: BaseWar_Model_W
             }));
         }
     }
+    return unitArray;
 }

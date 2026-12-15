@@ -1,16 +1,18 @@
 import {
-    Sounds_Utils,
-    Lang_Utils,
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     Helpers_Misc,
-    Users_Model,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
     Sounds_SoundPlayer,
-    Lang_Constants,
+    Sounds_Utils,
+    Users_Model,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../../internal.ts";
 import type { WeaPlayBgm } from "../../../proto/schema/CommonProto/WarEvent/WeaPlayBgm.ts";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function checkIsValid(action: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaPlayBgm>, gameConfig: GameConfigs_GameConfig.GameConfig): boolean {
     if (action == null) {
         return false;
@@ -30,10 +32,10 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
     }
 
     if (data.getUseCoBgm()) {
-        return Lang_Utils.getText(Lang_Constants.TextType.A0262);
+        return Lang_Utils.getText(Lang_TextType.TextType.A0262);
     } else {
         const bgmCode = data.getBgmCode();
-        return `${Lang_Utils.getText(Lang_Constants.TextType.B0750)}: ${(bgmCode == null ? null : Lang_Utils.getBgmSfxName(bgmCode, gameConfig)) ?? Lang_Constants.UndefinedError}`;
+        return `${Lang_Utils.getText(Lang_TextType.TextType.B0750)}: ${(bgmCode == null ? null : Lang_Utils.getBgmSfxName(bgmCode, gameConfig)) ?? Lang_Constants.UndefinedError}`;
     }
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaPlayBgm>, gameConfig: GameConfigs_GameConfig.GameConfig): string | null {
@@ -47,16 +49,16 @@ export function getErrorTip(data: WeaPlayBgm): string | null {
 
     const bgmCode = data.getBgmCode();
     return ((bgmCode == null) || (!Sounds_Utils.checkIsBgm(bgmCode)))
-        ? Lang_Utils.getText(Lang_Constants.TextType.A0263)
+        ? Lang_Utils.getText(Lang_TextType.TextType.A0263)
         : null;
 }
 
-export async function applyWithExtraData(action: WeaPlayBgm, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
-    return applyWithoutExtraData(action, isFast, war);
+export async function executeAsOuterWar(action: WeaPlayBgm, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
+    return executeAsLocalWar(action, war, isFastExecute);
 }
-export async function applyWithoutExtraData(action: WeaPlayBgm, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
-    if (isFast) {
-        return;
+export async function executeAsLocalWar(action: WeaPlayBgm, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
+    if (isFastExecute) {
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
     if (action.getUseCoBgm()) {
@@ -68,4 +70,6 @@ export async function applyWithoutExtraData(action: WeaPlayBgm, isFast: boolean,
     } else {
         Sounds_SoundPlayer.playBgm(Helpers_Misc.getExisted(action.getBgmCode()));
     }
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
 }

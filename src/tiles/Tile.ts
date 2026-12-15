@@ -1,7 +1,12 @@
 import {
     AuxiliaryTypes_GridIndex,
-    CoSkills_Utils_Persistent_SelfTileEnabledForUnitProduction,
-    CoSkills_Utils_Persistent_SelfTileIncome,
+    AuxiliaryTypes_TileAppearanceInfo,
+    CoSkills_Utils_Persistent_SelfTileCommonAttributes_UnitProductionPermissions,
+    CoSkills_Utils_Persistent_SelfTileCommonAttributes_Incomes,
+    CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairAmounts,
+    CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairCosts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveCosts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ReceiveFullTileDefenseWhenDamaged,
     GameConfigs_GameConfig,
     Helpers_Collection,
     Helpers_Misc,
@@ -30,12 +35,11 @@ import {
     Visibilities_Utils,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
-    type Notifications_Mapping,
-    type Players_IPlayer,
+    type Players_Player,
     type Units_Unit,
 } from "../internal.ts";
 
-import type { SelfTileEnabledForUnitProduction } from "../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileEnabledForUnitProduction.ts";
+import type { UnitProductionPermissions } from "../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileCommonAttributes/UnitProductionPermissions.ts";
 import type { MoveCostCfg } from "../proto/schema/CommonProto/Config/MoveCostCfg.ts";
 import type { TileTemplateCfg } from "../proto/schema/CommonProto/Config/TileTemplateCfg.ts";
 import type { TileBuff } from "../proto/schema/CommonProto/Structure/TileBuff.ts";
@@ -136,7 +140,7 @@ export class Tile {
         const objectType    = data.getObjectType();
         const baseType      = data.getBaseType();
         const playerIndex   = data.getPlayerIndex();
-        if (!TileObjects_Utils.checkIsValidPlayerIndexForTileObject({ playerIndex, tileObjectType : objectType })) {
+        if (!TileObjects_Utils.checkIsValidPlayerIndexForTileObject({ playerIndex : playerIndex, tileObjectType : objectType })) {
             throw Helpers_Misc.newError(`Invalid playerIndex: ${playerIndex}`, Utils_ClientErrorCode.ClientErrorCode.BwTile_Deserialize_04);
         }
 
@@ -213,7 +217,7 @@ export class Tile {
         this.setCurrentBuildPoint(data.getCurrentBuildPoint());
         this.setCurrentCapturePoint(data.getCurrentCapturePoint());
         this.setGroupedLocationIdArray(data.getGroupedLocationIdArray());
-        this.setIsHighlighted(data.getIsHighlighted());
+        this.setIsHighlighted(data.getIsHighlighted(), false);
         this.setUnfixedBuffList(unfixedBuffArray.map(v => v.clone()));
         this.setCustomNameId(data.getCustomNameId(), false);
 
@@ -249,6 +253,13 @@ export class Tile {
             customNameId     : this.getCustomNameId() ?? null,
         });
     }
+    public serializeForTeamIndexes(teamIndexes: Set<number>): SerialTile {
+        if (Visibilities_Utils.checkIsTileVisibleToTeams(this.getWar(), this.getGridIndex(), teamIndexes)) {
+            return this.serialize();
+        } else {
+            return this.serializeAsInvisible();
+        }
+    }
     public serializeForCreateSfw(): SerialTile {
         const war = this.getWar();
         return war.getShouldSerializeFullInfoForFreeModeGames()
@@ -258,39 +269,32 @@ export class Tile {
     public serializeForCreateMfr(): SerialTile {
         return this.serializeForCreateSfw();
     }
-    public serializeForTeamIndexes(teamIndexes: Set<number>): SerialTile {
-        const war       = this.getWar();
-        const gridIndex = this.getGridIndex();
-        if (Visibilities_Utils.checkIsTileVisibleToTeams(war, gridIndex, teamIndexes)) {
-            return this.serialize();
+    public serializeAsInvisible(): SerialTile {
+        return Tiles_Utils_Serialization.create({
+            gridIndex      : this.getGridIndex().toProto().toJson(),
+            baseType       : this.getBaseTypeId(),
+            objectType     : this.getObjectTypeId(),
+            decorationType : this.getDecorationTypeId(),
+            playerIndex    : this.getTemplateCfg().getIsAlwaysShowOwner() ? this.getPlayerIndex() : Players_Constants.PlayerIndex.Neutral,
 
-        } else {
-            return Tiles_Utils_Serialization.create({
-                gridIndex      : gridIndex.toProto().toJson(),
-                baseType       : this.getBaseTypeId(),
-                objectType     : this.getObjectTypeId(),
-                decorationType : this.getDecorationTypeId(),
-                playerIndex    : this.getTemplateCfg().getIsAlwaysShowOwner() ? this.getPlayerIndex() : Players_Constants.PlayerIndex.Neutral,
+            currentHp           : this.getCurrentHp(),
+            currentBuildPoint   : null,
+            currentCapturePoint : null,
 
-                currentHp           : this.getCurrentHp(),
-                currentBuildPoint   : null,
-                currentCapturePoint : null,
+            customCrystalData     : this.getCustomCrystalData()?.toJson() ?? null,
+            customCannonData      : this.getCustomCannonData()?.toJson() ?? null,
+            customLaserTurretData : this.getCustomLaserTurretData()?.toJson() ?? null,
+            customBuildingData    : this.getCustomBuildingData()?.toJson() ?? null,
 
-                customCrystalData     : this.getCustomCrystalData()?.toJson() ?? null,
-                customCannonData      : this.getCustomCannonData()?.toJson() ?? null,
-                customLaserTurretData : this.getCustomLaserTurretData()?.toJson() ?? null,
-                customBuildingData    : this.getCustomBuildingData()?.toJson() ?? null,
+            baseShapeId            : this.getBaseShapeId(),
+            objectShapeId          : this.getObjectShapeId(),
+            decorationShapeId      : this.getDecorationShapeId(),
+            groupedLocationIdArray : this.getGroupedLocationIdArray(),
 
-                baseShapeId            : this.getBaseShapeId(),
-                objectShapeId          : this.getObjectShapeId(),
-                decorationShapeId      : this.getDecorationShapeId(),
-                groupedLocationIdArray : this.getGroupedLocationIdArray(),
-
-                isHighlighted    : this.getIsHighlighted(),
-                unfixedBuffArray : this.getUnfixedBuffList().map(v => v.toJson()),
-                customNameId     : this.getCustomNameId() ?? null,
-            });
-        }
+            isHighlighted    : this.getIsHighlighted(),
+            unfixedBuffArray : this.getUnfixedBuffList().map(v => v.toJson()),
+            customNameId     : this.getCustomNameId() ?? null,
+        });
     }
 
     private _setWar(war: BaseWar_Model_War.War): void {
@@ -487,7 +491,7 @@ export class Tile {
         const groupedLocationId = idArray[Math.floor((locationId - 1) / Locations_Constants.GroupSize)];
         return !!((groupedLocationId >>> ((locationId - 1) % Locations_Constants.GroupSize)) & 1);
     }
-    public setHasLocationId(locationId: number, hasId: boolean): void {
+    public setHasLocationId(locationId: number, hasId: boolean, needUpdateView: boolean): void {
         const groupedLocationIdArray  = this._groupedLocationIdArray ??= new Array<number>(Locations_Constants.GroupCount).fill(0);
         const index                   = Math.floor((locationId - 1) / Locations_Constants.GroupSize);
         if (hasId) {
@@ -496,9 +500,11 @@ export class Tile {
             groupedLocationIdArray[index] &= ~(1 << ((locationId - 1) % Locations_Constants.GroupSize));
         }
 
-        Notifications_Dispatcher.dispatch("BwTileHasLocationIdSet", { tile : this } satisfies Notifications_Mapping.Mapping["BwTileHasLocationIdSet"]);
+        if ((needUpdateView) && (this.getView())) {
+            Notifications_Dispatcher.dispatch("BwTileHasLocationIdSet", { tile : this });
+        }
     }
-    public setHasLocationIdWithLocationIdArray(locationIdArray: number[], hasId: boolean): void {
+    public setHasLocationIdWithLocationIdArray(locationIdArray: number[], hasId: boolean, needUpdateView: boolean): void {
         const groupedLocationIdArray = this._groupedLocationIdArray ??= new Array<number>(Locations_Constants.GroupCount).fill(0);
         for (const locationId of locationIdArray) {
             const index = Math.floor((locationId - 1) / Locations_Constants.GroupSize);
@@ -509,7 +515,9 @@ export class Tile {
             }
         }
 
-        Notifications_Dispatcher.dispatch("BwTileHasLocationIdSet", { tile : this } satisfies Notifications_Mapping.Mapping["BwTileHasLocationIdSet"]);
+        if ((needUpdateView) && (this.getView())) {
+            Notifications_Dispatcher.dispatch("BwTileHasLocationIdSet", { tile : this });
+        }
     }
     public getLocationIdList(hasId: boolean): number[] {
         const locationIdArray: number[] = [];
@@ -527,10 +535,11 @@ export class Tile {
     public getIsHighlighted(): boolean {
         return this._isHighlighted;
     }
-    public setIsHighlighted(isHighlighted: boolean, needNotify = false): void {
-        if (this._isHighlighted !== isHighlighted) {
+    public setIsHighlighted(isHighlighted: boolean, needUpdateView: boolean): void {
+        if (this.getIsHighlighted() !== isHighlighted) {
             this._isHighlighted = isHighlighted;
-            if (needNotify) {
+
+            if ((needUpdateView) && (this.getView())) {
                 Notifications_Dispatcher.dispatch("BwTileIsHighlightedChanged", { tile : this });
             }
         }
@@ -550,7 +559,7 @@ export class Tile {
         this._unfixedBuffList = buffArray.concat();
     }
 
-    public updateUnfixedBuffArrayOnPlayerTurnSwitched(updateView: boolean): boolean {
+    public updateUnfixedBuffArrayOnPlayerTurnSwitched(needUpdateView: boolean): boolean {
         const buffArray = this.getUnfixedBuffList();
         if (!buffArray?.length) {
             return false;
@@ -567,10 +576,8 @@ export class Tile {
             }
         }
 
-        if (isUpdated) {
-            if (updateView) {
-                this.flushDataToView();
-            }
+        if ((isUpdated) && (needUpdateView) && (this.getView())) {
+            this.flushDataToView();
             Notifications_Dispatcher.dispatch("BwTileBuffChanged", {
                 tile : this,
             });
@@ -578,7 +585,7 @@ export class Tile {
 
         return isUpdated;
     }
-    public addUnfixedBuff(buff: TileBuff, updateView: boolean): void {
+    public addUnfixedBuff(buff: TileBuff, needUpdateView: boolean): void {
         const buffArray = this.getUnfixedBuffList();
         if (buffArray) {
             buffArray.push(buff);
@@ -586,14 +593,14 @@ export class Tile {
             this.setUnfixedBuffList([buff]);
         }
 
-        if (updateView) {
+        if ((needUpdateView) && (this.getView())) {
             this.flushDataToView();
+            Notifications_Dispatcher.dispatch("BwTileBuffChanged", {
+                tile : this,
+            });
         }
-        Notifications_Dispatcher.dispatch("BwTileBuffChanged", {
-            tile : this,
-        });
     }
-    public deleteUnfixedBuff(buff: TileBuff, updateView: boolean): boolean {
+    public deleteUnfixedBuff(buff: TileBuff, needUpdateView: boolean): boolean {
         const buffArray = this.getUnfixedBuffList();
         if (buffArray == null) {
             return false;
@@ -603,12 +610,12 @@ export class Tile {
             return false;
         }
 
-        if (updateView) {
+        if ((needUpdateView) && (this.getView())) {
             this.flushDataToView();
+            Notifications_Dispatcher.dispatch("BwTileBuffChanged", {
+                tile : this,
+            });
         }
-        Notifications_Dispatcher.dispatch("BwTileBuffChanged", {
-            tile : this,
-        });
 
         return true;
     }
@@ -630,7 +637,7 @@ export class Tile {
 
         const war                       = this.getWar();
         const rawDefenseAmount          = this.getDefenseAmount();
-        const unitType                  = unit.getUnitType();
+        const unitType                  = unit.getUnitTypeId();
         const gameConfig                = war.getGcData();
         const unitPlayer                = unit.getPlayer();
         const unitPlayerIndex           = unitPlayer.getPlayerIndex();
@@ -654,15 +661,18 @@ export class Tile {
             }
 
             {
-                const cfg = skillCfg.getPersistent()?.getSelfDefenseBonusByTileIgnoreHp();
-                if ((cfg)                                                                                   &&
-                    (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))               &&
-                    ((isCoOnboard) || (isInCozByPreviewSettings) || (gridIndex.checkIsInsideCoSkillArea({
-                        coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                        coZoneRadius             : coZoneRadius,
-                    })))
-                ) {
+                if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ReceiveFullTileDefenseWhenDamaged.checkIsEnabled({
+                    cfg                      : skillCfg.getPersistent()?.getSelfUnitCommonAttributes(),
+                    gameConfig               : gameConfig,
+                    unitTypeId               : unitType,
+                    tileTypeId               : this.getTileTypeId(),
+                    weatherTypeId            : Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType()),
+                    isCoOnboard              : isCoOnboard,
+                    isInCozByPreviewSettings : isInCozByPreviewSettings,
+                    gridIndex                : gridIndex,
+                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+                    coZoneRadius             : coZoneRadius,
+                })) {
                     return rawDefenseAmount;
                 }
             }
@@ -679,7 +689,7 @@ export class Tile {
             templateCfg        : this.getTemplateCfg(),
             customBuildingData : this.getCustomBuildingData(),
             gameConfig         : this.getGameConfig(),
-            unitType           : unit.getUnitType(),
+            unitType           : unit.getUnitTypeId(),
         });
     }
 
@@ -720,7 +730,7 @@ export class Tile {
         playerIndex     : number;
     }): void {
         const gameConfig = this.getGameConfig();
-        if (!TileObjects_Utils.checkIsValidPlayerIndexForTileObject({ playerIndex, tileObjectType : objectType })) {
+        if (!TileObjects_Utils.checkIsValidPlayerIndexForTileObject({ playerIndex : playerIndex, tileObjectType : objectType })) {
             throw Helpers_Misc.newError(`Invalid playerIndex: ${playerIndex}, baseType: ${baseType}, objectType: ${objectType}`);
         }
 
@@ -811,20 +821,22 @@ export class Tile {
         const war                       = this.getWar();
         const gameConfig                = war.getGcData();
         const player                    = this.getPlayer();
-        const selfTileTypeId                  = this.getTileTypeId();
-        const selfGridIndex                 = this.getGridIndex();
+        const selfTileTypeId             = this.getTileTypeId();
+        const selfGridIndex              = this.getGridIndex();
+        const weatherTypeId              = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let modifierForSkill            = 1;
         for (const skillId of player.getCoCurrentSkills()) {
-            modifierForSkill *= CoSkills_Utils_Persistent_SelfTileIncome.getTotalMultiplier({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileIncome(),
+            modifierForSkill *= CoSkills_Utils_Persistent_SelfTileCommonAttributes_Incomes.getTotalIncomeMultiplierPct({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileCommonAttributes(),
                 gameConfig               : gameConfig,
                 tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
                 gridIndex                : selfGridIndex,
                 coZoneRadius             : coZoneRadius,
                 getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-            });
+            }) / 100;
         }
 
         return Math.floor(
@@ -845,7 +857,7 @@ export class Tile {
         return this._playerIndex;
     }
 
-    public getPlayer(): Players_IPlayer.IPlayer {
+    public getPlayer(): Players_Player.Player {
         return this.getWar().getPlayer(this.getPlayerIndex());
     }
 
@@ -875,7 +887,7 @@ export class Tile {
         return this._getMoveCostCfg()[moveType]?.getCost();
     }
     public getMoveCostByUnit(unit: Units_Unit.Unit): AuxiliaryTypes_AuxiliaryTypes.Undefinable<number> {
-        const unitType      = unit.getUnitType();
+        const unitType      = unit.getUnitTypeId();
         const war           = this.getWar();
         if ((this.getTeamIndex() !== unit.getTeamIndex()) && (this.checkCanBlockEnemyUnitType(unitType))) {
             return null;
@@ -892,24 +904,25 @@ export class Tile {
 
         const tileType                  = this.getTileTypeId();
         const gameConfig                = war.getGcData();
-        const weatherType               = war.getWeatherManager().getCurrentWeatherType();
+        const weatherType               = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const player                    = unit.getPlayer();
         const gridIndex                 = this.getGridIndex();
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         for (const skillId of player.getCoCurrentSkills() || []) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitMoveCost();
-            if ((cfg)                                                                                   &&
-                (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))          &&
-                (gameConfig.checkIsTileTypeInCategory(tileType, cfg.getTileCategoryId()))          &&
-                (gameConfig.checkIsWeatherTypeInCategory(weatherType, cfg.getWeatherCategoryId())) &&
-                (gridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                    coZoneRadius             : coZoneRadius,
-                }))
-            ) {
-                return Math.min(rawCost, cfg.getFixedCost());
+            const fixedCost = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveCosts.getFixedCost({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : tileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : unit.getIsCoOnboard(),
+                gridIndex                : gridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+                coZoneRadius             : coZoneRadius,
+            });
+            if (fixedCost != null) {
+                return Math.min(rawCost, fixedCost);
             }
         }
 
@@ -927,25 +940,33 @@ export class Tile {
         const player                    = this.getPlayer();
         const gameConfig                = this.getGameConfig();
         const gridIndex                 = this.getGridIndex();
+        const tileTypeId                = this.getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let amountModifier              = 0;
         let costMultiplierPct           = 100;
         for (const skillId of player.getCoCurrentSkills()) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfRepairAmountBonus();
-            if ((cfg)                                               &&
-                (gridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    coZoneRadius             : coZoneRadius,
-                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                }))
-            ) {
-                amountModifier      += cfg.getRepairOffsetFromTile();
-                costMultiplierPct   = costMultiplierPct * (cfg.getCostMultiplierPct()) / 100;
+            const args = {
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileCommonAttributes(),
+                gameConfig               : gameConfig,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
+                gridIndex                : gridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            };
+            const offset                = CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairAmounts.getOffset(args);
+            const costPercentageOffset  = CoSkills_Utils_Persistent_SelfTileCommonAttributes_RepairCosts.getPercentageOffset(args);
+            if (offset != null) {
+                amountModifier += offset;
+            }
+            if (costPercentageOffset != null) {
+                costMultiplierPct += costPercentageOffset;
             }
         }
 
-        return { amountModifier, costMultiplierPct };
+        return { amountModifier : amountModifier, costMultiplierPct : costMultiplierPct };
     }
 
     public checkCanRepairOrSupplyUnitType(unitType: number): boolean {
@@ -961,7 +982,7 @@ export class Tile {
     }
 
     public getRepairHpAndCostForUnit(unit: Units_Unit.Unit): AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.RepairHpAndCost> {
-        if ((this.getTeamIndex() !== unit.getTeamIndex()) || (!this.checkCanRepairOrSupplyUnitType(unit.getUnitType()))) {
+        if ((this.getTeamIndex() !== unit.getTeamIndex()) || (!this.checkCanRepairOrSupplyUnitType(unit.getUnitTypeId()))) {
             return null;
         }
 
@@ -1016,29 +1037,36 @@ export class Tile {
     ////////////////////////////////////////////////////////////////////////////////
     // Functions for produce unit.
     ////////////////////////////////////////////////////////////////////////////////
-    public getEffectiveSelfUnitProductionSkillCfg(playerIndex: number): AuxiliaryTypes_AuxiliaryTypes.Undefinable<SelfTileEnabledForUnitProduction> {
-        const war       = this.getWar();
-        const player    = war.getPlayerManager().getPlayer(playerIndex);
-        if ((!player.getCoId()) || (this.getPlayerIndex() !== playerIndex)) {
+    public getEffectiveSelfUnitProductionSkillCfg(playerIndex: number): AuxiliaryTypes_AuxiliaryTypes.Undefinable<UnitProductionPermissions> {
+        if (this.getPlayerIndex() !== playerIndex) {
+            return null;
+        }
+
+        const war           = this.getWar();
+        const player        = war.getPlayerManager().getPlayer(playerIndex);
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return null;
         }
 
         const gameConfig                = war.getGcData();
         const selfTileTypeId            = this.getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const selfGridIndex             = this.getGridIndex();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-        for (const skillId of player.getCoCurrentSkills()) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileEnabledForUnitProduction();
-            if (CoSkills_Utils_Persistent_SelfTileEnabledForUnitProduction.checkIsEffective({
+        for (const skillId of currentSkills) {
+            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfTileCommonAttributes();
+            if (CoSkills_Utils_Persistent_SelfTileCommonAttributes_UnitProductionPermissions.checkIsEffective({
                 cfg                      : cfg,
                 gameConfig               : gameConfig,
                 tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
                 gridIndex                : selfGridIndex,
                 coZoneRadius             : coZoneRadius,
                 getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
             })) {
-                return cfg;
+                return cfg?.getUnitProductionPermissions();
             }
         }
 
@@ -1056,7 +1084,7 @@ export class Tile {
         const war               = this.getWar();
         const effectiveCoSkill  = this.getEffectiveSelfUnitProductionSkillCfg(playerIndex);
         const unitTypeArray     = effectiveCoSkill
-            ? war.getGcData().getUnitCategoryCfg(effectiveCoSkill.getUnitCategoryId() ?? Units_Constants.CategoryId.All)?.getUnitTypeIds()
+            ? war.getGcData().getUnitCategoryCfg(effectiveCoSkill.getUnitCategoryId())?.getUnitTypeIds()
             : this.getRegularProducibleUnitTypeArray();
         return unitTypeArray?.some(v => war.checkCanProduceUnitByOpaAndRule(playerIndex, v)) ?? false;
     }
@@ -1072,7 +1100,7 @@ export class Tile {
         const war               = this.getWar();
         const effectiveCoSkill  = this.getEffectiveSelfUnitProductionSkillCfg(playerIndex);
         const unitTypeArray     = effectiveCoSkill
-            ? war.getGcData().getUnitCategoryCfg(effectiveCoSkill.getUnitCategoryId() ?? Units_Constants.CategoryId.All)?.getUnitTypeIds()
+            ? war.getGcData().getUnitCategoryCfg(effectiveCoSkill.getUnitCategoryId())?.getUnitTypeIds()
             : this.getRegularProducibleUnitTypeArray();
         return unitTypeArray?.filter(v => war.checkCanProduceUnitByOpaAndRule(playerIndex, v));
     }
@@ -1094,7 +1122,7 @@ export class Tile {
 
     public getFinalVisionRange(): number {
         const war                   = this.getWar();
-        const tileVisionFixedCfg    = war.getWeatherManager().getCurrentWeatherCfg().getTileVisionFixed();
+        const tileVisionFixedCfg    = war.getWeatherManager().getCurrentWeatherCfg()?.getTileVisionFixed();
         if ((tileVisionFixedCfg)                                                                        &&
             (war.getGcData().checkIsTileTypeInCategory(this.getTileTypeId(), tileVisionFixedCfg[0]))
         ) {
@@ -1130,7 +1158,7 @@ export class Tile {
     public getCustomNameId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<number> {
         return this._customNameId;
     }
-    public setCustomNameId(nameId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, needNotify: boolean): void {
+    public setCustomNameId(nameId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, needUpdateView: boolean): void {
         if ((nameId != null)                                        &&
             ((!Tiles_Utils_Common.checkIsValidCustomNameId(nameId)))
         ) {
@@ -1140,7 +1168,7 @@ export class Tile {
         if (this.getCustomNameId() !== nameId) {
             this._customNameId = nameId;
 
-            if (needNotify) {
+            if ((needUpdateView) && (this.getView())) {
                 Notifications_Dispatcher.dispatch("BwTileCustomNameIdChanged");
             }
         }
@@ -1433,10 +1461,34 @@ export class Tile {
         this.deserialize(data, this.getGameConfig());
     }
 
-    public getThemeTypeId(): number {
-        const war = this.getWar();
-        return war.getInstanceWarRule().getWarRuleCommonData()?.getFixedTileTheme()
-            ?? Helpers_Misc.getExisted(war.getGcData().getWeatherCfg(war.getWeatherManager().getCurrentWeatherType())?.getTileTheme());
+    public getThemeTypeId(): number | undefined {
+        const war               = this.getWar();
+        const fixedTileTheme    = war.getInstanceWarRule().getWarRuleCommonData()?.getFixedTileTheme();
+        if (fixedTileTheme != null) {
+            return fixedTileTheme;
+        }
+
+        const currentWeatherType = war.getWeatherManager().getCurrentWeatherType();
+        if (currentWeatherType == null) {
+            return undefined;
+        }
+
+        return war.getGcData().getWeatherCfg(currentWeatherType)?.getTileTheme();
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public getTileAppearanceInfo(): AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo {
+        return new AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo({
+            baseTypeId           : this.getBaseTypeId(),
+            baseShapeId          : this.getBaseShapeId(),
+            objectTypeId         : this.getObjectTypeId(),
+            objectShapeId        : this.getObjectShapeId(),
+            decorationTypeId     : this.getDecorationTypeId(),
+            decorationShapeId    : this.getDecorationShapeId(),
+            isHighlighted        : this.getIsHighlighted(),
+            currentHp            : this.getCurrentHp(),
+            unfixedBuffTypeIdSet : new Set(this.getUnfixedBuffList().map(v => v.getBuffTypeId())),
+        });
     }
 }
 

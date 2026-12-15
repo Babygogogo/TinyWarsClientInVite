@@ -1,18 +1,19 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
+    Helpers_Misc,
+    Helpers_Team,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Players_Constants,
     Units_Unit,
+    Units_Utils_Serialization,
+    Visibilities_Utils,
+    WarEvents_Actions_Constants_AddUnitOnMapSimple,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type AuxiliaryTypes_MapSize,
-    type AuxiliaryTypes_AuxiliaryTypes,
-    Players_Constants,
-    WarEvents_Actions_Constants_AddUnitOnMapSimple,
-    Helpers_Team,
-    Units_Utils_Serialization,
-    Helpers_Misc,
-    Lang_Utils,
-    Visibilities_Utils,
-    Lang_Constants,
     type Tiles_TileMap,
     type Units_UnitMap,
 } from "../../../internal.ts";
@@ -35,7 +36,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         for (const [unitType, count] of unitCountDict) {
             unitNameArray.push(`${Lang_Utils.getUnitName(unitType, gameConfig)} * ${count}`);
         }
-        return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0059, unitNameArray.join(", "));
+        return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0059, unitNameArray.join(", "));
     }
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaAddUnitOnMapSimple>, gameConfig: GameConfigs_GameConfig.GameConfig): string | null {
@@ -73,10 +74,10 @@ export function checkIsValid({ action, gameConfig, mapSize, playersCountUnneutra
         }
 
         if (Units_Utils_Serialization.getErrorCodeForUnitDataIgnoringUnitId({
-            unitData,
-            playersCountUnneutral,
-            gameConfig,
-            mapSize,
+            unitData              : unitData,
+            playersCountUnneutral : playersCountUnneutral,
+            gameConfig            : gameConfig,
+            mapSize               : mapSize,
         })) {
             return false;
         }
@@ -89,7 +90,7 @@ export function getErrorTip(data: WeaAddUnitOnMapSimple, war: BaseWar_Model_War.
     const unitArray     = data.getUnitArray();
     const unitsCount    = unitArray.length;
     if ((unitsCount <= 0) || (unitsCount > WarEvents_Actions_Constants_AddUnitOnMapSimple.Common.MaxCount)) {
-        return `${Lang_Utils.getText(Lang_Constants.TextType.A0191)} (${unitsCount} / ${WarEvents_Actions_Constants_AddUnitOnMapSimple.Common.MaxCount})`;
+        return `${Lang_Utils.getText(Lang_TextType.TextType.A0191)} (${unitsCount} / ${WarEvents_Actions_Constants_AddUnitOnMapSimple.Common.MaxCount})`;
     }
 
     const mapSize               = war.getTileMap().getMapSize();
@@ -100,24 +101,24 @@ export function getErrorTip(data: WeaAddUnitOnMapSimple, war: BaseWar_Model_War.
             && (v.getNeedMovableTile() != null)
             && (unitData.getLoaderUnitId() == null)
             && (!Units_Utils_Serialization.getErrorCodeForUnitDataIgnoringUnitId({
-                unitData,
-                mapSize,
-                playersCountUnneutral,
-                gameConfig : war.getGcData(),
+                unitData              : unitData,
+                mapSize               : mapSize,
+                playersCountUnneutral : playersCountUnneutral,
+                gameConfig            : war.getGcData(),
             }));
     };
     if (!unitArray.every(validator)) {
-        return Lang_Utils.getText(Lang_Constants.TextType.A0169);
+        return Lang_Utils.getText(Lang_TextType.TextType.A0169);
     }
 
     return null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(action: WeaAddUnitOnMapSimple): Promise<void> {
+export async function executeAsOuterWar(action: WeaAddUnitOnMapSimple): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(action: WeaAddUnitOnMapSimple, isFastExecute: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaAddUnitOnMapSimple, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const unitArray = action.getUnitArray();
     if ((unitArray == null) || (!unitArray.length)) {
         throw Helpers_Misc.newError(`Empty unitArray.`);
@@ -129,6 +130,7 @@ export async function applyWithoutExtraData(action: WeaAddUnitOnMapSimple, isFas
     const gameConfig            = war.getGcData();
     const warStatisticsManager  = war.getWarStatisticsManager();
     const mapSize               = unitMap.getMapSize();
+    const changedThings         = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     for (const data of unitArray) {
         const unitData = Helpers_Misc.getExisted(data.getUnitData());
         if (unitData.getLoaderUnitId() != null) {
@@ -137,35 +139,30 @@ export async function applyWithoutExtraData(action: WeaAddUnitOnMapSimple, isFas
 
         const canBeBlockedByUnit    = Helpers_Misc.getExisted(data.getCanBeBlockedByUnit());
         const needMovableTile       = Helpers_Misc.getExisted(data.getNeedMovableTile());
-        const unitId                = unitMap.getNextUnitId();
         const unitType              = unitData.getUnitType();
-        const moveType              = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getMoveTypeId());
         const rawGridIndex          = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(unitData.getGridIndex()));
+        const playerIndex           = unitData.getPlayerIndex();
+        if (playerManager.getPlayer(playerIndex).getAliveState() === Players_Constants.AliveStateId.Dead) {
+            continue;
+        }
+
         if (Units_Utils_Serialization.getErrorCodeForUnitDataIgnoringUnitId({
-            unitData,
-            mapSize,
-            gameConfig,
+            unitData              : unitData,
+            mapSize               : mapSize,
+            gameConfig            : gameConfig,
             playersCountUnneutral : Players_Constants.PlayerIndex.Max,
         })) {
             throw Helpers_Misc.newError(`Invalid unitData: ${JSON.stringify(unitData)}`);
         }
 
-        const playerIndex   = unitData.getPlayerIndex();
-        const player        = playerManager.getPlayer(playerIndex);
-        if (player == null) {
-            continue;
-        }
-        if (player.getAliveState() === Players_Constants.AliveStateId.Dead) {
-            continue;
-        }
-
+        const unitId    = unitMap.getNextUnitId();
         const gridIndex = getGridIndexForAddUnit({
-            origin : rawGridIndex,
-            tileMap,
-            unitMap,
-            canBeBlockedByUnit,
-            needMovableTile,
-            moveType,
+            origin             : rawGridIndex,
+            tileMap            : tileMap,
+            unitMap            : unitMap,
+            canBeBlockedByUnit : canBeBlockedByUnit,
+            needMovableTile    : needMovableTile,
+            moveType           : Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getMoveTypeId()),
         });
         if (gridIndex == null) {
             continue;
@@ -181,10 +178,12 @@ export async function applyWithoutExtraData(action: WeaAddUnitOnMapSimple, isFas
         unit.flushDataToView();
         unitMap.setNextUnitId(unitId + 1);
         unitMap.setUnitOnMap(unit);
-        (!isFastExecute) && (unit.flushDataToView());
+        if (!isFastExecute) {
+            unit.flushDataToView();
+        }
 
         {
-            const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex });
+            const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : gridIndex });
             if (observerTeamIndexes != null) {
                 warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
                     unitType                   : unitType,
@@ -197,7 +196,11 @@ export async function applyWithoutExtraData(action: WeaAddUnitOnMapSimple, isFas
                 }));
             }
         }
+
+        changedThings.addUnit(unit);
     }
+
+    return changedThings;
 }
 function getGridIndexForAddUnit({ origin, unitMap, tileMap, moveType, needMovableTile, canBeBlockedByUnit }: {
     origin              : AuxiliaryTypes_GridIndex.GridIndex;
@@ -224,7 +227,7 @@ function getGridIndexForAddUnit({ origin, unitMap, tileMap, moveType, needMovabl
         const gridIndex = origin.getGridsWithinDistance({
             minDistance : distance,
             maxDistance : distance,
-            mapSize,
+            mapSize     : mapSize,
             predicate   : (g): boolean => {
                 if (unitMap.getUnitOnMap(g)) {
                     return false;

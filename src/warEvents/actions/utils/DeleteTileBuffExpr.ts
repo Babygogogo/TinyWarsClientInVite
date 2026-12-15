@@ -1,9 +1,10 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     WarEvents_Actions_Constants_DeleteTileBuffExpr,
     Lang_Utils,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Parser,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Contexts_Tile,
     ExpressionParsers_Contexts_TileBuff,
     type BaseWar_Model_War,
@@ -46,7 +47,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0079, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0079, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaDeleteTileBuffExpr>): string | null {
     if (data == null) {
@@ -57,7 +58,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         `${WarEvents_Actions_Constants_DeleteTileBuffExpr.ExpressionInfoDict.ConTileBuffFilter.getTitleText()}: ${data.getConTileBuffFilter()}`,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0079, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0079, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaDeleteTileBuffExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -68,7 +69,7 @@ export function getErrorTip(data: WeaDeleteTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -80,7 +81,7 @@ export function getErrorTip(data: WeaDeleteTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -91,7 +92,7 @@ function evalConTileFilter(action: WeaDeleteTileBuffExpr, tile: Tiles_Tile.Tile)
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConTileFilter() ?? ``).eval(new ExpressionParsers_Contexts_Tile.Tile(tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -99,17 +100,17 @@ function evalConTileBuffFilter(action: WeaDeleteTileBuffExpr, tile: Tiles_Tile.T
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConTileBuffFilter() ?? ``).eval(new ExpressionParsers_Contexts_TileBuff.TileBuff(buff, tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(action: WeaDeleteTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
+export async function executeAsOuterWar(action: WeaDeleteTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
     // nothing to do
 }
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithoutExtraData(action: WeaDeleteTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
+export async function executeAsLocalWar(action: WeaDeleteTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const newTileDataDict = new Map<Tiles_Tile.Tile, ProtoTileBuff[]>();
     for (const tile of war.getTileMap().getAllTiles()) {
         if (!evalConTileFilter(action, tile)) {
@@ -134,4 +135,5 @@ export async function applyWithoutExtraData(action: WeaDeleteTileBuffExpr, war: 
         //     tile.flushDataToView();
         // }
     }
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ tiles : [...newTileDataDict.keys()] });
 }

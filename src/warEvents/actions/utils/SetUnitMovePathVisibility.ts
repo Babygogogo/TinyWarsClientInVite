@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     WarEvents_Actions_Constants_SetUnitMovePathVisibility,
     Lang_Utils,
     Numbers_Utils,
@@ -8,7 +9,7 @@ import {
     ExpressionParsers_Parser,
     ExpressionParsers_Contexts_Position,
     ExpressionParsers_Results_Position,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
 } from "../../../internal.ts";
@@ -47,7 +48,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0207, data.getConPositionFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0207, data.getConPositionFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetUnitMovePathVisibility>): string | null {
     if (data == null) {
@@ -58,7 +59,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActVisibilityArray() ? `${WarEvents_Actions_Constants_SetUnitMovePathVisibility.ExpressionInfoDict.ActVisibilityArray.getTitleText()}: ${data.getActVisibilityArray()}` : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0207, data.getConPositionFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0207, data.getConPositionFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 
 export function getErrorTip(data: WeaSetUnitMovePathVisibility, customCounterNameSet: Set<string>): string | null {
@@ -70,7 +71,7 @@ export function getErrorTip(data: WeaSetUnitMovePathVisibility, customCounterNam
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -82,7 +83,7 @@ export function getErrorTip(data: WeaSetUnitMovePathVisibility, customCounterNam
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -120,10 +121,10 @@ function evalActVisibilityArray(action: WeaSetUnitMovePathVisibility, war: BaseW
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function applyWithExtraData(_action: WeaSetUnitMovePathVisibility): void {
+export function executeAsOuterWar(_action: WeaSetUnitMovePathVisibility): void {
     // nothing to do
 }
-export function applyWithoutExtraData(action: WeaSetUnitMovePathVisibility, war: BaseWar_Model_War.War): void {
+export function executeAsLocalWar(action: WeaSetUnitMovePathVisibility, war: BaseWar_Model_War.War): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const fogMap            = war.getFogMap();
     const { width, height } = fogMap.getMapSize().getWH();
     const newVisibilityDict = new Map<AuxiliaryTypes_GridIndex.GridIndex, number[]>();
@@ -138,7 +139,15 @@ export function applyWithoutExtraData(action: WeaSetUnitMovePathVisibility, war:
         }
     }
 
+    const changedDict = new Map<number, number>();
     for (const [gridIndex, visibilityArray] of newVisibilityDict) {
-        fogMap.updateRawVisibilityFromPathsForAllPlayers(gridIndex, visibilityArray);
+        const dict = fogMap.updateRawVisibilityFromPathsForAllPlayers(gridIndex, visibilityArray);
+        if (dict) {
+            for (const [key, value] of dict) {
+                changedDict.set(key, value);
+            }
+        }
     }
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ unitMovePathVisibilityDictForWarEvent : changedDict });
 }

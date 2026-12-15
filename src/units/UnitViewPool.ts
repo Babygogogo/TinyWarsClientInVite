@@ -56,7 +56,7 @@ export class UnitViewPool {
         const view = this._availableViews.pop() ?? new Units_UnitView.UnitView();
         this._acquiredViews.add(view);
 
-        Logger.log(`Acquired UnitView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
+        // Logger.log(`Acquired UnitView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
 
         return view;
     }
@@ -71,7 +71,7 @@ export class UnitViewPool {
         this._acquiredViews.delete(view);
         this._availableViews.push(view);
 
-        Logger.log(`Released UnitView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
+        // Logger.log(`Released UnitView. Available views: ${this._availableViews.length}, Acquired views: ${this._acquiredViews.size}`);
     }
 
     public getSize(): number {

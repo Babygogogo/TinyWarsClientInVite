@@ -1,12 +1,14 @@
 import {
     Egret_LocalStorage,
+    Geometries_Constants,
+    Geometries_Utils_BoardViewTransform,
     Helpers_Cookies,
     Helpers_Gzip,
     Helpers_Misc,
     Lang_Constants,
     Lang_Utils,
-    LocalData_Constants,
     LocalData_IndexedDbAccessor,
+    LocalData_Utils,
     Logger,
     Stages_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -20,36 +22,40 @@ import { MfrRoomStaticInfo } from "../proto/schema/CommonProto/MultiFreeRoom/Mfr
 import { MpwWarProgressInfo } from "../proto/schema/CommonProto/MultiPlayerWar/MpwWarProgressInfo.ts";
 import { MpwWarSettings } from "../proto/schema/CommonProto/MultiPlayerWar/MpwWarSettings.ts";
 import { S as MpwCommonGetUnitStatisticsResponse } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetUnitStatistics/S.ts";
+import { S as RlwGetUserSaveFullDataResponse } from "../proto/schema/CommonProto/NetMessage/MsgRlwGetUserSaveFullData/S.ts";
 import { ReplayInfo } from "../proto/schema/CommonProto/Replay/ReplayInfo.ts";
 import { SpmWarSaveSlotExtraData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 import { SpmWarSaveSlotFullData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotFullData.ts";
 import { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
-const KEY_PREFIX                                = LocalData_Constants.KeyPrefix;
-const KEY_ACCOUNT                               = KEY_PREFIX + "Account";
-const KEY_PASSWORD                              = KEY_PREFIX + "Password";
-const KEY_REMEMBER_PASSWORD                     = KEY_PREFIX + "RememberPassword";
-const KEY_LANGUAGE                              = KEY_PREFIX + "Language";
-const KEY_SCREEN_ORIENTATION                    = KEY_PREFIX + "ScreenOrientation";
-const KEY_SHOW_TILE_ANIMATION                   = KEY_PREFIX + "ShowTileAnimation";
-const KEY_SHOW_UNIT_ANIMATION                   = KEY_PREFIX + "ShowUnitAnimation";
-const KEY_SHOW_WEATHER_ANIMATION                = KEY_PREFIX + "ShowWeatherAnimation";
-const KEY_SHOW_MAP_EDITOR_AUTO_ADJUST_TOGGLE    = KEY_PREFIX + "ShowMapEditorAutoAdjustToggle";
-const KEY_SHOW_EXPORT_MAP_CACHE_POPUP           = KEY_PREFIX + "ShowExportMapCachePopup";
-// const KEY_MAP_RAW_DATA_PREFIX                   = KEY_PREFIX + "MapRawData_";
-const KEY_SOUND_MAIN_MUTE                       = KEY_PREFIX + "SoundMainMute";
-const KEY_SOUND_MAIN_VOLUME                     = KEY_PREFIX + "SoundMainVolume";
-const KEY_SOUND_BGM_MUTE                        = KEY_PREFIX + "SoundBgmMute";
-const KEY_SOUND_BGM_VOLUME                      = KEY_PREFIX + "SoundBgmVolume";
-const KEY_SOUND_EFFECT_MUTE                     = KEY_PREFIX + "SoundEffectMute";
-const KEY_SOUND_EFFECT_VOLUME                   = KEY_PREFIX + "SoundEffectVolume";
-const KEY_STAGE_SCALE                           = KEY_PREFIX + "StageScale";
-// const KEY_STAGE_CAN_ROTATE                      = KEY_PREFIX + "StageCanRotate";
-const KEY_AUTO_TOURNEY_NOTIFICATION             = KEY_PREFIX + "AutoTourneyNotification";
-const KEY_REPLAY_PAUSE_TIME                     = KEY_PREFIX + "ReplayPauseTime";
-const KEY_SHOW_REPLAY_TURN_START_POPUP          = KEY_PREFIX + "ShowReplayTurnStartPopup";
-const KEY_MPW_OVERRIDING_SKIN_ID_ARRAY          = KEY_PREFIX + "MpwOverridingSkinIdArray";
-const KEY_RW_OVERRIDING_SKIN_ID_ARRAY           = KEY_PREFIX + "RwOverridingSkinIdArray";
+const KEY_ACCOUNT                               = "Account";
+const KEY_PASSWORD                              = "Password";
+const KEY_REMEMBER_PASSWORD                     = "RememberPassword";
+const KEY_SILENT_LOGIN_TOKEN                    = "SilentLoginToken";
+const KEY_LANGUAGE                              = "Language";
+const KEY_SCREEN_ORIENTATION                    = "ScreenOrientation";
+const KEY_SHOW_TILE_ANIMATION                   = "ShowTileAnimation";
+const KEY_SHOW_UNIT_ANIMATION                   = "ShowUnitAnimation";
+const KEY_SHOW_WEATHER_ANIMATION                = "ShowWeatherAnimation";
+const KEY_SHOW_MAP_EDITOR_AUTO_ADJUST_TOGGLE    = "ShowMapEditorAutoAdjustToggle";
+const KEY_SHOW_EXPORT_MAP_CACHE_POPUP           = "ShowExportMapCachePopup";
+// const KEY_MAP_RAW_DATA_PREFIX                   = "MapRawData_";
+const KEY_SOUND_MAIN_MUTE                       = "SoundMainMute";
+const KEY_SOUND_MAIN_VOLUME                     = "SoundMainVolume";
+const KEY_SOUND_BGM_MUTE                        = "SoundBgmMute";
+const KEY_SOUND_BGM_VOLUME                      = "SoundBgmVolume";
+const KEY_SOUND_EFFECT_MUTE                     = "SoundEffectMute";
+const KEY_SOUND_EFFECT_VOLUME                   = "SoundEffectVolume";
+const KEY_STAGE_SCALE                           = "StageScale";
+// const KEY_STAGE_CAN_ROTATE                      = "StageCanRotate";
+const KEY_AUTO_TOURNEY_NOTIFICATION             = "AutoTourneyNotification";
+const KEY_REPLAY_PAUSE_TIME                     = "ReplayPauseTime";
+const KEY_SHOW_REPLAY_TURN_START_POPUP          = "ShowReplayTurnStartPopup";
+const KEY_MPW_OVERRIDING_SKIN_ID_ARRAY          = "MpwOverridingSkinIdArray";
+const KEY_RW_OVERRIDING_SKIN_ID_ARRAY           = "RwOverridingSkinIdArray";
+const KEY_MPW_BOARD_VIEW_TRANSFORM_ID           = "MpwBoardViewTransformId";
+const KEY_RW_BOARD_VIEW_TRANSFORM_ID            = "RwBoardViewTransformId";
+const KEY_SPW_BOARD_VIEW_TRANSFORM_ID           = "SpwBoardViewTransformId";
 
 const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
@@ -66,6 +72,8 @@ export function init(): Promise<void> {
         StoreSpmWarSaveSlotFullData.initStore(database);
         StoreMeFullData.initStore(database);
         StoreCampaignMapRawData.initStore(database);
+        StoreRlwMapRawData.initStore(database);
+        StoreRlwUserSave.initStore(database);
         StoreMcrRoomStaticInfo.initStore(database);
         StoreCcrRoomStaticInfo.initStore(database);
         StoreMfrRoomStaticInfo.initStore(database);
@@ -98,6 +106,16 @@ export function setIsRememberPassword(remember: boolean): void {
 export function getIsRememberPassword(): boolean {
     const value = getString(KEY_REMEMBER_PASSWORD);
     return (value == null) || (value === VALUE_TRUE);
+}
+
+export function setSilentLoginToken(token: string): void {
+    setValue(KEY_SILENT_LOGIN_TOKEN, token);
+}
+export function getSilentLoginToken(): string | null {
+    return getString(KEY_SILENT_LOGIN_TOKEN);
+}
+export function clearSilentLoginToken(): void {
+    deleteValue(KEY_SILENT_LOGIN_TOKEN);
 }
 
 export function setLanguageType(language: Lang_Constants.LanguageType): void {
@@ -250,6 +268,44 @@ export function setRwOverridingSkinIdArray(replayId: number, skinIdArray: Auxili
     setValue(`${KEY_RW_OVERRIDING_SKIN_ID_ARRAY}${replayId}`, skinIdArray?.join(`,`) ?? ``);
 }
 
+export function getMpwBoardViewTransformId(warId: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_MPW_BOARD_VIEW_TRANSFORM_ID}_${warId}`);
+}
+export function setMpwBoardViewTransformId(warId: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_MPW_BOARD_VIEW_TRANSFORM_ID}_${warId}`, transformId);
+}
+
+export function getRwBoardViewTransformId(replayId: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_RW_BOARD_VIEW_TRANSFORM_ID}_${replayId}`);
+}
+export function setRwBoardViewTransformId(replayId: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_RW_BOARD_VIEW_TRANSFORM_ID}_${replayId}`, transformId);
+}
+
+export function getSpwBoardViewTransformId(userId: number, slotIndex: number): Geometries_Constants.BoardViewTransformId {
+    return getBoardViewTransformId(`${KEY_SPW_BOARD_VIEW_TRANSFORM_ID}_${userId}_${slotIndex}`);
+}
+export function setSpwBoardViewTransformId(userId: number, slotIndex: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    setBoardViewTransformId(`${KEY_SPW_BOARD_VIEW_TRANSFORM_ID}_${userId}_${slotIndex}`, transformId);
+}
+
+function getBoardViewTransformId(key: string): Geometries_Constants.BoardViewTransformId {
+    const value = getInt(key);
+    return (value != null) && (Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(value))
+        ? value
+        : Geometries_Constants.BoardViewTransformId.Identity;
+}
+function setBoardViewTransformId(key: string, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+    if ((transformId == null)                                                           ||
+        (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+        (transformId === Geometries_Constants.BoardViewTransformId.Identity)
+    ) {
+        deleteValue(key);
+    } else {
+        setValue(key, `${transformId}`);
+    }
+}
+
 // export function setStageCanRotate(canRotate: boolean): void {
 //     setValue(KEY_STAGE_CAN_ROTATE, canRotate ? VALUE_TRUE : VALUE_FALSE);
 // }
@@ -354,6 +410,25 @@ export const StoreCampaignMapRawData = new LocalData_IndexedDbAccessor.Store2<Ma
     encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
     decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
 });
+export const StoreRlwMapRawData = new LocalData_IndexedDbAccessor.Store2<MapRawData, Uint8Array>({
+    storeName : "RlwMapRawData",
+    encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
+    decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
+});
+export const StoreRlwUserSave = new LocalData_IndexedDbAccessor.Store1<number, AuxiliaryTypes_AuxiliaryTypes.DecodedRlwUserSave, Uint8Array>({
+    storeName : "RlwUserSave",
+    encode    : data => Helpers_Gzip.compress(RlwGetUserSaveFullDataResponse.fromJson({
+        worldSave : data.worldSave?.toJson(),
+        warSave   : data.warSave?.toJson(),
+    }).encode()),
+    decode : encodedData => {
+        const data = RlwGetUserSaveFullDataResponse.decode(Helpers_Gzip.decompress(encodedData));
+        return {
+            worldSave : data.getWorldSave() ?? null,
+            warSave   : data.getWarSave() ?? null,
+        };
+    },
+});
 export const StoreMpwHalfwayReplayData = new LocalData_IndexedDbAccessor.Store2<SerialWar, Uint8Array>({ // userId, warId
     storeName : "MpwHalfwayReplayData",
     encode    : warData       => Helpers_Gzip.compress(warData.encode()),
@@ -376,13 +451,25 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
 });
 
 function setValue(key: string, value: string): void {
+    key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        Egret_LocalStorage.setItem(key, value);
+        if (!Egret_LocalStorage.setItem(key, value)) {
+            Helpers_Cookies.setValue(key, value);
+        }
     } catch {
         Helpers_Cookies.setValue(key, value);
     }
 }
+function deleteValue(key: string): void {
+    key = LocalData_Utils.getKeyPrefix() + key;
+    try {
+        Egret_LocalStorage.removeItem(key);
+    } catch {
+        Helpers_Cookies.removeValue(key);
+    }
+}
 function getInt(key: string): number | null {
+    key = LocalData_Utils.getKeyPrefix() + key;
     try {
         const value = Egret_LocalStorage.getItem(key);
         const i = value == null ? NaN : parseInt(value);
@@ -392,6 +479,7 @@ function getInt(key: string): number | null {
     }
 }
 function getFloat(key: string): number | null {
+    key = LocalData_Utils.getKeyPrefix() + key;
     try {
         const value = Egret_LocalStorage.getItem(key);
         const f = value == null ? NaN : parseFloat(value);
@@ -401,6 +489,7 @@ function getFloat(key: string): number | null {
     }
 }
 function getString(key: string): string | null {
+    key = LocalData_Utils.getKeyPrefix() + key;
     try {
         return Egret_LocalStorage.getItem(key);
     } catch {

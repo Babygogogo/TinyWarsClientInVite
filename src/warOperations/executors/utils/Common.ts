@@ -1,22 +1,31 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
-    CoSkills_Utils_InstantMisc_SelfUnitHpAfterWait,
+    AuxiliaryTypes_RawMovingUnitAndPath,
+    AuxiliaryTypes_ThingsForMovePath,
+    AuxiliaryTypes_TileAppearanceInfo,
+    AuxiliaryTypes_VisibleThings,
     Helpers_Misc,
-    Players_Utils_Common,
+    SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Teams_Constants,
     TileBuffs_Constants,
+    Tiles_Tile,
     Units_Unit,
     Utils_ClientErrorCode,
     type AuxiliaryTypes_BattleInfo,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
 } from "../../../internal.ts";
-
-import type { CommonExtraDataForWarOperation } from "../../../proto/schema/CommonProto/Structure/CommonExtraDataForWarOperation.ts";
+import { CommonExtraDataForWarOperation } from "../../../proto/schema/CommonProto/Structure/CommonExtraDataForWarOperation.ts";
+import type { MovingUnitAndPath } from "../../../proto/schema/CommonProto/Structure/MovingUnitAndPath.ts";
 import { TileBuff } from "../../../proto/schema/CommonProto/Structure/TileBuff.ts";
+import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
+import type { SerialTile } from "../../../proto/schema/CommonProto/WarSerialization/SerialTile.ts";
 import type { SerialUnit } from "../../../proto/schema/CommonProto/WarSerialization/SerialUnit.ts";
+
+type MessageCreator = (extraData: CommonExtraDataForWarOperation, movingUnitAndPathList: MovingUnitAndPath[]) => WoContainer;
 
 /**
  * @return the war view is vibrated or not
@@ -46,7 +55,7 @@ export function handleCommonExtraData({ war, commonExtraData, isFastExecute, isU
     const playerArrayAfterAction    = commonExtraData.getPlayerArrayAfterAction();
     for (const playerData of playerArrayAfterAction) {
         const player = war.getPlayer(playerData.getPlayerIndex());
-        player.init(playerData, gameConfig);
+        player.init(playerData, gameConfig, !isFastExecute);
         player.startRunning(war);
     }
 
@@ -76,11 +85,11 @@ export function handleCommonExtraData({ war, commonExtraData, isFastExecute, isU
             }
 
             if (unit.getLoaderUnitId()) {
-                unitMap.removeUnitLoaded(unitId).dispose();
+                unitMap.deleteUnitLoaded(unitId).dispose();
 
             } else {
                 const gridIndex = unit.getGridIndex();
-                unitMap.removeUnitOnMap(gridIndex, true)?.dispose();
+                unitMap.deleteUnitOnMap(gridIndex, true)?.dispose();
 
                 if (!isFastExecute) {
                     // 这段代码会导致我方自杀式攻击时，在该部队的起点和终点分别出现一个爆炸特效（起点的是多余的）；在第三势力看来，如果进攻方从明处走到暗处进行自杀式攻击，也会在起点出现多余的爆炸特效
@@ -205,7 +214,7 @@ export function handleCommonExtraData({ war, commonExtraData, isFastExecute, isU
             }
 
         } else {
-            const unit = new Units_Unit.Unit(true);
+            const unit = new Units_Unit.Unit(war.getView() != null);
             unit.init(unitData, gameConfig);
 
             if (unit.getLoaderUnitId() == null) {
@@ -448,65 +457,19 @@ export function handleViewForBattle(battleInfo: AuxiliaryTypes_BattleInfo.Battle
     }
 }
 
-export function handleSelfUnitHpAfterWait(focusUnit: Units_Unit.Unit, isFastExecute: boolean): void {
-    const war       = focusUnit.getWar();
-    const gridIndex = focusUnit.getGridIndex();
-    if (war.getUnitMap().getUnitOnMap(gridIndex) != focusUnit) {
-        return;
-    }
-
-    const isCoOnboard               = focusUnit.getIsCoOnboard();
-    const focusPlayer               = focusUnit.getPlayer();
-    const maxHp                     = focusUnit.getMaxHp();
-    const currentHp                 = focusUnit.getCurrentHp();
-    const focusCoZoneRadius         = focusPlayer.getCoZoneRadius();
-    const gameConfig                = war.getGcData();
-    const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => focusPlayer.getCoGridIndexListOnMap());
-    let newHp                       = currentHp;
-    for (const skillId of focusPlayer.getCoCurrentSkills()) {
-        const skillCfg = gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfUnitHpAfterWait();
-        if (skillCfg == null) {
-            continue;
-        }
-
-        if ((!isCoOnboard) && (!gridIndex.checkIsInsideCoSkillArea({
-            coSkillAreaType          : skillCfg.getCoSkillAreaTypeId(),
-            coZoneRadius             : focusCoZoneRadius,
-            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-        }))) {
-            continue;
-        }
-
-        newHp += CoSkills_Utils_InstantMisc_SelfUnitHpAfterWait.getTotalOffset({
-            cfg        : skillCfg,
-            gameConfig : gameConfig,
-            maxHp      : maxHp,
-            currentHp  : newHp,
-        });
-    }
-
-    if (newHp != currentHp) {
-        focusUnit.setCurrentHp(newHp);
-
-        if (!isFastExecute) {
-            focusUnit.flushDataToView();
-        }
-    }
-}
-
-export function handlePostOperationPlunder(focusUnit: Units_Unit.Unit, isFastExecute: boolean): void {
+export function handlePostOperationPlunder(focusUnit: Units_Unit.Unit, isFastExecute: boolean): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const gridIndex = focusUnit.getGridIndex();
     const war       = focusUnit.getWar();
     if (war.getUnitMap().getUnitOnMap(gridIndex) !== focusUnit) {
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
     const tile = war.getTileMap().getTile(gridIndex);
     if (tile.getUnfixedBuffList()?.some(v => v.getBuffTypeId() === TileBuffs_Constants.BuffTypeId.NoIncome)) {
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
-    const focusUnitType             = focusUnit.getUnitType();
+    const focusUnitType             = focusUnit.getUnitTypeId();
     const focusTeamIndex            = focusUnit.getTeamIndex();
     const focusPlayerIndex          = focusUnit.getPlayerIndex();
     const isCoOnboard               = focusUnit.getIsCoOnboard();
@@ -552,7 +515,7 @@ export function handlePostOperationPlunder(focusUnit: Units_Unit.Unit, isFastExe
             continue;
         }
 
-        focusPlayer.setFund(Players_Utils_Common.getValidFund(focusPlayer.getFund() + tile.getIncomeForPlayer(tilePlayerIndex) * multiple));
+        focusPlayer.addAndValidateFund(tile.getIncomeForPlayer(tilePlayerIndex) * multiple, !isFastExecute);
         tile.addUnfixedBuff(TileBuff.fromJson({
             buffTypeId          : TileBuffs_Constants.BuffTypeId.NoIncome,
             expiringTurnIndex   : turnIndex + multiple,
@@ -560,6 +523,235 @@ export function handlePostOperationPlunder(focusUnit: Units_Unit.Unit, isFastExe
             extraParamArray     : [],
         }), !isFastExecute);
 
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ players : [focusPlayer], tiles : [tile] });
     }
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export function postProcessInnerWarOperation({ war, allTileAppearanceInfosBeforeAction, visibilityArrayFromPathsBeforeAction, visibleThingsForEachTeamBeforeAction, changedThings, thingsForMovePath, createMessage }: {
+    war                                     : SinglePlayerWars_War.War;
+    allTileAppearanceInfosBeforeAction      : Map<Tiles_Tile.Tile, AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo>;
+    visibilityArrayFromPathsBeforeAction    : number[] | undefined;
+    visibleThingsForEachTeamBeforeAction    : Map<number, AuxiliaryTypes_VisibleThings.VisibleThings>;
+    changedThings                           : AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation;
+    thingsForMovePath                       : AuxiliaryTypes_ThingsForMovePath.ThingsForMovePath | undefined;
+    createMessage                           : MessageCreator;
+}): Map<number, WoContainer> {
+    const destroyedUnitIdArray                  = war.getUnitMap().getAllDestroyedUnitIdArray(changedThings.getUnits() ?? new Set());
+    const currentVisibleThingsForEachTeam       = war.getVisibleThingsForEachTeam();
+    const visibilityArrayFromPathsAfterAction   = visibilityArrayFromPathsBeforeAction != null
+        ? getDifferencesForVisibilityArray(visibilityArrayFromPathsBeforeAction, war.getFogMap().getVisibilityArrayFromPaths(war.getPlayerInTurn().getPlayerIndex()))
+        : undefined;
+    const serializedVisibleTiles    = new Map<number, SerialTile>();
+    const serializedInvisibleTiles  = new Map<number, SerialTile>();
+    const serializedUnits           = new Map<number, SerialUnit>();
+    const outerWarOpDict            = new Map<number, WoContainer>();   // teamIndex, warOp
+
+    for (const teamIndex of war.getPlayerManager().getAllTeamIndexes(true)) {
+        outerWarOpDict.set(
+            teamIndex,
+            generateOuterWarOperation({
+                war                                  : war,
+                teamIndexes                          : new Set([teamIndex]),
+                allTileAppearanceInfosBeforeAction   : allTileAppearanceInfosBeforeAction,
+                visibleThingsForEachTeamBeforeAction : visibleThingsForEachTeamBeforeAction,
+                currentVisibleThingsForEachTeam      : currentVisibleThingsForEachTeam,
+                affectedThings                       : changedThings,
+                destroyedUnitIdArray                 : destroyedUnitIdArray,
+                visibilityArrayFromPathsAfterAction  : visibilityArrayFromPathsAfterAction,
+                thingsForMovePath                    : thingsForMovePath,
+                serializedVisibleTiles               : serializedVisibleTiles,
+                serializedInvisibleTiles             : serializedInvisibleTiles,
+                serializedUnits                      : serializedUnits,
+                createMessage                        : createMessage,
+            }),
+        );
+    }
+
+    return outerWarOpDict;
+}
+
+function generateOuterWarOperation({
+    war,
+    teamIndexes,
+    allTileAppearanceInfosBeforeAction,
+    visibleThingsForEachTeamBeforeAction,
+    currentVisibleThingsForEachTeam,
+    affectedThings,
+    destroyedUnitIdArray,
+    visibilityArrayFromPathsAfterAction,
+    thingsForMovePath,
+    serializedVisibleTiles,
+    serializedInvisibleTiles,
+    serializedUnits,
+    createMessage,
+}: {
+    war                                     : SinglePlayerWars_War.War;
+    teamIndexes                             : Set<number>;
+    allTileAppearanceInfosBeforeAction      : Map<Tiles_Tile.Tile, AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo>;
+    visibleThingsForEachTeamBeforeAction    : Map<number, AuxiliaryTypes_VisibleThings.VisibleThings>;
+    currentVisibleThingsForEachTeam         : Map<number, AuxiliaryTypes_VisibleThings.VisibleThings>;
+    affectedThings                          : AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation;
+    destroyedUnitIdArray                    : number[];
+    visibilityArrayFromPathsAfterAction     : number[] | undefined;
+    thingsForMovePath                       : AuxiliaryTypes_ThingsForMovePath.ThingsForMovePath | undefined;
+    serializedVisibleTiles                  : Map<number, SerialTile>;
+    serializedInvisibleTiles                : Map<number, SerialTile>;
+    serializedUnits                         : Map<number, SerialUnit>;
+    createMessage                           : MessageCreator;
+}): WoContainer {
+    const visibleTilesToSend            = new Set<Tiles_Tile.Tile>();
+    const invisibleTilesToSend          = new Set<Tiles_Tile.Tile>();
+    const unitsToSend                   = new Set<Units_Unit.Unit>();
+    const visibleUnitIdSetBeforeAction  = new Set<number>();
+    const visibleUnitIdSetAfterAction   = new Set<number>();
+    const rawMovingUnitAndPath          = thingsForMovePath != null ? AuxiliaryTypes_RawMovingUnitAndPath.RawMovingUnitAndPath.create(thingsForMovePath.getFocusUnitDataBeforeAction(), thingsForMovePath.getRevisedPath()) : undefined;
+    const rawDroppingUnitAndPathArray   = thingsForMovePath?.getRevisedDropInfo()?.map(v => AuxiliaryTypes_RawMovingUnitAndPath.RawMovingUnitAndPath.create2(v)) ?? [];
+    const affectedTiles                 = affectedThings.getTiles();
+    const affectedUnits                 = affectedThings.getUnits();
+    for (const teamIndex of teamIndexes) {
+        const visibleThingsBeforeAction = visibleThingsForEachTeamBeforeAction.get(teamIndex);
+        const visibleThingsAfterAction  = currentVisibleThingsForEachTeam.get(teamIndex);
+        {
+            const previousVisibleTiles  = visibleThingsBeforeAction?.getTiles() ?? new Set();
+            const currentVisibleTiles   = visibleThingsAfterAction?.getTiles() ?? new Set();
+            if (affectedTiles != null) {
+                for (const tile of affectedTiles) {
+                    if (currentVisibleTiles.has(tile)) {
+                        visibleTilesToSend.add(tile);
+                    } else {
+                        if ((previousVisibleTiles.has(tile))                                    ||
+                            (!allTileAppearanceInfosBeforeAction.get(tile)?.checkIsSame(tile))
+                        ) {
+                            invisibleTilesToSend.add(tile);
+                        }
+                    }
+                }
+            }
+            for (const tile of currentVisibleTiles) {
+                if (!previousVisibleTiles.has(tile)) {
+                    visibleTilesToSend.add(tile);
+                }
+            }
+        }
+
+        {
+            const previousVisibleUnits = visibleThingsBeforeAction?.getUnits() ?? new Set();
+            for (const unit of visibleThingsAfterAction?.getUnits() ?? new Set()) {
+                visibleUnitIdSetAfterAction.add(unit.getUnitId());
+                if ((affectedUnits?.has(unit) === true) || (!previousVisibleUnits.has(unit))) {
+                    unitsToSend.add(unit);
+                }
+            }
+            for (const unit of previousVisibleUnits) {
+                visibleUnitIdSetBeforeAction.add(unit.getUnitId());
+            }
+        }
+
+        if (thingsForMovePath != null) {
+            const visibilityMap                         = visibleThingsBeforeAction?.getVisibilityMap();
+            const unitGridIdsForEachTeamBeforeAction    = thingsForMovePath.getUnitGridIdsForEachTeamBeforeAction();
+            rawMovingUnitAndPath?.updatePathToSend(
+                war,
+                teamIndex,
+                unitGridIdsForEachTeamBeforeAction,
+                visibilityMap,
+            );
+            for (const unitAndPath of rawDroppingUnitAndPathArray) {
+                unitAndPath.updatePathToSend(
+                    war,
+                    teamIndex,
+                    unitGridIdsForEachTeamBeforeAction,
+                    visibilityMap,
+                );
+            }
+        }
+    }
+
+    const mapSize               = war.getTileMap().getMapSize();
+    const tileArrayAfterAction  : SerialTile[] = [];
+    for (const tile of visibleTilesToSend) {
+        const gridId = tile.getGridIndex().getGridId(mapSize);
+        if (!serializedVisibleTiles.has(gridId)) {
+            serializedVisibleTiles.set(gridId, tile.serialize());
+        }
+        tileArrayAfterAction.push(serializedVisibleTiles.get(gridId)!);
+    }
+    for (const tile of invisibleTilesToSend) {
+        if (visibleTilesToSend.has(tile)) {
+            continue;
+        }
+
+        const gridId = tile.getGridIndex().getGridId(mapSize);
+        if (!serializedInvisibleTiles.has(gridId)) {
+            serializedInvisibleTiles.set(gridId, tile.serializeAsInvisible());
+        }
+        tileArrayAfterAction.push(serializedInvisibleTiles.get(gridId)!);
+    }
+
+    const unitArrayAfterAction : SerialUnit[] = [];
+    for (const unit of unitsToSend) {
+        const unitId = unit.getUnitId();
+        if (!serializedUnits.has(unitId)) {
+            serializedUnits.set(unitId, unit.serialize());
+        }
+        unitArrayAfterAction.push(serializedUnits.get(unitId)!);
+    }
+
+    const hiddenUnitIdSet = new Set(visibleUnitIdSetBeforeAction);
+    for (const unitId of visibleUnitIdSetAfterAction) {
+        hiddenUnitIdSet.delete(unitId);
+    }
+    for (const unitId of destroyedUnitIdArray) {
+        hiddenUnitIdSet.delete(unitId);
+    }
+
+    const commonExtraData = CommonExtraDataForWarOperation.fromJson({
+        nextUnitId                            : war.getUnitMap().getNextUnitId(),
+        movingUnitAndPath                     : rawMovingUnitAndPath?.createFinalMovingUnitAndPath()?.toJson(),
+        weatherManager                        : affectedThings.getWeatherManager()?.toJson(),
+        forceFog                              : affectedThings.getForceFog()?.toJson(),
+        playerArrayAfterAction                : [...affectedThings.getPlayers() ?? new Set()].map(v => v.serializeForTeamIndexes(teamIndexes).toJson()),
+        unitArrayAfterAction                  : unitArrayAfterAction.map(v => v.toJson()),
+        destroyedUnitIdArray                  : destroyedUnitIdArray,
+        tileArrayAfterAction                  : tileArrayAfterAction.map(v => v.toJson()),
+        visibilityArrayFromPathsAfterWarEvent : [],
+        visibilityArrayFromPathsAfterAction   : teamIndexes.has(war.getPlayerInTurn().getTeamIndex()) ? visibilityArrayFromPathsAfterAction ?? [] : [],
+        hiddenUnitIdArray                     : [...hiddenUnitIdSet],
+        customCounterArray                    : affectedThings.getCustomCounters().map(v => v.toJson()),
+        taskObjectiveStateArray               : affectedThings.getTaskObjectiveStates().map(v => v.toJson()),
+    });
+    {
+        const affectedUnitMovePathVisibilityDictForWarEvent = affectedThings.getUnitMovePathVisibilityDictForWarEvent();
+        if (affectedUnitMovePathVisibilityDictForWarEvent != null) {
+            const playerManager = war.getPlayerManager();
+            for (const [key, visibility] of affectedUnitMovePathVisibilityDictForWarEvent) {
+                if (teamIndexes.has(playerManager.getPlayer(key % 100).getTeamIndex())) {
+                    commonExtraData.getVisibilityArrayFromPathsAfterWarEvent().push((key * 10) + visibility);
+                }
+            }
+        }
+    }
+
+    const droppingMovingUnitAndPathList: MovingUnitAndPath[] = [];
+    for (const v of rawDroppingUnitAndPathArray) {
+        const movingUnitAndPath = v.createFinalMovingUnitAndPath();
+        if (movingUnitAndPath != null) {
+            droppingMovingUnitAndPathList.push(movingUnitAndPath);
+        }
+    }
+    return createMessage(commonExtraData, droppingMovingUnitAndPathList);
+}
+
+function getDifferencesForVisibilityArray(arrayBeforeAction: number[], arrayAfterAction: number[]): number[] {
+    const differences: number[] = [];
+    for (let i = arrayAfterAction.length - 1; i >= 0; --i) {
+        const valueAfterAction = arrayAfterAction[i];
+        if (arrayBeforeAction[i] != valueAfterAction) {
+            differences.push(valueAfterAction);
+        }
+    }
+    return differences;
 }

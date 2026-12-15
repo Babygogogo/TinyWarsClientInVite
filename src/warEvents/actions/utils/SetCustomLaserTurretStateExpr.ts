@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     Tiles_Utils_Serialization,
     WarEvents_Actions_Constants_SetCustomLaserTurretStateExpr,
     Lang_Utils,
@@ -6,7 +7,7 @@ import {
     Tiles_Constants_CustomLimits,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Parser,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Contexts_Tile,
     Tiles_Constants_Common,
     type BaseWar_Model_War,
@@ -159,7 +160,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0058, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0058, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetCustomLaserTurretStateExpr>): string | null {
     if (data == null) {
@@ -181,7 +182,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActOffsetPrimaryAmmoPercentage() ? `${WarEvents_Actions_Constants_SetCustomLaserTurretStateExpr.ExpressionInfoDict.ActOffsetPrimaryAmmoPercentage.getTitleText()}: ${data.getActOffsetPrimaryAmmoPercentage()}` : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0058, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0058, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -192,7 +193,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -204,7 +205,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -216,7 +217,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -228,7 +229,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -240,7 +241,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -252,7 +253,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -264,7 +265,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -276,7 +277,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -288,7 +289,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -300,7 +301,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -312,7 +313,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -324,7 +325,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -336,7 +337,7 @@ export function getErrorTip(data: WeaSetCustomLaserTurretStateExpr, customCounte
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -347,7 +348,7 @@ function checkIsMeetConditionForTile(action: WeaSetCustomLaserTurretStateExpr, t
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConTileFilter() ?? ``).eval(new ExpressionParsers_Contexts_Tile.Tile(tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -369,7 +370,7 @@ function evalActRangeForUp(action: WeaSetCustomLaserTurretStateExpr, tile: Tiles
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -391,7 +392,7 @@ function evalActRangeForDown(action: WeaSetCustomLaserTurretStateExpr, tile: Til
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -413,7 +414,7 @@ function evalActRangeForLeft(action: WeaSetCustomLaserTurretStateExpr, tile: Til
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -435,7 +436,7 @@ function evalActRangeForRight(action: WeaSetCustomLaserTurretStateExpr, tile: Ti
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -457,7 +458,7 @@ function evalActPriority(action: WeaSetCustomLaserTurretStateExpr, tile: Tiles_T
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -475,7 +476,7 @@ function evalActCanAffectSelf(action: WeaSetCustomLaserTurretStateExpr, tile: Ti
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -493,7 +494,7 @@ function evalActCanAffectAlly(action: WeaSetCustomLaserTurretStateExpr, tile: Ti
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -511,7 +512,7 @@ function evalActCanAffectEnemy(action: WeaSetCustomLaserTurretStateExpr, tile: T
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -533,7 +534,7 @@ function evalActOffsetHp(action: WeaSetCustomLaserTurretStateExpr, tile: Tiles_T
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -551,7 +552,7 @@ function evalActCanBeFatal(action: WeaSetCustomLaserTurretStateExpr, tile: Tiles
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -573,7 +574,7 @@ function evalActOffsetFuelPercentage(action: WeaSetCustomLaserTurretStateExpr, t
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -595,16 +596,16 @@ function evalActOffsetPrimaryAmmoPercentage(action: WeaSetCustomLaserTurretState
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetCustomLaserTurretStateExpr): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetCustomLaserTurretStateExpr): Promise<void> {
     // nothing to do
 }
-export async function applyWithoutExtraData(action: WeaSetCustomLaserTurretStateExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaSetCustomLaserTurretStateExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const newTileDataDict = new Map<Tiles_Tile.Tile, TileCustomLaserTurretData>();
     for (const tile of war.getTileMap().getAllTiles()) {
         const customLaserTurretData = tile.getFinalLaserTurretData();
@@ -619,7 +620,8 @@ export async function applyWithoutExtraData(action: WeaSetCustomLaserTurretState
         newTileDataDict.set(tile, createNewTileCustomLaserTurretData(action, tile, customLaserTurretData));
     }
 
-    applyNewTileDataDict(newTileDataDict, war, isFast);
+    applyNewTileDataDict(newTileDataDict, war, isFastExecute);
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ tiles : [...newTileDataDict.keys()] });
 }
 function createNewTileCustomLaserTurretData(action: WeaSetCustomLaserTurretStateExpr, tile: Tiles_Tile.Tile, customLaserTurretData: TileCustomLaserTurretData): TileCustomLaserTurretData {
     const rangeForUp                    = evalActRangeForUp(action, tile, customLaserTurretData);

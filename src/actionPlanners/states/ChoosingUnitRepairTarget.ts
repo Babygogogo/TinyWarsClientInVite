@@ -2,7 +2,7 @@ import {
     ActionPlanners_Constants,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     ReplayWar_Model_RwWar,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -32,7 +32,7 @@ export class ChoosingUnitRepairTarget implements ActionPlanners_States_IState.IS
             return ActionPlanners_Constants.StateId.ChoosingUnitRepairTarget;
         }
 
-        if ((war instanceof MapEditor_Model_MeWar.MeWar) ||
+        if ((war instanceof MapEditor_Models_MeWar.MeWar) ||
             (war instanceof TestWar_Model_TwWar.TwWar)
         ) {
             return ActionPlanners_Constants.StateId.Idle;

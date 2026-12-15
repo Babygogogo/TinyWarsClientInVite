@@ -5,7 +5,7 @@ import {
     Helpers_PointerInput,
     Sounds_SoundPlayer,
     Sounds_Constants,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     Ui_Components_UiLayout,
@@ -27,6 +27,7 @@ export interface OpenData {
     availableCoIdArray  : number[];
     gameConfig          : GameConfigs_GameConfig.GameConfig;
     isBan               : boolean;
+    keepOpenOnConfirm?  : boolean;
     callbackOnConfirm   : (coId: number) => void;
     callbackOnSetNull?  : () => void;
 }
@@ -103,8 +104,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setPreviewCoId(coId);
 
         if (renderer.getIsSelected()) {
-            this.getOpenData()?.callbackOnConfirm(coId);
-            this.closePanel();
+            const openData = this.getOpenData();
+            if (openData) {
+                openData.callbackOnConfirm(coId);
+            }
+            if (!openData?.keepOpenOnConfirm) {
+                this.closePanel();
+            }
         } else {
             this._chosenCoId = coId;
             this._updateComponentsForSelectedCo();
@@ -115,9 +121,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // View functions.
     ////////////////////////////////////////////////////////////////////////////////
     private _updateComponentsForLanguage(): void {
-        this._btnSetNull.setLangText(Lang_Constants.TextType.B0022);
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0145);
-        this._labelTips.setLangText(Lang_Constants.TextType.B1249);
+        this._btnSetNull.setLangText(Lang_TextType.TextType.B0022);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0145);
+        this._labelTips.setLangText(Lang_TextType.TextType.B1249);
     }
 
     private _initGroupCoNames(): void {

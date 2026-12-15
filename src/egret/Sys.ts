@@ -586,6 +586,23 @@ export class DisplayList extends Egret_Egret.HashObject {
         }
         buffer.resize(width, height);
     }
+    public dispose(): void {
+        if (this.isStage) {
+            return;
+        }
+        this.$renderNode.cleanBeforeRender();
+        const surface: HTMLCanvasElement | Egret_Web.WebGLRenderTarget | undefined = this.renderBuffer?.surface;
+        if (this.bitmapData) {
+            this.bitmapData.$dispose();
+            this.bitmapData = undefined;
+        } else if (surface && "dispose" in surface && typeof surface.dispose === "function") {
+            surface.dispose();
+        }
+        if (surface && !("dispose" in surface)) {
+            surface.width = surface.height = 0;
+        }
+        this.renderBuffer = null!;
+    }
     public static $setCanvasScale(x: number, y: number): void {
         DisplayList.$canvasScaleX = x;
         DisplayList.$canvasScaleY = y;
@@ -1002,15 +1019,23 @@ export class SystemTicker {
         RenderHelper.$requestRenderingFlag = false;
     }
     public broadcastEnterFrame(): void {
-        const list: Egret_Egret.DisplayObject[] = Egret_Egret.DisplayObject.$enterFrameCallBackList.concat();
+        const source: Egret_Egret.DisplayObject[] = Egret_Egret.DisplayObject.$enterFrameCallBackList;
+        if (source.length === 0) {
+            return;
+        }
+        const list: Egret_Egret.DisplayObject[] = source.concat();
         for (let i: number = 0; i < list.length; i++) {
- list[i]!.dispatchEventWith(Egret_Egret.Event.ENTER_FRAME);
+            list[i]!.dispatchEventWith(Egret_Egret.Event.ENTER_FRAME);
         }
     }
     public broadcastRender(): void {
-        const list: Egret_Egret.DisplayObject[] = Egret_Egret.DisplayObject.$renderCallBackList.concat();
+        const source: Egret_Egret.DisplayObject[] = Egret_Egret.DisplayObject.$renderCallBackList;
+        if (source.length === 0) {
+            return;
+        }
+        const list: Egret_Egret.DisplayObject[] = source.concat();
         for (let i: number = 0; i < list.length; i++) {
- list[i]!.dispatchEventWith(Egret_Egret.Event.RENDER);
+            list[i]!.dispatchEventWith(Egret_Egret.Event.RENDER);
         }
     }
     public callLaters(): void {

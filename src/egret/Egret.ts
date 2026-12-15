@@ -3,10 +3,10 @@ import {
     Egret_Sys,
 } from "../internal.ts";
 
-window.isNaN = (value: unknown): boolean => {
-    const numericValue: number = +(value as number);
-    return numericValue !== numericValue;
-};
+// window.isNaN = (value: unknown): boolean => {
+//     const numericValue: number = +(value as number);
+//     return numericValue !== numericValue;
+// };
 
 export type FilterUniforms = Record<string, unknown>;
 export type NativeFilterId = number;
@@ -1633,12 +1633,18 @@ export class DisplayObject extends EventDispatcher {
         this.$stage = stage;
         this.$nestLevel = nestLevel;
         this.$hasAddToStage = true;
+        if (this.$cacheAsBitmap && !this.$displayList) {
+            this.$setHasDisplayList(true);
+        }
         Sprite.$EVENT_ADD_TO_STAGE_LIST.push(this);
     }
 
     public $onRemoveFromStage(): void {
 
         this.$nestLevel = 0;
+        if (this.$cacheAsBitmap && this.$displayList && !this.$displayList.isStage) {
+            this.$setHasDisplayList(false);
+        }
         Sprite.$EVENT_REMOVE_FROM_STAGE_LIST.push(this);
     }
 
@@ -2128,6 +2134,7 @@ export class DisplayObject extends EventDispatcher {
                 this.$cacheDirty = true;
             }
         } else {
+            this.$displayList!.dispose();
             this.$displayList = null;
         }
     }
@@ -4793,6 +4800,9 @@ export class BitmapData extends HashObject {
         const index: number = tempList.indexOf(displayObject);
         if (index >= 0) {
             tempList.splice(index, 1);
+            if (tempList.length === 0) {
+                delete BitmapData._displayList[hashCode];
+            }
         }
     }
 
@@ -6535,11 +6545,17 @@ export class CanvasRenderer {
         Matrix.release(invert);
         this.nestLevel--;
         if (this.nestLevel === 0) {
-            if (CanvasRenderer.renderBufferPool.length > 6) {
-                CanvasRenderer.renderBufferPool.length = 6;
+            while (CanvasRenderer.renderBufferPool.length > 6) {
+                CanvasRenderer.renderBufferPool.pop()!.resize(0, 0);
             }
             for (let i: number = 0; i < CanvasRenderer.renderBufferPool.length; i++) {
                 CanvasRenderer.renderBufferPool[i]!.resize(0, 0);
+            }
+            while (CanvasRenderer.renderBufferPool_Filters.length > 6) {
+                CanvasRenderer.renderBufferPool_Filters.pop()!.resize(0, 0);
+            }
+            for (let i: number = 0; i < CanvasRenderer.renderBufferPool_Filters.length; i++) {
+                CanvasRenderer.renderBufferPool_Filters[i]!.resize(0, 0);
             }
         }
         return drawCall;
@@ -8358,6 +8374,9 @@ export class TextField extends DisplayObject {
         }
         if (this.textNode) {
             this.textNode.clean();
+        }
+        if (this.$graphicsNode) {
+            this.$graphicsNode.clean();
         }
     }
     public override $onAddToStage(stage: Stage, nestLevel: number): void {

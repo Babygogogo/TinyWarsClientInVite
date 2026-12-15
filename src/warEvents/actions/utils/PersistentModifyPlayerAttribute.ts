@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     MultiPlayerWar_Model_MpwWar,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Contexts_NumArray,
@@ -9,9 +10,9 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     WarEvents_Actions_Constants_PersistentModifyPlayerAttribute,
     Lang_Utils,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     type BaseWar_Model_War,
-    type Players_IPlayer,
+    type Players_Player,
 } from "../../../internal.ts";
 
 import type { WeaPersistentModifyPlayerAttribute } from "../../../proto/schema/CommonProto/WarEvent/WeaPersistentModifyPlayerAttribute.ts";
@@ -99,7 +100,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0043, data.getConPlayerFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0043, data.getConPlayerFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaPersistentModifyPlayerAttribute>): string | null {
     if (data == null) {
@@ -107,7 +108,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     }
 
     const additionalText = [
-        `${Lang_Utils.getText(Lang_Constants.TextType.B1170)}: ${Lang_Utils.getTextForYesOrNo(data.getIsEffectiveInMpw())}`,
+        `${Lang_Utils.getText(Lang_TextType.TextType.B1170)}: ${Lang_Utils.getTextForYesOrNo(data.getIsEffectiveInMpw())}`,
         data.getActBannedUnitTypeArray()             ? `${WarEvents_Actions_Constants_PersistentModifyPlayerAttribute.ExpressionInfoDict.ActBannedUnitTypeArray.getTitleText()}: ${data.getActBannedUnitTypeArray()}`                         : null,
         data.getActUnbannedUnitTypeArray()           ? `${WarEvents_Actions_Constants_PersistentModifyPlayerAttribute.ExpressionInfoDict.ActUnbannedUnitTypeArray.getTitleText()}: ${data.getActUnbannedUnitTypeArray()}`                     : null,
         data.getActCanActivateCoSkill()              ? `${WarEvents_Actions_Constants_PersistentModifyPlayerAttribute.ExpressionInfoDict.ActCanActivateCoSkill.getTitleText()}: ${data.getActCanActivateCoSkill()}`                           : null,
@@ -116,7 +117,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActAiUnitProductionBonusScore()      ? `${WarEvents_Actions_Constants_PersistentModifyPlayerAttribute.ExpressionInfoDict.ActAiUnitProductionBonusScore.getTitleText()}: ${data.getActAiUnitProductionBonusScore()}`           : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0043, data.getConPlayerFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0043, data.getConPlayerFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 
 export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCounterNameSet: Set<string>): string | null {
@@ -128,7 +129,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -140,7 +141,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -152,7 +153,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -164,7 +165,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -176,7 +177,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -188,7 +189,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -200,7 +201,7 @@ export function getErrorTip(data: WeaPersistentModifyPlayerAttribute, customCoun
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -335,7 +336,7 @@ export function getActAiUnitProductionBonusScore({ action, playerIndex, war, uni
     }
 }
 
-function getEpResultNumberArray(str: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>, player: Players_IPlayer.IPlayer): number[] {
+function getEpResultNumberArray(str: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>, player: Players_Player.Player): number[] {
     if (!str) {
         return [];
     }
@@ -354,9 +355,11 @@ function getEpResultNumberArray(str: AuxiliaryTypes_AuxiliaryTypes.Undefinable<s
     }
 }
 
-export function applyWithExtraData(_action: WeaPersistentModifyPlayerAttribute, war: BaseWar_Model_War.War, actionId: number): void {
+export function executeAsOuterWar(_action: WeaPersistentModifyPlayerAttribute, war: BaseWar_Model_War.War, actionId: number): void {
     war.getWarEventManager().updateOpaIdArrayOnExecuteAction(actionId);
 }
-export function applyWithoutExtraData(_action: WeaPersistentModifyPlayerAttribute, war: BaseWar_Model_War.War, actionId: number): void {
+export function executeAsLocalWar(_action: WeaPersistentModifyPlayerAttribute, war: BaseWar_Model_War.War, actionId: number): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     war.getWarEventManager().updateOpaIdArrayOnExecuteAction(actionId);
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
 }

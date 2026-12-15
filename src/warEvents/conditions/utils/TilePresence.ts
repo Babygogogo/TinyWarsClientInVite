@@ -1,16 +1,17 @@
 import {
+    Lang_Constants,
+    Lang_TextType,
+    Lang_Utils,
+    Players_Player,
     Players_Utils_Filter,
     Tiles_Utils_Filter,
     Units_Utils_Filter,
     ValueAndComparators_Utils,
-    Lang_Utils,
-    Lang_Constants,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type Players_IPlayer,
     type Tiles_Tile,
-    type AuxiliaryTypes_MapSize,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../../internal.ts";
 import type { PlayerFilter } from "../../../proto/schema/CommonProto/Structure/PlayerFilter.ts";
 import type { UnitFilter } from "../../../proto/schema/CommonProto/Structure/UnitFilter.ts";
@@ -25,8 +26,8 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wec
     const con           = data.getConTileComparator();
     const comparator    = con == null ? null : con.getComparator();
     return Lang_Utils.getFormattedText(
-        Lang_Constants.TextType.F0098,
-        Lang_Utils.getText(Lang_Constants.TextType.Tiles),
+        Lang_TextType.TextType.F0098,
+        Lang_Utils.getText(Lang_TextType.TextType.Tiles),
         comparator == null ? Lang_Constants.UndefinedError : (Lang_Utils.getComparatorName(comparator) ?? Lang_Constants.UndefinedError),
         con == null ? Lang_Constants.UndefinedError : (con.getValue()),
     );
@@ -42,14 +43,14 @@ export function getDetailedDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<
         if (comparator != null) {
             subTextArray.push(`- ${ValueAndComparators_Utils.getDesc(
                 comparator,
-                Lang_Utils.getText(data.getConUnitFilter() == null ? Lang_Constants.TextType.B1418 : Lang_Constants.TextType.B1419),
+                Lang_Utils.getText(data.getConUnitFilter() == null ? Lang_TextType.TextType.B1418 : Lang_TextType.TextType.B1419),
             )}`);
         }
     }
     {
         const filter = data.getConPlayerFilter();
         if (filter != null) {
-            subTextArray.push(`- (${Lang_Utils.getText(Lang_Constants.TextType.B1421)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
+            subTextArray.push(`- (${Lang_Utils.getText(Lang_TextType.TextType.B1421)}) ${Players_Utils_Filter.getDescForEmbed(filter)}`);
         }
     }
     {
@@ -60,14 +61,14 @@ export function getDetailedDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<
     }
 
     if (!subTextArray.length) {
-        subTextArray.push(`- ${Lang_Utils.getText(Lang_Constants.TextType.A0944)}`);
+        subTextArray.push(`- ${Lang_Utils.getText(Lang_TextType.TextType.A0944)}`);
     }
 
     const con           = data.getConTileComparator();
     const comparator    = con == null ? null : con.getComparator();
     return Lang_Utils.getFormattedText(
-        Lang_Constants.TextType.F0232,
-        Lang_Utils.getText(Lang_Constants.TextType.Tiles),
+        Lang_TextType.TextType.F0232,
+        Lang_Utils.getText(Lang_TextType.TextType.Tiles),
         subTextArray.join(`\n`),
         comparator == null ? Lang_Constants.UndefinedError : (Lang_Utils.getComparatorName(comparator) ?? Lang_Constants.UndefinedError),
         con == null ? Lang_Constants.UndefinedError : (con.getValue()),
@@ -79,7 +80,7 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         if ((filter != null)                                                                            &&
             (!Tiles_Utils_Filter.checkIsValid(filter, playersCountUnneutral, mapSize, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.TileFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.TileFilter));
         }
     }
 
@@ -87,14 +88,14 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         const comparator = data.getConTileComparator();
         if (comparator == null) {
             return Lang_Utils.getFormattedText(
-                Lang_Constants.TextType.F0091,
-                Lang_Utils.getFormattedText(Lang_Constants.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_Constants.TextType.Tiles)),
+                Lang_TextType.TextType.F0091,
+                Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_TextType.TextType.Tiles)),
             );
         }
         if (!ValueAndComparators_Utils.checkIsValid(comparator)) {
             return Lang_Utils.getFormattedText(
-                Lang_Constants.TextType.F0091,
-                Lang_Utils.getFormattedText(Lang_Constants.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_Constants.TextType.Tiles)),
+                Lang_TextType.TextType.F0091,
+                Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_TextType.TextType.Tiles)),
             );
         }
     }
@@ -104,7 +105,7 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         if ((filter != null)                                                                    &&
             (!Players_Utils_Filter.checkIsValid(filter, playersCountUnneutral, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.PlayerFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.PlayerFilter));
         }
     }
 
@@ -113,7 +114,7 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         if ((filter != null)                                                                            &&
             (!Units_Utils_Filter.checkIsValid(filter, playersCountUnneutral, mapSize, gameConfig))
         ) {
-            return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, Lang_Utils.getText(Lang_Constants.TextType.UnitFilter));
+            return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.UnitFilter));
         }
     }
 
@@ -122,15 +123,15 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         if (comparator == null) {
             if (data.getConUnitFilter() != null) {
                 return Lang_Utils.getFormattedText(
-                    Lang_Constants.TextType.F0091,
-                    Lang_Utils.getFormattedText(Lang_Constants.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_Constants.TextType.Units)),
+                    Lang_TextType.TextType.F0091,
+                    Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_TextType.TextType.Units)),
                 );
             }
         } else {
             if (!ValueAndComparators_Utils.checkIsValid(comparator)) {
                 return Lang_Utils.getFormattedText(
-                    Lang_Constants.TextType.F0091,
-                    Lang_Utils.getFormattedText(Lang_Constants.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_Constants.TextType.Units)),
+                    Lang_TextType.TextType.F0091,
+                    Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatComparatorOfNumberOf, Lang_Utils.getText(Lang_TextType.TextType.Units)),
                 );
             }
         }
@@ -140,7 +141,7 @@ export function getErrorTip(data: WecTilePresence, playersCountUnneutral: number
         (data.getConPlayerFilter() == null)      &&
         (data.getConUnitComparator() == null)
     ) {
-        return Lang_Utils.getText(Lang_Constants.TextType.A0944);
+        return Lang_Utils.getText(Lang_TextType.TextType.A0944);
     }
 
     return null;
@@ -158,7 +159,7 @@ export function checkIsMeet(data: WecTilePresence, war: BaseWar_Model_War.War): 
 
     const tileFilter        = data.getConTileFilter();
     const playerFilter      = data.getConPlayerFilter();
-    const playerFilterDict  = new Map<Players_IPlayer.IPlayer, boolean>();
+    const playerFilterDict  = new Map<Players_Player.Player, boolean>();
     const unitFilter        = data.getConUnitFilter();
     const unitComparator    = data.getConUnitComparator();
     let tilesCount          = 0;
@@ -179,7 +180,7 @@ export function checkIsMeet(data: WecTilePresence, war: BaseWar_Model_War.War): 
     }
     return ValueAndComparators_Utils.checkIsMeet(tileComparator, tilesCount);
 }
-function checkIsMeetConPlayerFilter(resultDict: Map<Players_IPlayer.IPlayer, boolean>, filter: PlayerFilter, player: Players_IPlayer.IPlayer): boolean {
+function checkIsMeetConPlayerFilter(resultDict: Map<Players_Player.Player, boolean>, filter: PlayerFilter, player: Players_Player.Player): boolean {
     if (!resultDict.has(player)) {
         resultDict.set(player, Players_Utils_Filter.checkIsMeet(filter, player));
     }

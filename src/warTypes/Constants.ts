@@ -25,4 +25,6 @@ export const enum WarTypeId {
     AtwFog      = 20,
     CampStd     = 21,   // 战役
     CampFog     = 22,
+    RlwStd      = 23,   // RogueLike
+    RlwFog      = 24,
 }

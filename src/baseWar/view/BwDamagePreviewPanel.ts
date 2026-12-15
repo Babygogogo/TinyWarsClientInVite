@@ -8,7 +8,7 @@ import {
     GamePanels_Manager,
     Graphics_Utils,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_TextType,
     Lang_Utils,
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
@@ -20,6 +20,8 @@ import {
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
+    type Egret_Egret,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -63,6 +65,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "UnitAndTileTextureVersionChanged",    callback : this._onNotifyUnitAndTileTextureVersionChanged },
             { type : "BwCursorGridIndexChanged",            callback : this._onNotifyBwCursorGridIndexChanged },
             { type : "ActionPlannerMovePathChanged",        callback : this._onNotifyActionPlannerMovePathChanged },
+            { type : "BwBoardViewTransformChanged",         callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._groupCalculator,            callback : this._onTouchedGroupCalculator },
@@ -98,6 +101,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyActionPlannerMovePathChanged(): void {
         this._updateView();
+    }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+            this._updatePosition();
+        }
     }
 
     private _onTouchedGroupCalculator(): void {
@@ -169,17 +177,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const defenderUpperLuck = defenderRule.getLuckUpperLimit() + warEventManager.getOpaLuckUpperLimitModifier(defenderUnit, defenderGridIndex);
         const defenderLowerLuck = defenderRule.getLuckLowerLimit() + warEventManager.getOpaLuckLowerLimitModifier(defenderUnit, defenderGridIndex);
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonDamageCalculatorPanel, {
-            war,
+            war                  : war,
             needReviseWeaponType : false,
             data                 : {
-                gameConfig,
-                weatherType  : war.getWeatherManager().getCurrentWeatherType(),
+                gameConfig   : gameConfig,
+                weatherType  : Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType()),
                 attackerData : new AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData({
                     coId        : attackerPlayer.getCoId(),
                     coSkillType : attackerPlayer.checkCoIsUsingActiveSkill()
                         ? coSkillType1
                         : (getIsAffectedByCo1() ? CoSkills_Constants.SkillTypeId.Passive : null),
-                    unitType       : attackerUnit.getUnitType(),
+                    unitType       : attackerUnit.getUnitTypeId(),
                     unitHp         : attackerUnit.getCurrentHp(),
                     unitWeaponType : (attackerUnit.getPrimaryWeaponBaseDamage(defenderArmorType) != null)
                         ? (Units_Constants.WeaponTypeId.Primary)
@@ -205,7 +213,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     coSkillType : defenderPlayer.checkCoIsUsingActiveSkill()
                         ? coSkillType2
                         : (getIsAffectedByCo2() ? CoSkills_Constants.SkillTypeId.Passive : null),
-                    unitType       : defenderUnit.getUnitType(),
+                    unitType       : defenderUnit.getUnitTypeId(),
                     unitHp         : defenderUnit.getCurrentHp(),
                     unitWeaponType : (defenderUnit.getPrimaryWeaponBaseDamage(attackerArmorType) != null)
                         ? (Units_Constants.WeaponTypeId.Primary)
@@ -241,7 +249,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         if (!settings.isEnabled) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-                getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0021),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0021),
             });
         }
         settings.isEnabled = !settings.isEnabled;
@@ -368,7 +376,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 const destination       = destinationNode.getGridIndex();
                 const unitOnDestination = pathLength > 1 ? unitMap.getUnitOnMap(destination) : null;
                 if (unitOnDestination) {
-                    unitMap.removeUnitOnMap(destination, false);
+                    unitMap.deleteUnitOnMap(destination, false);
                 }
 
                 const attackerUnitId    = attackerUnit.getUnitId();
@@ -469,8 +477,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const container = war.getView()?.getFieldContainer();
-        if (container == null) {
+        const warView = war.getView();
+        if (warView == null) {
             return;
         }
 
@@ -479,13 +487,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const stage         = Stages_StageManager.getStage();
-        const group         = this._group;
-        const groupWidth    = group.getUnscaledWidth();
-        const groupHeight   = group.getUnscaledHeight();
-        const point         = container.getContentsContainerLocalToGlobal({
-            x : (gridIndex.getX() + 0.5) * getGridWidth(),
-            y : (gridIndex.getY()) * getGridHeight(),
+        const visualGridIndex   = warView.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize());
+        const stage             = Stages_StageManager.getStage();
+        const group             = this._group;
+        const groupWidth        = group.getUnscaledWidth();
+        const groupHeight       = group.getUnscaledHeight();
+        const point             = warView.getFieldContainer().getContentsContainerLocalToGlobal({
+            x : (visualGridIndex.getX() + 0.5) * getGridWidth(),
+            y : (visualGridIndex.getY()) * getGridHeight(),
         });
         group.setX(Math.max(0, Math.min(point.x - groupWidth / 2, stage.stageWidth - groupWidth)));
         // 原本设计为预览框永远位于画面内，但有玩家反馈会导致操作阻挡，因此改成可以超出屏幕上沿
@@ -494,8 +503,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelAttackTitle.setLangText(Lang_Constants.TextType.B0077);
-        this._labelCounterTitle.setLangText(Lang_Constants.TextType.B0078);
+        this._labelAttackTitle.setLangText(Lang_TextType.TextType.B0077);
+        this._labelCounterTitle.setLangText(Lang_TextType.TextType.B0078);
 
         this._layoutAttack.arrangeItems();
         this._layoutCounter.arrangeItems();

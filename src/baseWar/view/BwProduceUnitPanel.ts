@@ -19,7 +19,7 @@ import {
     Helpers_PointerInput,
     Keyboard_KbManager,
     Keyboard_KbTypes,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
     Numbers_Utils,
@@ -35,7 +35,7 @@ import {
     Units_Utils_Serialization,
 } from "../../internal.ts";
 
-import type { SelfTileEnabledForUnitProduction } from "../../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileEnabledForUnitProduction.ts";
+import type { UnitProductionPermissions } from "../../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileCommonAttributes/UnitProductionPermissions.ts";
 
 const COLUMNS = 4;
 
@@ -231,10 +231,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateComponentsForLanguage(): void {
-        this._labelNoUnit.setLangText(Lang_Constants.TextType.B0896);
-        this._labelFundTitle.setText(`${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0138, Lang_Utils.getText(Lang_Constants.TextType.Fund))}`);
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0954);
-        this._btnDetail.setLangText(Lang_Constants.TextType.B0267);
+        this._labelNoUnit.setLangText(Lang_TextType.TextType.B0896);
+        this._labelFundTitle.setText(`${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0138, Lang_Utils.getText(Lang_TextType.TextType.Fund))}`);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0954);
+        this._btnDetail.setLangText(Lang_TextType.TextType.B0267);
 
         this._layoutFund.arrangeItems();
     }
@@ -286,18 +286,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
             const costModifier  = player.getUnitCostModifier(unitType);
             const cfgCost       = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getProductionCost());
+            const baseCost      = Math.max(0, cfgCost + player.getUnitCostOffset(unitType));
             dataList.push({
                 unitType,
                 currentFund,
                 actionPlanner,
                 gridIndex,
                 unit,
-                cfgCost,
+                baseCost,
                 costModifier,
                 unitProductionSkillCfg : skillCfg,
                 minCost                : skillCfg
-                    ? Math.floor(cfgCost * costModifier * minNormalizedHp * (skillCfg.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
-                    : Math.floor(cfgCost * costModifier),
+                    ? Math.floor(baseCost * costModifier * minNormalizedHp * (skillCfg.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
+                    : Math.floor(baseCost * costModifier),
                 panel : this,
             });
         }
@@ -314,12 +315,12 @@ interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
     unitType                : number;
     unit                    : Units_Unit.Unit;
     minCost                 : number;
-    cfgCost                 : number;
+    baseCost                : number;
     costModifier            : number;
     currentFund             : number;
     actionPlanner           : ActionPlanners_IActionPlanner.IActionPlanner;
     gridIndex               : AuxiliaryTypes_GridIndex.GridIndex;
-    unitProductionSkillCfg  : SelfTileEnabledForUnitProduction | null;
+    unitProductionSkillCfg  : UnitProductionPermissions | null;
     panel                   : Panel;
 }
 class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForUnitRenderer> {
@@ -421,7 +422,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         labelName.setText(Lang_Utils.getUnitName(unitType, unit.getGcData()) ?? Lang_Constants.UndefinedError);
         labelName.setTextColor(isFundEnough ? 0xFFFFFF : 0x667A85);
         labelProduce.setTextColor(isFundEnough ? 0x000000 : 0xFFFFFF);
-        labelProduce.setLangText(Lang_Constants.TextType.B0691);
+        labelProduce.setLangText(Lang_TextType.TextType.B0691);
         this._imgProduce.loadSource(isFundEnough ? `uncompressedColorYellow0001` : `uncompressedColorGrey0002`);
         this._imgBottom.loadSource(isFundEnough ? `uncompressedColorYellow0001` : `uncompressedColorGrey0002`);
         this._layoutName.arrangeItems();
@@ -444,7 +445,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 
 function handleProduce(data: DataForUnitRenderer): void {
     if (data.currentFund < data.minCost) {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.B0053));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0053));
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
         return;
     }
@@ -471,7 +472,7 @@ function handleProduce(data: DataForUnitRenderer): void {
             .find(v => v.getPlayerIndex() === playerIndex)
             ?.getMaxUnitsCount();
         if ((maxUnitsCount != null) && (currentUnitsCount >= maxUnitsCount)) {
-            FloatText.show(Lang_Utils.getFormattedText(Lang_Constants.TextType.F0266, currentUnitsCount, maxUnitsCount));
+            FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0266, currentUnitsCount, maxUnitsCount));
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
             return;
         }
@@ -491,12 +492,15 @@ function handleProduce(data: DataForUnitRenderer): void {
         } else {
             const normalizer    = Units_Constants.Hp.Normalizer;
             const minHp         = rawMinHp;
-            const maxHp         = Math.min(
-                rawMaxHp,
-                Math.floor(data.currentFund * Units_Constants.Hp.MaxHp / (data.cfgCost * data.costModifier * (skillCfg.getCostMultiplierPct()) / 100) / normalizer) * normalizer,
-            );
+            const fullHpCost    = data.baseCost * data.costModifier * (skillCfg.getCostMultiplierPct()) / 100;
+            const maxHp         = fullHpCost > 0
+                ? Math.min(
+                    rawMaxHp,
+                    Math.floor(data.currentFund * Units_Constants.Hp.MaxHp / fullHpCost / normalizer) * normalizer,
+                )
+                : rawMaxHp;
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-                getTitle     : () => Lang_Utils.getText(Lang_Constants.TextType.Hp),
+                getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.Hp),
                 currentValue : maxHp,
                 maxValue     : maxHp,
                 minValue     : minHp,

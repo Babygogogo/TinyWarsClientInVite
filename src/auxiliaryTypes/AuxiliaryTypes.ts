@@ -4,6 +4,8 @@ import {
     type Maps_Constants,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
+import type { WarSave } from "../proto/schema/CommonProto/RogueLike/WarSave.ts";
+import type { WorldSave } from "../proto/schema/CommonProto/RogueLike/WorldSave.ts";
 import type { SpmWarSaveSlotExtraData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 import type { GridMarkData } from "../proto/schema/CommonProto/Structure/GridMarkData.ts";
 import type { InstanceWarRule } from "../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
@@ -59,6 +61,11 @@ export interface DecodedSpmWarSaveSlotData {
     slotIndex   : number;
     extraData   : SpmWarSaveSlotExtraData;
     warData     : SerialWar;
+}
+
+export interface DecodedRlwUserSave {
+    worldSave   : WorldSave | null;
+    warSave     : WarSave | null;
 }
 
 export type BaseWarRule = InstanceWarRule | TemplateWarRule;

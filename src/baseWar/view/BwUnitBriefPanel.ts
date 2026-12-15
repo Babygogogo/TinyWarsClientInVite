@@ -7,9 +7,9 @@ import {
     Helpers_Misc,
     Helpers_PointerInput,
     Helpers_Text,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     SinglePlayerWars_War,
     Sounds_Constants,
@@ -149,7 +149,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const war       = this.getOpenData()?.war;
         const canDelete = (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar)
             || (war instanceof SinglePlayerWars_War.War)
-            || (war instanceof MapEditor_Model_MeWar.MeWar);
+            || (war instanceof MapEditor_Models_MeWar.MeWar);
         for (let i = 0; i < this._cellList.length; ++i) {
             if (this._cellList[i] === dispatcher) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitDetailPanel, {
@@ -199,7 +199,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (Visibilities_Utils.checkIsUnitOnMapVisibleToTeams({
                 war                 : war,
                 gridIndex           : gridIndex,
-                unitType            : unitOnMap.getUnitType(),
+                unitType            : unitOnMap.getUnitTypeId(),
                 isDiving            : unitOnMap.getIsDiving(),
                 isInvisible         : unitOnMap.checkIsInvisible(gridIndex),
                 unitPlayerIndex     : unitOnMap.getPlayerIndex(),
@@ -356,7 +356,7 @@ class BwUnitBriefCell extends Ui_Components_UiContainer.UiContainer {
 
         this._labelName.setText(
             unit.getCustomName()                                        ??
-            Lang_Utils.getUnitName(unit.getUnitType(), unit.getGcData())  ??
+            Lang_Utils.getUnitName(unit.getUnitTypeId(), unit.getGcData())  ??
             Lang_Constants.UndefinedError,
         );
     }

@@ -10,6 +10,11 @@ export interface WeaSetPlayerStateExprJson extends $ProtoSchemaJsonBase {
     actCoUsingSkillType?: string | null | undefined;
     actActivateCoSkillType?: string | null | undefined;
     actCoId?: string | null | undefined;
+    actCoMaxBoardCountOffset?: string | null | undefined;
+    actCoBoardCostPercentageOffset?: string | null | undefined;
+    actCopOverridingBaseEnergy?: string | null | undefined;
+    actScopOverridingBaseEnergy?: string | null | undefined;
+    actCoZoneRadiusOffset?: string | null | undefined;
 }
 
 export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
@@ -21,6 +26,11 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     private _actCoUsingSkillType?: string | null | undefined;
     private _actActivateCoSkillType?: string | null | undefined;
     private _actCoId?: string | null | undefined;
+    private _actCoMaxBoardCountOffset?: string | null | undefined;
+    private _actCoBoardCostPercentageOffset?: string | null | undefined;
+    private _actCopOverridingBaseEnergy?: string | null | undefined;
+    private _actScopOverridingBaseEnergy?: string | null | undefined;
+    private _actCoZoneRadiusOffset?: string | null | undefined;
 
     public static fromJson(obj: WeaSetPlayerStateExprJson): WeaSetPlayerStateExpr {
         return new WeaSetPlayerStateExpr().loadJson(obj);
@@ -34,6 +44,11 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         this.setActCoUsingSkillType(obj.actCoUsingSkillType);
         this.setActActivateCoSkillType(obj.actActivateCoSkillType);
         this.setActCoId(obj.actCoId);
+        this.setActCoMaxBoardCountOffset(obj.actCoMaxBoardCountOffset);
+        this.setActCoBoardCostPercentageOffset(obj.actCoBoardCostPercentageOffset);
+        this.setActCopOverridingBaseEnergy(obj.actCopOverridingBaseEnergy);
+        this.setActScopOverridingBaseEnergy(obj.actScopOverridingBaseEnergy);
+        this.setActCoZoneRadiusOffset(obj.actCoZoneRadiusOffset);
         return this;
     }
     public override toJson(obj?: WeaSetPlayerStateExprJson): WeaSetPlayerStateExprJson {
@@ -77,6 +92,31 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
         {
             const value = this.getActCoId();
             (value != null) && (obj.actCoId = value);
+        }
+
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            (value != null) && (obj.actCoMaxBoardCountOffset = value);
+        }
+
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            (value != null) && (obj.actCoBoardCostPercentageOffset = value);
+        }
+
+        {
+            const value = this.getActCopOverridingBaseEnergy();
+            (value != null) && (obj.actCopOverridingBaseEnergy = value);
+        }
+
+        {
+            const value = this.getActScopOverridingBaseEnergy();
+            (value != null) && (obj.actScopOverridingBaseEnergy = value);
+        }
+
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            (value != null) && (obj.actCoZoneRadiusOffset = value);
         }
         return obj;
     }
@@ -138,6 +178,41 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getActCoMaxBoardCountOffset();
+            if (value != null) {
+                writer.uint32(74).string(value);
+            }
+        }
+
+        {
+            const value = this.getActCoBoardCostPercentageOffset();
+            if (value != null) {
+                writer.uint32(82).string(value);
+            }
+        }
+
+        {
+            const value = this.getActCopOverridingBaseEnergy();
+            if (value != null) {
+                writer.uint32(90).string(value);
+            }
+        }
+
+        {
+            const value = this.getActScopOverridingBaseEnergy();
+            if (value != null) {
+                writer.uint32(98).string(value);
+            }
+        }
+
+        {
+            const value = this.getActCoZoneRadiusOffset();
+            if (value != null) {
+                writer.uint32(106).string(value);
+            }
+        }
+
         return writer;
     }
 
@@ -181,6 +256,26 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
 
                 case 8:
                     msg.setActCoId(reader.string());
+                    break;
+
+                case 9:
+                    msg.setActCoMaxBoardCountOffset(reader.string());
+                    break;
+
+                case 10:
+                    msg.setActCoBoardCostPercentageOffset(reader.string());
+                    break;
+
+                case 11:
+                    msg.setActCopOverridingBaseEnergy(reader.string());
+                    break;
+
+                case 12:
+                    msg.setActScopOverridingBaseEnergy(reader.string());
+                    break;
+
+                case 13:
+                    msg.setActCoZoneRadiusOffset(reader.string());
                     break;
 
                 default:
@@ -278,5 +373,55 @@ export class WeaSetPlayerStateExpr extends $ProtoSchemaBase {
     }
     public setActCoId(value: string | null | undefined): void {
         this._actCoId = value;
+    }
+
+    public checkHasActCoMaxBoardCountOffset(): boolean {
+        return this._actCoMaxBoardCountOffset != null;
+    }
+    public getActCoMaxBoardCountOffset(): string | null | undefined {
+        return this._actCoMaxBoardCountOffset;
+    }
+    public setActCoMaxBoardCountOffset(value: string | null | undefined): void {
+        this._actCoMaxBoardCountOffset = value;
+    }
+
+    public checkHasActCoBoardCostPercentageOffset(): boolean {
+        return this._actCoBoardCostPercentageOffset != null;
+    }
+    public getActCoBoardCostPercentageOffset(): string | null | undefined {
+        return this._actCoBoardCostPercentageOffset;
+    }
+    public setActCoBoardCostPercentageOffset(value: string | null | undefined): void {
+        this._actCoBoardCostPercentageOffset = value;
+    }
+
+    public checkHasActCopOverridingBaseEnergy(): boolean {
+        return this._actCopOverridingBaseEnergy != null;
+    }
+    public getActCopOverridingBaseEnergy(): string | null | undefined {
+        return this._actCopOverridingBaseEnergy;
+    }
+    public setActCopOverridingBaseEnergy(value: string | null | undefined): void {
+        this._actCopOverridingBaseEnergy = value;
+    }
+
+    public checkHasActScopOverridingBaseEnergy(): boolean {
+        return this._actScopOverridingBaseEnergy != null;
+    }
+    public getActScopOverridingBaseEnergy(): string | null | undefined {
+        return this._actScopOverridingBaseEnergy;
+    }
+    public setActScopOverridingBaseEnergy(value: string | null | undefined): void {
+        this._actScopOverridingBaseEnergy = value;
+    }
+
+    public checkHasActCoZoneRadiusOffset(): boolean {
+        return this._actCoZoneRadiusOffset != null;
+    }
+    public getActCoZoneRadiusOffset(): string | null | undefined {
+        return this._actCoZoneRadiusOffset;
+    }
+    public setActCoZoneRadiusOffset(value: string | null | undefined): void {
+        this._actCoZoneRadiusOffset = value;
     }
 }

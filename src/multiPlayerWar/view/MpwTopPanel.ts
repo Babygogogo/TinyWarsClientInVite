@@ -1,46 +1,45 @@
 import {
-    type Notifications_Mapping,
-    Players_Constants,
-    AuxiliaryTypes_ChatToTarget,
-    Chat_Model,
-    GamePanels_Manager,
-    Graphics_Constants,
-    Helpers_ImageSource,
-    GamePanels_Dict,
-    Helpers_Misc,
-    ForceSkins_Utils,
-    Users_Model,
-    Lang_Utils,
-    Timer_TimerModel,
-    Ui_Utils_UiSkinHelpers,
-    Sounds_SoundPlayer,
-    MultiPlayerWar_Model_MpwProxy,
-    Sounds_Constants,
-    CoSkills_Constants,
-    Lang_Constants,
-    Ui_Components_UiListItemRenderer,
-    Ui_Components_UiPanel,
-    Ui_Types_UiSkinState,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
-    type MultiPlayerWar_Interface_IMpwWar,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
-    type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiListItemData,
+    AuxiliaryTypes_ChatToTarget,
+    Chat_Provider,
+    CoSkills_Constants,
+    ForceSkins_Utils,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Graphics_Constants,
+    Helpers_ImageSource,
+    Helpers_Misc,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    MultiPlayerWar_Model_MpwProxy,
+    MultiPlayerWar_Model_MpwWar,
+    Players_Constants,
+    Sounds_Constants,
+    Sounds_SoundPlayer,
+    Timer_TimerModel,
+    Ui_Components_UiListItemRenderer,
+    Ui_Components_UiPanel,
+    Ui_Types_UiSkinState,
+    Ui_Utils_UiSkinHelpers,
+    Users_Model,
 } from "../../internal.ts";
 
- 
 enum PanelSkinState {
     Normal,
     Expanded,
 }
 
 export interface OpenData {
-    war     : MultiPlayerWar_Interface_IMpwWar.IMpwWar;
+    war     : MultiPlayerWar_Model_MpwWar.MpwWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _listPlayer!           : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForListPlayer>;
@@ -225,7 +224,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0826),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0826),
         });
     }
 
@@ -250,7 +249,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.Weather),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.Weather),
             getContent : () => desc,
         });
     }
@@ -347,8 +346,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTimerTitle.setLangText(Lang_Constants.TextType.B0188);
-        this._labelVisionTeamTitle.setLangText(Lang_Constants.TextType.B0891);
+        this._labelTimerTitle.setLangText(Lang_TextType.TextType.B0188);
+        this._labelVisionTeamTitle.setLangText(Lang_TextType.TextType.B0891);
 
         this._updateGroupVisionTeam();
         this._updateLabelPlayerState();
@@ -363,15 +362,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const userId    = this.getOpenData()?.war.getPlayerInTurn().getUserId();
         const label     = this._labelPlayerState;
         if ((userId == null) || (userId === Users_Model.getSelfUserId())) {
-            label.setLangText(Lang_Constants.TextType.B0676);
+            label.setLangText(Lang_TextType.TextType.B0676);
             label.setTextColor(Graphics_Constants.ColorValue.Green);
         } else {
             const userOnlineState = await Users_Model.getUserOnlineState(userId);
             if ((userOnlineState == null) || (!userOnlineState.isOnline)) {
-                label.setLangText(Lang_Constants.TextType.B0677);
+                label.setLangText(Lang_TextType.TextType.B0677);
                 label.setTextColor(Graphics_Constants.ColorValue.Red);
             } else {
-                label.setLangText(Lang_Constants.TextType.B0676);
+                label.setLangText(Lang_TextType.TextType.B0676);
                 label.setTextColor((Timer_TimerModel.getServerTimestamp() - userOnlineState.lastActivityTimestamp > 60) ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.Green);
             }
         }
@@ -384,7 +383,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateLabelTurnIndex(): void {
-        this._labelTurnIndex.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0191)} ${this.getOpenData()?.war.getTurnManager().getTurnIndex()}`);
+        this._labelTurnIndex.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0191)} ${this.getOpenData()?.war.getTurnManager().getTurnIndex()}`);
         this._groupPlayer.arrangeItems();
     }
 
@@ -401,10 +400,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             group.setIsVisible(true);
 
             const teamIndex = war.getVisionTeamIndex();
-            this._labelVisionTeam.setText(teamIndex == null
-                ? Lang_Utils.getText(Lang_Constants.TextType.B0890)
-                : (Lang_Utils.getPlayerTeamName(teamIndex) ?? Lang_Constants.UndefinedError),
-            );
+            if (teamIndex == null) {
+                this._labelVisionTeam.setLangText(Lang_TextType.TextType.B0890);
+            } else {
+                this._labelVisionTeam.setText(Lang_Utils.getPlayerTeamName(teamIndex) ?? Lang_Constants.UndefinedError);
+            }
 
             group.arrangeItems();
             this._layoutButton.arrangeItems();
@@ -417,7 +417,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(war.getWeatherManager().getCurrentWeatherType())?.getIcon() ?? ``);
+        const weatherTypeId = war.getWeatherManager().getCurrentWeatherType();
+        if (weatherTypeId == null) {
+            return;
+        }
+
+        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(weatherTypeId)?.getIcon() ?? ``);
     }
 
     private _updateGroupTimer(): void {
@@ -507,7 +512,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 
     private _setPanelSkinState(state: PanelSkinState): void {
@@ -528,14 +533,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const dataArray             : DataForListPlayer[] = [];
         for (let playerIndex = playerIndexInTurn + 1; playerIndex <= playersCountUnneutral; ++playerIndex) {
             dataArray.push({
-                war,
-                playerIndex,
+                war         : war,
+                playerIndex : playerIndex,
             });
         }
         for (let playerIndex = Players_Constants.PlayerIndex.First; playerIndex < playerIndexInTurn; ++playerIndex) {
             dataArray.push({
-                war,
-                playerIndex,
+                war         : war,
+                playerIndex : playerIndex,
             });
         }
         return dataArray;
@@ -543,7 +548,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 }
 
 interface DataForListPlayer extends Ui_Types_UiListItemData.UiListItemData {
-    war         : MultiPlayerWar_Interface_IMpwWar.IMpwWar;
+    war         : MultiPlayerWar_Model_MpwWar.MpwWar;
     playerIndex : number;
 }
 class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForListPlayer> {

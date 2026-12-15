@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     TileBuffs_Utils_Common,
     WarEvents_Actions_Constants_ModifyTileBuffExpr,
     Lang_Utils,
@@ -6,7 +7,7 @@ import {
     ExpressionParsers_Results_Num,
     ExpressionParsers_Results_NumArray,
     ExpressionParsers_Parser,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Contexts_Tile,
     ExpressionParsers_Contexts_TileBuff,
     type BaseWar_Model_War,
@@ -89,7 +90,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0081, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0081, data.getConTileFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaModifyTileBuffExpr>): string | null {
     if (data == null) {
@@ -97,14 +98,14 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
     }
 
     const additionalText = [
-        `${Lang_Utils.getText(Lang_Constants.TextType.AbnormalStates)}: ${data.getConBuffFilter()}`,
+        `${Lang_Utils.getText(Lang_TextType.TextType.AbnormalStates)}: ${data.getConBuffFilter()}`,
         data.getActBuffType()            ? `${WarEvents_Actions_Constants_ModifyTileBuffExpr.ExpressionInfoDict.ActBuffType.getTitleText()}: ${data.getActBuffType()}`                       : null,
         data.getActExpiringTurnIndex()   ? `${WarEvents_Actions_Constants_ModifyTileBuffExpr.ExpressionInfoDict.ActExpiringTurnIndex.getTitleText()}: ${data.getActExpiringTurnIndex()}`     : null,
         data.getActExpiringPlayerIndex() ? `${WarEvents_Actions_Constants_ModifyTileBuffExpr.ExpressionInfoDict.ActExpiringPlayerIndex.getTitleText()}: ${data.getActExpiringPlayerIndex()}` : null,
         data.getActExtraParams()         ? `${WarEvents_Actions_Constants_ModifyTileBuffExpr.ExpressionInfoDict.ActExtraParams.getTitleText()}: ${data.getActExtraParams()}`                 : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0081, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0081, data.getConTileFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -115,7 +116,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -127,7 +128,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -139,7 +140,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -151,7 +152,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -163,7 +164,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -175,7 +176,7 @@ export function getErrorTip(data: WeaModifyTileBuffExpr, customCounterNameSet: S
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -186,7 +187,7 @@ function evalConTileFilter(action: WeaModifyTileBuffExpr, tile: Tiles_Tile.Tile)
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConTileFilter() ?? ``).eval(new ExpressionParsers_Contexts_Tile.Tile(tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -194,7 +195,7 @@ function evalConBuffFilter(action: WeaModifyTileBuffExpr, tile: Tiles_Tile.Tile,
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConBuffFilter() ?? ``).eval(new ExpressionParsers_Contexts_TileBuff.TileBuff(oldBuff, tile), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -210,7 +211,7 @@ function evalActBuffType(action: WeaModifyTileBuffExpr, tile: Tiles_Tile.Tile, o
         return result instanceof ExpressionParsers_Results_Num.Num
             ? Numbers_Utils.getValueInInt32(result.num)
             : defaultValue;
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -229,7 +230,7 @@ function evalActExpiringTurnIndex(action: WeaModifyTileBuffExpr, tile: Tiles_Til
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -248,7 +249,7 @@ function evalActExpiringPlayerIndex(action: WeaModifyTileBuffExpr, tile: Tiles_T
         } else {
             return defaultValue;
         }
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
@@ -264,17 +265,17 @@ function evalActExtraParams(action: WeaModifyTileBuffExpr, tile: Tiles_Tile.Tile
         return result instanceof ExpressionParsers_Results_NumArray.NumArray
             ? result.numberArray.map(v => Numbers_Utils.getValueInInt32(v))
             : defaultValue;
-    } catch (Exception) {
+    } catch {
         return defaultValue;
     }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(action: WeaModifyTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
+export async function executeAsOuterWar(action: WeaModifyTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
     // nothing to do
 }
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithoutExtraData(action: WeaModifyTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<void> {
+export async function executeAsLocalWar(action: WeaModifyTileBuffExpr, war: BaseWar_Model_War.War, isFast: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const newBuffArrayDict = new Map<Tiles_Tile.Tile, ProtoTileBuff[]>();
     for (const tile of war.getTileMap().getAllTiles()) {
         if (!evalConTileFilter(action, tile)) {
@@ -315,6 +316,7 @@ export async function applyWithoutExtraData(action: WeaModifyTileBuffExpr, war: 
         //     tile.flushDataToView();
         // }
     }
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ tiles : [...newBuffArrayDict.keys()] });
 }
 function createModifiedBuff(action: WeaModifyTileBuffExpr, tile: Tiles_Tile.Tile, oldBuff: ProtoTileBuff): ProtoTileBuff | null {
     const newBuffType               = evalActBuffType(action, tile, oldBuff);

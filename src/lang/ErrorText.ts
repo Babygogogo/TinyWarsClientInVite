@@ -48,6 +48,86 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         "此账号已被禁止登陆",
         "The account is forbidden.",
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000] : [
+        "您已处于登陆状态，不可再次登陆",
+        "You have logged in already.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001] : [
+        "本地快速登录凭证无效，请重试或注册账号",
+        "Invalid local quick-login token. Please retry or register.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002] : [
+        "本地快速登录凭证无效，请重新登录",
+        "Invalid local quick-login token. Please log in again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003] : [
+        "快速登录账号不存在或已绑定正式账号，请使用账号密码登录",
+        "Quick-login account not found or already bound. Please log in with your account and password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0004] : [
+        "请不要频繁创建账号",
+        "Please do not create accounts too often.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0005] : [
+        "快速登录失败，请重试",
+        "Quick login failed. Please retry.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000] : [
+        "本地快速登录凭证已失效，请重新登录",
+        "Local quick-login token is invalid. Please try again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0001] : [
+        "此账号已被禁止登陆",
+        "The account is forbidden.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0002] : [
+        "该账号已绑定正式登录信息，请使用账号密码登录",
+        "This account is already bound. Please log in with your account and password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0000] : [
+        "账号不符合要求，请检查后重试",
+        "Invalid account.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0001] : [
+        "该账号已被注册，请修改后再试",
+        "The account has been registered.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0002] : [
+        "密码不符合要求，请检查后重试",
+        "Invalid password.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0003] : [
+        "昵称不符合要求，请检查后重试",
+        "Invalid nickname.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0004] : [
+        "该昵称已被使用，请修改后再试",
+        "The nickname has been used.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0005] : [
+        "您已经补充过登录信息",
+        "Your login info has already been set.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0006] : [
+        "该账号已被注册，请修改后再试",
+        "The account has been registered.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserCompleteAccount_0007] : [
+        "该昵称已被使用，请修改后再试",
+        "The nickname has been used.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserCompleteAccount_0000] : [
+        "您已经补充过登录信息",
+        "Your login info has already been set.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserCompleteAccount_0001] : [
+        "补充登录信息失败，请重试",
+        "Failed to save login info. Please retry.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.MsgUserSetPassword0003] : [
+        "请先补充登录信息",
+        "Please set your login info first.",
+    ],
     [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserRequestEmailVerificationCode_0000] : [
         `您的请求过于频繁，请稍后重试。`,
         `Your query requests are too frequent. Please retry later.`,
@@ -493,9 +573,21 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `合作模式下，至少要有两个势力由真人玩家控制`,
         `There must be at least 2 human players in the Coop Mode.`,
     ],
+    [Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_27] : [
+        `战役模式下，至少要有一个势力由AI控制`,
+        `There must be at least 1 A.I. player in campaign mode.`,
+    ],
     [Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_28] : [
         `战役模式下，玩家操控的势力必须属于同一个队伍。`,
         `The forces controlled by player must belong to the same team in campaign mode.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_29] : [
+        `RogueLike模式下，至少要有一个势力由AI控制`,
+        `There must be at least 1 A.I. player in RogueLike mode.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.PhWrRuleForPlayers_GetErrorCode_30] : [
+        `RogueLike模式下，必须有且只有一个势力由玩家控制。`,
+        `There must be exactly 1 force controlled by the player in RogueLike mode.`,
     ],
     [Utils_ClientErrorCode.ClientErrorCode.WarRuleHelpers_GetErrorCodeForWarRuleArray_02] : [
         `预设规则数量太多。`,
@@ -565,5 +657,113 @@ export const ErrorText: { [errorCode: number]: string[] } = {
     [Utils_ClientErrorCode.ClientErrorCode.EpNodeCollection_Constructor_01] : [
         `除了最后一个表达式，其他表达式必须是赋值。`,
         `The expressions except the last one must be assignment.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_00] : [
+        `缺少 RogueLike 地图数据。`,
+        `RogueLike map data is missing.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_01] : [
+        `RogueLike 战役 ID 不合法。`,
+        `The RogueLike campaign ID is invalid.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_02] : [
+        `RogueLike 关卡 ID 不合法。`,
+        `The RogueLike level ID is invalid.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_03] : [
+        `RogueLike 地图版本号不合法。`,
+        `The RogueLike map revision is invalid.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_04] : [
+        `已启用的难度数量不合法（需为 1 至 4 个）。`,
+        `The number of enabled difficulties is invalid (must be between 1 and 4).`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_05] : [
+        `存在不合法或重复的难度设置。`,
+        `There is an invalid or duplicate difficulty setting.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_06] : [
+        `难度绑定的预设规则不存在。`,
+        `The preset rule bound to a difficulty does not exist.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_07] : [
+        `不同难度不能绑定同一个预设规则。`,
+        `Different difficulties cannot share the same preset rule.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_08] : [
+        `标准回合数不能小于 1。`,
+        `Standard Turns cannot be less than 1.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_09] : [
+        `标准动作数不能小于 0。`,
+        `Standard Ops cannot be less than 0.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_10] : [
+        `得分倍率(%)不能小于 0。`,
+        `Score Multiplier (%) cannot be less than 0.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_11] : [
+        `保底得分不能小于 0。`,
+        `Guaranteed Score cannot be less than 0.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_12] : [
+        `战后稀有度权重倍率的数量必须为 3。`,
+        `Reward Rarity Multipliers must contain 3 values.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_13] : [
+        `战后稀有度权重倍率不能包含负数。`,
+        `Reward Rarity Multipliers cannot contain negative values.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_14] : [
+        `商店稀有度权重倍率的数量必须为 3。`,
+        `Shop Rarity Multipliers must contain 3 values.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_15] : [
+        `商店稀有度权重倍率不能包含负数。`,
+        `Shop Rarity Multipliers cannot contain negative values.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_16] : [
+        `AI 预设天赋中包含越界或重复的势力编号。`,
+        `AI preset talents contain an out-of-range or duplicate player index.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_17] : [
+        `不能为真人势力配置 AI 预设天赋（仅允许 AI 势力）。`,
+        `AI preset talents cannot be configured for a human force (AI forces only).`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_18] : [
+        `AI 预设天赋条目中天赋列表不能为空。`,
+        `An AI preset talent entry cannot have an empty talent list.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_19] : [
+        `AI 预设天赋中包含无效或重复的天赋 ID。`,
+        `AI preset talents contain an invalid or duplicate talent ID.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_20] : [
+        `AI 预设天赋只能选择已启用且基础权重 > 0 的天赋。`,
+        `AI preset talents must be enabled with base weight > 0.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_21] : [
+        `AI 预设天赋的叠层数量不合法（需为 1 至 100 且不超过该天赋最大叠层数）。`,
+        `AI preset talent stack count is invalid (must be 1–100 and within the talent's max stack count).`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_22] : [
+        `AI 预设天赋与该势力的 CO 不兼容。`,
+        `An AI preset talent is incompatible with that force's CO.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_23] : [
+        `同一 AI 势力的预设天赋存在互斥组冲突。`,
+        `Preset talents for the same AI force have a mutex group conflict.`,
+    ],
+    [Utils_ClientErrorCode.ClientErrorCode.RogueLike_Utils_GetErrorCodeForRogueLikeMapData_24] : [
+        `同一 AI 势力的预设天赋额外 CO 技能总数超出上限（100）。`,
+        `Additional CO skills from preset talents for an AI force exceed the limit (100).`,
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0049] : [
+        `该天赋不能在商店中直接多买一层。`,
+        `This talent cannot be directly purchased again in the shop.`,
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0050] : [
+        `无法获取该天赋：额外 CO 技能数量将超出上限（100）。`,
+        `Cannot acquire this talent: additional CO skills would exceed the limit (100).`,
     ],
 };

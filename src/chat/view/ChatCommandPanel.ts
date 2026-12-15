@@ -2,12 +2,12 @@ import {
     AuxiliaryTypes_ChatToTarget,
     GamePanels_Dict,
     Users_Model,
-    Chat_Model,
+    Chat_Provider,
     Lang_Utils,
     GamePanels_Manager,
-    Chat_Proxy,
+    Chat_Gateway,
     FloatText,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -74,7 +74,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ChatPanel, {
             toTarget : new AuxiliaryTypes_ChatToTarget.ChatToTarget({
                 toUserId : userId,
-            }), 
+            }),
         });
         this.closePanel();
     }
@@ -85,9 +85,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0286),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0286),
             callback   : () => {
-                Chat_Proxy.reqChatDeleteMessage(messageId);
+                Chat_Gateway.reqChatDeleteMessage(messageId);
                 this.closePanel();
             },
         });
@@ -99,17 +99,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         if (navigator?.clipboard?.writeText == null) {
-            FloatText.showLang(Lang_Constants.TextType.A0275);
+            FloatText.showLang(Lang_TextType.TextType.A0275);
             return;
         }
 
         try {
-            const text = Chat_Model.getMessage(messageId)?.getContent();
+            const text = Chat_Provider.getMessage(messageId)?.getContent();
             await navigator.clipboard.writeText(text ?? ``);
 
-            FloatText.showLang(Lang_Constants.TextType.OperationSucceeded);
+            FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
         } catch {
-            FloatText.showLang(Lang_Constants.TextType.A0275);
+            FloatText.showLang(Lang_TextType.TextType.A0275);
         }
     }
 
@@ -139,7 +139,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
         if ((Users_Model.getIsSelfAdmin())                                               ||
             (Users_Model.getIsSelfChatManager())                                         ||
-            ((Chat_Model.getMessage(openData.messageId)?.getFromUserId() ?? 0) === selfUserId)
+            ((Chat_Provider.getMessage(openData.messageId)?.getFromUserId() ?? 0) === selfUserId)
         ) {
             group.addItem(this._btnDeleteMessage, false);
         }
@@ -148,10 +148,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0155);
-        this._btnUserInfo.setLangText(Lang_Constants.TextType.B0224);
-        this._btnPrivateChat.setLangText(Lang_Constants.TextType.B0383);
-        this._btnDeleteMessage.setLangText(Lang_Constants.TextType.B0838);
-        this._btnCopyMessage.setLangText(Lang_Constants.TextType.B1147);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0155);
+        this._btnUserInfo.setLangText(Lang_TextType.TextType.B0224);
+        this._btnPrivateChat.setLangText(Lang_TextType.TextType.B0383);
+        this._btnDeleteMessage.setLangText(Lang_TextType.TextType.B0838);
+        this._btnCopyMessage.setLangText(Lang_TextType.TextType.B1147);
     }
 }

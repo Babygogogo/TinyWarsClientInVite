@@ -1,6 +1,6 @@
 import {
     Helpers_Misc,
-    Geometries_Utils,
+    Geometries_Utils_Common,
     Helpers_PointerInput,
     FloatText,
     Ui_Components_UiContainerBase,
@@ -260,7 +260,7 @@ export abstract class UiScrollerBase extends Ui_Components_UiContainerBase.UiCon
             const touchPoint        = this.globalToLocal(data.stageX, data.stageY);
             const dragStartPoint    = this._dragStartTouchPoint;
             if (dragStartPoint) {
-                const squaredDistance = Geometries_Utils.getSquaredPointDistance2(dragStartPoint, touchPoint);
+                const squaredDistance = Geometries_Utils_Common.getSquaredPointDistance2(dragStartPoint, touchPoint);
                 if (squaredDistance != null) {
                     const trashHold = this.getOptions().dragTrashHold ?? 10;
                     if (squaredDistance > trashHold * trashHold) {

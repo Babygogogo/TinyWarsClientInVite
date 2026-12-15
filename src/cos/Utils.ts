@@ -22,7 +22,8 @@ export function getCoMaxEnergy(coConfig: CoBasicCfg): number {
     const expansionArray = coConfig.getZoneExpansionEnergyList();
     return Math.max(
         expansionArray[expansionArray.length - 1] ?? 0,
-        coConfig.getPowerEnergyList()[1] ?? 0,
+        coConfig.getPowerEnergy() ?? 0,
+        coConfig.getSuperPowerEnergy() ?? 0,
     );
 }
 

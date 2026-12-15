@@ -5,9 +5,9 @@ import {
     WarEvents_Actions_Utils_Common,
     GamePanels_Dict,
     GamePanels_Manager,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type MapEditor_Interface_IMeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -20,7 +20,7 @@ import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/W
 import type { WeaPlayBgm } from "../../proto/schema/CommonProto/WarEvent/WeaPlayBgm.ts";
 
 export interface OpenData {
-    war         : MapEditor_Interface_IMeWar.IMeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     fullData    : WarEventFullData;
     action      : WarEventAction;
 }
@@ -125,10 +125,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0533)} A${this.getOpenData()?.action.getWeaCommonData()?.getActionId()}`);
-        this._btnType.setLangText(Lang_Constants.TextType.B0516);
+        this._labelTitle.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0533)} A${this.getOpenData()?.action.getWeaCommonData()?.getActionId()}`);
+        this._btnType.setLangText(Lang_TextType.TextType.B0516);
 
-        this._btnActBgm.setLangText(Lang_Constants.TextType.B0541);
+        this._btnActBgm.setLangText(Lang_TextType.TextType.B0541);
 
         this._updateLabelDescAndLabelError();
 
@@ -145,7 +145,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const war               = openData.war;
         const errorTip          = WarEvents_Actions_Utils_Common.getErrorTipForAction(openData.fullData, action, war);
         const labelError        = this._labelError;
-        labelError.setText(errorTip || Lang_Utils.getText(Lang_Constants.TextType.B0493));
+        labelError.setText(errorTip || Lang_Utils.getText(Lang_TextType.TextType.B0493));
         labelError.setTextColor(errorTip ? Graphics_Constants.ColorValue.Red : Graphics_Constants.ColorValue.Green);
         this._labelDesc.setText(WarEvents_Actions_Utils_Common.getDetailDescForAction(action, war.getGcData()) || Lang_Constants.UndefinedError);
         this._groupDesc.arrangeItems();
@@ -164,7 +164,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const label = this._labelActBgm;
         if (action.getUseCoBgm()) {
-            label.setLangText(Lang_Constants.TextType.A0262);
+            label.setLangText(Lang_TextType.TextType.A0262);
         } else {
             const code = action.getBgmCode();
             label.setText(code == null

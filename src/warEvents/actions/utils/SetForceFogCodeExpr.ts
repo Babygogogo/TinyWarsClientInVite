@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     FogMaps_Utils,
     WarEvents_Actions_Constants_SetForceFogCodeExpr,
     Lang_Utils,
@@ -6,12 +7,13 @@ import {
     Numbers_Constants,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Parser,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Contexts_War,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
 } from "../../../internal.ts";
 import type { WeaSetForceFogCodeExpr } from "../../../proto/schema/CommonProto/WarEvent/WeaSetForceFogCodeExpr.ts";
+import { ForceFog } from "../../../proto/schema/CommonProto/Structure/ForceFog.ts";
 
 export function checkIsValid(action: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetForceFogCodeExpr>, customCounterNameSet: Set<string>): boolean {
     if (action == null) {
@@ -46,7 +48,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0047, data.getForceFogCode() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0047, data.getForceFogCode() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetForceFogCodeExpr>): string | null {
     if (data == null) {
@@ -57,7 +59,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getTurnsCount() ? `${WarEvents_Actions_Constants_SetForceFogCodeExpr.ExpressionInfoDict.TurnsCount.getTitleText()}: ${data.getTurnsCount()}` : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0047, data.getForceFogCode() ?? Lang_Constants.UndefinedError)}\n${textArray}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0047, data.getForceFogCode() ?? Lang_Constants.UndefinedError)}\n${textArray}`;
 }
 
 export function getErrorTip(data: WeaSetForceFogCodeExpr, customCounterNameSet: Set<string>): string | null {
@@ -69,7 +71,7 @@ export function getErrorTip(data: WeaSetForceFogCodeExpr, customCounterNameSet: 
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -81,7 +83,7 @@ export function getErrorTip(data: WeaSetForceFogCodeExpr, customCounterNameSet: 
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -89,22 +91,24 @@ export function getErrorTip(data: WeaSetForceFogCodeExpr, customCounterNameSet: 
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetForceFogCodeExpr): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetForceFogCodeExpr): Promise<void> {
     // nothing to do
 }
- 
-export async function applyWithoutExtraData(action: WeaSetForceFogCodeExpr, _isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function executeAsLocalWar(action: WeaSetForceFogCodeExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const forceFogCode = getForceFogCode(action.getForceFogCode() ?? ``, war);
     if (forceFogCode == null) {
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
     const turnsCount = getTurnsCount(action.getTurnsCount() ?? ``, war);
     if (turnsCount == null) {
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
     const fogMap = war.getFogMap();
+    const forceFog = ForceFog.fromJson({ forceFogCode : forceFogCode });
     fogMap.setForceFogCode(forceFogCode);
 
     if (turnsCount <= 0) {
@@ -119,9 +123,13 @@ export async function applyWithoutExtraData(action: WeaSetForceFogCodeExpr, _isF
             maxValue : Numbers_Constants.MaxInt32,
             rawValue : turnIndex + turnsCount,
         });
+        forceFog.setExpirePlayerIndex(expirePlayerIndex);
+        forceFog.setExpireTurnIndex(expireTurnIndex);
         fogMap.setForceExpirePlayerIndex(expirePlayerIndex);
         fogMap.setForceExpireTurnIndex(expireTurnIndex);
     }
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ forceFog : forceFog });
 }
 function getForceFogCode(str: string, war: BaseWar_Model_War.War): number | null {
     try {
@@ -134,7 +142,7 @@ function getForceFogCode(str: string, war: BaseWar_Model_War.War): number | null
         }
         return null;
 
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }
@@ -151,7 +159,7 @@ function getTurnsCount(str: string, war: BaseWar_Model_War.War): number | null {
             return null;
         }
 
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }

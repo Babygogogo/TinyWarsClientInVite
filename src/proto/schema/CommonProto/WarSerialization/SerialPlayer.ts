@@ -1,6 +1,10 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../$runtime.js";
+import { OwnedTalentData as $Message$CommonProto$RogueLike$OwnedTalentData, type OwnedTalentDataJson as $Json$CommonProto$RogueLike$OwnedTalentData } from "../RogueLike/OwnedTalentData.js";
 import { GridIdAndMarkTypeId as $Message$CommonProto$Structure$GridIdAndMarkTypeId, type GridIdAndMarkTypeIdJson as $Json$CommonProto$Structure$GridIdAndMarkTypeId } from "../Structure/GridIdAndMarkTypeId.js";
+import { ActiveTalentDraw as $Message$CommonProto$WarSerialization$ActiveTalentDraw, type ActiveTalentDrawJson as $Json$CommonProto$WarSerialization$ActiveTalentDraw } from "./ActiveTalentDraw.js";
+import { PlayerAttributeBonus as $Message$CommonProto$WarSerialization$PlayerAttributeBonus, type PlayerAttributeBonusJson as $Json$CommonProto$WarSerialization$PlayerAttributeBonus } from "./PlayerAttributeBonus.js";
+import { TalentDrawTicket as $Message$CommonProto$WarSerialization$TalentDrawTicket, type TalentDrawTicketJson as $Json$CommonProto$WarSerialization$TalentDrawTicket } from "./TalentDrawTicket.js";
 
 export interface SerialPlayerJson extends $ProtoSchemaJsonBase {
     fund?: number | null | undefined;
@@ -21,6 +25,11 @@ export interface SerialPlayerJson extends $ProtoSchemaJsonBase {
     isSkipTurn?: boolean | null | undefined;
     hiddenGridMarkTypeIdArray: number[];
     markedGridArray: $Json$CommonProto$Structure$GridIdAndMarkTypeId[];
+    playerAttributeBonus?: $Json$CommonProto$WarSerialization$PlayerAttributeBonus | null | undefined;
+    ownedTalentArray: $Json$CommonProto$RogueLike$OwnedTalentData[];
+    pendingTalentDrawTicketArray: $Json$CommonProto$WarSerialization$TalentDrawTicket[];
+    skippedTalentDrawScore?: number | null | undefined;
+    activeTalentDraw?: $Json$CommonProto$WarSerialization$ActiveTalentDraw | null | undefined;
 }
 
 export class SerialPlayer extends $ProtoSchemaBase {
@@ -42,6 +51,11 @@ export class SerialPlayer extends $ProtoSchemaBase {
     private _isSkipTurn?: boolean | null | undefined;
     private _hiddenGridMarkTypeIdArray: number[] = [];
     private _markedGridArray: $Message$CommonProto$Structure$GridIdAndMarkTypeId[] = [];
+    private _playerAttributeBonus?: $Message$CommonProto$WarSerialization$PlayerAttributeBonus | null | undefined;
+    private _ownedTalentArray: $Message$CommonProto$RogueLike$OwnedTalentData[] = [];
+    private _pendingTalentDrawTicketArray: $Message$CommonProto$WarSerialization$TalentDrawTicket[] = [];
+    private _skippedTalentDrawScore?: number | null | undefined;
+    private _activeTalentDraw?: $Message$CommonProto$WarSerialization$ActiveTalentDraw | null | undefined;
 
     public static fromJson(obj: SerialPlayerJson): SerialPlayer {
         return new SerialPlayer().loadJson(obj);
@@ -65,6 +79,11 @@ export class SerialPlayer extends $ProtoSchemaBase {
         this.setIsSkipTurn(obj.isSkipTurn);
         this.setHiddenGridMarkTypeIdArray(obj.hiddenGridMarkTypeIdArray?.concat() ?? []);
         this.setMarkedGridArray(obj.markedGridArray?.map(v => $Message$CommonProto$Structure$GridIdAndMarkTypeId.fromJson(v)) ?? []);
+        this.setPlayerAttributeBonus(obj.playerAttributeBonus != null ? $Message$CommonProto$WarSerialization$PlayerAttributeBonus.fromJson(obj.playerAttributeBonus) : null);
+        this.setOwnedTalentArray(obj.ownedTalentArray?.map(v => $Message$CommonProto$RogueLike$OwnedTalentData.fromJson(v)) ?? []);
+        this.setPendingTalentDrawTicketArray(obj.pendingTalentDrawTicketArray?.map(v => $Message$CommonProto$WarSerialization$TalentDrawTicket.fromJson(v)) ?? []);
+        this.setSkippedTalentDrawScore(obj.skippedTalentDrawScore);
+        this.setActiveTalentDraw(obj.activeTalentDraw != null ? $Message$CommonProto$WarSerialization$ActiveTalentDraw.fromJson(obj.activeTalentDraw) : null);
         return this;
     }
     public override toJson(obj?: SerialPlayerJson): SerialPlayerJson {
@@ -153,6 +172,29 @@ export class SerialPlayer extends $ProtoSchemaBase {
 
         {
             obj.markedGridArray = this.getMarkedGridArray().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getPlayerAttributeBonus();
+            (value != null) && (obj.playerAttributeBonus = value.toJson());
+        }
+
+        {
+            obj.ownedTalentArray = this.getOwnedTalentArray().map(v => v.toJson());
+        }
+
+        {
+            obj.pendingTalentDrawTicketArray = this.getPendingTalentDrawTicketArray().map(v => v.toJson());
+        }
+
+        {
+            const value = this.getSkippedTalentDrawScore();
+            (value != null) && (obj.skippedTalentDrawScore = value);
+        }
+
+        {
+            const value = this.getActiveTalentDraw();
+            (value != null) && (obj.activeTalentDraw = value.toJson());
         }
         return obj;
     }
@@ -307,6 +349,47 @@ export class SerialPlayer extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getPlayerAttributeBonus();
+            if (value != null) {
+                value.toWriter(writer.uint32(154).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getOwnedTalentArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(162).fork()).ldelim();
+                }
+            }
+        }
+
+        {
+            const value = this.getPendingTalentDrawTicketArray();
+            const length = value.length;
+            if (length) {
+                for (let i = 0; i < length; ++i) {
+                    value[i]!.toWriter(writer.uint32(170).fork()).ldelim();
+                }
+            }
+        }
+
+        {
+            const value = this.getSkippedTalentDrawScore();
+            if ((value != null) && (value != 0)) {
+                writer.uint32(192).int32(value);
+            }
+        }
+
+        {
+            const value = this.getActiveTalentDraw();
+            if (value != null) {
+                value.toWriter(writer.uint32(202).fork()).ldelim();
+            }
+        }
+
         return writer;
     }
 
@@ -433,6 +516,32 @@ export class SerialPlayer extends $ProtoSchemaBase {
                         const arr = msg._markedGridArray;
                         arr.push($Message$CommonProto$Structure$GridIdAndMarkTypeId.decode(reader, reader.uint32()));
                     }
+                    break;
+
+                case 19:
+                    msg.setPlayerAttributeBonus($Message$CommonProto$WarSerialization$PlayerAttributeBonus.decode(reader, reader.uint32()));
+                    break;
+
+                case 20:
+                    {
+                        const arr = msg._ownedTalentArray;
+                        arr.push($Message$CommonProto$RogueLike$OwnedTalentData.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 21:
+                    {
+                        const arr = msg._pendingTalentDrawTicketArray;
+                        arr.push($Message$CommonProto$WarSerialization$TalentDrawTicket.decode(reader, reader.uint32()));
+                    }
+                    break;
+
+                case 24:
+                    msg.setSkippedTalentDrawScore(reader.int32());
+                    break;
+
+                case 25:
+                    msg.setActiveTalentDraw($Message$CommonProto$WarSerialization$ActiveTalentDraw.decode(reader, reader.uint32()));
                     break;
 
                 default:
@@ -663,5 +772,59 @@ export class SerialPlayer extends $ProtoSchemaBase {
     }
     public setMarkedGridArray(value: $Message$CommonProto$Structure$GridIdAndMarkTypeId[]): void {
         this._markedGridArray = value;
+    }
+
+    public checkHasPlayerAttributeBonus(): boolean {
+        return this._playerAttributeBonus != null;
+    }
+    public getPlayerAttributeBonus(): $Message$CommonProto$WarSerialization$PlayerAttributeBonus | null | undefined {
+        return this._playerAttributeBonus;
+    }
+    public setPlayerAttributeBonus(value: $Message$CommonProto$WarSerialization$PlayerAttributeBonus | null | undefined): void {
+        this._playerAttributeBonus = value;
+    }
+    public createIfNotExistsPlayerAttributeBonus(): $Message$CommonProto$WarSerialization$PlayerAttributeBonus {
+        return this._playerAttributeBonus ??= new $Message$CommonProto$WarSerialization$PlayerAttributeBonus();
+    }
+
+    public getOwnedTalentArray(): $Message$CommonProto$RogueLike$OwnedTalentData[] {
+        return this._ownedTalentArray;
+    }
+    public setOwnedTalentArray(value: $Message$CommonProto$RogueLike$OwnedTalentData[]): void {
+        this._ownedTalentArray = value;
+    }
+
+    public getPendingTalentDrawTicketArray(): $Message$CommonProto$WarSerialization$TalentDrawTicket[] {
+        return this._pendingTalentDrawTicketArray;
+    }
+    public setPendingTalentDrawTicketArray(value: $Message$CommonProto$WarSerialization$TalentDrawTicket[]): void {
+        this._pendingTalentDrawTicketArray = value;
+    }
+
+    public checkHasSkippedTalentDrawScore(): boolean {
+        return this._skippedTalentDrawScore != null;
+    }
+    public getSkippedTalentDrawScore(): number {
+        return this._skippedTalentDrawScore ?? 0;
+    }
+    public setSkippedTalentDrawScore(value: number | null | undefined): void {
+        if ((value == null) || (value == 0)) {
+            this._skippedTalentDrawScore = null;
+        } else {
+            this._skippedTalentDrawScore = value;
+        }
+    }
+
+    public checkHasActiveTalentDraw(): boolean {
+        return this._activeTalentDraw != null;
+    }
+    public getActiveTalentDraw(): $Message$CommonProto$WarSerialization$ActiveTalentDraw | null | undefined {
+        return this._activeTalentDraw;
+    }
+    public setActiveTalentDraw(value: $Message$CommonProto$WarSerialization$ActiveTalentDraw | null | undefined): void {
+        this._activeTalentDraw = value;
+    }
+    public createIfNotExistsActiveTalentDraw(): $Message$CommonProto$WarSerialization$ActiveTalentDraw {
+        return this._activeTalentDraw ??= new $Message$CommonProto$WarSerialization$ActiveTalentDraw();
     }
 }

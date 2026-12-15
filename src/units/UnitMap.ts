@@ -116,7 +116,7 @@ export class UnitMap {
             }
             loadUnitCounts.set(loaderId, loadCount);
 
-            const unitType          = loadedUnit.getUnitType();
+            const unitType          = loadedUnit.getUnitTypeId();
             const loadUnitCategory  = loader.getLoadUnitCategoryId();
             if ((loadUnitCategory == null)                                          ||
                 (!gameConfig.checkIsUnitTypeInCategory(unitType, loadUnitCategory))
@@ -151,7 +151,10 @@ export class UnitMap {
         playersCountUnneutral   : number;
     }): void {
         this.init({
-            data, gameConfig, mapSize, playersCountUnneutral,
+            data                  : data,
+            gameConfig            : gameConfig,
+            mapSize               : mapSize,
+            playersCountUnneutral : playersCountUnneutral,
         });
     }
 
@@ -203,6 +206,37 @@ export class UnitMap {
         const units: SerialUnit[] = [];
         for (const unit of this.getAllUnits()) {
             units.push(unit.serialize());
+        }
+
+        return SerialUnitMap.fromJson({
+            units               : units.map(v => v.toJson()),
+            nextUnitId          : this.getNextUnitId(),
+            unitCustomNameArray : this.getUnitCustomNameArray()?.map(v => v.toJson()) ?? [],
+        });
+    }
+    public serializeForTeamIndexes(teamIndexes: Set<number>): SerialUnitMap {
+        const war   = this.getWar();
+        const units : SerialUnit[] = [];
+        for (const column of this._getMap()) {
+            for (const unit of column) {
+                if (unit == null) {
+                    continue;
+                }
+
+                const gridIndex = unit.getGridIndex();
+                if (Visibilities_Utils.checkIsUnitOnMapVisibleToTeams({
+                    war                 : war,
+                    gridIndex           : gridIndex,
+                    unitType            : unit.getUnitTypeId(),
+                    unitPlayerIndex     : unit.getPlayerIndex(),
+                    isDiving            : unit.getIsDiving(),
+                    isInvisible         : unit.checkIsInvisible(gridIndex),
+                    observerTeamIndexes : teamIndexes,
+                })) {
+                    units.push(unit.serialize());
+                    units.push(...this.getUnitsLoadedByLoader(unit, true).map(loadedUnit => loadedUnit.serialize()));
+                }
+            }
         }
 
         return SerialUnitMap.fromJson({
@@ -365,7 +399,7 @@ export class UnitMap {
         const war = this.getWar();
         return (Visibilities_Utils.checkIsUnitOnMapVisibleToTeam({
             war               : war,
-            unitType          : unit.getUnitType(),
+            unitType          : unit.getUnitTypeId(),
             isDiving          : unit.getIsDiving(),
             isInvisible       : unit.checkIsInvisible(gridIndex),
             observerTeamIndex : war.getPlayerInTurn().getTeamIndex(),
@@ -411,6 +445,21 @@ export class UnitMap {
         });
         return units;
     }
+    public getUnitGridIdArrayForEachTeam(): Map<number, Set<number>> {
+        const gridIdsForEachTeam = new Map<number, Set<number>>();
+        const mapSize           = this.getMapSize();
+        this._forEachUnitOnMap(unit => {
+            const teamIndex = unit.getTeamIndex();
+            let gridIds     = gridIdsForEachTeam.get(teamIndex);
+            if (gridIds == null) {
+                gridIds = new Set<number>();
+                gridIdsForEachTeam.set(teamIndex, gridIds);
+            }
+            gridIds.add(unit.getGridIndex().getGridId(mapSize));
+        });
+        return gridIdsForEachTeam;
+    }
+
     public getAllUnitsLoaded(): Units_Unit.Unit[] {
         const units: Units_Unit.Unit[] = [];
         this._forEachUnitLoaded(unit => units.push(unit));
@@ -420,6 +469,11 @@ export class UnitMap {
         const units = this.getAllUnitsOnMap();
         this._forEachUnitLoaded(unit => units.push(unit));
         return units;
+    }
+
+    public getAllDestroyedUnitIdArray(originUnits: Set<Units_Unit.Unit>): number[] {
+        const unitIdsOnMap = new Set(this.getAllUnitsOnMap().map(v => v.getUnitId()));
+        return [...originUnits].map(v => v.getUnitId()).filter(v => (this.getUnitLoadedById(v) == null) && (!unitIdsOnMap.has(v)));
     }
 
     public setUnitLoaded(unit: Units_Unit.Unit): void {
@@ -473,7 +527,7 @@ export class UnitMap {
         }
     }
     /** 返回被移除的unit；若不再需要该unit，则必须手动调用stopRunning */
-    public removeUnitOnMap(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, removeView: boolean): Units_Unit.Unit | null {
+    public deleteUnitOnMap(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, removeView: boolean): Units_Unit.Unit | null {
         const unit = this.getUnitOnMap(gridIndex);
         this._getMap()[gridIndex.getX()][gridIndex.getY()] = null;
 
@@ -488,7 +542,7 @@ export class UnitMap {
     }
 
     /** 返回被移除的unit；若不再需要该unit，则必须手动调用stopRunning */
-    public removeUnitLoaded(unitId: number): Units_Unit.Unit {
+    public deleteUnitLoaded(unitId: number): Units_Unit.Unit {
         const loadedUnits   = this.getRawAllUnitsLoaded();
         const unit          = Helpers_Misc.getExisted(loadedUnits.get(unitId));
         loadedUnits.delete(unitId);
@@ -508,9 +562,9 @@ export class UnitMap {
             return null;
         } else {
             if (unit.getLoaderUnitId() == null) {
-                return this.removeUnitOnMap(unit.getGridIndex(), removeView);
+                return this.deleteUnitOnMap(unit.getGridIndex(), removeView);
             } else {
-                return this.removeUnitLoaded(unitId);
+                return this.deleteUnitLoaded(unitId);
             }
         }
     }
@@ -643,5 +697,15 @@ export class UnitMap {
             }
         }
         return coUnits;
+    }
+
+    public checkHasUnitWithTeamIndexesOnAdjacentGrids(origin: AuxiliaryTypes_GridIndex.GridIndex, teamIndexes: Set<number>): boolean {
+        return origin.getAdjacentGrids(this.getMapSize())
+            .map(v => this.getUnitOnMap(v))
+            .some(unit => (unit) && (teamIndexes.has(unit.getTeamIndex())));
+    }
+    public checkHasUnitWithTeamIndexesOnGrid(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, teamIndexes: Set<number>): boolean {
+        const unit = this.getUnitOnMap(gridIndex);
+        return (unit != null) && (teamIndexes.has(unit.getTeamIndex()));
     }
 }

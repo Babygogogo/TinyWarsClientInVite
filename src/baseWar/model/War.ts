@@ -1,27 +1,39 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MapSize,
+    AuxiliaryTypes_VisibleThings,
     BaseWar_Model_BwCommonSettingManager,
     BaseWar_Model_BwDrawVoteManager,
     BaseWar_Model_BwWarStatisticsManager,
     BaseWar_View_WarView,
     BootTimers_Constants,
+    Campaigns_Wars_War,
     Fields_Field,
     FogMaps_FogMap,
+    HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
+    MapEditor_Models_MeWar,
+    MultiPlayerWar_Model_MpwWar,
     NormalMap_Model_NormalMapModel,
     Players_Constants,
+    Players_Player,
     Players_PlayerManager,
     Players_Utils_Common,
-    RandomNumbers_RandomNumberManager,
-    SingleCustomWar_Model_ScwWar,
-    SingleFreeWar_Model_SfwWar,
+    RandomNumbers_Manager,
+    ReplayWar_Model_RwWar,
+    RogueLike_War,
+    SingleCustomWars_War,
+    SingleFreeWars_War,
+    SinglePlayerWars_War,
+    SingleRankedWars_War,
     Sounds_SoundPlayer,
-    TaskObjectives_TaskObjectiveManager,
+    TaskObjectives_Manager,
+    TestWar_Model_TwWar,
     Timer_TimerModel,
-    Turns_TurnManager,
+    Turns_Manager,
     Units_Constants,
     Units_Unit,
     Units_UnitView,
@@ -29,25 +41,20 @@ import {
     Users_Model,
     Users_Utils,
     Utils_ClientErrorCode,
+    Visibilities_Constants,
+    Visibilities_Utils,
     WarOperations_ExecutedWarOpManager,
     WarTypes_Constants,
     Weathers_Manager,
     type ActionPlanners_IActionPlanner,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type BaseWar_Interface_IBwCommonSettingManager,
-    type BaseWar_Interface_IBwCursor,
-    type BaseWar_Interface_IBwDrawVoteManager,
-    type BaseWar_Interface_IBwGridVisualEffect,
-    type BaseWar_Interface_IBwWarEventManager,
-    type BaseWar_Interface_IBwWarStatisticsManager,
+    type BaseWar_Model_BwCursor,
+    type BaseWar_Model_BwGridVisualEffect,
     type GameConfigs_GameConfig,
-    type Players_IPlayer,
-    type Players_IPlayerManager,
-    type TaskObjectives_ITaskObjectiveManager,
     type Tiles_TileMap,
     type Turns_Constants,
-    type Turns_ITurnManager,
     type Units_UnitMap,
+    type WarEvents_Manager,
 } from "../../internal.ts";
 
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -67,16 +74,15 @@ type DamagePreviewSettings = {
 export abstract class War {
     private readonly _weatherManager        : Weathers_Manager.Manager;
     private readonly _field                 : Fields_Field.Field;
-    private readonly _turnManager           = new Turns_TurnManager.TurnManager();
+    private readonly _turnManager           = new Turns_Manager.Manager();
     private readonly _executedActionManager = new WarOperations_ExecutedWarOpManager.ExecutedWarOpManager();
-    private readonly _randomNumberManager   = new RandomNumbers_RandomNumberManager.RandomNumberManager();
+    private readonly _randomNumberManager   = new RandomNumbers_Manager.Manager();
     private readonly _drawVoteManager       = new BaseWar_Model_BwDrawVoteManager.BwDrawVoteManager();
-    private readonly _taskObjectiveManager  = new TaskObjectives_TaskObjectiveManager.TaskObjectiveManager();
+    private readonly _taskObjectiveManager  = new TaskObjectives_Manager.Manager();
     private readonly _warStatisticsManager  = new BaseWar_Model_BwWarStatisticsManager.BwWarStatisticsManager();
     private readonly _commonSettingManager  = new BaseWar_Model_BwCommonSettingManager.BwCommonSettingManager();
     private readonly _playerManager         = new Players_PlayerManager.PlayerManager();
 
-    private readonly _isNeedView    : boolean;
     private _view                   : BaseWar_View_WarView.WarView | undefined;
 
     private _gameConfig             : GameConfigs_GameConfig.GameConfig | null = null;
@@ -89,7 +95,6 @@ export abstract class War {
     private _overridingBgmCode      : number | null = null;
 
     protected constructor(isNeedView: boolean) {
-        this._isNeedView        = isNeedView;
         this._weatherManager    = new Weathers_Manager.Manager(isNeedView);
         this._field             = new Fields_Field.Field(isNeedView);
 
@@ -105,14 +110,11 @@ export abstract class War {
 
     public abstract init(data: SerialWar, gameConfig: GameConfigs_GameConfig.GameConfig): void;
     public abstract getNormalMapId(): number | null;
-    public abstract getIsNeedExecutedOperations(): boolean;
-    public abstract getIsNeedSeedRandom(): boolean;
     public abstract getCanCheat(): boolean;
     public abstract getShouldSerializeFullInfoForFreeModeGames(): boolean;
-    public abstract getWarEventManager(): BaseWar_Interface_IBwWarEventManager.IBwWarEventManager;
+    public abstract getWarEventManager(): WarEvents_Manager.Manager;
     public abstract getBootRestTime(playerIndex: number): number | null;
     public abstract getSettingsBootTimerParams(): number[];
-    public abstract getIsExecuteActionsWithExtraData(): boolean;
     public abstract updateTilesAndUnitsOnVisibilityChanged(isFastExecute: boolean): void;
 
     protected _baseInit(data: SerialWar, gameConfig: GameConfigs_GameConfig.GameConfig, warType: WarTypes_Constants.WarTypeId): void {
@@ -147,14 +149,10 @@ export abstract class War {
         const instanceWarRule = settingsForCommon.getInstanceWarRule();
         this.getWarEventManager().init(data.getWarEventManager(), instanceWarRule?.getWarEventFullData());
         this.getRandomNumberManager().init({
-            isNeedSeedRandom : this.getIsNeedSeedRandom(),
-            initialState     : data.getSeedRandomInitialState(),
-            currentState     : data.getSeedRandomCurrentState(),
+            initialState : data.getSeedRandomInitialState(),
+            currentState : data.getSeedRandomCurrentState(),
         });
-        this.getExecutedOperationManager().init({
-            isNeedExecutedOperations : this.getIsNeedExecutedOperations(),
-            data                     : data.getExecutedOperationManager(),
-        });
+        this.getExecutedOperationManager().init(data.getExecutedOperationManager());
 
         const playerManager = this.getPlayerManager();
         playerManager.init(data.getPlayerManager(), gameConfig);
@@ -199,9 +197,8 @@ export abstract class War {
             warData.getDrawVoteManager(),
         );
         this.getRandomNumberManager().init({
-            isNeedSeedRandom : this.getIsNeedSeedRandom(),
-            initialState     : warData.getSeedRandomInitialState(),
-            currentState     : warData.getSeedRandomCurrentState(),
+            initialState : warData.getSeedRandomInitialState(),
+            currentState : warData.getSeedRandomCurrentState(),
         });
         this.getWarStatisticsManager().fastInit(warData.getWarStatisticsManager());
         this.getTaskObjectiveManager().fastInit(warData.getTaskObjectiveManager());
@@ -226,10 +223,6 @@ export abstract class War {
     }
     protected _fastInitView(): void {
         this.getView()?.fastInit(this);
-    }
-
-    public getIsNeedView(): boolean {
-        return this._isNeedView;
     }
 
     public getView(): BaseWar_View_WarView.WarView | undefined {
@@ -317,6 +310,7 @@ export abstract class War {
             playersCountUnneutral : this.getPlayerManager().getTotalPlayersCount(false),
             modifiedTime          : timestamp,
             campaignMapData       : null,
+            rogueLikeMapData      : null,
             tileDataArray         : serialTileMap.getTiles().map(v => v.toJson()),
             unitDataArray         : serialUnitMap.getUnits().map(v => v.toJson()),
             templateWarRuleArray  : [{
@@ -358,6 +352,72 @@ export abstract class War {
         this.getView()?.startRunningView();
         this.getField().startRunningView();
         this.getWeatherManager().startRunningView();
+
+        if (this.getView()) {
+            if (this instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
+                const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeam(this, this.getPlayerInTurn().getTeamIndex());
+                for (const tile of this.getTileMap().getAllTiles()) {
+                    tile.setHasFog(!visibleTiles.has(tile));
+                    tile.flushDataToView();
+                }
+
+            } else if (this instanceof MapEditor_Models_MeWar.MeWar) {
+                for (const tile of this.getTileMap().getAllTiles()) {
+                    tile.setHasFog(false);
+                    tile.flushDataToView();
+                }
+
+            } else if (this instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
+                const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeams(this, this.getPlayerManager().getWatcherTeamIndexesForSelf());
+                for (const tile of this.getTileMap().getAllTiles()) {
+                    if (visibleTiles.has(tile)) {
+                        tile.setHasFog(false);
+                    } else {
+                        if (!tile.getHasFog()) {
+                            tile.resetTileDataAsHasFog();
+                        }
+                    }
+                    tile.flushDataToView();
+                }
+
+            } else if (this instanceof ReplayWar_Model_RwWar.RwWar) {
+                const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeam(this, this.getPlayerInTurn().getTeamIndex());
+                for (const tile of this.getTileMap().getAllTiles()) {
+                    tile.setHasFog(!visibleTiles.has(tile));
+                    tile.flushDataToView();
+                }
+
+            } else if (this instanceof Campaigns_Wars_War.War) {
+                this.updateTilesAndUnitsOnVisibilityChanged(false);
+
+            } else if (this instanceof SingleRankedWars_War.War) {
+                this.updateTilesAndUnitsOnVisibilityChanged(false);
+
+            } else if (this instanceof RogueLike_War.War) {
+                this.updateTilesAndUnitsOnVisibilityChanged(false);
+
+            } else if (this instanceof SinglePlayerWars_War.War) {
+                if (this.getView() != null) {
+                    const teamIndexes   = this.getPlayerManager().getWatcherTeamIndexesForSelf();
+                    const visibleUnits  = Visibilities_Utils.getAllUnitsOnMapVisibleToTeams(this, teamIndexes);
+                    for (const unit of this.getUnitMap().getAllUnitsOnMap()) {
+                        unit.setViewVisible(visibleUnits.has(unit));
+                    }
+
+                    const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeams(this, teamIndexes);
+                    for (const tile of this.getTileMap().getAllTiles()) {
+                        tile.setHasFog(!visibleTiles.has(tile));
+                        tile.flushDataToView();
+                    }
+                }
+
+            } else if (this instanceof TestWar_Model_TwWar.TwWar) {
+                // nothing to do
+
+            } else {
+                throw Helpers_Misc.newError(`Invalid war.`);
+            }
+        }
 
         return this;
     }
@@ -413,7 +473,7 @@ export abstract class War {
             }
         }
 
-        return ((!hasAliveHumanPlayer) && (!(this instanceof SingleCustomWar_Model_ScwWar.ScwWar)) && (!(this instanceof SingleFreeWar_Model_SfwWar.SfwWar)))
+        return ((!hasAliveHumanPlayer) && (!(this instanceof SingleCustomWars_War.War)) && (!(this instanceof SingleFreeWars_War.War)))
             || (aliveTeamIndexSet.size <= 1)
             || (this.getDrawVoteManager().checkIsDraw());
     }
@@ -492,10 +552,10 @@ export abstract class War {
     public getPlayersCountUnneutral(): number {
         return this.getPlayerManager().getTotalPlayersCount(false);
     }
-    public getPlayer(playerIndex: number): Players_IPlayer.IPlayer {
+    public getPlayer(playerIndex: number): Players_Player.Player {
         return this.getPlayerManager().getPlayer(playerIndex);
     }
-    public getPlayerInTurn(): Players_IPlayer.IPlayer {
+    public getPlayerInTurn(): Players_Player.Player {
         return this.getPlayerManager().getPlayerInTurn();
     }
     public getPlayerIndexInTurn(): number {
@@ -506,7 +566,7 @@ export abstract class War {
         return (userId != null) && (!Users_Utils.checkIsDummy(userId));
     }
 
-    public getTurnManager(): Turns_ITurnManager.ITurnManager {
+    public getTurnManager(): Turns_Manager.Manager {
         return this._turnManager;
     }
     public getFogMap(): FogMaps_FogMap.FogMap {
@@ -521,10 +581,10 @@ export abstract class War {
     public getActionPlanner(): ActionPlanners_IActionPlanner.IActionPlanner | undefined {
         return this.getField().getActionPlanner();
     }
-    public getGridVisualEffect(): BaseWar_Interface_IBwGridVisualEffect.IBwGridVisualEffect | undefined {
+    public getGridVisualEffect(): BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect | undefined {
         return this.getField().getGridVisualEffect();
     }
-    public getCursor(): BaseWar_Interface_IBwCursor.IBwCursor | undefined {
+    public getCursor(): BaseWar_Model_BwCursor.BwCursor | undefined {
         return this.getField().getCursor();
     }
 
@@ -538,28 +598,28 @@ export abstract class War {
     public getWeatherManager(): Weathers_Manager.Manager {
         return this._weatherManager;
     }
-    public getDrawVoteManager(): BaseWar_Interface_IBwDrawVoteManager.IBwDrawVoteManager {
+    public getDrawVoteManager(): BaseWar_Model_BwDrawVoteManager.BwDrawVoteManager {
         return this._drawVoteManager;
     }
-    public getRandomNumberManager(): RandomNumbers_RandomNumberManager.RandomNumberManager {
+    public getRandomNumberManager(): RandomNumbers_Manager.Manager {
         return this._randomNumberManager;
     }
     public getExecutedOperationManager(): WarOperations_ExecutedWarOpManager.ExecutedWarOpManager {
         return this._executedActionManager;
     }
-    public getTaskObjectiveManager(): TaskObjectives_ITaskObjectiveManager.ITaskObjectiveManager {
+    public getTaskObjectiveManager(): TaskObjectives_Manager.Manager {
         return this._taskObjectiveManager;
     }
     public getField(): Fields_Field.Field {
         return this._field;
     }
-    public getWarStatisticsManager(): BaseWar_Interface_IBwWarStatisticsManager.IBwWarStatisticsManager {
+    public getWarStatisticsManager(): BaseWar_Model_BwWarStatisticsManager.BwWarStatisticsManager {
         return this._warStatisticsManager;
     }
-    public getCommonSettingManager(): BaseWar_Interface_IBwCommonSettingManager.IBwCommonSettingManager {
+    public getCommonSettingManager(): BaseWar_Model_BwCommonSettingManager.BwCommonSettingManager {
         return this._commonSettingManager;
     }
-    public getPlayerManager(): Players_IPlayerManager.IPlayerManager {
+    public getPlayerManager(): Players_PlayerManager.PlayerManager {
         return this._playerManager;
     }
 
@@ -571,10 +631,11 @@ export abstract class War {
         pathNodes       : AuxiliaryTypes_GridIndex.GridIndex[];
         launchUnitId    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
         fuelConsumption : number;
-    }): void {
+    }): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
         const unitMap               = this.getUnitMap();
         const beginningGridIndex    = pathNodes[0];
         const focusUnit             = Helpers_Misc.getExisted(unitMap.getUnit(beginningGridIndex, launchUnitId));
+        const changedThings         = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ units : [focusUnit] });
 
         if (this.getGcData().getSystemCfg().getIsPathVisionEnabled()) {
             this.getFogMap().updateMapFromPathsByUnitAndPath({
@@ -586,9 +647,9 @@ export abstract class War {
 
         focusUnit.setCurrentFuel(focusUnit.getCurrentFuel() - fuelConsumption);
         if (launchUnitId == null) {
-            unitMap.removeUnitOnMap(beginningGridIndex, false);
+            unitMap.deleteUnitOnMap(beginningGridIndex, false);
         } else {
-            unitMap.removeUnitLoaded(launchUnitId);
+            unitMap.deleteUnitLoaded(launchUnitId);
         }
 
         if (pathNodes.length > 1) {
@@ -597,19 +658,24 @@ export abstract class War {
             focusUnit.setGridIndex(endingGridIndex);
             for (const unit of unitMap.getUnitsLoadedByLoader(focusUnit, true)) {
                 unit.setGridIndex(endingGridIndex);
+                changedThings.addUnit(unit);
             }
 
             if (launchUnitId == null) {
-                this.getTileMap().getTile(beginningGridIndex).updateOnUnitLeave();
+                const tile = this.getTileMap().getTile(beginningGridIndex);
+                tile.updateOnUnitLeave();
+                changedThings.addTile(tile);
             }
         }
+
+        return changedThings;
     }
     public async showTempUnitMoveAnimation({ movingUnitAndPath, aiming, callback }: {
         movingUnitAndPath : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MovingUnitAndPath>;
         aiming            : AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_GridIndex.GridIndex[]>;
         callback          : ((tempUnitView: Units_UnitView.UnitView | undefined) => void | Promise<void>) | undefined;
     }): Promise<void> {
-        if (movingUnitAndPath == null) {
+        if ((this.getView() == null) || (movingUnitAndPath == null)) {
             await callback?.(undefined);
             return;
         }
@@ -770,7 +836,7 @@ export abstract class War {
                 }
             }
             if (idleUnitsCount) {
-                hints.push(Lang_Utils.getFormattedText(Lang_Constants.TextType.F0006, idleUnitsCount));
+                hints.push(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0006, idleUnitsCount));
             }
         }
 
@@ -795,9 +861,10 @@ export abstract class War {
                 for (const unitType of unitTypeArray) {
                     const costModifier  = player.getUnitCostModifier(unitType);
                     const cfgCost       = Helpers_Misc.getExisted(gameConfig.getUnitTemplateCfg(unitType)?.getProductionCost());
+                    const baseCost      = Math.max(0, cfgCost + player.getUnitCostOffset(unitType));
                     const minCost       = effectiveCoSkill
-                        ? Math.floor(cfgCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
-                        : Math.floor(cfgCost * costModifier);
+                        ? Math.floor(baseCost * costModifier * minNormalizedHp * (effectiveCoSkill.getCostMultiplierPct()) / Units_Constants.Hp.Normalizer / 100)
+                        : Math.floor(baseCost * costModifier);
                     if (minCost <= currentFund) {
                         const tileType = tile.getTileTypeId();
                         if (!idleBuildingsDict.has(tileType)) {
@@ -813,7 +880,7 @@ export abstract class War {
             const textArrayForBuildings: string[] = [];
             for (const [tileType, gridIndexArray] of idleBuildingsDict) {
                 textArrayForBuildings.push(Lang_Utils.getFormattedText(
-                    Lang_Constants.TextType.F0007, gridIndexArray.length,
+                    Lang_TextType.TextType.F0007, gridIndexArray.length,
                     Lang_Utils.getTileName(tileType, gameConfig),
                     gridIndexArray.map(v => `(${v.getX()}, ${v.getY()})`).join(`, `)),
                 );
@@ -823,7 +890,92 @@ export abstract class War {
             }
         }
 
-        hints.push(Lang_Utils.getText(Lang_Constants.TextType.A0024));
+        hints.push(Lang_Utils.getText(Lang_TextType.TextType.A0024));
         return hints.join(`\n\n`);
+    }
+
+    public getVisibleThingsForEachTeam(): Map<number, AuxiliaryTypes_VisibleThings.VisibleThings> {
+        const allTeamIndexes  = this.getPlayerManager().getAllTeamIndexes(false);
+        const visibilityDict  = new Map<number, number[][]>();
+        const result          = new Map<number, AuxiliaryTypes_VisibleThings.VisibleThings>();
+        const fogMap          = this.getFogMap();
+        for (const teamIndex of allTeamIndexes) {
+            const visibilityMap = fogMap.getMergedVisibilityMapForTeams(new Set([teamIndex]));
+            visibilityDict.set(teamIndex, visibilityMap);
+            result.set(teamIndex, new AuxiliaryTypes_VisibleThings.VisibleThings(new Set(), new Set(), visibilityMap));
+        }
+
+        const unitMap   = this.getUnitMap();
+        const tileMap   = this.getTileMap();
+        const hasFog    = fogMap.checkHasFogCurrently();
+        for (const column of tileMap.getMap()) {
+            for (const tile of column) {
+                const gridIndex = tile.getGridIndex();
+                for (const teamIndex of allTeamIndexes) {
+                    const teamIndexes   = new Set([teamIndex]);
+                    let isVisible       = false;
+                    if ((!hasFog)                                                                   ||
+                        (teamIndexes.has(tile.getTeamIndex()))                                      ||
+                        (unitMap.checkHasUnitWithTeamIndexesOnGrid(gridIndex, teamIndexes))         ||
+                        (unitMap.checkHasUnitWithTeamIndexesOnAdjacentGrids(gridIndex, teamIndexes))
+                    ) {
+                        isVisible = true;
+                    } else {
+                        const visibility = visibilityDict.get(teamIndex)![gridIndex.getX()][gridIndex.getY()];
+                        if ((visibility == Visibilities_Constants.VisibilityTypeId.Penetrating)                             ||
+                            ((visibility == Visibilities_Constants.VisibilityTypeId.Inside) && (!tile.checkIsUnitHider()))
+                        ) {
+                            isVisible = true;
+                        }
+                    }
+
+                    if (isVisible) {
+                        result.get(teamIndex)!.getTiles().add(tile);
+                    }
+                }
+            }
+        }
+
+        const isLoadedUnitVisibleInFog = true;
+        for (const unit of unitMap.getAllUnitsOnMap()) {
+            const unitTeamIndex = unit.getTeamIndex();
+            const gridIndex     = unit.getGridIndex();
+            const tile          = tileMap.getTile(gridIndex);
+            for (const teamIndex of allTeamIndexes) {
+                let isVisible = false;
+                if ((teamIndex == unitTeamIndex)                                                            ||
+                    (teamIndex == tile.getTeamIndex())                                                      ||
+                    (unitMap.checkHasUnitWithTeamIndexesOnAdjacentGrids(gridIndex, new Set([teamIndex])))
+                ) {
+                    isVisible = true;
+                } else {
+                    if ((unit.getIsDiving()) || (unit.checkIsInvisible(gridIndex))) {
+                        // Do nothing.
+                    } else {
+                        const visibility = visibilityDict.get(teamIndex)![gridIndex.getX()][gridIndex.getY()];
+                        if ((visibility == Visibilities_Constants.VisibilityTypeId.Penetrating)                                                     ||
+                            ((visibility == Visibilities_Constants.VisibilityTypeId.Inside) && (!tile.checkCanHideUnitType(unit.getUnitTypeId())))
+                        ) {
+                            isVisible = true;
+                        }
+                    }
+                }
+
+                if (isVisible) {
+                    const units = result.get(teamIndex)!.getUnits();
+                    units.add(unit);
+                    if ((!hasFog)                   ||
+                        (isLoadedUnitVisibleInFog)  ||
+                        (teamIndex == unitTeamIndex)
+                    ) {
+                        for (const loadedUnit of unitMap.getUnitsLoadedByLoader(unit, true)) {
+                            units.add(loadedUnit);
+                        }
+                    }
+                }
+            }
+        }
+
+        return result;
     }
 }

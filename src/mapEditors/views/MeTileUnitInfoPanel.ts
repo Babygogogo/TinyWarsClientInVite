@@ -2,8 +2,8 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_Misc,
-    Lang_Constants,
-    MapEditor_Model_MeModel,
+    Lang_Constants, Lang_TextType,
+    MapEditor_Models_MeModel,
     Tiles_Constants_Common,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
@@ -12,8 +12,8 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     type GameConfigs_GameConfig,
-    type MapEditor_Interface_IMeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -25,7 +25,7 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    war     : MapEditor_Interface_IMeWar.IMeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -90,7 +90,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B1244);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B1244);
     }
 
     private async _updateListTile(): Promise<void> {
@@ -156,7 +156,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _updateListUnit(): Promise<void> {
         const dict = new Map<number, Map<number, DataForUnitRenderer>>();
         for (const unit of this.getOpenData()?.war.getUnitMap().getAllUnits() ?? []) {
-            const unitType = unit.getUnitType();
+            const unitType = unit.getUnitTypeId();
             if (!dict.has(unitType)) {
                 dict.set(unitType, new Map());
             }
@@ -267,7 +267,7 @@ class TileRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 
 interface DataForUnitRenderer extends Ui_Types_UiListItemData.UiListItemData {
     count           : number;
-    dataForDrawUnit : MapEditor_Model_MeTypes.DataForDrawUnit;
+    dataForDrawUnit : MapEditor_Models_MeTypes.DataForDrawUnit;
 }
 class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForUnitRenderer> {
     private readonly _group!        : Ui_Interfaces_IUiContainer.IUiContainer;
@@ -313,7 +313,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         }
 
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MeChooseUnitPanel);
-        Helpers_Misc.getExisted(MapEditor_Model_MeModel.getWar()).getDrawer().setModeDrawUnit(openData.dataForDrawUnit);
+        Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar()).getDrawer().setModeDrawUnit(openData.dataForDrawUnit);
     }
 
     private _updateView(): void {

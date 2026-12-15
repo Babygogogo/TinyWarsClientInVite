@@ -1,26 +1,24 @@
 import {
-    BaseWar_Model_War,
-    BaseWar_Model_BwWarEventManager,
-    FloatText,
-    BootTimers_Constants,
-    type GameConfigs_GameConfig,
-    type BaseWar_Interface_IBwWarEventManager,
     type AuxiliaryTypes_AuxiliaryTypes,
-    Timer_TimerModel,
-    WarOperations_Executors_Executor,
-    Utils_ClientErrorCode,
-    Notifications_Dispatcher,
-    Helpers_Misc,
-    LocalData_Storage,
-    Users_Model,
-    Lang_Utils,
-    Helpers_ProtoSchema_WarSerialization_SerialWar,
-    Sounds_SoundPlayer,
+    BaseWar_Model_War,
+    BootTimers_Constants,
     Egret_Egret,
-    Lang_Constants,
-    type ReplayWar_Interface_IRwWarBase,
+    FloatText,
+    type GameConfigs_GameConfig,
+    HalfwayReplayWar_Model_HrwWar,
+    Helpers_Misc,
+    Helpers_ProtoSchema_WarSerialization_SerialWar,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    LocalData_Storage,
+    Notifications_Dispatcher,
+    Sounds_SoundPlayer,
+    Timer_TimerModel,
+    Users_Model,
+    Utils_ClientErrorCode,
+    WarEvents_Manager,
+    WarOperations_Executors_Executor,
 } from "../../internal.ts";
-
 import { GridMarkData } from "../../proto/schema/CommonProto/Structure/GridMarkData.ts";
 import type { WoContainer } from "../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import { SerialExecutedOperationManager } from "../../proto/schema/CommonProto/WarSerialization/SerialExecutedOperationManager.ts";
@@ -40,8 +38,8 @@ type TurnIndexAndPlayerIndex = {
     playerIndex : number;
 };
 
-export abstract class RwWarBase extends BaseWar_Model_War.War implements ReplayWar_Interface_IRwWarBase.IRwWarBase {
-    private readonly _warEventManager               = new BaseWar_Model_BwWarEventManager.BwWarEventManager();
+export abstract class RwWarBase extends BaseWar_Model_War.War {
+    private readonly _warEventManager               = new WarEvents_Manager.Manager();
     private _srcExecutedOperationArray              : WoContainer[] | null = null;
 
     private _settingsForMcw                         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SettingsForMcw>;
@@ -96,15 +94,12 @@ export abstract class RwWarBase extends BaseWar_Model_War.War implements ReplayW
         });
     }
 
-    public getWarEventManager(): BaseWar_Interface_IBwWarEventManager.IBwWarEventManager {
+    public getWarEventManager(): WarEvents_Manager.Manager {
         return this._warEventManager;
     }
 
     public getCanCheat(): boolean {
         return false;
-    }
-    public getIsNeedExecutedOperations(): boolean {
-        return true;
     }
     public getBootRestTime(): number | null {
         return null;
@@ -153,7 +148,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War implements ReplayW
 
     public getWarOperationDescSuffix(): string {
         const lastOperationId = this._getLastOperationId();
-        return `(${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_Constants.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`;
+        return `(${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_TextType.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`;
     }
 
     public getSettingsForMcw(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<SettingsForMcw> {
@@ -418,7 +413,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War implements ReplayW
 
         if (floatText) {
             const lastOperationId = this._getLastOperationId();
-            FloatText.show(`${Lang_Utils.getText(Lang_Constants.TextType.A0045)} (${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_Constants.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`);
+            FloatText.show(`${Lang_Utils.getText(Lang_TextType.TextType.A0045)} (${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_TextType.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`);
         }
     }
 
@@ -489,14 +484,18 @@ export abstract class RwWarBase extends BaseWar_Model_War.War implements ReplayW
             (this.checkIsInEnd())        ||
             (this.getIsExecutingAction())
         ) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.B0110));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0110));
         } else {
             await this._doExecuteAction(action, isFastExecute);
         }
     }
     private async _doExecuteAction(action: WoContainer, isFastExecute: boolean): Promise<void> {
         this.setNextOperationId(this.getNextOperationId() + 1);
-        await WarOperations_Executors_Executor.checkAndExecute(this, action, isFastExecute);
+        if (this instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
+            await WarOperations_Executors_Executor.checkAndExecuteAsOuterWar(this, action, isFastExecute);
+        } else {
+            await WarOperations_Executors_Executor.checkAndExecuteAsUnifiedWar(this, action, isFastExecute);
+        }
 
         const isInEnd = this.checkIsInEnd();
         if (isInEnd) {

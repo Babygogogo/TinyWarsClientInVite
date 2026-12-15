@@ -1,8 +1,9 @@
 import {
-    type GameConfigs_GameConfig,
-    type Ui_Interfaces_IUiContainerBase,
-    type Helpers_PointerInput,
     type AuxiliaryTypes_AuxiliaryTypes,
+    type GameConfigs_GameConfig,
+    type Geometries_Constants,
+    type Helpers_PointerInput,
+    type Ui_Interfaces_IUiContainerBase,
 } from "../../internal.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
@@ -21,6 +22,14 @@ export interface IUiZoomableMap extends Ui_Interfaces_IUiContainerBase.IUiContai
     }): Promise<void>;
 
     clearMap(): void;
+
+    getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId;
+    setBoardViewTransformId(transformId: Geometries_Constants.BoardViewTransformId): boolean;
+    rotateBoardClockwise90(): boolean;
+    rotateBoardCounterClockwise90(): boolean;
+    flipBoardHorizontal(): boolean;
+    flipBoardVertical(): boolean;
+    resetBoardViewTransform(): boolean;
 
     setContentCursor(style: Helpers_PointerInput.MouseStyleType): void;
     setMouseWheelListenerEnabled(enabled: boolean): void;

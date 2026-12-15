@@ -1,8 +1,7 @@
 import {
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type BaseWar_Interface_IBwCommonSettingManager,
     type AuxiliaryTypes_MapSize,
     Turns_Utils,
     WarOperations_Utils,
@@ -23,7 +22,7 @@ import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/Tem
 import type { WarRuleCommonData } from "../../proto/schema/CommonProto/WarRule/WarRuleCommonData.ts";
 import { SettingsForCommon } from "../../proto/schema/CommonProto/WarSettings/SettingsForCommon.ts";
 
-export class BwCommonSettingManager implements BaseWar_Interface_IBwCommonSettingManager.IBwCommonSettingManager {
+export class BwCommonSettingManager {
     private _war?               : BaseWar_Model_War.War;
     private _settingsForCommon? : SettingsForCommon;
 
@@ -81,7 +80,7 @@ export class BwCommonSettingManager implements BaseWar_Interface_IBwCommonSettin
 
     public serializeForCreateSfw(): SettingsForCommon {
         const war = this._getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const templateWarRule   = war.getRevisedTemplateWarRuleArray(war.getField().getMaxPlayerIndex())[0];
             const settingsForCommon = war.getCommonSettingManager().getSettingsForCommon();
             return SettingsForCommon.fromJson({
@@ -105,7 +104,7 @@ export class BwCommonSettingManager implements BaseWar_Interface_IBwCommonSettin
     }
     public serializeForCreateSfwWithTemplateWarRule(templateWarRule: TemplateWarRule): SettingsForCommon {
         const war = this._getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const settingsForCommon         = war.getCommonSettingManager().getSettingsForCommon();
             const allMapSimpleDialogueArray = war.getMapSimpleDialogueArray();
             return SettingsForCommon.fromJson({
@@ -129,7 +128,7 @@ export class BwCommonSettingManager implements BaseWar_Interface_IBwCommonSettin
     }
     public serializeForCreateMfwWithTemplateWarRule(templateWarRule: TemplateWarRule): SettingsForCommon {
         const war = this._getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const settingsForCommon = war.getCommonSettingManager().getSettingsForCommon();
             return SettingsForCommon.fromJson({
                 turnsLimit         : Turns_Constants.TurnIndex.DefaultLimit,

@@ -5,7 +5,7 @@ import {
     GamePanels_Manager,
     Graphics_Constants,
     Helpers_ImageSource,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Players_Constants,
     Sounds_Constants,
@@ -18,8 +18,8 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Users_Model,
-    type MapEditor_Interface_IMeWar,
-    type MapEditor_Model_MeTypes,
+    type MapEditor_Models_MeWar,
+    type MapEditor_Models_MeTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -32,7 +32,7 @@ import {
 const MAX_RECENT_COUNT = 10;
 
 export interface OpenData {
-    war     : MapEditor_Interface_IMeWar.IMeWar;
+    war     : MapEditor_Models_MeWar.MeWar;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!                      : Ui_Interfaces_IUiImage.IUiImage;
@@ -102,7 +102,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._updateListTileObject();
     }
 
-    public async updateOnChooseTileObject(data: MapEditor_Model_MeTypes.DataForDrawTileObject): Promise<void> {
+    public async updateOnChooseTileObject(data: MapEditor_Models_MeTypes.DataForDrawTileObject): Promise<void> {
         const war = this.getOpenData()?.war;
         if (war == null) {
             return;
@@ -158,7 +158,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onTouchedBtnHelpRealTimeAdjust(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0032),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0032),
         });
     }
 
@@ -166,9 +166,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Private functions.
     ////////////////////////////////////////////////////////////////////////////////
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0283);
-        this._labelRecentTitle.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0372)}:`);
-        this._labelRealTimeAdjust.setLangText(Lang_Constants.TextType.B1121);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0283);
+        this._labelRecentTitle.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0372)}:`);
+        this._labelRealTimeAdjust.setLangText(Lang_TextType.TextType.B1121);
 
         this._groupRealTimeAdjust.arrangeItems();
         this._groupRealTimeAdjustContainer.arrangeItems();
@@ -300,7 +300,7 @@ class PlayerIndexRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 
     protected override _doApplyOpenData(): void {
         const playerIndex = this.getOpenData()?.playerIndex;
-        this._labelPlayerIndex.setText(playerIndex != null ? `P${playerIndex}` : Lang_Utils.getText(Lang_Constants.TextType.B0030));
+        this._labelPlayerIndex.setText(playerIndex != null ? `P${playerIndex}` : Lang_Utils.getText(Lang_TextType.TextType.B0030));
         this._imgBg.loadSource(Helpers_ImageSource.getSkinButtonBackground(playerIndex ?? 0));
     }
 
@@ -311,10 +311,10 @@ class PlayerIndexRenderer extends Ui_Components_UiListItemRenderer.UiListItemRen
 }
 
 interface DataForTileObjectRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    dataForDrawTileObject   : MapEditor_Model_MeTypes.DataForDrawTileObject;
+    dataForDrawTileObject   : MapEditor_Models_MeTypes.DataForDrawTileObject;
     gameConfig              : GameConfigs_GameConfig.GameConfig;
     panel                   : Panel;
-    war                     : MapEditor_Interface_IMeWar.IMeWar;
+    war                     : MapEditor_Models_MeWar.MeWar;
 }
 class TileObjectRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForTileObjectRenderer> {
     private readonly _group!        : Ui_Interfaces_IUiContainer.IUiContainer;

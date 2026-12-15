@@ -1,11 +1,11 @@
 import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_MapSize,
+    AuxiliaryTypes_TileAppearanceInfo,
     Helpers_Collection,
     Helpers_Misc,
     Locations_Constants,
     Locations_Utils,
-    Notifications_Dispatcher,
     Players_Constants,
     Tiles_Constants_Common,
     Tiles_Tile,
@@ -123,8 +123,8 @@ export class TileMap {
         this.forEachTile(tile => tile.startRunning(war));
     }
     public startRunningView(): void {
-        this.getView()?.startRunning();
         this.forEachTile(tile => tile.flushDataToView());
+        this.getView()?.startRunning();
     }
     public stopRunning(): void {
         this.getView()?.stopRunning();
@@ -166,6 +166,20 @@ export class TileMap {
             tileCustomNameArray : this.getTileCustomNameArray()?.map(v => v.toJson()) ?? [],
         });
     }
+    public serializeForTeamIndexes(teamIndexes: Set<number>): SerialTileMap {
+        const map               = this.getMap();
+        const { width, height } = this.getMapSize().getWH();
+        const tilesData         : SerialTile[] = [];
+        for (let x = 0; x < width; ++x) {
+            for (let y = 0; y < height; ++y) {
+                tilesData.push(map[x][y].serializeForTeamIndexes(teamIndexes));
+            }
+        }
+        return SerialTileMap.fromJson({
+            tiles               : tilesData.map(v => v.toJson()),
+            tileCustomNameArray : this.getTileCustomNameArray()?.map(v => v.toJson()) ?? [],
+        });
+    }
     public serializeForCreateSfw(): SerialTileMap {
         const map               = this.getMap();
         const { width, height } = this.getMapSize().getWH();
@@ -200,6 +214,9 @@ export class TileMap {
     }
     public getWar(): BaseWar_Model_War.War {
         return Helpers_Misc.getExisted(this._war);
+    }
+    public getRawWar(): BaseWar_Model_War.War | undefined {
+        return this._war;
     }
 
     private _setMap(newMap: Tiles_Tile.Tile[][]): void {
@@ -389,7 +406,6 @@ export class TileMap {
     public setVisibleGroupedLocationIdArray(idArray: number[]): void {
         this._visibleGroupedLocationIdArray = idArray;
         this.getView()?.resetLocationLayer();
-        Notifications_Dispatcher.dispatch("BwTileMapLocationVisibleSet");
     }
     public getVisibleGroupedLocationIdArray(): number[] {
         return this._visibleGroupedLocationIdArray;
@@ -413,7 +429,6 @@ export class TileMap {
             groupedLocationIdArray[index] &= ~(1 << ((locationId - 1) % Locations_Constants.GroupSize));
         }
         this.getView()?.resetLocationLayer();
-        Notifications_Dispatcher.dispatch("BwTileMapLocationVisibleSet");
     }
     public setAllLocationVisible(isVisible: boolean): void {
         if (!isVisible) {
@@ -422,5 +437,16 @@ export class TileMap {
             const locationIdArray = Helpers_Collection.createRange(Locations_Constants.MinId, Locations_Constants.MaxId + 1, 1);
             this.setVisibleGroupedLocationIdArray(Locations_Utils.encode(locationIdArray));
         }
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public generateAllTileAppearanceInfos(): Map<Tiles_Tile.Tile, AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo> {
+        const tileTypes = new Map<Tiles_Tile.Tile, AuxiliaryTypes_TileAppearanceInfo.TileAppearanceInfo>();
+        for (const column of this.getMap()) {
+            for (const tile of column) {
+                tileTypes.set(tile, tile.getTileAppearanceInfo());
+            }
+        }
+        return tileTypes;
     }
 }

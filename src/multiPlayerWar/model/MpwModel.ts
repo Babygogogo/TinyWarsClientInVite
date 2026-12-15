@@ -1,43 +1,43 @@
 import {
-    type Notifications_Mapping,
-    AuxiliaryTypes_CachedDataAccessor,
-    CoopCustomWar_Model_CcwWar,
-    BootTimers_Constants,
-    GameConfigs_Provider,
-    MultiCustomWar_Model_McwWar,
-    MultiFreeWar_Model_MfwWar,
-    MultiMatchWar_Model_MmwWar,
-    MultiRankWar_Model_MrwWar,
-    FloatText,
-    AutoTourneys_Wars_War,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type Common_View_CommonWarAdvancedSettingsPage,
     type Common_View_CommonWarBasicSettingsPage,
     type Common_View_CommonWarPlayerInfoPage,
-    type AuxiliaryTypes_AuxiliaryTypes,
-    Notifications_Dispatcher,
-    Players_Constants,
-    Wars_Constants,
-    WarOperations_Executors_Executor,
-    Helpers_Misc,
+    type Egret_Egret,
+    type Notifications_Mapping,
+    type Notifications_Types,
+    AutoTourneys_Wars_War,
+    AuxiliaryTypes_CachedDataAccessor,
+    BootTimers_Constants,
+    CoopCustomWar_Model_CcwWar,
+    FloatText,
+    GameConfigs_Provider,
+    GameModes_Utils,
+    GamePanels_Dict,
     GamePanels_Manager,
     HalfwayReplayWar_Model_HrwModel,
-    GamePanels_Dict,
-    Lang_Utils,
-    GameModes_Utils,
-    NormalMap_Model_NormalMapModel,
-    WarRules_Utils_CommonData,
-    Users_Model,
-    WarSettings_Utils_MpwWarSettings,
     Helpers_GameFlow,
+    Helpers_Misc,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    LocalData_Storage,
+    Logger,
+    MultiCustomWar_Model_McwWar,
+    MultiFreeWar_Model_MfwWar,
+    MultiMatchWar_Model_MmwWar,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwProxy,
-    LocalData_Storage,
-    Lang_Constants,
-    Logger,
+    MultiPlayerWar_Model_MpwWar,
+    MultiRankWar_Model_MrwWar,
+    NormalMap_Model_NormalMapModel,
+    Notifications_Dispatcher,
+    Players_Constants,
+    Users_Model,
+    WarOperations_Executors_Executor,
+    WarRules_Utils_CommonData,
+    Wars_Constants,
+    WarSettings_Utils_MpwWarSettings,
     WarTypes_Constants,
-    type Egret_Egret,
-    type MultiPlayerWar_Interface_IMpwWar,
-    type Notifications_Types,
 } from "../../internal.ts";
 
 import type { MpwWarProgressInfo } from "../../proto/schema/CommonProto/MultiPlayerWar/MpwWarProgressInfo.ts";
@@ -91,7 +91,7 @@ const _unitStatisticsAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedData
 });
 
 const _cachedActions        : WoContainer[] = [];
-let _war                    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Interface_IMpwWar.IMpwWar>;
+let _war                    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Model_MpwWar.MpwWar>;
 let _cachedSyncWarData      : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwCommonSyncWarResponse>;
 
 export function init(): void {
@@ -303,19 +303,19 @@ export function updateOnMsgMpwCommonSetGridMarkList(data: MpwCommonSetGridMarkLi
 export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroadcastGameStartResponse): Promise<void> {
     const desc = await getGameStartDesc(data);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-        getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0392),
+        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0392),
         getContent : () => desc,
         callback   : async () => {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
-                title   : Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                content : Lang_Utils.getText(Lang_Constants.TextType.A0040),
+                title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
             });
 
             const warData = await getOngoingWarData(data.getWarId() ?? 0);
             if (warData) {
                 Helpers_GameFlow.gotoMultiPlayerWar(warData);
             } else {
-                FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             }
 
             GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
@@ -1196,7 +1196,7 @@ export async function createDataForCommonWarPlayerInfoPage(warId: AuxiliaryTypes
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for managing war.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function loadWar(data: SerialWar): Promise<MultiPlayerWar_Interface_IMpwWar.IMpwWar> {
+export async function loadWar(data: SerialWar): Promise<MultiPlayerWar_Model_MpwWar.MpwWar> {
     if (getWar()) {
         Logger.warn(`MpwModel.loadWar() another war has been loaded already!`);
         unloadWar();
@@ -1218,10 +1218,10 @@ export function unloadWar(): void {
     }
 }
 
-export function getWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Interface_IMpwWar.IMpwWar> {
+export function getWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Model_MpwWar.MpwWar> {
     return _war;
 }
-function _setWar(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Interface_IMpwWar.IMpwWar>): void {
+function _setWar(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Model_MpwWar.MpwWar>): void {
     _war = war;
 }
 
@@ -1299,7 +1299,7 @@ export function updateOnMsgMpwExecuteWarOperation(container: WoContainer, warId:
     }
 }
 
-async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IMpwWar.IMpwWar, actionList: WoContainer[]): Promise<void> {
+async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar.MpwWar, actionList: WoContainer[]): Promise<void> {
     if ((!war.getIsRunning()) || (war.getIsEnded()) || (war.getIsExecutingAction())) {
         return;
     }
@@ -1324,8 +1324,8 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
         if (status === Wars_Constants.SyncStatusId.EndedOrNotExists) {
             war.setIsEnded(true);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
-                getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0035),
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                 callback   : () => {
                     Helpers_GameFlow.gotoMyWarListPanel(war.getWarType());
                 },
@@ -1335,8 +1335,8 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
         } else if (status === Wars_Constants.SyncStatusId.NotJoined) {
             war.setIsEnded(true);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
-                getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0037),
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => {
                     Helpers_GameFlow.gotoMyWarListPanel(war.getWarType());
                 },
@@ -1351,7 +1351,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
                     throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 1.`);
                 } else {
                     await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                    FloatText.showLang(Lang_Constants.TextType.A0038);
+                    FloatText.showLang(Lang_TextType.TextType.A0038);
                 }
                 return;
 
@@ -1362,13 +1362,13 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
                         throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 2.`);
                     } else {
                         await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                        FloatText.showLang(Lang_Constants.TextType.A0036);
+                        FloatText.showLang(Lang_TextType.TextType.A0036);
                     }
                     return;
 
                 } else {
                     if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                        FloatText.showLang(Lang_Constants.TextType.A0038);
+                        FloatText.showLang(Lang_TextType.TextType.A0038);
                     } else {
                         // Nothing to do.
                     }
@@ -1379,7 +1379,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
         } else if (status === Wars_Constants.SyncStatusId.Synchronized) {
             const requestType = syncWarData.getRequestType() as Wars_Constants.SyncRequestTypeId;
             if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                FloatText.showLang(Lang_Constants.TextType.A0038);
+                FloatText.showLang(Lang_TextType.TextType.A0038);
             } else {
                 // Nothing to do.
             }
@@ -1389,8 +1389,8 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
             // Something wrong!!
             war.setIsEnded(true);
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
-                getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0037),
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => Helpers_GameFlow.gotoLobby(),
             });
             return;
@@ -1402,7 +1402,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
         return;
     }
 
-    await WarOperations_Executors_Executor.checkAndExecute(war, container, false);
+    await WarOperations_Executors_Executor.checkAndExecuteAsOuterWar(war, container, false);
 
     if (!war.getIsEnded()) {
         if (war.getIsRunning()) {
@@ -1413,11 +1413,11 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
         const callbackForReplay = () => Helpers_GameFlow.gotoRwReplayListPanel();
         if (war.getDrawVoteManager().checkIsDraw()) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getTitle          : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                getContent        : () => Lang_Utils.getText(Lang_Constants.TextType.A0030),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_Constants.TextType.B0588),
+                getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0030),
+                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
                 callback          : callbackForGoBack,
-                getTextForCancel  : () => Lang_Utils.getText(Lang_Constants.TextType.B0092),
+                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0092),
                 callbackOnCancel  : callbackForReplay,
             });
         } else {
@@ -1425,20 +1425,20 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
             const selfPlayer = war.getPlayerManager().getPlayerByUserId(selfUserId);
             if (selfPlayer == null) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getTitle          : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                    getContent        : () => Lang_Utils.getText(Lang_Constants.TextType.A0035),
-                    getTextForConfirm : () => Lang_Utils.getText(Lang_Constants.TextType.B0588),
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                    getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
                     callback          : callbackForGoBack,
-                    getTextForCancel  : () => Lang_Utils.getText(Lang_Constants.TextType.B0092),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0092),
                     callbackOnCancel  : callbackForReplay,
                 });
             } else {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                    getTitle          : () => Lang_Utils.getText(Lang_Constants.TextType.B0088),
-                    getContent        : () => selfPlayer.getAliveState() === Players_Constants.AliveStateId.Dead ? Lang_Utils.getText(Lang_Constants.TextType.A0023) : Lang_Utils.getText(Lang_Constants.TextType.A0022),
-                    getTextForConfirm : () => Lang_Utils.getText(Lang_Constants.TextType.B0588),
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
+                    getContent        : () => selfPlayer.getAliveState() === Players_Constants.AliveStateId.Dead ? Lang_Utils.getText(Lang_TextType.TextType.A0023) : Lang_Utils.getText(Lang_TextType.TextType.A0022),
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
                     callback          : callbackForGoBack,
-                    getTextForCancel  : () => Lang_Utils.getText(Lang_Constants.TextType.B0092),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0092),
                     callbackOnCancel  : callbackForReplay,
                 });
             }
@@ -1446,7 +1446,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Interface_IM
     }
 }
 
-function createWarByWarData(data: SerialWar): MultiPlayerWar_Interface_IMpwWar.IMpwWar {
+function createWarByWarData(data: SerialWar): MultiPlayerWar_Model_MpwWar.MpwWar {
     if (data.getSettingsForMcw()) {
         return new MultiCustomWar_Model_McwWar.McwWar(true);
     } else if (data.getSettingsForMrw()) {
@@ -1475,10 +1475,10 @@ async function getGameStartDesc(data: MpwCommonBroadcastGameStartResponse): Prom
 
     const normalMapId = data.getNormalMapId();
     return [
-        Lang_Utils.getFormattedText(Lang_Constants.TextType.F0027, normalMapId != null
+        Lang_Utils.getFormattedText(Lang_TextType.TextType.F0027, normalMapId != null
             ? await NormalMap_Model_NormalMapModel.getMapNameInCurrentLanguage(normalMapId)
-            : Lang_Utils.getText(Lang_Constants.TextType.B0557)),
+            : Lang_Utils.getText(Lang_TextType.TextType.B0557)),
         ...playerArray,
-        Lang_Utils.getText(Lang_Constants.TextType.A0125),
+        Lang_Utils.getText(Lang_TextType.TextType.A0125),
     ].join("\n");
 }

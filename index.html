@@ -7,6 +7,7 @@
   <meta name="viewport"
     content="width=device-width,initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="full-screen" content="true" />
   <meta name="x5-fullscreen" content="true" />
   <meta name="360-fullscreen" content="true" />
@@ -17,7 +18,7 @@
   <style>
     html,
     body {
-      -ms-touch-action: none;
+      touch-action: none;
       background: #000000;
       padding: 0;
       border: 0;
@@ -75,8 +76,6 @@
       width: 237px;
       height: 4px;
       margin: 23px auto 0;
-      -webkit-border-radius: 4.528125px;
-      -moz-border-radius: 4.528125px;
       border-radius: 4.528125px;
       background: #343234;
     }
@@ -86,8 +85,6 @@
       width: 237px;
       height: 100%;
       background: #fbd067;
-      -webkit-border-radius: 4.528125px;
-      -moz-border-radius: 4.528125px;
       border-radius: 4.528125px;
     }
 
@@ -97,9 +94,14 @@
     }
 
     .line-scale {
-      transition: All 16s ease-in-out;
+      transition: transform 16s ease-in-out;
       transform: scale(1, 1);
       transform-origin: 0% 0%;
+    }
+
+    .loading-description {
+      color: #f69638;
+      font-size: x-small;
     }
 
     .clickme {
@@ -107,17 +109,112 @@
     }
 
     #TextInputContainer {
+      top: 0;
+      left: 0;
       width: 100%;
       height: 100%;
       position: fixed;
       pointer-events: none;
+      touch-action: none;
+      background-color: rgba(0, 0, 0, 0);
+      transition: background-color 0.12s ease;
+    }
+
+    #TextInputContainer.tw-mobile-input-active {
+      background-color: rgba(0, 0, 0, 0.65);
+    }
+
+    .tw-mobile-input-card {
+      position: absolute;
+      display: none;
+      flex-direction: column;
+      box-sizing: border-box;
+      padding: 10px;
+      border-radius: 10px;
+      background: #232E42;
+      border: 1.5px solid #6F88B2;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+
+    .tw-mobile-input-field {
+      position: static;
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1.5px solid #597099;
+      background: #364560;
+      color: #FFFFFF;
+      caret-color: #FBD067;
+      outline: none;
+      line-height: 1.4;
+      touch-action: pan-y;
+    }
+
+    .tw-mobile-input-field:focus {
+      border-color: #8FB3F0;
+      box-shadow: 0 0 0 2px rgba(143, 179, 240, 0.25);
+    }
+
+    .tw-mobile-input-field::placeholder {
+      color: rgba(215, 228, 250, 0.55);
+    }
+
+    .tw-mobile-input-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 8px;
+      min-height: 30px;
+    }
+
+    .tw-mobile-input-counter {
+      font-size: 12px;
+      line-height: 1;
+      color: rgba(215, 228, 250, 0.78);
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    .tw-mobile-input-counter.is-limit {
+      color: #FBD067;
+      font-weight: bold;
+    }
+
+    .tw-mobile-input-confirm-btn {
+      margin-left: auto;
+      padding: 6px 16px;
+      min-height: 30px;
+      border: 1px solid #8FB3F0;
+      border-radius: 6px;
+      background: #4B6FA8;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      font-family: system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tw-mobile-input-confirm-btn:active {
+      background: #3A5A8C;
+      transform: scale(0.97);
     }
 
     #TransparentTouchLayer {
+      top: 0;
+      left: 0;
       width: 100%;
       height: 100%;
       position: fixed;
       pointer-events: none;
+      touch-action: none;
     }
   </style>
 </head>
@@ -137,24 +234,10 @@
       <div id="loadingContent" class="fullWidth">
         <div id="loadingTxt">
           Welcome to the web version of Advance Wars: Days of Ruin.
-          <font color="#f69638" size="1">
-            <script>
-              function sclick() {
-                location.href = "";
-              }
-            </script>
-            <span id="loadingDesTxt"><a class="clickme" href="javascript:sclick();">Now loading... Got
-                stuck? Touch me to refresh<br></a></span>
-          </font>
+          <span class="loading-description"><a class="clickme" href="">Now loading... Got
+              stuck? Touch me to refresh<br></a></span>
           欢迎游玩《高级战争：毁灭之日》网页版！
-          <font color="#f69638" size="1">
-            <script>
-              function sclick() {
-                location.href = "";
-              }
-            </script>
-            <span id="loadingDesTxt"><a class="clickme" href="javascript:sclick();">游戏加载中……若卡住，请点我刷新<br></a></span>
-          </font>
+          <span class="loading-description"><a class="clickme" href="">游戏加载中……若卡住，请点我刷新<br></a></span>
         </div>
         <div id="loadingBarCon">
           <div id="loadingBar" class="addTransition"></div>

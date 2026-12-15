@@ -1,10 +1,10 @@
 import {
     ActionPlanners_Constants,
     ActionPlanners_States_Idle,
-    CoSkills_Constants,
     HalfwayReplayWar_Model_HrwWar,
+    type CoSkills_Constants,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
     SinglePlayerWars_War,
@@ -36,7 +36,7 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             return ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget;
 
         } else if (
-            (war instanceof MapEditor_Model_MeWar.MeWar)  ||
+            (war instanceof MapEditor_Models_MeWar.MeWar)  ||
             (war instanceof TestWar_Model_TwWar.TwWar)
         ) {
             return ActionPlanners_Constants.StateId.Idle;
@@ -82,7 +82,8 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
     public cancel(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner): void {
         const arr = actionPlanner.getCoActiveSkillTargetGridIndexArray();
         if (arr?.length) {
-            actionPlanner.deleteCoActiveSkillTargetGridIndex(arr[arr.length - 1]);
+            actionPlanner.popCoActiveSkillTargetGridIndex();
+            updateCursorTargetAreaRadius(actionPlanner);
             actionPlanner.updateView();
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
         } else {
@@ -104,21 +105,24 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
     public doApplyOnTap(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
         const currState = actionPlanner.getStateId();
         if (currState === ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget) {
-            if (actionPlanner.checkHasCoActiveSkillTargetGridIndex(gridIndex)) {
-                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);
-            } else {
-                const maxTargetsCount = Helpers_Misc.getExisted(actionPlanner.getMaxCoActiveSkillTargetsCount());
-                if ((actionPlanner.getCoActiveSkillTargetGridIndexArray()?.length ?? 0) < maxTargetsCount) {
+            const targetGridIndexArray  = actionPlanner.getCoActiveSkillTargetGridIndexArray() ?? [];
+            const maxTargetsCount       = Helpers_Misc.getExisted(actionPlanner.getMaxCoActiveSkillTargetsCount());
+            if (targetGridIndexArray.length < maxTargetsCount) {
+                const startIndex                    = actionPlanner.getCurrentCoActiveSkillTargetRange()?.startIndex ?? 0;
+                const isDuplicateInCurrentSkill     = targetGridIndexArray.slice(startIndex).some(v => v.checkIsEqual(gridIndex));
+                if (isDuplicateInCurrentSkill) {
+                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);
+                } else {
                     actionPlanner.addCoActiveSkillTargetGridIndex(gridIndex);
                     Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
+                }
+            } else {
+                if ((actionPlanner.checkHasCoActiveSkillTargetGridIndex(gridIndex)) || (maxTargetsCount !== 1)) {
+                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);
                 } else {
-                    if (maxTargetsCount !== 1) {
-                        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);
-                    } else {
-                        actionPlanner.clearCoActiveSkillTargetGridIndexArray();
-                        actionPlanner.addCoActiveSkillTargetGridIndex(gridIndex);
-                        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
-                    }
+                    actionPlanner.clearCoActiveSkillTargetGridIndexArray();
+                    actionPlanner.addCoActiveSkillTargetGridIndex(gridIndex);
+                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
                 }
             }
 
@@ -126,9 +130,7 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             throw Helpers_Misc.newError(`Invalid currState: ${currState}`);
         }
 
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[actionPlanner.getCoActiveSkillTypeId() === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        updateCursorTargetAreaRadius(actionPlanner);
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
@@ -143,9 +145,7 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
             throw Helpers_Misc.newError(`Invalid currState: ${currState}`);
         }
 
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[actionPlanner.getCoActiveSkillTypeId() === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        updateCursorTargetAreaRadius(actionPlanner);
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
@@ -160,25 +160,31 @@ export class ChoosingCoActiveSkillTarget implements ActionPlanners_States_IState
         if (currState !== ActionPlanners_Constants.StateId.ChoosingUnitAction) {
             throw Helpers_Misc.newError(`Invalid currState: ${currState}`);
         } else {
+            actionPlanner.clearCoActiveSkillTargetGridIndexArray();
             actionPlanner.setCoActiveSkillSkillType(coSkillTypeId);
         }
 
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[coSkillTypeId === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
+        updateCursorTargetAreaRadius(actionPlanner);
 
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
         actionPlanner.updateView();
     }
 
     public doApplyOnTouchButton(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, coSkillTypeId: CoSkills_Constants.SkillTypeId): void {
-        const war = actionPlanner.getWar();
-        const arr = war.getPlayerInTurn().getCoBasicCfg().getPowerSkillTargetsRadiusArray();
-        war.getCursor()?.getView().setTargetAreaRadius(arr[coSkillTypeId === CoSkills_Constants.SkillTypeId.Power ? 0 : 1] ?? 0);
-
+        actionPlanner.clearCoActiveSkillTargetGridIndexArray();
         actionPlanner.setCoActiveSkillSkillType(coSkillTypeId);
+        updateCursorTargetAreaRadius(actionPlanner);
+
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingCoActiveSkillTarget);
 
         actionPlanner.updateView();
     }
+}
+
+function updateCursorTargetAreaRadius(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner): void {
+    const war           = actionPlanner.getWar();
+    const skillType     = Helpers_Misc.getExisted(actionPlanner.getCoActiveSkillTypeId());
+    const player        = actionPlanner.getFocusUnitOnMap()?.getPlayer() ?? war.getPlayerInTurn();
+    const selectedCount = actionPlanner.getCoActiveSkillTargetGridIndexArray()?.length ?? 0;
+    war.getCursor()?.getView().setTargetAreaRadius(player.getPowerSkillTargetRadius(skillType, selectedCount));
 }

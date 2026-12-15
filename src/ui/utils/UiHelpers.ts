@@ -2,7 +2,7 @@ import {
     Graphics_Utils,
     Graphics_Constants,
     Numbers_Constants,
-    Geometries_Utils,
+    Geometries_Utils_Common,
     Stages_StageManager,
     Ui_Components_UiContainerBase,
     Ui_Components_UiImage,
@@ -131,10 +131,10 @@ export function getAabbToParent({ unscaledWidth, unscaledHeight, scaleX, scaleY,
     const radians           = rotationInDegree * Numbers_Constants.DegToRad;
     const sinValue          = Math.sin(radians);
     const cosValue          = Math.cos(radians);
-    const { x: x1, y: y1 }  = Geometries_Utils.getRotatedPoint(tempX1, tempY1, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
-    const { x: x2, y: y2 }  = Geometries_Utils.getRotatedPoint(tempX1, tempY2, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
-    const { x: x3, y: y3 }  = Geometries_Utils.getRotatedPoint(tempX2, tempY1, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
-    const { x: x4, y: y4 }  = Geometries_Utils.getRotatedPoint(tempX2, tempY2, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
+    const { x: x1, y: y1 }  = Geometries_Utils_Common.getRotatedPoint(tempX1, tempY1, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
+    const { x: x2, y: y2 }  = Geometries_Utils_Common.getRotatedPoint(tempX1, tempY2, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
+    const { x: x3, y: y3 }  = Geometries_Utils_Common.getRotatedPoint(tempX2, tempY1, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
+    const { x: x4, y: y4 }  = Geometries_Utils_Common.getRotatedPoint(tempX2, tempY2, sinValue, cosValue, anchorOffsetX, anchorOffsetY);
     const minX              = Math.min(x1, x2, x3, x4);
     const minY              = Math.min(y1, y2, y3, y4);
     const maxX              = Math.max(x1, x2, x3, x4);

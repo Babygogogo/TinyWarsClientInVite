@@ -1,21 +1,21 @@
 import {
-    Users_Utils,
-    Helpers_NoSleep,
-    Tween_Executor,
-    LocalData_Storage,
-    GamePanels_Dict,
-    Lang_Utils,
-    Sounds_SoundPlayer,
-    Helpers_PointerInput,
-    GamePanels_Manager,
-    Users_Proxy,
-    Users_Model,
-    Sounds_Constants,
     FloatText,
-    Lang_Constants,
+    GamePanels_Dict,
+    GamePanels_Manager,
     Graphics_Constants,
-    Ui_Components_UiPanel,
+    Helpers_NoSleep,
+    Helpers_PointerInput,
+    Lang_TextType,
+    Lang_Utils,
+    LocalData_Storage,
+    Sounds_Constants,
+    Sounds_SoundPlayer,
     Timer_TimerModel,
+    Tween_Executor,
+    Ui_Components_UiPanel,
+    Users_Model,
+    Users_Proxy,
+    Users_Utils,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -43,6 +43,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnForgetPassword!        : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _groupButton!              : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _btnGuest!                 : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnRegister!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnLogin!                 : Ui_Interfaces_IUiButton.IUiButton;
 
@@ -50,10 +51,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",     callback : this._onNotifyLanguageChanged },
             { type : "MsgUserLogin",        callback : this._onMsgUserLogin },
-            { type : "MsgUserLoginAsGuest", callback : this._onMsgUserLoginAsGuest },
+            { type : "MsgUserSilentLogin",  callback : this._onMsgUserSilentLogin },
         ]);
         this._setUiListenerArray([
             { ui : this._groupLogin,             callback : this._onTouchedGroupLogin,            mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
+            { ui : this._btnGuest,               callback : this._onTouchedBtnGuest },
             { ui : this._btnLogin,               callback : this._onTouchedBtnLogin },
             { ui : this._btnRegister,            callback : this._onTouchedBtnRegister },
             { ui : this._btnForgetPassword,      callback : this._onTouchedBtnForgetPassword },
@@ -90,10 +92,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onMsgUserLogin(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0000));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0000));
         this._btnLogin.setIsTouchEnabled(false);
     }
-    private _onMsgUserLoginAsGuest(): void {
+    private _onMsgUserSilentLogin(): void {
         this._onMsgUserLogin();
     }
     private _onNotifyLanguageChanged(): void {
@@ -104,16 +106,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.init();
     }
 
+    private _onTouchedBtnGuest(): void {
+        Helpers_NoSleep.enable();
+
+        const silentToken = LocalData_Storage.getSilentLoginToken();
+        if (silentToken) {
+            Users_Model.setSelfSilentLoginToken(silentToken);
+        }
+        Users_Proxy.reqUserSilentLogin(silentToken, false);
+    }
+
     private _onTouchedBtnLogin(): void {
         Helpers_NoSleep.enable();
 
         const account  = this._inputAccount.getInputText() ?? ``;
         const password = this._inputPassword.getInputText() ?? ``;
         if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0001));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0001));
         } else {
             if (!Users_Utils.checkIsPasswordValid(password)) {
-                FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0003));
+                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0003));
             } else {
                 LocalData_Storage.setAccount(account);
                 LocalData_Storage.setPassword(password);
@@ -144,12 +156,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._btnLogin.setLangText(Lang_Constants.TextType.B0173);
-        this._btnRegister.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0174)}*`);
-        this._btnForgetPassword.setLangText(Lang_Constants.TextType.B0626);
-        this._labelRememberPassword.setLangText(Lang_Constants.TextType.B0172);
-        this._labelAccount.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0170)}:`);
-        this._labelPassword.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0171)}:`);
+        this._btnGuest.setLangText(Lang_TextType.TextType.B1487);
+        this._btnLogin.setLangText(Lang_TextType.TextType.B0173);
+        this._btnRegister.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0174)}*`);
+        this._btnForgetPassword.setLangText(Lang_TextType.TextType.B0626);
+        this._labelRememberPassword.setLangText(Lang_TextType.TextType.B0172);
+        this._labelAccount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0170)}:`);
+        this._labelPassword.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0171)}:`);
     }
 
     protected async _showOpenAnimation(): Promise<void> {

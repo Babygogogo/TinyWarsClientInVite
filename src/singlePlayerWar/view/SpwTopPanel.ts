@@ -3,7 +3,8 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
-    Chat_Model,
+    RogueLike_War,
+    Chat_Provider,
     CoSkills_Constants,
     FloatText,
     ForceSkins_Utils,
@@ -13,16 +14,17 @@ import {
     Helpers_GameFlow,
     Helpers_ImageSource,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Players_Constants,
-    SingleCustomWar_Model_ScwWar,
-    SingleFreeWar_Model_SfwWar,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    SingleCustomWars_War,
+    SingleFreeWars_War,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerMode_Model_SpmProxy,
-    SinglePlayerWars_Provider,
     SinglePlayerWars_War,
-    SingleRankWar_Model_SrwWar,
+    SingleRankedWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Turns_Constants,
@@ -32,6 +34,7 @@ import {
     Ui_Utils_UiSkinHelpers,
     Users_Model,
     Utils_ClientErrorCode,
+    WarOperations_AutoWarOpManager,
     WarTypes_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
@@ -46,7 +49,6 @@ import {
 } from "../../internal.ts";
 
 import { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
-
 
 enum PanelSkinState {
     Normal,
@@ -106,7 +108,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwCoIdChanged",                   callback : this._onNotifyBwCoIdChanged },
             { type : "BwForceWeatherTypeChanged",       callback : this._onNotifyBwForceWeatherTypeChanged },
             { type : "BwOverridingSkinIdChanged",       callback : this._onNotifyBwOverridingSkinIdChanged },
+            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
+            { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
             { type : "MsgChatGetAllReadProgressList",   callback : this._onNotifyMsgChatGetAllReadProgressList },
             { type : "MsgChatUpdateReadProgress",       callback : this._onNotifyMsgChatUpdateReadProgress },
             { type : "MsgChatGetAllMessages",           callback : this._onNotifyMsgChatGetAllMessages },
@@ -116,6 +120,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgSpmSaveSfw",                   callback : this._onNotifyMsgSpmSaveSfw },
             { type : "MsgSpmSaveSrw",                   callback : this._onNotifyMsgSpmSaveSrw },
             { type : "MsgCampaignSaveWar",              callback : this._onNotifyMsgCampaignSaveWar },
+            { type : "MsgRlwSaveWar",                   callback : this._onNotifyMsgRlwSaveWar },
         ]);
         this._setUiListenerArray([
             { ui : this._btnWeather,         callback : this._onTouchedBtnWeather },
@@ -196,9 +201,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwOverridingSkinIdChanged(): void {
         this._updateImgSkinAndCo();
     }
+    private _onNotifyBwPlayerTalentDrawChanged(): void {
+        this._updateGroupScore();
+    }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateLabelFundAndAddFund();
         this._updateGroupScore();
+    }
+    private _onNotifySpwRetractStateLoaded(): void {
+        this._updateView();
     }
 
     private _onNotifyMsgChatGetAllReadProgressList(): void {
@@ -215,7 +226,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onNotifyMsgSpmCreateSfw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmCreateSfw"]>): void {
-        FloatText.showLang(Lang_Constants.TextType.OperationSucceeded);
+        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
 
         const war = this.getOpenData()?.war;
         if (war == null) {
@@ -225,6 +236,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const data = (Helpers_Misc.getExisted(e.data)).msg;
         if (war.getSaveSlotIndex() == null) {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
+            war.getView()?.saveBoardViewTransformId();
 
             if (war.getSaveSlotExtraData() == null) {
                 war.setSaveSlotExtraData(data.getExtraData() ?? null);
@@ -232,16 +244,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
     private _onNotifyMsgSpmSaveScw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0073));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
     private _onNotifyMsgSpmSaveSfw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0073));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
     private _onNotifyMsgSpmSaveSrw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0073));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
     private _onNotifyMsgCampaignSaveWar(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0073));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
+    }
+    private _onNotifyMsgRlwSaveWar(): void {
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -254,7 +269,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.Weather),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.Weather),
             getContent : () => desc,
         });
     }
@@ -285,7 +300,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onTouchedGroupScore(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0997),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0997),
         });
     }
 
@@ -319,12 +334,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _onTouchedBtnSave(): Promise<void> {
         if (!this._checkCanDoAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0273));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0273));
             return;
         }
 
         const war = this.getOpenData()?.war;
         if (war == null) {
+            return;
+        }
+
+        if (war instanceof RogueLike_War.War) {
+            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwSaveWar),
+                getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
+                callback   : () => RogueLike_Mains_Gateway.reqRlwSaveWar(war, war.getSaveSlotExtraData()),
+            });
             return;
         }
 
@@ -351,8 +375,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0260),
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0071),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0260),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0071),
             callback   : () => {
                 const warType = war.getWarType();
                 if ((warType === WarTypes_Constants.WarTypeId.ScwFog) || (warType === WarTypes_Constants.WarTypeId.ScwStd)) {
@@ -372,31 +396,68 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _onTouchedBtnLoad(): Promise<void> {
         if (!this._checkCanDoAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0273));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0273));
             return;
         }
 
         const war = this.getOpenData()?.war;
         if (war == null) {
-            FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+            return;
+        }
+
+        if (war instanceof RogueLike_War.War) {
+            const save = await RogueLike_Mains_Provider.getUserSave();
+            const worldSave = save?.worldSave ?? null;
+            const warSave   = save?.warSave ?? null;
+            if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0261),
+                    getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0072),
+                    getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwLoadWarSave),
+                    getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    showButtonClose   : true,
+                    callback          : () => {
+                        Helpers_GameFlow.gotoSinglePlayerWar({
+                            slotIndex         : null,
+                            warData           : RogueLike_Mains_Provider.decodeWarSaveData(warSave),
+                            slotExtraData     : warSave.getExtraData() ?? null,
+                            overridingBgmCode : war.getOverridingBgmCode(),
+                        });
+                    },
+                    callbackOnCancel : () => {
+                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                            callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                        });
+                    },
+                });
+            } else {
+                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
+                    getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1040),
+                    callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
+                });
+            }
             return;
         }
 
         const slotIndex = war.getSaveSlotIndex();
         if (slotIndex == null) {
-            FloatText.showLang(Lang_Constants.TextType.A0930);
+            FloatText.showLang(Lang_TextType.TextType.A0930);
             return;
         }
 
         const slotInfo = await SinglePlayerMode_Model_SpmModel.getSlotFullData(slotIndex);
         if (slotInfo == null) {
-            FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0303));
+            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0303));
             return;
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getTitle   : () => Lang_Utils.getText(Lang_Constants.TextType.B0261),
-            getContent : () => Lang_Utils.getText(Lang_Constants.TextType.A0072),
+            getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0261),
+            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0072),
             callback   : () => {
                 Helpers_GameFlow.gotoSinglePlayerWar({
                     slotIndex         : slotInfo.slotIndex,
@@ -434,7 +495,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateGroupPauseAi();
 
         if (!isPaused) {
-            SinglePlayerWars_Provider.checkAndHandleAutoActionsAndRobotRecursively(war);
+            WarOperations_AutoWarOpManager.generateAndRunAutoOps(war);
         }
     }
 
@@ -466,7 +527,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(war.getWeatherManager().getCurrentWeatherType())?.getIcon() ?? ``);
+        const weatherTypeId = war.getWeatherManager().getCurrentWeatherType();
+        if (weatherTypeId == null) {
+            return;
+        }
+
+        this._btnWeather.setIconSource(war.getGcData().getWeatherCfg(weatherTypeId)?.getIcon() ?? ``);
     }
 
     private async _updateListPlayer(): Promise<void> {
@@ -474,7 +540,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateLabelTurnIndex(): void {
-        this._labelTurnIndex.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B0191)} ${this.getOpenData()?.war.getTurnManager().getTurnIndex()}`);
+        this._labelTurnIndex.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0191)} ${this.getOpenData()?.war.getTurnManager().getTurnIndex()}`);
         this._groupPlayer.arrangeItems();
     }
 
@@ -485,8 +551,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             group.setIsVisible(false);
             return;
         }
-        if ((!(war instanceof SingleFreeWar_Model_SfwWar.SfwWar))  &&
-            (!(war instanceof SingleCustomWar_Model_ScwWar.ScwWar))
+        if ((!(war instanceof SingleFreeWars_War.War))  &&
+            (!(war instanceof SingleCustomWars_War.War))
         ) {
             group.setIsVisible(false);
             return;
@@ -494,11 +560,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         group.setIsVisible(true);
 
-        this._labelPauseAiTitle.setLangText(Lang_Constants.TextType.B1399);
+        this._labelPauseAiTitle.setLangText(Lang_TextType.TextType.B1399);
 
         const labelPauseAi  = this._labelPauseAi;
         const isPaused      = war.getIsAiPaused();
-        labelPauseAi.setLangText(isPaused ? Lang_Constants.TextType.Yes : Lang_Constants.TextType.No);
+        labelPauseAi.setLangText(isPaused ? Lang_TextType.TextType.Yes : Lang_TextType.TextType.No);
         labelPauseAi.setTextColor(isPaused ? Graphics_Constants.ColorValue.Yellow : Graphics_Constants.ColorValue.White);
 
         this._layoutPauseAi.arrangeItems();
@@ -516,15 +582,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             group.setIsVisible(false);
             return;
         }
-        if ((!(war instanceof SingleRankWar_Model_SrwWar.SrwWar)) &&
-            (!(war instanceof Campaigns_Wars_War.War))
+        if ((!(war instanceof SingleRankedWars_War.War)) &&
+            (!(war instanceof Campaigns_Wars_War.War)) &&
+            (!(war instanceof RogueLike_War.War))
         ) {
             group.setIsVisible(false);
             return;
         }
 
         group.setIsVisible(true);
-        this._labelScore.setText(`${Lang_Utils.getText(Lang_Constants.TextType.B1114)} ${war.calculateTotalScore()}`);
+        this._labelScore.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1114)} ${war.calculateTotalScore()}`);
     }
 
     private _updateLabelFundAndAddFund(): void {
@@ -595,7 +662,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateBtnChat(): void {
-        this._btnChat.setRedVisible(Chat_Model.checkHasUnreadMessage());
+        this._btnChat.setRedVisible(Chat_Provider.checkHasUnreadMessage());
     }
 
     private _setPanelSkinState(state: PanelSkinState): void {
@@ -616,14 +683,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const dataArray             : DataForListPlayer[] = [];
         for (let playerIndex = playerIndexInTurn + 1; playerIndex <= playersCountUnneutral; ++playerIndex) {
             dataArray.push({
-                war,
-                playerIndex,
+                war         : war,
+                playerIndex : playerIndex,
             });
         }
         for (let playerIndex = Players_Constants.PlayerIndex.First; playerIndex < playerIndexInTurn; ++playerIndex) {
             dataArray.push({
-                war,
-                playerIndex,
+                war         : war,
+                playerIndex : playerIndex,
             });
         }
         return dataArray;

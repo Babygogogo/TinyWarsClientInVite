@@ -13,6 +13,7 @@ export interface UserSelfInfoJson extends $ProtoSchemaJsonBase {
     userRelationInfo?: $Json$CommonProto$User$UserRelationInfo | null | undefined;
     userComplexInfo?: $Json$CommonProto$User$UserComplexInfo | null | undefined;
     emailAddress?: string | null | undefined;
+    isSilentAccount?: boolean | null | undefined;
 }
 
 export class UserSelfInfo extends $ProtoSchemaBase {
@@ -25,6 +26,7 @@ export class UserSelfInfo extends $ProtoSchemaBase {
     private _userRelationInfo?: $Message$CommonProto$User$UserRelationInfo | null | undefined;
     private _userComplexInfo?: $Message$CommonProto$User$UserComplexInfo | null | undefined;
     private _emailAddress?: string | null | undefined;
+    private _isSilentAccount?: boolean | null | undefined;
 
     public static fromJson(obj: UserSelfInfoJson): UserSelfInfo {
         return new UserSelfInfo().loadJson(obj);
@@ -39,6 +41,7 @@ export class UserSelfInfo extends $ProtoSchemaBase {
         this.setUserRelationInfo(obj.userRelationInfo != null ? $Message$CommonProto$User$UserRelationInfo.fromJson(obj.userRelationInfo) : null);
         this.setUserComplexInfo(obj.userComplexInfo != null ? $Message$CommonProto$User$UserComplexInfo.fromJson(obj.userComplexInfo) : null);
         this.setEmailAddress(obj.emailAddress);
+        this.setIsSilentAccount(obj.isSilentAccount);
         return this;
     }
     public override toJson(obj?: UserSelfInfoJson): UserSelfInfoJson {
@@ -87,6 +90,11 @@ export class UserSelfInfo extends $ProtoSchemaBase {
         {
             const value = this.getEmailAddress();
             (value != null) && (obj.emailAddress = value);
+        }
+
+        {
+            const value = this.getIsSilentAccount();
+            (value != null) && (obj.isSilentAccount = value);
         }
         return obj;
     }
@@ -155,6 +163,13 @@ export class UserSelfInfo extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getIsSilentAccount();
+            if (value != null) {
+                writer.uint32(80).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -202,6 +217,10 @@ export class UserSelfInfo extends $ProtoSchemaBase {
 
                 case 9:
                     msg.setEmailAddress(reader.string());
+                    break;
+
+                case 10:
+                    msg.setIsSilentAccount(reader.bool());
                     break;
 
                 default:
@@ -315,5 +334,15 @@ export class UserSelfInfo extends $ProtoSchemaBase {
     }
     public setEmailAddress(value: string | null | undefined): void {
         this._emailAddress = value;
+    }
+
+    public checkHasIsSilentAccount(): boolean {
+        return this._isSilentAccount != null;
+    }
+    public getIsSilentAccount(): boolean | null | undefined {
+        return this._isSilentAccount;
+    }
+    public setIsSilentAccount(value: boolean | null | undefined): void {
+        this._isSilentAccount = value;
     }
 }

@@ -4,7 +4,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Sounds_Constants,
     Sounds_SoundPlayer,
     TestWar_Model_TwWar,
@@ -29,7 +29,7 @@ export class ChoosingTileProductionTarget implements ActionPlanners_States_IStat
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     public getNextStateIdOnTap(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): ActionPlanners_Constants.StateId {
         const war = actionPlanner.getWar();
-        if ((war instanceof MapEditor_Model_MeWar.MeWar) ||
+        if ((war instanceof MapEditor_Models_MeWar.MeWar) ||
             (war instanceof TestWar_Model_TwWar.TwWar)
         ) {
             return ActionPlanners_Constants.StateId.Idle;

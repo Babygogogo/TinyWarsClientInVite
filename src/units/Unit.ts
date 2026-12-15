@@ -5,19 +5,28 @@ import {
     type AuxiliaryTypes_GridIndexAndWeight,
     AuxiliaryTypes_MovableArea,
     AuxiliaryTypes_UnitVisionInfo,
+    type BaseWar_Model_War,
     Cos_Constants,
     CoSkills_Constants,
-    CoSkills_Utils_Common,
-    CoSkills_Utils_Persistent_SelfCanCoBoard,
-    CoSkills_Utils_Persistent_SelfUnitAttackRange,
-    CoSkills_Utils_Persistent_SelfUnitCaptureAmount,
-    CoSkills_Utils_Persistent_SelfUnitDefense,
-    CoSkills_Utils_Persistent_SelfUnitFuelConsumption,
-    CoSkills_Utils_Persistent_SelfUnitLuckRange,
-    CoSkills_Utils_Persistent_SelfUnitMoveRange,
-    CoSkills_Utils_Persistent_SelfUnitOffense,
-    CoSkills_Utils_Persistent_SelfUnitVision,
-    type BaseWar_Model_War,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AttackRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CaptureAmounts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingCosts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingPermissions,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_DefensePercentOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_FuelConsumptions,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToCounterAttacks,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Invisibilities,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts,
+    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions,
     type GameConfigs_GameConfig,
     Helpers_Collection,
     Helpers_Misc,
@@ -26,7 +35,7 @@ import {
     Notifications_Dispatcher,
     Numbers_Constants,
     Numbers_Utils,
-    type Players_IPlayer,
+    Players_Player,
     type Tiles_Tile,
     Tiles_Utils_Common,
     UnitBuffs_Constants,
@@ -161,7 +170,7 @@ export class Unit {
         return Units_Utils_Serialization.create({
             gridIndex   : this.getGridIndex().toProto().toJson(),
             playerIndex : this.getPlayerIndex(),
-            unitType    : this.getUnitType(),
+            unitType    : this.getUnitTypeId(),
             unitId      : this.getUnitId(),
 
             actionState  : this.getActionState(),
@@ -214,20 +223,20 @@ export class Unit {
         return Helpers_Misc.getExisted(this._templateCfg);
     }
 
-    public getUnitType(): number {
+    public getUnitTypeId(): number {
         return this.getTemplateCfg().getUnitTypeId();
     }
     private _getDamageChartCfg(): { [armorType: number]: { [weaponType: number]: DamageChartCfg } } {
-        return Helpers_Misc.getExisted(this.getGcData().getDamageChartCfgs(this.getUnitType()));
+        return Helpers_Misc.getExisted(this.getGcData().getDamageChartCfgs(this.getUnitTypeId()));
     }
     private _getBuildableTileCfg(): { [srcBaseType: number]: { [srcObjectType: number]: BuildableTileCfg } } | null {
-        return this.getGcData().getBuildableTileCfgs(this.getUnitType());
+        return this.getGcData().getBuildableTileCfgs(this.getUnitTypeId());
     }
     private _getVisionBonusCfg(): { [tileType: number]: VisionBonusCfg } | null {
-        return this.getGcData().getVisionBonusCfg(this.getUnitType());
+        return this.getGcData().getVisionBonusCfg(this.getUnitTypeId());
     }
 
-    public getPlayer(): Players_IPlayer.IPlayer {
+    public getPlayer(): Players_Player.Player {
         return this.getWar().getPlayer(this.getPlayerIndex());
     }
 
@@ -423,14 +432,15 @@ export class Unit {
         observerTeamIndexSet        : Set<number> | null;
         useDamagePreviewSettings    : boolean;
     }): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
         const war                       = this.getWar();
         const gameConfig                = this.getGcData();
-        const unitTypeId                = this.getUnitType();
+        const unitTypeId                = this.getUnitTypeId();
         const coZoneRadius              = player.getCoZoneRadius();
         const fund                      = player.getFund();
         const tileMap                   = war.getTileMap();
@@ -446,7 +456,7 @@ export class Unit {
         const isInCozByPreviewSettings  = ((useDamagePreviewSettings) && (damagePreviewSettings.isEnabled))
             ? damagePreviewSettings.settings.find(v => v.playerIndex === selfPlayerIndex)?.isForcedInCoZone ?? false
             : false;
-        const weatherTypeId             = war.getWeatherManager().getCurrentWeatherType();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() =>
             observerTeamIndexSet == null
                 ? player.getCoGridIndexListOnMap()
@@ -465,8 +475,8 @@ export class Unit {
         });
 
         let modifier = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitOffense.getTotalOffsetPct({
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_OffensePercentOffsets.getTotalOffsetPct({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId               : unitTypeId,
@@ -492,13 +502,13 @@ export class Unit {
     public getAttackModifierByWeather(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex, observerTeamIndexSet: Set<number> | null, useDamagePreviewSettings: boolean): number {
         const war               = this.getWar();
         const weatherManager    = war.getWeatherManager();
-        const offenseBonusCfg   = weatherManager.getCurrentWeatherCfg().getOffenseBonus();
+        const offenseBonusCfg   = weatherManager.getCurrentWeatherCfg()?.getOffenseBonus();
         if (offenseBonusCfg == null) {
             return 0;
         }
 
         const gameConfig    = war.getGcData();
-        const unitType      = this.getUnitType();
+        const unitType      = this.getUnitTypeId();
         const selfTileType  = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
         const modifier      = offenseBonusCfg[2];
         if ((!modifier)                                                                 ||
@@ -508,7 +518,7 @@ export class Unit {
             return 0;
         }
 
-        const weatherType               = weatherManager.getCurrentWeatherType();
+        const weatherType               = Helpers_Misc.getExisted(weatherManager.getCurrentWeatherType());
         const isCoOnboard               = this.getIsCoOnboard();
         const player                    = this.getPlayer();
         const coZoneRadius              = player.getCoZoneRadius();
@@ -524,17 +534,18 @@ export class Unit {
         );
 
         for (const skillId of this.getPlayer().getCoCurrentSkills()) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitIgnoreWeather();
-            if ((cfg)                                                                               &&
-                (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))             &&
-                (gameConfig.checkIsTileTypeInCategory(selfTileType, cfg.getTileCategoryId()))         &&
-                (gameConfig.checkIsWeatherTypeInCategory(weatherType, cfg.getWeatherCategoryId()))    &&
-                ((isCoOnboard) || (isInCozByPreviewSettings) || (selfGridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    coZoneRadius             : coZoneRadius,
-                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                })))
-            ) {
+            if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers.checkIsImmuneToWeather({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : selfTileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : isCoOnboard,
+                isInCozByPreviewSettings : isInCozByPreviewSettings,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            })) {
                 return 0;
             }
         }
@@ -542,39 +553,36 @@ export class Unit {
         return modifier;
     }
     public getEffectiveOffensePierce(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number[] {
-        const result    = new Array<number>(6).fill(0);
-        const player    = this.getPlayer();
-        if (player.getCoId() == Cos_Constants.CoId.Empty) {
+        const result        = new Array<number>(6).fill(0);
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return result;
         }
 
         const gameConfig                = this.getGcData();
-        const unitType                  = this.getUnitType();
+        const unitType                  = this.getUnitTypeId();
+        const war                       = this.getWar();
+        const tileTypeId                = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const isCoOnboard               = this.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-        for (const skillId of player.getCoCurrentSkills()) {
-            const skillCfg = gameConfig.getCoSkillCfg(skillId);
-            if (skillCfg == null) {
-                continue;
-            }
-
-            {
-                const cfg = skillCfg.getPersistent()?.getSelfOffensePierce();
-                if ((cfg)                                                                           &&
-                    (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))  &&
-                    ((isCoOnboard) || (selfGridIndex.checkIsInsideCoSkillArea({
-                        coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                        coZoneRadius             : coZoneRadius,
-                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                    })))
-                ) {
-                    result[0] += cfg.getPierceTilePct();
-                    result[1] += cfg.getPiercePromotionPct();
-                    result[2] += cfg.getPierceCoPct();
-                    result[3] += cfg.getPierceGlobalTilePct();
-                    result[4] += cfg.getPierceRulePct();
-                    result[5] += cfg.getPierceWarEventPct();
+        for (const skillId of currentSkills) {
+            const values = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ArmorPenetrations.getPenetrationValues({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (values != null) {
+                for (let index = 0; index < values.length; ++index) {
+                    result[index] += values[index];
                 }
             }
         }
@@ -587,21 +595,22 @@ export class Unit {
         observerTeamIndexSet        : Set<number> | null;
         useDamagePreviewSettings    : boolean;
     }): number {
-        const player = this.getPlayer();
-        if (!player.getCoId()) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
         const war                       = this.getWar();
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const coZoneRadius              = player.getCoZoneRadius();
         const fund                      = player.getFund();
         const tileMap                   = war.getTileMap();
         const selfTile                  = tileMap.getTile(selfGridIndex);
         const selfTileTypeId            = selfTile.getTileTypeId();
         const selfPlayerIndex           = player.getPlayerIndex();
-        const weatherTypeId             = war.getWeatherManager().getCurrentWeatherType();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const promotion                 = this.getCurrentPromotion();
         const isCoOnboard               = this.getIsCoOnboard();
         const selfHp                    = this.getCurrentHp();
@@ -629,8 +638,8 @@ export class Unit {
         });
 
         let modifier = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitDefense.getTotalDefensePercentOffset({
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_DefensePercentOffsets.getTotalDefensePercentOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId1              : attackerUnitTypeId,
@@ -655,66 +664,68 @@ export class Unit {
     }
 
     public checkCanBeCounterAttackedByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return true;
         }
 
         const gameConfig                = this.getGcData();
-        const unitType                  = this.getUnitType();
+        const unitType                  = this.getUnitTypeId();
         const tileType                  = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherType               = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const skillCfg = Helpers_Misc.getExisted(gameConfig.getCoSkillCfg(skillId));
 
-            {
-                const cfg = skillCfg.getPersistent()?.getSelfCannotBeCounterAttacked();
-                if ((cfg)                                                                       &&
-                    (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))   &&
-                    (gameConfig.checkIsTileTypeInCategory(tileType, cfg.getTileCategoryId()))   &&
-                    ((isCoOnboard) || (selfGridIndex.checkIsInsideCoSkillArea({
-                        coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                        coZoneRadius             : coZoneRadius,
-                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                    })))
-                ) {
-                    return false;
-                }
+            if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToCounterAttacks.checkIsImmune({
+                cfg                      : skillCfg.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : tileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            })) {
+                return false;
             }
         }
 
         return true;
     }
     public checkCanCounterAttackByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return true;
         }
 
         const gameConfig                = this.getGcData();
-        const unitType                  = this.getUnitType();
+        const unitType                  = this.getUnitTypeId();
         const tileType                  = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherType               = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
-        for (const skillId of player.getCoCurrentSkills()) {
+        for (const skillId of currentSkills) {
             const skillCfg = Helpers_Misc.getExisted(gameConfig.getCoSkillCfg(skillId));
 
-            {
-                const cfg = skillCfg.getPersistent()?.getSelfCannotCounterAttack();
-                if ((cfg)                                                                       &&
-                    (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))   &&
-                    (gameConfig.checkIsTileTypeInCategory(tileType, cfg.getTileCategoryId()))   &&
-                    ((isCoOnboard) || (selfGridIndex.checkIsInsideCoSkillArea({
-                        coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                        coZoneRadius             : coZoneRadius,
-                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                    })))
-                ) {
-                    return false;
-                }
+            if (!CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AbleToDoCounterAttacks.checkIsAble({
+                cfg                      : skillCfg.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : tileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            })) {
+                return false;
             }
         }
 
@@ -724,17 +735,22 @@ export class Unit {
     public getLuckLimitModifierByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): { lower: number, upper: number } {
         const player                    = this.getPlayer();
         const gameConfig                = this.getGcData();
-        const selfUnitType                  = this.getUnitType();
+        const selfUnitType              = this.getUnitTypeId();
+        const war                       = this.getWar();
+        const tileTypeId                = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const isCoOnboard               = this.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let lowerModifier               = 0;
         let upperModifier               = 0;
         for (const skillId of player.getCoCurrentSkills()) {
-            const offset = CoSkills_Utils_Persistent_SelfUnitLuckRange.getTotalOffset({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitLuckRange(),
+            const offset = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_LuckRangeOffsets.getTotalOffset({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId               : selfUnitType,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
                 gridIndex                : selfGridIndex,
                 coZoneRadius             : coZoneRadius,
                 isCoOnboard              : isCoOnboard,
@@ -751,7 +767,7 @@ export class Unit {
     }
 
     public checkHasSecondaryWeapon(): boolean {
-        return this.getGcData().checkHasSecondaryWeapon(this.getUnitType());
+        return this.getGcData().checkHasSecondaryWeapon(this.getUnitTypeId());
     }
 
     public getCfgSecondaryWeaponBaseDamage(armorType: number): number | null {
@@ -791,23 +807,29 @@ export class Unit {
         );
     }
     private _getMaxAttackRangeModifierByCo(): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
+        const war                       = this.getWar();
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const isCoOnboard               = this.getIsCoOnboard();
         const selfOldGridIndex          = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfOldGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills() || []) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitAttackRange.getTotalUpperOffset({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitAttackRange(),
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_AttackRangeOffsets.getTotalUpperOffset({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
                 isCoOnboard              : isCoOnboard,
                 coZoneRadius             : coZoneRadius,
                 gridIndex                : selfOldGridIndex,
@@ -821,8 +843,82 @@ export class Unit {
     public getCfgCanAttackAfterMoving(): boolean {
         return !!this.getTemplateCfg()?.getCanAttackAfterMove();
     }
+    /** 以移动前的状况计算，能否移动后攻击在移动和战斗过程中维持不变 */
     public getFinalCanAttackAfterMoving(): boolean {
-        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this) ?? this.getCfgCanAttackAfterMoving();
+        return this.getWar().getWarEventManager().getOpaCanAttackAfterMoving(this)
+            ?? this._getCanAttackAfterMovingByCo()
+            ?? this.getCfgCanAttackAfterMoving();
+    }
+    private _getCanAttackAfterMovingByCo(): boolean | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfOldGridIndex          = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfOldGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const isAble = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveAndAttack.checkIsAble({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfOldGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (isAble != null) {
+                return isAble;
+            }
+        }
+
+        return null;
+    }
+
+    public getRebornUnitTypeIdWhenDeleted(): number | null {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
+            return null;
+        }
+
+        const war                       = this.getWar();
+        const gameConfig                = this.getGcData();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const selfGridIndex             = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        for (const skillId of currentSkills) {
+            const newUnitTypeId = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RebornWhenDeleted.getNewUnitTypeId({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                coZoneRadius             : coZoneRadius,
+                gridIndex                : selfGridIndex,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            });
+            if (newUnitTypeId != null) {
+                return newUnitTypeId === selfUnitTypeId ? null : newUnitTypeId;
+            }
+        }
+
+        return null;
     }
 
     /** 此函数不考虑指定的移动路径是否合法。也就是说，如果移动路径上存在隐藏的敌军，也会返回true */
@@ -847,7 +943,7 @@ export class Unit {
                 return false;
             }
             if ((targetUnit.getIsDiving())                                                                                  &&
-                (!targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitType()))
+                (!targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitTypeId()))
             ) {
                 return false;
             }
@@ -903,7 +999,7 @@ export class Unit {
             return false;
         }
         if ((targetUnit.getIsDiving())                                                                                  &&
-            (!targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitType()))
+            (!targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitTypeId()))
         ) {
             return false;
         }
@@ -992,21 +1088,27 @@ export class Unit {
             return null;
         }
 
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return cfgAmount;
         }
 
+        const war                       = this.getWar();
+        const tileTypeId                = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
         let modifier                    = 100;
-        for (const skillId of player.getCoCurrentSkills()) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitCaptureAmount.getTotalOffsetPct({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCaptureAmount(),
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CaptureAmounts.getTotalOffsetPct({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 unitTypeId               : selfUnitTypeId,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
                 gridIndex                : selfGridIndex,
                 gameConfig               : gameConfig,
                 coZoneRadius             : coZoneRadius,
@@ -1047,8 +1149,9 @@ export class Unit {
     public checkIsInvisible(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): boolean {
         const player                    = this.getPlayer();
         const gameConfig                = this.getGcData();
-        const unitType                  = this.getUnitType();
+        const unitType                  = this.getUnitTypeId();
         const tileType                  = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherType               = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
@@ -1058,19 +1161,18 @@ export class Unit {
                 continue;
             }
 
-            {
-                const cfg = skillCfg.getPersistent()?.getSelfInvisible();
-                if ((cfg)                                                                       &&
-                    (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))   &&
-                    (gameConfig.checkIsTileTypeInCategory(tileType, cfg.getTileCategoryId()))   &&
-                    ((isCoOnboard) || (selfGridIndex.checkIsInsideCoSkillArea({
-                        coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                        coZoneRadius             : coZoneRadius,
-                    })))
-                ) {
-                    return true;
-                }
+            if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Invisibilities.checkIsInvisible({
+                cfg                      : skillCfg.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : tileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            })) {
+                return true;
             }
         }
 
@@ -1114,19 +1216,24 @@ export class Unit {
         }
     }
     private _getFuelConsumptionModifierByCo(): number {
+        const war                       = this.getWar();
         const player                    = this.getPlayer();
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const selfGridIndex             = this.getGridIndex();
+        const selfTileTypeId            = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
         let modifier                    = 0;
         for (const skillId of player.getCoCurrentSkills()) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitFuelConsumption.getTotalOffset({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitFuelConsumption(),
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_FuelConsumptions.getTotalOffset({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId               : selfUnitTypeId,
+                tileTypeId               : selfTileTypeId,
+                weatherTypeId            : weatherTypeId,
                 gridIndex                : selfGridIndex,
                 isCoOnboard              : isCoOnboard,
                 coZoneRadius             : coZoneRadius,
@@ -1248,9 +1355,11 @@ export class Unit {
             throw Helpers_Misc.newError(`Empty produceUnitType.`);
         }
 
+        const player    = this.getPlayer();
         const cfgCost   = Helpers_Misc.getExisted(this.getGcData().getUnitTemplateCfg(produceUnitType)?.getProductionCost());
-        const modifier  = this.getPlayer().getUnitCostModifier(produceUnitType);
-        return Math.floor(cfgCost * modifier);
+        const baseCost  = Math.max(0, cfgCost + player.getUnitCostOffset(produceUnitType));
+        const modifier  = player.getUnitCostModifier(produceUnitType);
+        return Math.floor(baseCost * modifier);
     }
 
     public getMaxProduceMaterial(): number | null {
@@ -1317,23 +1426,24 @@ export class Unit {
         }
     }
     private _getMoveRangeModifierByCo(): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
         const war                       = this.getWar();
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const selfGridIndex             = this.getGridIndex();
         const coZoneRadius              = player.getCoZoneRadius();
         const selfTileTypeId            = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
-        const weatherTypeId             = war.getWeatherManager().getCurrentWeatherType();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
         const isCoOnboard               = this.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills()) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitMoveRange.getTotalOffset({
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_MoveRangeOffsets.getTotalOffset({
                 cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 unitTypeId               : selfUnitTypeId,
@@ -1351,14 +1461,14 @@ export class Unit {
     private _getMoveRangeModifierByWeather(): number {
         const war               = this.getWar();
         const weatherManager    = war.getWeatherManager();
-        const moveRangeBonus    = weatherManager.getCurrentWeatherCfg().getMovementBonus();
+        const moveRangeBonus    = weatherManager.getCurrentWeatherCfg()?.getMovementBonus();
         if (moveRangeBonus == null) {
             return 0;
         }
 
         const gameConfig    = war.getGcData();
         const selfGridIndex = this.getGridIndex();
-        const unitType      = this.getUnitType();
+        const unitType      = this.getUnitTypeId();
         const selfTileType  = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
         const modifier      = moveRangeBonus[2];
         if ((!modifier)                                                                 ||
@@ -1368,23 +1478,24 @@ export class Unit {
             return 0;
         }
 
-        const weatherType               = weatherManager.getCurrentWeatherType();
+        const weatherType               = Helpers_Misc.getExisted(weatherManager.getCurrentWeatherType());
         const isCoOnboard               = this.getIsCoOnboard();
         const player                    = this.getPlayer();
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         for (const skillId of this.getPlayer().getCoCurrentSkills()) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitIgnoreWeather();
-            if ((cfg)                                                                               &&
-                (gameConfig.checkIsUnitTypeInCategory(unitType, cfg.getUnitCategoryId()))             &&
-                (gameConfig.checkIsTileTypeInCategory(selfTileType, cfg.getTileCategoryId()))         &&
-                (gameConfig.checkIsWeatherTypeInCategory(weatherType, cfg.getWeatherCategoryId()))    &&
-                ((isCoOnboard) || (selfGridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    coZoneRadius             : coZoneRadius,
-                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                })))
-            ) {
+            if (CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers.checkIsImmuneToWeather({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitType,
+                tileTypeId               : selfTileType,
+                weatherTypeId            : weatherType,
+                isCoOnboard              : isCoOnboard,
+                isInCozByPreviewSettings : false,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            })) {
                 return 0;
             }
         }
@@ -1403,9 +1514,12 @@ export class Unit {
         return this.getTemplateCfg().getProductionCost();
     }
     public getProductionFinalCost(extraMultiplier = 1): number {
+        const player     = this.getPlayer();
+        const unitTypeId = this.getUnitTypeId();
+        const baseCost   = Math.max(0, this.getProductionCfgCost() + player.getUnitCostOffset(unitTypeId));
         return Math.floor(
-            this.getProductionCfgCost()                                 *
-            this.getPlayer().getUnitCostModifier(this.getUnitType())    *
+            baseCost                                *
+            player.getUnitCostModifier(unitTypeId)  *
             extraMultiplier,
         );
     }
@@ -1449,7 +1563,7 @@ export class Unit {
     public checkCanLaunchSiloOnTile(tile: Tiles_Tile.Tile): boolean {
         const launchSiloParams = tile.getTemplateCfg().getLaunchSiloParams();
         return (!!launchSiloParams?.length)
-            && (this.getGcData().checkIsUnitTypeInCategory(this.getUnitType(), launchSiloParams[0]));
+            && (this.getGcData().checkIsUnitTypeInCategory(this.getUnitTypeId(), launchSiloParams[0]));
     }
 
     ////////////////////////////////////////////////////////////////////////////////
@@ -1550,7 +1664,7 @@ export class Unit {
             && (loadableTileCategoryId != null)
             && (loadUnitCategoryId != null)
             && (gameConfig.checkIsTileTypeInCategory(this.getWar().getTileMap().getTile(this.getGridIndex()).getTileTypeId(), loadableTileCategoryId))
-            && (gameConfig.checkIsUnitTypeInCategory(unit.getUnitType(), loadUnitCategoryId))
+            && (gameConfig.checkIsUnitTypeInCategory(unit.getUnitTypeId(), loadUnitCategoryId))
             && (this.getPlayerIndex() === unit.getPlayerIndex())
             && (this.getLoadedUnitsCount() < maxLoadUnitsCount);
     }
@@ -1585,25 +1699,38 @@ export class Unit {
         const player                    = this.getPlayer();
         const gameConfig                = this.getGcData();
         const gridIndex                 = this.getGridIndex();
+        const war                       = this.getWar();
+        const unitTypeId                = this.getUnitTypeId();
+        const tileTypeId                = war.getTileMap().getTile(gridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const isCoOnboard               = this.getIsCoOnboard();
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         let amountModifier              = 0;
         let costMultiplierPct           = 100;
         for (const skillId of player.getCoCurrentSkills()) {
-            const cfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfRepairAmountBonus();
-            if ((cfg)                                               &&
-                (gridIndex.checkIsInsideCoSkillArea({
-                    coSkillAreaType          : cfg.getCoSkillAreaTypeId(),
-                    coZoneRadius             : coZoneRadius,
-                    getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                }))
-            ) {
-                amountModifier      += cfg.getRepairOffsetFromUnit();
-                costMultiplierPct   = costMultiplierPct * (cfg.getCostMultiplierPct()) / 100;
+            const args = {
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitTypeId,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : gridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            };
+            const offset                = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairAmounts.getOffset(args);
+            const costPercentageOffset  = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts.getPercentageOffset(args);
+            if (offset != null) {
+                amountModifier += offset;
+            }
+            if (costPercentageOffset != null) {
+                costMultiplierPct += costPercentageOffset;
             }
         }
 
-        return { amountModifier, costMultiplierPct };
+        return { amountModifier : amountModifier, costMultiplierPct : costMultiplierPct };
     }
 
     public setLoaderUnitId(loaderUnitId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
@@ -1733,12 +1860,12 @@ export class Unit {
         const gridIndex             = this.getGridIndex();
         const tileType              = war.getTileMap().getTile(gridIndex).getTileTypeId();
         const weatherManager        = war.getWeatherManager();
-        const unitVisionFixedCfg    = weatherManager.getCurrentWeatherCfg().getUnitVisionFixed();
+        const unitVisionFixedCfg    = weatherManager.getCurrentWeatherCfg()?.getUnitVisionFixed();
         const modifierByCo          = this._getVisionRangeModifierByCo(gridIndex);
         if (unitVisionFixedCfg != null) {
             const gameConfig    = war.getGcData();
-            const unitType      = this.getUnitType();
-            const weatherType   = weatherManager.getCurrentWeatherType();
+            const unitType      = this.getUnitTypeId();
+            const weatherType   = Helpers_Misc.getExisted(weatherManager.getCurrentWeatherType());
             if ((gameConfig.checkIsUnitTypeInCategory(unitType, unitVisionFixedCfg[0])) &&
                 (gameConfig.checkIsTileTypeInCategory(tileType, unitVisionFixedCfg[1]))
             ) {
@@ -1746,18 +1873,20 @@ export class Unit {
                 const coZoneRadius              = player.getCoZoneRadius();
                 const isCoOnboard               = this.getIsCoOnboard();
                 const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
-                if (!player.getCoCurrentSkills().some(skillId => {
-                    const skillCfg = gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitIgnoreWeather();
-                    return (skillCfg != null)
-                        && (gameConfig.checkIsUnitTypeInCategory(unitType, skillCfg.getUnitCategoryId()))
-                        && (gameConfig.checkIsTileTypeInCategory(tileType, skillCfg.getTileCategoryId()))
-                        && (gameConfig.checkIsWeatherTypeInCategory(weatherType, skillCfg.getWeatherCategoryId()))
-                        && ((isCoOnboard) || (gridIndex.checkIsInsideCoSkillArea({
-                            coSkillAreaType          : skillCfg.getCoSkillAreaTypeId(),
-                            coZoneRadius             : coZoneRadius,
-                            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
-                        })));
-                })) {
+                if (!player.getCoCurrentSkills().some(skillId =>
+                    CoSkills_Utils_Persistent_SelfUnitCommonAttributes_ImmuneToWeathers.checkIsImmuneToWeather({
+                        cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                        gameConfig               : gameConfig,
+                        unitTypeId               : unitType,
+                        tileTypeId               : tileType,
+                        weatherTypeId            : weatherType,
+                        isCoOnboard              : isCoOnboard,
+                        isInCozByPreviewSettings : false,
+                        gridIndex                : gridIndex,
+                        coZoneRadius             : coZoneRadius,
+                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+                    }),
+                )) {
                     return new AuxiliaryTypes_UnitVisionInfo.UnitVisionInfo({
                         baseRange     : unitVisionFixedCfg[2] + modifierByCo,
                         isFixed       : true,
@@ -1790,23 +1919,28 @@ export class Unit {
     }
 
     private _getVisionRangeModifierByCo(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number {
-        const player = this.getPlayer();
-        if (player.getCoId() === Cos_Constants.CoId.Empty) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return 0;
         }
 
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
+        const tileTypeId                = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
         const coZoneRadius              = player.getCoZoneRadius();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const isCoOnboard               = this.getIsCoOnboard();
         let modifier                    = 0;
-        for (const skillId of player.getCoCurrentSkills() || []) {
-            modifier += CoSkills_Utils_Persistent_SelfUnitVision.getTotalRangeOffset({
-                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitVision(),
+        for (const skillId of currentSkills) {
+            modifier += CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions.getTotalRangeOffset({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
                 gameConfig               : gameConfig,
                 gridIndex                : selfGridIndex,
                 unitTypeId               : selfUnitTypeId,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
                 coZoneRadius             : coZoneRadius,
                 isCoOnboard              : isCoOnboard,
                 getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
@@ -1824,22 +1958,27 @@ export class Unit {
             }
         }
 
-        const player = this.getPlayer();
-        if (!player.getCoId()) {
+        const player        = this.getPlayer();
+        const currentSkills = player.getCoCurrentSkills();
+        if (!currentSkills.length) {
             return false;
         }
 
         const gameConfig                = this.getGcData();
-        const selfUnitTypeId            = this.getUnitType();
+        const selfUnitTypeId            = this.getUnitTypeId();
         const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         const coZoneRadius              = player.getCoZoneRadius();
         const isCoOnboard               = this.getIsCoOnboard();
         const selfGridIndex             = this.getGridIndex();
-        return player.getCoCurrentSkills().some(skillId => CoSkills_Utils_Persistent_SelfUnitVision.checkCanSeeThrough({
-            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitVision(),
+        const tileTypeId                = this.getWar().getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(this.getWar().getWeatherManager().getCurrentWeatherType());
+        return currentSkills.some(skillId => CoSkills_Utils_Persistent_SelfUnitCommonAttributes_Visions.checkCanSeeThrough({
+            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
             gameConfig               : gameConfig,
             gridIndex                : selfGridIndex,
             unitTypeId               : selfUnitTypeId,
+            tileTypeId               : tileTypeId,
+            weatherTypeId            : weatherTypeId,
             coZoneRadius             : coZoneRadius,
             isCoOnboard              : isCoOnboard,
             getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
@@ -1852,7 +1991,7 @@ export class Unit {
     public checkCanJoinUnit(unit: Units_Unit.Unit): boolean {
         const playerIndex = this.getPlayerIndex();
         return (this !== unit)
-            && (this.getUnitType() === unit.getUnitType())
+            && (this.getUnitTypeId() === unit.getUnitTypeId())
             && (playerIndex === unit.getPlayerIndex())
             && (this.getWar().getCommonSettingManager().getPlayerRule(playerIndex).getCanUnitJoin())
             && (unit.getNormalizedCurrentHp() < unit.getNormalizedMaxHp())
@@ -1892,24 +2031,27 @@ export class Unit {
         const playerIndex   = this.getPlayerIndex();
         const player        = war.getPlayer(playerIndex);
         const maxBoardCount = player.getCoMaxBoardCount();
-        if ((maxBoardCount <= 0)                                                                            ||
-            (movePath.length !== 1)                                                                         ||
-            (this.getLoaderUnitId() != null)                                                                ||
-            (player.getCoId() == Cos_Constants.CoId.Empty)                                                ||
-            (!war.getCommonSettingManager().getPlayerRule(playerIndex).getCanCoBoard())                     ||
-            (war.getUnitMap().getAllCoUnits(playerIndex).length >= maxBoardCount)                           ||
-            (player.getCoIsDestroyedInTurn())                                                               ||
-            (this.getIsCoOnboard())                                                                         ||
-            (this.getCoBoardCost() > player.getFund())
+        if ((maxBoardCount <= 0)                                                        ||
+            (movePath.length !== 1)                                                     ||
+            (this.getLoaderUnitId() != null)                                            ||
+            (!war.getCommonSettingManager().getPlayerRule(playerIndex).getCanCoBoard()) ||
+            (war.getUnitMap().getAllCoUnits(playerIndex).length >= maxBoardCount)       ||
+            (player.getCoIsDestroyedInTurn())                                           ||
+            (this.getIsCoOnboard())                                                     ||
+            (this.getCoBoardingCost(movePath[movePath.length - 1]) > player.getFund())
         ) {
             return false;
         }
 
-        const tile          = war.getTileMap().getTile(movePath[0]);
+        const destination   = movePath[movePath.length - 1];
+        const tile          = war.getTileMap().getTile(destination);
         const isOwnTile     = tile.getPlayerIndex() == playerIndex;
         const gameConfig    = this.getGcData();
-        const unitTypeId    = this.getUnitType();
+        const unitTypeId    = this.getUnitTypeId();
         const tileTypeId    = tile.getTileTypeId();
+        const weatherTypeId = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const coZoneRadius  = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
         for (const skillId of player.getCoCurrentSkills()) {
             const skillCfg = gameConfig.getCoSkillCfg(skillId);
             if (skillCfg == null) {
@@ -1917,14 +2059,19 @@ export class Unit {
             }
 
             {
-                const cfg = skillCfg.getPersistent()?.getSelfCanCoBoard();
+                const cfg = skillCfg.getPersistent()?.getSelfUnitCommonAttributes();
                 if (cfg != null) {
-                    const canCoBoard = CoSkills_Utils_Persistent_SelfCanCoBoard.checkCanCoBoard({
-                        cfg        : cfg,
-                        gameConfig : gameConfig,
-                        unitTypeId : unitTypeId,
-                        tileTypeId : tileTypeId,
-                        isOwnTile  : isOwnTile,
+                    const canCoBoard = CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingPermissions.checkCanCoBoard({
+                        cfg                      : cfg,
+                        gameConfig               : gameConfig,
+                        unitTypeId               : unitTypeId,
+                        tileTypeId               : tileTypeId,
+                        isOwnTile                : isOwnTile,
+                        weatherTypeId            : weatherTypeId,
+                        isCoOnboard              : this.getIsCoOnboard(),
+                        gridIndex                : destination,
+                        coZoneRadius             : coZoneRadius,
+                        getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
                     });
                     if (canCoBoard != null) {
                         return canCoBoard;
@@ -1946,14 +2093,20 @@ export class Unit {
     }
 
     public checkCanUseCoSkill(skillType: CoSkills_Constants.SkillTypeId): boolean {
+        if ((skillType !== CoSkills_Constants.SkillTypeId.Power)        &&
+            (skillType !== CoSkills_Constants.SkillTypeId.SuperPower)
+        ) {
+            return false;
+        }
+
         const player        = this.getPlayer();
         const war           = this.getWar();
         const playerIndex   = this.getPlayerIndex();
         if ((!this.getIsCoOnboard())                                                                                                                    ||
             (player.checkCoIsUsingActiveSkill())                                                                                                        ||
-            (!player.getCoSkills(skillType))                                                                                                            ||
-            (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Dor)                                                                             ||
-            (CoSkills_Utils_Common.getPowerSkillTargetsCount(player.getCoBasicCfg(), skillType) > war.getTileMap().getMapSize().getGridsCount())
+            (!player.getCoSkills(skillType).length)                                                                                                     ||
+            (player.getCoEnergyType() !== Cos_Constants.EnergyTypeId.Dor)                                                                               ||
+            (player.getMaxSinglePowerSkillTargetsCount(skillType) > war.getTileMap().getMapSize().getGridsCount())
         ) {
             return false;
         }
@@ -1983,22 +2136,29 @@ export class Unit {
         }
     }
 
-    public getCoBoardCost(): number {
-        const player        = this.getPlayer();
-        const gameConfig    = this.getGcData();
-        let percentage      = player.getCoBasicCfg().getBoardCostPercentage();
+    public getCoBoardingCost(selfGridIndex: AuxiliaryTypes_GridIndex.GridIndex): number {
+        const player                    = this.getPlayer();
+        const gameConfig                = this.getGcData();
+        const war                       = this.getWar();
+        const tileTypeId                = war.getTileMap().getTile(selfGridIndex).getTileTypeId();
+        const weatherTypeId             = Helpers_Misc.getExisted(war.getWeatherManager().getCurrentWeatherType());
+        const unitTypeId                = this.getUnitTypeId();
+        const isCoOnboard               = this.getIsCoOnboard();
+        const coZoneRadius              = player.getCoZoneRadius();
+        const getCoGridIndexArrayOnMap  = Helpers_Misc.createLazyFunc(() => player.getCoGridIndexListOnMap());
+        let percentage                  = player.getCoBoardCostPercentage();
         for (const skillId of player.getCoCurrentSkills()) {
-            const skillCfg = gameConfig.getCoSkillCfg(skillId);
-            if (skillCfg == null) {
-                continue;
-            }
-
-            {
-                const cfg = skillCfg.getPersistent()?.getSelfCoBoardingCost();
-                if (cfg) {
-                    percentage *= (cfg.getMultiplierPct()) / 100;
-                }
-            }
+            percentage *= CoSkills_Utils_Persistent_SelfUnitCommonAttributes_CoBoardingCosts.getMultiplierPct({
+                cfg                      : gameConfig.getCoSkillCfg(skillId)?.getPersistent()?.getSelfUnitCommonAttributes(),
+                gameConfig               : gameConfig,
+                unitTypeId               : unitTypeId,
+                tileTypeId               : tileTypeId,
+                weatherTypeId            : weatherTypeId,
+                isCoOnboard              : isCoOnboard,
+                gridIndex                : selfGridIndex,
+                coZoneRadius             : coZoneRadius,
+                getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            }) / 100;
         }
 
         return Numbers_Utils.getValueInInt32(percentage * this.getProductionCfgCost() / 100);
@@ -2137,7 +2297,7 @@ export class Unit {
                                 if (!targetUnit.getIsDiving()) {
                                     return true;
                                 } else {
-                                    return targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitType()) ?? false;
+                                    return targetUnit.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(this.getUnitTypeId()) ?? false;
                                 }
                             }
                         }
@@ -2181,7 +2341,7 @@ export class Unit {
         this._buffArray = buffArray;
     }
 
-    public updateBuffArrayOnPlayerTurnSwitched(updateView: boolean): boolean {
+    public updateBuffArrayOnPlayerTurnSwitched(needUpdateView: boolean): boolean {
         const buffArray = this.getBuffList();
         if (!buffArray?.length) {
             return false;
@@ -2198,10 +2358,8 @@ export class Unit {
             }
         }
 
-        if (isUpdated) {
-            if (updateView) {
-                this.flushDataToView();
-            }
+        if ((isUpdated) && (needUpdateView) && (this.getView())) {
+            this.flushDataToView();
             Notifications_Dispatcher.dispatch("BwUnitBuffChanged", {
                 unit : this,
             });
@@ -2209,7 +2367,7 @@ export class Unit {
 
         return isUpdated;
     }
-    public addBuff(buff: UnitBuff, updateView: boolean, needNotify: boolean): void {
+    public addBuff(buff: UnitBuff, needUpdateView: boolean): void {
         const buffList = this.getBuffList();
         if (buffList) {
             buffList.push(buff);
@@ -2217,16 +2375,14 @@ export class Unit {
             this.setBuffList([buff]);
         }
 
-        if (updateView) {
+        if ((needUpdateView) && (this.getView())) {
             this.flushDataToView();
-        }
-        if (needNotify) {
             Notifications_Dispatcher.dispatch("BwUnitBuffChanged", {
                 unit : this,
             });
         }
     }
-    public deleteBuff(buff: UnitBuff, updateView: boolean): boolean {
+    public deleteBuff(buff: UnitBuff, needUpdateView: boolean): boolean {
         const buffArray = this.getBuffList();
         if (buffArray == null) {
             return false;
@@ -2236,12 +2392,12 @@ export class Unit {
             return false;
         }
 
-        if (updateView) {
+        if ((needUpdateView) && (this.getView())) {
             this.flushDataToView();
+            Notifications_Dispatcher.dispatch("BwUnitBuffChanged", {
+                unit : this,
+            });
         }
-        Notifications_Dispatcher.dispatch("BwUnitBuffChanged", {
-            unit : this,
-        });
 
         return true;
     }
@@ -2265,7 +2421,10 @@ export class Unit {
 
         if (this.getCustomNameId() != nameId) {
             this._customNameId = nameId;
-            Notifications_Dispatcher.dispatch("BwUnitCustomNameIdChanged");
+
+            if (this.getView()) {
+                Notifications_Dispatcher.dispatch("BwUnitCustomNameIdChanged");
+            }
         }
     }
 

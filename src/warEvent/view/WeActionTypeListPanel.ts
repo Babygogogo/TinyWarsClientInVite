@@ -5,10 +5,10 @@ import {
     Tween_Executor,
     WarEvents_Actions_Utils_Common,
     Lang_Utils,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type MapEditor_Interface_IMeWar,
+    type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -21,7 +21,7 @@ import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/War
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
 export interface OpenData {
-    war         : MapEditor_Interface_IMeWar.IMeWar;
+    war         : MapEditor_Models_MeWar.MeWar;
     fullData    : WarEventFullData;
     action      : WarEventAction;
 }
@@ -130,8 +130,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0516);
-        this._labelTips.setLangText(Lang_Constants.TextType.B1249);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0516);
+        this._labelTips.setLangText(Lang_TextType.TextType.B1249);
     }
     private async _initListCategory(): Promise<void> {
         const action        = this.getOpenData()?.action;
@@ -254,7 +254,7 @@ class TypeRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
     }
 
     private _updateComponentsForLanguage(): void {
-        this._labelUsing.setLangText(Lang_Constants.TextType.B0503);
+        this._labelUsing.setLangText(Lang_TextType.TextType.B0503);
 
         this._updateLabelType();
     }

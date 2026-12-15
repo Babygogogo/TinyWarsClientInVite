@@ -1,11 +1,11 @@
 import {
     AuxiliaryTypes_GridIndex,
-    AuxiliaryTypes_MovePath,
+    AuxiliaryTypes_ThingsForMovePath,
     Helpers_Misc,
     Helpers_Team,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     ReplayWar_Model_RwWarBase,
@@ -16,99 +16,26 @@ import {
     Units_Constants,
     Utils_ClientErrorCode,
     Visibilities_Utils,
+    WarOperations_Executors_Types,
     WarOperations_Executors_Utils_Common,
+    type AuxiliaryTypes_MovePath,
     type BaseWar_Model_War,
     type Units_Unit,
 } from "../../../internal.ts";
-
+import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import type { WoUnitLaunchSilo } from "../../../proto/schema/CommonProto/WarOperation/WoUnitLaunchSilo.ts";
 import { WsUnitStatistics } from "../../../proto/schema/CommonProto/WarSerialization/WsUnitStatistics.ts";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function execute(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo, isFast: boolean): Promise<void> {
-    if (isFast) {
-        await fastExeUnitLaunchSilo(war, action);
-    } else {
-        await normalExeUnitLaunchSilo(war, action);
-    }
-}
-
-function fastExeUnitLaunchSilo(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo): void {
-    const actionExtraData = action.getExtraData();
-    if (actionExtraData) {
-        WarOperations_Executors_Utils_Common.handleCommonExtraData({
-            war,
-            commonExtraData : Helpers_Misc.getExisted(actionExtraData.getCommonExtraData(), Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_FastExeUnitLaunchFlare_00),
-            isFastExecute   : true,
-        });
-    } else {
-        const path          = AuxiliaryTypes_MovePath.MovePath.create(Helpers_Misc.getExisted(action.getPath()));
-        const pathNodes     = path.nodes;
-        const launchUnitId  = action.getLaunchUnitId();
-        const unitMap       = war.getUnitMap();
-        const focusUnit     = Helpers_Misc.getExisted(unitMap.getUnit(pathNodes[0], launchUnitId));
-        war.moveUnit({ pathNodes, launchUnitId, fuelConsumption : path.fuelConsumption });
-        unitMap.setUnitOnMap(focusUnit);
-        focusUnit.setActionState(Units_Constants.ActionStateId.Acted);
-
-        if (path.isBlocked) {
-            // nothing to do.
-        } else {
-            const warStatisticsManager  = war.getWarStatisticsManager();
-            const targetGridIndex       = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(action.getTargetGridIndex()));
-            const tile                  = war.getTileMap().getTile(pathNodes[pathNodes.length - 1]);
-            const launchSiloParams      = tile.getTemplateCfg().getLaunchSiloParams();
-            tile.resetByTypeAndPlayerIndex({
-                baseType    : tile.getBaseTypeId(),
-                objectType  : Helpers_Misc.getExisted(launchSiloParams[1]),
-                playerIndex : Players_Constants.PlayerIndex.Neutral,
-            });
-
-            const targetGrids   = targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize : unitMap.getMapSize() });
-            const targetUnits   : Units_Unit.Unit[] = [];
-            for (const grid of targetGrids) {
-                const unit = unitMap.getUnitOnMap(grid);
-                if (unit) {
-                    const oldNormalizedHp = unit.getNormalizedCurrentHp();
-                    targetUnits.push(unit);
-                    unit.setCurrentHp(Math.max(1, unit.getCurrentHp() - launchSiloParams[3]));
-
-                    {
-                        const offsetNormalizedHp = unit.getNormalizedCurrentHp() - oldNormalizedHp;
-                        if (offsetNormalizedHp != 0) {
-                            const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex : grid });
-                            if (observerTeamIndexes != null) {
-                                warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                                    unitType                   : unit.getUnitType(),
-                                    dstPlayerIndex             : unit.getPlayerIndex(),
-                                    unitGain                   : 0,
-                                    unitLoss                   : 0,
-                                    normalizedHpGain           : offsetNormalizedHp > 0 ? offsetNormalizedHp : 0,
-                                    normalizedHpLoss           : offsetNormalizedHp < 0 ? -offsetNormalizedHp : 0,
-                                    groupedObserverTeamIndexes : Helpers_Team.encodeTeamIndex(observerTeamIndexes),
-                                }));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        WarOperations_Executors_Utils_Common.handlePostOperationPlunder(focusUnit, true);
-    }
-    war.updateTilesAndUnitsOnVisibilityChanged(true);
-}
-
-async function normalExeUnitLaunchSilo(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo): Promise<void> {
-    // const desc = await war.getDescForExeUnitLaunchSilo(action);
-    // (desc) && (FloatText.show(desc));
-
-    const gridVisualEffect  = war.getGridVisualEffect();
-    const unitMap           = war.getUnitMap();
-    const mapSize           = unitMap.getMapSize();
-    const actionExtraData   = action.getExtraData();
-    if (actionExtraData) {
-        const commonExtraData = Helpers_Misc.getExisted(actionExtraData.getCommonExtraData(), Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_NormalExeUnitLaunchSilo_00);
+export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo, isFast: boolean): Promise<void> {
+    const actionExtraData = Helpers_Misc.getExisted(action.getExtraData());
+    const commonExtraData = Helpers_Misc.getExisted(actionExtraData.getCommonExtraData(), isFast
+        ? Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_FastExeUnitLaunchFlare_00
+        : Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_NormalExeUnitLaunchSilo_00);
+    if (!isFast) {
+        const gridVisualEffect  = war.getGridVisualEffect();
+        const unitMap           = war.getUnitMap();
+        const mapSize           = unitMap.getMapSize();
         await war.showTempUnitMoveAnimation({
             movingUnitAndPath : commonExtraData.getMovingUnitAndPath(),
             aiming            : null,
@@ -120,83 +47,176 @@ async function normalExeUnitLaunchSilo(war: BaseWar_Model_War.War, action: WoUni
         const launchSiloParams  = Helpers_Misc.getExisted([...war.getGcData().getTileTemplateCfgDict().values()].find(v => v.getLaunchSiloParams() != null)?.getLaunchSiloParams());
         const targetGridIndex   = AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(actionExtraData.getTargetGridIndex());
         if (targetGridIndex) {
-            for (const grid of targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize })) {
+            for (const grid of targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize : mapSize })) {
                 gridVisualEffect?.showEffectSiloExplosion(grid);
             }
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.Explode);
         }
+    }
 
-        WarOperations_Executors_Utils_Common.handleCommonExtraData({
-            war,
-            commonExtraData,
-            isFastExecute : false,
+    WarOperations_Executors_Utils_Common.handleCommonExtraData({
+        war             : war,
+        commonExtraData : commonExtraData,
+        isFastExecute   : isFast,
+    });
+
+    war.updateTilesAndUnitsOnVisibilityChanged(isFast);
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoUnitLaunchSilo, revisedPath: AuxiliaryTypes_MovePath.MovePath): WarOperations_Executors_Types.ExecutionResultForInnerWarOperation {
+    const unitMap                              = war.getUnitMap();
+    const pathNodes                            = revisedPath.getNodes().map(v => v.gridIndex);
+    const launchUnitId                         = revisedPath.getLaunchUnitId();
+    const focusUnit                            = Helpers_Misc.getExisted(unitMap.getUnit(pathNodes[0], launchUnitId));
+    const targetGridIndex                      = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(operation.getTargetGridIndex()));
+    const focusUnitDataBeforeAction            = focusUnit.serialize();
+    const allTileAppearanceInfosBeforeAction   = war.getTileMap().generateAllTileAppearanceInfos();
+    const visibilityArrayFromPathsBeforeAction = war.getFogMap().getVisibilityArrayFromPaths(war.getPlayerIndexInTurn());
+    const visibleThingsForEachTeamBeforeAction = war.getVisibleThingsForEachTeam();
+    const unitGridIdsForEachTeamBeforeAction   = unitMap.getUnitGridIdArrayForEachTeam();
+    const changedThings                        = war.moveUnit({ pathNodes : pathNodes, launchUnitId : launchUnitId, fuelConsumption : revisedPath.getFuelConsumption() });
+    unitMap.setUnitOnMap(focusUnit);
+    focusUnit.setActionState(Units_Constants.ActionStateId.Acted);
+
+    if (!revisedPath.getIsBlocked()) {
+        const tile             = war.getTileMap().getTile(pathNodes[pathNodes.length - 1]);
+        const launchSiloParams = tile.getTemplateCfg().getLaunchSiloParams();
+        tile.resetByTypeAndPlayerIndex({
+            baseType    : tile.getBaseTypeId(),
+            objectType  : Helpers_Misc.getExisted(launchSiloParams[1]),
+            playerIndex : Players_Constants.PlayerIndex.Neutral,
         });
+        changedThings.addTile(tile);
 
-    } else {
-        const path          = AuxiliaryTypes_MovePath.MovePath.create(Helpers_Misc.getExisted(action.getPath()));
-        const pathNodes     = path.nodes;
-        const launchUnitId  = action.getLaunchUnitId();
-        const focusUnit     = Helpers_Misc.getExisted(unitMap.getUnit(pathNodes[0], launchUnitId));
-        war.moveUnit({ pathNodes, launchUnitId, fuelConsumption : path.fuelConsumption });
-        unitMap.setUnitOnMap(focusUnit);
-        focusUnit.setActionState(Units_Constants.ActionStateId.Acted);
+        for (const gridIndex of targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize : unitMap.getMapSize() })) {
+            const unit = unitMap.getUnitOnMap(gridIndex);
+            if (unit) {
+                const oldNormalizedHp = unit.getNormalizedCurrentHp();
+                unit.setCurrentHp(Math.max(1, unit.getCurrentHp() - launchSiloParams[3]));
+                changedThings.addUnit(unit);
 
-        if (path.isBlocked) {
+                const offsetNormalizedHp = unit.getNormalizedCurrentHp() - oldNormalizedHp;
+                if (offsetNormalizedHp !== 0) {
+                    const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : gridIndex });
+                    if (observerTeamIndexes != null) {
+                        war.getWarStatisticsManager().addUnitStatistics(WsUnitStatistics.fromJson({
+                            unitType                   : unit.getUnitTypeId(),
+                            dstPlayerIndex             : unit.getPlayerIndex(),
+                            unitGain                   : 0,
+                            unitLoss                   : 0,
+                            normalizedHpGain           : Math.max(0, offsetNormalizedHp),
+                            normalizedHpLoss           : Math.max(0, -offsetNormalizedHp),
+                            groupedObserverTeamIndexes : Helpers_Team.encodeTeamIndex(observerTeamIndexes),
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    changedThings.mergeFrom(WarOperations_Executors_Utils_Common.handlePostOperationPlunder(focusUnit, true));
+
+    return (extraChangedThings, operationId) => WarOperations_Executors_Utils_Common.postProcessInnerWarOperation({
+        war                                  : war,
+        allTileAppearanceInfosBeforeAction   : allTileAppearanceInfosBeforeAction,
+        visibleThingsForEachTeamBeforeAction : visibleThingsForEachTeamBeforeAction,
+        visibilityArrayFromPathsBeforeAction : visibilityArrayFromPathsBeforeAction,
+        changedThings                        : changedThings.mergeFrom(extraChangedThings),
+        thingsForMovePath                    : new AuxiliaryTypes_ThingsForMovePath.ThingsForMovePath(unitGridIdsForEachTeamBeforeAction, focusUnitDataBeforeAction, revisedPath, undefined),
+        createMessage                        : commonExtraData => {
+            const woContainer = new WoContainer();
+            woContainer.setOperationId(operationId);
+
+            const extraData = woContainer.createIfNotExistsWoUnitLaunchSilo().createIfNotExistsExtraData();
+            extraData.setCommonExtraData(commonExtraData);
+            extraData.setTargetGridIndex(revisedPath.getIsBlocked() ? undefined : targetGridIndex.toProto());
+
+            return woContainer;
+        },
+    });
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo, isFast: boolean): Promise<void> {
+    const gridVisualEffect  = isFast ? undefined : war.getGridVisualEffect();
+    const unitMap           = war.getUnitMap();
+    const mapSize           = unitMap.getMapSize();
+    const path              = Helpers_Misc.getExisted(action.getPath());
+    const pathNodes         = path.getNodes().map(v => Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(v))) ?? [];
+    const launchUnitId      = action.getLaunchUnitId();
+    const focusUnit         = Helpers_Misc.getExisted(unitMap.getUnit(pathNodes[0], launchUnitId));
+    war.moveUnit({
+        pathNodes       : pathNodes,
+        launchUnitId    : launchUnitId,
+        fuelConsumption : path.getFuelConsumption(),
+    });
+    unitMap.setUnitOnMap(focusUnit);
+    focusUnit.setActionState(Units_Constants.ActionStateId.Acted);
+
+    if (path.getIsBlocked()) {
+        if (!isFast) {
             await focusUnit.moveViewAlongPath({
                 pathNodes           : pathNodes,
                 isDiving            : focusUnit.getIsDiving(),
-                isBlocked           : path.isBlocked,
+                isBlocked           : path.getIsBlocked(),
                 aiming              : null,
                 updateViewAfterMove : true,
             });
+        }
 
-        } else {
-            const tile              = war.getTileMap().getTile(pathNodes[pathNodes.length - 1]);
-            const launchSiloParams  = tile.getTemplateCfg().getLaunchSiloParams();
-            tile.resetByTypeAndPlayerIndex({
-                baseType    : tile.getBaseTypeId(),
-                objectType  : Helpers_Misc.getExisted(launchSiloParams[1]),
-                playerIndex : Players_Constants.PlayerIndex.Neutral,
-            });
+    } else {
+        const targetGridIndexBeforeReset = isFast
+            ? Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(action.getTargetGridIndex()))
+            : undefined;
+        const tile              = war.getTileMap().getTile(pathNodes[pathNodes.length - 1]);
+        const launchSiloParams  = tile.getTemplateCfg().getLaunchSiloParams();
+        tile.resetByTypeAndPlayerIndex({
+            baseType    : tile.getBaseTypeId(),
+            objectType  : Helpers_Misc.getExisted(launchSiloParams[1]),
+            playerIndex : Players_Constants.PlayerIndex.Neutral,
+        });
 
-            const warStatisticsManager  = war.getWarStatisticsManager();
-            const targetGridIndex       = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(action.getTargetGridIndex()));
-            const targetGrids           = targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize });
-            const targetUnits           : Units_Unit.Unit[] = [];
-            for (const grid of targetGrids) {
-                const unit = unitMap.getUnitOnMap(grid);
-                if (unit) {
-                    const oldNormalizedHp = unit.getNormalizedCurrentHp();
-                    targetUnits.push(unit);
-                    unit.setCurrentHp(Math.max(1, unit.getCurrentHp() - launchSiloParams[3]));
+        const warStatisticsManager  = war.getWarStatisticsManager();
+        const targetGridIndex       = targetGridIndexBeforeReset ?? Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(action.getTargetGridIndex()));
+        const targetGrids           = targetGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : launchSiloParams[2], mapSize : mapSize });
+        const targetUnits           : Units_Unit.Unit[] = [];
+        for (const grid of targetGrids) {
+            const unit = unitMap.getUnitOnMap(grid);
+            if (unit) {
+                const oldNormalizedHp = unit.getNormalizedCurrentHp();
+                targetUnits.push(unit);
+                unit.setCurrentHp(Math.max(1, unit.getCurrentHp() - launchSiloParams[3]));
 
-                    {
-                        const offsetNormalizedHp = unit.getNormalizedCurrentHp() - oldNormalizedHp;
-                        if (offsetNormalizedHp != 0) {
-                            const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex : grid });
-                            if (observerTeamIndexes != null) {
-                                warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                                    unitType                   : unit.getUnitType(),
-                                    dstPlayerIndex             : unit.getPlayerIndex(),
-                                    unitGain                   : 0,
-                                    unitLoss                   : 0,
-                                    normalizedHpGain           : offsetNormalizedHp > 0 ? offsetNormalizedHp : 0,
-                                    normalizedHpLoss           : offsetNormalizedHp < 0 ? -offsetNormalizedHp : 0,
-                                    groupedObserverTeamIndexes : Helpers_Team.encodeTeamIndex(observerTeamIndexes),
-                                }));
-                            }
+                {
+                    const offsetNormalizedHp = unit.getNormalizedCurrentHp() - oldNormalizedHp;
+                    if (offsetNormalizedHp != 0) {
+                        const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : grid });
+                        if (observerTeamIndexes != null) {
+                            warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
+                                unitType                   : unit.getUnitTypeId(),
+                                dstPlayerIndex             : unit.getPlayerIndex(),
+                                unitGain                   : 0,
+                                unitLoss                   : 0,
+                                normalizedHpGain           : offsetNormalizedHp > 0 ? offsetNormalizedHp : 0,
+                                normalizedHpLoss           : offsetNormalizedHp < 0 ? -offsetNormalizedHp : 0,
+                                groupedObserverTeamIndexes : Helpers_Team.encodeTeamIndex(observerTeamIndexes),
+                            }));
                         }
                     }
                 }
             }
+        }
 
+        if (!isFast) {
             await focusUnit.moveViewAlongPath({
                 pathNodes           : pathNodes,
                 isDiving            : focusUnit.getIsDiving(),
-                isBlocked           : path.isBlocked,
+                isBlocked           : path.getIsBlocked(),
                 aiming              : null,
                 updateViewAfterMove : true,
             });
+        }
+        if (!isFast) {
             for (const grid of targetGrids) {
                 gridVisualEffect?.showEffectSiloExplosion(grid);
             }
@@ -207,22 +227,22 @@ async function normalExeUnitLaunchSilo(war: BaseWar_Model_War.War, action: WoUni
 
             tile.flushDataToView();
         }
-
-        WarOperations_Executors_Utils_Common.handlePostOperationPlunder(focusUnit, false);
     }
 
-    war.updateTilesAndUnitsOnVisibilityChanged(false);
+    WarOperations_Executors_Utils_Common.handlePostOperationPlunder(focusUnit, isFast);
+
+    war.updateTilesAndUnitsOnVisibilityChanged(isFast);
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function getDesc(war: BaseWar_Model_War.War, action: WoUnitLaunchSilo): Promise<string | null> {
-
-    if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
         return null;
     } else if (war instanceof ReplayWar_Model_RwWarBase.RwWarBase) {
-        return `${Lang_Utils.getText(Lang_Constants.TextType.B0105)} ${war.getWarOperationDescSuffix()}`;
+        return `${Lang_Utils.getText(Lang_TextType.TextType.B0105)} ${war.getWarOperationDescSuffix()}`;
     } else if (war instanceof SinglePlayerWars_War.War) {
         return null;
     } else if (war instanceof TestWar_Model_TwWar.TwWar) {

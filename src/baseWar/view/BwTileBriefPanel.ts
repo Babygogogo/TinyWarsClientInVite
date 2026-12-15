@@ -4,7 +4,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_Misc,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
     Sounds_Constants,
@@ -65,6 +65,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
             { type : "BwTileCustomNameArrayChanged",    callback : this._onNotifyBwTileCustomNameArrayChanged },
             { type : "BwTileCustomNameIdChanged",       callback : this._onNotifyBwTileCustomNameIdChanged },
+            { type : "BwBoardViewTransformChanged",     callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._group, callback : this._onTouchedGroup },
@@ -191,6 +192,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateLabelName();
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        const war = this.getOpenData()?.war;
+        if ((!war?.getIsRunning()) || (Helpers_Misc.getExisted(e.data).war !== war)) {
+            return;
+        }
+
+        this._updateTileView();
+    }
 
     private _onTouchedGroup(): void {
         const war = this.getOpenData()?.war;
@@ -211,7 +220,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             (!WarTypes_Utils.checkCanCheatInWar(warType))
         ) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileDetailPanel, {
-                tile,
+                tile               : tile,
                 callbackForAddUnit : null,
             });
         } else {
@@ -219,7 +228,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 tile               : tile,
                 callbackForAddUnit : () => {
                     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseUnitAttrPanel, {
-                        getTitleText : () => Lang_Utils.getText(Lang_Constants.TextType.B0535),
+                        getTitleText : () => Lang_Utils.getText(Lang_TextType.TextType.B0535),
                         war          : war,
                         callback     : unitData => {
                             const unitMap = war.getUnitMap();
@@ -237,7 +246,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                             unitMap.setUnitOnMap(unit);
                             unitMap.setNextUnitId(unitId + 1);
                             war.updateTilesAndUnitsOnVisibilityChanged(false);
-                            Notifications_Dispatcher.dispatch("BwUnitChanged", { gridIndex });
+                            Notifications_Dispatcher.dispatch("BwUnitChanged", { gridIndex : gridIndex });
                         },
                     });
                 },
@@ -252,7 +261,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
         const war = this.getOpenData()?.war;
-        if (war == null) {
+        if ((war == null) || (!war.getIsRunning())) {
             return;
         }
 

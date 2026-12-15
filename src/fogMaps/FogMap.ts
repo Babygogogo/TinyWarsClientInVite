@@ -1,15 +1,10 @@
 import {
     AuxiliaryTypes_GridIndex,
     FogMaps_Constants,
-    HalfwayReplayWar_Model_HrwWar,
     Helpers_Collection,
     Helpers_Misc,
-    MapEditor_Model_MeWar,
-    MultiPlayerWar_Model_MpwWar,
+    MapEditor_Models_MeWar,
     Players_Constants,
-    ReplayWar_Model_RwWar,
-    SinglePlayerWars_War,
-    TestWar_Model_TwWar,
     Utils_ClientErrorCode,
     Visibilities_Constants,
     Visibilities_Utils,
@@ -92,63 +87,14 @@ export class FogMap {
         playersCountUnneutral   : number;
     }): void {
         this.init({
-            data,
-            mapSize,
-            playersCountUnneutral,
+            data                  : data,
+            mapSize               : mapSize,
+            playersCountUnneutral : playersCountUnneutral,
         });
     }
 
     public startRunning(war: BaseWar_Model_War.War): void {
         this._setWar(war);
-
-        if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
-            const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeam(war, war.getPlayerInTurn().getTeamIndex());
-            for (const tile of war.getTileMap().getAllTiles()) {
-                tile.setHasFog(!visibleTiles.has(tile));
-            }
-
-        } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
-            for (const tile of war.getTileMap().getAllTiles()) {
-                tile.setHasFog(false);
-            }
-
-        } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
-            const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeams(war, war.getPlayerManager().getWatcherTeamIndexesForSelf());
-            for (const tile of war.getTileMap().getAllTiles()) {
-                if (visibleTiles.has(tile)) {
-                    tile.setHasFog(false);
-                } else {
-                    if (!tile.getHasFog()) {
-                        tile.resetTileDataAsHasFog();
-                    }
-                }
-            }
-
-        } else if (war instanceof ReplayWar_Model_RwWar.RwWar) {
-            const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeam(war, war.getPlayerInTurn().getTeamIndex());
-            for (const tile of war.getTileMap().getAllTiles()) {
-                tile.setHasFog(!visibleTiles.has(tile));
-            }
-
-        } else if (war instanceof SinglePlayerWars_War.War) {
-            const teamIndexes   = war.getPlayerManager().getWatcherTeamIndexesForSelf();
-            const visibleUnits  = Visibilities_Utils.getAllUnitsOnMapVisibleToTeams(war, teamIndexes);
-            for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
-                unit.setViewVisible(visibleUnits.has(unit));
-            }
-
-            const visibleTiles = Visibilities_Utils.getAllTilesVisibleToTeams(war, teamIndexes);
-            for (const tile of war.getTileMap().getAllTiles()) {
-                tile.setHasFog(!visibleTiles.has(tile));
-                tile.flushDataToView();
-            }
-
-        } else if (war instanceof TestWar_Model_TwWar.TwWar) {
-            // nothing to do
-
-        } else {
-            throw Helpers_Misc.newError(`Invalid war.`);
-        }
     }
 
     public serialize(): SerialFogMap {
@@ -171,9 +117,35 @@ export class FogMap {
             mapsFromPath           : serialMapsFromPath.map(v => v.toJson()),
         });
     }
+    public serializeForTeamIndexes(teamIndexes: Set<number>): SerialFogMap {
+        const war                   = this.getWar();
+        const mapSize               = this.getMapSize();
+        const serialMapsFromPath    : DataForFogMapFromPath[] = [];
+        for (const [playerIndex, map] of this._getAllMapsFromPath()) {
+            const player = war.getPlayer(playerIndex);
+            if ((player.getAliveState() != Players_Constants.AliveStateId.Dead) &&
+                (teamIndexes.has(player.getTeamIndex()))
+            ) {
+                const visibilityArray = Visibilities_Utils.getVisibilityArrayWithMapFromPath(map, mapSize);
+                if (visibilityArray != null) {
+                    serialMapsFromPath.push(DataForFogMapFromPath.fromJson({
+                        playerIndex     : playerIndex,
+                        visibilityArray : visibilityArray,
+                    }));
+                }
+            }
+        }
+
+        return SerialFogMap.fromJson({
+            forceFogCode           : this.getForceFogCode(),
+            forceExpirePlayerIndex : this.getForceExpirePlayerIndex(),
+            forceExpireTurnIndex   : this.getForceExpireTurnIndex(),
+            mapsFromPath           : serialMapsFromPath.map(v => v.toJson()),
+        });
+    }
     public serializeForCreateSfw(): SerialFogMap {
         const war = this.getWar();
-        if (war instanceof MapEditor_Model_MeWar.MeWar) {
+        if (war instanceof MapEditor_Models_MeWar.MeWar) {
             const mapSize           = this.getMapSize();
             const maxPlayerIndex    = war.getField().getMaxPlayerIndex();
             const serialMapsFromPath: DataForFogMapFromPath[] = [];
@@ -185,8 +157,8 @@ export class FogMap {
                 const visibilityArray = Visibilities_Utils.getVisibilityArrayWithMapFromPath(map, mapSize);
                 if (visibilityArray != null) {
                     serialMapsFromPath.push(DataForFogMapFromPath.fromJson({
-                        playerIndex,
-                        visibilityArray,
+                        playerIndex     : playerIndex,
+                        visibilityArray : visibilityArray,
                     }));
                 }
             }
@@ -276,7 +248,8 @@ export class FogMap {
             return false;
         } else {
             const war               = this.getWar();
-            const weatherFogType    = war.getGcData().getWeatherCfg(war.getWeatherManager().getCurrentWeatherType())?.getFog();
+            const weatherTypeId     = war.getWeatherManager().getCurrentWeatherType();
+            const weatherFogType    = weatherTypeId == null ? undefined : war.getGcData().getWeatherCfg(weatherTypeId)?.getFog();
             if (weatherFogType === Weathers_Constants.FogType.Fog) {
                 return true;
             } else if (weatherFogType === Weathers_Constants.FogType.NoFog) {
@@ -348,12 +321,16 @@ export class FogMap {
         const mapSize       = this.getMapSize();
         const mapFromPath   = this._getMapFromPath(playerIndex);
         for (const pathNode of path) {
-            for (const gridIndex of pathNode.getGridsWithinDistance({ minDistance : 0, maxDistance : 1, mapSize })) {
+            for (const gridIndex of pathNode.getGridsWithinDistance({
+                minDistance : 0,
+                maxDistance : 1,
+                mapSize     : mapSize,
+            })) {
                 mapFromPath[gridIndex.getX()][gridIndex.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
             }
 
             const visionRange = unit.getFinalVisionRange(unitVisionInfo, pathNode);
-            for (const gridIndex of pathNode.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize })) {
+            for (const gridIndex of pathNode.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize : mapSize })) {
                 if (unitVisionInfo.isPenetrating) {
                     mapFromPath[gridIndex.getX()][gridIndex.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
                 } else {
@@ -399,6 +376,18 @@ export class FogMap {
             return this.checkHasFogCurrently() ? visibility : Visibilities_Constants.VisibilityTypeId.Penetrating;
         }
     }
+    public getVisibilityArrayFromPaths(playerIndex: number): number[] {
+        const mapSize           = this.getMapSize();
+        const array             : number[] = [];
+        const map               = this._getMapFromPath(playerIndex);
+        const { width, height } = mapSize.getWH();
+        for (let x = 0; x < width; ++x) {
+            for (let y = 0; y < height; ++y) {
+                array.push(AuxiliaryTypes_GridIndex.GridIndex.getGridId(x, y, mapSize) * 10 + map[x][y]);
+            }
+        }
+        return array;
+    }
     public getVisibilityMapFromPathsForTeams(teamIndexes: Set<number>): Visibilities_Constants.VisibilityTypeId[][] {
         const { width, height } = this.getMapSize().getWH();
         if (!this.checkHasFogCurrently()) {
@@ -430,14 +419,16 @@ export class FogMap {
         }
         return array;
     }
-    public updateRawVisibilityFromPathsForAllPlayers(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, visibilityArray: number[]): void {
+    public updateRawVisibilityFromPathsForAllPlayers(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, visibilityArray: number[]): Map<number, number> | null {
         const length = visibilityArray.length;
         if (length <= 0) {
-            return;
+            return null;
         }
 
         const maxPlayerIndex  = Math.min(this.getWar().getPlayerManager().getTotalPlayersCount(true), length);
         const { x, y }        = gridIndex.getXY();
+        const gridId          = gridIndex.getGridId(this.getMapSize());
+        const changedDict     = new Map<number, number>();
         for (let playerIndex = 0; playerIndex < maxPlayerIndex; ++playerIndex) {
             const visibility = visibilityArray[playerIndex];
             if ((visibility !== Visibilities_Constants.VisibilityTypeId.Inside)      &&
@@ -447,8 +438,14 @@ export class FogMap {
                 continue;
             }
 
-            this._getMapFromPath(playerIndex)[x][y] = visibility;
+            const map = this._getMapFromPath(playerIndex);
+            if (map[x][y] !== visibility) {
+                map[x][y] = visibility;
+                changedDict.set(gridId * 100 + playerIndex, visibility);
+            }
         }
+
+        return changedDict;
     }
     // public getVisibilityMapFromPathsForUser(userId: number): Visibility[][] {
     //     return this.getVisibilityMapFromPathsForTeams(this._getWar().getWatcherTeamIndexes(userId));
@@ -591,12 +588,12 @@ export class FogMap {
                         continue;
                     }
 
-                    for (const g of unitGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : 1, mapSize })) {
+                    for (const g of unitGridIndex.getGridsWithinDistance({ minDistance : 0, maxDistance : 1, mapSize : mapSize })) {
                         resultMap[g.getX()][g.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
                     }
 
                     const isPenetrating = visionInfo.isPenetrating;
-                    for (const g of unitGridIndex.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize })) {
+                    for (const g of unitGridIndex.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize : mapSize })) {
                         if (isPenetrating) {
                             resultMap[g.getX()][g.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
                         } else {
@@ -610,9 +607,20 @@ export class FogMap {
         }
         return resultMap;
     }
-    // public getVisibilityMapFromUnitsForUser(userId: number): Visibility[][] {
-    //     return this.getVisibilityMapFromUnitsForTeams(this._getWar().getWatcherTeamIndexes(userId));
-    // }
+    public getMergedVisibilityMapForTeams(teamIndexes: Set<number>): number[][] {
+        const { width, height } = this.getMapSize().getWH();
+        const mapFromPaths      = this.getVisibilityMapFromPathsForTeams(teamIndexes);
+        const mapFromTiles      = this.getVisibilityMapFromTilesForTeams(teamIndexes);
+        const mapFromUnits      = this.getVisibilityMapFromUnitsForTeams(teamIndexes);
+        const mergedMap         = Helpers_Collection.createEmptyMap<number>(width, height);
+        for (let x = 0; x < width; ++x) {
+            for (let y = 0; y < height; ++y) {
+                mergedMap[x][y] = Math.max(mapFromPaths[x][y], mapFromTiles[x][y], mapFromUnits[x][y]);
+            }
+        }
+
+        return mergedMap;
+    }
 }
 
 function createEmptyMaps<T extends (number | Visibilities_Constants.VisibilityTypeId)>(mapSize: AuxiliaryTypes_MapSize.MapSize, maxPlayerIndex: number): Map<number, T[][]> {

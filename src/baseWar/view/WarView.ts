@@ -1,21 +1,25 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
+    type AuxiliaryTypes_MapSize,
     type BaseWar_Model_War,
     type Notifications_Mapping,
     type Notifications_Types,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiZoomableComponent,
     Egret_Egret,
+    Geometries_Constants,
+    Geometries_Utils_BoardViewTransform,
     Graphics_Utils,
     Helpers_Misc,
     Lang_Constants,
     Lang_Utils,
-    MapEditor_Model_MeWar,
+    MapEditor_Models_MeWar,
     Notifications_Dispatcher,
     Numbers_Utils,
     ReplayWar_Model_RwWarBase,
     Stages_StageManager,
+    Tween_Executor,
     Ui_Components_UiContainer,
     Ui_Components_UiLabel,
     Ui_Components_UiZoomableComponent,
@@ -60,6 +64,8 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     private _isShowingVibration = false;
     private _vibrationMaxOffset = 4;
     private _vibrationTimeoutId : number | null = null;
+    private _boardViewTransformId = Geometries_Constants.BoardViewTransformId.Identity;
+    private _initialBoardViewTransformId: Geometries_Constants.BoardViewTransformId | null = null;
 
     private _war? : BaseWar_Model_War.War;
 
@@ -112,12 +118,15 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         const mapSize           = war.getTileMap().getMapSize();
         const fieldContainer    = this._fieldContainer;
         const padding           = getPadding(war);
-        this._war               = war;
+        this._war                           = war;
+        this._boardViewTransformId          = this._initialBoardViewTransformId ?? Geometries_Utils_BoardViewTransform.loadBoardViewTransformId(war);
+        this._initialBoardViewTransformId   = null;
+        const visualMapSize                 = this.getVisualMapSize(mapSize);
         fieldContainer.setBoundarySpacings(padding.left, padding.right, padding.top, padding.bottom);
         fieldContainer.removeAllContents();
         fieldContainer.setContentSize(
-            mapSize.getWidth() * getGridWidth(),
-            mapSize.getHeight() * getGridHeight(),
+            visualMapSize.getWidth() * getGridWidth(),
+            visualMapSize.getHeight() * getGridHeight(),
         );
 
         const fieldView = war.getField().getView();
@@ -164,13 +173,115 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         return this._fieldContainer;
     }
 
+    public setInitialBoardViewTransformId(transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
+        this._initialBoardViewTransformId = (transformId != null) && (Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))
+            ? transformId
+            : null;
+    }
+
+    public getBoardViewTransformId(): Geometries_Constants.BoardViewTransformId {
+        return this._boardViewTransformId;
+    }
+    public saveBoardViewTransformId(): void {
+        const war = this._war;
+        if (war != null) {
+            Geometries_Utils_BoardViewTransform.saveBoardViewTransformId(war, this._boardViewTransformId);
+        }
+    }
+    public setBoardViewTransformId(transformId: Geometries_Constants.BoardViewTransformId): boolean {
+        const war = this._war;
+        if ((war == null)                                                                   ||
+            (war.getIsExecutingAction())                                                    ||
+            (war.getActionPlanner()?.checkIsStateRequesting())                              ||
+            (!Geometries_Utils_BoardViewTransform.checkIsValidBoardViewTransformId(transformId))  ||
+            (transformId === this._boardViewTransformId)
+        ) {
+            return false;
+        }
+
+        const container = this._fieldContainer;
+        Tween_Executor.Executor.removeTweens(container);
+
+        const stage             = Stages_StageManager.getStage();
+        const centerStageX      = stage.stageWidth / 2;
+        const centerStageY      = stage.stageHeight / 2;
+        const gridWidth         = getGridWidth();
+        const gridHeight        = getGridHeight();
+        const mapSize           = war.getTileMap().getMapSize();
+        const oldLocalCenter    = container.getContentsContainerGlobalToLocal({ x : centerStageX, y : centerStageY });
+        const logicalCenter     = Geometries_Utils_BoardViewTransform.getLogicalContinuousGridPoint(
+            oldLocalCenter.x / gridWidth,
+            oldLocalCenter.y / gridHeight,
+            mapSize,
+            this._boardViewTransformId,
+        );
+
+        this._boardViewTransformId  = transformId;
+        this.saveBoardViewTransformId();
+        const visualMapSize         = this.getVisualMapSize(mapSize);
+        container.setContentSize(
+            visualMapSize.getWidth() * gridWidth,
+            visualMapSize.getHeight() * gridHeight,
+        );
+
+        const newVisualCenter   = Geometries_Utils_BoardViewTransform.getVisualContinuousGridPoint(
+            logicalCenter.x,
+            logicalCenter.y,
+            mapSize,
+            transformId,
+        );
+        const point1 = container.getContentsContainerLocalToGlobal({
+            x : newVisualCenter.x * gridWidth,
+            y : newVisualCenter.y * gridHeight,
+        });
+        const point2 = container.getContentsContainerLocalToGlobal({ x : 0, y : 0 });
+        container.setContentX(container.getRevisedContentX(-point1.x + point2.x + centerStageX), false);
+        container.setContentY(container.getRevisedContentY(-point1.y + point2.y + centerStageY), false);
+
+        Notifications_Dispatcher.dispatch("BwBoardViewTransformChanged", { war : war });
+        return true;
+    }
+    public rotateBoardClockwise90(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateClockwise90(this._boardViewTransformId));
+    }
+    public rotateBoardCounterClockwise90(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.rotateCounterClockwise90(this._boardViewTransformId));
+    }
+    public flipBoardHorizontal(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipHorizontal(this._boardViewTransformId));
+    }
+    public flipBoardVertical(): boolean {
+        return this.setBoardViewTransformId(Geometries_Utils_BoardViewTransform.flipVertical(this._boardViewTransformId));
+    }
+    public resetBoardViewTransform(): boolean {
+        return this.setBoardViewTransformId(Geometries_Constants.BoardViewTransformId.Identity);
+    }
+
+    public getVisualMapSize(mapSize: AuxiliaryTypes_MapSize.MapSize): AuxiliaryTypes_MapSize.MapSize {
+        return Geometries_Utils_BoardViewTransform.getVisualMapSize(mapSize, this._boardViewTransformId);
+    }
+    public getVisualGridIndex(
+        gridIndex   : AuxiliaryTypes_GridIndex.GridIndex,
+        mapSize     : AuxiliaryTypes_MapSize.MapSize,
+    ): AuxiliaryTypes_GridIndex.GridIndex {
+        return Geometries_Utils_BoardViewTransform.getVisualGridIndex(gridIndex, mapSize, this._boardViewTransformId);
+    }
+    public getLogicalGridIndex(
+        visualGridIndex : AuxiliaryTypes_GridIndex.GridIndex,
+        mapSize         : AuxiliaryTypes_MapSize.MapSize,
+    ): AuxiliaryTypes_GridIndex.GridIndex {
+        return Geometries_Utils_BoardViewTransform.getLogicalGridIndex(visualGridIndex, mapSize, this._boardViewTransformId);
+    }
+
     public tweenGridToCentralArea(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
         const stage             = Stages_StageManager.getStage();
         const container         = this._fieldContainer;
         const stageWidth        = stage.stageWidth;
         const stageHeight       = stage.stageHeight;
-        const gridX             = gridIndex.getX();
-        const gridY             = gridIndex.getY();
+        const war               = this._war;
+        const visualGridIndex   = war ? this.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) : gridIndex;
+        const gridX             = visualGridIndex.getX();
+        const gridY             = visualGridIndex.getY();
         const currPoint         = container.getContentsContainerLocalToGlobal({ x : (gridX + 0.5) * getGridWidth(),   y : (gridY + 0.5) * getGridHeight() });
         const topLeftPoint      = container.getContentsContainerLocalToGlobal({ x : gridX * getGridWidth(),           y : gridY * getGridHeight() });
         const bottomRightPoint  = container.getContentsContainerLocalToGlobal({ x : (gridX + 1) * getGridWidth(),     y : (gridY + 1) * getGridHeight() });
@@ -201,10 +312,12 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         container.setContentY(point.y, false);
     }
     private _getRevisedContentPointForMoveGrid(gridIndex: AuxiliaryTypes_GridIndex.GridIndex, x: number, y: number): AuxiliaryTypes_AuxiliaryTypes.Point {
-        const container = this._fieldContainer;
-        const point1    = container.getContentsContainerLocalToGlobal({
-            x : (gridIndex.getX() + 0.5) * getGridWidth(),
-            y : (gridIndex.getY() + 0.5) * getGridHeight(),
+        const container         = this._fieldContainer;
+        const war               = this._war;
+        const visualGridIndex   = war ? this.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) : gridIndex;
+        const point1            = container.getContentsContainerLocalToGlobal({
+            x : (visualGridIndex.getX() + 0.5) * getGridWidth(),
+            y : (visualGridIndex.getY() + 0.5) * getGridHeight(),
         });
         const point2    = container.getContentsContainerLocalToGlobal({ x : 0, y : 0 });
         return {
@@ -305,7 +418,7 @@ function resetContainer(container: Ui_Interfaces_IUiComponent.IUiComponent): voi
 function getPadding(war: BaseWar_Model_War.War): Padding {
     if (war instanceof ReplayWar_Model_RwWarBase.RwWarBase) {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Replay));
-    } else if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.MapEditor));
     } else {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));

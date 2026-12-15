@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     CustomCounters_Utils,
     ExpressionParsers_Contexts_CustomCounter,
     WarEvents_Actions_Constants_SetCustomCounters,
@@ -6,7 +7,7 @@ import {
     ExpressionParsers_Results_Num,
     ExpressionParsers_Results_NumArray,
     ExpressionParsers_Parser,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     ExpressionParsers_Contexts_War,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
@@ -47,7 +48,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
     }
 
     return Lang_Utils.getFormattedText(
-        Lang_Constants.TextType.F0042,
+        Lang_TextType.TextType.F0042,
         data.getIdExpression(),
         data.getValueExpression(),
     );
@@ -65,7 +66,7 @@ export function getErrorTip(data: WeaSetCustomCounters, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -77,7 +78,7 @@ export function getErrorTip(data: WeaSetCustomCounters, customCounterNameSet: Se
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -85,11 +86,12 @@ export function getErrorTip(data: WeaSetCustomCounters, customCounterNameSet: Se
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetCustomCounters): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetCustomCounters): Promise<void> {
     // nothing to do
 }
- 
-export async function applyWithoutExtraData(action: WeaSetCustomCounters, _isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function executeAsLocalWar(action: WeaSetCustomCounters, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const customCounterIdArray: number[] = [];
     try {
         const idResult = ExpressionParsers_Parser.Parser.getParseResult(action.getIdExpression() ?? "").eval(new ExpressionParsers_Contexts_War.War(war), false);
@@ -98,10 +100,10 @@ export async function applyWithoutExtraData(action: WeaSetCustomCounters, _isFas
         } else if (idResult instanceof ExpressionParsers_Results_NumArray.NumArray) {
             customCounterIdArray.push(...idResult.numberArray);
         } else {
-            return;
+            return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
         }
     } catch {
-        return;
+        return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
     const customCounterIdSet    = new Set(customCounterIdArray.map(v => Math.floor(v)).filter(v => CustomCounters_Utils.checkIsValidId(v)));
@@ -124,4 +126,6 @@ export async function applyWithoutExtraData(action: WeaSetCustomCounters, _isFas
     for (const [counterId, counterValue] of newValueDict) {
         warEventManager.setCustomCounter(counterId, counterValue);
     }
+
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ customCounterDict : newValueDict });
 }

@@ -1,13 +1,16 @@
 import {
     type BaseWar_Model_War,
     Common_Model_CommonModel,
+    Egret_Egret,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Lang_Constants,
+    Helpers_Misc,
+    Lang_Constants, Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwWar,
+    Notifications_Mapping,
     ReplayWar_Model_RwWar,
     ReplayWar_Model_RwWarBase,
     Sounds_Constants,
@@ -73,7 +76,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateChanged", callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateChanged",   callback : this._onNotifyBwPlannerStateChanged },
+            { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,           callback : this.closePanel },
@@ -136,6 +140,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwPlannerStateChanged(): void {
         this._updateComponentsForUnits();
     }
+    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+            this._updateView();
+        }
+    }
 
     private _onTouchedBtnAddAlpha(): void {
         this.setAlpha(Alpha = Math.min(1, Alpha + 0.1));
@@ -185,7 +194,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (warId != null) {
             const info = await MultiPlayerWar_Model_MpwModel.getUnitStatistics(warId);
             if (info == null) {
-                FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             } else {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitStatisticsPanel, {
                     war       : war,
@@ -195,19 +204,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        FloatText.showLang(Lang_Constants.TextType.YouCanNotDoThisRightNow);
+        FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateComponentsForLanguage(): void {
-        this._labelPlayerName.setLangText(Lang_Constants.TextType.B0031);
-        this._labelCountName.setLangText(Lang_Constants.TextType.B0160);
-        this._labelValueName.setLangText(Lang_Constants.TextType.B0161);
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0152);
-        this._btnUnitStatistics.setLangText(Lang_Constants.TextType.B0876);
-        this._labelNoUnit.setLangText(Lang_Constants.TextType.B1289);
+        this._labelPlayerName.setLangText(Lang_TextType.TextType.B0031);
+        this._labelCountName.setLangText(Lang_TextType.TextType.B0160);
+        this._labelValueName.setLangText(Lang_TextType.TextType.B0161);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0152);
+        this._btnUnitStatistics.setLangText(Lang_TextType.TextType.B0876);
+        this._labelNoUnit.setLangText(Lang_TextType.TextType.B1289);
 
         this._groupPlayer.arrangeItems();
         this._groupCount.arrangeItems();
@@ -300,7 +309,7 @@ function sorterForDataForList(a: DataForUnitRenderer, b: DataForUnitRenderer): n
     } else if ((stateA !== Units_Constants.ActionStateId.Idle) && (stateB === Units_Constants.ActionStateId.Idle)) {
         return 1;
     } else {
-        return unitA.getUnitType() - unitB.getUnitType();
+        return unitA.getUnitTypeId() - unitB.getUnitTypeId();
     }
 }
 
@@ -409,7 +418,7 @@ class UnitRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         const unit = openData.unit;
         this._labelHp.setText(`${unit.getCurrentHp()}`);
         this._labelFuel.setText(`${unit.getCurrentFuel()}`);
-        this._labelName.setText(Lang_Utils.getUnitName(unit.getUnitType(), unit.getGcData()) ?? Lang_Constants.UndefinedError);
+        this._labelName.setText(Lang_Utils.getUnitName(unit.getUnitTypeId(), unit.getGcData()) ?? Lang_Constants.UndefinedError);
         this._labelGridIndex.setText(`x${unit.getGridX()} y${unit.getGridY()}`);
 
         if (unit.getCurrentBuildMaterial() != null) {

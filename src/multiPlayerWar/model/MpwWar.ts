@@ -1,60 +1,26 @@
 import {
     BaseWar_Model_War,
-    BaseWar_Model_BwWarEventManager,
-    Destructions_Utils,
-    type BaseWar_Interface_IBwWarEventManager,
     Helpers_Collection,
-    Visibilities_Utils,
-    Timer_TimerModel,
     Players_Constants,
     Teams_Constants,
-    type MultiPlayerWar_Interface_IMpwWar,
-    type Players_IPlayer,
+    Timer_TimerModel,
+    Visibilities_Utils,
+    WarEvents_Manager,
+    type Players_Player,
 } from "../../internal.ts";
 
-export abstract class MpwWar extends BaseWar_Model_War.War implements MultiPlayerWar_Interface_IMpwWar.IMpwWar {
-    private readonly _warEventManager       = new BaseWar_Model_BwWarEventManager.BwWarEventManager();
+export abstract class MpwWar extends BaseWar_Model_War.War {
+    private readonly _warEventManager       = new WarEvents_Manager.Manager();
 
     private _visionTeamIndex    : number | null = null;
 
-    public getWarEventManager(): BaseWar_Interface_IBwWarEventManager.IBwWarEventManager {
+    public getWarEventManager(): WarEvents_Manager.Manager {
         return this._warEventManager;
     }
 
     public updateTilesAndUnitsOnVisibilityChanged(isFastExecute: boolean): void {
-        const watcherTeamIndexes    = this.getPlayerManager().getWatcherTeamIndexesForSelf();
-        const visibleUnitsOnMap     = Visibilities_Utils.getAllUnitsOnMapVisibleToTeams(this, watcherTeamIndexes);
-        for (const unit of this.getUnitMap().getAllUnitsOnMap()) {
-            if (visibleUnitsOnMap.has(unit)) {
-                if (!isFastExecute) {
-                    unit.setViewVisible(true);
-                }
-            } else {
-                Destructions_Utils.removeUnitOnMap(this, unit.getGridIndex());
-            }
-        }
-
-        const visibleTiles  = Visibilities_Utils.getAllTilesVisibleToTeams(this, watcherTeamIndexes);
-        const tileMap       = this.getTileMap();
-        for (const tile of tileMap.getAllTiles()) {
-            if (visibleTiles.has(tile)) {
-                tile.setHasFog(false);
-            } else {
-                if (!tile.getHasFog()) {
-                    tile.resetTileDataAsHasFog();
-                }
-            }
-
-            if (!isFastExecute) {
-                tile.flushDataToView();
-            }
-        }
-
-        if (!isFastExecute) {
-            tileMap.getView()?.updateCoZone();
-        }
-
-        this._handleVisionTeamIndex(watcherTeamIndexes, isFastExecute);
+        Visibilities_Utils.updateTilesAndUnitsAsOuterWar(this, isFastExecute);
+        this._handleVisionTeamIndex(this.getPlayerManager().getWatcherTeamIndexesForSelf(), isFastExecute);
     }
     private _handleVisionTeamIndex(watcherTeamIndexes: Set<number>, isFastExecute: boolean): void {
         const visionTeamIndex = this.getVisionTeamIndex();
@@ -91,14 +57,10 @@ export abstract class MpwWar extends BaseWar_Model_War.War implements MultiPlaye
         }
     }
 
-    public getIsExecuteActionsWithExtraData(): boolean {
-        return true;
-    }
-
     public getPlayerIndexLoggedIn(): number | null {
         return this.getPlayerManager().getPlayerIndexLoggedIn();
     }
-    public getPlayerLoggedIn(): Players_IPlayer.IPlayer | null {
+    public getPlayerLoggedIn(): Players_Player.Player | null {
         return this.getPlayerManager().getPlayerLoggedIn();
     }
 

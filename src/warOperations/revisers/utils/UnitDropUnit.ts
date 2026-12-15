@@ -1,54 +1,55 @@
 import {
-    Players_Constants,
-    WarOperations_Revisers_Utils_Common,
-    Visibilities_Utils,
-    Utils_ClientErrorCode,
     AuxiliaryTypes_DropDestination,
-    Helpers_Misc,
     AuxiliaryTypes_GridIndex,
+    AuxiliaryTypes_MovePath,
+    Helpers_Misc,
+    Players_Constants,
     Turns_Constants,
-    type AuxiliaryTypes_MovePath,
+    Utils_ClientErrorCode,
+    Visibilities_Utils,
+    WarOperations_Revisers_Utils_Common,
+    WarOperations_Revisers_Result,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
 } from "../../../internal.ts";
 import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import type { WoUnitDropUnit } from "../../../proto/schema/CommonProto/WarOperation/WoUnitDropUnit.ts";
 
-export function revise(war: BaseWar_Model_War.War, rawAction: WoUnitDropUnit, requesterUserId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): WoContainer {
+export function revise(war: BaseWar_Model_War.War, rawAction: WoUnitDropUnit, requesterUserId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): WarOperations_Revisers_Result.Result {
     if (war.getTurnPhaseCode() !== Turns_Constants.PhaseCode.Main) {
-        throw Helpers_Misc.newError(`Invalid turnPhaseCode.`, Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_00);
+        return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_00);
     }
 
     const playerInTurn = war.getPlayerInTurn();
     if ((playerInTurn == null) || (playerInTurn.getAliveState() !== Players_Constants.AliveStateId.Alive)) {
-        throw Helpers_Misc.newError(`Invalid aliveState.`, Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_01);
+        return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_01);
     }
 
     const rawPath       = rawAction.getPath();
     const launchUnitId  = rawAction.getLaunchUnitId();
-    const revisedPath   = WarOperations_Revisers_Utils_Common.getRevisedPath({
-        war, rawPath, launchUnitId, requesterUserId, 
+    const revisedPath   = AuxiliaryTypes_MovePath.MovePath.getRevisedPath({
+        war, rawPath, launchUnitId, requesterUserId,
     });
     const rawPathNodes  = rawPath?.getNodes().map(v => Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(v))) ?? [];
     if (WarOperations_Revisers_Utils_Common.checkIsPathDestinationOccupiedByOtherVisibleUnit(war, rawPathNodes)) {
-        throw Helpers_Misc.newError(`Destination occupied.`, Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_02);
+        return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_02);
     }
 
     const dropDestinations  = rawAction.getDropDestinations();
     if ((!dropDestinations) || (!checkIsDropDestinationsValid(war, rawAction))) {
-        throw Helpers_Misc.newError(`Invalid dropDestinations.`, Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_03);
+        return WarOperations_Revisers_Result.Result.create(Utils_ClientErrorCode.ClientErrorCode.WarOperationReviser_ReviseUnitDropUnit_03);
     }
 
     const revisedDropDestinations   = getRevisedDropDestinations(war, rawAction, revisedPath);
-    const isDropBlocked             =  (!revisedPath.isBlocked) && (revisedDropDestinations.length < dropDestinations.length);
-    return WoContainer.fromJson({
+    const isDropBlocked             =  (!revisedPath.getIsBlocked()) && (revisedDropDestinations.length < dropDestinations.length);
+    return WarOperations_Revisers_Result.Result.create2(WoContainer.fromJson({
         WoUnitDropUnit : {
-            path             : revisedPath.toProto().toJson(),
+            path             : revisedPath.toProtoMovePath().toJson(),
             launchUnitId     : launchUnitId,
             dropDestinations : revisedDropDestinations.map(v => v.toProto().toJson()),
             isDropBlocked    : isDropBlocked,
         },
-    });
+    }), revisedPath);
 }
 
 function checkIsDropDestinationsValid(war: BaseWar_Model_War.War, action: WoUnitDropUnit): boolean {
@@ -134,7 +135,7 @@ function checkIsDropDestinationsValid(war: BaseWar_Model_War.War, action: WoUnit
             if (Visibilities_Utils.checkIsUnitOnMapVisibleToTeam({
                 war               : war,
                 gridIndex         : droppingGridIndex,
-                unitType          : existingUnit.getUnitType(),
+                unitType          : existingUnit.getUnitTypeId(),
                 isDiving          : existingUnit.getIsDiving(),
                 isInvisible       : existingUnit.checkIsInvisible(droppingGridIndex),
                 unitPlayerIndex   : existingUnit.getPlayerIndex(),
@@ -161,9 +162,9 @@ function checkIsDropDestinationsValid(war: BaseWar_Model_War.War, action: WoUnit
 
 function getRevisedDropDestinations(war: BaseWar_Model_War.War, action: WoUnitDropUnit, revisedPath: AuxiliaryTypes_MovePath.MovePath): AuxiliaryTypes_DropDestination.DropDestination[] {
     const destinations: AuxiliaryTypes_DropDestination.DropDestination[] = [];
-    if (!revisedPath.isBlocked) {
+    if (!revisedPath.getIsBlocked()) {
         const unitMap       = war.getUnitMap();
-        const loaderUnit    = unitMap.getUnit(revisedPath.nodes[0], action.getLaunchUnitId());
+        const loaderUnit    = unitMap.getUnit(revisedPath.getNodes()[0].gridIndex, action.getLaunchUnitId());
         for (const raw of action.getDropDestinations()) {
             const gridIndex     = Helpers_Misc.getExisted(AuxiliaryTypes_GridIndex.GridIndex.convertGridIndex(raw.getGridIndex()));
             const existingUnit  = unitMap.getUnitOnMap(gridIndex);

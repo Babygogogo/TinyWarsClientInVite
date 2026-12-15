@@ -1,21 +1,22 @@
 import {
-    WarEvents_Actions_Constants_SetUnitPositionExpr,
-    Lang_Utils,
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
-    Numbers_Constants,
     AuxiliaryTypes_MovableArea,
-    ExpressionParsers_Results_NullableUnit,
-    ExpressionParsers_Results_Num,
-    ExpressionParsers_Parser,
-    ExpressionParsers_Results_Position,
-    ExpressionParsers_Results_Tile,
-    Lang_Constants,
     ExpressionParsers_Contexts_Tile,
     ExpressionParsers_Contexts_Unit,
+    ExpressionParsers_Parser,
+    ExpressionParsers_Results_NullableUnit,
+    ExpressionParsers_Results_Num,
+    ExpressionParsers_Results_Position,
+    ExpressionParsers_Results_Tile,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Numbers_Constants,
+    WarEvents_Actions_Constants_SetUnitPositionExpr,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     type Tiles_Tile,
     type Units_Unit,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../../internal.ts";
 import type { WeaSetUnitPositionExpr } from "../../../proto/schema/CommonProto/WarEvent/WeaSetUnitPositionExpr.ts";
 
@@ -62,7 +63,7 @@ export function getBriefDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Wea
         return null;
     }
 
-    return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0054, data.getConUnitFilter() ?? Lang_Constants.UndefinedError);
+    return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0054, data.getConUnitFilter() ?? Lang_Constants.UndefinedError);
 }
 export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<WeaSetUnitPositionExpr>): string | null {
     if (data == null) {
@@ -74,7 +75,7 @@ export function getDetailDesc(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<We
         data.getActAlternativeTileFilter()   ? `${WarEvents_Actions_Constants_SetUnitPositionExpr.ExpressionInfoDict.ActAlternativeTileFilter.getTitleText()}: ${data.getActAlternativeTileFilter()}` : null,
     ].filter(v => v != null).join(`\n`);
 
-    return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0054, data.getConUnitFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
+    return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0054, data.getConUnitFilter() ?? Lang_Constants.UndefinedError)}\n${additionalText}`;
 }
 export function getErrorTip(data: WeaSetUnitPositionExpr, customCounterNameSet: Set<string>): string | null {
     {
@@ -85,7 +86,7 @@ export function getErrorTip(data: WeaSetUnitPositionExpr, customCounterNameSet: 
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -97,7 +98,7 @@ export function getErrorTip(data: WeaSetUnitPositionExpr, customCounterNameSet: 
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -109,7 +110,7 @@ export function getErrorTip(data: WeaSetUnitPositionExpr, customCounterNameSet: 
             customCounterNameSet : customCounterNameSet,
         });
         if (errorData.errorCode) {
-            return `${Lang_Utils.getFormattedText(Lang_Constants.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
+            return `${Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, info.getTitleText())} ${errorData.errorText}`;
         }
     }
 
@@ -120,7 +121,7 @@ function checkIsMeetConditionForUnit(action: WeaSetUnitPositionExpr, unit: Units
     try {
         const result = ExpressionParsers_Parser.Parser.getParseResult(action.getConUnitFilter() ?? ``).eval(new ExpressionParsers_Contexts_Unit.Unit(new ExpressionParsers_Results_NullableUnit.NullableUnit(unit.getWar(), unit)), false);
         return (result instanceof ExpressionParsers_Results_Num.Num) && (result.num !== 0);
-    } catch (Exception) {
+    } catch {
         return false;
     }
 }
@@ -146,7 +147,7 @@ function evalActDestination(action: WeaSetUnitPositionExpr, unit: Units_Unit.Uni
             return null;
         }
 
-    } catch (Exception) {
+    } catch {
         return null;
     }
 }
@@ -166,10 +167,10 @@ function evalActAlternativeTileFilter(action: WeaSetUnitPositionExpr, tile: Tile
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function applyWithExtraData(_action: WeaSetUnitPositionExpr): Promise<void> {
+export async function executeAsOuterWar(_action: WeaSetUnitPositionExpr): Promise<void> {
     // nothing to do
 }
-export function applyWithoutExtraData(action: WeaSetUnitPositionExpr, isFast: boolean, war: BaseWar_Model_War.War): Promise<void> {
+export async function executeAsLocalWar(action: WeaSetUnitPositionExpr, war: BaseWar_Model_War.War, isFastExecute: boolean): Promise<AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation> {
     const destinationDict = new Map<Units_Unit.Unit, AuxiliaryTypes_GridIndex.GridIndex>();
     for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
         if (!checkIsMeetConditionForUnit(action, unit)) {
@@ -182,14 +183,15 @@ export function applyWithoutExtraData(action: WeaSetUnitPositionExpr, isFast: bo
         }
     }
 
-    return applyDestinationDict(destinationDict, war, action, isFast);
+    return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation({ units : await applyDestinationDict(destinationDict, war, action, isFastExecute) });
 }
- 
-async function applyDestinationDict(dict: Map<Units_Unit.Unit, AuxiliaryTypes_GridIndex.GridIndex>, war: BaseWar_Model_War.War, action: WeaSetUnitPositionExpr, isFast: boolean): Promise<void> {
+
+async function applyDestinationDict(dict: Map<Units_Unit.Unit, AuxiliaryTypes_GridIndex.GridIndex>, war: BaseWar_Model_War.War, action: WeaSetUnitPositionExpr, isFast: boolean): Promise<Units_Unit.Unit[]> {
     const unitMap       = war.getUnitMap();
     const tileMap       = war.getTileMap();
     const mapSize       = tileMap.getMapSize();
     const promiseArray  : Promise<void>[] = [];
+    const affectedUnits : Units_Unit.Unit[] = [];
     for (const [unit, oldDestination] of dict) {
         const unitGridIndex = unit.getGridIndex();
         if (unitGridIndex.checkIsEqual(oldDestination)) {
@@ -247,17 +249,20 @@ async function applyDestinationDict(dict: Map<Units_Unit.Unit, AuxiliaryTypes_Gr
             }
         }
 
-        unitMap.removeUnitOnMap(unitGridIndex, false);
+        unitMap.deleteUnitOnMap(unitGridIndex, false);
 
         unit.setGridIndex(newDestination);
+        affectedUnits.push(unit);
         for (const loadedUnit of unitMap.getUnitsLoadedByLoader(unit, true)) {
             loadedUnit.setGridIndex(newDestination);
+            affectedUnits.push(loadedUnit);
         }
 
         unitMap.setUnitOnMap(unit);
     }
 
     await Promise.all(promiseArray);
+    return affectedUnits;
 }
 
 function getAlternativeDestination(action: WeaSetUnitPositionExpr, unit: Units_Unit.Unit, oldDestination: AuxiliaryTypes_GridIndex.GridIndex): AuxiliaryTypes_GridIndex.GridIndex | null {

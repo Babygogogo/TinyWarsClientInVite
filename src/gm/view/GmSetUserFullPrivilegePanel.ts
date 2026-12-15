@@ -8,7 +8,7 @@ import {
     Gm_Model_GmProxy,
     Sounds_Constants,
     FloatText,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -50,6 +50,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgIsCampaignManager!         : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelIsCampaignManager!       : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private readonly _groupIsRogueLikeManager!      : Ui_Interfaces_IUiContainer.IUiContainer;
+    private readonly _imgIsRogueLikeManager!        : Ui_Interfaces_IUiImage.IUiImage;
+    private readonly _labelIsRogueLikeManager!      : Ui_Interfaces_IUiLabel.IUiLabel;
+
     private readonly _groupCanChat!                 : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _imgCanChat!                   : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelCanChat!                 : Ui_Interfaces_IUiLabel.IUiLabel;
@@ -82,6 +86,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupIsChangeLogEditor,         callback : this._onTouchedGroupIsChangeLogEditor },
             { ui : this._groupIsMapCommittee,            callback : this._onTouchedGroupIsMapCommittee },
             { ui : this._groupIsCampaignManager,         callback : this._onTouchedGroupIsCampaignManager },
+            { ui : this._groupIsRogueLikeManager,        callback : this._onTouchedGroupIsRogueLikeManager },
         ]);
         this._setIsTouchMaskEnabled(true);
         this._setIsCloseOnTouchedMask();
@@ -94,6 +99,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         applyTouchEnabled(this._groupChatManager);
         applyTouchEnabled(this._groupIsAdmin);
         applyTouchEnabled(this._groupIsCampaignManager);
+        applyTouchEnabled(this._groupIsRogueLikeManager);
         applyTouchEnabled(this._groupIsChangeLogEditor);
         applyTouchEnabled(this._groupIsMapCommittee);
     }
@@ -107,7 +113,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onNotifyMsgUserSetPrivilege(): void {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0157));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0157));
     }
 
     private _onTouchedBtnSearchUser(): void {
@@ -131,6 +137,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 isChatManager          : !!this._imgChatManager.getIsVisible(),
                 isAutoTourneyCommittee : !!this._imgAutoTourneyCommittee.getIsVisible(),
                 isCampaignManager      : !!this._imgIsCampaignManager.getIsVisible(),
+                isRogueLikeManager     : !!this._imgIsRogueLikeManager.getIsVisible(),
             }));
         }
     }
@@ -175,20 +182,26 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const img = this._imgIsCampaignManager;
         img.setIsVisible(!img.getIsVisible());
     }
+    private _onTouchedGroupIsRogueLikeManager(): void {
+        Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+        const img = this._imgIsRogueLikeManager;
+        img.setIsVisible(!img.getIsVisible());
+    }
 
     private _updateComponentsForLanguage(): void {
-        this._labelTitle.setLangText(Lang_Constants.TextType.B0460);
-        this._btnSearchUser.setLangText(Lang_Constants.TextType.B0228);
-        this._btnConfirm.setLangText(Lang_Constants.TextType.B0026);
-        this._btnCancel.setLangText(Lang_Constants.TextType.B0154);
-        this._labelCanChat.setLangText(Lang_Constants.TextType.B0383);
-        this._labelCanLogin.setLangText(Lang_Constants.TextType.B0173);
-        this._labelIsAdmin.setLangText(Lang_Constants.TextType.B1116);
-        this._labelChatManager.setLangText(Lang_Constants.TextType.B1117);
-        this._labelIsChangeLogEditor.setLangText(Lang_Constants.TextType.B1118);
-        this._labelIsMapCommittee.setLangText(Lang_Constants.TextType.B1119);
-        this._labelAutoTourneyCommittee.setLangText(Lang_Constants.TextType.B1120);
-        this._labelIsCampaignManager.setLangText(Lang_Constants.TextType.B1132);
+        this._labelTitle.setLangText(Lang_TextType.TextType.B0460);
+        this._btnSearchUser.setLangText(Lang_TextType.TextType.B0228);
+        this._btnConfirm.setLangText(Lang_TextType.TextType.B0026);
+        this._btnCancel.setLangText(Lang_TextType.TextType.B0154);
+        this._labelCanChat.setLangText(Lang_TextType.TextType.B0383);
+        this._labelCanLogin.setLangText(Lang_TextType.TextType.B0173);
+        this._labelIsAdmin.setLangText(Lang_TextType.TextType.B1116);
+        this._labelChatManager.setLangText(Lang_TextType.TextType.B1117);
+        this._labelIsChangeLogEditor.setLangText(Lang_TextType.TextType.B1118);
+        this._labelIsMapCommittee.setLangText(Lang_TextType.TextType.B1119);
+        this._labelAutoTourneyCommittee.setLangText(Lang_TextType.TextType.B1120);
+        this._labelIsCampaignManager.setLangText(Lang_TextType.TextType.B1132);
+        this._labelIsRogueLikeManager.setLangText(Lang_TextType.TextType.RlwManager);
         this._updateLabelUserName();
     }
     private async _updateLabelUserName(): Promise<void> {
@@ -224,6 +237,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         let canSetCanLogin              = false;
         let canSetCanChat               = false;
         let canSetIsCampaignManager     = false;
+        let canSetIsRogueLikeManager    = false;
 
         if (privilege.getIsAdmin()) {
             canSetIsAdmin               = true;
@@ -234,6 +248,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             canSetCanLogin              = true;
             canSetCanChat               = true;
             canSetIsCampaignManager     = true;
+            canSetIsRogueLikeManager    = true;
         }
         if (privilege.getIsChatManager()) {
             canSetCanChat = true;
@@ -245,6 +260,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         (canSetAutoTourneyCommittee)    && (group.addItem(this._groupAutoTourneyCommittee, false));
         (canSetIsMapCommittee)          && (group.addItem(this._groupIsMapCommittee, false));
         (canSetIsCampaignManager)       && (group.addItem(this._groupIsCampaignManager, false));
+        (canSetIsRogueLikeManager)      && (group.addItem(this._groupIsRogueLikeManager, false));
         (canSetCanLogin)                && (group.addItem(this._groupCanLogin, false));
         (canSetCanChat)                 && (group.addItem(this._groupCanChat, false));
 
@@ -266,6 +282,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._imgIsMapCommittee.setIsVisible((isValid) && (privilege != null) && (privilege.getIsMapCommittee()));
         this._imgAutoTourneyCommittee.setIsVisible((isValid) && (privilege != null) && (privilege.getIsAutoTourneyCommittee()));
         this._imgIsCampaignManager.setIsVisible((isValid) && (privilege != null) && (privilege.getIsCampaignManager()));
+        this._imgIsRogueLikeManager.setIsVisible((isValid) && (privilege != null) && (privilege.getIsRogueLikeManager()));
     }
 
     private _getUserId(): number | undefined {

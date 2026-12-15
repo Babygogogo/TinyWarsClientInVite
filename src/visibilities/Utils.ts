@@ -1,13 +1,14 @@
 import {
-    Helpers_Collection,
     AuxiliaryTypes_GridIndex,
+    Destructions_Utils,
+    Helpers_Collection,
     Visibilities_Constants,
+    type AuxiliaryTypes_MapSize,
+    type AuxiliaryTypes_UnitVisionInfo,
     type BaseWar_Model_War,
     type Tiles_Tile,
     type Units_Unit,
     type Units_UnitMap,
-    type AuxiliaryTypes_MapSize,
-    type AuxiliaryTypes_UnitVisionInfo,
 } from "../internal.ts";
 
 export function checkIsUnitOnMapVisibleToTeam({ war, gridIndex, unitType, isDiving, isInvisible, unitPlayerIndex, observerTeamIndex }: {
@@ -20,12 +21,12 @@ export function checkIsUnitOnMapVisibleToTeam({ war, gridIndex, unitType, isDivi
     observerTeamIndex   : number;
 }): boolean {
     return checkIsUnitOnMapVisibleToTeams({
-        war,
-        gridIndex,
-        unitType,
-        isDiving,
-        isInvisible,
-        unitPlayerIndex,
+        war                 : war,
+        gridIndex           : gridIndex,
+        unitType            : unitType,
+        isDiving            : isDiving,
+        isInvisible         : isInvisible,
+        unitPlayerIndex     : unitPlayerIndex,
         observerTeamIndexes : new Set<number>([observerTeamIndex]),
     });
 }
@@ -103,12 +104,12 @@ export function getObserverTeamIndexListForUnitOnMap({ war, gridIndex }: {
         return null;
     }
 
-    const unitType          = unit.getUnitType();
+    const unitType          = unit.getUnitTypeId();
     const isDiving          = unit.getIsDiving();
     const isInvisible       = unit.checkIsInvisible(gridIndex);
     const unitPlayerIndex   = unit.getPlayerIndex();
     const teamIndexList     : number[] = [];
-    for (const teamIndex of war.getPlayerManager().getAllTeamIndexSet()) {
+    for (const teamIndex of war.getPlayerManager().getAllTeamIndexes(true)) {
         if (checkIsUnitOnMapVisibleToTeams({
             war                 : war,
             gridIndex           : gridIndex,
@@ -142,7 +143,7 @@ export function getAllUnitsOnMapVisibleToTeams(war: BaseWar_Model_War.War, teamI
         ) {
             units.add(unit);
         } else {
-            const unitType = unit.getUnitType();
+            const unitType = unit.getUnitTypeId();
             if ((unit.getIsDiving()) || (unit.checkIsInvisible(gridIndex))) {
                 // Do nothing.
             } else {
@@ -296,7 +297,7 @@ function _checkIsUnitHiddenByTileToTeam(war: BaseWar_Model_War.War, unit: Units_
     const gridIndex = unit.getGridIndex();
     const tileMap   = war.getTileMap();
     const tile      = tileMap.getTile(gridIndex);
-    const unitType  = unit.getUnitType();
+    const unitType  = unit.getUnitTypeId();
     return (tile.getTeamIndex() !== teamIndex) && (tile.checkCanHideUnitType(unitType));
 }
 
@@ -310,10 +311,10 @@ function _createVisibilityMapFromPath(war: BaseWar_Model_War.War, path: Auxiliar
             continue;
         }
 
-        for (const grid of node.getGridsWithinDistance({ minDistance : 0, maxDistance : 1, mapSize })) {
+        for (const grid of node.getGridsWithinDistance({ minDistance : 0, maxDistance : 1, mapSize : mapSize })) {
             visibilityMap[grid.getX()][grid.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
         }
-        for (const grid of node.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize })) {
+        for (const grid of node.getGridsWithinDistance({ minDistance : 2, maxDistance : visionRange, mapSize : mapSize })) {
             if (isPenetrating) {
                 visibilityMap[grid.getX()][grid.getY()] = Visibilities_Constants.VisibilityTypeId.Penetrating;
             } else {
@@ -363,4 +364,40 @@ export function getAllTilesVisibleToTeams(war: BaseWar_Model_War.War, teamIndexe
         }
     }
     return tiles;
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export function updateTilesAndUnitsAsOuterWar(war: BaseWar_Model_War.War, isFastExecute: boolean): void {
+    if (!war.getView()) {
+        return;
+    }
+
+    const teamIndexes  = war.getPlayerManager().getWatcherTeamIndexesForSelf();
+    const visibleUnits = getAllUnitsOnMapVisibleToTeams(war, teamIndexes);
+    for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
+        if (visibleUnits.has(unit)) {
+            if (!isFastExecute) {
+                unit.setViewVisible(true);
+            }
+        } else {
+            Destructions_Utils.removeUnitOnMap(war, unit.getGridIndex());
+        }
+    }
+
+    const visibleTiles  = getAllTilesVisibleToTeams(war, teamIndexes);
+    const tileMap       = war.getTileMap();
+    for (const tile of tileMap.getAllTiles()) {
+        if (visibleTiles.has(tile)) {
+            tile.setHasFog(false);
+        } else if (!tile.getHasFog()) {
+            tile.resetTileDataAsHasFog();
+        }
+        if (!isFastExecute) {
+            tile.flushDataToView();
+        }
+    }
+
+    if (!isFastExecute) {
+        tileMap.getView()?.updateCoZone();
+    }
 }

@@ -33,6 +33,7 @@ export interface PlayerRuleJson extends $ProtoSchemaJsonBase {
     campaignHumanCoIdArray: number[];
     campaignAiCoId?: number | null | undefined;
     campaignSkinId?: number | null | undefined;
+    rlwAiCoId?: number | null | undefined;
 }
 
 export class PlayerRule extends $ProtoSchemaBase {
@@ -67,6 +68,7 @@ export class PlayerRule extends $ProtoSchemaBase {
     private _campaignHumanCoIdArray: number[] = [];
     private _campaignAiCoId?: number | null | undefined;
     private _campaignSkinId?: number | null | undefined;
+    private _rlwAiCoId?: number | null | undefined;
 
     public static fromJson(obj: PlayerRuleJson): PlayerRule {
         return new PlayerRule().loadJson(obj);
@@ -103,6 +105,7 @@ export class PlayerRule extends $ProtoSchemaBase {
         this.setCampaignHumanCoIdArray(obj.campaignHumanCoIdArray?.concat() ?? []);
         this.setCampaignAiCoId(obj.campaignAiCoId);
         this.setCampaignSkinId(obj.campaignSkinId);
+        this.setRlwAiCoId(obj.rlwAiCoId);
         return this;
     }
     public override toJson(obj?: PlayerRuleJson): PlayerRuleJson {
@@ -252,6 +255,11 @@ export class PlayerRule extends $ProtoSchemaBase {
         {
             const value = this.getCampaignSkinId();
             (value != null) && (obj.campaignSkinId = value);
+        }
+
+        {
+            const value = this.getRlwAiCoId();
+            (value != null) && (obj.rlwAiCoId = value);
         }
         return obj;
     }
@@ -519,6 +527,13 @@ export class PlayerRule extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getRlwAiCoId();
+            if (value != null) {
+                writer.uint32(336).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -744,6 +759,10 @@ export class PlayerRule extends $ProtoSchemaBase {
 
                 case 41:
                     msg.setCampaignSkinId(reader.int32());
+                    break;
+
+                case 42:
+                    msg.setRlwAiCoId(reader.int32());
                     break;
 
                 default:
@@ -1112,5 +1131,15 @@ export class PlayerRule extends $ProtoSchemaBase {
     }
     public setCampaignSkinId(value: number | null | undefined): void {
         this._campaignSkinId = value;
+    }
+
+    public checkHasRlwAiCoId(): boolean {
+        return this._rlwAiCoId != null;
+    }
+    public getRlwAiCoId(): number | null | undefined {
+        return this._rlwAiCoId;
+    }
+    public setRlwAiCoId(value: number | null | undefined): void {
+        this._rlwAiCoId = value;
     }
 }

@@ -1,15 +1,16 @@
 import {
     ExpressionParsers_Contexts_Base,
+    ExpressionParsers_Contexts_War,
     ExpressionParsers_Enums,
-    ExpressionParsers_Utils,
+    type ExpressionParsers_Results_Base,
     ExpressionParsers_Results_Num,
     ExpressionParsers_Results_Player,
     ExpressionParsers_Results_War,
-    Lang_Constants,
-    ExpressionParsers_Contexts_War,
     type ExpressionParsers_Types,
-    type Turns_ITurnManager,
-    type ExpressionParsers_Results_Base,
+    ExpressionParsers_Utils,
+    Helpers_Misc,
+    Lang_Constants, Lang_TextType,
+    type Turns_Manager,
 } from "../../internal.ts";
 
 export class Turn extends ExpressionParsers_Contexts_Base.Base {
@@ -24,12 +25,12 @@ export class Turn extends ExpressionParsers_Contexts_Base.Base {
     public static readonly Variables    = Turn.generateVariables();
     private static generateVariables(): ExpressionParsers_Types.EpVariableInfoDict {
         const variables = ExpressionParsers_Utils.extendVariableInfoDict(ExpressionParsers_Contexts_War.War.Variables);
-        variables.set(Turn.VnPlayerIndex,    { desc : Lang_Constants.TextType.A0138, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
-        variables.set(Turn.VnTeamIndex,      { desc : Lang_Constants.TextType.A0383, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
-        variables.set(Turn.VnPlayer,         { desc : Lang_Constants.TextType.A0444, resultType : ExpressionParsers_Enums.ResultType.Player, isExtension : false });
-        variables.set(Turn.VnIndex,          { desc : Lang_Constants.TextType.A0445, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
-        variables.set(Turn.VnPhase,          { desc : Lang_Constants.TextType.A0446, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
-        variables.set(Turn.VnWar,            { desc : Lang_Constants.TextType.A0384, resultType : ExpressionParsers_Enums.ResultType.War,    isExtension : false });
+        variables.set(Turn.VnPlayerIndex,    { desc : Lang_TextType.TextType.A0138, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
+        variables.set(Turn.VnTeamIndex,      { desc : Lang_TextType.TextType.A0383, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
+        variables.set(Turn.VnPlayer,         { desc : Lang_TextType.TextType.A0444, resultType : ExpressionParsers_Enums.ResultType.Player, isExtension : false });
+        variables.set(Turn.VnIndex,          { desc : Lang_TextType.TextType.A0445, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
+        variables.set(Turn.VnPhase,          { desc : Lang_TextType.TextType.A0446, resultType : ExpressionParsers_Enums.ResultType.Number, isExtension : false });
+        variables.set(Turn.VnWar,            { desc : Lang_TextType.TextType.A0384, resultType : ExpressionParsers_Enums.ResultType.War,    isExtension : false });
 
         return variables;
     }
@@ -38,11 +39,11 @@ export class Turn extends ExpressionParsers_Contexts_Base.Base {
         return functions;
     }
 
-    private readonly _turnManager    : Turns_ITurnManager.ITurnManager;
+    private readonly _turnManager    : Turns_Manager.Manager;
     private _contextWar     : ExpressionParsers_Contexts_War.War | null = null;
 
-    public constructor(turnManager: Turns_ITurnManager.ITurnManager) {
-        super(turnManager.getWar());
+    public constructor(turnManager: Turns_Manager.Manager) {
+        super(Helpers_Misc.getExisted(turnManager.getWar()));
 
         this._turnManager = turnManager;
     }
@@ -59,14 +60,14 @@ export class Turn extends ExpressionParsers_Contexts_Base.Base {
             case Turn.VnPlayer         : return new ExpressionParsers_Results_Player.Player(war.getPlayer(this._turnManager.getPlayerIndexInTurn()));
             case Turn.VnIndex          : return new ExpressionParsers_Results_Num.Num(war, this._turnManager.getTurnIndex());
             case Turn.VnPhase          : return new ExpressionParsers_Results_Num.Num(war, this._turnManager.getPhaseCode());
-            case Turn.VnWar            : return new ExpressionParsers_Results_War.War(this._turnManager.getWar());
-            default                             : return (this._contextWar ??= new ExpressionParsers_Contexts_War.War(this._turnManager.getWar())).resolveVariable(identifierName);
+            case Turn.VnWar            : return new ExpressionParsers_Results_War.War(war);
+            default                    : return (this._contextWar ??= new ExpressionParsers_Contexts_War.War(war)).resolveVariable(identifierName);
         }
     }
 
     public override callFunction(identifierName: string, argumentArray: ExpressionParsers_Results_Base.Base[], rootCtx: ExpressionParsers_Contexts_Base.Base, localVariableDict: Map<string, ExpressionParsers_Results_Base.Base> | null, isRestricted: boolean): ExpressionParsers_Results_Base.Base {
         switch (identifierName) {
-            default : return (this._contextWar ??= new ExpressionParsers_Contexts_War.War(this._turnManager.getWar())).callFunction(identifierName, argumentArray, rootCtx, localVariableDict, isRestricted);
+            default : return (this._contextWar ??= new ExpressionParsers_Contexts_War.War(this.getWar())).callFunction(identifierName, argumentArray, rootCtx, localVariableDict, isRestricted);
         }
     }
 }

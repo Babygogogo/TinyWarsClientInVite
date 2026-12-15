@@ -1,49 +1,68 @@
 import {
-    MapEditor_Model_MeWar,
+    Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
-    Lang_Utils,
-    Lang_Constants,
+    Turns_Phases_Handler,
+    WarOperations_Executors_Types,
+    WarOperations_Executors_Utils_Common,
     type BaseWar_Model_War,
 } from "../../../internal.ts";
-
+import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import type { WoSystemEndTurn } from "../../../proto/schema/CommonProto/WarOperation/WoSystemEndTurn.ts";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function execute(war: BaseWar_Model_War.War, action: WoSystemEndTurn, isFast: boolean): Promise<void> {
-    if (isFast) {
-        await fastExeSystemEndTurn(war, action);
-    } else {
-        await normalExeSystemEndTurn(war, action);
-    }
+export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoSystemEndTurn, isFast: boolean): Promise<void> {
+    const turnManager = war.getTurnManager();
+    Turns_Phases_Handler.endPhaseMainAsOuterWar(turnManager, action, isFast);
+    war.updateTilesAndUnitsOnVisibilityChanged(isFast);
 }
 
-function fastExeSystemEndTurn(war: BaseWar_Model_War.War, action: WoSystemEndTurn): void {
-    war.getTurnManager().endPhaseMain(action, true);
-    war.updateTilesAndUnitsOnVisibilityChanged(true);
+////////////////////////////////////////////////////////////////////////////////////////////////////
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoSystemEndTurn): WarOperations_Executors_Types.ExecutionResultForInnerWarOperation {
+    const allTileAppearanceInfosBeforeAction   = war.getTileMap().generateAllTileAppearanceInfos();
+    const visibleThingsForEachTeamBeforeAction = war.getVisibleThingsForEachTeam();
+    const changedThings                        = Turns_Phases_Handler.endPhaseMainAsInnerWar(war.getTurnManager());
+
+    return (extraChangedThings, operationId) => WarOperations_Executors_Utils_Common.postProcessInnerWarOperation({
+        war                                  : war,
+        allTileAppearanceInfosBeforeAction   : allTileAppearanceInfosBeforeAction,
+        visibleThingsForEachTeamBeforeAction : visibleThingsForEachTeamBeforeAction,
+        visibilityArrayFromPathsBeforeAction : undefined,
+        changedThings                        : changedThings.mergeFrom(extraChangedThings),
+        thingsForMovePath                    : undefined,
+        createMessage                        : commonExtraData => {
+            const woContainer = new WoContainer();
+            woContainer.setOperationId(operationId);
+            woContainer.createIfNotExistsWoSystemEndTurn().createIfNotExistsExtraData().setCommonExtraData(commonExtraData);
+
+            return woContainer;
+        },
+    });
 }
 
-function normalExeSystemEndTurn(war: BaseWar_Model_War.War, action: WoSystemEndTurn): void {
-    // const desc = await war.getDescForExeSystemEndTurn(action);
-    // (desc) && (FloatText.show(desc));
-
-    war.getTurnManager().endPhaseMain(action, false);
-    war.updateTilesAndUnitsOnVisibilityChanged(false);
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: WoSystemEndTurn, isFastExecute: boolean): Promise<void> {
+    const turnManager = war.getTurnManager();
+    Turns_Phases_Handler.endPhaseMainAsUnifiedWar(turnManager, isFastExecute);
+    war.updateTilesAndUnitsOnVisibilityChanged(isFastExecute);
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function getDesc(war: BaseWar_Model_War.War, action: WoSystemEndTurn): Promise<string | null> {
-
-    if (war instanceof MapEditor_Model_MeWar.MeWar) {
+    if (war instanceof MapEditor_Models_MeWar.MeWar) {
         return null;
     } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
-        return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
+        return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
     } else if (war instanceof ReplayWar_Model_RwWarBase.RwWarBase) {
-        return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
+        return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
     } else if (war instanceof SinglePlayerWars_War.War) {
-        return Lang_Utils.getFormattedText(Lang_Constants.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
+        return Lang_Utils.getFormattedText(Lang_TextType.TextType.F0030, await war.getPlayerInTurn().getNickname(), war.getPlayerIndexInTurn());
     } else if (war instanceof TestWar_Model_TwWar.TwWar) {
         return null;
     } else {

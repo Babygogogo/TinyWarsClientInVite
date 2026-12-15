@@ -3,7 +3,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 
-export function checkIsSameList<T>(list1: T[], list2: T[]): boolean {
+export function checkIsSameList<T>(list1: readonly T[], list2: readonly T[]): boolean {
     const length = list1.length;
     if (length !== list2.length) {
         return false;

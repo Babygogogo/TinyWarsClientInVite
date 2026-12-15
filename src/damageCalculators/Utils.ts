@@ -1,27 +1,28 @@
 import {
-    Players_Constants,
     AuxiliaryTypes_BattleInfo,
-    Utils_ClientErrorCode,
+    AuxiliaryTypes_GridIndex,
     Cos_Constants,
+    CoSkills_Utils_InstantMisc_AfterBattle_SelfFund,
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard,
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion,
     DamageCalculators_Constants,
     Destructions_Utils,
-    Helpers_Team,
     Helpers_Misc,
-    Units_Utils_Common,
-    Visibilities_Utils,
-    CoSkills_Utils_InstantMisc_SelfFundAfterBattle,
-    CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle,
-    Numbers_Utils,
-    AuxiliaryTypes_GridIndex,
+    Helpers_Team,
     Numbers_Constants,
+    Numbers_Utils,
+    Players_Constants,
     Units_Constants,
+    Units_Utils_Common,
+    Utils_ClientErrorCode,
+    Visibilities_Utils,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type Players_IPlayer,
+    type Players_Player,
     type Tiles_Tile,
     type Units_Unit,
     type Units_UnitMap,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 import { BattleDamageInfo } from "../proto/schema/CommonProto/Structure/BattleDamageInfo.ts";
 import { WsUnitStatistics } from "../proto/schema/CommonProto/WarSerialization/WsUnitStatistics.ts";
@@ -130,7 +131,7 @@ function getDefenseBonusMultiplierForUnit({ war, attacker, attackerGridIndex, ta
     const amountFromGlobalTiles = tileMap.getTotalGlobalDefenseBonus(targetPlayerIndex, observerTeamIndexSet, useDamagePreviewSettings);
     const amountFromCo          = target.getDefenseModifierByCo({
         selfGridIndex            : targetGridIndex,
-        attackerUnitTypeId       : attacker.getUnitType(),
+        attackerUnitTypeId       : attacker.getUnitTypeId(),
         observerTeamIndexSet     : observerTeamIndexSet,
         useDamagePreviewSettings : useDamagePreviewSettings,
     });
@@ -196,7 +197,7 @@ function checkCanAttackUnit({ unit1, movePath1, maxAttackRange1, canAttackAfterM
         return false;
     }
     if ((unit2.getIsDiving())                                                                                   &&
-        (!unit2.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(unit1.getUnitType()))
+        (!unit2.getTemplateCfg().getDiveCfg()?.getCanBeAttackedByUnitTypeArray().includes(unit1.getUnitTypeId()))
     ) {
         return false;
     }
@@ -422,7 +423,7 @@ function doRunBattleForAttackUnit({ battleInfo, war, movePath1, launchUnitId1, m
             (!unitMap.checkHasUnitForPlayer(playerIndex))
         ) {
             if (!isEstimated) {
-                // battleInfo.affectedThings.add(player);
+                battleInfo.changedThings.addPlayer(player);
             } else {
                 if (!battleInfo.oldPlayers.has(playerIndex)) {
                     battleInfo.oldPlayers.set(playerIndex, player.serialize());
@@ -453,6 +454,7 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
     const isUnitDestroyed2        = unitNewHp2 <= 0;
     const unitLostNormalizedHp2   = Units_Utils_Common.getNormalizedHp(unitOldHp2) - Units_Utils_Common.getNormalizedHp(unitNewHp2);
     const isInCoZone1             = (unit1.getIsCoOnboard()) || (player1.checkIsInCoZone(unitGridIndex1, coGridIndexArray1));
+    const unitOldPromotion1       = unit1.getCurrentPromotion();
     if ((!isEstimated) && (unitLostNormalizedHp2 != 0)) {
         const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
             war       : war,
@@ -460,7 +462,7 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
         });
         if (observerTeamIndexes != null) {
             warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                unitType                   : unit2.getUnitType(),
+                unitType                   : unit2.getUnitTypeId(),
                 dstPlayerIndex             : unit2.getPlayerIndex(),
                 normalizedHpGain           : 0,
                 normalizedHpLoss           : unitLostNormalizedHp2,
@@ -492,13 +494,13 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
         isTargetDestroyed            : isUnitDestroyed2,
     });
     handleFundForAttackUnit({
-        battleInfo                 : battleInfo,
-        isEstimated                : isEstimated,
-        attackerPlayer             : player1,
-        attackerUnit               : unit1,
-        targetUnit                 : unit2,
-        targetLostNormalizedHp     : unitLostNormalizedHp2,
-        isAttackerInAttackerCoZone : isInCoZone1,
+        battleInfo                   : battleInfo,
+        isEstimated                  : isEstimated,
+        attackerPlayer               : player1,
+        attackerUnit                 : unit1,
+        targetUnit                   : unit2,
+        targetLostNormalizedHp       : unitLostNormalizedHp2,
+        attackerCoGridIndexListOnMap : coGridIndexArray1,
     });
     handleEnergyForAttackUnit({
         battleInfo                 : battleInfo,
@@ -510,6 +512,15 @@ function handleAttackUnit({ battleInfo, war, unit1, unit2, damage, isEstimated }
         targetCfgEnergyValue       : unit2.getTemplateCfg().getEnergyPerNormalizedHp(),
         isAttackerInAttackerCoZone : isInCoZone1,
         isTargetInTargetCoZone     : (unit2.getIsCoOnboard()) || (player2.checkIsInCoZone(unitGridIndex2, coGridIndexArray2)),
+    });
+    handleCoOnboardForAttackUnit({
+        battleInfo                   : battleInfo,
+        isEstimated                  : isEstimated,
+        player1                      : player1,
+        unit1                        : unit1,
+        attackerPromotionBeforeBattle: unitOldPromotion1,
+        attackerCoGridIndexListOnMap : coGridIndexArray1,
+        isTargetDestroyed            : isUnitDestroyed2,
     });
     handleDestructionForAttackUnit({
         battleInfo      : battleInfo,
@@ -535,7 +546,7 @@ function handlePrimaryWeaponAmmoForAttackUnit({ battleInfo, isEstimated, unit1, 
         (unit1.getCfgBaseDamage(targetUnit.getArmorType(), Units_Constants.WeaponTypeId.Primary) != null)
     ) {
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(unit1);
+            battleInfo.changedThings.addUnit(unit1);
         } else {
             const unitId1 = unit1.getUnitId();
             if (!battleInfo.oldUnits.has(unitId1)) {
@@ -557,7 +568,7 @@ function handleHpForAttackUnit({ battleInfo, isEstimated, unit, unitNewHp }: {
 
     if (unit.getCurrentHp() != unitNewHp) {
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(unit);
+            battleInfo.changedThings.addUnit(unit);
         } else {
             if (!battleInfo.oldUnits.has(unitId)) {
                 battleInfo.oldUnits.set(unitId, unit.serialize());
@@ -570,19 +581,19 @@ function handleHpForAttackUnit({ battleInfo, isEstimated, unit, unitNewHp }: {
 function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1, targetLostNormalizedHp, attackerCoGridIndexListOnMap, isTargetDestroyed }: {
     battleInfo                      : AuxiliaryTypes_BattleInfo.BattleInfo;
     isEstimated                     : boolean;
-    player1                         : Players_IPlayer.IPlayer;
+    player1                         : Players_Player.Player;
     unit1                           : Units_Unit.Unit;
     targetLostNormalizedHp          : number;
     attackerCoGridIndexListOnMap    : AuxiliaryTypes_GridIndex.GridIndex[];
     isTargetDestroyed               : boolean;
 }): void {
     const gcData                = unit1.getGcData();
-    const attackerUnitTypeId    = unit1.getUnitType();
+    const attackerUnitTypeId    = unit1.getUnitTypeId();
     const attackerGridIndex     = unit1.getGridIndex();
     const unitId1               = unit1.getUnitId();
     if (isTargetDestroyed) {
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(unit1);
+            battleInfo.changedThings.addUnit(unit1);
         } else {
             if (!battleInfo.oldUnits.has(unitId1)) {
                 battleInfo.oldUnits.set(unitId1, unit1.serialize());
@@ -594,14 +605,15 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
         }
     }
 
-    if (player1.getCoId() !== Cos_Constants.CoId.Empty) {
+    const currentSkills = player1.getCoCurrentSkills();
+    if (currentSkills.length > 0) {
         const attackerCoZoneRadius      = player1.getCoZoneRadius();
         const isAttackerCoOnBoard       = unit1.getIsCoOnboard();
         const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
         let offset                      = 0;
-        for (const skillId of player1.getCoCurrentSkills()) {
-            offset += CoSkills_Utils_InstantMisc_SelfUnitPromotionAfterBattle.getTotalOffset({
-                cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfUnitPromotionAfterBattle(),
+        for (const skillId of currentSkills) {
+            offset += CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion.getTotalOffset({
+                cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
                 gameConfig               : gcData,
                 unitTypeId               : attackerUnitTypeId,
                 coZoneRadius             : attackerCoZoneRadius,
@@ -615,7 +627,7 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
 
         if (offset !== 0) {
             if (!isEstimated) {
-                // battleInfo.affectedThings.add(unit1);
+                battleInfo.changedThings.addUnit(unit1);
             } else {
                 if (!battleInfo.oldUnits.has(unitId1)) {
                     battleInfo.oldUnits.set(unitId1, unit1.serialize());
@@ -626,32 +638,42 @@ function handlePromotionForAttackUnit({ battleInfo, isEstimated, player1, unit1,
         }
     }
 }
-function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, attackerUnit, targetUnit, targetLostNormalizedHp, isAttackerInAttackerCoZone }: {
-    battleInfo                  : AuxiliaryTypes_BattleInfo.BattleInfo;
-    isEstimated                 : boolean;
-    attackerPlayer              : Players_IPlayer.IPlayer;
-    attackerUnit                : Units_Unit.Unit;
-    targetUnit                  : Units_Unit.Unit;
-    targetLostNormalizedHp      : number;
-    isAttackerInAttackerCoZone  : boolean;
+function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, attackerUnit, targetUnit, targetLostNormalizedHp, attackerCoGridIndexListOnMap }: {
+    battleInfo                      : AuxiliaryTypes_BattleInfo.BattleInfo;
+    isEstimated                     : boolean;
+    attackerPlayer                  : Players_Player.Player;
+    attackerUnit                    : Units_Unit.Unit;
+    targetUnit                      : Units_Unit.Unit;
+    targetLostNormalizedHp          : number;
+    attackerCoGridIndexListOnMap    : AuxiliaryTypes_GridIndex.GridIndex[];
 }): void {
-    if ((targetLostNormalizedHp == 0) || (attackerPlayer.getCoId() == Cos_Constants.CoId.Empty)) {
+    if (targetLostNormalizedHp == 0) {
         return;
     }
 
-    const gameConfig            = attackerUnit.getGcData();
-    const attackerUnitTypeId    = attackerUnit.getUnitType();
-    const targetUnitTypeId      = targetUnit.getUnitType();
-    const targetUnitCost        = targetUnit.getProductionFinalCost();
-    const targetNormalizedMaxHp = targetUnit.getNormalizedMaxHp();
-    let addFund                 = 0;
-    for (const skillId of attackerPlayer.getCoCurrentSkills()) {
-        addFund += CoSkills_Utils_InstantMisc_SelfFundAfterBattle.getTotalOffset({
-            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getSelfFundAfterBattle(),
+    const currentSkills = attackerPlayer.getCoCurrentSkills();
+    if (!currentSkills.length) {
+        return;
+    }
+
+    const gameConfig                = attackerUnit.getGcData();
+    const attackerUnitTypeId        = attackerUnit.getUnitTypeId();
+    const attackerGridIndex         = attackerUnit.getGridIndex();
+    const attackerCoZoneRadius      = attackerPlayer.getCoZoneRadius();
+    const isAttackerCoOnboard       = attackerUnit.getIsCoOnboard();
+    const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
+    const targetUnitCost            = targetUnit.getProductionFinalCost();
+    const targetNormalizedMaxHp     = targetUnit.getNormalizedMaxHp();
+    let addFund                     = 0;
+    for (const skillId of currentSkills) {
+        addFund += CoSkills_Utils_InstantMisc_AfterBattle_SelfFund.getTotalOffset({
+            cfg                      : gameConfig.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
             gameConfig               : gameConfig,
             selfUnitTypeId           : attackerUnitTypeId,
-            isSelfInCoZone           : isAttackerInAttackerCoZone,
-            enemyUnitTypeId          : targetUnitTypeId,
+            isCoOnboard              : isAttackerCoOnboard,
+            gridIndex                : attackerGridIndex,
+            coZoneRadius             : attackerCoZoneRadius,
+            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
             enemyFinalProductionCost : targetUnitCost,
             enemyNormalizedLostHp    : targetLostNormalizedHp,
             enemyNormalizedMaxHp     : targetNormalizedMaxHp,
@@ -661,26 +683,71 @@ function handleFundForAttackUnit({ battleInfo, isEstimated, attackerPlayer, atta
     if (addFund !== 0) {
         const playerIndex = attackerPlayer.getPlayerIndex();
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(attackerPlayer);
+            battleInfo.changedThings.addPlayer(attackerPlayer);
         } else {
             if (!battleInfo.oldPlayers.has(playerIndex)) {
                 battleInfo.oldPlayers.set(playerIndex, attackerPlayer.serialize());
             }
         }
 
-        attackerPlayer.setFund(Numbers_Utils.getValueInRange({
-            maxValue : Players_Constants.Fund.MaxFund,
-            minValue : Players_Constants.Fund.MinFund,
-            rawValue : attackerPlayer.getFund() + addFund,
-        }));
+        attackerPlayer.addAndValidateFund(addFund, !isEstimated);
+    }
+}
+function handleCoOnboardForAttackUnit({ battleInfo, isEstimated, player1, unit1, attackerPromotionBeforeBattle, attackerCoGridIndexListOnMap, isTargetDestroyed }: {
+    battleInfo                      : AuxiliaryTypes_BattleInfo.BattleInfo;
+    isEstimated                     : boolean;
+    player1                         : Players_Player.Player;
+    unit1                           : Units_Unit.Unit;
+    attackerPromotionBeforeBattle   : number;
+    attackerCoGridIndexListOnMap    : AuxiliaryTypes_GridIndex.GridIndex[];
+    isTargetDestroyed               : boolean;
+}): void {
+    if ((!isTargetDestroyed) || (unit1.getIsCoOnboard())) {
+        return;
+    }
+
+    const currentSkills = player1.getCoCurrentSkills();
+    if (currentSkills.length === 0) {
+        return;
+    }
+
+    const gcData                    = unit1.getGcData();
+    const attackerUnitTypeId        = unit1.getUnitTypeId();
+    const attackerGridIndex         = unit1.getGridIndex();
+    const attackerCoZoneRadius      = player1.getCoZoneRadius();
+    const getCoGridIndexArrayOnMap  = () => attackerCoGridIndexListOnMap;
+    for (const skillId of currentSkills) {
+        if (CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard.checkCanCoOnboard({
+            cfg                      : gcData.getCoSkillCfg(skillId)?.getInstantMisc()?.getAfterBattle(),
+            gameConfig               : gcData,
+            unitTypeId               : attackerUnitTypeId,
+            unitPromotion            : attackerPromotionBeforeBattle,
+            isCoOnboard              : false,
+            gridIndex                : attackerGridIndex,
+            coZoneRadius             : attackerCoZoneRadius,
+            getCoGridIndexArrayOnMap : getCoGridIndexArrayOnMap,
+            isTargetKilled           : true,
+        })) {
+            if (!isEstimated) {
+                battleInfo.changedThings.addUnit(unit1);
+            } else {
+                const unitId1 = unit1.getUnitId();
+                if (!battleInfo.oldUnits.has(unitId1)) {
+                    battleInfo.oldUnits.set(unitId1, unit1.serialize());
+                }
+            }
+
+            unit1.setIsCoOnboard(true);
+            break;
+        }
     }
 }
 function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlayer, targetPlayer, targetLostNormalizedHp, targetCfgEnergyValue, isAttackerInAttackerCoZone, isTargetInTargetCoZone }: {
     battleInfo                  : AuxiliaryTypes_BattleInfo.BattleInfo;
     isEstimated                 : boolean;
     war                         : BaseWar_Model_War.War;
-    attackerPlayer              : Players_IPlayer.IPlayer;
-    targetPlayer                : Players_IPlayer.IPlayer;
+    attackerPlayer              : Players_Player.Player;
+    targetPlayer                : Players_Player.Player;
     targetLostNormalizedHp      : number;
     targetCfgEnergyValue        : number;
     isAttackerInAttackerCoZone  : boolean;
@@ -693,12 +760,13 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
     const commonSettingManager    = war.getCommonSettingManager();
     const gameConfig              = war.getGcData();
     const warEventManager         = war.getWarEventManager();
+    const unitMap                 = war.getUnitMap();
     if (attackerPlayer.checkCanGetEnergyWithBattle()) {
         const coEnergyType1   = attackerPlayer.getCoEnergyType();
         const playerIndex1    = attackerPlayer.getPlayerIndex();
         if (coEnergyType1 == Cos_Constants.EnergyTypeId.Trilogy) {
             if (!isEstimated) {
-                // battleInfo.affectedThings.add(attackerPlayer);
+                battleInfo.changedThings.addPlayer(attackerPlayer);
             } else {
                 if (!battleInfo.oldPlayers.has(playerIndex1)) {
                     battleInfo.oldPlayers.set(playerIndex1, attackerPlayer.serialize());
@@ -707,22 +775,28 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
             const energyParameters1 = gameConfig.getTrilogyEnergyGainRateForAttacker();
             const multiplier1       = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
-                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1);
-            attackerPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier1 * energyParameters1 / 100 / 100);
+                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1)
+                + attackerPlayer.getCoEnergyGrowthPercentageOffsetByCo();
+            attackerPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier1 * energyParameters1 / 100 / 100, !isEstimated);
 
         } else if (coEnergyType1 == Cos_Constants.EnergyTypeId.Dor) {
             if (isAttackerInAttackerCoZone) {
                 if (!isEstimated) {
-                    // battleInfo.affectedThings.add(attackerPlayer);
+                    battleInfo.changedThings.addPlayer(attackerPlayer);
                 } else {
                     if (!battleInfo.oldPlayers.has(playerIndex1)) {
                         battleInfo.oldPlayers.set(playerIndex1, attackerPlayer.serialize());
                     }
                 }
 
-                const multiplier1 = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
-                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1);
-                attackerPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * multiplier1 * gameConfig.getDorEnergyGainRateForAttacker() / 100);
+                const coUnitsCount1 = unitMap.getAllCoUnits(playerIndex1).length;
+                const multiplier1   = commonSettingManager.getPlayerRule(playerIndex1).getEnergyGrowthMultiplier()
+                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex1)
+                    + attackerPlayer.getCoEnergyGrowthPercentageOffsetByCo();
+                attackerPlayer.addAndValidateCoCurrentEnergy(
+                    targetLostNormalizedHp * multiplier1 * gameConfig.getDorEnergyGainRateForAttacker() / 100 / Math.max(1, coUnitsCount1),
+                    !isEstimated,
+                );
             }
 
         } else {
@@ -735,7 +809,7 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
         const playerIndex2    = targetPlayer.getPlayerIndex();
         if (coEnergyType2 == Cos_Constants.EnergyTypeId.Trilogy) {
             if (!isEstimated) {
-                // battleInfo.affectedThings.add(targetPlayer);
+                battleInfo.changedThings.addPlayer(targetPlayer);
             } else {
                 if (!battleInfo.oldPlayers.has(playerIndex2)) {
                     battleInfo.oldPlayers.set(playerIndex2, targetPlayer.serialize());
@@ -744,22 +818,28 @@ function handleEnergyForAttackUnit({ battleInfo, isEstimated, war, attackerPlaye
 
             const energyParameters2 = gameConfig.getTrilogyEnergyGainRateForDefender();
             const multiplier2       = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
-                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2);
-            targetPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier2 * energyParameters2 / 100 / 100);
+                + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2)
+                + targetPlayer.getCoEnergyGrowthPercentageOffsetByCo();
+            targetPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * targetCfgEnergyValue * multiplier2 * energyParameters2 / 100 / 100, !isEstimated);
 
         } else if (coEnergyType2 == Cos_Constants.EnergyTypeId.Dor) {
             if (isTargetInTargetCoZone) {
                 if (!isEstimated) {
-                    // battleInfo.affectedThings.add(targetPlayer);
+                    battleInfo.changedThings.addPlayer(targetPlayer);
                 } else {
                     if (!battleInfo.oldPlayers.has(playerIndex2)) {
                         battleInfo.oldPlayers.set(playerIndex2, targetPlayer.serialize());
                     }
                 }
 
-                const multiplier2 = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
-                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2);
-                targetPlayer.addAndValidateCoCurrentEnergy(targetLostNormalizedHp * multiplier2 * gameConfig.getDorEnergyGainRateForDefender() / 100);
+                const coUnitsCount2 = unitMap.getAllCoUnits(playerIndex2).length;
+                const multiplier2   = commonSettingManager.getPlayerRule(playerIndex2).getEnergyGrowthMultiplier()
+                    + warEventManager.getOpaEnergyGrowthMultiplierModifier(playerIndex2)
+                    + targetPlayer.getCoEnergyGrowthPercentageOffsetByCo();
+                targetPlayer.addAndValidateCoCurrentEnergy(
+                    targetLostNormalizedHp * multiplier2 * gameConfig.getDorEnergyGainRateForDefender() / 100 / Math.max(1, coUnitsCount2),
+                    !isEstimated,
+                );
             }
 
         } else {
@@ -850,7 +930,7 @@ function doRunBattleForAttackTile({ battleInfo, war, movePath1, launchUnitId1, m
             (!unitMap.checkHasUnitForPlayer(playerIndex))
         ) {
             if (!isEstimated) {
-                // battleInfo.affectedThings.add(player);
+                battleInfo.changedThings.addPlayer(player);
             } else {
                 if (!battleInfo.oldPlayers.has(playerIndex)) {
                     battleInfo.oldPlayers.set(playerIndex, player.serialize());
@@ -902,7 +982,7 @@ function handlePrimaryWeaponAmmoForAttackTile({ battleInfo, isEstimated, unit1, 
         (unit1.getCfgBaseDamage(armorType2, Units_Constants.WeaponTypeId.Primary) != null)
     ) {
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(unit1);
+            battleInfo.changedThings.addUnit(unit1);
         } else {
             const unitId1 = unit1.getUnitId();
             if (!battleInfo.oldUnits.has(unitId1)) {
@@ -924,7 +1004,7 @@ function handleHpForAttackTile({ battleInfo, isEstimated, tile2, tileNewHp2 }: {
 
     if (tile2.getCurrentHp() != tileNewHp2) {
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(tile2);
+            battleInfo.changedThings.addTile(tile2);
         } else {
             if (!battleInfo.oldTiles.has(gridId2)) {
                 battleInfo.oldTiles.set(gridId2, tile2.serialize());
@@ -953,7 +1033,7 @@ function handleDestructionForAttackTile({ battleInfo, isEstimated, war, tile2 }:
                 battleInfo.destroyedTiles.set(connectedGridId, connectedTile);
 
                 if (!isEstimated) {
-                    // battleInfo.affectedThings.add(connectedTile);
+                    battleInfo.changedThings.addTile(connectedTile);
                 } else {
                     if (!battleInfo.oldTiles.has(connectedGridId)) {
                         battleInfo.oldTiles.set(connectedGridId, connectedTile.serialize());
@@ -967,7 +1047,7 @@ function handleDestructionForAttackTile({ battleInfo, isEstimated, war, tile2 }:
         const gridId2 = gridIndex2.getGridId(mapSize);
         battleInfo.destroyedTiles.set(gridId2, tile2);
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(tile2);
+            battleInfo.changedThings.addTile(tile2);
         } else {
             if (!battleInfo.oldTiles.has(gridId2)) {
                 battleInfo.oldTiles.set(gridId2, tile2.serialize());
@@ -1018,10 +1098,10 @@ export function getEstimatedBattleInfo({
         }
 
         if (launchUnitId1 != null) {
-            unitMap.removeUnitLoaded(launchUnitId1);
+            unitMap.deleteUnitLoaded(launchUnitId1);
 
         } else {
-            unitMap.removeUnitOnMap(beginningGridIndex, false);
+            unitMap.deleteUnitOnMap(beginningGridIndex, false);
 
             const tile    = tileMap.getTile(beginningGridIndex);
             const gridId  = beginningGridIndex.getGridId(mapSize);
@@ -1082,7 +1162,7 @@ export function getEstimatedBattleInfo({
     const playerManager   = war.getPlayerManager();
     const gameConfig      = war.getGcData();
     for (const [playerIndex, playerData] of battleInfo.oldPlayers) {
-        playerManager.getPlayer(playerIndex).init(playerData, gameConfig);
+        playerManager.getPlayer(playerIndex).init(playerData, gameConfig, false);
     }
     for (const [gridId, tileData] of battleInfo.oldTiles) {
         tileMap.getTileWithGridId(gridId).init(tileData, gameConfig);
@@ -1094,9 +1174,9 @@ export function getEstimatedBattleInfo({
 
         const unit = Helpers_Misc.getExisted(unitMap.getUnitById(unitId));
         if (unit.getLoaderUnitId() == null) {
-            unitMap.removeUnitOnMap(unit.getGridIndex(), false);
+            unitMap.deleteUnitOnMap(unit.getGridIndex(), false);
         } else {
-            unitMap.removeUnitLoaded(unitId);
+            unitMap.deleteUnitLoaded(unitId);
         }
 
         unit.init(unitData, gameConfig);
@@ -1243,5 +1323,8 @@ export function getAttackAndCounterDamage({ battleDamageInfoArray, attackerUnitI
         }
     }
 
-    return { attackDamage, counterDamage };
+    return {
+        attackDamage  : attackDamage,
+        counterDamage : counterDamage,
+    };
 }

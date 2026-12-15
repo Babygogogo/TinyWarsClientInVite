@@ -26,12 +26,6 @@ export class RwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
     public getShouldSerializeFullInfoForFreeModeGames(): boolean {
         return true;
     }
-    public getIsNeedSeedRandom(): boolean {
-        return true;
-    }
-    public getIsExecuteActionsWithExtraData(): boolean {
-        return false;
-    }
 
     public updateTilesAndUnitsOnVisibilityChanged(isFastExecute: boolean): void {
         const visionTeamIndex = this.getVisionTeamIndex() ?? this.getPlayerInTurn().getTeamIndex();
@@ -101,6 +95,9 @@ export class RwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // The other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public getRawReplayId(): number | undefined {
+        return this._replayId;
+    }
     public getReplayId(): number {
         return Helpers_Misc.getExisted(this._replayId);
     }

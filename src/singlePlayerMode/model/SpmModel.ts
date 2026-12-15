@@ -17,7 +17,7 @@ import {
     FloatText,
     SinglePlayerWars_Constants,
     LocalData_Storage,
-    Lang_Constants,
+    Lang_Constants, Lang_TextType,
     SingleRankedWars_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
@@ -63,13 +63,13 @@ function _onNotifyMsgSpmValidateSrw(e: Egret_Egret.Event<Notifications_Mapping.M
     const data      = (Helpers_Misc.getExisted(e.data)).msg;
     const status    = data.getStatus();
     if (status === SingleRankedWars_Constants.ValidateStatusId.ConfigVersionNotLatest) {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0278));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0278));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreNotHighest) {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0279));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0279));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreTooLow) {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0281));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0281));
     } else {
-        FloatText.show(Lang_Utils.getText(Lang_Constants.TextType.A0280));
+        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0280));
     }
 }
 
@@ -160,6 +160,7 @@ export function updateOnMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSlotFull
     const slotIndex = data.getSlotIndex() ?? 0;
     const slotData  = data.getSlotData();
     if (slotData == null) {
+        clearSpwBoardViewTransformId(slotIndex);
         return setSlotFullData(slotIndex, null);
     } else {
         return setSlotFullData(slotIndex, {
@@ -177,10 +178,14 @@ export function updateOnFailedMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSl
 }
 
 export function updateOnMsgSpmCreateScw(data: SpmCreateScwResponse): Promise<void> {
-    return updateTimestampAndSlotFullData(data.getSlotIndex() ?? 0, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
+    const slotIndex = data.getSlotIndex() ?? 0;
+    clearSpwBoardViewTransformId(slotIndex);
+    return updateTimestampAndSlotFullData(slotIndex, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
 }
 export async function updateOnMsgSpmCreateSfw(data: SpmCreateSfwResponse): Promise<void> {
-    await updateTimestampAndSlotFullData(data.getSlotIndex() ?? 0, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
+    const slotIndex = data.getSlotIndex() ?? 0;
+    clearSpwBoardViewTransformId(slotIndex);
+    await updateTimestampAndSlotFullData(slotIndex, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
 
     // PanelHelpers.open(PanelHelpers.PanelDict.CommonConfirmPanel, {
     //     content : Lang.getText(LangTextType.A0107),
@@ -194,10 +199,14 @@ export async function updateOnMsgSpmCreateSfw(data: SpmCreateSfwResponse): Promi
     // });
 }
 export function updateOnMsgSpmCreateSrw(data: SpmCreateSrwResponse): Promise<void> {
-    return updateTimestampAndSlotFullData(data.getSlotIndex() ?? 0, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
+    const slotIndex = data.getSlotIndex() ?? 0;
+    clearSpwBoardViewTransformId(slotIndex);
+    return updateTimestampAndSlotFullData(slotIndex, Helpers_Misc.getExisted(data.getExtraData()), Helpers_Misc.getExisted(data.getWarData()));
 }
 export function updateOnMsgCampaignCreateWar(data: CampaignCreateWarResponse): Promise<void> {
-    return updateTimestampAndSlotFullData(data.getSlotIndex() ?? 0, Helpers_Misc.getExisted(data.getSlotExtraData()), Helpers_Misc.getExisted(data.getWarData()));
+    const slotIndex = data.getSlotIndex() ?? 0;
+    clearSpwBoardViewTransformId(slotIndex);
+    return updateTimestampAndSlotFullData(slotIndex, Helpers_Misc.getExisted(data.getSlotExtraData()), Helpers_Misc.getExisted(data.getWarData()));
 }
 export function updateOnMsgSpmSaveScw(data: SpmSaveScwResponse): Promise<void> {
     return updateTimestampAndSlotFullData(
@@ -230,6 +239,14 @@ export function updateOnMsgCampaignSaveWar(data: CampaignSaveWarResponse): Promi
 export async function updateOnMsgSpmDeleteWarSaveSlot(slotIndex: number): Promise<void> {
     (await getAllSlotTimestamps())?.delete(slotIndex);
     await setSlotFullData(slotIndex, null);
+    clearSpwBoardViewTransformId(slotIndex);
+}
+
+function clearSpwBoardViewTransformId(slotIndex: number): void {
+    const userId = Users_Model.getSelfUserId();
+    if (userId != null) {
+        LocalData_Storage.setSpwBoardViewTransformId(userId, slotIndex, null);
+    }
 }
 
 async function updateTimestampAndSlotFullData(slotIndex: number, slotExtraData: SpmWarSaveSlotExtraData, warData: SerialWar): Promise<void> {
@@ -279,7 +296,7 @@ export async function getSlotName(slotIndex: number): Promise<string> {
 
     const mpwWarId = slotExtraData.getMpwWarId();
     if (mpwWarId != null) {
-        return `${Lang_Utils.getText(Lang_Constants.TextType.B0226)}: ${mpwWarId}`;
+        return `${Lang_Utils.getText(Lang_TextType.TextType.B0226)}: ${mpwWarId}`;
     }
 
     const warData       = slotData.warData;
@@ -294,7 +311,7 @@ export async function getSlotName(slotIndex: number): Promise<string> {
         return Lang_Utils.getLanguageText({ textArray : mapRawData?.getMapNameArray() }) ?? Lang_Constants.UndefinedError;
     }
 
-    return `(${Lang_Utils.getText(Lang_Constants.TextType.B0321)})`;
+    return `(${Lang_Utils.getText(Lang_TextType.TextType.B0321)})`;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

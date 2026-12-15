@@ -1,9 +1,11 @@
 import {
+    AuxiliaryTypes_ChangedThingsForWarOperation,
     Cos_Constants,
     CoSkills_Constants,
     Helpers_Misc,
     Helpers_Team,
     Players_Constants,
+    Players_Player,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Utils_ClientErrorCode,
@@ -15,15 +17,16 @@ import {
 } from "../internal.ts";
 import { WsUnitStatistics } from "../proto/schema/CommonProto/WarSerialization/WsUnitStatistics.ts";
 
-export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex, showExplosionEffect: boolean): Units_Unit.Unit[] {
+export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex, showExplosionEffect: boolean, extraRestCoUnitsCount = 0): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const unitMap               = war.getUnitMap();
     const unit                  = Helpers_Misc.getExisted(unitMap.getUnitOnMap(gridIndex), Utils_ClientErrorCode.ClientErrorCode.DestructionHelpers_DestroyUnitOnMap_00);
+    const tile                  = war.getTileMap().getTile(gridIndex);
     const destroyedUnits        = [unit];
-    const observerTeamIndexes   = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex });
-    unitMap.removeUnitOnMap(gridIndex, true)?.dispose();
-    war.getTileMap().getTile(gridIndex).updateOnUnitLeave();
+    const observerTeamIndexes   = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : gridIndex });
+    unitMap.deleteUnitOnMap(gridIndex, true)?.dispose();
+    tile.updateOnUnitLeave();
     for (const u of unitMap.getUnitsLoadedByLoader(unit, true)) {
-        unitMap.removeUnitLoaded(u.getUnitId()).dispose();
+        unitMap.deleteUnitLoaded(u.getUnitId()).dispose();
         destroyedUnits.push(u);
     }
 
@@ -34,7 +37,7 @@ export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: Auxiliar
             const groupedObserverTeamIndexes    = Helpers_Team.encodeTeamIndex(observerTeamIndexes);
             for (const u of destroyedUnits) {
                 warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                    unitType                   : u.getUnitType(),
+                    unitType                   : u.getUnitTypeId(),
                     normalizedHpGain           : 0,
                     normalizedHpLoss           : u.getNormalizedCurrentHp(),
                     unitGain                   : 0,
@@ -46,7 +49,10 @@ export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: Auxiliar
         }
     }
 
-    updatePlayersOnUnitDestroyed(destroyedUnits);
+    const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
+    changedThings.addPlayers(updatePlayersOnUnitDestroyed(destroyedUnits, war, showExplosionEffect, extraRestCoUnitsCount));
+    changedThings.addTile(tile);
+    changedThings.addUnits(destroyedUnits);
 
     if (showExplosionEffect) {
         war.getGridVisualEffect()?.showEffectExplosion(gridIndex);
@@ -54,7 +60,7 @@ export function destroyUnitOnMap(war: BaseWar_Model_War.War, gridIndex: Auxiliar
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.Explode);
     }
 
-    return destroyedUnits;
+    return changedThings;
 }
 export function destroyUnitOnMapForWarDamageCalculator({ battleInfo, war, gridIndex, isEstimated }: {
     battleInfo          : AuxiliaryTypes_BattleInfo.BattleInfo;
@@ -65,21 +71,21 @@ export function destroyUnitOnMapForWarDamageCalculator({ battleInfo, war, gridIn
     const unitMap             = war.getUnitMap();
     const unit                = Helpers_Misc.getExisted(unitMap.getUnitOnMap(gridIndex));
     const tile                = war.getTileMap().getTile(gridIndex);
-    const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex });
+    const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : gridIndex });
     const destroyedUnits      = [unit];
     const unitId              = unit.getUnitId();
     if (!isEstimated) {
-        // battleInfo.affectedThings.add(unit);
+        battleInfo.changedThings.addUnit(unit);
     } else {
         if (!battleInfo.oldUnits.has(unitId)) {
             battleInfo.oldUnits.set(unitId, unit.serialize());
         }
     }
-    unitMap.removeUnitOnMap(gridIndex, false);
+    unitMap.deleteUnitOnMap(gridIndex, false);
 
     const gridId = gridIndex.getGridId(unitMap.getMapSize());
     if (!isEstimated) {
-        // battleInfo.affectedThings.add(tile);
+        battleInfo.changedThings.addTile(tile);
     } else {
         if (!battleInfo.oldTiles.has(gridId)) {
             battleInfo.oldTiles.set(gridId, tile.serialize());
@@ -90,14 +96,14 @@ export function destroyUnitOnMapForWarDamageCalculator({ battleInfo, war, gridIn
     for (const u of unitMap.getUnitsLoadedByLoader(unit, true)) {
         const loadedUnitId = u.getUnitId();
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(u);
+            battleInfo.changedThings.addUnit(u);
         } else {
             if (!battleInfo.oldUnits.has(loadedUnitId)) {
                 battleInfo.oldUnits.set(loadedUnitId, u.serialize());
             }
         }
 
-        unitMap.removeUnitLoaded(loadedUnitId);
+        unitMap.deleteUnitLoaded(loadedUnitId);
         destroyedUnits.push(u);
     }
 
@@ -106,7 +112,7 @@ export function destroyUnitOnMapForWarDamageCalculator({ battleInfo, war, gridIn
         const playerIndex             = unit.getPlayerIndex();
         for (const u of destroyedUnits) {
             warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                unitType                   : u.getUnitType(),
+                unitType                   : u.getUnitTypeId(),
                 normalizedHpGain           : 0,
                 normalizedHpLoss           : u.getNormalizedCurrentHp(),
                 unitGain                   : 0,
@@ -122,25 +128,25 @@ export function destroyUnitOnMapForWarDamageCalculator({ battleInfo, war, gridIn
         battleInfo.destroyedUnits.set(u.getUnitId(), u);
     }
 }
-export function destroyUnitLoaded(war: BaseWar_Model_War.War, unitId: number): Units_Unit.Unit[] {
+export function destroyUnitLoaded(war: BaseWar_Model_War.War, unitId: number, needUpdateView: boolean): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const unitMap           = war.getUnitMap();
     const targetUnit        = Helpers_Misc.getExisted(unitMap.getUnitLoadedById(unitId));
     const destroyedUnits    = [targetUnit];
-    unitMap.removeUnitLoaded(unitId).dispose();
+    unitMap.deleteUnitLoaded(unitId).dispose();
     for (const u of unitMap.getUnitsLoadedByLoader(targetUnit, true)) {
-        unitMap.removeUnitLoaded(u.getUnitId()).dispose();
+        unitMap.deleteUnitLoaded(u.getUnitId()).dispose();
         destroyedUnits.push(u);
     }
 
     {
-        const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex : targetUnit.getGridIndex() });
+        const observerTeamIndexes = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war : war, gridIndex : targetUnit.getGridIndex() });
         if (observerTeamIndexes != null) {
             const warStatisticsManager          = war.getWarStatisticsManager();
             const playerIndex                   = targetUnit.getPlayerIndex();
             const groupedObserverTeamIndexes    = Helpers_Team.encodeTeamIndex(observerTeamIndexes);
             for (const u of destroyedUnits) {
                 warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                    unitType                   : u.getUnitType(),
+                    unitType                   : u.getUnitTypeId(),
                     normalizedHpGain           : 0,
                     normalizedHpLoss           : u.getNormalizedCurrentHp(),
                     unitGain                   : 0,
@@ -152,30 +158,37 @@ export function destroyUnitLoaded(war: BaseWar_Model_War.War, unitId: number): U
         }
     }
 
-    updatePlayersOnUnitDestroyed(destroyedUnits);
-
-    return destroyedUnits;
+    const changedThings = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
+    changedThings.addPlayers(updatePlayersOnUnitDestroyed(destroyedUnits, war, needUpdateView));
+    changedThings.addUnits(destroyedUnits);
+    return changedThings;
 }
 /** @param destroyedUnits 必须属于同一个玩家 */
-function updatePlayersOnUnitDestroyed(destroyedUnits: Units_Unit.Unit[]): void {
+function updatePlayersOnUnitDestroyed(destroyedUnits: Units_Unit.Unit[], war: BaseWar_Model_War.War, needUpdateView: boolean, extraRestCoUnitsCount = 0): Set<Players_Player.Player> {
+    const changedPlayers        = new Set<Players_Player.Player>();
     const destroyedCoUnitsCount = destroyedUnits.filter(u => u.getIsCoOnboard()).length;
     if (destroyedCoUnitsCount > 0) {
         const player            = destroyedUnits[0].getPlayer();
         const playerIndex       = player.getPlayerIndex();
-        const restCoUnitsCount  = player.getWar().getUnitMap().getAllCoUnits(playerIndex).length;
+        const restCoUnitsCount  = player.getWar().getUnitMap().getAllCoUnits(playerIndex).length + extraRestCoUnitsCount;
         const energy            = player.getCoCurrentEnergy();
         player.setCoIsDestroyedInTurn(true);
         player.addAndValidateCoCurrentEnergy(
             -energy
             * destroyedCoUnitsCount
             / (restCoUnitsCount + destroyedCoUnitsCount)
-            * destroyedUnits[0].getWar().getCommonSettingManager().getPlayerRule(playerIndex).getEnergyLossPctOnCoDie()
+            * war.getCommonSettingManager().getPlayerRule(playerIndex).getEnergyLossPctOnCoDie()
             / 100,
+            needUpdateView,
         );
         if ((restCoUnitsCount <= 0) && (player.getCoEnergyType() === Cos_Constants.EnergyTypeId.Dor)) {
-            player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive);
+            player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive, needUpdateView);
         }
+
+        changedPlayers.add(player);
     }
+
+    return changedPlayers;
 }
 /** @param destroyedUnits 必须属于同一个玩家 */
 function updatePlayersOnUnitDestroyedForWarDamageCalculator(battleInfo: AuxiliaryTypes_BattleInfo.BattleInfo, isEstimated: boolean, destroyedUnits: Units_Unit.Unit[], war: BaseWar_Model_War.War): void {
@@ -184,7 +197,7 @@ function updatePlayersOnUnitDestroyedForWarDamageCalculator(battleInfo: Auxiliar
         const player      = destroyedUnits[0].getPlayer();
         const playerIndex = player.getPlayerIndex();
         if (!isEstimated) {
-            // battleInfo.affectedThings.add(player);
+            battleInfo.changedThings.addPlayer(player);
         } else {
             if (!battleInfo.oldPlayers.has(playerIndex)) {
                 battleInfo.oldPlayers.set(playerIndex, player.serialize());
@@ -200,18 +213,20 @@ function updatePlayersOnUnitDestroyedForWarDamageCalculator(battleInfo: Auxiliar
             / (restCoUnitsCount + destroyedCoUnitsCount)
             * war.getCommonSettingManager().getPlayerRule(playerIndex).getEnergyLossPctOnCoDie()
             / 100,
+            !isEstimated,
         );
         if ((restCoUnitsCount <= 0) && (player.getCoEnergyType() === Cos_Constants.EnergyTypeId.Dor)) {
-            player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive);
+            player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive, !isEstimated);
         }
     }
 }
 
-export function destroyPlayerForce(war: BaseWar_Model_War.War, playerIndex: number, showExplosionEffect: boolean): void {
+export function destroyPlayerForce(war: BaseWar_Model_War.War, playerIndex: number, showExplosionEffect: boolean): AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation {
     const unitMap               = war.getUnitMap();
     const tileMap               = war.getTileMap();
     const warStatisticsManager  = war.getWarStatisticsManager();
     const gridVisionEffect      = showExplosionEffect ? war.getGridVisualEffect() : null;
+    const changedThings         = new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     let hasRemovedUnit          = false;
     for (const unit of unitMap.getAllUnitsOnMap()) {
         if (unit.getPlayerIndex() !== playerIndex) {
@@ -221,15 +236,22 @@ export function destroyPlayerForce(war: BaseWar_Model_War.War, playerIndex: numb
         hasRemovedUnit = true;
 
         const gridIndex                     = unit.getGridIndex();
-        const observerTeamIndexes           = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({ war, gridIndex });
+        const tile                          = tileMap.getTile(gridIndex);
+        const observerTeamIndexes           = Visibilities_Utils.getObserverTeamIndexListForUnitOnMap({
+            war       : war,
+            gridIndex : gridIndex,
+        });
         const groupedObserverTeamIndexes    = observerTeamIndexes != null ? Helpers_Team.encodeTeamIndex(observerTeamIndexes) : null;
-        unitMap.removeUnitOnMap(gridIndex, true)?.dispose();
-        tileMap.getTile(gridIndex).updateOnUnitLeave();
+        unitMap.deleteUnitOnMap(gridIndex, true)?.dispose();
+        tile.updateOnUnitLeave();
         gridVisionEffect?.showEffectExplosion(gridIndex);
+
+        changedThings.addUnit(unit);
+        changedThings.addTile(tile);
 
         if (groupedObserverTeamIndexes != null) {
             warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                unitType                   : unit.getUnitType(),
+                unitType                   : unit.getUnitTypeId(),
                 normalizedHpGain           : 0,
                 normalizedHpLoss           : unit.getNormalizedCurrentHp(),
                 unitGain                   : 0,
@@ -240,11 +262,12 @@ export function destroyPlayerForce(war: BaseWar_Model_War.War, playerIndex: numb
         }
 
         for (const loadedUnit of unitMap.getUnitsLoadedByLoader(unit, true)) {
-            unitMap.removeUnitLoaded(loadedUnit.getUnitId()).dispose();
+            unitMap.deleteUnitLoaded(loadedUnit.getUnitId()).dispose();
+            changedThings.addUnit(loadedUnit);
 
             if (groupedObserverTeamIndexes != null) {
                 warStatisticsManager.addUnitStatistics(WsUnitStatistics.fromJson({
-                    unitType                   : loadedUnit.getUnitType(),
+                    unitType                   : loadedUnit.getUnitTypeId(),
                     normalizedHpGain           : 0,
                     normalizedHpLoss           : loadedUnit.getNormalizedCurrentHp(),
                     unitGain                   : 0,
@@ -273,18 +296,25 @@ export function destroyPlayerForce(war: BaseWar_Model_War.War, playerIndex: numb
             tile.setCurrentHp(hp);
             tile.setCurrentBuildPoint(buildPoint);
             tile.setCurrentCapturePoint(capturePoint);
+
+            changedThings.addTile(tile);
         }
     }
 
     war.getFogMap().resetAllMapsForPlayer(playerIndex);
 
-    const player = war.getPlayer(playerIndex);
-    player.setAliveState(Players_Constants.AliveStateId.Dead);
-    player.setCoIsDestroyedInTurn(true);
-    player.setAndValidateCoCurrentEnergy(0);
-    player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive);
+    {
+        const player = war.getPlayer(playerIndex);
+        player.setAliveState(Players_Constants.AliveStateId.Dead);
+        player.setCoIsDestroyedInTurn(true);
+        player.setAndValidateCoCurrentEnergy(0, showExplosionEffect);
+        player.setCoUsingSkillType(CoSkills_Constants.SkillTypeId.Passive, showExplosionEffect);
+        changedThings.addPlayer(player);
+    }
 
-    war.getDrawVoteManager().handlePlayerForceDestruction();
+    changedThings.mergeFrom(war.getDrawVoteManager().handlePlayerForceDestruction());
+
+    return changedThings;
 }
 
 export function removeUnitOnMap(war: BaseWar_Model_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
@@ -292,9 +322,9 @@ export function removeUnitOnMap(war: BaseWar_Model_War.War, gridIndex: Auxiliary
 
     const unitMap   = war.getUnitMap();
     const unit      = Helpers_Misc.getExisted(unitMap.getUnitOnMap(gridIndex));
-    unitMap.removeUnitOnMap(gridIndex, true)?.dispose();
+    unitMap.deleteUnitOnMap(gridIndex, true)?.dispose();
 
     for (const u of unitMap.getUnitsLoadedByLoader(unit, true)) {
-        unitMap.removeUnitLoaded(u.getUnitId()).dispose();
+        unitMap.deleteUnitLoaded(u.getUnitId()).dispose();
     }
 }
