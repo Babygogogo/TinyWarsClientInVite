@@ -2,7 +2,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, typ
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, HelpCircle, Info, X } from "lucide-react";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
-export type ButtonSize = "sm" | "md" | "lg";
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 export interface TwButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?    : ButtonVariant;
@@ -23,6 +23,7 @@ export function TwButton({
     ...rest
 }: TwButtonProps): ReactNode {
     const sizeClasses: Record<ButtonSize, string> = {
+        xs : "h-6.5 px-2 text-[11px] gap-1",
         sm : "h-8 px-3 text-xs gap-1.5",
         md : "h-9.5 px-4 text-sm gap-2",
         lg : "h-11 px-5 text-sm font-semibold gap-2",
@@ -305,8 +306,11 @@ export interface TwModalFrameProps {
     title           : ReactNode;
     subtitle?       : ReactNode;
     icon?           : ReactNode;
+    headerRight?    : ReactNode;
     accentTone?     : "accent" | "danger" | "info";
     maxWidthClass?  : string;
+    compact?        : boolean;
+    bodyClassName?  : string;
     showCloseButton?: boolean;
     closeOnBackdrop?: boolean;
     onClose?        : () => void;
@@ -319,8 +323,11 @@ export function TwModalFrame({
     title,
     subtitle,
     icon,
+    headerRight,
     accentTone = "accent",
     maxWidthClass = "max-w-lg",
+    compact = false,
+    bodyClassName = "",
     showCloseButton = false,
     closeOnBackdrop = false,
     onClose,
@@ -337,7 +344,7 @@ export function TwModalFrame({
 
     return (
         <div
-            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+            className={`pointer-events-auto fixed inset-0 z-50 flex items-center justify-center ${compact ? "p-2 sm:p-4" : "p-4 sm:p-6"}`}
             style={{ backgroundColor : "var(--tw-bg-overlay)" }}
             onContextMenu={e => {
                 e.preventDefault();
@@ -354,22 +361,28 @@ export function TwModalFrame({
                 onClick={e => e.stopPropagation()}
             >
                 <div className="tw-chamfer-panel w-full" style={{ background : frameGradient }}>
-                    <div className="tw-chamfer-panel-inner flex max-h-[86vh] w-full flex-col overflow-hidden">
+                    <div
+                        className={`tw-chamfer-panel-inner flex w-full flex-col overflow-hidden ${compact ? "max-h-[calc(100dvh-16px)] sm:max-h-[90dvh]" : "max-h-[86vh]"}`}
+                    >
                         <div className="tw-metallic-top-line shrink-0 opacity-85" />
 
                         {/* Header */}
                         <div
-                            className="flex items-center justify-between gap-3 border-b px-5 py-3.5"
+                            className={compact
+                                ? "flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-1 sm:px-3 sm:py-1"
+                                : "flex items-center justify-between gap-3 border-b px-5 py-3.5"}
                             style={{
                                 borderColor     : "var(--tw-border-subtle)",
                                 backgroundColor : "var(--tw-bg-elevated)",
                             }}
                         >
-                            <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                 {icon && <span className="shrink-0">{icon}</span>}
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                     <h3
-                                        className="truncate text-base font-bold tracking-wide"
+                                        className={compact
+                                            ? "truncate text-xs font-bold leading-tight tracking-wide sm:text-[13px]"
+                                            : "truncate text-base font-bold tracking-wide"}
                                         style={{ color : "var(--tw-text-primary)" }}
                                     >
                                         {title}
@@ -381,22 +394,31 @@ export function TwModalFrame({
                                     )}
                                 </div>
                             </div>
-                            {showCloseButton && onClose && (
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    className="tw-chamfer-badge cursor-pointer p-1.5 opacity-75 transition hover:bg-white/10 hover:opacity-100"
-                                    style={{ color : "var(--tw-text-secondary)" }}
-                                    aria-label="Close"
-                                >
-                                    <X className="h-4 w-4" />
-                                </button>
+                            {(headerRight || (showCloseButton && onClose)) && (
+                                <div className={`flex shrink-0 items-center ${compact ? "gap-0.5" : "gap-1"}`}>
+                                    {headerRight}
+                                    {showCloseButton && onClose && (
+                                        <button
+                                            type="button"
+                                            onClick={onClose}
+                                            className={compact
+                                                ? "tw-chamfer-badge inline-flex h-6 w-6 cursor-pointer items-center justify-center opacity-75 transition hover:bg-white/10 hover:opacity-100"
+                                                : "tw-chamfer-badge cursor-pointer p-1.5 opacity-75 transition hover:bg-white/10 hover:opacity-100"}
+                                            style={{ color : "var(--tw-text-secondary)" }}
+                                            aria-label="Close"
+                                        >
+                                            <X className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+                                        </button>
+                                    )}
+                                </div>
                             )}
                         </div>
 
                         {/* Spacious Scrollable Body */}
                         <div
-                            className="tw-scrollbar tw-touch-scroll flex-1 overflow-y-auto px-6 py-5 text-sm leading-relaxed"
+                            className={`${compact
+                                ? "tw-scrollbar tw-touch-scroll flex-1 overflow-y-auto px-2.5 py-2 text-xs leading-snug sm:px-3.5 sm:py-3"
+                                : "tw-scrollbar tw-touch-scroll flex-1 overflow-y-auto px-6 py-5 text-sm leading-relaxed"} ${bodyClassName}`}
                             style={{ color : "var(--tw-text-secondary)" }}
                         >
                             {children}
@@ -405,7 +427,9 @@ export function TwModalFrame({
                         {/* Optional Footer Action Bar */}
                         {footer && (
                             <div
-                                className="flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-3.5"
+                                className={compact
+                                    ? "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-3 py-2 sm:px-3.5 sm:py-2.5"
+                                    : "flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-3.5"}
                                 style={{
                                     borderColor     : "var(--tw-border-subtle)",
                                     backgroundColor : "var(--tw-bg-elevated)",

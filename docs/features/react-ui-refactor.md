@@ -8,7 +8,9 @@
 ## 1. 已确认视觉与产品决策（锁定规范）
 
 1. **多主题保留**：保留 3 套主题（`tactical-dark` 暗钢战术风 / `warroom-light` 战情图轻明风 / `command-glass` 透明指挥终端），默认 `tactical-dark`，通过 `LocalData_Storage.getUiTheme()` / `setUiTheme()` 持久化，并在后续「设置面板」中开放给玩家切换。
-2. **布局密度**：偏向**现代卡片感**（留白舒展、独立标题栏 / 可滚动正文 / 底部操作栏、`tabular-nums` 数据对齐）。
+2. **布局密度（移动端优先紧凑战术卡片规范）**：
+   - **硬约束**：手机横屏（如 640×360 / 667×375 / 844×390）与手机竖屏（如 360×640 / 375×667 / 390×844）均需尽量**一屏完整显示、零/极少滚动**；桌面端保持干练紧凑比例（参考旧版 `.exml` 尺寸，避免过大留白导致臃肿）。
+   - **技术路线**：采用**纯响应式紧凑布局**（不按 960×540 暴力等比缩放导致手机竖屏字号过小），保持 `tabular-nums` 数据对齐与清晰可读字号。
 3. **几何与边框语言**：**硬朗 45° 直切角 + 连续金属细线**（双层 `clip-path` 渐变边框 `.tw-chamfer-panel` / `.tw-chamfer-control` + 顶部高光细线 `.tw-metallic-top-line`）。
 4. **演进策略**：底层 WebGL Canvas 战棋棋盘（`BwWarPanel` / `ActionPlannerPanel`）保留不重写；UI 层通过 `GamePanels_ReactBridge` 按面板渐进接管，从高层级向低层级推进。
 
@@ -36,6 +38,13 @@
   3. `Sounds_SoundPlayer.playShortSfx(...)`（保持确认/取消/中性音效一致）；
   4. `TwModalFrame` / `TwPanel` / `TwButton` / `TwInput` / `TwBadge`（统一视觉规范，避免手写圆角边框）；
   5. 现有游戏图集使用 `<SpriteImage />`（支持按需扩充 `src/reactUi/components/SpriteImage.tsx`）。
+
+#### 紧凑弹窗与移动端适配规范（以 `ReactUserPanel` 为标杆）
+- **紧凑壳层**：常规弹窗优先启用 `TwModalFrame` 的 `compact={true}`（窄标题栏、基于 `dvh` 的高度上限 `max-h-[calc(100dvh-16px)] sm:max-h-[90dvh]`、紧凑正文内边距）并配合 `TwButton size="xs"`。
+- **标题栏承载快捷操作**：除非存在明确的多步表单确认/取消语义，否则**去掉冗余底部 Footer**（关闭走右上角 `×` / 遮罩 / `Esc`），将切换/搜索/社交/管理等快捷操作以紧凑图标按钮（`h-6 w-6`，配 `title`/`aria-label`）收入 `headerRight`。
+- **行内紧凑交互**：统计项与跳转子面板的操作优先设计为**整行可点击 + 行尾紧凑图标徽标**（行高约 `28px`），兼顾节省垂直高度与手机端触控热区。
+- **横竖屏响应式网格**：参考 `min-[520px]:grid-cols-2` 断点——横屏与桌面采用双栏平衡高度，竖屏自动转为单栏，并优先排列高价值核心内容（如：身份条 → 核心战绩/主内容 → 次要属性）。
+- **推广节奏**：后续新迁移面板默认遵循本规范；既有偏大的 Phase 1~3 面板后续按本规范分批收紧。
 
 ### 2.4 每次改动后的标准验证命令
 ```powershell
