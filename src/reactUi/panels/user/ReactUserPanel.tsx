@@ -401,84 +401,71 @@ export function ReactUserPanel({
 
                 {/* Block 2: Compact Rank & Statistics (first after identity on portrait; right column on landscape/desktop) */}
                 <div className="flex flex-col justify-between gap-1.5 sm:gap-2 min-[520px]:col-start-2 min-[520px]:row-start-1 min-[520px]:row-span-2">
-                    {/* Std Rank */}
-                    <div>
-                        <div className="flex items-center justify-between px-1 pb-0.5 text-[11px] font-bold tracking-wide">
-                            <span style={{ color : "var(--tw-accent-primary)" }}>
-                                {Lang_Utils.getText(Lang_TextType.TextType.B1328)}
-                            </span>
-                            <Trophy className="h-3 w-3" style={{ color : "var(--tw-accent-primary)" }} />
-                        </div>
-                        <div className="space-y-1">
-                            <RankStatRow
-                                label={Lang_Utils.getText(Lang_TextType.TextType.B0060)}
-                                value={view?.stdRankText ?? "--"}
-                                actionIcon={<History className="h-3 w-3" />}
-                                actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0201)}
-                                onAction={() => {
-                                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-                                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserWarHistoryPanel, {
-                                        userId      : userId,
-                                        historyType : AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType.RankStd,
-                                    });
-                                }}
-                            />
-                            <RankStatRow
-                                label={Lang_Utils.getText(Lang_TextType.TextType.B0252)}
-                                value={view != null ? String(view.stdGames) : "--"}
-                                actionIcon={<BarChart2 className="h-3 w-3" />}
-                                actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0548)}
-                                onAction={() => {
-                                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-                                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserMpwStatisticsPanel, { userId : userId });
-                                }}
-                            />
-                        </div>
-                    </div>
+                    <RankStatGroup
+                        title={Lang_Utils.getText(Lang_TextType.TextType.B1328)}
+                        titleColor="var(--tw-accent-primary)"
+                        icon={<Trophy className="h-3 w-3" style={{ color : "var(--tw-accent-primary)" }} />}
+                    >
+                        <RankStatRow
+                            label={Lang_Utils.getText(Lang_TextType.TextType.B0060)}
+                            value={view?.stdRankText ?? "--"}
+                            actionIcon={<History className="h-3 w-3" />}
+                            actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0201)}
+                            onAction={() => {
+                                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserWarHistoryPanel, {
+                                    userId      : userId,
+                                    historyType : AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType.RankStd,
+                                });
+                            }}
+                        />
+                        <RankStatRow
+                            label={Lang_Utils.getText(Lang_TextType.TextType.B0252)}
+                            value={view != null ? String(view.stdGames) : "--"}
+                            actionIcon={<BarChart2 className="h-3 w-3" />}
+                            actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0548)}
+                            onAction={() => {
+                                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserMpwStatisticsPanel, { userId : userId });
+                            }}
+                        />
+                    </RankStatGroup>
 
-                    {/* Fog Rank */}
-                    <div>
-                        <div className="flex items-center justify-between px-1 pb-0.5 text-[11px] font-bold tracking-wide">
-                            <span style={{ color : "var(--tw-accent-secondary)" }}>
-                                {Lang_Utils.getText(Lang_TextType.TextType.B1329)}
-                            </span>
-                            <Trophy className="h-3 w-3" style={{ color : "var(--tw-accent-secondary)" }} />
-                        </div>
-                        <div className="space-y-1">
-                            <RankStatRow
-                                label={Lang_Utils.getText(Lang_TextType.TextType.B0060)}
-                                value={view?.fogRankText ?? "--"}
-                                actionIcon={<History className="h-3 w-3" />}
-                                actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0201)}
-                                onAction={() => {
-                                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-                                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserWarHistoryPanel, {
-                                        userId      : userId,
-                                        historyType : AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType.RankFow,
-                                    });
-                                }}
-                            />
-                            <RankStatRow
-                                label={Lang_Utils.getText(Lang_TextType.TextType.B0252)}
-                                value={view != null ? String(view.fogGames) : "--"}
-                                actionIcon={<BarChart2 className="h-3 w-3" />}
-                                actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0548)}
-                                onAction={() => {
-                                    Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-                                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserMpwStatisticsPanel, { userId : userId });
-                                }}
-                            />
-                        </div>
-                    </div>
+                    <RankStatGroup
+                        title={Lang_Utils.getText(Lang_TextType.TextType.B1329)}
+                        titleColor="var(--tw-accent-secondary)"
+                        icon={<Trophy className="h-3 w-3" style={{ color : "var(--tw-accent-secondary)" }} />}
+                    >
+                        <RankStatRow
+                            label={Lang_Utils.getText(Lang_TextType.TextType.B0060)}
+                            value={view?.fogRankText ?? "--"}
+                            actionIcon={<History className="h-3 w-3" />}
+                            actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0201)}
+                            onAction={() => {
+                                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserWarHistoryPanel, {
+                                    userId      : userId,
+                                    historyType : AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType.RankFow,
+                                });
+                            }}
+                        />
+                        <RankStatRow
+                            label={Lang_Utils.getText(Lang_TextType.TextType.B0252)}
+                            value={view != null ? String(view.fogGames) : "--"}
+                            actionIcon={<BarChart2 className="h-3 w-3" />}
+                            actionTitle={Lang_Utils.getText(Lang_TextType.TextType.B0548)}
+                            onAction={() => {
+                                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
+                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserMpwStatisticsPanel, { userId : userId });
+                            }}
+                        />
+                    </RankStatGroup>
 
-                    {/* SPM War Room Rank */}
-                    <div>
-                        <div className="flex items-center justify-between px-1 pb-0.5 text-[11px] font-bold tracking-wide">
-                            <span style={{ color : "var(--tw-text-primary)" }}>
-                                {Lang_Utils.getText(Lang_TextType.TextType.B0614)}
-                            </span>
-                            <Award className="h-3 w-3" style={{ color : "var(--tw-text-muted)" }} />
-                        </div>
+                    <RankStatGroup
+                        title={Lang_Utils.getText(Lang_TextType.TextType.B0614)}
+                        titleColor="var(--tw-text-primary)"
+                        icon={<Award className="h-3 w-3" style={{ color : "var(--tw-text-muted)" }} />}
+                    >
                         <RankStatRow
                             label={Lang_Utils.getText(Lang_TextType.TextType.B0819)}
                             value={view?.spmRankText ?? "--"}
@@ -491,7 +478,7 @@ export function ReactUserPanel({
                                 }
                                 : undefined}
                         />
-                    </div>
+                    </RankStatGroup>
                 </div>
 
                 {/* Block 3: Compact Account Metadata */}
@@ -532,6 +519,31 @@ function HeaderIconButton({
     );
 }
 
+function RankStatGroup({
+    title,
+    titleColor,
+    icon,
+    children,
+}: {
+    title       : string | null;
+    titleColor  : string;
+    icon        : ReactNode;
+    children    : ReactNode;
+}): ReactNode {
+    return (
+        <div className="tw-elevated-surface overflow-hidden">
+            <div
+                className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-[11px] font-bold tracking-wide"
+                style={{ borderColor : "var(--tw-border-subtle)" }}
+            >
+                <span style={{ color : titleColor }}>{title ?? "--"}</span>
+                {icon}
+            </div>
+            <div>{children}</div>
+        </div>
+    );
+}
+
 function RankStatRow({
     label,
     value,
@@ -556,11 +568,8 @@ function RankStatRow({
                 </span>
                 {actionIcon && (
                     <span
-                        className="tw-chamfer-badge inline-flex h-5 w-5 shrink-0 items-center justify-center"
-                        style={{
-                            backgroundColor : "var(--tw-bg-subtle)",
-                            color           : "var(--tw-accent-primary)",
-                        }}
+                        className="tw-chamfer-badge inline-flex h-5 w-5 shrink-0 items-center justify-center bg-[var(--tw-bg-subtle)] transition-colors group-hover:bg-[var(--tw-accent-glow)]"
+                        style={{ color : "var(--tw-accent-primary)" }}
                     >
                         {actionIcon}
                     </span>
@@ -569,11 +578,8 @@ function RankStatRow({
         </>
     );
 
-    const baseClass = "flex min-h-[28px] w-full items-center justify-between gap-2 border px-2.5 py-1 text-[11px] tabular-nums sm:text-xs";
-    const baseStyle = {
-        backgroundColor : "var(--tw-bg-elevated)",
-        borderColor     : "var(--tw-border-subtle)",
-    };
+    const baseClass = "group flex min-h-[28px] w-full items-center justify-between gap-2 border-b px-2.5 py-1 text-[11px] tabular-nums last:border-b-0 sm:text-xs";
+    const baseStyle = { borderColor : "var(--tw-border-subtle)" };
 
     if (onAction) {
         return (
@@ -582,7 +588,7 @@ function RankStatRow({
                 title={actionTitle ?? undefined}
                 aria-label={actionTitle ?? undefined}
                 onClick={onAction}
-                className={`${baseClass} cursor-pointer text-left transition hover:brightness-110 active:scale-[0.99]`}
+                className={`${baseClass} cursor-pointer text-left transition-colors hover:bg-[var(--tw-bg-subtle)] active:brightness-95`}
                 style={baseStyle}
             >
                 {rowContent}
