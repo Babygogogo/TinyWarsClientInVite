@@ -1,5 +1,4 @@
 import {
-    Egret_Egret,
     Helpers_Misc,
     Timer_TimerModel,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -11,7 +10,7 @@ export class CachedDataAccessor<KeyType, DataType> {
     private readonly _requestDict                = new Map<KeyType, (() => void)[]>();
     private readonly _requestTimestampDict       = new Map<KeyType, number>();
     private readonly _requestRetryCountDict      = new Map<KeyType, number>();
-    private readonly _requestRetryTimeoutDict    = new Map<KeyType, number>();
+    private readonly _requestRetryTimeoutDict    = new Map<KeyType, ReturnType<typeof setTimeout>>();
 
     private readonly _dataExpireTime : number;
     private readonly _reqData        : (key: KeyType) => void;
@@ -97,10 +96,10 @@ export class CachedDataAccessor<KeyType, DataType> {
         } else {
             this._requestRetryTimeoutDict.set(
                 key,
-                Egret_Egret.setTimeout(() => {
+                globalThis.setTimeout(() => {
                     requestRetryCountDict.set(key, failCount);
                     this._reqData(key);
-                }, null, 1000),
+                }, 1000),
             );
         }
     }
@@ -112,7 +111,7 @@ export class CachedDataAccessor<KeyType, DataType> {
         const timeoutId = requestRetryTimeoutDict.get(key);
         if (timeoutId != null) {
             requestRetryTimeoutDict.delete(key);
-            Egret_Egret.clearTimeout(timeoutId);
+            globalThis.clearTimeout(timeoutId);
         }
     }
 }

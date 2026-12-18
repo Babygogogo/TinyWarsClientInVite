@@ -63,3 +63,16 @@ export async function checkIsAnyPromiseTrue(promiseArray: (Promise<boolean> | bo
     }
     return false;
 }
+
+export function checkIsMobile(): boolean {
+    if (typeof navigator === "undefined") {
+        return false;
+    }
+
+    const ua = (navigator.userAgent || "").toLowerCase();
+    if ((ua.indexOf("mobile") !== -1) || (ua.indexOf("android") !== -1) || (/iphone|ipad|ipod/.test(ua))) {
+        return true;
+    }
+
+    return (navigator.platform === "MacIntel") && ((navigator.maxTouchPoints ?? 0) > 1);
+}

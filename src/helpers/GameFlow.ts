@@ -136,6 +136,12 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     Lang_Utils.init();
     GameConfigs_Gateway.init();
     GameConfigs_Provider.init();
+    Networks_Manager.setFeedbackHandler({
+        onSendWhileDisconnected : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0014)),
+        onConnected             : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0007)),
+        onReconnecting          : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0008)),
+        onServerError           : errorCode => FloatText.show(Lang_Utils.getErrorText(errorCode)),
+    });
     Networks_Manager.init();
     MultiPlayerWar_Model_MpwProxy.init();
     MultiPlayerWar_Model_MpwModel.init();

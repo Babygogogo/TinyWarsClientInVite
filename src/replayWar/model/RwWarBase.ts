@@ -2,7 +2,6 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     BaseWar_Model_War,
     BootTimers_Constants,
-    Egret_Egret,
     FloatText,
     type GameConfigs_GameConfig,
     HalfwayReplayWar_Model_HrwWar,
@@ -520,11 +519,11 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         }
 
         if ((!isInEnd) && (this.getIsAutoReplay()) && (!this.getIsExecutingAction()) && (this.getIsRunning())) {
-            Egret_Egret.setTimeout(() => {
+            globalThis.setTimeout(() => {
                 if ((!this.checkIsInEnd()) && (this.getIsAutoReplay()) && (!this.getIsExecutingAction()) && (this.getIsRunning())) {
                     this._doExecuteAction(Helpers_Misc.getExisted(this.getNextAction()), isFastExecute);
                 }
-            }, null, LocalData_Storage.getReplayPauseTime());
+            }, LocalData_Storage.getReplayPauseTime());
         }
     }
     private _getTurnAndPlayerIndexByCheckpointId(checkpointId: number): TurnIndexAndPlayerIndex {

@@ -5,20 +5,26 @@ import { test } from 'node:test'
 import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const load = await loadInternalModules()
+const timerApi = {
+  setTimeout: (...args) => globalThis.setTimeout(...args),
+  clearTimeout: id => globalThis.clearTimeout(id),
+}
+const load = await loadInternalModules({
+  setTimeout: (...args) => timerApi.setTimeout(...args),
+  clearTimeout: id => timerApi.clearTimeout(id),
+})
 const { CachedDataAccessor } = await load(path.join(root, 'src', 'auxiliaryTypes', 'CachedDataAccessor.ts'))
-const { SystemTicker } = await load(path.join(root, 'src', 'egret', 'Sys.ts'))
 
 function mockRetryTimers(t) {
   let nextId = 0
   const timers = new Map()
-  t.mock.method(SystemTicker.instance, 'setTimeout', (listener, thisObject, delay, ...args) => {
+  t.mock.method(timerApi, 'setTimeout', (listener, delay, ...args) => {
     assert.equal(delay, 1000)
     const id = ++nextId
-    timers.set(id, () => listener.apply(thisObject, args))
+    timers.set(id, () => listener(...args))
     return id
   })
-  t.mock.method(SystemTicker.instance, 'clearTimeout', id => timers.delete(id))
+  t.mock.method(timerApi, 'clearTimeout', id => timers.delete(id))
   return {
     timers,
     fire() {

@@ -1,5 +1,6 @@
 import {
     Egret_Res,
+    Helpers_AssetLoader,
     Logger,
     FloatText,
     type Ui_Types_UiSkin,
@@ -15,13 +16,6 @@ const ALL_SKINS_FILENAME = "resource/AllSkins.json";
 
 let _isLoadedMainResource   = false;
 const _skinDict             = new Map<string, Ui_Types_UiSkin.UiSkin>();
-const _modules              = import.meta.glob(
-    "./assets/**/*.*",
-    {
-        query : "?url",
-        eager : true,
-    },
-);
 
 export async function init(): Promise<void> {
     Egret_Res.registerVersionController(new VersionController());
@@ -78,6 +72,6 @@ class VersionController implements Egret_Res.IVersionController {
     }
 
     public getVirtualUrl(url: string): string {
-        return (_modules[`./assets/${url}`] as any).default || '';
+        return Helpers_AssetLoader.getAssetUrl(url);
     }
 }

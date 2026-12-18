@@ -1,5 +1,4 @@
 import {
-    Egret_LocalStorage,
     Geometries_Constants,
     Geometries_Utils_BoardViewTransform,
     Helpers_Cookies,
@@ -450,11 +449,24 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
     decode    : encodedData   => MpwCommonGetUnitStatisticsResponse.decode(Helpers_Gzip.decompress(encodedData)),
 });
 
+function getNativeLocalStorage(): Storage | null {
+    if ((typeof window !== "undefined") && (window.localStorage != null)) {
+        return window.localStorage;
+    }
+    if ((typeof globalThis.localStorage !== "undefined") && (globalThis.localStorage != null)) {
+        return globalThis.localStorage;
+    }
+    return null;
+}
+
 function setValue(key: string, value: string): void {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        if (!Egret_LocalStorage.setItem(key, value)) {
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
             Helpers_Cookies.setValue(key, value);
+        } else {
+            storage.setItem(key, value);
         }
     } catch {
         Helpers_Cookies.setValue(key, value);
@@ -463,7 +475,12 @@ function setValue(key: string, value: string): void {
 function deleteValue(key: string): void {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        Egret_LocalStorage.removeItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            Helpers_Cookies.removeValue(key);
+        } else {
+            storage.removeItem(key);
+        }
     } catch {
         Helpers_Cookies.removeValue(key);
     }
@@ -471,7 +488,11 @@ function deleteValue(key: string): void {
 function getInt(key: string): number | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        const value = Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getInt(key);
+        }
+        const value = storage.getItem(key);
         const i = value == null ? NaN : parseInt(value);
         return isNaN(i) ? null : i;
     } catch {
@@ -481,7 +502,11 @@ function getInt(key: string): number | null {
 function getFloat(key: string): number | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        const value = Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getFloat(key);
+        }
+        const value = storage.getItem(key);
         const f = value == null ? NaN : parseFloat(value);
         return isNaN(f) ? null : f;
     } catch {
@@ -491,7 +516,11 @@ function getFloat(key: string): number | null {
 function getString(key: string): string | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        return Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getString(key);
+        }
+        return storage.getItem(key);
     } catch {
         return Helpers_Cookies.getString(key);
     }

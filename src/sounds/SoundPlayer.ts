@@ -1,13 +1,12 @@
 import {
     Notifications_Dispatcher,
     Sounds_Constants,
-    Egret_Egret,
     Utils_ClientErrorCode,
     Logger,
     Sounds_Utils,
+    Helpers_AssetLoader,
     Helpers_Misc,
     LocalData_Storage,
-    Egret_Res,
     Lang_Utils,
     FloatText,
     CoSkills_Constants,
@@ -29,7 +28,7 @@ type OngoingLongSfxData = {
     sourceNode          : AudioBufferSourceNode | null;
     concurrentCount     : number;
     buffer              : AudioBuffer;
-    timeoutId           : number | null;
+    timeoutId           : ReturnType<typeof setTimeout> | null;
     isStarted           : boolean;
 };
 
@@ -236,7 +235,7 @@ export function getMainVolume(): number {
     return _mainVolume;
 }
 function _getRevisedMainVolume(): number {
-    return (getIsMainMute() ? 0 : getMainVolume()) * (Egret_Egret.Capabilities.isMobile ? 0.5 : 1);
+    return (getIsMainMute() ? 0 : getMainVolume()) * (Helpers_Misc.checkIsMobile() ? 0.5 : 1);
 }
 
 function _updateMainVolume(): void {
@@ -538,7 +537,7 @@ async function doPlayLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<vo
 
         const timeoutId = ongoingData.timeoutId;
         if (timeoutId != null) {
-            Egret_Egret.clearTimeout(timeoutId);
+            globalThis.clearTimeout(timeoutId);
             ongoingData.timeoutId = null;
         }
 
@@ -601,11 +600,11 @@ async function doFadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise
         gain.exponentialRampToValueAtTime(0.01, currentTime + _UNIT_MOVE_FADEOUT_TIME);
 
         const timeoutId = data.timeoutId;
-        if (timeoutId) {
-            Egret_Egret.clearTimeout(timeoutId);
+        if (timeoutId != null) {
+            globalThis.clearTimeout(timeoutId);
         }
 
-        data.timeoutId = Egret_Egret.setTimeout(
+        data.timeoutId = globalThis.setTimeout(
             () => {
                 const sourceNode = data.sourceNode;
                 if (data.isStarted) {
@@ -616,7 +615,6 @@ async function doFadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise
                 data.timeoutId  = null;
                 data.sourceNode = null;
             },
-            null,
             _UNIT_MOVE_FADEOUT_TIME * 1000,
         );
     }
@@ -697,14 +695,7 @@ async function loadAudioBuffer(fullName: string): Promise<AudioBuffer | null> {
         return null;
     }
 
-    const arrayBuffer: AuxiliaryTypes_AuxiliaryTypes.Undefinable<ArrayBuffer> = await Egret_Res.getResByUrl(
-        fullName,
-        () => {
-            // nothing to do.
-        },
-        null,
-        Egret_Res.ResourceItemHelper.TYPE_BIN,
-    );
+    const arrayBuffer = await Helpers_AssetLoader.fetchBinary(fullName);
     if (!arrayBuffer) {
         return null;
     }

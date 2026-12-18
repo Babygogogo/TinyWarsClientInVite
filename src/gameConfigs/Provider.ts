@@ -1,11 +1,10 @@
 import {
     AuxiliaryTypes_CachedDataAccessor,
     GameConfigs_GameConfig,
+    Helpers_AssetLoader,
     Helpers_Misc,
     Helpers_Text,
-    Egret_Res,
     GameConfigs_Gateway,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 import { FullConfig } from "../proto/schema/CommonProto/Config/FullConfig.ts";
 
@@ -14,12 +13,7 @@ const _latestVersionAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDa
 });
 const _gameConfigAccessor       = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, GameConfigs_GameConfig.GameConfig>({
     reqData : async (version: string) => {
-        const configBin : AuxiliaryTypes_AuxiliaryTypes.Undefinable<ArrayBuffer> = await Egret_Res.getResByUrl(
-            `resource/config/FullConfig${version}.bin`,
-            void 0,
-            null,
-            Egret_Res.ResourceItemHelper.TYPE_BIN,
-        );
+        const configBin = await Helpers_AssetLoader.fetchBinary(`resource/config/FullConfig${version}.bin`);
         const rawConfig = configBin ? FullConfig.decode(new Uint8Array(configBin)) : null;
 
         if (rawConfig == null) {

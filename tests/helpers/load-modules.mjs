@@ -25,6 +25,11 @@ export async function loadModules(entry, globals = {}) {
     window: { URL, Number },
     navigator: { userAgent: '', language: 'en-US' },
     DOMParser: class DOMParser {},
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    performance: globalThis.performance,
     ...globals,
   })
   const modules = new Map()
