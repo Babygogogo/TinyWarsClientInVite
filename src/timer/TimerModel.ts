@@ -1,14 +1,14 @@
 import {
-    Notifications_Dispatcher,
-    Networks_Manager,
+    FloatText,
+    Graphics_Constants,
     Helpers_FrameScheduler,
     Helpers_Misc,
+    Lang_TextType,
     Lang_Utils,
-    Timer_TimerProxy,
-    FloatText,
-    Lang_Constants, Lang_TextType,
+    Networks_Manager,
+    Notifications_Dispatcher,
     Timer_TimerModel,
-    Graphics_Constants,
+    Timer_TimerProxy,
 } from "../internal.ts";
 import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 
@@ -73,7 +73,10 @@ export function addTickCallback(callback: (timestamp: number) => void, priority 
         }
     }
 
-    _tickCallbackArray.push({ callback, priority });
+    _tickCallbackArray.push({
+        callback : callback,
+        priority : priority,
+    });
     _tickCallbackArray.sort((v1, v2) => v2.priority - v1.priority);
 }
 function mainTick(timestamp: number): void {
@@ -83,7 +86,9 @@ function mainTick(timestamp: number): void {
 }
 
 function _onNotifyNetworkConnected(): void {
-    (_heartbeatIntervalId != null) && (globalThis.clearInterval(_heartbeatIntervalId));
+    if (_heartbeatIntervalId != null) {
+        globalThis.clearInterval(_heartbeatIntervalId);
+    }
     _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
 
     _isHeartbeatAnswered = true;

@@ -77,14 +77,16 @@ function _startPump(): void {
 
     const generation = ++_pumpGeneration;
     if (_externalFrameDriver != null) {
-        _activePumpTeardown = _externalFrameDriver(timestamp => {
+        const teardown = _externalFrameDriver(timestamp => {
             if (generation !== _pumpGeneration) {
                 return;
             }
             _runFrame(timestamp);
         });
-        if ((generation === _pumpGeneration) && (_loopEntries.size === 0)) {
-            _stopPump();
+        if ((generation !== _pumpGeneration) || (_loopEntries.size === 0)) {
+            teardown();
+        } else {
+            _activePumpTeardown = teardown;
         }
         return;
     }
