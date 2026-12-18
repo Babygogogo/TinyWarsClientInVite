@@ -4,6 +4,7 @@ import {
     Helpers_Misc,
     Users_Model,
     Lang_Utils,
+    Networks_Manager,
     NormalMap_Model_NormalMapProxy,
     Maps_Constants,
     LocalData_Storage,
@@ -24,8 +25,44 @@ import type { S as MmSetWarRuleFixedTileThemeResponse } from "../../proto/schema
 import type { S as MmSetWarRuleNameResponse } from "../../proto/schema/CommonProto/NetMessage/MsgMmSetWarRuleName/S.ts";
 import type { S as NormalMapGetAllEnabledBriefDataVersionsResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetAllEnabledBriefDataVersions/S.ts";
 import type { S as NormalMapGetBriefDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefData/S.ts";
-import type { S as NormalMapGetBriefDataArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefDataArray/S.ts";
+import { S as NormalMapGetBriefDataArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefDataArray/S.ts";
 import type { S as NormalMapGetBriefDataVersionResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefDataVersion/S.ts";
+
+const BRIEF_BATCH_SIZE          = 200;
+const HTTP_SNAPSHOT_THRESHOLD   = 30;
+const HTTP_SNAPSHOT_TIMEOUT_MS  = 15_000;
+const WS_BRIEF_BATCH_TIMEOUT_MS = 30_000;
+
+let _pendingBriefArrayBatchResolver: ((succeeded: boolean) => void) | null = null;
+
+function settlePendingBriefArrayBatch(succeeded: boolean): void {
+    const resolver = _pendingBriefArrayBatchResolver;
+    if (resolver) {
+        _pendingBriefArrayBatchResolver = null;
+        resolver(succeeded);
+    }
+}
+
+function requestBriefDataArrayBatch(normalMapIdArray: number[]): Promise<boolean> {
+    settlePendingBriefArrayBatch(false);
+
+    return new Promise<boolean>(resolve => {
+        const timeoutId = setTimeout(() => {
+            if (_pendingBriefArrayBatchResolver === finish) {
+                _pendingBriefArrayBatchResolver = null;
+                resolve(false);
+            }
+        }, WS_BRIEF_BATCH_TIMEOUT_MS);
+
+        const finish = (succeeded: boolean): void => {
+            clearTimeout(timeoutId);
+            resolve(succeeded);
+        };
+
+        _pendingBriefArrayBatchResolver = finish;
+        NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray(normalMapIdArray);
+    });
+}
 
 const _mapTagAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, MapTag>({
     reqData : () => NormalMap_Model_NormalMapProxy.reqMapGetMapTag(),
@@ -39,10 +76,6 @@ const _enabledNormalMapIdSetAccessor = new AuxiliaryTypes_CachedDataAccessor.Cac
 });
 const _briefDataVersionAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
     reqData : (normalMapId: number) => NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataVersion(normalMapId),
-});
-/** 只用于保证收到过消息 */
-const _briefDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
-    reqData : () => { /** nothing to do */ },
 });
 const _briefDataAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, NormalMapBriefData>({
     reqData : (normalMapId: number) => NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefData(normalMapId),
@@ -137,12 +170,14 @@ function setRawData(normalMapId: number, mapRawData: MapRawData | null): Promise
 
 export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: NormalMapGetAllEnabledBriefDataVersionsResponse): Promise<void> {
     const existingDataDict      = await LocalData_Storage.StoreNormalMapBriefData.getAllDataDict();
+    const expectedVersionMap    = new Map<number, number>();
     const neededNormalMapIdSet  = new Set<number>();
     const infoArray             = data.getInfoArray();
     for (const info of infoArray) {
         const normalMapId   = info.getNormalMapId() ?? 0;
         const dataVersion   = info.getDataVersion() ?? 0;
         setBriefDataVersion(normalMapId, dataVersion);
+        expectedVersionMap.set(normalMapId, dataVersion);
 
         if ((!existingDataDict.has(normalMapId))                                     ||
             ((existingDataDict.get(normalMapId)?.getDataVersion() ?? 0) !== dataVersion)
@@ -151,8 +186,76 @@ export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: N
         }
     }
 
-    NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray([...neededNormalMapIdSet]);
-    await _briefDataArrayAccessor.getData(null);
+    if (neededNormalMapIdSet.size > 0) {
+        let httpSnapshotSupported = false;
+        const snapshotUrl = Networks_Manager.getNormalMapBriefSnapshotUrl();
+        if ((neededNormalMapIdSet.size >= HTTP_SNAPSHOT_THRESHOLD) &&
+            (snapshotUrl != null)                                  &&
+            (typeof fetch === "function")
+        ) {
+            const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+            const timeoutId = controller != null
+                ? setTimeout(() => controller.abort(), HTTP_SNAPSHOT_TIMEOUT_MS)
+                : null;
+
+            try {
+                const headers: Record<string, string> = {};
+                const cachedEtag = LocalData_Storage.getNormalMapBriefSnapshotEtag();
+                if (cachedEtag) {
+                    headers["If-None-Match"] = cachedEtag;
+                }
+
+                const res = await fetch(snapshotUrl, {
+                    method : "GET",
+                    headers,
+                    signal : controller?.signal,
+                });
+
+                if (res.status === 200) {
+                    httpSnapshotSupported = true;
+                    const payload = new Uint8Array(await res.arrayBuffer());
+                    const decodedSnapshot = NormalMapGetBriefDataArrayResponse.decode(payload);
+                    const promiseArray: Promise<void>[] = [];
+                    for (const encodedData of decodedSnapshot.getEncodedBriefDataArray()) {
+                        const briefData = NormalMapBriefData.decode(encodedData);
+                        const mapId = briefData.getNormalMapExtraData()?.getNormalMapId() ?? 0;
+                        existingDataDict.set(mapId, briefData);
+                        promiseArray.push(setBriefData(mapId, briefData));
+                    }
+                    await Promise.all(promiseArray);
+
+                    const responseEtag = res.headers?.get("ETag");
+                    if (responseEtag) {
+                        LocalData_Storage.setNormalMapBriefSnapshotEtag(responseEtag);
+                    }
+                } else if (res.status === 304) {
+                    httpSnapshotSupported = true;
+                }
+            } catch {
+                httpSnapshotSupported = false;
+            } finally {
+                if (timeoutId != null) {
+                    clearTimeout(timeoutId);
+                }
+            }
+        }
+
+        const remainingNeededIds = [...neededNormalMapIdSet].filter(id =>
+            (!existingDataDict.has(id)) ||
+            ((existingDataDict.get(id)?.getDataVersion() ?? 0) !== expectedVersionMap.get(id)),
+        );
+        if (remainingNeededIds.length > 0) {
+            const batchSize = (httpSnapshotSupported || (remainingNeededIds.length <= BRIEF_BATCH_SIZE))
+                ? BRIEF_BATCH_SIZE
+                : remainingNeededIds.length;
+            for (let i = 0; i < remainingNeededIds.length; i += batchSize) {
+                const succeeded = await requestBriefDataArrayBatch(remainingNeededIds.slice(i, i + batchSize));
+                if (!succeeded) {
+                    break;
+                }
+            }
+        }
+    }
 
     _enabledNormalMapIdSetAccessor.setData(null, new Set(infoArray.map(v => v.getNormalMapId() ?? 0)));
 }
@@ -165,7 +268,11 @@ export async function updateOnMsgNormalMapGetBriefDataArray(data: NormalMapGetBr
     }
     await Promise.all(promiseArray);
 
-    _briefDataArrayAccessor.setData(null, true);
+    settlePendingBriefArrayBatch(true);
+}
+
+export function updateOnFailedMsgNormalMapGetBriefDataArray(_data: NormalMapGetBriefDataArrayResponse): void {
+    settlePendingBriefArrayBatch(false);
 }
 
 export async function updateOnMsgNormalMapGetBriefDataVersion(data: NormalMapGetBriefDataVersionResponse): Promise<void> {

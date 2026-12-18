@@ -56,6 +56,7 @@ const KEY_RW_OVERRIDING_SKIN_ID_ARRAY           = "RwOverridingSkinIdArray";
 const KEY_MPW_BOARD_VIEW_TRANSFORM_ID           = "MpwBoardViewTransformId";
 const KEY_RW_BOARD_VIEW_TRANSFORM_ID            = "RwBoardViewTransformId";
 const KEY_SPW_BOARD_VIEW_TRANSFORM_ID           = "SpwBoardViewTransformId";
+const KEY_NORMAL_MAP_BRIEF_SNAPSHOT_ETAG        = "NormalMapBriefSnapshotEtag";
 
 const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
@@ -287,6 +288,17 @@ export function getSpwBoardViewTransformId(userId: number, slotIndex: number): G
 }
 export function setSpwBoardViewTransformId(userId: number, slotIndex: number, transformId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Geometries_Constants.BoardViewTransformId>): void {
     setBoardViewTransformId(`${KEY_SPW_BOARD_VIEW_TRANSFORM_ID}_${userId}_${slotIndex}`, transformId);
+}
+
+export function getNormalMapBriefSnapshotEtag(): string | null {
+    return getString(KEY_NORMAL_MAP_BRIEF_SNAPSHOT_ETAG);
+}
+export function setNormalMapBriefSnapshotEtag(etag: string | null): void {
+    if (!etag) {
+        deleteValue(KEY_NORMAL_MAP_BRIEF_SNAPSHOT_ETAG);
+    } else {
+        setValue(KEY_NORMAL_MAP_BRIEF_SNAPSHOT_ETAG, etag);
+    }
 }
 
 function getBoardViewTransformId(key: string): Geometries_Constants.BoardViewTransformId {

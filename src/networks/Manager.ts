@@ -33,6 +33,23 @@ function getFullUrl(): string {
     return GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
     // return "ws://localhost:4000";
 }
+export function getServerUrl(): string {
+    return getFullUrl();
+}
+export function getHttpBaseUrl(wsUrl: string = getFullUrl()): string | null {
+    const raw = (wsUrl ?? "").trim().replace(/\/+$/, "");
+    if (raw.startsWith("wss://")) {
+        return `https://${raw.slice("wss://".length)}`;
+    }
+    if (raw.startsWith("ws://")) {
+        return `http://${raw.slice("ws://".length)}`;
+    }
+    return null;
+}
+export function getNormalMapBriefSnapshotUrl(wsUrl: string = getFullUrl()): string | null {
+    const baseUrl = getHttpBaseUrl(wsUrl);
+    return baseUrl ? `${baseUrl}/api/normal-maps/brief-snapshot` : null;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Type definitions.

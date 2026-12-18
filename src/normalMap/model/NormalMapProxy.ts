@@ -102,7 +102,9 @@ export function reqNormalMapGetBriefDataArray(normalMapIdArray: number[]): void 
 }
 async function _onMsgNormalMapGetBriefDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]>): Promise<void> {
     const data  = Helpers_Misc.getExisted(e.data);
-    if (!data.getErrorCode()) {
+    if (data.getErrorCode()) {
+        NormalMap_Model_NormalMapModel.updateOnFailedMsgNormalMapGetBriefDataArray(data);
+    } else {
         await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray(data);
         Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataArray", { msg: data });
     }
