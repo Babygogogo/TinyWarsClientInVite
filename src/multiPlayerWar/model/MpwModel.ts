@@ -9,9 +9,7 @@ import {
     MultiMatchWar_Model_MmwWar,
     MultiRankWar_Model_MrwWar,
     AutoTourneys_Wars_War,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
+    type WarSettings_PageDataTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
     Notifications_Dispatcher,
     Players_Constants,
@@ -412,7 +410,7 @@ export function updateOnFailedMsgMpwCommonGetWarSettings(data: MpwCommonGetWarSe
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function createDataForCommonWarBasicSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+export async function createDataForCommonWarBasicSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const warInfo = warId == null ? null : await getWarSettings(warId);
     if (warInfo == null) {
         return null;
@@ -446,12 +444,12 @@ async function createDataForCommonWarBasicSettingsPageForMcw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMcw      : SettingsForMcw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForMcw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMcw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -573,12 +571,12 @@ async function createDataForCommonWarBasicSettingsPageForCcw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForCcw      : SettingsForCcw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForCcw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForCcw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -700,7 +698,7 @@ async function createDataForCommonWarBasicSettingsPageForMrw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMrw      : SettingsForMrw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams = settingsForMrw.getBootTimerParams().concat();
     if (!bootTimerParams.length) {
         bootTimerParams.push(...BootTimers_Constants.DefaultParams);
@@ -709,7 +707,7 @@ async function createDataForCommonWarBasicSettingsPageForMrw(
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMrw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -805,7 +803,7 @@ async function createDataForCommonWarBasicSettingsPageForMmw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMmw      : SettingsForMmw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams = settingsForMmw.getBootTimerParams().concat();
     if (!bootTimerParams.length) {
         bootTimerParams.push(...BootTimers_Constants.DefaultParams);
@@ -814,7 +812,7 @@ async function createDataForCommonWarBasicSettingsPageForMmw(
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMmw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -912,12 +910,12 @@ async function createDataForCommonWarBasicSettingsPageForAtw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForAtw      : SettingsForAtw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = BootTimers_Constants.DefaultParams.concat();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForAtw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -1013,12 +1011,12 @@ async function createDataForCommonWarBasicSettingsPageForMfw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMfw      : SettingsForMfw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForMfw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = instanceWarRule.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.WarName,
@@ -1127,7 +1125,7 @@ async function createDataForCommonWarBasicSettingsPageForMfw(
     return openData;
 }
 
-export async function createDataForCommonWarAdvancedSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarAdvancedSettingsPage.OpenData> {
+export async function createDataForCommonWarAdvancedSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarAdvancedSettingsPageData> {
     const mpwWarSettings = warId == null ? null : await getWarSettings(warId);
     if (mpwWarSettings == null) {
         return null;
@@ -1142,7 +1140,7 @@ export async function createDataForCommonWarAdvancedSettingsPage(warId: Auxiliar
     };
 }
 
-export async function createDataForCommonWarPlayerInfoPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarPlayerInfoPage.OpenData> {
+export async function createDataForCommonWarPlayerInfoPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarPlayerInfoPageData> {
     const warSettings = warId == null ? null : await getWarSettings(warId);
     if (warSettings == null) {
         return null;

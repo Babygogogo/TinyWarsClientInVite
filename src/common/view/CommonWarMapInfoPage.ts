@@ -1,41 +1,25 @@
 import {
-    GameVersions_Utils,
     GamePanels_Dict,
-    Helpers_Text,
-    Ui_Utils_UiSkinHelpers,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
-    Lang_Constants, Lang_TextType,
+    GameVersions_Utils,
     Graphics_Constants,
-    Ui_Types_UiHorizontalAlign,
+    Helpers_Text,
+    Lang_TextType,
+    Sounds_Constants,
+    Sounds_SoundPlayer,
     Ui_Components_UiOpenableComponent,
+    Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
-    type GameConfigs_GameConfig,
+    Ui_Utils_UiSkinHelpers,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiMapInfo,
     type Ui_Interfaces_IUiOpenableComponent,
     type Ui_Interfaces_IUiZoomableMap,
-    type AuxiliaryTypes_AuxiliaryTypes,
+    type WarSettings_PageDataTypes,
 } from "../../internal.ts";
-import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
-import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
-import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
-export type OpenData = {
-    warInfo?    : {
-        warData             : SerialWar;
-        showInitialWarData  : boolean;
-        overridingPlayers   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
-    },
-    mapInfo?    : {
-        hasFog              : boolean | null;
-        mapRawData          : MapRawData;
-        gameConfig          : GameConfigs_GameConfig.GameConfig;
-        overridingPlayers   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>;
-    },
-} | null;
+export type OpenData = WarSettings_PageDataTypes.WarMapInfoPageData;
 export class Page
     extends     Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData>
     implements  Ui_Interfaces_IUiOpenableComponent.IUiOpenableComponent<OpenData> {

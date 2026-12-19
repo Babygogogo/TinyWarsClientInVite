@@ -14,7 +14,6 @@ import {
     Common_Model_CommonProxy,
     CoopCustomRoom_Model_CcrProxy,
     type Egret_Egret,
-    FloatText,
     GameConfigs_Gateway,
     GameConfigs_Provider,
     GamePanels_Dict,
@@ -57,7 +56,7 @@ import {
     type Notifications_Types,
     ReplayWar_Model_RwModel,
     ReplayWar_Model_RwProxy,
-    type ReplayWar_View_RwReplayListPanel,
+    type ReplayWar_Types,
     ResManager,
     RogueLike_Constants,
     RogueLike_Mains_Gateway,
@@ -69,11 +68,13 @@ import {
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_ProviderForUnifiedWar,
     Sounds_SoundPlayer,
+    Stages_EgretHost,
     Stages_StageManager,
     TestWar_Model_TwWar,
     Timer_TimerModel,
     Timer_TimerProxy,
     Ui_Utils_UiSizerHelpers,
+    UiBridges_AppUiBridge,
     UiBridges_LegacyUiBridgeAdapter,
     Users_Constants,
     Users_Model,
@@ -124,6 +125,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, Helpers_GameFlow);
     Ui_Utils_UiSizerHelpers.init();
 
+    Stages_EgretHost.initWebPlayer();
     Stages_StageManager.init(stage);
     await Promise.all([
         LocalData_Storage.init(),
@@ -141,10 +143,10 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     GameConfigs_Gateway.init();
     GameConfigs_Provider.init();
     Networks_Manager.setFeedbackHandler({
-        onSendWhileDisconnected : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0014)),
-        onConnected             : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0007)),
-        onReconnecting          : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0008)),
-        onServerError           : errorCode => FloatText.show(Lang_Utils.getErrorText(errorCode)),
+        onSendWhileDisconnected : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0014)),
+        onConnected             : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0007)),
+        onReconnecting          : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008)),
+        onServerError           : errorCode => UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode)),
     });
     Networks_Manager.init();
     MultiPlayerWar_Model_MpwProxy.init();
@@ -492,7 +494,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
         throw Helpers_Misc.newError(`gotoMyWarListPanel() invalid warType: ${warType}.`, Utils_ClientErrorCode.ClientErrorCode.FlowManager_GotoMyWarListPanel_00);
     }
 }
-export function gotoRwReplayListPanel(openData?: ReplayWar_View_RwReplayListPanel.OpenData): void {
+export function gotoRwReplayListPanel(openData?: ReplayWar_Types.ReplayListOpenData): void {
     unloadAllWarsAndOpenCommonPanels();
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayListPanel, openData ?? {
         filter               : null,
@@ -784,7 +786,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
         const warData   = MapEditor_Models_MeSimModel.getWarData();
         const errorCode = TestWar_Model_TwWar.TwWar.getErrorCodeForInitForSfw(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
         if (errorCode) {
-            FloatText.show(Lang_Utils.getErrorText(errorCode));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode));
         } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0931),
@@ -854,7 +856,7 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
         const warData   = MapEditor_Models_MeMfwModel.getWarData();
         const errorCode = TestWar_Model_TwWar.TwWar.getErrorCodeForInitForMfw(warData, await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())));
         if (errorCode) {
-            FloatText.show(Lang_Utils.getErrorText(errorCode));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode));
         } else {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
                 getContent : () => `${Lang_Utils.getText(Lang_TextType.TextType.R0007)}\n\n\n${Lang_Utils.getText(Lang_TextType.TextType.A0201)}`,

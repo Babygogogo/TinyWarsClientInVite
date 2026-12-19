@@ -1,6 +1,6 @@
 import {
     Destructions_Utils,
-    FloatText,
+    UiBridges_AppUiBridge,
     GameConfigs_GameConfig,
     Geometries_Constants,
     Helpers_Misc,
@@ -45,7 +45,7 @@ export class MeDrawer {
     private _symmetricalDrawType                = Geometries_Constants.SymmetryTypeId.None;
     private _isRealTimeAdjust                   = true;
     private _isSymmetricalPlayerIndexEnabled    = true;
-    private readonly _roadConnectTileTypeArray           : number[] = [
+    private readonly _roadConnectTileTypeArray  : number[] = [
         Tiles_Constants_Common.TileTypeId.Road,
         Tiles_Constants_Common.TileTypeId.BridgeOnBeach,
         Tiles_Constants_Common.TileTypeId.BridgeOnPlain,
@@ -61,7 +61,7 @@ export class MeDrawer {
         Tiles_Constants_Common.TileTypeId.TempAirport,
         Tiles_Constants_Common.TileTypeId.TempSeaport,
     ];
-    private readonly _bridgeConnectTileTypeArray         : number[] = [
+    private readonly _bridgeConnectTileTypeArray : number[] = [
         Tiles_Constants_Common.TileTypeId.Road,
         Tiles_Constants_Common.TileTypeId.BridgeOnBeach,
         Tiles_Constants_Common.TileTypeId.BridgeOnPlain,
@@ -299,7 +299,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustBeaches(): void {
         const war           = this._getWar();
@@ -323,7 +323,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustSeas(): void {
         const war           = this._getWar();
@@ -347,7 +347,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustRoads(connectTileTypeArray: number[]): void {
         this._roadConnectTileTypeArray.length = 0;
@@ -373,7 +373,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustBridges(connectTileTypeArray: number[]): void {
         this._bridgeConnectTileTypeArray.length = 0;
@@ -399,7 +399,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustPlasmas(): void {
         const war           = this._getWar();
@@ -422,7 +422,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoAdjustPipes(): void {
         const war           = this._getWar();
@@ -445,7 +445,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
     public autoFillTileDecorations(): void {
         const war           = this._getWar();
@@ -468,7 +468,7 @@ export class MeDrawer {
             }
         }
 
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0159, adjustCount));
     }
 
     private _handleAction(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
@@ -1090,14 +1090,14 @@ export class MeDrawer {
     public loadNextCheckpoint(): void {
         const arr = this._checkpointArray;
         if (this._currentCheckpointIndex >= arr.length - 1) {
-            FloatText.showLang(Lang_TextType.TextType.A0319);
+            UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0319);
         } else {
             this._loadCheckpoint(arr[++this._currentCheckpointIndex]);
         }
     }
     public loadPreviousCheckpoint(): void {
         if (this._currentCheckpointIndex <= 0) {
-            FloatText.showLang(Lang_TextType.TextType.A0319);
+            UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0319);
         } else {
             const arr = this._checkpointArray;
             if (this._currentCheckpointIndex < arr.length) {

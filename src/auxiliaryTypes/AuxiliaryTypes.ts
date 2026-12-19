@@ -1,6 +1,5 @@
 import {
     type Utils_ClientErrorCode,
-    type Egret_Egret,
     type Maps_Constants,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -12,13 +11,6 @@ import type { InstanceWarRule } from "../proto/schema/CommonProto/WarRule/Instan
 import type { TemplateWarRule } from "../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 import type { SerialTile } from "../proto/schema/CommonProto/WarSerialization/SerialTile.ts";
 import type { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
-
-export interface UiListener<TData = undefined> {
-    ui          : Egret_Egret.DisplayObject,
-    callback    : (e: Egret_Egret.Event<TData>) => void,
-    eventType?  : string,
-    thisObject? : any,
-}
 
 export interface Point {
     x   : number;

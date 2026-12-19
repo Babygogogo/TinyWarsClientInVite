@@ -5,6 +5,7 @@ import {
     Helpers_Compatibility,
     Helpers_Misc,
     Notifications_Dispatcher,
+    Stages_EgretHost,
     Stages_StageManager,
     Ui_Utils_UiHelpers,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -67,7 +68,7 @@ const PointerPressStatusDict    = new Map<number, PointerPressStatus>();
 const PointerMoveTimeDict       = new Map<number, number>();
 
 let _stage                      : Egret_Egret.Stage;
-let _webPlayer                  : Helpers_Compatibility.WebPlayer;
+let _webPlayer                  : Stages_EgretHost.WebPlayer;
 let _webTouchHandler            : Egret_Web.WebTouchHandler;
 let _canvas                     : HTMLCanvasElement;
 
@@ -113,7 +114,7 @@ export function enable(): void {
     }
 
     _stage              = Stages_StageManager.getStage();
-    _webPlayer          = Helpers_Misc.getExisted(Helpers_Compatibility.getWebPlayer());
+    _webPlayer          = Helpers_Misc.getExisted(Stages_EgretHost.getWebPlayer());
     _webTouchHandler    = _webPlayer.webTouchHandler;
     _canvas             = _webPlayer.canvas;
     _canvas.style.touchAction = "none";

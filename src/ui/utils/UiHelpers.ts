@@ -1,8 +1,8 @@
 import {
-    Graphics_Utils,
     Graphics_Constants,
     Numbers_Constants,
     Geometries_Utils_Common,
+    Stages_EgretHost,
     Stages_StageManager,
     Ui_Components_UiContainerBase,
     Ui_Components_UiImage,
@@ -30,7 +30,7 @@ const COLOR_MATRIX_FILTERS = {
 };
 
 export function changeColor(obj: Egret_Egret.DisplayObject | Ui_Interfaces_IUiComponent.IUiComponent, color: Graphics_Constants.ColorId, value = 100): void {
-    if (Graphics_Utils.checkIsWebGl()) {
+    if (Stages_EgretHost.checkIsWebGl()) {
         if ((color === Graphics_Constants.ColorId.Gray) || (color === Graphics_Constants.ColorId.Dark)) {
             (obj as any).filters = [COLOR_MATRIX_FILTERS[color]];
         } else if (color === Graphics_Constants.ColorId.Origin) {

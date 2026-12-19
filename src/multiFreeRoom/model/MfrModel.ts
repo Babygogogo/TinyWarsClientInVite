@@ -17,9 +17,7 @@ import {
     LocalData_Storage,
     BootTimers_Constants,
     UiBridges_AppUiBridge,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
+    type WarSettings_PageDataTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_RoomFilter,
 } from "../../internal.ts";
@@ -192,7 +190,7 @@ export function updateOnFailedMsgMfrGetRoomPlayerInfo(data: MfrGetRoomPlayerInfo
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarPlayerInfoPage.OpenData> {
+export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarPlayerInfoPageData> {
     if (roomId == null) {
         return null;
     }
@@ -288,7 +286,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
     };
 }
 
-export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, showPassword: boolean): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, showPassword: boolean): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     if (roomId == null) {
         return null;
     }
@@ -306,7 +304,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     const warPassword       = settingsForMfw.getWarPassword();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const warEventFullData  = instanceWarRule.getWarEventFullData() ?? null;
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.WarName,
@@ -417,7 +415,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     return openData;
 }
 
-export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarAdvancedSettingsPage.OpenData> {
+export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarAdvancedSettingsPageData> {
     if (roomId == null) {
         return null;
     }

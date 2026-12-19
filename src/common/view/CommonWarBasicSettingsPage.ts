@@ -1,37 +1,32 @@
 import {
-    Tiles_Constants_Common,
-    Wars_Constants,
-    Lang_Utils,
-    WarRules_Utils_CommonData,
-    GamePanels_Dict,
-    Helpers_Misc,
-    NormalMap_Model_NormalMapModel,
-    Helpers_Collection,
     BootTimers_Constants,
-    Ui_Utils_UiSkinHelpers,
-    GamePanels_Manager,
     FloatText,
-    SinglePlayerWars_Constants,
+    GamePanels_Dict,
+    GamePanels_Manager,
+    Helpers_Collection,
+    Helpers_Misc,
     Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    NormalMap_Model_NormalMapModel,
+    SinglePlayerWars_Constants,
+    Tiles_Constants_Common,
     Turns_Constants,
-    Ui_Types_UiHorizontalAlign,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiOpenableComponent,
+    Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
+    Ui_Utils_UiSkinHelpers,
     WarOperations_Constants,
-    type GameConfigs_GameConfig,
+    WarRules_Utils_CommonData,
+    Wars_Constants,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-    type AuxiliaryTypes_AuxiliaryTypes,
+    type WarSettings_PageDataTypes,
 } from "../../internal.ts";
-import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
-import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
 
-export type OpenData = {
-    dataArrayForListSettings    : DataForSettingsRenderer[];
-} | null;
+export type OpenData = WarSettings_PageDataTypes.WarBasicSettingsPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {
     private readonly _listSettings! : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForSettingsRenderer>;
 
@@ -78,14 +73,7 @@ export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<
     }
 }
 
-interface DataForSettingsRenderer extends Ui_Types_UiListItemData.UiListItemData {
-    settingsType        : Wars_Constants.BasicSettingsTypeId;
-    currentValue        : number | string | null;
-    instanceWarRule     : InstanceWarRule;
-    gameConfig          : GameConfigs_GameConfig.GameConfig;
-    warEventFullData    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<WarEventFullData>;
-    callbackOnModify    : ((newValue: string | number | null) => void) | null;
-}
+type DataForSettingsRenderer = WarSettings_PageDataTypes.WarBasicSettingsItemData & Ui_Types_UiListItemData.UiListItemData;
 class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForSettingsRenderer> {
     private readonly _labelTitle!   : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelValue!   : Ui_Interfaces_IUiLabel.IUiLabel;

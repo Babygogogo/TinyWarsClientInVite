@@ -1,9 +1,9 @@
 import {
     Stages_Constants,
+    Stages_EgretHost,
     Graphics_Constants,
     Helpers_PointerInput,
     Helpers_Misc,
-    Helpers_Compatibility,
     Ui_Components_UiLayer,
     type Ui_Interfaces_IUiLayer,
     Egret_Egret,
@@ -53,7 +53,7 @@ export function getStage(): Egret_Egret.Stage {
 export function getCanvasBoundingClientRect(): DOMRect {
     if (!_canvasBoundsInfo.isUpdated) {
         _canvasBoundsInfo.isUpdated = true;
-        _canvasBoundsInfo.rect      = Helpers_Misc.getExisted(Helpers_Compatibility.getWebPlayer()?.canvas.getBoundingClientRect());
+        _canvasBoundsInfo.rect      = Helpers_Misc.getExisted(Stages_EgretHost.getWebPlayer()?.canvas.getBoundingClientRect());
     }
     return Helpers_Misc.getExisted(_canvasBoundsInfo.rect);
 }

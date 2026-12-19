@@ -58,7 +58,7 @@ async function createScreen(isMobile) {
     Graphics_Constants: graphics,
     Helpers_PointerInput: { enable() {} },
     Helpers_Misc: {},
-    Helpers_Compatibility: {},
+    Stages_EgretHost: {},
     Utils_ClientErrorCode: {},
     Ui_Components_UiLayer: {
       UiLayer: class {

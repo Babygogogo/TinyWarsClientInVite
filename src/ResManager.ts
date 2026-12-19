@@ -2,7 +2,7 @@ import {
     Egret_Res,
     Helpers_AssetLoader,
     Logger,
-    FloatText,
+    UiBridges_AppUiBridge,
     type Ui_Types_UiSkin,
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
@@ -36,7 +36,7 @@ export function loadMainRes(): Promise<void> {
             },
             (reason) => {
                 Logger.error("ResManager.loadMainRes() error! ", reason);
-                FloatText.show("Error loading main resource! " + reason);
+                UiBridges_AppUiBridge.showToast("Error loading main resource! " + reason);
                 reject();
             },
         );

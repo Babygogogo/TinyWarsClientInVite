@@ -7,6 +7,7 @@ import {
     type Notifications_Types,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiZoomableComponent,
+    type Ui_Types_UiListener,
     Egret_Egret,
     Geometries_Constants,
     Geometries_Utils_BoardViewTransform,
@@ -74,7 +75,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         { type : "BwFieldZoomedByTouch",    callback : this._onNotifyBwFieldZoomedByTouch },
         { type : "BwFieldDragged",          callback : this._onNotifyBwFieldDragged },
     ];
-    private readonly _uiListeners: AuxiliaryTypes_AuxiliaryTypes.UiListener[] = [
+    private readonly _uiListeners: Ui_Types_UiListener.UiListener[] = [
         { ui : this,     callback : this._onEnterFrame,   eventType : Egret_Egret.Event.ENTER_FRAME },
     ];
 

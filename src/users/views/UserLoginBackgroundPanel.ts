@@ -4,7 +4,6 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
-    Graphics_Utils,
     Helpers_Compatibility,
     Helpers_Gzip,
     Helpers_PointerInput,
@@ -14,6 +13,7 @@ import {
     LocalData_Storage,
     Notifications_Dispatcher,
     Sounds_SoundPlayer,
+    Stages_EgretHost,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -74,7 +74,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateComponentsForLanguage();
         this._initListLanguage();
-        this._labelWebGl.setIsVisible(!Graphics_Utils.checkIsWebGl());
+        this._labelWebGl.setIsVisible(!Stages_EgretHost.checkIsWebGl());
 
         // if (Config.ConfigManager.getLatestConfigVersion()) {
         //     this._initGroupUnits();

@@ -31,6 +31,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
+    type ReplayWar_Types,
 } from "../../internal.ts";
 import type { ReplayInfo } from "../../proto/schema/CommonProto/Replay/ReplayInfo.ts";
 
@@ -39,11 +40,7 @@ let _pageIndex          = 0;
 let _selectedReplayId   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
 let _previousFilter     : AuxiliaryTypes_ReplayFilter.ReplayFilter | null | undefined;
 
-export interface OpenData {
-    filter                  : AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_ReplayFilter.ReplayFilter>;
-    usePreviousFilter       : boolean;
-    usePreviousPageIndex    : boolean;
-}
+export type OpenData = ReplayWar_Types.ReplayListOpenData;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupTab!             : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _tabSettings!          : Ui_Interfaces_IUiTab.IUiTab<DataForTabItemRenderer, Common_View_CommonWarMapInfoPage.OpenData | Common_View_CommonWarPlayerInfoPage.OpenData | ReplayWar_View_RwReplayWarInfoPage.OpenData>;

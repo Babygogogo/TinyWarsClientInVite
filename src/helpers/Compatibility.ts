@@ -1,41 +1,17 @@
 import {
-    Egret_Web,
-    FloatText,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
+    UiBridges_AppUiBridge,
 } from "../internal.ts";
 
 export const isMobileOrTablet   = checkIsMobileOrTablet();
 export const isPc               = !isMobileOrTablet;
 
-// export type WebTouchHandler = {
-//     onTouchBegin    : (e: Event) => void;
-//     onMouseMove     : (e: Event) => void;
-//     onTouchMove     : (e: Event) => void;
-//     onTouchEnd      : (e: Event) => void;
-//     getLocation     : (e: MouseEvent) => Egret_Egret.Point;
-// };
-export type WebPlayer = {
-    canvas          : HTMLCanvasElement;
-    webTouchHandler : Egret_Web.WebTouchHandler;
-};
-
 export function init(): void {
-    initWebPlayer();
     initListenersForGameShowAndHide();
     preventContextMenu();
     preventBrowserBack();
-}
-
-let _webPlayer: WebPlayer | null = null;
-function initWebPlayer(): void {
-    const containerList = document.querySelectorAll(".egret-player");
-    const container     = containerList[0];
-    _webPlayer          = container == null ? null : (container as any)["egret-player"];
-}
-export function getWebPlayer(): WebPlayer | null {
-    return _webPlayer;
 }
 
 function checkIsMobileOrTablet(): boolean {
@@ -62,7 +38,6 @@ export function setDocumentTitle(title: string): void {
 function preventContextMenu(): void {
     // document.getElementsByClassName('egret-player')[0].addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('contextmenu', e => {
-        // FloatText.floatText(`${e.button}`);
         // const button = e.button;
         if (e.button >= 0) {
             e.preventDefault();
@@ -153,7 +128,7 @@ function preventBrowserBack(): void {
 
     if (window.addEventListener) {
         window.addEventListener("popstate", () => {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0194));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0194));
         }, false);
     }
 }
