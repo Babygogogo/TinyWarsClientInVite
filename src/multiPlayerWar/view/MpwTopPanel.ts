@@ -1,14 +1,4 @@
 import {
-    type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
-    type Notifications_Mapping,
-    type Ui_Interfaces_IUiButton,
-    type Ui_Interfaces_IUiContainer,
-    type Ui_Interfaces_IUiImage,
-    type Ui_Interfaces_IUiLabel,
-    type Ui_Interfaces_IUiLayout,
-    type Ui_Interfaces_IUiScrollList,
-    type Ui_Types_UiListItemData,
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
     CoSkills_Constants,
@@ -21,7 +11,6 @@ import {
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwProxy,
-    MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -31,6 +20,16 @@ import {
     Ui_Types_UiSkinState,
     Ui_Utils_UiSkinHelpers,
     Users_Model,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type MultiPlayerWar_Model_MpwWar,
+    type Notifications_Mapping,
+    type Ui_Interfaces_IUiButton,
+    type Ui_Interfaces_IUiContainer,
+    type Ui_Interfaces_IUiImage,
+    type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiLayout,
+    type Ui_Interfaces_IUiScrollList,
+    type Ui_Types_UiListItemData,
 } from "../../internal.ts";
 
 enum PanelSkinState {
@@ -210,8 +209,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgChatAddMessage(): void {
         this._updateBtnChat();
     }
-    private _onNotifyMsgUserGetOnlineState(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserGetOnlineState"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserGetOnlineState(payload: Notifications_Mapping.Mapping["MsgUserGetOnlineState"]): void {
+        const data = payload.msg;
         if (data.getUserId() === this.getOpenData()?.war.getPlayerInTurn().getUserId()) {
             this._updateLabelPlayerState();
         }
@@ -601,8 +600,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         }
     }
 
-    private _onNotifyBwPlayerFundChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwPlayerFundChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwPlayerFundChanged(eventData: Notifications_Mapping.Mapping["BwPlayerFundChanged"]): void {
         const openData  = this.getOpenData();
         if (eventData.player === openData?.war.getPlayer(openData.playerIndex)) {
             this._updateLabelFundAndAddFund();

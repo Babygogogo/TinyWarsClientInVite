@@ -336,10 +336,8 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   const unitAltListener = registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent)
   assert.ok(unitAltListener, 'MsgRlwShopBuyUnitAltTalent listener must be registered')
   await unitAltListener({
-    data: {
-      getErrorCode: () => 0,
-      getWorldSave: () => wsAfterUnitAlt,
-    },
+    getErrorCode: () => 0,
+    getWorldSave: () => wsAfterUnitAlt,
   })
   assert.equal(provider.getCachedWorldSave()?.getGold(), 300)
   assert.equal(provider.getCachedWarSave(), null)

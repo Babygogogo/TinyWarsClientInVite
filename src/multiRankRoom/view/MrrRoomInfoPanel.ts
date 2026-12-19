@@ -4,7 +4,6 @@ import {
     Common_View_CommonWarBasicSettingsPage,
     Common_View_CommonWarMapInfoPage,
     Common_View_CommonWarPlayerInfoPage,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -434,8 +433,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateImgCo();
     }
 
-    private _onNotifyMsgMrrGetRoomPublicInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrGetRoomPublicInfo"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrGetRoomPublicInfo(payload: Notifications_Mapping.Mapping["MsgMrrGetRoomPublicInfo"]): void {
+        const data = payload.msg;
         if (data.getRoomId() === this.getOpenData()?.roomId) {
             this._updateGroupBanCo();
             this._updateGroupSettings();
@@ -444,8 +443,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgMrrSetSelfSettings(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrSetSelfSettings"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrSetSelfSettings(payload: Notifications_Mapping.Mapping["MsgMrrSetSelfSettings"]): void {
+        const data = payload.msg;
         if (data.getRoomId() === this.getOpenData()?.roomId) {
             this._updateGroupSettings();
             this._updateGroupState();
@@ -453,8 +452,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgMrrSetBannedCoIdArray(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrSetBannedCoIdArray"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrSetBannedCoIdArray(payload: Notifications_Mapping.Mapping["MsgMrrSetBannedCoIdArray"]): void {
+        const data = payload.msg;
         if (data.getRoomId() === this.getOpenData()?.roomId) {
             this._updateGroupBanCo();
             this._updateGroupSettings();
@@ -463,8 +462,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgMrrDeleteRoomByServer(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrDeleteRoomByServer"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrDeleteRoomByServer(payload: Notifications_Mapping.Mapping["MsgMrrDeleteRoomByServer"]): void {
+        const data = payload.msg;
         if (data.getRoomId() === this.getOpenData()?.roomId) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0019));
             this.closePanel();

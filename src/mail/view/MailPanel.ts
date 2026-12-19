@@ -25,7 +25,6 @@ import {
     Users_Model,
     WatchWar_Model_WwModel,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -290,20 +289,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateView();
     }
 
-    private _onNotifyMsgCcrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgCcrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         Helpers_GameFlow.gotoCcrRoomInfoPanel(roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
-    private _onNotifyMsgMcrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMcrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         Helpers_GameFlow.gotoMcrRoomInfoPanel(roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
-    private _onNotifyMsgMfrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMfrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMfrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         Helpers_GameFlow.gotoMfrRoomInfoPanel(roomId);
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
@@ -646,8 +645,8 @@ class MailRenderer
         openData.panel.setAndReviseSelectedMailId(openData.mailId, false);
     }
 
-    private _onNotifyMsgMailSetIsNew(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMailSetIsNew"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMailSetIsNew(payload: Notifications_Mapping.Mapping["MsgMailSetIsNew"]): void {
+        const data = payload.msg;
         if (data.getMailId() === this.getOpenData()?.mailId) {
             this._updateImgRed();
         }

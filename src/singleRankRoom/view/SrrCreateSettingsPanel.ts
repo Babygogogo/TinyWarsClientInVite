@@ -136,8 +136,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgSpmCreateSrw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmCreateSrw"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgSpmCreateSrw(payload: Notifications_Mapping.Mapping["MsgSpmCreateSrw"]): void {
+        const data = payload.msg;
         Helpers_GameFlow.gotoSinglePlayerWar({
             warData       : Helpers_Misc.getExisted(data.getWarData()),
             slotExtraData : Helpers_Misc.getExisted(data.getExtraData()),

@@ -18,7 +18,6 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiOpenableComponent,
     Ui_Types_UiVerticalAlign,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -223,8 +222,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifySrrCreatePlayerInfoChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["WarCreator_PlayerInfoChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifySrrCreatePlayerInfoChanged(eventData: Notifications_Mapping.Mapping["WarCreator_PlayerInfoChanged"]): void {
         if (eventData.playerIndex === this.getOpenData()?.playerIndex) {
             this._updateComponentsForSettings();
         }

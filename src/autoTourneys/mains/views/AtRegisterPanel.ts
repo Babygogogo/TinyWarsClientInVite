@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     AutoTourneys_Mains_Provider,
     Lang_Utils,
@@ -9,7 +8,6 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -120,8 +118,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
 
-    private _onNotifyMsgAtGetRegistrationInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgAtGetRegistrationInfo"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgAtGetRegistrationInfo(payload: Notifications_Mapping.Mapping["MsgAtGetRegistrationInfo"]): void {
+        const data = payload.msg;
         if (data.getTourneyId() === this._tourneyId) {
             this._updateView();
         }

@@ -1,9 +1,9 @@
 import {
-    Egret_Egret,
     Keyboard_KbTypes,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    Notifications_Mapping,
+    type Notifications_Mapping,
+    type Notifications_Types,
     Numbers_Utils,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -91,8 +91,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         callback?.();
     }
 
-    private _onNotifyMouseRightButtonClicked(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MouseRightButtonClicked"]>): void {
-        e.stopImmediatePropagation();
+    private _onNotifyMouseRightButtonClicked(
+        _data: Notifications_Mapping.Mapping["MouseRightButtonClicked"],
+        control: Notifications_Types.DispatchControl,
+    ): void {
+        control.stopImmediatePropagation();
     }
 
     private _onKeyboard(data: Keyboard_KbTypes.EventData): void {

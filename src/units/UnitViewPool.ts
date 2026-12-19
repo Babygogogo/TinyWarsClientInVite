@@ -1,5 +1,4 @@
 import {
-    Egret_Egret,
     Helpers_Misc,
     Logger,
     Notifications_Dispatcher,
@@ -44,8 +43,8 @@ export class UnitViewPool {
             view.updateOnNotifyUnitFlashTick();
         }
     }
-    private _onNotifyBwOverridingSkinIdChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwOverridingSkinIdChanged"]>): void {
-        const war = e.data!.war;
+    private _onNotifyBwOverridingSkinIdChanged(data: Notifications_Mapping.Mapping["BwOverridingSkinIdChanged"]): void {
+        const war = data.war;
         for (const view of this._acquiredViews) {
             view.updateOnNotifyBwOverridingSkinIdChanged(war);
         }

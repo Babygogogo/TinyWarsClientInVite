@@ -75,7 +75,6 @@ import {
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
     type BaseWar_View_BwUnitActionsPanel,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Notifications_Types,
     type Tiles_Tile,
@@ -267,10 +266,10 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         getState(nextStateId).doApplyOnTap(this, gridIndex);
     }
 
-    private _onNotifyBwCursorDragged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorDragged"]>): void {
+    private _onNotifyBwCursorDragged(data: Notifications_Mapping.Mapping["BwCursorDragged"]): void {
         const war = this.getWar();
         if (Users_Model.getSelfSettingsIsAutoScrollMap()) {
-            war.getView()?.tweenGridToCentralArea((Helpers_Misc.getExisted(e.data)).draggedTo);
+            war.getView()?.tweenGridToCentralArea(data.draggedTo);
         }
 
         const currStateId = this.getStateId();

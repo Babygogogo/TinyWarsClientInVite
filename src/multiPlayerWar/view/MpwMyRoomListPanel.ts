@@ -4,7 +4,6 @@ import {
     Common_View_CommonWarBasicSettingsPage,
     Common_View_CommonWarMapInfoPage,
     Common_View_CommonWarPlayerInfoPage,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
@@ -175,8 +174,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgAtrDeleteRoomByServer(): void {
         this._updateGroupRoomList();
     }
-    private _onNotifyMsgAtrGetRoomPublicInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgAtrGetRoomPublicInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgAtrGetRoomPublicInfo(payload: Notifications_Mapping.Mapping["MsgAtrGetRoomPublicInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -185,8 +184,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgAtrSetSelfSettings(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgAtrSetSelfSettings"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgAtrSetSelfSettings(payload: Notifications_Mapping.Mapping["MsgAtrSetSelfSettings"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -195,8 +194,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateCommonWarPlayerInfoPage();
         }
     }
-    private _onNotifyMsgAtrSetBannedCoIdArray(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgAtrSetBannedCoIdArray"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgAtrSetBannedCoIdArray(payload: Notifications_Mapping.Mapping["MsgAtrSetBannedCoIdArray"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -206,8 +205,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgCcrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrGetRoomStaticInfo(payload: Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -216,8 +215,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrGetRoomPlayerInfo(payload: Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -236,8 +235,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateGroupRoomList();
     }
 
-    private _onNotifyMsgMcrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrGetRoomStaticInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMcrGetRoomStaticInfo(payload: Notifications_Mapping.Mapping["MsgMcrGetRoomStaticInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -246,8 +245,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrGetRoomPlayerInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMcrGetRoomPlayerInfo(payload: Notifications_Mapping.Mapping["MsgMcrGetRoomPlayerInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -266,8 +265,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateGroupRoomList();
     }
 
-    private _onNotifyMsgMfrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrGetRoomStaticInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMfrGetRoomStaticInfo(payload: Notifications_Mapping.Mapping["MsgMfrGetRoomStaticInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -276,8 +275,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrGetRoomPlayerInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMfrGetRoomPlayerInfo(payload: Notifications_Mapping.Mapping["MsgMfrGetRoomPlayerInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -303,8 +302,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgMmrDeleteRoomByServer(): void {
         this._updateGroupRoomList();
     }
-    private _onNotifyMsgMmrGetRoomPublicInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMmrGetRoomPublicInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMmrGetRoomPublicInfo(payload: Notifications_Mapping.Mapping["MsgMmrGetRoomPublicInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -313,8 +312,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgMmrSetSelfSettings(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMmrSetSelfSettings"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMmrSetSelfSettings(payload: Notifications_Mapping.Mapping["MsgMmrSetSelfSettings"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -323,8 +322,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateCommonWarPlayerInfoPage();
         }
     }
-    private _onNotifyMsgMmrSetBannedCoIdArray(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMmrSetBannedCoIdArray"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMmrSetBannedCoIdArray(payload: Notifications_Mapping.Mapping["MsgMmrSetBannedCoIdArray"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -341,8 +340,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgMrrDeleteRoomByServer(): void {
         this._updateGroupRoomList();
     }
-    private _onNotifyMsgMrrGetRoomPublicInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrGetRoomPublicInfo"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrGetRoomPublicInfo(payload: Notifications_Mapping.Mapping["MsgMrrGetRoomPublicInfo"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -351,8 +350,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateComponentsForPreviewingRoomInfo();
         }
     }
-    private _onNotifyMsgMrrSetSelfSettings(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrSetSelfSettings"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrSetSelfSettings(payload: Notifications_Mapping.Mapping["MsgMrrSetSelfSettings"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&
@@ -361,8 +360,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateCommonWarPlayerInfoPage();
         }
     }
-    private _onNotifyMsgMrrSetBannedCoIdArray(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMrrSetBannedCoIdArray"]>): void {
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMrrSetBannedCoIdArray(payload: Notifications_Mapping.Mapping["MsgMrrSetBannedCoIdArray"]): void {
+        const data          = payload.msg;
         const selectedData  = this._listRoom.getFirstSelectedData();
         if ((selectedData != null)                      &&
             (data.getRoomId() === selectedData.roomId)  &&

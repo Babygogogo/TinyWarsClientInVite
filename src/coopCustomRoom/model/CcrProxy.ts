@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     CoopCustomRoom_Model_CcrModel,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { C as CcrCreateRoomRequest } from "../../proto/schema/CommonProto/NetMessage/MsgCcrCreateRoom/C.ts";
 import type { C as CcrSetSelfSettingsRequest } from "../../proto/schema/CommonProto/NetMessage/MsgCcrSetSelfSettings/C.ts";
@@ -34,8 +32,7 @@ export function reqCreateRoom(param: CcrCreateRoomRequest): void {
         MsgCcrCreateRoom : { c : param.toJson() },
     });
 }
-function _onMsgCcrCreateRoom(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrCreateRoom"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrCreateRoom(data: Networks_Manager.ResponseMapping["MsgCcrCreateRoom"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrCreateRoom", { msg: data });
     }
@@ -50,8 +47,7 @@ export function reqCcrJoinRoom(roomId: number): void {
         },
     });
 }
-async function _onMsgCcrJoinRoom(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrJoinRoom"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrJoinRoom(data: Networks_Manager.ResponseMapping["MsgCcrJoinRoom"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrJoinRoom", { msg: data });
     }
@@ -66,8 +62,7 @@ export function reqCcrDeleteRoom(roomId: number): void {
         },
     });
 }
-function _onMsgCcrDeleteRoom(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrDeleteRoom(data: Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrDeleteRoom", { msg: data });
     }
@@ -82,8 +77,7 @@ export function reqCcrExitRoom(roomId: number): void {
         },
     });
 }
-async function _onMsgCcrExitRoom(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrExitRoom"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrExitRoom(data: Networks_Manager.ResponseMapping["MsgCcrExitRoom"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrExitRoom", { msg: data });
     }
@@ -100,8 +94,7 @@ export function reqCcrDeletePlayer(roomId: number, playerIndex: number, forbidRe
         },
     });
 }
-async function _onMsgCcrDeletePlayer(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrDeletePlayer"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrDeletePlayer(data: Networks_Manager.ResponseMapping["MsgCcrDeletePlayer"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrDeletePlayer", { msg: data });
     }
@@ -119,8 +112,7 @@ export function reqCcrAddDummy(roomId: number, playerIndex: number, coId: number
         },
     });
 }
-function _onMsgCcrAddDummy(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrAddDummy"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrAddDummy(data: Networks_Manager.ResponseMapping["MsgCcrAddDummy"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrAddDummy", { msg: data });
     }
@@ -138,8 +130,7 @@ export function reqCcrSetDummySettings(roomId: number, playerIndex: number, coId
         },
     });
 }
-function _onMsgCcrSetDummySettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrSetDummySettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrSetDummySettings(data: Networks_Manager.ResponseMapping["MsgCcrSetDummySettings"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrSetDummySettings", { msg: data });
     }
@@ -155,8 +146,7 @@ export function reqCcrInvite(roomId: number, userIdArray: number[]): void {
         },
     });
 }
-function _onMsgCcrInvite(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrInvite"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrInvite(data: Networks_Manager.ResponseMapping["MsgCcrInvite"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrInvite", { msg: data });
     }
@@ -172,8 +162,7 @@ export function reqCcrSetReady(roomId: number, isReady: boolean): void {
         },
     });
 }
-async function _onMsgCcrSetReady(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrSetReady"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrSetReady(data: Networks_Manager.ResponseMapping["MsgCcrSetReady"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrSetReady", { msg: data });
     }
@@ -184,8 +173,7 @@ export function reqCcrSetSelfSettings(data: CcrSetSelfSettingsRequest): void {
         MsgCcrSetSelfSettings : { c : data.toJson() },
     });
 }
-async function _onMsgCcrSetSelfSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrSetSelfSettings"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgCcrSetSelfSettings"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrSetSelfSettings", { msg: data });
     }
@@ -200,8 +188,7 @@ export function reqCcrGetRoomStaticInfo(roomId: number): void {
         },
     });
 }
-async function _onMsgCcrGetRoomStaticInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCcrGetRoomStaticInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]): Promise<void> {
     if (data.getErrorCode()) {
         CoopCustomRoom_Model_CcrModel.updateOnFailedMsgCcrGetRoomStaticInfo(data);
     } else {
@@ -219,8 +206,7 @@ export function reqCcrGetRoomPlayerInfo(roomId: number): void {
         },
     });
 }
-function _onMsgCcrGetRoomPlayerInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrGetRoomPlayerInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]): void {
     if (data.getErrorCode()) {
         CoopCustomRoom_Model_CcrModel.updateOnFailedMsgCcrGetRoomPlayerInfo(data);
     } else {
@@ -237,8 +223,7 @@ export function reqCcrGetJoinableRoomIdArray(): void {
         },
     });
 }
-function _onMsgCcrGetJoinableRoomIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrGetJoinableRoomIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrGetJoinableRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinableRoomIdArray"]): void {
     if (!data.getErrorCode()) {
         CoopCustomRoom_Model_CcrModel.setJoinableRoomIdArray(data.getRoomIdArray());
         Notifications_Dispatcher.dispatch("MsgCcrGetJoinableRoomIdArray", { msg: data });
@@ -253,8 +238,7 @@ export function reqCcrGetJoinedRoomIdArray(): void {
         },
     });
 }
-function _onMsgCcrGetJoinedRoomIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]): void {
     if (!data.getErrorCode()) {
         CoopCustomRoom_Model_CcrModel.setJoinedRoomIdArray(data.getRoomIdArray());
         Notifications_Dispatcher.dispatch("MsgCcrGetJoinedRoomIdArray", { msg: data });
@@ -270,8 +254,7 @@ export function reqCcrStartWar(roomId: number): void {
         },
     });
 }
-function _onMsgCcrStartWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCcrStartWar"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCcrStartWar(data: Networks_Manager.ResponseMapping["MsgCcrStartWar"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCcrStartWar", { msg: data });
     }

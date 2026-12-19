@@ -4,7 +4,6 @@ import {
     Common_View_CommonWarBasicSettingsPage,
     Common_View_CommonWarMapInfoPage,
     Common_View_CommonWarPlayerInfoPage,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -369,8 +368,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyMsgCcrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrGetRoomPlayerInfo(payload: Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]): void {
+        const data = payload.msg;
         if (data.getRoomId() !== this.getOpenData()?.roomId) {
             return;
         }
@@ -389,8 +388,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgCcrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrGetRoomStaticInfo(payload: Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]): void {
+        const data = payload.msg;
         if (data.getRoomId() !== this.getOpenData()?.roomId) {
             return;
         }
@@ -406,8 +405,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private async _onNotifyMsgCcrExitRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrExitRoom"]>): Promise<void> {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private async _onNotifyMsgCcrExitRoom(payload: Notifications_Mapping.Mapping["MsgCcrExitRoom"]): Promise<void> {
+        const data      = payload.msg;
         const roomId    = data.getRoomId();
         if (roomId === this.getOpenData()?.roomId) {
             const exitRoomType = data.getExitType();

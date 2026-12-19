@@ -1,15 +1,14 @@
 import {
-    type BaseWar_Model_War,
     type Notifications_Mapping,
     BaseWar_View_BwCursorView,
     AuxiliaryTypes_GridIndex,
     ReplayWar_Model_RwWarBase,
+    type BaseWar_Model_War,
     type AuxiliaryTypes_MapSize,
     Notifications_Dispatcher,
     Helpers_Misc,
     Sounds_SoundPlayer,
     Sounds_Constants,
-    type Egret_Egret,
     type Notifications_Types,
 } from "../../internal.ts";
 
@@ -42,7 +41,7 @@ export class BwCursor {
     public startRunning(war: BaseWar_Model_War.War): void {
         this._war = war;
 
-        Notifications_Dispatcher.addEventListeners(this._notifyListeners, this, false, 10);
+        Notifications_Dispatcher.addEventListeners(this._notifyListeners, this, 10);
     }
     public startRunningView(): void {
         this.getView().startRunningView();
@@ -56,16 +55,16 @@ export class BwCursor {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    private _onNotifyBwCursorTapped(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorTapped"]>): void {
+    private _onNotifyBwCursorTapped(payload: Notifications_Mapping.Mapping["BwCursorTapped"]): void {
         if (this.getIsMovableByTouches()) {
-            const data = Helpers_Misc.getExisted(e.data);
+            const data = Helpers_Misc.getExisted(payload);
             this.setGridIndex(data.tappedOn);
             this.updateView();
         }
     }
-    private _onNotifyBwCursorDragged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorDragged"]>): void {
+    private _onNotifyBwCursorDragged(payload: Notifications_Mapping.Mapping["BwCursorDragged"]): void {
         if (this.getIsMovableByTouches()) {
-            const data = Helpers_Misc.getExisted(e.data);
+            const data = Helpers_Misc.getExisted(payload);
             this.setGridIndex(data.draggedTo);
             this.updateView();
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);

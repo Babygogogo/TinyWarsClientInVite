@@ -392,12 +392,10 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         this.updatePersistentText();
     }
 
-    private _onNotifyBwFieldZoomedByTouch(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwFieldZoomedByTouch"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwFieldZoomedByTouch(data: Notifications_Mapping.Mapping["BwFieldZoomedByTouch"]): void {
         this._fieldContainer.setZoomByTouches(data.current, data.previous);
     }
-    private _onNotifyBwFieldDragged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwFieldDragged"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwFieldDragged(data: Notifications_Mapping.Mapping["BwFieldDragged"]): void {
         this._fieldContainer.setDragByTouches(data.current, data.previous);
     }
 

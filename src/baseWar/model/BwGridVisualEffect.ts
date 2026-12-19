@@ -1,8 +1,8 @@
 import {
     BaseWar_View_BwGridVisualEffectView,
     type AuxiliaryTypes_GridIndex,
-    Notifications_Dispatcher,
     type BaseWar_Model_War,
+    Notifications_Dispatcher,
     type Notifications_Types,
 } from "../../internal.ts";
 
@@ -29,7 +29,7 @@ export class BwGridVisualEffect {
 
     public startRunning(war: BaseWar_Model_War.War): void {
         this._war = war;
-        Notifications_Dispatcher.addEventListeners(this._notifyListeners, this, false, 1);
+        Notifications_Dispatcher.addEventListeners(this._notifyListeners, this, 1);
     }
     public startRunningView(): void {
         this.getView().startRunningView();

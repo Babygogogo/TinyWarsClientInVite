@@ -8,7 +8,6 @@ import {
     Common_Model_CommonModel,
     Common_View_CommonDamageCalculatorPanel,
     CoSkills_Constants,
-    type Egret_Egret,
     FloatText,
     ForceSkins_Constants,
     ForceSkins_Utils,
@@ -194,8 +193,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // this.close();
     }
 
-    private _onNotifyBwUnitBuffChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwUnitBuffChanged"]>): void {
-        if ((Helpers_Misc.getExisted(e.data)).unit === this.getOpenData()?.unit) {
+    private _onNotifyBwUnitBuffChanged(data: Notifications_Mapping.Mapping["BwUnitBuffChanged"]): void {
+        if (data.unit === this.getOpenData()?.unit) {
             this.updateUnitView();
             this._updateListInfo();
         }

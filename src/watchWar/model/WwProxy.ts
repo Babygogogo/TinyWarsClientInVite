@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     WatchWar_Model_WwModel,
-    type Egret_Egret,
 } from "../../internal.ts";
 
 export function init(): void {
@@ -33,21 +31,20 @@ export function reqMpwWatchGetRequestableWarIdArray({ warId, coCategoryId, norma
     Networks_Manager.send({
         MsgMpwWatchGetRequestableWarIdArray : {
             c : {
-                warId,
-                coCategoryId,
-                normalMapId : normalMapId,
-                userId,
-                playersCountUnneutral,
-                warName,
-            }, 
+                warId                 : warId,
+                coCategoryId          : coCategoryId,
+                normalMapId           : normalMapId,
+                userId                : userId,
+                playersCountUnneutral : playersCountUnneutral,
+                warName               : warName,
+            },
         },
     });
 }
-function _onMsgMpwWatchGetRequestableWarIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestableWarIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetRequestableWarIdArray(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestableWarIdArray"]): void {
     if (!data.getErrorCode()) {
         WatchWar_Model_WwModel.setRequestableWarIdArray(data.getWarIdArray());
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestableWarIdArray", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestableWarIdArray", { msg : data });
     }
 }
 
@@ -55,15 +52,14 @@ export function reqMpwWatchGetOngoingWarIdArray(): void {
     Networks_Manager.send({
         MsgMpwWatchGetOngoingWarIdArray : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgMpwWatchGetOngoingWarIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetOngoingWarIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetOngoingWarIdArray(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetOngoingWarIdArray"]): void {
     if (!data.getErrorCode()) {
         WatchWar_Model_WwModel.setOngoingWarIdArray(data.getWarIdArray());
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetOngoingWarInfos", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetOngoingWarInfos", { msg : data });
     }
 }
 
@@ -71,15 +67,14 @@ export function reqMpwWatchRequestedWarIdArray(): void {
     Networks_Manager.send({
         MsgMpwWatchGetRequestedWarIdArray : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgMpwWatchGetRequestedWarIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestedWarIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetRequestedWarIdArray(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestedWarIdArray"]): void {
     if (!data.getErrorCode()) {
         WatchWar_Model_WwModel.setRequestedWarIdArray(data.getWarIdArray());
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestedWarIdArray", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestedWarIdArray", { msg : data });
     }
 }
 
@@ -87,15 +82,14 @@ export function reqMpwWatchWatchedWarIdArray(): void {
     Networks_Manager.send({
         MsgMpwWatchGetWatchedWarIdArray : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgMpwWatchGetWatchedWarIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetWatchedWarIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetWatchedWarIdArray(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetWatchedWarIdArray"]): void {
     if (!data.getErrorCode()) {
         WatchWar_Model_WwModel.setWatchedWarIdArray(data.getWarIdArray());
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetWatchedWarInfos", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetWatchedWarInfos", { msg : data });
     }
 }
 
@@ -103,16 +97,15 @@ export function reqWatchMakeRequest(warId: number, dstUserIds: number[]): void {
     Networks_Manager.send({
         MsgMpwWatchMakeRequest : {
             c : {
-                warId,
-                dstUserIds,
-            }, 
+                warId      : warId,
+                dstUserIds : dstUserIds,
+            },
         },
     });
 }
-function _onMsgMpwWatchMakeRequest(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchMakeRequest"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchMakeRequest(data: Networks_Manager.ResponseMapping["MsgMpwWatchMakeRequest"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMpwWatchMakeRequest", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchMakeRequest", { msg : data });
     }
 }
 
@@ -120,17 +113,16 @@ export function reqWatchHandleRequest(warId: number, acceptSrcUserIds: number[],
     Networks_Manager.send({
         MsgMpwWatchHandleRequest : {
             c : {
-                warId,
-                acceptSrcUserIds,
-                declineSrcUserIds,
-            }, 
+                warId             : warId,
+                acceptSrcUserIds  : acceptSrcUserIds,
+                declineSrcUserIds : declineSrcUserIds,
+            },
         },
     });
 }
-function _onMsgMpwWatchHandleRequest(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchHandleRequest"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchHandleRequest(data: Networks_Manager.ResponseMapping["MsgMpwWatchHandleRequest"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMpwWatchHandleRequest", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchHandleRequest", { msg : data });
     }
 }
 
@@ -138,16 +130,15 @@ export function reqWatchDeleteWatcher(warId: number, watcherUserIds: number[]): 
     Networks_Manager.send({
         MsgMpwWatchDeleteWatcher : {
             c : {
-                warId,
-                watcherUserIds,
-            }, 
+                warId          : warId,
+                watcherUserIds : watcherUserIds,
+            },
         },
     });
 }
-function _onMsgMpwWatchDeleteWatcher(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchDeleteWatcher"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchDeleteWatcher(data: Networks_Manager.ResponseMapping["MsgMpwWatchDeleteWatcher"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMpwWatchDeleteWatcher", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchDeleteWatcher", { msg : data });
     }
 }
 
@@ -155,18 +146,17 @@ export function reqWatchContinueWar(warId: number): void {
     Networks_Manager.send({
         MsgMpwWatchContinueWar : {
             c : {
-                warId,
-            }, 
+                warId : warId,
+            },
         },
     });
 }
-async function _onMsgMpwWatchContinueWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchContinueWar"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwWatchContinueWar(data: Networks_Manager.ResponseMapping["MsgMpwWatchContinueWar"]): Promise<void> {
     if (data.getErrorCode()) {
         WatchWar_Model_WwModel.updateOnFailedMsgMpwWatchContinueWar(data);
     } else {
         await WatchWar_Model_WwModel.updateOnMsgMpwWatchContinueWar(data);
-        Notifications_Dispatcher.dispatch("MsgMpwWatchContinueWar", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchContinueWar", { msg : data });
     }
 }
 
@@ -174,18 +164,17 @@ export function reqMpwWatchGetIncomingInfo(warId: number): void {
     Networks_Manager.send({
         MsgMpwWatchGetIncomingInfo : {
             c : {
-                warId,
-            }, 
+                warId : warId,
+            },
         },
     });
 }
-function _onMsgMpwWatchGetIncomingInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetIncomingInfo(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfo"]): void {
     if (data.getErrorCode()) {
         WatchWar_Model_WwModel.updateOnFailedMpwWatchGetIncomingInfo(data);
     } else {
         WatchWar_Model_WwModel.updateOnMsgMpwWatchGetIncomingInfo(data);
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetIncomingInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetIncomingInfo", { msg : data });
     }
 }
 
@@ -193,17 +182,16 @@ export function reqMpwWatchGetOutgoingInfo(warId: number): void {
     Networks_Manager.send({
         MsgMpwWatchGetOutgoingInfo : {
             c : {
-                warId,
-            }, 
+                warId : warId,
+            },
         },
     });
 }
-function _onMsgMpwWatchGetOutgoingInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwWatchGetOutgoingInfo(data: Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfo"]): void {
     if (data.getErrorCode()) {
         WatchWar_Model_WwModel.updateOnFailedMpwWatchGetOutgoingInfo(data);
     } else {
         WatchWar_Model_WwModel.updateOnMsgMpwWatchGetOutgoingInfo(data);
-        Notifications_Dispatcher.dispatch("MsgMpwWatchGetOutgoingInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgMpwWatchGetOutgoingInfo", { msg : data });
     }
 }

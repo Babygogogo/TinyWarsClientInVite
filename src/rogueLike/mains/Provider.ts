@@ -16,7 +16,6 @@ import {
     Users_Model,
     Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Notifications_Types,
 } from "../../internal.ts";
@@ -136,10 +135,10 @@ function _onNotifyMsgRlwSubmitLevelClear(): void {
         content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
     });
 }
-function _onNotifyMsgRlwSubmitLevelClearFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]>): void {
+function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]): void {
     _isAwaitingValidation = false;
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
@@ -155,10 +154,10 @@ function _onNotifyMsgRlwLevelClearValidated(): void {
     Helpers_GameFlow.gotoRlwCampPanel();
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
 }
-function _onNotifyMsgRlwLevelClearValidatedFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]>): void {
+function _onNotifyMsgRlwLevelClearValidatedFailed(data: Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]): void {
     _isAwaitingValidation = false;
     GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
         || (errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024);
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
@@ -169,8 +168,8 @@ function _onNotifyMsgRlwLevelClearValidatedFailed(e: Egret_Egret.Event<Notificat
         callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
     });
 }
-function _onNotifyMsgRlwSaveWarFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwSaveWarFailed"]>): void {
-    const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+function _onNotifyMsgRlwSaveWarFailed(data: Notifications_Mapping.Mapping["MsgRlwSaveWarFailed"]): void {
+    const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     if (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0047) {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),

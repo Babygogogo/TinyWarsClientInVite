@@ -619,17 +619,17 @@ function _onMsgUserLogin(): void {
 function _onMsgUserSilentLogin(): void {
     _onMsgUserLogin();
 }
-function _onMsgUserLoginFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserLoginFailed"]>): void {
+function _onMsgUserLoginFailed(data: Notifications_Mapping.Mapping["MsgUserLoginFailed"]): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const errorCode = e.data?.msg.getErrorCode();
+        const errorCode = data?.msg.getErrorCode();
         if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004) {
             _resetToLogin();
         }
     }
 }
-function _onMsgUserSilentLoginFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]>): void {
+function _onMsgUserSilentLoginFailed(data: Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const errorCode = e.data?.msg.getErrorCode();
+        const errorCode = data?.msg.getErrorCode();
         if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000) {
             _resetToLogin();
         }

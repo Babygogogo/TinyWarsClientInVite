@@ -2,13 +2,12 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
-    type Egret_Egret,
-    type Notifications_Mapping,
     Graphics_Utils,
     Helpers_Misc,
     Keyboard_KbTypes,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
+    type Notifications_Mapping,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Stages_StageManager,
@@ -67,8 +66,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyZoomableContentsMoved(): void {
         this._updatePosition();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
             this._updatePosition();
         }
     }

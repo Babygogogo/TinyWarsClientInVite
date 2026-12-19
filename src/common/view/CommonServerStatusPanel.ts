@@ -1,11 +1,9 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     Lang_Utils,
     Common_Model_CommonProxy,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -48,8 +46,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Common_Model_CommonProxy.reqCommonGetServerStatus();
     }
 
-    private _onMsgCommonGetServerStatus(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCommonGetServerStatus"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onMsgCommonGetServerStatus(payload: Notifications_Mapping.Mapping["MsgCommonGetServerStatus"]): void {
+        const data = payload.msg;
 
         this._labelAccounts.setText("" + data.getTotalAccounts());
 

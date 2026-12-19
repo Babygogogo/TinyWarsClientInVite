@@ -20,7 +20,6 @@ import {
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -102,8 +101,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyActionPlannerMovePathChanged(): void {
         this._updateView();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
             this._updatePosition();
         }
     }

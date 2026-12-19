@@ -1,6 +1,5 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
     type Notifications_Mapping,
@@ -368,8 +367,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwTileLocationFlatSet(): void {
         this._updateLabelLocation();
     }
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const data = payload.msg;
         if (!data.getNeedReview()) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0085));
         } else {
@@ -384,8 +383,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._getWar().setIsMapModified(false);
     }
-    private _onNotifyMsgMmReviewMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMmReviewMap"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMmReviewMap(payload: Notifications_Mapping.Mapping["MsgMmReviewMap"]): void {
+        const data = payload.msg;
         if (data.getIsAccept()) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0092));
         } else {

@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     MapEditor_Models_MeModel,
-    type Egret_Egret,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -29,8 +27,7 @@ export function reqMeGetAllMapDataTimestamps(): void {
         },
     });
 }
-async function _onMsgMeGetAllMapDataTimestamps(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeGetAllMapDataTimestamps"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMeGetAllMapDataTimestamps(data: Networks_Manager.ResponseMapping["MsgMeGetAllMapDataTimestamps"]): Promise<void> {
     if (data.getErrorCode()) {
         MapEditor_Models_MeModel.updateOnFailedMsgMeGetAllMapDataTimestamps(data);
     } else {
@@ -48,8 +45,7 @@ export function reqMeGetMapDataArray(slotIndexArray: number[]): void {
         },
     });
 }
-async function _onMsgMeGetMapDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMeGetMapDataArray(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray(data);
         Notifications_Dispatcher.dispatch("MsgMeGetMapDataArray", { msg: data });
@@ -65,8 +61,7 @@ export function reqMeGetMapDataTimestamp(slotIndex: number): void {
         },
     });
 }
-async function _onMsgMeGetMapDataTimestamp(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMeGetMapDataTimestamp(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
         await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataTimestamp(data);
         Notifications_Dispatcher.dispatch("MsgMeGetMapDataTimestamp", { msg: data });
@@ -82,8 +77,7 @@ export function reqMeGetMapData(slotIndex: number): void {
         },
     });
 }
-async function _onMsgMeGetMapData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeGetMapData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMeGetMapData(data: Networks_Manager.ResponseMapping["MsgMeGetMapData"]): Promise<void> {
     if (data.getErrorCode()) {
         MapEditor_Models_MeModel.updateOnFailedMsgMeGetMapData(data);
     } else {
@@ -111,8 +105,7 @@ export function reqMeSubmitNormalMap({ slotIndex, mapRawData, needReview, srcNor
         },
     });
 }
-function _onMsgMeSubmitNormalMap(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeSubmitNormalMap"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMeSubmitNormalMap(data: Networks_Manager.ResponseMapping["MsgMeSubmitNormalMap"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMeSubmitNormalMap", { msg: data });
     }
@@ -127,8 +120,7 @@ export function reqMeDeleteSlot(slotIndex: number): void {
         },
     });
 }
-async function _onMsgMeDeleteSlot(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMeDeleteSlot"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMeDeleteSlot(data: Networks_Manager.ResponseMapping["MsgMeDeleteSlot"]): Promise<void> {
     if (!data.getErrorCode()) {
         await MapEditor_Models_MeModel.updateOnMsgMeDeleteSlot(data);
         Notifications_Dispatcher.dispatch("MsgMeDeleteSlot", { msg: data });

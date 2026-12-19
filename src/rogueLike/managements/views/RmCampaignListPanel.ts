@@ -2,7 +2,6 @@ import {
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     type Notifications_Mapping,
@@ -12,7 +11,6 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Users_Model,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -138,8 +136,8 @@ class CampaignRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgRmSetCampaignName(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRmSetCampaignName"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgRmSetCampaignName(payload: Notifications_Mapping.Mapping["MsgRmSetCampaignName"]): void {
+        const data = payload.msg;
         if ((data.getRlwCampaignId() ?? 0) === this.getOpenData()?.rlwCampaignId) {
             this._updateLabelName();
         }

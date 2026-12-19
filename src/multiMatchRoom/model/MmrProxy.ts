@@ -4,7 +4,6 @@ import {
     Helpers_Misc,
     Networks_MessageCodes,
     MultiMatchRoom_Model_MmrModel,
-    type Egret_Egret,
 } from "../../internal.ts";
 
 export function init(): void {
@@ -26,8 +25,7 @@ export function init(): void {
 export function reqMmrGetMaxConcurrentCount(): void {
     Networks_Manager.send({ MsgMmrGetMaxConcurrentCount : { c : {} } });
 }
-function _onMsgMmrGetMaxConcurrentCount(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrGetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
         MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
@@ -38,8 +36,7 @@ function _onMsgMmrGetMaxConcurrentCount(e: Egret_Egret.Event<Networks_Manager.Re
 export function reqMmrGetBootTimerDaysRange(): void {
     Networks_Manager.send({ MsgMmrGetBootTimerDaysRange : { c : {} } });
 }
-function _onMsgMmrGetBootTimerDaysRange(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrGetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBootTimerDaysRange(data);
         Notifications_Dispatcher.dispatch("MsgMmrGetBootTimerDaysRange", { msg: data });
@@ -56,8 +53,7 @@ export function reqMmrSetBootTimerDaysRange(rangeForStd: number[], rangeForFog: 
         }, 
     });
 }
-function _onMsgMmrSetBootTimerDaysRange(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrSetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBootTimerDaysRange(data);
         Notifications_Dispatcher.dispatch("MsgMmrSetBootTimerDaysRange", { msg: data });
@@ -73,8 +69,7 @@ export function reqMmrGetRoomPublicInfo(roomId: number): void {
         }, 
     });
 }
-async function _onMsgMmrGetRoomPublicInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.updateOnFailedMsgMmrGetRoomPublicInfo(data);
     } else {
@@ -91,8 +86,7 @@ export function reqMmrGetJoinedRoomIdArray(): void {
         }, 
     });
 }
-function _onMsgMmrGetJoinedRoomIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]): void {
     MultiMatchRoom_Model_MmrModel.setJoinedRoomIdArray(data.getRoomIdArray());
     Notifications_Dispatcher.dispatch("MsgMmrGetJoinedRoomIdArray", { msg: data });
 }
@@ -107,8 +101,7 @@ export function reqMmrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number
         }, 
     });
 }
-async function _onMsgMmrSetBannedCoIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedCoIdArray(data);
         Notifications_Dispatcher.dispatch("MsgMmrSetBannedCoIdArray", { msg: data });
@@ -125,8 +118,7 @@ export function reqMmrSetMaxConcurrentCount(maxCountForStd: number, maxCountForF
         }, 
     });
 }
-function _onMsgMmrSetMaxConcurrentCount(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrSetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
         MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
@@ -142,8 +134,7 @@ export function reqMmrGetBannedNormalMapIdArray(): void {
         }, 
     });
 }
-function _onMsgMmrGetBannedNormalMapIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrGetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBannedNormalMapIdArray(data);
         Notifications_Dispatcher.dispatch("MsgMmrGetBannedNormalMapIdArray", { msg: data });
@@ -160,8 +151,7 @@ export function reqMmrSetBannedNormalMapIdArray(normalMapIdArrayForStd: number[]
         }, 
     });
 }
-function _onMsgMmrSetBannedNormalMapIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrSetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]): void {
     if (!data.getErrorCode()) {
         MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedNormalMapIdArray(data);
         Notifications_Dispatcher.dispatch("MsgMmrSetBannedNormalMapIdArray", { msg: data });
@@ -179,16 +169,14 @@ export function reqMmrSetSelfSettings(roomId: number, coId: number, unitAndTileS
         }, 
     });
 }
-async function _onMsgMmrSetSelfSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]): Promise<void> {
     if (!data.getErrorCode()) {
         await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetSelfSettings(data);
         Notifications_Dispatcher.dispatch("MsgMmrSetSelfSettings", { msg: data });
     }
 }
 
-function _onMsgMmrDeleteRoomByServer(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmrDeleteRoomByServer"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgMmrDeleteRoomByServer"]): void {
     MultiMatchRoom_Model_MmrModel.updateOnMsgMmrDeleteRoomByServer(data);
     Notifications_Dispatcher.dispatch("MsgMmrDeleteRoomByServer", { msg: data });
 }

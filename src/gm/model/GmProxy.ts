@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     Users_Model,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { UserPrivilege } from "../../proto/schema/CommonProto/User/UserPrivilege.ts";
 
@@ -72,8 +70,7 @@ export function reqGmSetUserPrivilege(userId: number, userPrivilege: UserPrivile
         }, 
     });
 }
-async function _onMsgGmSetUserPrivilege(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]): Promise<void> {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgGmSetUserPrivilege(data);
         Notifications_Dispatcher.dispatch("MsgGmSetUserPrivilege", { msg: data });
@@ -88,8 +85,7 @@ export function reqGmDeleteSpmAllScoreAndReplay(): void {
         },
     });
 }
-function _onMsgGmDeleteSpmAllScoreAndReplay(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgGmDeleteSpmAllScoreAndReplay"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgGmDeleteSpmAllScoreAndReplay(data: Networks_Manager.ResponseMapping["MsgGmDeleteSpmAllScoreAndReplay"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgGmDeleteSpmAllScoreAndReplay", { msg: data });
     }
@@ -106,8 +102,7 @@ export function reqGmAddUserMedal(userId: number, medalId: number, expireTimesta
         },
     });
 }
-function _onMsgGmAddUserMedal(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgGmAddUserMedal(data: Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgGmAddUserMedal", { msg: data });
     }

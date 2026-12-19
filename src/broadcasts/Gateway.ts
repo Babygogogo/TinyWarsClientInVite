@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     Broadcasts_Provider,
-    type Egret_Egret,
 } from "../internal.ts";
 import type { LanguageText } from "../proto/schema/CommonProto/Structure/LanguageText.ts";
 
@@ -29,8 +27,7 @@ export function reqBroadcastAddMessage(textList: LanguageText[], startTime: numb
         },
     });
 }
-function _onMsgBroadcastAddMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgBroadcastAddMessage(data: Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgBroadcastAddMessage", { msg: data });
     }
@@ -45,8 +42,7 @@ export function reqBroadcastDeleteMessage(messageId: number): void {
         },
     });
 }
-function _onMsgBroadcastDeleteMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgBroadcastDeleteMessage(data: Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgBroadcastDeleteMessage", { msg: data });
     }
@@ -60,8 +56,7 @@ export function reqBroadcastDoBroadcast(): void {
         },
     });
 }
-function _onMsgBroadcastDoBroadcast(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgBroadcastDoBroadcast(data: Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgBroadcastDoBroadcast", { msg: data });
     }
@@ -75,8 +70,7 @@ export function reqBroadcastGetAllMessageIdArray(): void {
         }, 
     });
 }
-function _onMsgBroadcastGetAllMessageIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]): void {
     if (!data.getErrorCode()) {
         Broadcasts_Provider.setAllMessageIdArray(data.getMessageIdArray());
         Notifications_Dispatcher.dispatch("MsgBroadcastGetAllMessageIdArray", { msg: data });
@@ -92,8 +86,7 @@ export function reqBroadcastGetMessageData(messageId: number): void {
         }, 
     });
 }
-function _onMsgBroadcastGetMessageData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgBroadcastGetMessageData(data: Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]): void {
     if (data.getErrorCode()) {
         Broadcasts_Provider.updateOnFailedMsgBroadcastGetMessageData(data);
     } else {

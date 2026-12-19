@@ -7,7 +7,7 @@ import {
     Helpers_Misc,
     Helpers_PointerInput,
     Helpers_Text,
-    Lang_Constants, Lang_TextType,
+    Lang_Constants,
     Lang_Utils,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -107,13 +107,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwProduceUnitPanelClosed(): void {
         this._updateView();
     }
-    private _onNotifyBwUnitChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwUnitChanged"]>): void {
+    private _onNotifyBwUnitChanged(data: Notifications_Mapping.Mapping["BwUnitChanged"]): void {
         const gridIndex = this.getOpenData()?.war.getCursor()?.getGridIndex();
         if (gridIndex == null) {
             return;
         }
 
-        const data = Helpers_Misc.getExisted(e.data);
         if (data.gridIndex.checkIsEqual(gridIndex)) {
             this._updateView();
         }

@@ -1,7 +1,6 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Notifications_Mapping,
     type Tiles_Tile,
@@ -175,8 +174,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyTileIsHighlightedChanged(): void {
         this._updateTileView();
     }
-    private _onNotifyTileBuffChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwTileBuffChanged"]>): void {
-        if ((Helpers_Misc.getExisted(e.data)).tile === this.getOpenData()?.tile) {
+    private _onNotifyTileBuffChanged(data: Notifications_Mapping.Mapping["BwTileBuffChanged"]): void {
+        if (data.tile === this.getOpenData()?.tile) {
             this._updateTileView();
             this._updateListInfo();
         }
@@ -184,19 +183,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyTileCustomNameIdChanged(): void {
         this._updateLabelName();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.tile.getWar()) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.tile.getWar()) {
             this._updateTileView();
         }
     }
-    private _onNotifyMsgMpwCommonMarkGrid(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwCommonMarkTile"]>): void {
+    private _onNotifyMsgMpwCommonMarkGrid(data: Notifications_Mapping.Mapping["MsgMpwCommonMarkTile"]): void {
         const tile = this.getOpenData()?.tile;
         if (tile == null) {
             return;
         }
 
         const tileId = tile.getGridIndex().getGridId(tile.getWar().getTileMap().getMapSize());
-        if (((Helpers_Misc.getExisted(e.data)).msg).getGridIdArrayForAddMark().indexOf(tileId) >= 0) {
+        if ((data.msg).getGridIdArrayForAddMark().indexOf(tileId) >= 0) {
             FloatText.showLang(Lang_TextType.TextType.A0848);
         }
 

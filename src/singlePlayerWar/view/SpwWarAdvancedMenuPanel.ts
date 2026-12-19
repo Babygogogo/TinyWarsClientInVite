@@ -22,7 +22,6 @@ import {
     Units_Constants,
     Users_Model,
     Users_Proxy,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -109,8 +108,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateBtnMapRating();
     }
 
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const slotIndex = ((Helpers_Misc.getExisted(e.data)).msg).getSlotIndex() ?? 0;
+    private _onNotifyMsgMeSubmitNormalMap(data: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const slotIndex = (data.msg).getSlotIndex() ?? 0;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0872),
             callback   : async () => {

@@ -9,7 +9,6 @@ import {
     Ui_Types_UiHorizontalAlign,
     Ui_Components_UiOpenableComponent,
     Ui_Types_UiVerticalAlign,
-    type Egret_Egret,
     type Ui_Interfaces_IUiLabel,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
@@ -72,16 +71,16 @@ export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyMsgReplayGetBriefInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgReplayGetReplayInfo"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgReplayGetBriefInfo(payload: Notifications_Mapping.Mapping["MsgReplayGetReplayInfo"]): void {
+        const data      = payload.msg;
         const replayId  = this.getOpenData()?.replayId;
         if ((replayId != null) && (replayId === data.getReplayId())) {
             this._updateComponentsForReplayBriefInfo();
         }
     }
 
-    private _onNotifyMsgReplayGetSelfRating(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgReplayGetSelfRating"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgReplayGetSelfRating(payload: Notifications_Mapping.Mapping["MsgReplayGetSelfRating"]): void {
+        const data      = payload.msg;
         const replayId  = this.getOpenData()?.replayId;
         if ((replayId != null) && (replayId === data.getReplayId())) {
             this._updateLabelMyRating();

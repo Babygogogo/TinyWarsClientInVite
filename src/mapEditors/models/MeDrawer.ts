@@ -18,7 +18,6 @@ import {
     Units_Unit,
     Units_Utils_Serialization,
     type AuxiliaryTypes_GridIndex,
-    type Egret_Egret,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
     type Notifications_Mapping,
@@ -102,13 +101,11 @@ export class MeDrawer {
         Notifications_Dispatcher.removeEventListeners(this._notifyListeners, this);
     }
 
-    private _onNotifyBwCursorTapped(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorTapped"]>): void {
-        const data      = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwCursorTapped(data: Notifications_Mapping.Mapping["BwCursorTapped"]): void {
         const gridIndex = data.tappedOn;
         this._handleAction(gridIndex);
     }
-    private _onNotifyBwCursorDragged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorDragged"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwCursorDragged(data: Notifications_Mapping.Mapping["BwCursorDragged"]): void {
         this._handleAction(data.draggedTo);
     }
 

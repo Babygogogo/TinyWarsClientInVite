@@ -1,6 +1,5 @@
 import {
     ActionPlanners_Constants,
-    type Egret_Egret,
     Helpers_Misc,
     Notifications_Dispatcher,
     type Notifications_Mapping,
@@ -194,9 +193,9 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     private _onNotifyUserSettingsOpacitySettingsChanged(): void {
         this._updateOpacityForAllLayers();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         const unitMap = this._unitMap;
-        if ((unitMap == null) || (Helpers_Misc.getExisted(e.data).war !== unitMap.getWar())) {
+        if ((unitMap == null) || (data.war !== unitMap.getWar())) {
             return;
         }
 

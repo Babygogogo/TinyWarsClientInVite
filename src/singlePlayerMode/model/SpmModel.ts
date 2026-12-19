@@ -20,7 +20,6 @@ import {
     Lang_Constants, Lang_TextType,
     SingleRankedWars_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { S as CampaignCreateWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/S.ts";
 import type { S as CampaignSaveWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignSaveWar/S.ts";
@@ -59,8 +58,8 @@ export function init(): void {
     ], null);
 }
 
-function _onNotifyMsgSpmValidateSrw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmValidateSrw"]>): void {
-    const data      = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgSpmValidateSrw(payload: Notifications_Mapping.Mapping["MsgSpmValidateSrw"]): void {
+    const data      = payload.msg;
     const status    = data.getStatus();
     if (status === SingleRankedWars_Constants.ValidateStatusId.ConfigVersionNotLatest) {
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0278));

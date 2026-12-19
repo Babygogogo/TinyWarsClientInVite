@@ -1,43 +1,42 @@
 import {
-    type AuxiliaryTypes_AuxiliaryTypes,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
-    type Egret_Egret,
     type Notifications_Mapping,
-    type Notifications_Types,
-    AutoTourneys_Wars_War,
     AuxiliaryTypes_CachedDataAccessor,
-    BootTimers_Constants,
     CoopCustomWar_Model_CcwWar,
-    FloatText,
+    BootTimers_Constants,
     GameConfigs_Provider,
-    GameModes_Utils,
-    GamePanels_Dict,
-    GamePanels_Manager,
-    HalfwayReplayWar_Model_HrwModel,
-    Helpers_GameFlow,
-    Helpers_Misc,
-    Lang_Constants, Lang_TextType,
-    Lang_Utils,
-    LocalData_Storage,
-    Logger,
     MultiCustomWar_Model_McwWar,
     MultiFreeWar_Model_MfwWar,
     MultiMatchWar_Model_MmwWar,
-    MultiPlayerWar_Model_MpwModel,
-    MultiPlayerWar_Model_MpwProxy,
-    MultiPlayerWar_Model_MpwWar,
     MultiRankWar_Model_MrwWar,
-    NormalMap_Model_NormalMapModel,
+    FloatText,
+    AutoTourneys_Wars_War,
+    type Common_View_CommonWarAdvancedSettingsPage,
+    type Common_View_CommonWarBasicSettingsPage,
+    type Common_View_CommonWarPlayerInfoPage,
+    type AuxiliaryTypes_AuxiliaryTypes,
     Notifications_Dispatcher,
     Players_Constants,
-    Users_Model,
-    WarOperations_Executors_Executor,
-    WarRules_Utils_CommonData,
     Wars_Constants,
+    WarOperations_Executors_Executor,
+    Helpers_Misc,
+    GamePanels_Manager,
+    HalfwayReplayWar_Model_HrwModel,
+    GamePanels_Dict,
+    Lang_Utils,
+    GameModes_Utils,
+    NormalMap_Model_NormalMapModel,
+    WarRules_Utils_CommonData,
+    Users_Model,
     WarSettings_Utils_MpwWarSettings,
+    Helpers_GameFlow,
+    MultiPlayerWar_Model_MpwModel,
+    MultiPlayerWar_Model_MpwProxy,
+    LocalData_Storage,
+    Lang_Constants, Lang_TextType,
+    Logger,
     WarTypes_Constants,
+    type MultiPlayerWar_Model_MpwWar,
+    type Notifications_Types,
 } from "../../internal.ts";
 
 import type { MpwWarProgressInfo } from "../../proto/schema/CommonProto/MultiPlayerWar/MpwWarProgressInfo.ts";
@@ -1225,8 +1224,8 @@ function _setWar(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_M
     _war = war;
 }
 
-function _onNotifyMsgMpwWatchGetIncomingInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwWatchGetIncomingInfo"]>): void {
-    const data  = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgMpwWatchGetIncomingInfo(payload: Notifications_Mapping.Mapping["MsgMpwWatchGetIncomingInfo"]): void {
+    const data  = payload.msg;
     const war   = getWar();
     if (war?.getWarId() !== Helpers_Misc.getExisted(data.getWarId())) {
         return;
@@ -1241,8 +1240,8 @@ function _onNotifyMsgMpwWatchGetIncomingInfo(e: Egret_Egret.Event<Notifications_
     player.setWatchOngoingSrcUserIds(info?.getOngoingSrcUserIdArray() ?? []);
     player.setWatchRequestSrcUserIds(info?.getRequestSrcUserIdArray() ?? []);
 }
-function _onNotifyMsgMpwWatchGetOutgoingInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwWatchGetOutgoingInfo"]>): void {
-    const data  = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgMpwWatchGetOutgoingInfo(payload: Notifications_Mapping.Mapping["MsgMpwWatchGetOutgoingInfo"]): void {
+    const data  = payload.msg;
     const war   = getWar();
     if (war?.getWarId() !== Helpers_Misc.getExisted(data.getWarId())) {
         return;

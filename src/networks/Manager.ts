@@ -1,5 +1,4 @@
 import {
-    Egret_Egret,
     GameVersions_Utils,
     Helpers_Misc,
     Logger,
@@ -51,12 +50,61 @@ export type ResponseMapping = {
 export type MsgListener<K extends keyof ResponseMapping = keyof ResponseMapping> = {
     [P in K]: {
         msgCode     : (typeof Networks_MessageCodes.MessageCodes)[P];
-        callback    : (e: Egret_Egret.Event<ResponseMapping[P]>) => void;
+        callback    : (data: ResponseMapping[P]) => void;
         thisObject? : unknown;
     };
 }[K];
 
-class NetMessageDispatcher extends Egret_Egret.EventDispatcher {
+type InternalMsgCallback = (data: unknown) => void;
+
+type MsgListenerEntry = {
+    callback   : InternalMsgCallback;
+    thisObject : unknown;
+};
+
+class NetMessageDispatcher {
+    private readonly _listenersMap = new Map<string, MsgListenerEntry[]>();
+
+    public addListener(msgName: string, callback: InternalMsgCallback, thisObject?: unknown): void {
+        const normalizedThis = thisObject ?? undefined;
+        let list             = this._listenersMap.get(msgName);
+        if (list == null) {
+            list = [];
+            this._listenersMap.set(msgName, list);
+        }
+
+        for (const entry of list) {
+            if ((entry.callback === callback) && ((entry.thisObject ?? undefined) === normalizedThis)) {
+                return;
+            }
+        }
+
+        list.push({
+            callback   : callback,
+            thisObject : thisObject,
+        });
+    }
+
+    public removeListener(msgName: string, callback: InternalMsgCallback, thisObject?: unknown): void {
+        const list = this._listenersMap.get(msgName);
+        if (list == null) {
+            return;
+        }
+
+        const normalizedThis = thisObject ?? undefined;
+        for (let i = 0; i < list.length; ++i) {
+            const entry = list[i];
+            if ((entry.callback === callback) && ((entry.thisObject ?? undefined) === normalizedThis)) {
+                list.splice(i, 1);
+                break;
+            }
+        }
+
+        if (list.length === 0) {
+            this._listenersMap.delete(msgName);
+        }
+    }
+
     public dispatchWithContainer(container: MessageContainer): void {
         const msgData = container.getMessageData();
         if (msgData == null) {
@@ -76,7 +124,21 @@ class NetMessageDispatcher extends Egret_Egret.EventDispatcher {
                 }
             }
         }
-        this.dispatchEventWith(msgData.getSchemaName(), false, sData);
+
+        const msgName = msgData.getSchemaName();
+        if (sData == null) {
+            Logger.warn(`NetMessageDispatcher.dispatchWithContainer() empty sData for ${msgName}.`);
+            return;
+        }
+
+        const list = this._listenersMap.get(msgName);
+        if ((list == null) || (list.length === 0)) {
+            return;
+        }
+
+        for (const entry of list.slice()) {
+            entry.callback.call(entry.thisObject, sData);
+        }
     }
 }
 
@@ -105,16 +167,35 @@ export function init(): void {
 }
 
 
-export function addListeners(listeners: MsgListener[], thisObject?: unknown): void {
+export function addListeners(listeners: MsgListener[], thisObject?: unknown): () => void {
+    const entries: Array<{
+        msgName    : string;
+        callback   : InternalMsgCallback;
+        thisObject : unknown;
+    }> = [];
     for (const one of listeners) {
-        dispatcher.addEventListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as Egret_Egret.EventListener, one.thisObject || thisObject);
+        const msgName            = Networks_MessageCodes.MessageCodes[one.msgCode];
+        const internalCallback   = one.callback as InternalMsgCallback;
+        const resolvedThisObject = one.thisObject != null ? one.thisObject : thisObject;
+        dispatcher.addListener(msgName, internalCallback, resolvedThisObject);
+        entries.push({
+            msgName    : msgName,
+            callback   : internalCallback,
+            thisObject : resolvedThisObject,
+        });
     }
+    return () => {
+        for (const entry of entries) {
+            dispatcher.removeListener(entry.msgName, entry.callback, entry.thisObject);
+        }
+    };
 }
 
 
 export function removeListeners(listeners: MsgListener[], thisObject?: unknown): void {
     for (const one of listeners) {
-        dispatcher.removeEventListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as Egret_Egret.EventListener, one.thisObject || thisObject);
+        const resolvedThisObject = one.thisObject != null ? one.thisObject : thisObject;
+        dispatcher.removeListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as InternalMsgCallback, resolvedThisObject);
     }
 }
 

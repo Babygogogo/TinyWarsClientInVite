@@ -5,14 +5,12 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Helpers_GameFlow,
-    Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -91,8 +89,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
         this._updateComponentsForListMap();
     }
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const data      = payload.msg;
         const slotIndex = data.getSlotIndex() ?? 0;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0440),

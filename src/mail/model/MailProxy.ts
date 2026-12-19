@@ -4,7 +4,6 @@ import {
     Helpers_Misc,
     Networks_MessageCodes,
     Mail_Model_MailModel,
-    type Egret_Egret,
 } from "../../internal.ts";
 
 export function init(): void {
@@ -16,14 +15,12 @@ export function init(): void {
     ], null);
 }
 
-function _onMsgMailGetAllMailArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMailGetAllMailArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMailGetAllMailArray(data: Networks_Manager.ResponseMapping["MsgMailGetAllMailArray"]): void {
     Mail_Model_MailModel.resetAllMailDataArray(data.getMailFullDataArray());
     Notifications_Dispatcher.dispatch("MsgMailGetAllMailArray", { msg: data });
 }
 
-function _onMsgMailGetMail(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMailGetMail"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMailGetMail(data: Networks_Manager.ResponseMapping["MsgMailGetMail"]): void {
     Mail_Model_MailModel.updateOnMsgMailGetMail(Helpers_Misc.getExisted(data.getMailFullData()));
     Notifications_Dispatcher.dispatch("MsgMailGetMail", { msg: data });
 }
@@ -37,8 +34,7 @@ export function reqMailDeleteMail(mailId: number): void {
         }, 
     });
 }
-function _onMsgMailDeleteMail(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMailDeleteMail"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMailDeleteMail(data: Networks_Manager.ResponseMapping["MsgMailDeleteMail"]): void {
     if (!data.getErrorCode()) {
         Mail_Model_MailModel.updateOnMsgMailDeleteMail(Helpers_Misc.getExisted(data.getMailId()));
         Notifications_Dispatcher.dispatch("MsgMailDeleteMail", { msg: data });
@@ -55,8 +51,7 @@ export function reqMailSetIsNew(mailId: number, isNew: boolean): void {
         }, 
     });
 }
-function _onMsgMailSetIsNew(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMailSetIsNew"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMailSetIsNew(data: Networks_Manager.ResponseMapping["MsgMailSetIsNew"]): void {
     if (!data.getErrorCode()) {
         Mail_Model_MailModel.updateOnMsgMailSetIsNew(data);
         Notifications_Dispatcher.dispatch("MsgMailSetIsNew", { msg: data });

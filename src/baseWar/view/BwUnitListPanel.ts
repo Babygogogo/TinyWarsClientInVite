@@ -1,11 +1,9 @@
 import {
     type BaseWar_Model_War,
     Common_Model_CommonModel,
-    Egret_Egret,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
@@ -140,8 +138,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwPlannerStateChanged(): void {
         this._updateComponentsForUnits();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
             this._updateView();
         }
     }

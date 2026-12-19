@@ -1,12 +1,10 @@
 import {
     Helpers_Gzip,
-    Helpers_Misc,
     Networks_Manager,
     Networks_MessageCodes,
     Notifications_Dispatcher,
     RogueLike_Mains_Provider,
     SinglePlayerWars_ProviderForDualWars,
-    type Egret_Egret,
     type RogueLike_War,
     type SinglePlayerWars_War,
 } from "../../internal.ts";
@@ -49,8 +47,7 @@ export function reqRlwGetCampaignInfo(rlwCampaignId: number): void {
         },
     });
 }
-function _onMsgRlwGetCampaignInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRlwGetCampaignInfo(data: Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfo"]): void {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetCampaignInfo(data);
     } else {
@@ -64,8 +61,7 @@ export function reqRlwGetEnabledCampaignIdArray(): void {
         MsgRlwGetEnabledCampaignIdArray : { c : {} },
     });
 }
-function _onMsgRlwGetEnabledCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetEnabledCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRlwGetEnabledCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRlwGetEnabledCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetEnabledCampaignIdArray(data);
     } else {
@@ -84,8 +80,7 @@ export function reqRlwGetMapRawData(rlwCampaignId: number, levelId: number): voi
         },
     });
 }
-async function _onMsgRlwGetMapRawData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetMapRawData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetMapRawData(data: Networks_Manager.ResponseMapping["MsgRlwGetMapRawData"]): Promise<void> {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetMapRawData(data);
     } else {
@@ -104,8 +99,7 @@ export function reqRlwGetMapRawDataArray(rlwCampaignId: number, levelIdArray: nu
         },
     });
 }
-async function _onMsgRlwGetMapRawDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetMapRawDataArray(data: Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawDataArray(data);
         Notifications_Dispatcher.dispatch("MsgRlwGetMapRawDataArray", { msg : data });
@@ -122,8 +116,7 @@ export function reqRlwGetMapTimestamp(rlwCampaignId: number, levelId: number): v
         },
     });
 }
-async function _onMsgRlwGetMapTimestamp(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwGetMapTimestamp(data);
         Notifications_Dispatcher.dispatch("MsgRlwGetMapTimestamp", { msg : data });
@@ -139,8 +132,7 @@ export function reqRlwGetAllMapTimestampArray(rlwCampaignId: number): void {
         },
     });
 }
-async function _onMsgRlwGetAllMapTimestampArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetAllMapTimestampArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetAllMapTimestampArray(data: Networks_Manager.ResponseMapping["MsgRlwGetAllMapTimestampArray"]): Promise<void> {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetAllMapTimestampArray(data);
     } else {
@@ -158,8 +150,7 @@ export function reqRlwGetLeaderboard(rlwCampaignId: number): void {
         },
     });
 }
-function _onMsgRlwGetLeaderboard(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetLeaderboard"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRlwGetLeaderboard(data: Networks_Manager.ResponseMapping["MsgRlwGetLeaderboard"]): void {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetLeaderboard(data);
     } else {
@@ -173,8 +164,7 @@ export function reqRlwGetUserSaveTimestamps(): void {
         MsgRlwGetUserSaveTimestamps : { c : {} },
     });
 }
-async function _onMsgRlwGetUserSaveTimestamps(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetUserSaveTimestamps"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetUserSaveTimestamps(data: Networks_Manager.ResponseMapping["MsgRlwGetUserSaveTimestamps"]): Promise<void> {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetUserSaveTimestamps(data);
     } else {
@@ -193,8 +183,7 @@ export function reqRlwGetUserSaveFullData(needWorldSave: boolean, needWarSave: b
         },
     });
 }
-async function _onMsgRlwGetUserSaveFullData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwGetUserSaveFullData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwGetUserSaveFullData(data: Networks_Manager.ResponseMapping["MsgRlwGetUserSaveFullData"]): Promise<void> {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnFailedMsgRlwGetUserSaveFullData(data);
     } else {
@@ -213,8 +202,7 @@ export function reqRlwStartRun(rlwCampaignId: number, coId: number): void {
         },
     });
 }
-async function _onMsgRlwStartRun(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwStartRun"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwStartRun(data: Networks_Manager.ResponseMapping["MsgRlwStartRun"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwStartRunFailed", { msg : data });
     } else {
@@ -228,8 +216,7 @@ export function reqRlwAbandonRun(): void {
         MsgRlwAbandonRun : { c : {} },
     });
 }
-async function _onMsgRlwAbandonRun(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwAbandonRun"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwAbandonRun(data: Networks_Manager.ResponseMapping["MsgRlwAbandonRun"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwAbandonRun(data);
         Notifications_Dispatcher.dispatch("MsgRlwAbandonRun", { msg : data });
@@ -253,8 +240,7 @@ export function reqRlwStartLevel({ levelId, difficultyId, unitAndTileSkinIdArray
         },
     });
 }
-async function _onMsgRlwStartLevel(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwStartLevel"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwStartLevel(data: Networks_Manager.ResponseMapping["MsgRlwStartLevel"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwStartLevelFailed", { msg : data });
     } else {
@@ -276,8 +262,7 @@ export function reqRlwSaveWar(war: SinglePlayerWars_War.War, extraData: SpmWarSa
         },
     });
 }
-async function _onMsgRlwSaveWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwSaveWar"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwSaveWar(data: Networks_Manager.ResponseMapping["MsgRlwSaveWar"]): Promise<void> {
     if (data.getErrorCode()) {
         RogueLike_Mains_Provider.clearPendingSaveWarPayload();
         Notifications_Dispatcher.dispatch("MsgRlwSaveWarFailed", { msg : data });
@@ -298,8 +283,7 @@ export function reqRlwSubmitLevelClear(war: RogueLike_War.War): void {
         },
     });
 }
-function _onMsgRlwSubmitLevelClear(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwSubmitLevelClear"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRlwSubmitLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwSubmitLevelClear"]): void {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClearFailed", { msg : data });
     } else {
@@ -312,8 +296,7 @@ export function reqRlwConfirmLevelClear(): void {
         MsgRlwConfirmLevelClear : { c : {} },
     });
 }
-async function _onMsgRlwConfirmLevelClear(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwConfirmLevelClear"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwConfirmLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwConfirmLevelClear"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwConfirmLevelClearFailed", { msg : data });
     } else {
@@ -327,8 +310,7 @@ export function reqRlwDiscardPendingLevelClear(): void {
         MsgRlwDiscardPendingLevelClear : { c : {} },
     });
 }
-async function _onMsgRlwDiscardPendingLevelClear(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwDiscardPendingLevelClear"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwDiscardPendingLevelClear(data: Networks_Manager.ResponseMapping["MsgRlwDiscardPendingLevelClear"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwDiscardPendingLevelClear(data);
         Notifications_Dispatcher.dispatch("MsgRlwDiscardPendingLevelClear", { msg : data });
@@ -344,8 +326,7 @@ export function reqRlwClaimTalentReward(talentId: number): void {
         },
     });
 }
-async function _onMsgRlwClaimTalentReward(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwClaimTalentReward"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwClaimTalentReward(data: Networks_Manager.ResponseMapping["MsgRlwClaimTalentReward"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwClaimTalentReward", { msg : data });
@@ -361,8 +342,7 @@ export function reqRlwShopBuyTalent(slotIndex: number): void {
         },
     });
 }
-async function _onMsgRlwShopBuyTalent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopBuyTalent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwShopBuyTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyTalent"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopBuyTalent", { msg : data });
@@ -378,8 +358,7 @@ export function reqRlwShopBuyOwnedTalent(talentId: number): void {
         },
     });
 }
-async function _onMsgRlwShopBuyOwnedTalent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopBuyOwnedTalent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwShopBuyOwnedTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyOwnedTalent"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopBuyOwnedTalent", { msg : data });
@@ -395,8 +374,7 @@ export function reqRlwShopBuyUnitAltTalent(talentId: number): void {
         },
     });
 }
-async function _onMsgRlwShopBuyUnitAltTalent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopBuyUnitAltTalent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwShopBuyUnitAltTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopBuyUnitAltTalent"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopBuyUnitAltTalent", { msg : data });
@@ -412,8 +390,7 @@ export function reqRlwShopSellTalent(talentId: number): void {
         },
     });
 }
-async function _onMsgRlwShopSellTalent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopSellTalent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwShopSellTalent(data: Networks_Manager.ResponseMapping["MsgRlwShopSellTalent"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopSellTalent", { msg : data });
@@ -425,16 +402,14 @@ export function reqRlwShopReroll(): void {
         MsgRlwShopReroll : { c : {} },
     });
 }
-async function _onMsgRlwShopReroll(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwShopReroll"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwShopReroll(data: Networks_Manager.ResponseMapping["MsgRlwShopReroll"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRlwWorldSaveUpdated(data.getWorldSave() ?? null);
         Notifications_Dispatcher.dispatch("MsgRlwShopReroll", { msg : data });
     }
 }
 
-async function _onMsgRlwLevelClearValidated(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRlwLevelClearValidated"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRlwLevelClearValidated(data: Networks_Manager.ResponseMapping["MsgRlwLevelClearValidated"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgRlwLevelClearValidatedFailed", { msg : data });
     } else {

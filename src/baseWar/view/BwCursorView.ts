@@ -197,9 +197,9 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
             }
         }
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         const cursor = this._cursor;
-        if ((cursor == null) || (Helpers_Misc.getExisted(e.data).war !== cursor.getRawWar())) {
+        if ((cursor == null) || (data.war !== cursor.getRawWar())) {
             return;
         }
 

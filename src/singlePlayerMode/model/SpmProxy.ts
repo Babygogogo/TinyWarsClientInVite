@@ -8,7 +8,6 @@ import {
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_War,
     SingleRankedWars_War,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { C as SpmCreateScwRequest } from "../../proto/schema/CommonProto/NetMessage/MsgSpmCreateScw/C.ts";
 import type { C as SpmCreateSrwRequest } from "../../proto/schema/CommonProto/NetMessage/MsgSpmCreateSrw/C.ts";
@@ -41,8 +40,7 @@ export function reqSpmGetAllWarSaveSlotTimestamps(): void {
         },
     });
 }
-function _onMsgSpmGetAllWarSaveSlotTimestamps(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgSpmGetAllWarSaveSlotTimestamps(data: Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]): void {
     if (data.getErrorCode()) {
         SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps(data);
     } else {
@@ -60,8 +58,7 @@ export function reqSpmGetWarSaveSlotFullDataArray(slotIndexArray: number[]): voi
         },
     });
 }
-async function _onMsgSpmGetWarSaveSlotFullDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmGetWarSaveSlotFullDataArray(data: Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray(data);
         Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullDataArray", { msg : data });
@@ -77,8 +74,7 @@ export function reqSpmGetWarSaveSlotFullData(slotIndex: number): void {
         },
     });
 }
-async function _onMsgSpmGetWarSaveSlotFullData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmGetWarSaveSlotFullData(data: Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullData"]): Promise<void> {
     if (data.getErrorCode()) {
         SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetWarSaveSlotFullData(data);
     } else {
@@ -92,8 +88,7 @@ export function reqSpmCreateScw(param: SpmCreateScwRequest): void {
         MsgSpmCreateScw : { c : param.toJson() },
     });
 }
-async function _onMsgSpmCreateScw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmCreateScw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmCreateScw(data: Networks_Manager.ResponseMapping["MsgSpmCreateScw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateScw(data);
         Notifications_Dispatcher.dispatch("MsgSpmCreateScw", { msg : data });
@@ -115,8 +110,7 @@ export function reqSpmCreateSfw({ slotIndex, slotExtraData, warData }: {
         },
     });
 }
-async function _onMsgSpmCreateSfw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmCreateSfw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmCreateSfw(data: Networks_Manager.ResponseMapping["MsgSpmCreateSfw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSfw(data);
         Notifications_Dispatcher.dispatch("MsgSpmCreateSfw", { msg : data });
@@ -128,8 +122,7 @@ export function reqSpmCreateSrw(data: SpmCreateSrwRequest): void {
         MsgSpmCreateSrw : { c : data.toJson() },
     });
 }
-async function _onMsgSpmCreateSrw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmCreateSrw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmCreateSrw(data: Networks_Manager.ResponseMapping["MsgSpmCreateSrw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSrw(data);
         Notifications_Dispatcher.dispatch("MsgSpmCreateSrw", { msg : data });
@@ -147,8 +140,7 @@ export function reqSpmSaveScw(war: SinglePlayerWars_War.War): void {
         },
     });
 }
-async function _onMsgSpmSaveScw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmSaveScw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmSaveScw(data: Networks_Manager.ResponseMapping["MsgSpmSaveScw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveScw(data);
         Notifications_Dispatcher.dispatch("MsgSpmSaveScw", { msg : data });
@@ -166,8 +158,7 @@ export function reqSpmSaveSfw(war: SinglePlayerWars_War.War): void {
         },
     });
 }
-async function _onMsgSpmSaveSfw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmSaveSfw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmSaveSfw(data: Networks_Manager.ResponseMapping["MsgSpmSaveSfw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSfw(data);
         Notifications_Dispatcher.dispatch("MsgSpmSaveSfw", { msg : data });
@@ -186,8 +177,7 @@ export function reqSpmSaveSrw(war: SinglePlayerWars_War.War): void {
         },
     });
 }
-async function _onMsgSpmSaveSrw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmSaveSrw"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmSaveSrw(data: Networks_Manager.ResponseMapping["MsgSpmSaveSrw"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSrw(data);
         Notifications_Dispatcher.dispatch("MsgSpmSaveSrw", { msg : data });
@@ -203,8 +193,7 @@ export function reqSpmDeleteWarSaveSlot(slotIndex: number): void {
         },
     });
 }
-async function _onMsgSpmDeleteWarSaveSlot(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmDeleteWarSaveSlot"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmDeleteWarSaveSlot(data: Networks_Manager.ResponseMapping["MsgSpmDeleteWarSaveSlot"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmDeleteWarSaveSlot(Helpers_Misc.getExisted(data.getSlotIndex()));
         Notifications_Dispatcher.dispatch("MsgSpmDeleteWarSaveSlot", { msg : data });
@@ -220,8 +209,7 @@ export function reqSpmGetRankList(normalMapId: number): void {
         },
     });
 }
-function _onMsgSpmGetRankList(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmGetRankList"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgSpmGetRankList(data: Networks_Manager.ResponseMapping["MsgSpmGetRankList"]): void {
     if (!data.getErrorCode()) {
         SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetRankList(data);
         Notifications_Dispatcher.dispatch("MsgSpmGetRankList", { msg : data });
@@ -237,8 +225,7 @@ export function reqSpmValidateSrw(war: SingleRankedWars_War.War): void {
         },
     });
 }
-function _onMsgSpmValidateSrw(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmValidateSrw"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgSpmValidateSrw(data: Networks_Manager.ResponseMapping["MsgSpmValidateSrw"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgSpmValidateSrw", { msg : data });
     }
@@ -253,8 +240,7 @@ export function reqSpmGetReplayData(rankId: number): void {
         },
     });
 }
-async function _onMsgSpmGetReplayData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgSpmGetReplayData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgSpmGetReplayData(data: Networks_Manager.ResponseMapping["MsgSpmGetReplayData"]): Promise<void> {
     if (data.getErrorCode()) {
         SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetReplayData(data);
     } else {

@@ -1,11 +1,9 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Networks_MessageCodes,
     Notifications_Dispatcher,
     RogueLike_Mains_Provider,
     RogueLike_Managements_Provider,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -39,8 +37,7 @@ export function reqRmCreateCampaign(): void {
         MsgRmCreateCampaign : { c : {} },
     });
 }
-async function _onMsgRmCreateCampaign(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmCreateCampaign"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmCreateCampaign(data: Networks_Manager.ResponseMapping["MsgRmCreateCampaign"]): Promise<void> {
     if (!data.getErrorCode()) {
         RogueLike_Mains_Provider.updateOnMsgRmCreateCampaign(data);
         await RogueLike_Managements_Provider.updateOnMsgRmCreateCampaign(data);
@@ -57,8 +54,7 @@ export function reqRmCreateLevel(rlwCampaignId: number): void {
         },
     });
 }
-async function _onMsgRmCreateLevel(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmCreateLevel"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmCreateLevel(data: Networks_Manager.ResponseMapping["MsgRmCreateLevel"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmCreateLevel(data);
         Notifications_Dispatcher.dispatch("MsgRmCreateLevel", { msg : data });
@@ -70,8 +66,7 @@ export function reqRmGetAllCampaignIdArray(): void {
         MsgRmGetAllCampaignIdArray : { c : {} },
     });
 }
-function _onMsgRmGetAllCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmGetAllCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRmGetAllCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetAllCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         RogueLike_Managements_Provider.updateOnFailedMsgRmGetAllCampaignIdArray(data);
     } else {
@@ -85,8 +80,7 @@ export function reqRmGetDesigningCampaignIdArray(): void {
         MsgRmGetDesigningCampaignIdArray : { c : {} },
     });
 }
-function _onMsgRmGetDesigningCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgRmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         RogueLike_Managements_Provider.updateOnFailedMsgRmGetDesigningCampaignIdArray(data);
     } else {
@@ -105,8 +99,7 @@ export function reqRmSetCampaignDesc(rlwCampaignId: number, descArray: LanguageT
         },
     });
 }
-async function _onMsgRmSetCampaignDesc(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetCampaignDesc"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetCampaignDesc(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignDesc"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignDesc(data);
         Notifications_Dispatcher.dispatch("MsgRmSetCampaignDesc", { msg : data });
@@ -123,8 +116,7 @@ export function reqRmSetCampaignName(rlwCampaignId: number, nameArray: LanguageT
         },
     });
 }
-async function _onMsgRmSetCampaignName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetCampaignName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetCampaignName(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignName(data);
         Notifications_Dispatcher.dispatch("MsgRmSetCampaignName", { msg : data });
@@ -141,8 +133,7 @@ export function reqRmSetCampaignEnabled(rlwCampaignId: number, isEnabled: boolea
         },
     });
 }
-async function _onMsgRmSetCampaignEnabled(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetCampaignEnabled"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetCampaignEnabled(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignEnabled"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignEnabled(data);
         Notifications_Dispatcher.dispatch("MsgRmSetCampaignEnabled", { msg : data });
@@ -160,8 +151,7 @@ export function reqRmSetLevelEnabled(rlwCampaignId: number, levelId: number, isE
         },
     });
 }
-async function _onMsgRmSetLevelEnabled(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelEnabled"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelEnabled(data: Networks_Manager.ResponseMapping["MsgRmSetLevelEnabled"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelEnabled(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelEnabled", { msg : data });
@@ -179,8 +169,7 @@ export function reqRmSetLevelStageIndex(rlwCampaignId: number, levelId: number, 
         },
     });
 }
-async function _onMsgRmSetLevelStageIndex(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelStageIndex"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelStageIndex(data: Networks_Manager.ResponseMapping["MsgRmSetLevelStageIndex"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelStageIndex(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelStageIndex", { msg : data });
@@ -196,8 +185,7 @@ export function reqRmSetLevelMapRawData(mapRawData: MapRawData): void {
         },
     });
 }
-async function _onMsgRmSetLevelMapRawData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelMapRawData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelMapRawData(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapRawData"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapRawData(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelMapRawData", { msg : data });
@@ -215,8 +203,7 @@ export function reqRmSetLevelMapExtraText(rlwCampaignId: number, levelId: number
         },
     });
 }
-async function _onMsgRmSetLevelMapExtraText(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelMapExtraText"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelMapExtraText(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapExtraText"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapExtraText(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelMapExtraText", { msg : data });
@@ -234,8 +221,7 @@ export function reqRmSetLevelMapName(rlwCampaignId: number, levelId: number, map
         },
     });
 }
-async function _onMsgRmSetLevelMapName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelMapName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelMapName(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapName(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelMapName", { msg : data });
@@ -253,8 +239,7 @@ export function reqRmSetLevelMapWarEventAction(rlwCampaignId: number, levelId: n
         },
     });
 }
-async function _onMsgRmSetLevelMapWarEventAction(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetLevelMapWarEventAction"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetLevelMapWarEventAction(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapWarEventAction"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapWarEventAction(data);
         Notifications_Dispatcher.dispatch("MsgRmSetLevelMapWarEventAction", { msg : data });
@@ -271,8 +256,7 @@ export function reqRmUpdateCampaignDesigners(rlwCampaignId: number, designerUser
         },
     });
 }
-async function _onMsgRmUpdateCampaignDesigners(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmUpdateCampaignDesigners"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmUpdateCampaignDesigners(data: Networks_Manager.ResponseMapping["MsgRmUpdateCampaignDesigners"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmUpdateCampaignDesigners(data);
         Notifications_Dispatcher.dispatch("MsgRmUpdateCampaignDesigners", { msg : data });
@@ -289,8 +273,7 @@ export function reqRmSetExtraLink(rlwCampaignId: number, extraLink: string): voi
         },
     });
 }
-async function _onMsgRmSetExtraLink(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetExtraLink"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetExtraLink(data: Networks_Manager.ResponseMapping["MsgRmSetExtraLink"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetExtraLink(data);
         Notifications_Dispatcher.dispatch("MsgRmSetExtraLink", { msg : data });
@@ -307,8 +290,7 @@ export function reqRmSetCampaignCfg(rlwCampaignId: number, rlwCampaignCfg: RlwCa
         },
     });
 }
-async function _onMsgRmSetCampaignCfg(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgRmSetCampaignCfg"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgRmSetCampaignCfg(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignCfg"]): Promise<void> {
     if (!data.getErrorCode()) {
         await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignCfg(data);
         Notifications_Dispatcher.dispatch("MsgRmSetCampaignCfg", { msg : data });

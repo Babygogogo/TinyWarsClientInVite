@@ -6,7 +6,6 @@ import {
     Wars_Constants,
     MultiPlayerWar_Model_MpwModel,
     type BaseWar_Model_War,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { GridIdAndMarkTypeId } from "../../proto/schema/CommonProto/Structure/GridIdAndMarkTypeId.ts";
 import type { WoContainer } from "../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
@@ -39,8 +38,7 @@ export function reqMpwCommonGetJoinedMpwIdArray(): void {
         }, 
     });
 }
-function _onMsgMpwCommonGetJoinedMpwIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetJoinedMpwIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonGetJoinedMpwIdArray(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetJoinedMpwIdArray"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetJoinedMpwIdArray(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetJoinedMpwIdArray", { msg: data });
@@ -56,8 +54,7 @@ export function reqMpwCommonGetWarTimestamp(warId: number): void {
         }, 
     });
 }
-function _onMsgMpwCommonGetWarTimestamp(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestamp"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonGetWarTimestamp(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestamp"]): void {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonGetWarTimestamp(data);
     } else {
@@ -66,8 +63,7 @@ function _onMsgMpwCommonGetWarTimestamp(e: Egret_Egret.Event<Networks_Manager.Re
     }
 }
 
-async function _onMsgMpwCommonBroadcastGameStart(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonBroadcastGameStart"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonBroadcastGameStart(data: Networks_Manager.ResponseMapping["MsgMpwCommonBroadcastGameStart"]): Promise<void> {
     await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonBroadcastGameStart(data);
 }
 
@@ -80,8 +76,7 @@ export function reqMpwCommonContinueWar(warId: number): void {
         }, 
     });
 }
-async function _onMsgMpwCommonContinueWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonContinueWar"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonContinueWar(data: Networks_Manager.ResponseMapping["MsgMpwCommonContinueWar"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonContinueWar(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonContinueWarFailed", { msg: data });
@@ -102,8 +97,7 @@ export function reqMpwCommonSyncWar(war: BaseWar_Model_War.War, requestType: War
         },
     });
 }
-function _onMsgMpwCommonSyncWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonSyncWar"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonSyncWar(data: Networks_Manager.ResponseMapping["MsgMpwCommonSyncWar"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnPlayerSyncWar(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonSyncWar", { msg: data });
@@ -119,8 +113,7 @@ export function reqMpwCommonGetWarSettings(warId: number): void {
         },
     });
 }
-async function _onMsgMpwCommonGetWarSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettings"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonGetWarSettings(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettings"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonGetWarSettings(data);
     } else {
@@ -138,8 +131,7 @@ export function reqMpwCommonGetWarProgressInfo(warId: number): void {
         },
     });
 }
-async function _onMsgMpwCommonGetWarProgressInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfo"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonGetWarProgressInfo(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfo"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonGetWarProgressInfo(data);
     } else {
@@ -160,8 +152,7 @@ export function reqMpwCommonMarkGrid(warId: number, gridIdArrayForAddMark: numbe
         },
     });
 }
-function _onMsgMpwCommonMarkGrid(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonMarkGrid"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonMarkGrid(data: Networks_Manager.ResponseMapping["MsgMpwCommonMarkGrid"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonMarkGrid(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonMarkTile", { msg: data });
@@ -178,8 +169,7 @@ export function reqMpwCommonSetHiddenGridMarkTypeIdList(warId: number, hiddenGri
         },
     });
 }
-function _onMsgMpwCommonSetHiddenGridMarkTypeIdList(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonSetHiddenGridMarkTypeIdList"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonSetHiddenGridMarkTypeIdList(data: Networks_Manager.ResponseMapping["MsgMpwCommonSetHiddenGridMarkTypeIdList"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonSetHiddenGridMarkTypeIdList(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonSetPlayerIndexesForShowMarkedGrid", { msg: data });
@@ -196,8 +186,7 @@ export function reqMpwCommonSetGridMarkList(warId: number, list: GridIdAndMarkTy
         },
     });
 }
-function _onMsgMpwCommonSetGridMarkList(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonSetGridMarkList"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonSetGridMarkList(data: Networks_Manager.ResponseMapping["MsgMpwCommonSetGridMarkList"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonSetGridMarkList(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonSetGridMarkList", { msg: data });
@@ -213,8 +202,7 @@ export function reqMpwCommonGetHalfwayReplayData(warId: number): void {
         },
     });
 }
-async function _onMsgMpwCommonGetHalfwayReplayData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetHalfwayReplayData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonGetHalfwayReplayData(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetHalfwayReplayData"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonGetHalfwayReplayData(data);
         Notifications_Dispatcher.dispatch("MsgMpwGetHalfwayReplayDataFailed", { msg: data });
@@ -233,8 +221,7 @@ export function reqMpwCommonGetUnitStatistics(warId: number): void {
         }, 
     });
 }
-async function _onMsgMpwCommonGetUnitStatistics(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonGetUnitStatistics"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMpwCommonGetUnitStatistics(data: Networks_Manager.ResponseMapping["MsgMpwCommonGetUnitStatistics"]): Promise<void> {
     if (data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnFailedMsgMpwCommonGetUnitStatistics(data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetUnitStatisticsFailed", { msg: data });
@@ -253,8 +240,7 @@ export function reqMpwCommonHandleBoot(warId: number): void {
         },
     });
 }
-function _onMsgMpwCommonHandleBoot(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwCommonHandleBoot"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwCommonHandleBoot(data: Networks_Manager.ResponseMapping["MsgMpwCommonHandleBoot"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMpwCommonHandleBoot", { msg: data });
     }
@@ -270,8 +256,7 @@ export function reqMpwExecuteWarOperation(war: BaseWar_Model_War.War, actionCont
         },
     });
 }
-function _onMsgMpwExecuteWarOperation(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMpwExecuteWarOperation"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMpwExecuteWarOperation(data: Networks_Manager.ResponseMapping["MsgMpwExecuteWarOperation"]): void {
     if (!data.getErrorCode()) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwExecuteWarOperation(Helpers_Misc.getExisted(data.getActionContainer()), Helpers_Misc.getExisted(data.getWarId()));
         Notifications_Dispatcher.dispatch("MsgMpwExecuteWarOperation", { msg: data });

@@ -181,7 +181,7 @@ const runtime = (async () => {
       dispatch(type, payload) {
         dispatched.push({ type, payload })
         for (const l of notifyListeners) {
-          if (l.type === type) l.callback.call(l.thisObj, { data: payload })
+          if (l.type === type) l.callback.call(l.thisObj, payload)
         }
       },
     },
@@ -396,23 +396,23 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
       { levelId: 2, stageIndex: 1 },
     ],
   })
-  registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo)({
-    data: proto.MsgRlwGetCampaignInfoS.fromJson({
+  registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo)(
+    proto.MsgRlwGetCampaignInfoS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       campaignInfo: campaignInfo.toJson(),
     }),
-  })
+  )
 
   // MsgRmCreateLevel updates levelStageArray with stageIndex
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmCreateLevel)({
-    data: proto.MsgRmCreateLevelS.fromJson({
+  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmCreateLevel)(
+    proto.MsgRmCreateLevelS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 2,
     }),
-  })
+  )
   const cachedAfterCreate = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterCreate, 3), 2)
 
@@ -420,14 +420,14 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
   internal.RogueLike_Managements_Gateway.reqRmSetLevelStageIndex(9, 3, 5)
   assert.equal(sentMessages.at(-1).MsgRmSetLevelStageIndex.c.stageIndex, 5)
 
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex)({
-    data: proto.MsgRmSetLevelStageIndexS.fromJson({
+  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex)(
+    proto.MsgRmSetLevelStageIndexS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 5,
     }),
-  })
+  )
   const cachedAfterSet = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterSet, 3), 5)
   assert.ok(dispatched.some(e => e.type === 'MsgRmSetLevelStageIndex'))

@@ -37,7 +37,6 @@ import {
     WarOperations_AutoWarOpManager,
     WarTypes_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -189,8 +188,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
         });
     }
-    private _onNotifyBwCoIdChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCoIdChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwCoIdChanged(eventData: Notifications_Mapping.Mapping["BwCoIdChanged"]): void {
         if (eventData.player === this.getOpenData()?.war.getPlayerInTurn()) {
             this._updateImgSkinAndCo();
         }
@@ -225,7 +223,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateBtnChat();
     }
 
-    private _onNotifyMsgSpmCreateSfw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmCreateSfw"]>): void {
+    private _onNotifyMsgSpmCreateSfw(payload: Notifications_Mapping.Mapping["MsgSpmCreateSfw"]): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
 
         const war = this.getOpenData()?.war;
@@ -233,7 +231,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+        const data = payload.msg;
         if (war.getSaveSlotIndex() == null) {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
             war.getView()?.saveBoardViewTransformId();
@@ -748,13 +746,12 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateLabelEnergy();
     }
 
-    private _onNotifyBwPlayerFundChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwPlayerFundChanged"]>): void {
+    private _onNotifyBwPlayerFundChanged(eventData: Notifications_Mapping.Mapping["BwPlayerFundChanged"]): void {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
 
-        const eventData = Helpers_Misc.getExisted(e.data);
         if (eventData.player === openData.war.getPlayer(openData.playerIndex)) {
             this._updateLabelFundAndAddFund();
         }
@@ -772,13 +769,12 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateLabelEnergy();
     }
 
-    private _onNotifyBwCoIdChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCoIdChanged"]>): void {
+    private _onNotifyBwCoIdChanged(eventData: Notifications_Mapping.Mapping["BwCoIdChanged"]): void {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
 
-        const eventData = Helpers_Misc.getExisted(e.data);
         if (eventData.player === openData.war.getPlayer(openData.playerIndex)) {
             this._updateImgCo();
         }

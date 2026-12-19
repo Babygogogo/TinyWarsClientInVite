@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     AutoTourneys_Mains_Provider,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { InitialBracket } from "../../proto/schema/CommonProto/NetMessage/MsgAtSetInitialBrackets/InitialBracket.ts";
 import type { SimpleMapInfo } from "../../proto/schema/CommonProto/NetMessage/MsgAtSetMapPool/SimpleMapInfo.ts";
@@ -37,15 +35,14 @@ export function reqAtGetGlobalSettings(): void {
     Networks_Manager.send({
         MsgAtGetGlobalSettings : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetGlobalSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.updateOnMsgAtGetGlobalSettings(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetGlobalSettings", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetGlobalSettings", { msg : data });
     }
 }
 
@@ -57,14 +54,13 @@ export function reqAtSetGlobalSettings(isEnabled: boolean, interval: number): vo
                     isEnabled : isEnabled,
                     interval  : interval,
                 },
-            }, 
+            },
         },
     });
 }
-function _onMsgAtSetGlobalSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtSetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetGlobalSettings", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetGlobalSettings", { msg : data });
     }
 }
 
@@ -72,14 +68,13 @@ export function reqAtCreateTourney(): void {
     Networks_Manager.send({
         MsgAtCreateTourney : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgAtCreateTourney(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtCreateTourney"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtCreateTourney(data: Networks_Manager.ResponseMapping["MsgAtCreateTourney"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtCreateTourney", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtCreateTourney", { msg : data });
     }
 }
 
@@ -87,14 +82,13 @@ export function reqAtDeleteLastTourney(): void {
     Networks_Manager.send({
         MsgAtDeleteLastTourney : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgAtDeleteLastTourney(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtDeleteLastTourney(data: Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtDeleteLastTourney", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtDeleteLastTourney", { msg : data });
     }
 }
 
@@ -104,14 +98,13 @@ export function reqAtSetRegistrationDuration(tourneyId: number, duration: number
             c : {
                 tourneyId : tourneyId,
                 duration  : duration,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtSetRegistrationDuration(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtSetRegistrationDuration(data: Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetRegistrationDuration", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetRegistrationDuration", { msg : data });
     }
 }
 
@@ -121,14 +114,13 @@ export function reqAtSetAdjustmentDuration(tourneyId: number, duration: number):
             c : {
                 tourneyId : tourneyId,
                 duration  : duration,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtSetAdjustmentDuration(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtSetAdjustmentDuration(data: Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetAdjustmentDuration", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetAdjustmentDuration", { msg : data });
     }
 }
 
@@ -138,14 +130,13 @@ export function reqAtSetInitialBrackets(tourneyId: number, bracketArray: Initial
             c : {
                 tourneyId           : tourneyId,
                 initialBracketArray : bracketArray.map(v => v.toJson()),
-            }, 
+            },
         },
     });
 }
-function _onMsgAtSetInitialBrackets(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtSetInitialBrackets(data: Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetInitialBrackets", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetInitialBrackets", { msg : data });
     }
 }
 
@@ -155,14 +146,13 @@ export function reqAtDeleteUser(tourneyId: number, userIdArray: number[]): void 
             c : {
                 tourneyId   : tourneyId,
                 userIdArray : userIdArray,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtDeleteUser(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtDeleteUser"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtDeleteUser(data: Networks_Manager.ResponseMapping["MsgAtDeleteUser"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtDeleteUser", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtDeleteUser", { msg : data });
     }
 }
 
@@ -172,14 +162,13 @@ export function reqAtSetMapPool(tourneyId: number, mapInfoArray: SimpleMapInfo[]
             c : {
                 tourneyId          : tourneyId,
                 simpleMapInfoArray : mapInfoArray.map(v => v.toJson()),
-            }, 
+            },
         },
     });
 }
-function _onMsgAtSetMapPool(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetMapPool"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtSetMapPool(data: Networks_Manager.ResponseMapping["MsgAtSetMapPool"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetMapPool", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetMapPool", { msg : data });
     }
 }
 
@@ -189,15 +178,14 @@ export function reqAtSetName(tourneyId: number, nameArray: LanguageText[]): void
             c : {
                 tourneyId : tourneyId,
                 nameArray : nameArray.map(v => v.toJson()),
-            }, 
-        }, 
+            },
+        },
     });
 }
-async function _onMsgAtSetName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgAtSetName(data: Networks_Manager.ResponseMapping["MsgAtSetName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await AutoTourneys_Mains_Provider.updateOnMsgAtSetName(data);
-        Notifications_Dispatcher.dispatch("MsgAtSetName", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetName", { msg : data });
     }
 }
 
@@ -207,15 +195,14 @@ export function reqAtSetBootTimer(tourneyId: number, bootTimerParams: number[]):
             c : {
                 tourneyId       : tourneyId,
                 bootTimerParams : bootTimerParams,
-            }, 
-        }, 
+            },
+        },
     });
 }
-async function _onMsgAtSetBootTimer(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgAtSetBootTimer(data: Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]): Promise<void> {
     if (!data.getErrorCode()) {
         await AutoTourneys_Mains_Provider.updateOnMsgAtSetBootTimer(data);
-        Notifications_Dispatcher.dispatch("MsgAtSetBootTimer", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtSetBootTimer", { msg : data });
     }
 }
 
@@ -223,15 +210,14 @@ export function reqAtGetPhaseInfo(): void {
     Networks_Manager.send({
         MsgAtGetPhaseInfo : {
             c : {
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetPhaseInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetPhaseInfo(data: Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.updateOnMsgAtGetPhaseInfo(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetPhaseInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetPhaseInfo", { msg : data });
     }
 }
 
@@ -240,15 +226,14 @@ export function reqAtGetRegistrationInfo(tourneyId: number): void {
         MsgAtGetRegistrationInfo : {
             c : {
                 tourneyId : tourneyId,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetRegistrationInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetRegistrationInfo(data: Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.updateOnMsgAtGetRegistrationInfo(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetRegistrationInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetRegistrationInfo", { msg : data });
     }
 }
 
@@ -257,15 +242,14 @@ export function reqAtGetTourneyInfo(tourneyId: number): void {
         MsgAtGetTourneyInfo : {
             c : {
                 tourneyId : tourneyId,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetTourneyInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetTourneyInfo(data: Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.setAtTourneyInfo(data.getTourneyId() ?? 0, data.getTourneyInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetTourneyInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetTourneyInfo", { msg : data });
     }
 }
 
@@ -274,15 +258,14 @@ export function reqAtGetFullMapInfo(tourneyId: number): void {
         MsgAtGetFullMapInfo : {
             c : {
                 tourneyId : tourneyId,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetFullMapInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetFullMapInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.setAtFullMapInfo(data.getTourneyId() ?? 0, data.getFullMapInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetFullMapInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetFullMapInfo", { msg : data });
     }
 }
 
@@ -291,15 +274,14 @@ export function reqAtGetFullBracketInfo(tourneyId: number): void {
         MsgAtGetFullBracketInfo : {
             c : {
                 tourneyId : tourneyId,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetFullBracketInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetFullBracketInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.setAtFullBracketInfo(data.getTourneyId() ?? 0, data.getFullBracketInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetFullBracketInfo", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetFullBracketInfo", { msg : data });
     }
 }
 
@@ -308,15 +290,14 @@ export function reqAtGetUserArray(tourneyId: number): void {
         MsgAtGetUserArray : {
             c : {
                 tourneyId : tourneyId,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtGetUserArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtGetUserArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtGetUserArray(data: Networks_Manager.ResponseMapping["MsgAtGetUserArray"]): void {
     if (!data.getErrorCode()) {
         AutoTourneys_Mains_Provider.setAtUserArray(data.getTourneyId() ?? 0, data.getUserIdArray());
-        Notifications_Dispatcher.dispatch("MsgAtGetUserArray", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtGetUserArray", { msg : data });
     }
 }
 
@@ -326,13 +307,12 @@ export function reqAtRegister(tourneyId: number, isRegister: boolean): void {
             c : {
                 tourneyId  : tourneyId,
                 isRegister : isRegister,
-            }, 
+            },
         },
     });
 }
-function _onMsgAtRegister(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtRegister"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtRegister(data: Networks_Manager.ResponseMapping["MsgAtRegister"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtRegister", { msg: data });
+        Notifications_Dispatcher.dispatch("MsgAtRegister", { msg : data });
     }
 }

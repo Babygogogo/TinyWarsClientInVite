@@ -8,8 +8,53 @@ import { loadInternalModules } from './helpers/load-modules.mjs'
 import { collectEventListeners } from './helpers/collect-event-listeners.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
 
-test('notification interfaces enforce Mapping keys and corresponding payload types', () => {
+function createMockWebSocketClass() {
+  const instances = []
+  class MockWebSocket {
+    static CONNECTING = 0
+    static OPEN = 1
+    static CLOSING = 2
+    static CLOSED = 3
+
+    constructor(url) {
+      this.url = url
+      this.binaryType = ''
+      this.readyState = MockWebSocket.CONNECTING
+      this.sent = []
+      this.closeCalls = 0
+      this.listeners = new Map()
+      instances.push(this)
+    }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(listener)
+    }
+    removeEventListener(type, listener) {
+      this.listeners.get(type)?.delete(listener)
+    }
+    send(data) {
+      this.sent.push(data)
+    }
+    close() {
+      ++this.closeCalls
+      this.readyState = MockWebSocket.CLOSED
+    }
+    emit(type, event = {}) {
+      for (const listener of [...(this.listeners.get(type) ?? [])]) {
+        listener(event)
+      }
+    }
+  }
+  return { MockWebSocket, instances }
+}
+
+function toArrayBuffer(bytes) {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+}
+
+test('notification interfaces enforce Mapping keys and bare payload types', () => {
   const filename = path.join(root, 'src', '__dispatch_type_test__.ts')
   const text = `
 import {
@@ -41,10 +86,11 @@ dispatcher.dispatch("MouseWheel", 100);
 dispatcher.dispatch("MouseWheel", { num: "100" });
 dispatcher.dispatch("MeTaskObjectiveFullDataChanged");
 dispatcher.dispatch("MeTaskObjectiveFullDataChanged", undefined);
-dispatcher.addEventListener("MeTaskObjectiveFullDataChanged", e => {
-    const event: Egret_Egret.Event<undefined> = e;
-    const data: null | undefined = e.data;
+const unsubObjective: () => void = dispatcher.addEventListener("MeTaskObjectiveFullDataChanged", data => {
+    const value: undefined = data;
 });
+unsubObjective();
+dispatcher.addEventListener("MeTaskObjectiveFullDataChanged", () => {});
 // @ts-expect-error Task objective change notifications do not carry fullData.
 dispatcher.dispatch("MeTaskObjectiveFullDataChanged", taskObjectiveFullData);
 // @ts-expect-error Task objective change notifications reject wrapped fullData.
@@ -57,9 +103,8 @@ dispatcher.dispatch("WarEventFullDataChanged", undefined);
 dispatcher.dispatch("WarEventFullDataChanged", warEventFullData);
 // @ts-expect-error War-event change notifications reject wrapped fullData.
 dispatcher.dispatch("WarEventFullDataChanged", { fullData: warEventFullData });
-dispatcher.addEventListener("WarEventFullDataChanged", e => {
-    const event: Egret_Egret.Event<undefined> = e;
-    const data: null | undefined = e.data;
+dispatcher.addEventListener("WarEventFullDataChanged", data => {
+    const value: undefined = data;
 });
 dispatcher.dispatch("MsgUserLogin", { msg: response });
 // @ts-expect-error Numeric values are not Mapping keys.
@@ -76,21 +121,26 @@ dispatcher.dispatch("WarCreator_PlayerInfoChanged", undefined);
 dispatcher.dispatch("GameShown", { playerIndex: 1 });
 // @ts-expect-error Network data must be wrapped.
 dispatcher.dispatch("MsgUserLogin", response);
-dispatcher.addEventListener("MouseWheel", e => {
-    const event: Egret_Egret.Event<{ num: number }> = e;
-    const value: number | undefined = e.data?.num;
+dispatcher.addEventListener("MouseWheel", data => {
+    const value: number = data.num;
     // @ts-expect-error Callback data is inferred from the event key.
-    const invalid: string | undefined = e.data?.num;
+    const invalid: string = data.num;
 });
-dispatcher.addEventListener("GameShown", e => {
-    const event: Egret_Egret.Event<undefined> = e;
-    const value: null | undefined = e.data;
+dispatcher.addEventListener("MouseWheel", (_data, control) => {
+    const dispatchControl: Notifications_Types.DispatchControl = control;
+    dispatchControl.stopImmediatePropagation();
 });
-dispatcher.addEventListener("MsgUserLogin", e => {
-    const event: Egret_Egret.Event<{ msg: S }> = e;
-    if (e.data) { const value: S = e.data.msg; }
+// @ts-expect-error Notification callbacks receive bare payloads, not Egret events.
+dispatcher.addEventListener("MouseWheel", (e: Egret_Egret.Event<{ num: number }>) => {});
+// @ts-expect-error No-data notification callbacks receive undefined, not Egret events.
+dispatcher.addEventListener("GameShown", (e: Egret_Egret.Event<undefined>) => {});
+dispatcher.addEventListener("GameShown", data => {
+    const value: undefined = data;
 });
-const playerCallback = (e: Egret_Egret.Event<{ playerIndex: number }>) => {};
+dispatcher.addEventListener("MsgUserLogin", data => {
+    const value: S = data.msg;
+});
+const playerCallback = (data: { playerIndex: number }) => {};
 dispatcher.addEventListener("WarCreator_PlayerInfoChanged", playerCallback);
 dispatcher.removeEventListener("WarCreator_PlayerInfoChanged", playerCallback);
 // @ts-expect-error Numeric values are not listener keys.
@@ -102,16 +152,19 @@ dispatcher.addEventListener("GameShown", playerCallback);
 // @ts-expect-error Removal requires the matching key and callback type.
 dispatcher.removeEventListener("MouseWheel", playerCallback);
 const listeners: Notifications_Types.Listener[] = [
-    { type: "MouseWheel", callback: e => { const event: Egret_Egret.Event<{ num: number }> = e; } },
-    { type: "MsgUserLogin", callback: e => { const event: Egret_Egret.Event<{ msg: S }> = e; } },
-    { type: "GameShown", callback: e => { const event: Egret_Egret.Event<undefined> = e; } },
+    { type: "MouseWheel", callback: data => { const num: number = data.num; } },
+    { type: "MsgUserLogin", callback: data => { const msg: S = data.msg; } },
+    { type: "GameShown", callback: data => { const value: undefined = data; } },
+    { type: "GameShown", callback: () => {} },
+    { type: "MouseRightButtonClicked", callback: (_data, control) => { control.stopImmediatePropagation(); } },
 ];
-dispatcher.addEventListeners(listeners, undefined);
+const unsubBatch: () => void = dispatcher.addEventListeners(listeners, undefined);
+unsubBatch();
 dispatcher.removeEventListeners(listeners, undefined);
 // @ts-expect-error Batch entries must associate the correct key and callback.
 const invalidListener: Notifications_Types.Listener = { type: "MouseWheel", callback: playerCallback };
 const typedListener: Notifications_Types.Listener<"MouseWheel"> = {
-    type: "MouseWheel", callback: e => { const event: Egret_Egret.Event<{ num: number }> = e; },
+    type: "MouseWheel", callback: data => { const num: number = data.num; },
 };
 declare const agent: Ui_Interfaces_IUiEventAgent.IUiEventAgent;
 const pointerCallback = (e: Egret_Egret.Event<Helpers_PointerInput.PointerUnifiedEventData>) => {};
@@ -132,12 +185,15 @@ const pointerListener: Ui_Types_UiPointerEventListener.UiPointerEventListener = 
 };
 const networkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = {
     msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin,
-    callback: e => { const event: Egret_Egret.Event<S> = e; },
+    callback: data => { const msg: S = data; },
 };
-Networks_Manager.addListeners([networkListener]);
+const unsubNet: () => void = Networks_Manager.addListeners([networkListener]);
+unsubNet();
 Networks_Manager.removeListeners([networkListener]);
 // @ts-expect-error Network callbacks receive responses directly, not notification wrappers.
-const wrappedNetworkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = { msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin, callback: (e: Egret_Egret.Event<{ msg: S }>) => {} };
+const wrappedNetworkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = { msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin, callback: (data: { msg: S }) => {} };
+// @ts-expect-error Network callbacks receive bare responses, not Egret events.
+const egretNetworkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = { msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin, callback: (e: Egret_Egret.Event<S>) => {} };
 // @ts-expect-error Message codes and callbacks must have matching data types.
 const invalidNetworkListener: Networks_Manager.MsgListener = { msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin, callback: pointerCallback };
 agent.addInputEventListener(Ui_Types_UiInputEventType.UiInputEventType.KeyDown, e => {
@@ -196,6 +252,13 @@ agent.dispatchUiCommonEvent(Ui_Types_UiCommonEventType.UiCommonEventType.SkinLoa
     getNewLine: () => '\n',
   }))
   const checker = program.getTypeChecker()
+  const typesSource = program.getSourceFiles().find(file => file.fileName.endsWith('/notifications/Types.ts'))
+  const dispatchControlDecl = typesSource?.statements.find(
+    node => ts.isInterfaceDeclaration(node) && node.name.text === 'DispatchControl',
+  )
+  assert.ok(dispatchControlDecl, 'DispatchControl interface must exist in src/notifications/Types.ts')
+  const dispatchControlType = checker.getTypeAtLocation(dispatchControlDecl)
+
   for (const implementation of program.getSourceFiles()) {
     if (implementation === source || implementation.isDeclarationFile
         || ['/egret/', '/proto/', '/node_modules/'].some(directory => implementation.fileName.includes(directory))) continue
@@ -217,27 +280,40 @@ agent.dispatchUiCommonEvent(Ui_Types_UiCommonEventType.UiCommonEventType.SkinLoa
     }
     checkEventType(implementation)
   }
-  const listeners = collectEventListeners(program)
+
   const networkListeners = collectEventListeners(program, { kind: 'network' })
   const notificationListeners = collectEventListeners(program, { kind: 'notification' })
   const uiListeners = collectEventListeners(program, { kind: 'other' })
-  assert.ok(listeners.size > 0, 'Listener declaration coverage must not be empty')
-  assert.ok(networkListeners.size > 0, 'Network listener declaration coverage must not be empty')
   assert.ok(notificationListeners.size > 0, 'Notification listener declaration coverage must not be empty')
+  assert.ok(networkListeners.size > 0, 'Network listener declaration coverage must not be empty')
   assert.ok(uiListeners.size > 0, 'UI and pointer listener declaration coverage must not be empty')
-  for (const [parameter, expectedTypes] of listeners) {
-    const location = `${parameter.getSourceFile().fileName}: ${parameter.getText()}`
-    assert.ok(ts.isTypeReferenceNode(parameter.type) && parameter.type.typeName.getText() === 'Egret_Egret.Event',
-      `Listener must use an Egret event: ${location}`)
-    assert.equal(parameter.type.typeArguments?.length, 1, `Listener must declare its event data type: ${location}`)
-    if (networkListeners.has(parameter)) {
-      const dataType = parameter.type.typeArguments[0]
-      assert.ok(ts.isIndexedAccessTypeNode(dataType)
-        && dataType.objectType.getText() === 'Networks_Manager.ResponseMapping'
-        && ts.isLiteralTypeNode(dataType.indexType) && ts.isStringLiteral(dataType.indexType.literal),
-      `Network listeners must declare Event<ResponseMapping["message key"]>: ${location}`)
+
+  for (const param of notificationListeners.keys()) {
+    assert.equal(networkListeners.has(param), false, `Listener must not overlap notification and network: ${param.getText()}`)
+    assert.equal(uiListeners.has(param), false, `Listener must not overlap notification and UI: ${param.getText()}`)
+  }
+  for (const param of networkListeners.keys()) {
+    assert.equal(uiListeners.has(param), false, `Listener must not overlap network and UI: ${param.getText()}`)
+  }
+
+  function assertNoPayloadAssertions(parameter, location) {
+    const payloadSymbol = checker.getSymbolAtLocation(parameter.name)
+    function checkAssertions(node) {
+      if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+        let expression = node.expression
+        while (ts.isParenthesizedExpression(expression)) expression = expression.expression
+        assert.notEqual(
+          checker.getSymbolAtLocation(expression),
+          payloadSymbol,
+          `Event callbacks must use their declared payload type without assertions: ${location}`,
+        )
+      }
+      ts.forEachChild(node, checkAssertions)
     }
-    const payload = checker.getTypeFromTypeNode(parameter.type.typeArguments[0])
+    if (parameter.parent.body) checkAssertions(parameter.parent.body)
+  }
+
+  function assertBidirectionalMatch(payload, expectedTypes, location) {
     assert.equal(payload.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown), 0, `Listener data must be concrete: ${location}`)
     for (const expected of expectedTypes) {
       assert.ok(expected && checker.isTypeAssignableTo(expected, payload), `Listener must accept its registered data: ${location}`)
@@ -247,6 +323,63 @@ agent.dispatchUiCommonEvent(Ui_Types_UiCommonEventType.UiCommonEventType.SkinLoa
       assert.ok([...expectedTypes].some(expected => checker.isTypeAssignableTo(member, expected)),
         `Listener data must match its registered events: ${location}`)
     }
+  }
+
+  // Notification listeners: bare payload matching Notifications_Mapping.Mapping[K], optional 2nd DispatchControl param
+  for (const [parameter, expectedTypes] of notificationListeners) {
+    const location = `${parameter.getSourceFile().fileName}: ${parameter.getText()}`
+    assert.ok(parameter.type, `Notification listener must declare its payload type: ${location}`)
+    assert.ok(
+      !(ts.isTypeReferenceNode(parameter.type) && parameter.type.typeName.getText() === 'Egret_Egret.Event'),
+      `Notification listener must use bare payload instead of Egret_Egret.Event: ${location}`,
+    )
+    const payload = checker.getTypeFromTypeNode(parameter.type)
+    assertBidirectionalMatch(payload, expectedTypes, location)
+
+    const params = parameter.parent.parameters
+    assert.ok(params.length <= 2, `Notification listener may accept at most (data, control): ${location}`)
+    if (params.length === 2) {
+      const controlParam = params[1]
+      assert.ok(controlParam.type, `Notification listener control parameter must be typed: ${location}`)
+      const controlType = checker.getTypeFromTypeNode(controlParam.type)
+      assert.ok(
+        checker.isTypeAssignableTo(dispatchControlType, controlType)
+          && checker.isTypeAssignableTo(controlType, dispatchControlType),
+        `Notification listener 2nd parameter must be Notifications_Types.DispatchControl: ${location}`,
+      )
+    }
+    assertNoPayloadAssertions(parameter, location)
+  }
+
+  // Network listeners: bare payload matching Networks_Manager.ResponseMapping["..."]
+  for (const [parameter, expectedTypes] of networkListeners) {
+    const location = `${parameter.getSourceFile().fileName}: ${parameter.getText()}`
+    assert.ok(parameter.type, `Network listener must declare its payload type: ${location}`)
+    assert.ok(
+      !(ts.isTypeReferenceNode(parameter.type) && parameter.type.typeName.getText() === 'Egret_Egret.Event'),
+      `Network listener must use bare payload instead of Egret_Egret.Event: ${location}`,
+    )
+    assert.ok(
+      ts.isIndexedAccessTypeNode(parameter.type)
+        && parameter.type.objectType.getText() === 'Networks_Manager.ResponseMapping'
+        && ts.isLiteralTypeNode(parameter.type.indexType)
+        && ts.isStringLiteral(parameter.type.indexType.literal),
+      `Network listeners must declare ResponseMapping["message key"]: ${location}`,
+    )
+    const payload = checker.getTypeFromTypeNode(parameter.type)
+    assertBidirectionalMatch(payload, expectedTypes, location)
+    assert.equal(parameter.parent.parameters.length, 1, `Network listener must accept exactly one parameter: ${location}`)
+    assertNoPayloadAssertions(parameter, location)
+  }
+
+  // UI / pointer / input / ENTER_FRAME listeners remain on Egret_Egret.Event<T>
+  for (const [parameter, expectedTypes] of uiListeners) {
+    const location = `${parameter.getSourceFile().fileName}: ${parameter.getText()}`
+    assert.ok(ts.isTypeReferenceNode(parameter.type) && parameter.type.typeName.getText() === 'Egret_Egret.Event',
+      `UI/pointer listener must use an Egret event: ${location}`)
+    assert.equal(parameter.type.typeArguments?.length, 1, `Listener must declare its event data type: ${location}`)
+    const payload = checker.getTypeFromTypeNode(parameter.type.typeArguments[0])
+    assertBidirectionalMatch(payload, expectedTypes, location)
     {
       const eventSymbol = checker.getSymbolAtLocation(parameter.name)
       function checkDataAssertions(node) {
@@ -264,7 +397,7 @@ agent.dispatchUiCommonEvent(Ui_Types_UiCommonEventType.UiCommonEventType.SkinLoa
   }
 })
 
-test('notification keys are used directly as event types and preserve payloads', async () => {
+test('notification keys are used directly as event types and preserve bare payloads', async () => {
   const load = await loadInternalModules()
   const internal = await load(path.join(root, 'src', 'internal.ts'))
   assert.equal('Notifications_TypeId' in internal, false)
@@ -278,11 +411,11 @@ test('notification keys are used directly as event types and preserve payloads',
   for (const member of mapping.type.members) {
     const key = member.name.getText(mappingSource)
     const received = []
-    const listener = event => received.push({ type: event.type, data: event.data })
+    const listener = data => received.push(data)
     dispatcher.addEventListener(key, listener)
     try {
       dispatcher.dispatch(key)
-      assert.deepEqual(received, [{ type: key, data: undefined }])
+      assert.deepEqual(received, [undefined])
     } finally {
       dispatcher.removeEventListener(key, listener)
     }
@@ -290,7 +423,7 @@ test('notification keys are used directly as event types and preserve payloads',
 
   const wheelPayloads = [{ num: 100 }, { num: -100 }]
   const wheels = []
-  const wheelListener = event => wheels.push(event.data)
+  const wheelListener = data => wheels.push(data)
   dispatcher.addEventListener('MouseWheel', wheelListener)
   try {
     wheelPayloads.forEach(payload => dispatcher.dispatch('MouseWheel', payload))
@@ -303,7 +436,7 @@ test('notification keys are used directly as event types and preserve payloads',
 
   const payload = { msg: { response: true } }
   const objectiveEvents = []
-  const objectiveListener = event => objectiveEvents.push(event.data)
+  const objectiveListener = data => objectiveEvents.push(data)
   dispatcher.addEventListener('MeTaskObjectiveFullDataChanged', objectiveListener)
   try {
     dispatcher.dispatch('MeTaskObjectiveFullDataChanged')
@@ -314,7 +447,7 @@ test('notification keys are used directly as event types and preserve payloads',
   }
 
   const warEventChanges = []
-  const warEventListener = event => warEventChanges.push(event.data)
+  const warEventListener = data => warEventChanges.push(data)
   dispatcher.addEventListener('WarEventFullDataChanged', warEventListener)
   try {
     dispatcher.dispatch('WarEventFullDataChanged')
@@ -325,7 +458,7 @@ test('notification keys are used directly as event types and preserve payloads',
   }
 
   const received = []
-  const listener = event => received.push(event.data)
+  const listener = data => received.push(data)
   dispatcher.addEventListeners([{ type: 'MsgUserLogin', callback: listener }], undefined)
   dispatcher.dispatch('MsgUserLogin', payload)
   dispatcher.removeEventListeners([{ type: 'MsgUserLogin', callback: listener }], undefined)
@@ -334,8 +467,8 @@ test('notification keys are used directly as event types and preserve payloads',
   assert.equal(received[0], payload)
 
   const context = { received: [] }
-  function playerListener(event) {
-    this.received.push(event.data)
+  function playerListener(data) {
+    this.received.push(data)
   }
   const playerPayload = { playerIndex: 1 }
   dispatcher.addEventListener('WarCreator_PlayerInfoChanged', playerListener, context)
@@ -358,6 +491,7 @@ test('notification keys are used directly as event types and preserve payloads',
   assert.deepEqual(defaultContext.received, [playerPayload])
   assert.deepEqual(overrideContext.received, [playerPayload])
 
+  // UI/pointer/input/common listeners remain on Egret_Egret.Event
   const target = new internal.Egret_Egret.DisplayObject()
   const agent = new internal.Ui_Utils_UiEventAgent.UiEventAgent(target)
   const pointerContext = { received: [] }
@@ -394,7 +528,7 @@ test('notification keys are used directly as event types and preserve payloads',
     _touchIdForTouchingCursor: null,
   }
   const fieldDrags = []
-  const fieldDragListener = event => fieldDrags.push(event.data)
+  const fieldDragListener = data => fieldDrags.push(data)
   const cursorMove = internal.BaseWar_View_BwCursorView.BwCursorView.prototype._onPointerPressMove
   const moveEvent = new internal.Egret_Egret.Event(
     internal.Helpers_PointerInput.PointerEventType.PressMove, false, false, pointerPayload)
@@ -426,35 +560,198 @@ test('notification keys are used directly as event types and preserve payloads',
   agent.dispatchUiCommonEvent(selectionType, 2)
   agent.dispatchUiCommonEvent(selectionType, 3)
   assert.deepEqual(selections, [2])
+})
 
-  const schema = await load(path.join(root, 'src', 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
-  const container = schema.MessageContainer.fromJson({ MsgUserLogin: { s: {} } })
-  const response = container.getMsgUserLogin().getS()
-  const networkContext = { received: [] }
-  const networkListener = {
-    msgCode: internal.Networks_MessageCodes.MessageCodes.MsgUserLogin,
-    callback: function (event) { this.received.push(event.data) },
+test('Notifications_Dispatcher unsubscribe functions, priority ordering, stopImmediatePropagation, and snapshot safety', async () => {
+  const load = await loadInternalModules()
+  const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
+
+  // 1. addEventListener & addEventListeners return idempotent unsubscribe functions
+  {
+    const calls = []
+    const unsubSingle = dispatcher.addEventListener('MouseWheel', data => calls.push(`single:${data.num}`))
+    const unsubBatch = dispatcher.addEventListeners([
+      { type: 'MouseWheel', callback: data => calls.push(`batchA:${data.num}`) },
+      { type: 'GameShown', callback: () => calls.push('batchB') },
+    ])
+
+    dispatcher.dispatch('MouseWheel', { num: 1 })
+    dispatcher.dispatch('GameShown')
+    assert.deepEqual(calls, ['single:1', 'batchA:1', 'batchB'])
+
+    unsubSingle()
+    unsubSingle() // idempotent
+    dispatcher.dispatch('MouseWheel', { num: 2 })
+    dispatcher.dispatch('GameShown')
+    assert.deepEqual(calls, ['single:1', 'batchA:1', 'batchB', 'batchA:2', 'batchB'])
+
+    unsubBatch()
+    unsubBatch() // idempotent
+    dispatcher.dispatch('MouseWheel', { num: 3 })
+    dispatcher.dispatch('GameShown')
+    assert.deepEqual(calls, ['single:1', 'batchA:1', 'batchB', 'batchA:2', 'batchB'])
   }
-  let networkDispatcher
-  const dispatcherPrototype = internal.Egret_Egret.EventDispatcher.prototype
-  const originalAdd = dispatcherPrototype.addEventListener
-  dispatcherPrototype.addEventListener = function (...args) {
-    if (args[0] === 'MsgUserLogin') networkDispatcher = this
-    return originalAdd.call(this, ...args)
+
+  // 2. Priority ordering (higher first, FIFO on tie) and nested-safe stopImmediatePropagation
+  {
+    const order = []
+    const unsubs = [
+      dispatcher.addEventListener('MouseWheel', () => order.push('p0-first'), undefined, 0),
+      dispatcher.addEventListener('MouseWheel', () => order.push('p10-first'), undefined, 10),
+      dispatcher.addEventListener('MouseWheel', () => order.push('p0-second'), undefined, 0),
+      dispatcher.addEventListener('MouseWheel', () => order.push('p10-second'), undefined, 10),
+      dispatcher.addEventListener('MouseWheel', () => order.push('p-1'), undefined, -1),
+    ]
+    try {
+      dispatcher.dispatch('MouseWheel', { num: 5 })
+      assert.deepEqual(order, ['p10-first', 'p10-second', 'p0-first', 'p0-second', 'p-1'])
+    } finally {
+      unsubs.forEach(u => u())
+    }
+
+    const propCalls = []
+    const unsubInnerStop = dispatcher.addEventListener('GameShown', (_data, control) => {
+      propCalls.push('inner-stop')
+      control.stopImmediatePropagation()
+    }, undefined, 10)
+    const unsubInnerBlocked = dispatcher.addEventListener('GameShown', () => {
+      propCalls.push('inner-blocked')
+    }, undefined, 0)
+    const unsubOuterFirst = dispatcher.addEventListener('MouseWheel', () => {
+      propCalls.push('outer-before-nested')
+      dispatcher.dispatch('GameShown')
+      propCalls.push('outer-after-nested')
+    }, undefined, 20)
+    const unsubOuterSecond = dispatcher.addEventListener('MouseWheel', (_data, control) => {
+      propCalls.push('outer-second-stop')
+      control.stopImmediatePropagation()
+    }, undefined, 10)
+    const unsubOuterBlocked = dispatcher.addEventListener('MouseWheel', () => {
+      propCalls.push('outer-blocked')
+    }, undefined, 0)
+    try {
+      dispatcher.dispatch('MouseWheel', { num: 9 })
+      assert.deepEqual(propCalls, [
+        'outer-before-nested',
+        'inner-stop',
+        'outer-after-nested',
+        'outer-second-stop',
+      ])
+    } finally {
+      unsubInnerStop()
+      unsubInnerBlocked()
+      unsubOuterFirst()
+      unsubOuterSecond()
+      unsubOuterBlocked()
+    }
   }
-  try {
-    internal.Networks_Manager.addListeners([networkListener], networkContext)
-  } finally {
-    dispatcherPrototype.addEventListener = originalAdd
+
+  // 3. Snapshot safety: self-removal, removing a subsequent listener, and adding during dispatch
+  {
+    const log = []
+    let unsubLate = null
+    let unsubSelf = null
+    let unsubNext = null
+
+    unsubSelf = dispatcher.addEventListener('MouseWheel', () => {
+      log.push('self')
+      unsubSelf()
+      unsubNext()
+      unsubLate = dispatcher.addEventListener('MouseWheel', () => log.push('late'))
+    })
+    unsubNext = dispatcher.addEventListener('MouseWheel', () => {
+      log.push('next')
+    })
+
+    try {
+      dispatcher.dispatch('MouseWheel', { num: 1 })
+      // Snapshot of [self, next] runs completely; newly added 'late' must not fire in the current dispatch.
+      assert.deepEqual(log, ['self', 'next'])
+
+      log.length = 0
+      dispatcher.dispatch('MouseWheel', { num: 2 })
+      assert.deepEqual(log, ['late'])
+    } finally {
+      unsubSelf?.()
+      unsubNext?.()
+      unsubLate?.()
+    }
   }
-  assert.ok(networkDispatcher, 'The network dispatcher must register the listener')
-  try {
-    networkDispatcher.dispatchWithContainer(container)
-    assert.equal(networkContext.received.length, 1)
-    assert.equal(networkContext.received[0], response)
-  } finally {
-    internal.Networks_Manager.removeListeners([networkListener], networkContext)
+})
+
+test('headless Networks_Manager registers, deduplicates, binds thisObject, unsubscribes, snapshots safely, and ignores null sData', async () => {
+  const { MockWebSocket, instances } = createMockWebSocketClass()
+  const load = await loadInternalModules({
+    WebSocket: MockWebSocket,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    window: { URL, Number, GAME_VERSION: 'Test' },
+  })
+  const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
+  const { MessageCodes } = await load(path.join(srcDir, 'networks', 'MessageCodes.ts'))
+  const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
+
+  manager.init()
+  assert.equal(instances.length, 1)
+  const ws = instances[0]
+  ws.readyState = MockWebSocket.OPEN
+  ws.emit('open')
+
+  // Deduplication, default thisObject, and per-listener thisObject override
+  const defaultCtx = { name: 'default', received: [] }
+  const overrideCtx = { name: 'override', received: [] }
+  function onLogin(data) {
+    this.received.push({ name: this.name, data })
   }
-  networkDispatcher.dispatchWithContainer(container)
-  assert.equal(networkContext.received.length, 1)
+
+  const loginListeners = [
+    { msgCode: MessageCodes.MsgUserLogin, callback: onLogin },
+    { msgCode: MessageCodes.MsgUserLogin, callback: onLogin }, // duplicate -> ignored
+    { msgCode: MessageCodes.MsgUserLogin, callback: onLogin, thisObject: overrideCtx },
+  ]
+  const unsubLogin = manager.addListeners(loginListeners, defaultCtx)
+
+  const loginBytes = MessageContainer.fromJson({ MsgUserLogin: { s: {} } }).encode()
+  ws.emit('message', { data: toArrayBuffer(loginBytes) })
+  assert.equal(defaultCtx.received.length, 1)
+  assert.equal(overrideCtx.received.length, 1)
+  assert.equal(defaultCtx.received[0].name, 'default')
+  assert.equal(overrideCtx.received[0].name, 'override')
+  assert.equal(typeof defaultCtx.received[0].data.toJson, 'function')
+
+  // Null/empty sData must not throw or invoke listeners
+  const emptySBytes = MessageContainer.fromJson({ MsgUserLogin: {} }).encode()
+  ws.emit('message', { data: toArrayBuffer(emptySBytes) })
+  assert.equal(defaultCtx.received.length, 1)
+  assert.equal(overrideCtx.received.length, 1)
+
+  // Batch unsubscribe returned by addListeners
+  unsubLogin()
+  unsubLogin() // idempotent
+  ws.emit('message', { data: toArrayBuffer(loginBytes) })
+  assert.equal(defaultCtx.received.length, 1)
+  assert.equal(overrideCtx.received.length, 1)
+
+  // removeListeners + snapshot safety when removing self during dispatch
+  const snapLog = []
+  let snapFirstListener = null
+  const snapSecondListener = {
+    msgCode: MessageCodes.MsgUserLogin,
+    callback: () => snapLog.push('second'),
+  }
+  snapFirstListener = {
+    msgCode: MessageCodes.MsgUserLogin,
+    callback: () => {
+      snapLog.push('first')
+      manager.removeListeners([snapFirstListener])
+    },
+  }
+  manager.addListeners([snapFirstListener, snapSecondListener])
+  ws.emit('message', { data: toArrayBuffer(loginBytes) })
+  assert.deepEqual(snapLog, ['first', 'second'])
+
+  snapLog.length = 0
+  ws.emit('message', { data: toArrayBuffer(loginBytes) })
+  assert.deepEqual(snapLog, ['second'])
+  manager.removeListeners([snapSecondListener])
 })

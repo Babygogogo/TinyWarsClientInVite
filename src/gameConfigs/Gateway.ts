@@ -1,11 +1,11 @@
 import {
-    Networks_Manager,
-    Notifications_Dispatcher,
     Helpers_Misc,
+    Networks_Manager,
     Networks_MessageCodes,
+    Notifications_Dispatcher,
     GameConfigs_Provider,
-    type Egret_Egret,
 } from "../internal.ts";
+
 
 export function init(): void {
     Networks_Manager.addListeners([
@@ -18,8 +18,7 @@ export function reqCommonLatestConfigVersion(): void {
         MsgCommonLatestConfigVersion : { c : {} },
     });
 }
-function _onMsgCommonLatestConfigVersion(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCommonLatestConfigVersion"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCommonLatestConfigVersion(data: Networks_Manager.ResponseMapping["MsgCommonLatestConfigVersion"]): void {
     if (!data.getErrorCode()) {
         GameConfigs_Provider.setLatestConfigVersion(Helpers_Misc.getExisted(data.getVersion()));
         Notifications_Dispatcher.dispatch("MsgCommonLatestConfigVersion", { msg: data });

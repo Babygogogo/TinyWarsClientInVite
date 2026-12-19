@@ -155,21 +155,17 @@ const runtime = (async () => {
             const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
             const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
             registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveTimestamps)?.({
-              data: {
-                getErrorCode: () => 0,
-                getWorldSaveTimestamp: () => wsTs,
-                getWarSaveTimestamp: () => warTs,
-              },
+              getErrorCode: () => 0,
+              getWorldSaveTimestamp: () => wsTs,
+              getWarSaveTimestamp: () => warTs,
             })
           })
         } else if (msg.MsgRlwGetUserSaveFullData != null) {
           queueMicrotask(() => {
             registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveFullData)?.({
-              data: {
-                getErrorCode: () => 0,
-                getWorldSave: () => serverWorldSaveForPoll,
-                getWarSave: () => serverWarSaveForPoll,
-              },
+              getErrorCode: () => 0,
+              getWorldSave: () => serverWorldSaveForPoll,
+              getWarSave: () => serverWarSaveForPoll,
             })
           })
         }
@@ -185,7 +181,7 @@ const runtime = (async () => {
         dispatched.push({ type, payload })
         for (const l of notifyListeners) {
           if (l.type === type) {
-            l.callback.call(l.thisObj, { data: payload })
+            l.callback.call(l.thisObj, payload)
           }
         }
       },
@@ -487,7 +483,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     origDispatch(type, payload)
     for (const l of notifyStubs.slice()) {
       if (l.type === type) {
-        l.callback.call(l.thisObj, { data: payload })
+        l.callback.call(l.thisObj, payload)
       }
     }
   }
@@ -609,13 +605,13 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       currentLevelId: 2,
       postBattleTalentOfferArray: [101, 102, 103],
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
-      data: MsgRlwConfirmLevelClearS.fromJson({
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
+      MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsReward.toJson(),
         isLeaderboardEligible: true,
       }),
-    })
+    )
     await new Promise(resolve => setTimeout(resolve, 0))
 
     assert.equal(
@@ -676,13 +672,13 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       lockedCoEnergyTypeId: 1,
       currentLevelId: 2,
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
-      data: MsgRlwConfirmLevelClearS.fromJson({
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
+      MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsCompleted.toJson(),
         isLeaderboardEligible: false,
       }),
-    })
+    )
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
@@ -2383,7 +2379,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     provider.getWorldSave = async () => wsNextDraw
     resetEvents()
     panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
-      data: { msg: { getWorldSave: () => wsNextDraw } },
+      msg: { getWorldSave: () => wsNextDraw },
     })
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(panel._isClosed, false)
@@ -2416,7 +2412,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     })
     resetEvents()
     panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
-      data: { msg: { getWorldSave: () => wsDone } },
+      msg: { getWorldSave: () => wsDone },
     })
     assert.equal(panel._isClosed, true)
     assert.deepEqual(flowEvents, ['gotoRlwCampPanel'])

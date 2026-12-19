@@ -1,24 +1,23 @@
 import {
-    type Notifications_Mapping,
-    PlayerRules_Constants,
     Cos_Constants,
-    Graphics_Constants,
-    Notifications_Dispatcher,
     ForceSkins_Utils,
-    GamePanels_Dict,
-    Helpers_Collection,
-    Lang_Utils,
-    Helpers_Text,
     GameModes_Constants,
-    Helpers_Misc,
+    GamePanels_Dict,
     GamePanels_Manager,
+    Graphics_Constants,
+    Helpers_Collection,
+    Helpers_Misc,
+    Helpers_Text,
     Lang_Constants, Lang_TextType,
+    Lang_Utils,
+    Notifications_Dispatcher,
+    PlayerRules_Constants,
     Ui_Components_UiListItemRenderer,
-    type Egret_Egret,
+    type AuxiliaryTypes_AuxiliaryTypes,
     type GameConfigs_GameConfig,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiLabel,
     type Ui_Types_UiListItemData,
-    type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
 import type { PlayerRule } from "../../proto/schema/CommonProto/WarRule/PlayerRule.ts";
@@ -50,8 +49,7 @@ export class UiPlayerRuleRenderer extends Ui_Components_UiListItemRenderer.UiLis
     public onItemTapEvent(): void {
         this._callbackOnTap();
     }
-    private _onNotifyMePlayerRuleChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["RuleEditor_PlayerRuleChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyMePlayerRuleChanged(eventData: Notifications_Mapping.Mapping["RuleEditor_PlayerRuleChanged"]): void {
         const data      = this.getOpenData();
         if ((eventData.playerIndex === data?.playerRule.getPlayerIndex()) &&
             (data.playerRuleType === data.playerRuleType)

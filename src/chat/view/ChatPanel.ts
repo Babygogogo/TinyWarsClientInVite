@@ -9,7 +9,6 @@ import {
     FloatText,
     type AuxiliaryTypes_AuxiliaryTypes,
     Users_Model,
-    type Egret_Egret,
     Keyboard_KbTypes,
     Lang_Utils,
     GamePanels_Dict,
@@ -178,8 +177,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private async _onNotifyMsgChatAddMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatAddMessage"]>): Promise<void> {
-        const message       = Helpers_Misc.getExisted(((Helpers_Misc.getExisted(e.data)).msg).getMessage());
+    private async _onNotifyMsgChatAddMessage(data: Notifications_Mapping.Mapping["MsgChatAddMessage"]): Promise<void> {
+        const message       = Helpers_Misc.getExisted((data.msg).getMessage());
         const msgFromUserId = message.getFromUserId();
         const selfUserId    = Helpers_Misc.getExisted(Users_Model.getSelfUserId());
         if (msgFromUserId === selfUserId) {
@@ -208,8 +207,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private async _onNotifyMsgChatDeleteMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatDeleteMessage"]>): Promise<void> {
-        const messageId = ((Helpers_Misc.getExisted(e.data)).msg).getMessageId();
+    private async _onNotifyMsgChatDeleteMessage(data: Notifications_Mapping.Mapping["MsgChatDeleteMessage"]): Promise<void> {
+        const messageId = (data.msg).getMessageId();
         if (this._listMessage.getBoundDataArray()?.some(v => v?.message.getMessageId() === messageId)) {
             this._updateComponentsForMessage(false);
         }
@@ -730,13 +729,13 @@ class MainCategoryRenderer
     private _onMsgChatGetAllMessages(): void {
         this._updateImgRed();
     }
-    private _onMsgChatAddMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatAddMessage"]>): void {
+    private _onMsgChatAddMessage(payload: Notifications_Mapping.Mapping["MsgChatAddMessage"]): void {
         const mainCategory = this.getOpenData()?.mainCategory;
         if (mainCategory == null) {
             return;
         }
 
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+        const data          = payload.msg;
         const message       = Helpers_Misc.getExisted(data.getMessage());
         const toCategory    = message.getToCategory() as Chat_Constants.ToCategoryId;
         if (mainCategory === Chat_Constants.MainCategoryId.PublicChannel) {
@@ -774,13 +773,13 @@ class MainCategoryRenderer
     private _onMsgChatGetAllReadProgressList(): void {
         this._updateImgRed();
     }
-    private _onMsgChatUpdateReadProgress(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatUpdateReadProgress"]>): void {
+    private _onMsgChatUpdateReadProgress(payload: Notifications_Mapping.Mapping["MsgChatUpdateReadProgress"]): void {
         const mainCategory = this.getOpenData()?.mainCategory;
         if (mainCategory == null) {
             return;
         }
 
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+        const data      = payload.msg;
         const progress  = Helpers_Misc.getExisted(data.getProgress());
         if (checkIsMessageInMainCategory({
             mainCategory : mainCategory,

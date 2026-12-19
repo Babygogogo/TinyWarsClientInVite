@@ -20,7 +20,6 @@ import {
     WarTypes_Constants,
     WatchWar_Model_WwProxy,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
 } from "../internal.ts";
 import type { S as CampaignGetScoreResponse } from "../proto/schema/CommonProto/NetMessage/MsgCampaignGetScore/S.ts";
@@ -715,8 +714,8 @@ export function updateOnMsgCampaignGetScore(data:CampaignGetScoreResponse): void
 function _onNotifyNetworkDisconnected(): void {
     setIsLoggedIn(false);
 }
-function _onNotifyMsgUserLogout(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserLogout"]>): void {
-    const reason = ((Helpers_Misc.getExisted(e.data)).msg).getReason();
+function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {
+    const reason = (data.msg).getReason();
     if (reason === Users_Constants.LogoutTypeId.SelfRequest) {
         FloatText.showLang(Lang_TextType.TextType.A0005);
     } else if (reason === Users_Constants.LogoutTypeId.LoginCollision) {
