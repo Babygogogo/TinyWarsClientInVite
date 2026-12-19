@@ -23,7 +23,7 @@ const RECONNECT_MAX_DELAY_MS      = 8000;
 
 // 此函数严格来说不应该放在这里，但目前放在这里比较方便
 export function checkAndOverrideGameVersion(): void {
-    if (window.CLIENT_VERSION === "DEVELOP") {
+    if ((typeof window !== "undefined") && (window.CLIENT_VERSION === "DEVELOP")) {
         // window.GAME_VERSION = GameVersions.Constants.GameVersionType.Test;
     }
 }

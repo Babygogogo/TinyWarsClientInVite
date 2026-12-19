@@ -496,6 +496,7 @@ export * as GamePanels_Manager from "./gamePanels/Manager.ts";
 export * as UiBridges_LegacyUiBridgeAdapter from "./uiBridges/LegacyUiBridgeAdapter.ts";
 export * as UiBridges_LegacyScenePanelSync from "./uiBridges/LegacyScenePanelSync.ts";
 export * as BaseWar_View_BwWarHudCoordinator from "./baseWar/view/BwWarHudCoordinator.ts";
+export * as UiBridges_LegacyUiShell from "./uiBridges/LegacyUiShell.ts";
 export * as GamePanels_Types from "./gamePanels/Types.ts";
 export * as GameVersions_Constants from "./gameVersions/Constants.ts";
 export * as GameVersions_Types from "./gameVersions/Types.ts";
@@ -516,6 +517,7 @@ export * as HalfwayReplayWar_View_HrwWarMenuPanel from "./halfwayReplayWar/view/
 export * as Helpers_Compatibility from "./helpers/Compatibility.ts";
 export * as Helpers_Cookies from "./helpers/Cookies.ts";
 export * as Networks_MessageCodes from "./networks/MessageCodes.ts";
+export * as AppSessions_AppCore from "./appSessions/AppCore.ts";
 export * as Helpers_GameFlow from "./helpers/GameFlow.ts";
 export * as Helpers_Gzip from "./helpers/Gzip.ts";
 export * as Helpers_ImageSource from "./helpers/ImageSource.ts";

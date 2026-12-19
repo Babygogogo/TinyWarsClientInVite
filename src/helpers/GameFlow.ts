@@ -1,202 +1,42 @@
 import {
+    AppSessions_AppCore,
     AppSessions_SceneStore,
     type AppSessions_SceneTypes,
-    AutoTourneys_Mains_Gateway,
-    AutoTourneys_Rooms_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
-    BaseWar_View_BwWarHudCoordinator,
-    Broadcasts_Gateway,
-    Campaigns_Mains_Gateway,
-    Campaigns_Managements_Gateway,
-    ChangeLogs_Gateway,
-    Chat_Constants,
-    Chat_Gateway,
-    Common_Model_CommonModel,
-    Common_Model_CommonProxy,
-    CoopCustomRoom_Model_CcrProxy,
-    type Egret_Egret,
-    GameConfigs_Gateway,
     GameConfigs_Provider,
     type Geometries_Constants,
-    Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
-    Helpers_Compatibility,
-    Helpers_GameFlow,
     Helpers_Misc,
-    Keyboard_KbManager,
-    Lang_CommonText,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
-    Leaderboard_Model_LeaderboardProxy,
-    LocalData_DeprecatedStorage,
-    LocalData_Storage,
-    Mail_Model_MailProxy,
     MapEditor_Models_MeMfwModel,
     MapEditor_Models_MeModel,
-    MapEditor_Models_MeProxy,
     MapEditor_Models_MeSimModel,
     MapEditor_Models_MeWar,
     Maps_Constants,
-    MultiCustomRoom_Model_McrProxy,
-    MultiFreeRoom_Model_MfrProxy,
     MultiFreeRoom_Model_MfrRoomCreator,
-    MultiMatchRoom_Model_MmrProxy,
     MultiPlayerWar_Model_MpwModel,
-    MultiPlayerWar_Model_MpwProxy,
-    MultiRankRoom_Model_MrrProxy,
-    Networks_Manager,
-    Networks_MessageCodes,
-    NormalMap_Model_NormalMapModel,
-    NormalMap_Model_NormalMapProxy,
-    Notifications_Dispatcher,
-    type Notifications_Mapping,
-    type Notifications_Types,
     ReplayWar_Model_RwModel,
-    ReplayWar_Model_RwProxy,
     type ReplayWar_Types,
-    ResManager,
     RogueLike_Constants,
-    RogueLike_Mains_Gateway,
-    RogueLike_Mains_Provider,
-    RogueLike_Managements_Gateway,
     RogueLike_Utils,
-    SinglePlayerMode_Model_SpmModel,
-    SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_ProviderForUnifiedWar,
     Sounds_SoundPlayer,
-    Stages_EgretHost,
-    Stages_StageManager,
     TestWar_Model_TwWar,
-    Timer_TimerModel,
-    Timer_TimerProxy,
-    Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
-    UiBridges_LegacyScenePanelSync,
-    UiBridges_LegacyUiBridgeAdapter,
-    Users_Constants,
     Users_Model,
-    Users_Proxy,
     Utils_ClientErrorCode,
-    Utils_ServerErrorCode,
     WarOperations_AutoWarOpManager,
-    Wars_Constants,
     WarTypes_Constants,
-    WatchWar_Model_WwProxy,
 } from "../internal.ts";
 
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 import { SpmWarSaveSlotExtraData } from "../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 import type { GridMarkData } from "../proto/schema/CommonProto/Structure/GridMarkData.ts";
 import type { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
-
-const _NET_EVENTS: Networks_Manager.MsgListener[] = [
-    { msgCode : Networks_MessageCodes.MessageCodes.MsgCommonServerDisconnect, callback : _onMsgCommonServerDisconnect },
-];
-const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
-    { type : "NetworkConnected",                callback : _onNotifyNetworkConnected },
-    { type : "MsgUserLogin",                    callback : _onMsgUserLogin },
-    { type : "MsgUserLoginFailed",              callback : _onMsgUserLoginFailed },
-    { type : "MsgUserSilentLogin",              callback : _onMsgUserSilentLogin },
-    { type : "MsgUserSilentLoginFailed",        callback : _onMsgUserSilentLoginFailed },
-    { type : "MsgUserLogout",                   callback : _onMsgUserLogout },
-    { type : "MsgCommonLatestConfigVersion",    callback : _onMsgCommonLatestConfigVersion },
-];
-
-let _hasOnceWentToLobby = false;
-
-export function startGame(stage: Egret_Egret.Stage): void {
-    Networks_Manager.checkAndOverrideGameVersion();
-
-    doStartGame(stage);
-}
-
-async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
-    await initLangCommonText();
-    initListenerForWindowOnError();
-
-    UiBridges_LegacyUiBridgeAdapter.install();
-    UiBridges_LegacyScenePanelSync.install();
-    BaseWar_View_BwWarHudCoordinator.init();
-    Keyboard_KbManager.init();
-    Helpers_Compatibility.init();
-    Networks_Manager.addListeners(_NET_EVENTS);
-    Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, Helpers_GameFlow);
-    Ui_Utils_UiSizerHelpers.init();
-
-    Stages_EgretHost.initWebPlayer();
-    Stages_StageManager.init(stage);
-    await Promise.all([
-        LocalData_Storage.init(),
-        LocalData_DeprecatedStorage.init(),
-        ResManager.init(),
-    ]);
-    Stages_StageManager.setStageScale(LocalData_Storage.getStageScale());
-    try {
-        window.TW_APK_INJECT?.setScreenOrientation(LocalData_Storage.getScreenOrientation());
-    } catch {
-        // nothing to do
-    }
-
-    Lang_Utils.init();
-    GameConfigs_Gateway.init();
-    GameConfigs_Provider.init();
-    Networks_Manager.setFeedbackHandler({
-        onSendWhileDisconnected : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0014)),
-        onConnected             : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0007)),
-        onReconnecting          : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008)),
-        onServerError           : errorCode => UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode)),
-    });
-    Networks_Manager.init();
-    MultiPlayerWar_Model_MpwProxy.init();
-    MultiPlayerWar_Model_MpwModel.init();
-    Timer_TimerProxy.init();
-    Timer_TimerModel.init();
-    Users_Proxy.init();
-    Users_Model.init();
-    NormalMap_Model_NormalMapProxy.init();
-    NormalMap_Model_NormalMapModel.init();
-    MultiCustomRoom_Model_McrProxy.init();
-    MultiRankRoom_Model_MrrProxy.init();
-    MultiMatchRoom_Model_MmrProxy.init();
-    MultiFreeRoom_Model_MfrProxy.init();
-    CoopCustomRoom_Model_CcrProxy.init();
-    WatchWar_Model_WwProxy.init();
-    ReplayWar_Model_RwProxy.init();
-    ReplayWar_Model_RwModel.init();
-    HalfwayReplayWar_Model_HrwModel.init();
-    SinglePlayerMode_Model_SpmProxy.init();
-    SinglePlayerMode_Model_SpmModel.init();
-    SinglePlayerWars_ProviderForUnifiedWar.init();
-    SinglePlayerWars_ProviderForDualWars.init();
-    MapEditor_Models_MeProxy.init();
-    MapEditor_Models_MeModel.init();
-    Chat_Gateway.init();
-    Common_Model_CommonProxy.init();
-    Common_Model_CommonModel.init();
-    Broadcasts_Gateway.init();
-    ChangeLogs_Gateway.init();
-    Mail_Model_MailProxy.init();
-    Leaderboard_Model_LeaderboardProxy.init();
-    AutoTourneys_Mains_Gateway.init();
-    AutoTourneys_Rooms_Gateway.init();
-    Campaigns_Mains_Gateway.init();
-    Campaigns_Managements_Gateway.init();
-    RogueLike_Mains_Gateway.init();
-    RogueLike_Mains_Provider.init();
-    RogueLike_Managements_Gateway.init();
-    Gm_Model_GmProxy.init();
-
-    _removeLoadingDom();
-    gotoLogin();
-
-    await ResManager.loadMainRes();
-    if (_checkCanFirstGoToLobby()) {
-        gotoLobby();
-    }
-}
 
 export function gotoLogin(): void {
     _unloadAllWars();
@@ -206,7 +46,7 @@ export function gotoLogin(): void {
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 export function gotoLobby(): void {
-    _hasOnceWentToLobby = true;
+    AppSessions_AppCore.markEnteredLobby();
 
     _unloadAllWars();
     AppSessions_SceneStore.setScene({ type : "Lobby" });
@@ -492,108 +332,8 @@ export function gotoRlwCampPanel(): void {
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-// Callbacks.
-////////////////////////////////////////////////////////////////////////////////////////////////////
-function _onNotifyNetworkConnected(): void {
-    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const account = Users_Model.getSelfAccount();
-        if ((account != null) && (account.length > 0)) {
-            const password = Users_Model.getSelfPassword()
-                ?? (LocalData_Storage.getAccount() === account ? (LocalData_Storage.getPassword() || null) : null);
-            if ((password != null) && (password.length > 0)) {
-                Users_Model.setSelfPassword(password);
-                Users_Proxy.reqLogin(account, password, true);
-                return;
-            }
-        } else {
-            const silentToken = Users_Model.getSelfSilentLoginToken();
-            if (silentToken != null) {
-                Users_Proxy.reqUserSilentLogin(silentToken, true);
-                return;
-            }
-        }
-
-        _resetToLogin();
-    }
-}
-
-function _onMsgCommonServerDisconnect(): void {
-    // _hasOnceWentToLobby = false;
-    // UserModel.clearLoginInfo();
-    // gotoLogin();
-
-    UiBridges_AppUiBridge.showAlert({
-        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
-        getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0020),
-    });
-}
-
-function _onMsgUserLogin(): void {
-    if (_checkCanFirstGoToLobby()) {
-        gotoLobby();
-    } else {
-        const mcwWar = MultiPlayerWar_Model_MpwModel.getWar();
-        if (mcwWar) {
-            MultiPlayerWar_Model_MpwProxy.reqMpwCommonSyncWar(mcwWar, Wars_Constants.SyncRequestTypeId.ReconnectionRequest);
-        }
-        void RogueLike_Mains_Provider.recoverOnReconnect();
-    }
-}
-function _onMsgUserSilentLogin(): void {
-    _onMsgUserLogin();
-}
-function _onMsgUserLoginFailed(data: Notifications_Mapping.Mapping["MsgUserLoginFailed"]): void {
-    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const errorCode = data?.msg.getErrorCode();
-        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004) {
-            _resetToLogin();
-        }
-    }
-}
-function _onMsgUserSilentLoginFailed(data: Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]): void {
-    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const errorCode = data?.msg.getErrorCode();
-        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000) {
-            _resetToLogin();
-        }
-    }
-}
-
-function _onMsgUserLogout(): void {
-    _resetToLogin();
-}
-function _resetToLogin(): void {
-    _hasOnceWentToLobby = false;
-    Users_Model.updateOnMsgUserLogout();
-    RogueLike_Mains_Provider.resetUserSaveCache();
-    gotoLogin();
-}
-
-function _onMsgCommonLatestConfigVersion(): void {
-    if (_checkCanFirstGoToLobby()) {
-        gotoLobby();
-    }
-}
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
 // Other private functions.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-function _checkCanFirstGoToLobby(): boolean {
-    return (!_hasOnceWentToLobby)
-        && (Users_Model.getIsLoggedIn())
-        && (ResManager.checkIsLoadedMainResource());
-}
-
-function _removeLoadingDom(): void {
-    const document = window.document;
-    if (document) {
-        const outLoadingLayer = document.getElementById("outLoadingLayer");
-        if (outLoadingLayer) {
-            document.body.removeChild(outLoadingLayer);
-        }
-    }
-}
-
 function _unloadAllWars(): void {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
@@ -627,57 +367,6 @@ export function getOngoingWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseW
         ?? (SinglePlayerWars_ProviderForUnifiedWar.getWar())
         ?? (SinglePlayerWars_ProviderForDualWars.getOuterWar())
         ?? (MapEditor_Models_MeModel.getWar());
-}
-
-async function initLangCommonText(): Promise<void> {
-    try {
-        await Lang_CommonText.init();
-    } catch (error) {
-        console.error("Failed to load CommonText.", error);
-        const loadingText = document.getElementById("loadingTxt");
-        if (!loadingText) {
-            throw error;
-        }
-
-        const retryButton = document.createElement("button");
-        retryButton.textContent = "Retry";
-        retryButton.onclick = () => window.location.reload();
-        loadingText.replaceChildren("Failed to load language resources. Please retry. ", retryButton);
-    }
-}
-function initListenerForWindowOnError(): void {
-    window.onerror = (message, filename, row, col, err) => {
-        if (err) {
-            showErrorText(`ErrorCode: ${(err as AuxiliaryTypes_AuxiliaryTypes.CustomError).errorCode ?? `--`} \n${message} \n${err.stack ?? "No available call stack."}`);
-        } else {
-            showErrorText(`Unknown error.`);
-        }
-    };
-    window.addEventListener('unhandledrejection', (err) => {
-        const reason = err.reason;
-        if (reason instanceof Error) {
-            showErrorText(`ErrorCode: ${(reason as AuxiliaryTypes_AuxiliaryTypes.CustomError).errorCode ?? `--`} \nname: ${reason.name} \nmessage: ${reason.message} \nstack: ${reason.stack ?? "No available call stack."}`);
-        } else if ((typeof reason === `object`) && (reason !== null)) {
-            let errorText: string;
-            try {
-                errorText = JSON.stringify(reason);
-            } catch {
-                errorText = Object.prototype.toString.call(reason);
-            }
-            showErrorText(`Unhandled rejection, reason object: \n${errorText}`);
-        } else {
-            showErrorText(`Unhandled rejection. \ntype: ${typeof reason} \nreason: ${reason}`);
-        }
-    });
-}
-function showErrorText(text: string): void {
-    console.warn(text);
-    UiBridges_AppUiBridge.showError(text);
-    Chat_Gateway.reqChatAddMessage(
-        text.substring(0, Chat_Constants.Common.MaxErrorLength),
-        Chat_Constants.ToCategoryId.Private,
-        Users_Constants.Common.AdminUserId,
-    );
 }
 
 export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>): Promise<void> {

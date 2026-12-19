@@ -1,8 +1,10 @@
 import loadingIcon from './assets/resource/assets/texture/index/loadingIcon.png';
 import {
+    AppSessions_AppCore,
     Egret_Egret,
-    Helpers_FrameScheduler,
-    Helpers_GameFlow,
+    LocalData_Storage,
+    Stages_EgretHost,
+    UiBridges_LegacyUiShell,
 } from "./internal.ts";
 
 class Main extends Egret_Egret.DisplayObjectContainer {
@@ -26,23 +28,68 @@ class Main extends Egret_Egret.DisplayObjectContainer {
         //     // egret.ticker.resume();
         // };
 
-        Helpers_GameFlow.startGame(this.stage!);
+        void this._startGame(this.stage!);
+    }
+
+    private async _startGame(stage: Egret_Egret.Stage): Promise<void> {
+        UiBridges_LegacyUiShell.install();
+
+        let didLangTextFail = false;
+        const stageInitPromise = Stages_EgretHost.initStage(stage);
+        try {
+            await AppSessions_AppCore.bootstrap({
+                onLangTextError : error => {
+                    didLangTextFail = true;
+                    this._handleLangTextError(error);
+                },
+                onStorageReady : async () => {
+                    await stageInitPromise;
+                    Stages_EgretHost.applyStageScale(LocalData_Storage.getStageScale());
+                },
+                onBeforeFirstLoginScene : () => {
+                    this._removeLoadingDom();
+                },
+            });
+        } catch (error) {
+            stageInitPromise.catch(() => undefined);
+            throw error;
+        }
+        if (didLangTextFail) {
+            stageInitPromise.catch(() => undefined);
+            return;
+        }
+
+        await Stages_EgretHost.loadMainResources();
+        AppSessions_AppCore.setRendererReady(true);
+    }
+
+    private _handleLangTextError(error: unknown): void {
+        console.error("Failed to load CommonText.", error);
+        const loadingText = document.getElementById("loadingTxt");
+        if (!loadingText) {
+            throw error;
+        }
+
+        const retryButton = document.createElement("button");
+        retryButton.textContent = "Retry";
+        retryButton.onclick = () => window.location.reload();
+        loadingText.replaceChildren("Failed to load language resources. Please retry. ", retryButton);
+    }
+
+    private _removeLoadingDom(): void {
+        const doc = window.document;
+        if (doc) {
+            const outLoadingLayer = doc.getElementById("outLoadingLayer");
+            if (outLoadingLayer) {
+                doc.body.removeChild(outLoadingLayer);
+            }
+        }
     }
 }
 
 document.getElementById("logoCon")!.style.backgroundImage = "url(" + loadingIcon + ")";
 
-// Drive shared frame loops inside Egret's pre-render tick so layout (UiSizerHelpers) and tweens settle before WebGL draws each frame.
-Helpers_FrameScheduler.setExternalFrameDriver(onFrame => {
-    const tick = (timestamp: number): boolean => {
-        onFrame(timestamp);
-        return false;
-    };
-    Egret_Egret.startTick(tick, undefined);
-    return () => {
-        Egret_Egret.stopTick(tick, undefined);
-    };
-});
+Stages_EgretHost.installFrameDriver();
 
 Egret_Egret.runEgret({
     renderMode                 : "webgl",
