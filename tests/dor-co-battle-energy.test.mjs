@@ -45,6 +45,7 @@ const runtime = (async () => {
     },
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard: { checkCanCoOnboard: () => false },
     Destructions_Utils: { destroyUnitOnMapForWarDamageCalculator() {} },
     Visibilities_Utils: { getObserverTeamIndexListForUnitOnMap: () => null },
     Units_Constants: {
@@ -175,6 +176,7 @@ function createUnit({
     getIsInCoZone: () => inCoZone,
     checkCanCounterAttackByCo: () => canCounter,
     checkCanBeCounterAttackedByCo: () => true,
+    getCurrentPromotion: () => 0,
     getPromotionAttackBonus: () => 0,
     getPromotionDefenseBonus: () => 0,
     getAttackModifierByWeather: () => 0,

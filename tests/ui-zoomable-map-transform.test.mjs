@@ -396,14 +396,14 @@ const runtime = (async () => {
         Numbers_Constants               : "numbers/Constants",
         Numbers_Utils                   : "numbers/Utils",
         Geometries_Constants            : "geometries/Constants",
-        Geometries_Utils                : "geometries/Utils",
+        Geometries_Utils_Common         : "geometries/utils/Common",
         AuxiliaryTypes_GridIndex        : "auxiliaryTypes/GridIndex",
         AuxiliaryTypes_MapSize          : "auxiliaryTypes/MapSize",
         Tiles_Constants_Common          : "tiles/constants/Common",
         TileBases_Utils                 : "tileBases/Utils",
         TileDecorations_Utils           : "tileDecorations/Utils",
         TileObjects_Utils               : "tileObjects/Utils",
-        Geometries_BoardViewTransform   : "geometries/BoardViewTransform",
+        Geometries_Utils_BoardViewTransform   : "geometries/utils/BoardViewTransform",
         Tiles_TileViewData              : "tiles/TileViewData",
         Units_UnitViewData              : "units/UnitViewData",
     })) {
@@ -584,7 +584,7 @@ function buildSample5x3Data() {
 
 test("UiZoomableMap rotates and flips 5x3 map tiles, directional objects, borders, z-order, and units", async () => {
     const internal      = await runtime;
-    const Transform     = internal.Geometries_BoardViewTransform;
+    const Transform     = internal.Geometries_Utils_BoardViewTransform;
     const TransformId   = internal.Geometries_Constants.BoardViewTransformId;
     const MapSize       = internal.AuxiliaryTypes_MapSize.MapSize;
     const zoomMap       = new internal.Ui_Components_UiZoomableMap.UiZoomableMap();
@@ -703,7 +703,7 @@ test("UiZoomableMap rotates and flips 5x3 map tiles, directional objects, border
 
 test("UiZoomableMap refits at min scale and preserves viewport center when zoomed in with spacings", async () => {
     const internal      = await runtime;
-    const Transform     = internal.Geometries_BoardViewTransform;
+    const Transform     = internal.Geometries_Utils_BoardViewTransform;
     const TransformId   = internal.Geometries_Constants.BoardViewTransformId;
     const MapSize       = internal.AuxiliaryTypes_MapSize.MapSize;
     const zoomMap       = new internal.Ui_Components_UiZoomableMap.UiZoomableMap();

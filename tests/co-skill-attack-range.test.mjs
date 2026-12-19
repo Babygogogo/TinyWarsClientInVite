@@ -146,7 +146,7 @@ test('manual HP conditions waive the area check only for the skill user’s CO',
     const skillCfg = CoSkillCfg.decode(CoSkillCfg.fromJson({ instantManual: { unitAttributes: attributes } }).encode())
     const effect = enemy ? internal.CoSkills_Utils_InstantManual_UnitAttributes_EnemyHp : internal.CoSkills_Utils_InstantManual_UnitAttributes_SelfHp
     const changes = effect.executeAsLocalWar({
-      skillCfg, player, coGridIndexList: [new GridIndex(0, 0)], skillUserCoZoneRadius: radius, isFastExecute: true,
+      skillCfg, player, skillUserCoGridIndexList: [new GridIndex(0, 0)], skillUserCoZoneRadius: radius, isFastExecute: true,
     })
     assert.equal(changes.units.length, expectedChanges ?? (hp === 51 ? 0 : 1))
     return hp
@@ -185,11 +185,11 @@ test('manual HP conditions waive the area check only for the skill user’s CO',
       getGridIndex: () => new GridIndex(2, 0),
     },
     tileMap: { getTile: () => ({ getTileTypeId: () => tileCategory.included }) },
-    weatherTypeId: weatherCategory.included, coGridIndexList: [new GridIndex(0, 0)], coZoneRadius: 1, gameConfig,
+    weatherTypeId: weatherCategory.included, skillUserCoGridIndexList: [new GridIndex(0, 0)], skillUserCoZoneRadius: 1, gameConfig,
   }
   const { checkIsMeet } = internal.CoSkills_Utils_InstantManual_UnitAttributes_Conditions
-  assert.equal(checkIsMeet({ ...outsideArea, isCoOnboard: true }), true)
-  assert.equal(checkIsMeet({ ...outsideArea, isCoOnboard: false }), false)
+  assert.equal(checkIsMeet({ ...outsideArea, isSkillUserCoOnboard: true }), true)
+  assert.equal(checkIsMeet({ ...outsideArea, isSkillUserCoOnboard: false }), false)
 })
 
 test('tile income filters by tile, current weather and CO area, and multiplies matching effects', async () => {
@@ -565,7 +565,7 @@ test('tile repair uses the tile, current weather and CO area, with additive perc
         assert.equal(common.getRepairCosts() ?? null, null)
         return [[skill.getSkillId(), conditions.getCoSkillAreaTypeId(), repair.getOffset()]]
       })
-      assert.deepEqual(tileEffects, version === 'A0000000' ? [[61001002, 0, 2]]
+      assert.deepEqual(tileEffects, version === 'A0000000' ? [[61001002, 0, 2], [99990035, 2, 1]]
         : version === 'D0000000' ? [47000001, 47000101, 47000201].map(id => [id, 2, 1])
           : ['B0000001', 'B0000002'].includes(version) ? [47001001, 47001101, 47001201].map(id => [id, 2, 1]) : [])
       if (version === 'A0000000') {

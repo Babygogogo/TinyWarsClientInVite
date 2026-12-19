@@ -45,6 +45,7 @@ const runtime = (async () => {
     CoSkills_Utils_Persistent_SelfUnitPermanentAttributes_Cost: { getTotalMultiplier: () => 1, getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_SelfFund: { getTotalOffset: () => 0 },
     CoSkills_Utils_InstantMisc_AfterBattle_UnitPromotion: { getTotalOffset: () => 0 },
+    CoSkills_Utils_InstantMisc_AfterBattle_UnitCoOnboard: { checkCanCoOnboard: () => false },
     AuxiliaryTypes_ChangedThingsForWarOperation: {
       ChangedThingsForWarOperation: class {
         addUnit() {}
@@ -204,6 +205,7 @@ function createUnit({
     getIsCoOnboard: () => false,
     checkCanCounterAttackByCo: () => canCounter,
     checkCanBeCounterAttackedByCo: () => true,
+    getCurrentPromotion: () => 0,
     getPromotionAttackBonus: () => 0,
     getPromotionDefenseBonus: () => 0,
     getAttackModifierByWeather: () => 0,

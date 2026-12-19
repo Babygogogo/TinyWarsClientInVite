@@ -60,7 +60,7 @@ const runtime = (async () => {
         TileBases_Utils                 : "tileBases/Utils",
         TileDecorations_Utils           : "tileDecorations/Utils",
         TileObjects_Utils               : "tileObjects/Utils",
-        Geometries_BoardViewTransform   : "geometries/BoardViewTransform",
+        Geometries_Utils_BoardViewTransform   : "geometries/utils/BoardViewTransform",
     })) {
         internal[name] = loadSource(filename);
     }
@@ -73,7 +73,7 @@ const SWAPPING_TRANSFORM_IDS    = new Set([1, 3, 6, 7]); // Rotate90, Rotate270,
 
 test("board view transform coordinates, dimensions, and continuous round-trips on non-square map", async () => {
     const internal  = await runtime;
-    const Transform = internal.Geometries_BoardViewTransform;
+    const Transform = internal.Geometries_Utils_BoardViewTransform;
     const MapSize   = internal.AuxiliaryTypes_MapSize.MapSize;
     const GridIndex = internal.AuxiliaryTypes_GridIndex.GridIndex;
 
@@ -112,7 +112,7 @@ test("board view transform coordinates, dimensions, and continuous round-trips o
 
 test("screen-space incremental transform composition obeys D4 group laws", async () => {
     const internal  = await runtime;
-    const Transform = internal.Geometries_BoardViewTransform;
+    const Transform = internal.Geometries_Utils_BoardViewTransform;
     const MapSize   = internal.AuxiliaryTypes_MapSize.MapSize;
 
     const mapSize = new MapSize(5, 3);
@@ -171,7 +171,7 @@ test("screen-space incremental transform composition obeys D4 group laws", async
 
 test("Common.ts tile base, object, decoration, and cannon symmetry mappings hold across all 8 transforms", async () => {
     const internal      = await runtime;
-    const Transform     = internal.Geometries_BoardViewTransform;
+    const Transform     = internal.Geometries_Utils_BoardViewTransform;
     const TileCommon    = internal.Tiles_Constants_Common;
     const TileBases     = internal.TileBases_Utils;
     const TileObjects   = internal.TileObjects_Utils;

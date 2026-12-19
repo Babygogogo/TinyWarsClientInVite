@@ -546,7 +546,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const campPanel = new RlwCampPanelMod.Panel()
     campPanel.setPanelConfig('RlwCampPanel')
     for (const key of [
-      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
       '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
       '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
       '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
@@ -1004,7 +1004,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const campPanel = new context.exports.Panel()
   campPanel.setPanelConfig('RlwCampPanel')
   for (const key of [
-    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
     '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
     '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
     '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
@@ -1247,7 +1247,7 @@ test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list
   const campPanel = new context.exports.Panel()
   campPanel.setPanelConfig('RlwCampPanel')
   for (const key of [
-    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
     '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
     '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelNoOwned', '_groupMain', '_labelRightTitle', '_btnToggleRightMode',
     '_groupShop', '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_groupShopActions', '_btnReroll', '_btnToggleUnitAltShop', '_groupNextLevel', '_listStageLevel', '_groupLevelDetail', '_zoomMap',
@@ -1327,8 +1327,8 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
   const ownedDictMatch = dictSrc.match(/RlwOwnedTalentListPanel\s*:\s*\{[\s\S]*?\}/)
   assert.ok(ownedDictMatch, 'RlwOwnedTalentListPanel entry must exist in Dict.ts')
   assert.ok(
-    ownedDictMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud2'),
-    'RlwOwnedTalentListPanel must use DisplayLayerId.Hud2',
+    ownedDictMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud0'),
+    'RlwOwnedTalentListPanel must use DisplayLayerId.Hud0',
   )
 
   const noop = () => {}
@@ -1521,6 +1521,7 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     ownedListPanel._btnPreviousPlayer = makeTrackedBtn()
     ownedListPanel._btnNextPlayer = makeTrackedBtn()
     ownedListPanel._btnToggleOwnedListMode = makeTrackedBtn()
+    ownedListPanel._btnAllTalents = makeTrackedBtn()
     ownedListPanel._btnClose = {}
     ownedListPanel._labelNoOwned = makeTrackedLabel()
     ownedListPanel._listOwnedTalent = makeTrackedList()

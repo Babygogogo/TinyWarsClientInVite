@@ -1161,9 +1161,9 @@ test('Additional skill lists concatenate with base skills, affect zone/targets/r
   }), gcData, false)
   player.startRunning(war)
 
-  assert.deepEqual(Array.from(player.getCoSkills(SkillTypeId.Passive)), [1, 2, 2])
-  assert.deepEqual(Array.from(player.getCoCurrentSkills()), [1, 2, 2])
-  assert.deepEqual(Array.from(player.getCoSkills(SkillTypeId.Power)), [3, 4])
+  assert.deepEqual(Array.from(player.getCoSkills(SkillTypeId.Passive)), [2, 2, 1])
+  assert.deepEqual(Array.from(player.getCoCurrentSkills()), [2, 2, 1])
+  assert.deepEqual(Array.from(player.getCoSkills(SkillTypeId.Power)), [4, 3])
   assert.equal(player.checkHasZoneSkillForCurrentSkills(), true)
   // 0.8 * 0.5 * 0.5 = 0.2 (base + two duplicate additional skills stack)
   assert.ok(Math.abs(player.getUnitCostModifier(1) - 0.2) < 1e-9)

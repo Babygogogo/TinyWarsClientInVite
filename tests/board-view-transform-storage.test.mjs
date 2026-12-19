@@ -185,7 +185,7 @@ function createRuntime({ failLocalStorage = false } = {}) {
         ReplayWar_Model_RwWarBase: { RwWarBase },
         ReplayWar_Model_RwWar: { RwWar },
         SinglePlayerWars_War: { War: SinglePlayerWar },
-        MapEditor_Model_MeWar: { MeWar },
+        MapEditor_Models_MeWar: { MeWar },
         Users_Model: {
             getSelfUserId: () => selfUserId,
         },
@@ -198,7 +198,7 @@ function createRuntime({ failLocalStorage = false } = {}) {
     });
 
     internal.Geometries_Constants = loadSource("geometries/Constants.ts", internal, { windowObj, protoStub });
-    internal.Geometries_BoardViewTransform = loadSource("geometries/BoardViewTransform.ts", internal, { windowObj, protoStub });
+    internal.Geometries_Utils_BoardViewTransform = loadSource("geometries/utils/BoardViewTransform.ts", internal, { windowObj, protoStub });
     internal.LocalData_Utils = loadSource("localData/Utils.ts", internal, { windowObj, protoStub });
     internal.Egret_LocalStorage = loadSource("egret/LocalStorage.ts", internal, { windowObj, protoStub });
     internal.LocalData_Storage = loadSource("localData/Storage.ts", internal, { windowObj, protoStub });
@@ -215,7 +215,7 @@ function createRuntime({ failLocalStorage = false } = {}) {
 
 test("checkIsValidBoardViewTransformId accepts 0..7 and rejects non-integers or out-of-range ids", () => {
     const { internal } = createRuntime();
-    const { checkIsValidBoardViewTransformId } = internal.Geometries_BoardViewTransform;
+    const { checkIsValidBoardViewTransformId } = internal.Geometries_Utils_BoardViewTransform;
 
     for (let id = 0; id <= 7; ++id) {
         assert.equal(checkIsValidBoardViewTransformId(id), true);
@@ -295,7 +295,7 @@ test("WarView auto-loads, auto-saves, shares MPW/HRW by warId, skips RwWar repla
         BaseWar_View_WarView,
         HalfwayReplayWar_Model_HrwWar,
         LocalData_Storage,
-        MapEditor_Model_MeWar,
+        MapEditor_Models_MeWar,
         MultiCustomWar_Model_McwWar,
         ReplayWar_Model_RwWar,
         SinglePlayerWars_War,
@@ -399,7 +399,7 @@ test("WarView auto-loads, auto-saves, shares MPW/HRW by warId, skips RwWar repla
     assert.equal(LocalData_Storage.getSpwBoardViewTransformId(88, 5), 6);
 
     // 5. Non-persisted war mode (MeWar) defaults to Identity and does not persist
-    const meWar = createWarStub(MapEditor_Model_MeWar.MeWar);
+    const meWar = createWarStub(MapEditor_Models_MeWar.MeWar);
     const meView = new BaseWar_View_WarView.WarView();
     meView.init(meWar);
     assert.equal(meView.getBoardViewTransformId(), 0);

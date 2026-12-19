@@ -138,6 +138,7 @@ function createTurnManager({ units, skills, skillCfgs, fund = 100000 }) {
     getCoGridIndexListOnMap: () => [],
     getFund() { return this.fund },
     setFund(value) { this.fund = value },
+    addAndValidateFund(offset) { this.fund += offset },
   }
   const war = {
     getPlayer: () => player,

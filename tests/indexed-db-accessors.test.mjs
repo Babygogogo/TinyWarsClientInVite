@@ -36,7 +36,7 @@ function testDatabases(name, callback) {
       storageName: `LocalData_${prefix}Storage`,
       accessorName: `LocalData_${prefix}IndexedDbAccessor`,
       logPrefix: deprecated ? 'Deprecated IndexedDB' : 'IndexedDB',
-      storeCount: deprecated ? 3 : 17,
+      storeCount: deprecated ? 3 : 19,
     }))
   }
 }
@@ -160,18 +160,18 @@ test('IndexedDB accessors keep separate connections and legacy upgrades preserve
     },
   })
   const {
-    LocalData_Constants: constants,
+    LocalData_Utils: utils,
     LocalData_Storage: current,
     LocalData_DeprecatedStorage: legacy,
   } = await load(path.join(root, 'src', 'internal.ts'))
   await legacy.init()
-  const oldConnection = databases.get(constants.OldDatabaseName)
+  const oldConnection = databases.get(utils.getOldDatabaseName())
   assert.equal(oldConnection.created.length, 3)
   await legacy.init()
   assert.equal(oldConnection.created.length, 3, 'Existing legacy stores must not be recreated')
   assert.deepEqual(oldConnection.deleted, [])
   await current.init()
-  const newConnection = databases.get(constants.NewDatabaseName)
+  const newConnection = databases.get(utils.getNewDatabaseName())
   assert.notEqual(newConnection.database, oldConnection.database)
   for (const [storage, connection] of [[legacy, oldConnection], [current, newConnection]]) {
     const stores = Object.entries(storage).filter(([name]) => name.startsWith('Store'))
@@ -179,9 +179,9 @@ test('IndexedDB accessors keep separate connections and legacy upgrades preserve
     assert.equal(connection.getReadCount(), stores.length)
   }
   assert.deepEqual(opened, [
-    [constants.OldDatabaseName, 5],
-    [constants.OldDatabaseName, 5],
-    [constants.NewDatabaseName, constants.NewDatabaseVersion],
+    [utils.getOldDatabaseName(), 5],
+    [utils.getOldDatabaseName(), 5],
+    [utils.getNewDatabaseName(), utils.getNewDatabaseVersion()],
   ])
 })
 
