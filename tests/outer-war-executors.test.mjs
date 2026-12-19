@@ -197,15 +197,14 @@ test('ending a turn forwards the execution mode before refreshing visibility', a
       })
       state.war.getTurnManager = () => ({})
       state.dependencies.Players_Constants = { PlayerIndex: { Neutral: 0 }, AliveStateId: { Dead: 0 } }
-      state.dependencies.GamePanels_Dict = { getDict: () => ({ BwBeginTurnPanel: 'begin' }) }
-      state.dependencies.GamePanels_Manager = {
-        openPanel: (_, { callbackOnFinish }) => {
+      state.dependencies.UiBridges_WarUiBridge = {
+        showBeginTurn: () => new Promise(resolve => {
           state.events.push(['popup'])
           queueMicrotask(() => {
             state.events.push(['popupFinished'])
-            callbackOnFinish()
+            resolve()
           })
-        },
+        }),
       }
       state.dependencies.Turns_Phases_Handler = {
         endPhaseStandbyAsOuterWar: async (_, action, fast) => {
@@ -228,7 +227,7 @@ test('ending a turn forwards the execution mode before refreshing visibility', a
       state.action.getWarEventId = () => 42
       state.dependencies.Lang_TextType = { TextType: { B0451: 'event' } }
       state.dependencies.Lang_Utils = { getText: () => 'event' }
-      state.dependencies.FloatText = { show: text => state.events.push(['desc', text]) }
+      state.dependencies.UiBridges_AppUiBridge = { showToast: text => state.events.push(['desc', text]) }
       state.war.getView = () => ({ updatePersistentText: () => state.events.push(['text']) })
       state.war.getWarEventManager = () => ({
         updateWarEventCalledCountOnCall: id => state.events.push(['count', id]),
@@ -252,7 +251,7 @@ test('ending a turn forwards the execution mode before refreshing visibility', a
       Object.setPrototypeOf(state.war, state.dependencies.SinglePlayerWars_War.War.prototype)
       state.dependencies.Lang_TextType = { TextType: { B0087: 'ended' } }
       state.dependencies.Lang_Utils = { getText: () => 'ended' }
-      state.dependencies.FloatText = { show: text => state.events.push(['desc', text]) }
+      state.dependencies.UiBridges_AppUiBridge = { showToast: text => state.events.push(['desc', text]) }
       state.war.setIsEnded = value => state.events.push(['ended', value])
       await loadExecutor('SystemEndWar', state.dependencies)(state.war, state.action, isFast)
       assert.deepEqual(state.events, [

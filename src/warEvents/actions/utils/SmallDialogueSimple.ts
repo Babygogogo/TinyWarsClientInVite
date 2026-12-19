@@ -3,10 +3,9 @@ import {
     Dialogues_Constants,
     Lang_Utils,
     Players_Utils_Common,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Players_Constants,
     Lang_Constants, Lang_TextType,
+    UiBridges_WarUiBridge,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -198,12 +197,9 @@ export async function executeAsLocalWar(action: WeaSmallDialogueSimple, war: Bas
         return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();
     }
 
-    await new Promise<void>(resolve => {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwSmallDialoguePanel, {
-            war             : war,
-            actionData      : action,
-            callbackOnClose : () => resolve(),
-        });
+    await UiBridges_WarUiBridge.showSmallDialogue({
+        war        : war,
+        actionData : action,
     });
 
     return new AuxiliaryTypes_ChangedThingsForWarOperation.ChangedThingsForWarOperation();

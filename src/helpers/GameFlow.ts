@@ -3,6 +3,7 @@ import {
     AutoTourneys_Rooms_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
+    BaseWar_View_BwWarHudCoordinator,
     Broadcasts_Gateway,
     Campaigns_Mains_Gateway,
     Campaigns_Managements_Gateway,
@@ -116,6 +117,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     initListenerForWindowOnError();
 
     UiBridges_LegacyUiBridgeAdapter.install();
+    BaseWar_View_BwWarHudCoordinator.init();
     Keyboard_KbManager.init();
     Helpers_Compatibility.init();
     Networks_Manager.addListeners(_NET_EVENTS);

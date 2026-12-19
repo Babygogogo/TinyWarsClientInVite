@@ -1,12 +1,12 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
-    FloatText,
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     ReplayWar_Model_RwWar,
     RogueLike_Utils,
     SinglePlayerWars_War,
+    UiBridges_AppUiBridge,
     Utils_ClientErrorCode,
     WarOperations_Executors_Types,
     WarOperations_Executors_Utils_Common,
@@ -27,7 +27,7 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPl
     });
 
     if (!isFast) {
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));
     }
 
     war.updateTilesAndUnitsOnVisibilityChanged(isFast);
@@ -108,7 +108,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     }), !isFast);
 
     if (!isFast) {
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerOpenedTalentDraw, playerInTurn.getPlayerIndex()));
     }
 
     war.updateTilesAndUnitsOnVisibilityChanged(isFast);

@@ -488,6 +488,7 @@ export * as GameModes_Utils from "./gameModes/Utils.ts";
 export * as GamePanels_Dict from "./gamePanels/Dict.ts";
 export * as GamePanels_Manager from "./gamePanels/Manager.ts";
 export * as UiBridges_LegacyUiBridgeAdapter from "./uiBridges/LegacyUiBridgeAdapter.ts";
+export * as BaseWar_View_BwWarHudCoordinator from "./baseWar/view/BwWarHudCoordinator.ts";
 export * as GamePanels_Types from "./gamePanels/Types.ts";
 export * as GameVersions_Constants from "./gameVersions/Constants.ts";
 export * as GameVersions_Types from "./gameVersions/Types.ts";

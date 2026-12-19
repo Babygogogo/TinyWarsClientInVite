@@ -1,8 +1,6 @@
 import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_ThingsForMovePath,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
@@ -12,6 +10,7 @@ import {
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
+    UiBridges_WarUiBridge,
     Units_Constants,
     Users_Model,
     Utils_ClientErrorCode,
@@ -55,15 +54,12 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoUn
                     );
                     const rawNewCapturePoint   = tileDataAfterAction.getCurrentCapturePoint();
 
-                    await new Promise<void>(resolve => {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCaptureProgressPanel, {
-                            maxValue     : maxCapturePoint,
-                            currentValue : currentCapturePoint,
-                            newValue     : rawNewCapturePoint > currentCapturePoint
-                                ? rawNewCapturePoint
-                                : Math.max(rawNewCapturePoint, maxCapturePoint),
-                            callbackOnFinish : () => resolve(),
-                        });
+                    await UiBridges_WarUiBridge.showCaptureProgress({
+                        maxValue     : maxCapturePoint,
+                        currentValue : currentCapturePoint,
+                        newValue     : rawNewCapturePoint > currentCapturePoint
+                            ? rawNewCapturePoint
+                            : Math.max(rawNewCapturePoint, maxCapturePoint),
                     });
                 }
             },
@@ -204,13 +200,10 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
                 updateViewAfterMove : false,
             });
             if (isSelfInTurn) {
-                await new Promise<void>(resolve => {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCaptureProgressPanel, {
-                        maxValue         : maxCapturePoint,
-                        newValue         : newCapturePoint,
-                        currentValue     : currentCapturePoint,
-                        callbackOnFinish : () => resolve(),
-                    });
+                await UiBridges_WarUiBridge.showCaptureProgress({
+                    maxValue     : maxCapturePoint,
+                    newValue     : newCapturePoint,
+                    currentValue : currentCapturePoint,
                 });
             }
             focusUnit.flushDataToView();

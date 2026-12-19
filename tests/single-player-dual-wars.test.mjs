@@ -461,8 +461,10 @@ test('victory validation retains the authoritative war even when leaving the gam
       RogueLike_War: { War: class {} },
       SingleFreeWars_War: { War: Free },
       Players_Constants: { AliveStateId: { Dead: 0 } },
-      GamePanels_Dict: { getDict: () => ({ CommonAlertPanel: 'alert', CommonConfirmPanel: 'confirm' }) },
-      GamePanels_Manager: { openPanel: (name, data) => panels.push({ name, data }) },
+      UiBridges_AppUiBridge: {
+        showAlert: data => panels.push({ name: 'alert', data }),
+        showConfirm: data => panels.push({ name: 'confirm', data }),
+      },
       Helpers_GameFlow: {
         gotoLobby: () => { activeInner = undefined },
         gotoCampaignCreateMapsPanel: () => { activeInner = undefined },
@@ -505,11 +507,14 @@ test('roguelike victory waits for alert confirmation before submitting validatio
     RogueLike_War: { War: RogueLike },
     SingleFreeWars_War: { War: Free },
     Players_Constants: { AliveStateId: { Dead: 0 } },
-    GamePanels_Dict: { getDict: () => ({ CommonAlertPanel: 'alert', CommonBlockPanel: 'block' }) },
-    GamePanels_Manager: {
-      openPanel: (name, data) => {
-        panels.push({ name, data })
-        events.push(`open:${name}`)
+    UiBridges_AppUiBridge: {
+      showAlert: data => {
+        panels.push({ name: 'alert', data })
+        events.push('open:alert')
+      },
+      openBlock: data => {
+        panels.push({ name: 'block', data })
+        events.push('open:block')
       },
     },
     Helpers_GameFlow: {

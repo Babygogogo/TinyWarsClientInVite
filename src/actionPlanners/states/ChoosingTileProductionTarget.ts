@@ -1,8 +1,6 @@
 import {
     ActionPlanners_Constants,
     ActionPlanners_States_Idle,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Misc,
     MapEditor_Models_MeWar,
     Sounds_Constants,
@@ -90,14 +88,11 @@ export class ChoosingTileProductionTarget implements ActionPlanners_States_IStat
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     public doApplyOnTap(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
         actionPlanner.clearAllDataForStates();
+        actionPlanner.setTileProductionGridIndex(gridIndex);
         actionPlanner.setStateId(ActionPlanners_Constants.StateId.ChoosingTileProductionTarget);
         actionPlanner.updateView();
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwProduceUnitPanel, {
-            gridIndex : gridIndex,
-            war       : actionPlanner.getWar(),
-        });
     }
 
     public doApplyOnDrag(): void {

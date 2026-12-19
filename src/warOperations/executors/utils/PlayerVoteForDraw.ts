@@ -1,5 +1,4 @@
 import {
-    FloatText,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
@@ -8,6 +7,7 @@ import {
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
+    UiBridges_AppUiBridge,
     WarOperations_Executors_Types,
     WarOperations_Executors_Utils_Common,
     type BaseWar_Model_War,
@@ -20,7 +20,7 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPl
     if (!isFast) {
         const desc = await getDesc(war, action);
         if (desc) {
-            FloatText.show(desc);
+            UiBridges_AppUiBridge.showToast(desc);
         }
     }
 
@@ -80,7 +80,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     if (!isFast) {
         const desc = await getDesc(war, action);
         if (desc) {
-            FloatText.show(desc);
+            UiBridges_AppUiBridge.showToast(desc);
         }
     }
 

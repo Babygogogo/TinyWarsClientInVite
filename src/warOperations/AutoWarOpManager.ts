@@ -2,9 +2,6 @@ import {
     Bots_Bot,
     Campaigns_Mains_Gateway,
     Campaigns_Wars_War,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_GameFlow,
     Helpers_Misc,
     Lang_TextType,
@@ -21,6 +18,7 @@ import {
     SinglePlayerWars_War,
     SingleRankedWars_War,
     Turns_Constants,
+    UiBridges_AppUiBridge,
     Users_Model,
     Users_Utils,
     Utils_ClientErrorCode,
@@ -134,13 +132,13 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
         ? war.getSaveSlotExtraData()?.getMpwWarId()
         : null;
     if (mpwWarId != null) {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+        UiBridges_AppUiBridge.showConfirm({
             getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
             getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0964),
             getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0711),
             getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B1446),
             callback          : async () => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+                UiBridges_AppUiBridge.openBlock({
                     title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
                 });
@@ -149,10 +147,10 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                 if (warData) {
                     Helpers_GameFlow.gotoMultiPlayerWar(warData);
                 } else {
-                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
                 }
 
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+                UiBridges_AppUiBridge.closeBlock();
             },
             callbackOnCancel : () => {
                 war.setIsEnded(false);
@@ -170,13 +168,13 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
             && (humanPlayer != null)
             && (humanPlayer.getAliveState() !== Players_Constants.AliveStateId.Dead);
         if (isVictory) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1043),
                 callback   : () => {
                     RogueLike_Mains_Gateway.reqRlwSubmitLevelClear(war);
                     Helpers_GameFlow.gotoRlwCampPanel();
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+                    UiBridges_AppUiBridge.openBlock({
                         title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
                         content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
                     });
@@ -191,7 +189,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                     ? Lang_Utils.getText(Lang_TextType.TextType.A0035)
                     : Lang_Utils.getText(Lang_TextType.TextType.A0023));
             if (RogueLike_Mains_Provider.checkHasValidWarSave(worldSave, warSave) && (warSave != null)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => endMessage,
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwLoadWarSave),
@@ -207,14 +205,14 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                     callbackOnCancel : () => Helpers_GameFlow.gotoRlwCampPanel(),
                 });
             } else {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => endMessage,
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.RlwRestartLevel),
                     getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.RlwAbandonRun),
                     callback          : () => Helpers_GameFlow.gotoRlwCampPanel(),
                     callbackOnCancel  : () => {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.RlwAbandonRun),
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1031),
                             callback   : () => {
@@ -229,7 +227,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
         }
     } else {
         if (war.getDrawVoteManager().checkIsDraw()) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0030),
                 callback   : () => Helpers_GameFlow.gotoLobby(),
@@ -237,14 +235,14 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
         } else {
             const humanPlayerArray = war.getPlayerManager().getHumanPlayers();
             if (humanPlayerArray.length <= 0) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                UiBridges_AppUiBridge.showAlert({
                     getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                     callback   : () => Helpers_GameFlow.gotoLobby(),
                 });
             } else {
                 if (humanPlayerArray.every(v => v.getAliveState() === Players_Constants.AliveStateId.Dead)) {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                    UiBridges_AppUiBridge.showAlert({
                         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                         getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0023),
                         callback   : () => Helpers_GameFlow.gotoLobby(),
@@ -253,7 +251,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                     if (war instanceof SingleRankedWars_War.War) {
                         const turnIndex     = war.getTurnManager().getTurnIndex();
                         const actionsCount  = war.getExecutedOperationManager().getExecutedOperationsCount();
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                        UiBridges_AppUiBridge.showAlert({
                             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                             getContent : () => Lang_Utils.getFormattedText(
                                 Lang_TextType.TextType.F0127,
@@ -266,7 +264,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                             callback : () => {
                                 Helpers_GameFlow.gotoLobby();
 
-                                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                                UiBridges_AppUiBridge.showConfirm({
                                     getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0277),
                                     callback   : () => {
                                         SinglePlayerMode_Model_SpmProxy.reqSpmValidateSrw(war);
@@ -279,7 +277,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                         const turnIndex     = war.getTurnManager().getTurnIndex();
                         const actionsCount  = war.getExecutedOperationManager().getExecutedOperationsCount();
                         const newScore      = war.calculateTotalScore();
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                        UiBridges_AppUiBridge.showAlert({
                             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                             getContent : () => Lang_Utils.getFormattedText(
                                 Lang_TextType.TextType.F0127,
@@ -306,7 +304,7 @@ function checkAndEndWar(war: SinglePlayerWars_War.War): boolean {
                         });
 
                     } else {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                        UiBridges_AppUiBridge.showAlert({
                             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0022),
                             callback   : () => Helpers_GameFlow.gotoLobby(),

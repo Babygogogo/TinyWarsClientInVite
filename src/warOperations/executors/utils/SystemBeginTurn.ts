@@ -1,7 +1,4 @@
 import {
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -12,6 +9,8 @@ import {
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
     Turns_Phases_Handler,
+    UiBridges_AppUiBridge,
+    UiBridges_WarUiBridge,
     WarOperations_Executors_Types,
     WarOperations_Executors_Utils_Common,
     type BaseWar_Model_War,
@@ -29,18 +28,15 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoSy
         ) {
             const nickname = await playerInTurn.getNickname();
             if ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (!LocalData_Storage.getIsShowReplayTurnStartPopup())) {
-                FloatText.show(`[P${playerIndex} ${nickname}] ${Lang_Utils.getText(Lang_TextType.TextType.B0679)}`);
+                UiBridges_AppUiBridge.showToast(`[P${playerIndex} ${nickname}] ${Lang_Utils.getText(Lang_TextType.TextType.B0679)}`);
             } else {
-                await new Promise<void>(resolve => {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBeginTurnPanel, {
-                        gameConfig        : war.getGcData(),
-                        playerIndex       : playerIndex,
-                        teamIndex         : playerInTurn.getTeamIndex(),
-                        nickname          : nickname,
-                        coId              : playerInTurn.getCoId(),
-                        unitAndTileSkinId : playerInTurn.getUnitAndTileSkinId(),
-                        callbackOnFinish  : () => resolve(),
-                    });
+                await UiBridges_WarUiBridge.showBeginTurn({
+                    gameConfig        : war.getGcData(),
+                    playerIndex       : playerIndex,
+                    teamIndex         : playerInTurn.getTeamIndex(),
+                    nickname          : nickname,
+                    coId              : playerInTurn.getCoId(),
+                    unitAndTileSkinId : playerInTurn.getUnitAndTileSkinId(),
                 });
             }
         }
@@ -85,18 +81,15 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
         ) {
             const nickname = await playerInTurn.getNickname();
             if ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (!LocalData_Storage.getIsShowReplayTurnStartPopup())) {
-                FloatText.show(`[P${playerIndex} ${nickname}] ${Lang_Utils.getText(Lang_TextType.TextType.B0679)}`);
+                UiBridges_AppUiBridge.showToast(`[P${playerIndex} ${nickname}] ${Lang_Utils.getText(Lang_TextType.TextType.B0679)}`);
             } else {
-                await new Promise<void>(resolve => {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBeginTurnPanel, {
-                        gameConfig        : war.getGcData(),
-                        playerIndex       : playerIndex,
-                        teamIndex         : playerInTurn.getTeamIndex(),
-                        nickname          : nickname,
-                        coId              : playerInTurn.getCoId(),
-                        unitAndTileSkinId : playerInTurn.getUnitAndTileSkinId(),
-                        callbackOnFinish  : () => resolve(),
-                    });
+                await UiBridges_WarUiBridge.showBeginTurn({
+                    gameConfig        : war.getGcData(),
+                    playerIndex       : playerIndex,
+                    teamIndex         : playerInTurn.getTeamIndex(),
+                    nickname          : nickname,
+                    coId              : playerInTurn.getCoId(),
+                    unitAndTileSkinId : playerInTurn.getUnitAndTileSkinId(),
                 });
             }
         }
