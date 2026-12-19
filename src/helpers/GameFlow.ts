@@ -1,4 +1,6 @@
 import {
+    AppSessions_SceneStore,
+    type AppSessions_SceneTypes,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -16,9 +18,6 @@ import {
     type Egret_Egret,
     GameConfigs_Gateway,
     GameConfigs_Provider,
-    GamePanels_Dict,
-    GamePanels_Manager,
-    type GamePanels_Types,
     type Geometries_Constants,
     Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
@@ -75,6 +74,7 @@ import {
     Timer_TimerProxy,
     Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
+    UiBridges_LegacyScenePanelSync,
     UiBridges_LegacyUiBridgeAdapter,
     Users_Constants,
     Users_Model,
@@ -118,6 +118,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     initListenerForWindowOnError();
 
     UiBridges_LegacyUiBridgeAdapter.install();
+    UiBridges_LegacyScenePanelSync.install();
     BaseWar_View_BwWarHudCoordinator.init();
     Keyboard_KbManager.init();
     Helpers_Compatibility.init();
@@ -198,47 +199,17 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
 }
 
 export function gotoLogin(): void {
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
+    _unloadAllWars();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().UserLoginBackgroundPanel,
-        GamePanels_Dict.getDict().UserLoginPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserLoginBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserLoginPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({ type : "Login" });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 export function gotoLobby(): void {
     _hasOnceWentToLobby = true;
 
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BroadcastPanel,
-        GamePanels_Dict.getDict().LobbyBackgroundPanel,
-        GamePanels_Dict.getDict().LobbyBottomPanel,
-        GamePanels_Dict.getDict().LobbyTopPanel,
-        GamePanels_Dict.getDict().LobbyTopRightPanel,
-        GamePanels_Dict.getDict().LobbyPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopRightPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyPanel, void 0);
+    _unloadAllWars();
+    AppSessions_SceneStore.setScene({ type : "Lobby" });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
@@ -251,18 +222,10 @@ export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BwBackgroundPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwTopPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwSidePanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ActionPlannerPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({
+        type : "MultiPlayerWar",
+        war  : war,
+    });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -278,17 +241,10 @@ export async function gotoReplayWar(warData: SerialWar, replayId: number): Promi
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BwBackgroundPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwTopPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ActionPlannerPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({
+        type : "ReplayWar",
+        war  : war,
+    });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -304,17 +260,10 @@ export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BwBackgroundPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().HrwTopPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ActionPlannerPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({
+        type : "HalfwayReplayWar",
+        war  : war,
+    });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -351,18 +300,10 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BwBackgroundPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpwTopPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpwSidePanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ActionPlannerPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({
+        type : "SinglePlayerWar",
+        war  : war,
+    });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -392,17 +333,10 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BwBackgroundPanel,
-        GamePanels_Dict.getDict().BroadcastPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MeTopPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwWarPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ActionPlannerPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwTileBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwUnitBriefPanel, { war : war });
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
+    AppSessions_SceneStore.setScene({
+        type : "MapEditorWar",
+        war  : war,
+    });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForMapEditor());
 }
@@ -426,7 +360,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
     } else if ((warType === WarTypes_Constants.WarTypeId.RlwFog) || (warType === WarTypes_Constants.WarTypeId.RlwStd)) {
         gotoRlwCampPanel();
     } else if (warType === WarTypes_Constants.WarTypeId.Me) {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, {
+        UiBridges_AppUiBridge.chooseSingleMapEditorSlot({
             currentSlotIndex     : 0,
             needConfirmOverwrite : false,
             needNonEmptySlot     : false,
@@ -437,7 +371,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
                 const reviewStatus              = mapEditorData?.reviewStatus;
                 const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent ?? null;
                 if (reviewStatus === Maps_Constants.ReviewStatus.Rejected) {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                    UiBridges_AppUiBridge.showAlert({
                         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0305),
                         getContent : () => mapEditorData?.reviewComment || Lang_Utils.getText(Lang_TextType.TextType.None),
                         callback   : () => {
@@ -451,7 +385,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
                         },
                     });
                 } else if (reviewStatus === Maps_Constants.ReviewStatus.Accepted) {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+                    UiBridges_AppUiBridge.showAlert({
                         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0326),
                         getContent : () => mapEditorData?.reviewComment || Lang_Utils.getText(Lang_TextType.TextType.None),
                         callback   : () => {
@@ -474,7 +408,7 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
                             gridMarkData              : mapEditorData?.gridMarkData,
                         });
                     } else {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.R0015),
                             callback   : () => {
                                 gotoMapEditorWar({
@@ -495,83 +429,66 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
     }
 }
 export function gotoRwReplayListPanel(openData?: ReplayWar_Types.ReplayListOpenData): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwReplayListPanel, openData ?? {
-        filter               : null,
-        usePreviousFilter    : true,
-        usePreviousPageIndex : true,
+    _enterLobbySubScene({
+        type     : "RwReplayList",
+        openData : openData ?? {
+            filter               : null,
+            usePreviousFilter    : true,
+            usePreviousPageIndex : true,
+        },
     });
 }
 export function gotoWatchWarListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwOngoingWarsPanel, void 0);
+    _enterLobbySubScene({ type : "WatchWarList" });
 }
 
 export function gotoMcrRoomInfoPanel(roomId: number): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrRoomInfoPanel, { roomId : roomId });
+    _enterLobbySubScene({
+        type   : "McrRoomInfo",
+        roomId : roomId,
+    });
 }
 export function gotoCcrRoomInfoPanel(roomId: number): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrRoomInfoPanel, { roomId : roomId });
+    _enterLobbySubScene({
+        type   : "CcrRoomInfo",
+        roomId : roomId,
+    });
 }
 export function gotoMfrRoomInfoPanel(roomId: number): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrRoomInfoPanel, { roomId : roomId });
+    _enterLobbySubScene({
+        type   : "MfrRoomInfo",
+        roomId : roomId,
+    });
 }
 
 export async function gotoMfrCreateSettingsPanel(warData: SerialWar): Promise<void> {
-    MultiPlayerWar_Model_MpwModel.unloadWar();
-    ReplayWar_Model_RwModel.unloadWar();
-    HalfwayReplayWar_Model_HrwModel.unloadWar();
-    SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
-    SinglePlayerWars_ProviderForDualWars.unloadWar();
-    MapEditor_Models_MeModel.unloadWar();
-
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BroadcastPanel,
-        GamePanels_Dict.getDict().LobbyTopRightPanel,
-        GamePanels_Dict.getDict().LobbyBackgroundPanel,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopRightPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBackgroundPanel, void 0);
-
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrCreateSettingsPanel, {
-        roomCreator : new MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator(
-            await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())),
-            warData,
-        ),
+    const roomCreator = new MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator(
+        await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())),
+        warData,
+    );
+    _enterLobbySubScene({
+        type        : "MfrCreateSettings",
+        roomCreator : roomCreator,
     });
-
-    Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 
 export function gotoSrrCreateMapListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
-        mapFilter            : null,
-        mapSorter            : null,
-        usePreviousFilter    : true,
-        usePreviousPageIndex : true,
-    });
+    _enterLobbySubScene({ type : "SrrCreateMapList" });
 }
 
 export function gotoCampaignCreateMapsPanel(campaignId: number): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateMapsPanel, {
+    _enterLobbySubScene({
+        type       : "CampaignCreateMaps",
         campaignId : campaignId,
     });
 }
 
 export function gotoRlwCampaignListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
+    _enterLobbySubScene({ type : "RlwCampaignList" });
 }
 
 export function gotoRlwCampPanel(): void {
-    unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampPanel, void 0);
+    _enterLobbySubScene({ type : "RlwCamp" });
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -605,7 +522,7 @@ function _onMsgCommonServerDisconnect(): void {
     // UserModel.clearLoginInfo();
     // gotoLogin();
 
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+    UiBridges_AppUiBridge.showAlert({
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
         getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0020),
     });
@@ -677,34 +594,30 @@ function _removeLoadingDom(): void {
     }
 }
 
-export function unloadAllWarsAndOpenCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<unknown>[] = []): void {
+function _unloadAllWars(): void {
     MultiPlayerWar_Model_MpwModel.unloadWar();
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
+}
 
-    GamePanels_Manager.closeAllPanelsExcept([
-        GamePanels_Dict.getDict().BroadcastPanel,
-        GamePanels_Dict.getDict().LobbyBackgroundPanel,
-        GamePanels_Dict.getDict().LobbyTopRightPanel,
-        ...extraPanelExceptions,
-    ]);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BroadcastPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBackgroundPanel, void 0);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopRightPanel, void 0);
-
+function _enterLobbySubScene(scene: AppSessions_SceneTypes.AppScene): void {
+    _unloadAllWars();
+    AppSessions_SceneStore.setScene(scene);
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 
+export function unloadAllWarsAndOpenCommonPanels(): void {
+    _enterLobbySubScene({ type : "LobbyShell" });
+}
+
 function _gotoMpwMyWarListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
+    _enterLobbySubScene({ type : "MpwMyWarList" });
 }
 function _gotoSpmWarListPanel(): void {
-    unloadAllWarsAndOpenCommonPanels();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmWarListPanel, void 0);
+    _enterLobbySubScene({ type : "SpmWarList" });
 }
 
 export function getOngoingWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseWar_Model_War.War> {
@@ -759,9 +672,7 @@ function initListenerForWindowOnError(): void {
 }
 function showErrorText(text: string): void {
     console.warn(text);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, {
-        content : text,
-    });
+    UiBridges_AppUiBridge.showError(text);
     Chat_Gateway.reqChatAddMessage(
         text.substring(0, Chat_Constants.Common.MaxErrorLength),
         Chat_Constants.ToCategoryId.Private,
@@ -788,7 +699,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
         if (errorCode) {
             UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode));
         } else {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            UiBridges_AppUiBridge.showConfirm({
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0931),
                 callback   : () => {
                     warData.createIfNotExistsSettingsForSfw();
@@ -811,7 +722,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
         MapEditor_Models_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(templateWarRuleArray[0]));
         callbackForChosenWarRule();
     } else {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
+        UiBridges_AppUiBridge.chooseSingleNumber({
             currentNumber        : null,
             availableNumberArray : templateWarRuleArray.map(v => v.getRuleId()),
             showNumber           : true,
@@ -828,7 +739,7 @@ export async function checkAndCreateSimulation(mapRawData: MapRawData, gridMarkD
                 }
                 return `${ruleName} (${Lang_Utils.getText(RogueLike_Utils.getDifficultyNameTextType(diffId))})`;
             },
-            callbackOnConfirm    : ruleId => {
+            callbackOnConfirm : ruleId => {
                 const warRule = templateWarRuleArray.find(v => (v.getRuleId()) === ruleId);
                 if (warRule) {
                     MapEditor_Models_MeSimModel.resetData(mapRawData, war.serializeForCreateSfwWithTemplateWarRule(warRule));
@@ -858,7 +769,7 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
         if (errorCode) {
             UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode));
         } else {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            UiBridges_AppUiBridge.showConfirm({
                 getContent : () => `${Lang_Utils.getText(Lang_TextType.TextType.R0007)}\n\n\n${Lang_Utils.getText(Lang_TextType.TextType.A0201)}`,
                 callback   : () => gotoMfrCreateSettingsPanel(warData),
             });
@@ -870,7 +781,7 @@ export async function checkAndCreateMultiFreeWar(mapRawData: MapRawData): Promis
         MapEditor_Models_MeMfwModel.resetData(mapRawData, war.serializeForCreateMfrWithTemplateWarRule(templateWarRuleArray[0]));
         callbackForChosenWarRule();
     } else {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
+        UiBridges_AppUiBridge.chooseSingleNumber({
             currentNumber        : null,
             availableNumberArray : templateWarRuleArray.map(v => v.getRuleId()),
             showNumber           : true,

@@ -709,6 +709,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
 test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPanel preserves RlwCampPanel, and RlwTalentRewardPanel intercepts Esc', () => {
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const sceneSyncSrc = readFileSync(new URL('../src/uiBridges/LegacyScenePanelSync.ts', import.meta.url), 'utf8')
   const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
 
   const rewardMatch = dictSrc.match(/RlwTalentRewardPanel\s*:\s*\{[\s\S]*?\}/)
@@ -728,8 +729,15 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
   const gotoCampMatch = gameFlowSrc.match(/export function gotoRlwCampPanel\(\): void \{[\s\S]*?\}/)
   assert.ok(gotoCampMatch, 'gotoRlwCampPanel must exist in GameFlow.ts')
   assert.ok(
-    gotoCampMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel])'),
-    'gotoRlwCampPanel must pass RlwCampPanel as exception to unloadAllWarsAndOpenCommonPanels',
+    gotoCampMatch[0].includes('"RlwCamp"'),
+    'gotoRlwCampPanel must transition SceneStore to "RlwCamp"',
+  )
+
+  const campCaseMatch = sceneSyncSrc.match(/case "RlwCamp": \{[\s\S]*?\}/)
+  assert.ok(campCaseMatch, 'case "RlwCamp" must exist in LegacyScenePanelSync.ts')
+  assert.ok(
+    campCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampPanel])'),
+    'LegacyScenePanelSync must keep RlwCampPanel as exception when closing panels',
   )
 
   assert.ok(
@@ -740,13 +748,21 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
 
 test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles Esc/Back cleanly', () => {
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const sceneSyncSrc = readFileSync(new URL('../src/uiBridges/LegacyScenePanelSync.ts', import.meta.url), 'utf8')
   const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
 
   const gotoCampaignListMatch = gameFlowSrc.match(/export function gotoRlwCampaignListPanel\(\): void \{[\s\S]*?\}/)
   assert.ok(gotoCampaignListMatch, 'gotoRlwCampaignListPanel must exist in GameFlow.ts')
   assert.ok(
-    gotoCampaignListMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel])'),
-    'gotoRlwCampaignListPanel must pass RlwCampaignListPanel as exception to unloadAllWarsAndOpenCommonPanels',
+    gotoCampaignListMatch[0].includes('"RlwCampaignList"'),
+    'gotoRlwCampaignListPanel must transition SceneStore to "RlwCampaignList"',
+  )
+
+  const campaignListCaseMatch = sceneSyncSrc.match(/case "RlwCampaignList": \{[\s\S]*?\}/)
+  assert.ok(campaignListCaseMatch, 'case "RlwCampaignList" must exist in LegacyScenePanelSync.ts')
+  assert.ok(
+    campaignListCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampaignListPanel])'),
+    'LegacyScenePanelSync must keep RlwCampaignListPanel as exception when closing panels',
   )
 
   const onReviewMatch = campaignListSrc.match(/private _onTouchedBtnReview\(\): void \{[\s\S]*?\n    \}/)

@@ -118,16 +118,24 @@ test('unit boarding costs stack multiplicatively, retain zero effects, filter te
   assert.equal(unit.getCoBoardingCost(unit.getGridIndex()), 500)
 })
 
-test('all generated configurations retain Cyrus free boarding with unrestricted conditions and wire-preserved explicit zero', async () => {
+test('all generated configurations retain Cyrus free boarding with unrestricted categories, expected area type, and wire-preserved explicit zero', async () => {
   const { FullConfig, CoSkillCfg } = await runtime
-  for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
+  const expectedAreaByVersion = [
+    ['A0000000', 2],
+    ['B0000000', 1],
+    ['B0000001', 1],
+    ['B0000002', 1],
+    ['C0000000', 1],
+    ['D0000000', 1],
+  ]
+  for (const [version, expectedAreaTypeId] of expectedAreaByVersion) {
     const config = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
     const effects = config.getCoSkill().filter(skill => skill.getPersistent()?.getSelfUnitCommonAttributes()?.getCoBoardingCosts())
     assert.equal(effects.length, 1)
     const effect = CoSkillCfg.decode(effects[0].encode())
     const common = effect.getPersistent().getSelfUnitCommonAttributes()
     assert.deepEqual(JSON.parse(JSON.stringify(common.getConditions().toJson())), {
-      coSkillAreaTypeId: 1, unitCategoryId: 1, tileCategoryId: 1, weatherCategoryId: 1,
+      coSkillAreaTypeId: expectedAreaTypeId, unitCategoryId: 1, tileCategoryId: 1, weatherCategoryId: 1,
     })
     assert.equal(common.getCoBoardingCosts().checkHasMultiplierPct(), true)
     assert.equal(common.getCoBoardingCosts().getMultiplierPct(), 0)
