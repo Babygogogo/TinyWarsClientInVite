@@ -26,7 +26,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateSet",     callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateSet",     callback : this._onNotifyActionPlannerStateSet },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -51,7 +51,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyBwPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(): void {
         this.closePanel();
     }
 

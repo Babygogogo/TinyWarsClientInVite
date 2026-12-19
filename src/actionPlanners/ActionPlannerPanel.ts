@@ -5,6 +5,7 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type BaseWar_Model_War,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
@@ -28,7 +29,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateChanged",       callback : this._onNotifyActionPlannerStateChanged },
+            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
         ]);
         this._setUiListenerArray([
             { ui : this._groupAlly,                              callback : this._onTouchedGroupAlly },
@@ -44,8 +45,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyActionPlannerStateChanged(): void {
-        this._updateGroupIgnoreObstructiveUnits();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
+            this._updateGroupIgnoreObstructiveUnits();
+        }
     }
 
     private _onTouchedGroupAlly(): void {

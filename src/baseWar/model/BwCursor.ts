@@ -25,7 +25,7 @@ export class BwCursor {
     private readonly _notifyListeners: Notifications_Types.Listener[] = [
         { type : "BwCursorTapped",          callback : this._onNotifyBwCursorTapped },
         { type : "BwCursorDragged",         callback : this._onNotifyBwCursorDragged },
-        { type : "ActionPlannerStateSet",   callback : this._onNotifyActionPlannerStateChanged },
+        { type : "ActionPlannerStateSet",   callback : this._onNotifyActionPlannerStateSet },
     ];
 
     public init(mapSize: AuxiliaryTypes_MapSize.MapSize): void {
@@ -70,8 +70,11 @@ export class BwCursor {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorMove01);
         }
     }
-    private _onNotifyActionPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
         const war = this.getWar();
+        if (data.war !== war) {
+            return;
+        }
         if ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (war.getIsBatchExecuteAction())) {
             return;
         }

@@ -26,6 +26,7 @@ import {
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -72,7 +73,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "BwPlayerIndexInTurnChanged",      callback : this._onNotifyBwPlayerIndexInTurnChanged },
             { type : "BwCoEnergyChanged",               callback : this._onNotifyBwCoEnergyChanged },
             { type : "BwCoUsingSkillTypeChanged",       callback : this._onNotifyBwCoUsingSkillChanged },
-            { type : "ActionPlannerStateChanged",       callback : this._onNotifyActionPlannerStateChanged },
+            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
             { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
             { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
@@ -158,8 +159,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
         });
     }
-    private _onNotifyActionPlannerStateChanged(): void {
-        this._updateDynamicButtons();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
+            this._updateDynamicButtons();
+        }
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateComponentsForTaskObjective();

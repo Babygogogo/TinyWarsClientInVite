@@ -13,7 +13,7 @@
 **仅修改 `TinyWarsClientInVite` 前端代码**，采用「**方案 1 增强版**」（全量非视图域清理 + 搬迁 `warEvents/*/Common.ts` 中纯编辑器弹窗分发表）完成以下解耦：
 1. **引入分层混合解耦机制**：
    - **可注入 `UiBridge`**（拆分为 `AppUiBridge` 与 `WarUiBridge`）承接命令式反馈/弹窗/选择器与需要 `await` 的异步战局演出；
-   - **状态驱动 HUD 协调器**（`BwWarHudCoordinator`）监听 `ActionPlannerStateChanged` 驱动战局 HUD 面板（`BwUnitActionsPanel`、`BwDamagePreviewPanel`、`BwProduceUnitPanel`）；
+   - **状态驱动 HUD 协调器**（`BwWarHudCoordinator`）监听 `ActionPlannerStateSet` 驱动战局 HUD 面板（`BwUnitActionsPanel`、`BwDamagePreviewPanel`、`BwProduceUnitPanel`）；
 2. **清理全部普通业务 Model / Provider**：剥离 `TimerModel`、`SoundPlayer`、`Users_Model`、`Chat_Provider`、`LobbyModel`、`CcrModel`、`McrModel`、`MfrModel`、`RogueLike_Mains_Provider`、`SpmModel`、`MpwModel`、`RwWarBase` 对 `GamePanels_Manager` / `GamePanels_Dict` / `FloatText` 的直接引用；
 3. **搬迁 `warEvents` 纯编辑器弹窗分发表**：将 `openActionModifyPanel` 与 `openConditionModifyPanel` 原封不动迁入 `src/warEvent/view/`，消除 `src/warEvents/` 下 ~140 处 UI 引用；
 4. **解耦战棋核心引擎**：剥离 `ActionPlanner`、`ChoosingTileProductionTarget`、`ChoosingUnitAction`、`AutoWarOpManager`、10 个 `warOperations/executors/utils/*` 执行器以及 2 个剧情对话动作（`BigDialogueSimple` / `SmallDialogueSimple`）对旧 UI 的直接依赖；
@@ -51,7 +51,7 @@
    - `KbManager` 访问 `document` / `window` / `Element` / `HTMLElement` 时需做环境判空兜底，确保纯 Node 环境下导入与调用安全。
 3. **关键行为等价性提醒**：
    - `BwProduceUnitPanel` 在进入 `ChoosingTileProductionTarget` 时必须拿到准确的 `gridIndex`，离开该状态时必须关闭面板（与原 `ChoosingTileProductionTarget.ts` 行为一致）。
-   - `ActionPlannerStateChanged` 触发与 `ActionPlanner.updateView()` 的先后顺序必须保证 `BwUnitActionsPanel` 与 `BwDamagePreviewPanel` 不会漏开/漏关；且当 `war` 为 `MeWar` 或 `TwWar` 时**绝不能**打开这两个面板。
+   - `ActionPlannerStateSet` 触发与 `ActionPlanner.updateView()` 的先后顺序必须保证 `BwUnitActionsPanel` 与 `BwDamagePreviewPanel` 不会漏开/漏关；且当 `war` 为 `MeWar` 或 `TwWar` 时**绝不能**打开这两个面板。
    - 切勿遗漏 `AutoWarOpManager` 中 SFW 返回多人战局失败时的 cancel 回滚逻辑（`war.setIsEnded(false)`、清票、`setAliveState(Alive)`）。
 4. **Git 与文件规范**：
    - 严禁修改根 `README.md`。
@@ -70,7 +70,7 @@
         │ (1) 命令式交互 & 异步演出                              │ (2) 状态变化广播
         ▼                                                       ▼
   AppUiBridge / WarUiBridge                          Notifications_Dispatcher
-  (Headless 可注入接口；Node 默认 no-op/resolve)       ("ActionPlannerStateChanged" / "AppSceneChanged")
+  (Headless 可注入接口；Node 默认 no-op/resolve)       ("ActionPlannerStateSet" / "AppSceneChanged")
         │                                                       │
         │ 启动时注入                                             │ 订阅驱动
         ▼                                                       ▼
@@ -118,14 +118,14 @@
 ### 3.4 状态驱动战局 HUD（`ActionPlanner` + `BwWarHudCoordinator`）
 1. `ActionPlanner` 与 `src/actionPlanners/states/*` 彻底移除 `GamePanels_Manager`、`GamePanels_Dict`、`FloatText` 导入：
    - 将原 `generateOpenDataForUnitActionsPanel` 整理为 `ActionPlanner` 的纯领域公开方法 `getUnitActionDataList()`（或 `getDataForUnitActionsPanel()`），其中需确认或报错的动作回调改调 `AppUiBridge.showConfirm` / `AppUiBridge.showToast`。
-   - `ChoosingTileProductionTarget` 不再直接打开 `BwProduceUnitPanel`；在进入该状态时于 `ActionPlanner` 上记录当前生产格 `gridIndex`（或明确暴露 `getTileProductionGridIndex()`，退出状态时清空），通过既有 `ActionPlannerStateChanged` 通知外部。
+   - `ChoosingTileProductionTarget` 不再直接打开 `BwProduceUnitPanel`；在进入该状态时于 `ActionPlanner` 上记录当前生产格 `gridIndex`（或明确暴露 `getTileProductionGridIndex()`，退出状态时清空），通过既有 `ActionPlannerStateSet`（payload 为 `{ war, prevStateId, stateId }`，覆盖 `ChoosingUnitAction -> ChoosingUnitAction` 与 `ChoosingTileProductionTarget -> ChoosingTileProductionTarget` 等同状态重入）通知外部。
    - `ChoosingUnitAction` 不再直接调用 `GamePanels_Manager.closePanel(BwUnitActionsPanel)`，同样交由外部协调器响应状态变更关闭。
 2. 新增 `src/baseWar/view/BwWarHudCoordinator.ts`：
-   - 启动时 `init()` 订阅 `ActionPlannerStateChanged`（以及场景切换/战局卸载事件 `AppSceneChanged`）；
+   - 启动时 `init()` 订阅 `ActionPlannerStateSet`（以及场景切换/战局卸载事件 `AppSceneChanged`）；
    - 仅当战局属于 `HrwWar` / `MpwWar` / `RwWar` / `SinglePlayerWars_War`（明确排除 `MeWar` 与 `TwWar`）时：
      - `stateId === ChoosingUnitAction` → 打开 `BwUnitActionsPanel`，否则关闭；
      - `stateId === ChoosingUnitMovePath || ChoosingUnitAttackTarget` → 打开 `BwDamagePreviewPanel`，否则关闭；
-     - `stateId === ChoosingTileProductionTarget` → 使用当前目标 `gridIndex` 打开 `BwProduceUnitPanel`，否则关闭；
+     - `stateId === ChoosingTileProductionTarget` → 使用当前目标 `gridIndex` 打开 `BwProduceUnitPanel`，否则关闭（接管后应移除 `BwProduceUnitPanel` 自身对 `ActionPlannerStateSet` 调用 `closePanel()` 的监听）；
    - 离开战局场景时确保统一关闭以上 3 个面板。
 
 ### 3.5 `Helpers_GameFlow` 三层拆分设计
@@ -245,7 +245,7 @@
 - `src/actionPlanners/states/ChoosingUnitAction.ts`：移除 `GamePanels_Manager` / `GamePanels_Dict`，不再直接关闭 `BwUnitActionsPanel`。
 - 新增 `src/baseWar/view/BwWarHudCoordinator.ts`（在 `src/internal.ts` 导出并放在 `GamePanels_Dict` 之后）：
   - 在 `GameFlow.doStartGame(...)` 初始化；
-  - 监听 `ActionPlannerStateChanged`（及战局切换/卸载），严格按 3.4 节开关 `BwUnitActionsPanel`、`BwDamagePreviewPanel`、`BwProduceUnitPanel`（确保 `MeWar` 与 `TwWar` 不打开前两者）。
+  - 监听 `ActionPlannerStateSet`（及战局切换/卸载），严格按 3.4 节开关 `BwUnitActionsPanel`、`BwDamagePreviewPanel`、`BwProduceUnitPanel`（确保 `MeWar` 与 `TwWar` 不打开前两者）。
 
 #### 4.10 第 2 批验收标准
 - `npm run check`、`npm run build`、`npm test` 全部通过且无挂起（重点关注 `outer-war-executors.test.mjs`、`roguelike-*.test.mjs`、`single-player-dual-wars.test.mjs`）；
@@ -330,7 +330,7 @@
 
 约束要求：
 1. 解耦 src/warOperations/executors/utils/ 下 10 个执行器、BigDialogueSimple / SmallDialogueSimple、AutoWarOpManager、ActionPlanner、ChoosingTileProductionTarget 与 ChoosingUnitAction，移除这些文件中对 GamePanels_Manager / GamePanels_Dict / FloatText 的全部依赖。
-2. 新增 src/baseWar/view/BwWarHudCoordinator.ts 监听 ActionPlannerStateChanged 同步开关 BwUnitActionsPanel、BwDamagePreviewPanel、BwProduceUnitPanel，确保 MeWar/TwWar 不误弹面板且 BwProduceUnitPanel 收到正确的 gridIndex。
+2. 新增 src/baseWar/view/BwWarHudCoordinator.ts 监听 ActionPlannerStateSet 同步开关 BwUnitActionsPanel、BwDamagePreviewPanel、BwProduceUnitPanel，确保 MeWar/TwWar 不误弹面板且 BwProduceUnitPanel 收到正确的 gridIndex。
 3. 严格保持 AutoWarOpManager 中全部战局结算分支与 SFW 返回多人战局取消回滚逻辑等价；不要改动第 3 批的 GameFlow 三层拆分。
 4. 完成后运行 npm run check、npm run build 和全量 npm test（确认无挂起），汇报修改清单、验证结果及战局冒烟要点。
 ```

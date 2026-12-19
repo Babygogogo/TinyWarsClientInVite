@@ -3,6 +3,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_War,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -61,7 +62,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateSet",     callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateSet",     callback : this._onNotifyActionPlannerStateSet },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,       callback : this._onTouchedBtnClose },
@@ -129,8 +130,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyBwPlannerStateChanged(): void {
-        this.closePanel();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if (data.war === this.getOpenData()?.war) {
+            this.closePanel();
+        }
     }
 
     private _onTouchedBtnClose(): void {

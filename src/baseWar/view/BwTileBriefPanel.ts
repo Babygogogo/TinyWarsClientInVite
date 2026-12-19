@@ -56,7 +56,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             // { type: NotifyType.GlobalTouchBegin,            callback: this._onNotifyGlobalTouchBegin },
             // { type: NotifyType.GlobalTouchMove,             callback: this._onNotifyGlobalTouchMove },
             { type : "BwCursorGridIndexChanged",        callback : this._onNotifyBwCursorGridIndexChanged },
-            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateChanged },
+            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
             { type : "BwTileChanged",                   callback : this._onNotifyMeTileChanged },
             { type : "BwTileIsHighlightedChanged",      callback : this._onNotifyTileIsHighlightedChanged },
             { type : "BwTileBuffChanged",               callback : this._onNotifyTileBuffChanged },
@@ -114,15 +114,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateView();
         }
     }
-    private _onNotifyActionPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
         const war = this.getOpenData()?.war;
-        if (!war?.getIsRunning()) {
+        if ((war == null) || (data.war !== war) || (!war.getIsRunning())) {
             return;
         }
 
-        const planner = war.getActionPlanner();
-        if ((planner?.getPreviousStateId() === ActionPlanners_Constants.StateId.ExecutingAction)    &&
-            (planner.getStateId() !== ActionPlanners_Constants.StateId.ExecutingAction)
+        if ((data.prevStateId === ActionPlanners_Constants.StateId.ExecutingAction) &&
+            (data.stateId !== ActionPlanners_Constants.StateId.ExecutingAction)
         ) {
             this._updateView();
         }

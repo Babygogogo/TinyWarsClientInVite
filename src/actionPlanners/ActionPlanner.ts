@@ -311,15 +311,16 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         return this._prevStateId;
     }
     public setStateId(stateId: ActionPlanners_Constants.StateId): void {
-        const isChanged = this._stateId !== stateId;
-        this._prevStateId = this._stateId;
+        const prevStateId = this._stateId;
+        this._prevStateId = prevStateId;
         this._stateId     = stateId;
 
         Logger.log(`ActionPlanner.setStateId() ${stateId}`);
-        Notifications_Dispatcher.dispatch("ActionPlannerStateSet");
-        if (isChanged) {
-            Notifications_Dispatcher.dispatch("ActionPlannerStateChanged");
-        }
+        Notifications_Dispatcher.dispatch("ActionPlannerStateSet", {
+            war         : this.getWar(),
+            prevStateId : prevStateId,
+            stateId     : stateId,
+        });
     }
 
     public cancelCurrentState(): void {

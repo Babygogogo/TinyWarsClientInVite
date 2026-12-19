@@ -89,14 +89,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwCursorGridIndexChanged(): void {
         this._updateView();
     }
-    private _onNotifyActionPlannerStateSet(): void {
-        const planner = this.getOpenData()?.war.getActionPlanner();
-        if (planner == null) {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if (data.war !== this.getOpenData()?.war) {
             return;
         }
 
-        if ((planner.getPreviousStateId() === ActionPlanners_Constants.StateId.ExecutingAction) &&
-            (planner.getStateId() !== ActionPlanners_Constants.StateId.ExecutingAction)
+        if ((data.prevStateId === ActionPlanners_Constants.StateId.ExecutingAction) &&
+            (data.stateId !== ActionPlanners_Constants.StateId.ExecutingAction)
         ) {
             this._updateView();
         }

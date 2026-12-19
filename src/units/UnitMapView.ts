@@ -21,7 +21,7 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     private readonly _layerForGround    = new Ui_Components_UiContainer.UiContainer();
     private readonly _layerForAir       = new Ui_Components_UiContainer.UiContainer();
     private readonly _notifyListeners   : Notifications_Types.Listener[] = [
-        { type : "ActionPlannerStateSet",               callback : this._onNotifyActionPlannerStateChanged },
+        { type : "ActionPlannerStateSet",               callback : this._onNotifyActionPlannerStateSet },
         { type : "UserSettingsOpacitySettingsChanged",  callback : this._onNotifyUserSettingsOpacitySettingsChanged },
         { type : "BwBoardViewTransformChanged",         callback : this._onNotifyBwBoardViewTransformChanged },
     ];
@@ -102,8 +102,11 @@ export class UnitMapView extends Ui_Components_UiContainer.UiContainer {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    private _onNotifyActionPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
         const war = this._getUnitMap().getWar();
+        if (data.war !== war) {
+            return;
+        }
         if ((war instanceof ReplayWar_Model_RwWarBase.RwWarBase) && (war.getIsBatchExecuteAction())) {
             return;
         }

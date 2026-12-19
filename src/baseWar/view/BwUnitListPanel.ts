@@ -74,7 +74,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateChanged",   callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateSet",       callback : this._onNotifyActionPlannerStateSet },
             { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
@@ -135,8 +135,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyBwPlannerStateChanged(): void {
-        this._updateComponentsForUnits();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
+            this._updateComponentsForUnits();
+        }
     }
     private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         if (data.war === this.getOpenData()?.war) {
