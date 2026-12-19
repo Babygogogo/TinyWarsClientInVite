@@ -17,6 +17,7 @@ export * as Helpers_FrameScheduler from "./helpers/FrameScheduler.ts";
 export * as Logger from "./Logger.ts";
 export * as UiBridges_AppUiBridge from "./uiBridges/AppUiBridge.ts";
 export * as UiBridges_WarUiBridge from "./uiBridges/WarUiBridge.ts";
+export * as UiBridges_PanelOverrideRegistry from "./uiBridges/PanelOverrideRegistry.ts";
 export * as Helpers_AssetLoader from "./helpers/AssetLoader.ts";
 export * as ResManager from "./ResManager.ts";
 export * as Stages_EgretHost from "./stages/EgretHost.ts";

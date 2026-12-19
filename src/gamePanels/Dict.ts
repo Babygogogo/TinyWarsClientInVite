@@ -365,6 +365,7 @@ import {
     WatchWar_View_WwMakeRequestWarsPanel,
     WatchWar_View_WwOngoingWarsPanel,
     WatchWar_View_WwSearchWarPanel,
+    UiBridges_PanelOverrideRegistry,
     type GamePanels_Types,
 } from "../internal.ts";
 
@@ -765,6 +766,19 @@ type DictType = {
     WwOngoingWarsPanel                                      : GamePanels_Types.PanelConfig<WatchWar_View_WwOngoingWarsPanel.OpenData>;
     WwSearchWarPanel                                        : GamePanels_Types.PanelConfig<WatchWar_View_WwSearchWarPanel.OpenData>;
 };
+
+export type PanelId = keyof DictType;
+export type PanelOpenDataMap = {
+    [K in PanelId]: DictType[K] extends GamePanels_Types.PanelConfig<infer T> ? T : never;
+};
+
+export function registerPanelOverride<K extends PanelId>(
+    panelId : K,
+    handler : UiBridges_PanelOverrideRegistry.PanelOverrideHandler<PanelOpenDataMap[K]>,
+): () => void {
+    return UiBridges_PanelOverrideRegistry.registerOverride(panelId, handler);
+}
+
 let _dict: DictType;
 
 export function getDict(): DictType {
@@ -3047,6 +3061,11 @@ export function getDict(): DictType {
                 layer    : Graphics_Constants.DisplayLayerId.Hud0,
             },
         };
+
+        for (const key in _dict) {
+            const panelId = key as PanelId;
+            _dict[panelId].panelId = panelId;
+        }
 
         {
             const resTypeId = GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;

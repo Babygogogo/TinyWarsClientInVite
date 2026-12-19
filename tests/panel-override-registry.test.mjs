@@ -1,0 +1,631 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import { test } from 'node:test'
+import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const internalPath = new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+async function flushMicrotasks(count = 6) {
+  for (let i = 0; i < count; i++) {
+    await Promise.resolve()
+  }
+}
+
+function createIsolatedHarness() {
+  const stageCalls = []
+  const logs = []
+  const createdPanels = []
+  const layers = new Map()
+
+  function getLayer(layerId) {
+    if (!layers.has(layerId)) {
+      const children = new Set()
+      layers.set(layerId, {
+        children,
+        addUiChild(child) {
+          children.add(child)
+          stageCalls.push(['add', layerId, child.id])
+        },
+        removeUiChild(child) {
+          children.delete(child)
+          stageCalls.push(['remove', layerId, child.id])
+        },
+      })
+    }
+    return layers.get(layerId)
+  }
+
+  let nextPanelInstanceId = 0
+
+  function createFakePanelClass(options = {}) {
+    return class FakeLegacyPanel {
+      constructor() {
+        this.id = ++nextPanelInstanceId
+        this.panelConfig = null
+        this.openData = undefined
+        this.openCount = 0
+        this.applyCount = 0
+        this.closeCount = 0
+        this.events = []
+        createdPanels.push(this)
+      }
+
+      setPanelConfig(config) {
+        this.panelConfig = config
+      }
+
+      setOpenData(data) {
+        this.openData = data
+        this.events.push(['setOpenData', data])
+      }
+
+      async open() {
+        this.openCount++
+        this.events.push(['open'])
+        if (options.onOpen) {
+          await options.onOpen(this)
+        }
+      }
+
+      async applyOpenData() {
+        this.applyCount++
+        this.events.push(['applyOpenData', this.openData])
+      }
+
+      async close() {
+        this.closeCount++
+        this.events.push(['close'])
+        if (options.onClose) {
+          await options.onClose(this)
+        }
+      }
+    }
+  }
+
+  const internal = {
+    Utils_ClientErrorCode: {
+      ClientErrorCode: {
+        PanelManager_OpenViaRunningPanel_00: 1,
+        PanelManager_OpenViaCachedPanel_00: 2,
+        PanelManager_AddToQueue_00: 3,
+        PanelManager_AddToQueue_01: 4,
+        PanelManager_AddToQueue_02: 5,
+      },
+    },
+    Helpers_Misc: {
+      getExisted(value, code) {
+        if (value == null) {
+          throw new Error(`Expected value (code ${code})`)
+        }
+        return value
+      },
+      newError(message, code) {
+        const err = new Error(message)
+        err.code = code
+        return err
+      },
+    },
+    Stages_StageManager: {
+      getLayer,
+    },
+    ResManager: {
+      getSkin: skinName => ({ skinName }),
+    },
+    Ui_Utils_UiSkinHelpers: {
+      loadSkin() {},
+    },
+    Logger: {
+      warn: msg => logs.push(msg),
+    },
+  }
+
+  const files = [
+    ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
+    ['GamePanels_Manager', 'gamePanels/Manager'],
+  ]
+  for (const [name, filename] of files) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      console,
+      Error,
+      Map,
+      Set,
+      Array,
+      Promise,
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  return {
+    registry: internal.UiBridges_PanelOverrideRegistry,
+    manager: internal.GamePanels_Manager,
+    stageCalls,
+    logs,
+    createdPanels,
+    getLayer,
+    createFakePanelClass,
+  }
+}
+
+test('PanelOverrideRegistry enforces duplicate rejection, token-guarded unregister, safe dispatch, and resetForTest preserves listeners', () => {
+  const { registry } = createIsolatedHarness()
+  const events = []
+
+  const unsub1 = registry.subscribeChange(event => {
+    events.push(['l1', event.type, event.panelId ?? null])
+    if (event.type === 'registered' && event.panelId === 'PanelA') {
+      // Unsubscribing self and adding a new listener during dispatch must not break iteration.
+      unsub1()
+      registry.subscribeChange(inner => {
+        events.push(['l2', inner.type, inner.panelId ?? null])
+      })
+    }
+  })
+
+  const h1 = { open: () => {}, close: () => {} }
+  const h2 = { open: () => {}, close: () => {} }
+
+  assert.equal(registry.hasOverride('PanelA'), false)
+  assert.equal(registry.getOverride('PanelA'), null)
+  assert.deepEqual(Array.from(registry.getRegisteredPanelIds()), [])
+
+  const unregister1 = registry.registerOverride('PanelA', h1)
+  assert.equal(registry.hasOverride('PanelA'), true)
+  assert.equal(registry.getOverride('PanelA'), h1)
+  assert.deepEqual(Array.from(registry.getRegisteredPanelIds()), ['PanelA'])
+
+  // Duplicate registration throws explicitly.
+  assert.throws(
+    () => registry.registerOverride('PanelA', h2),
+    /duplicate override for panelId: PanelA/,
+  )
+  assert.equal(registry.getOverride('PanelA'), h1)
+
+  // Unregister via token is idempotent.
+  unregister1()
+  unregister1()
+  assert.equal(registry.hasOverride('PanelA'), false)
+  assert.equal(registry.getOverride('PanelA'), null)
+  assert.equal(registry.unregisterOverride('PanelA'), false)
+
+  // Stale token must NOT delete a newer handler registered for the same panelId.
+  const unregister2 = registry.registerOverride('PanelA', h2)
+  unregister1()
+  assert.equal(registry.getOverride('PanelA'), h2)
+
+  // unregisterOverride returns true when removing an active entry.
+  assert.equal(registry.unregisterOverride('PanelA'), true)
+  unregister2()
+  assert.equal(registry.hasOverride('PanelA'), false)
+
+  // resetForTest clears overrides and emits reset without removing listeners.
+  registry.registerOverride('PanelB', h1)
+  registry.resetForTest()
+  assert.deepEqual(Array.from(registry.getRegisteredPanelIds()), [])
+  registry.registerOverride('PanelC', h2)
+  assert.equal(registry.hasOverride('PanelC'), true)
+
+  // Verify l1 unsubscribed after first PanelA register, while l2 kept receiving reset + subsequent events.
+  assert.deepEqual(events[0], ['l1', 'registered', 'PanelA'])
+  assert.equal(events.filter(e => e[0] === 'l1').length, 1)
+  assert.ok(events.some(e => e[0] === 'l2' && e[1] === 'reset'))
+  assert.ok(events.some(e => e[0] === 'l2' && e[1] === 'registered' && e[2] === 'PanelC'))
+})
+
+test('GamePanels_Manager supports legacy open/reopen/cache/close lifecycle alongside override lifecycle', async () => {
+  const { registry, manager, stageCalls, createdPanels, createFakePanelClass } = createIsolatedHarness()
+
+  const legacyCfg = {
+    panelId: 'LegacyPanel',
+    cls: createFakePanelClass(),
+    skinName: 'LegacyPanel.exml',
+    layer: 5,
+    needCache: true,
+  }
+
+  const p1 = await manager.openPanel(legacyCfg, { step: 1 })
+  assert.ok(p1 != null)
+  assert.equal(manager.isPanelOpen(legacyCfg), true)
+  assert.equal(manager.getRunningPanel(legacyCfg), p1)
+  assert.equal(p1.openCount, 1)
+  assert.equal(p1.applyCount, 1)
+
+  const p2 = await manager.openPanel(legacyCfg, { step: 2 })
+  assert.equal(p2, p1)
+  assert.equal(p1.openCount, 1)
+  assert.equal(p1.applyCount, 2)
+
+  await manager.closePanel(legacyCfg)
+  assert.equal(manager.isPanelOpen(legacyCfg), false)
+  assert.equal(manager.getRunningPanel(legacyCfg), null)
+  assert.equal(p1.closeCount, 1)
+
+  // Reopen uses cached instance.
+  const p3 = await manager.openPanel(legacyCfg, { step: 3 })
+  assert.equal(p3, p1)
+  assert.equal(createdPanels.length, 1)
+  assert.equal(p1.openCount, 2)
+  assert.equal(p1.applyCount, 3)
+
+  await manager.closePanel(legacyCfg)
+
+  // Override lifecycle.
+  const overrideEvents = []
+  let activeNotifyClosed = null
+  const overrideCfg = {
+    panelId: 'OverridePanel',
+    cls: createFakePanelClass(),
+    skinName: 'OverridePanel.exml',
+    layer: 7,
+  }
+
+  const unregister = registry.registerOverride('OverridePanel', {
+    open(data, ctx) {
+      overrideEvents.push(['open', data, ctx.panelId, ctx.layer])
+      activeNotifyClosed = ctx.notifyClosed
+      // Must already be marked open during handler.open.
+      assert.equal(manager.isPanelOpen(overrideCfg), true)
+      assert.equal(manager.getRunningPanel(overrideCfg), null)
+    },
+    close() {
+      overrideEvents.push(['close'])
+      // Re-entrant notifyClosed during close must be harmless.
+      activeNotifyClosed?.()
+    },
+  })
+
+  const stageCountBefore = stageCalls.length
+  const openRes = await manager.openPanel(overrideCfg, { msg: 'hello' })
+  assert.equal(openRes, null)
+  assert.equal(manager.isPanelOpen(overrideCfg), true)
+  assert.equal(manager.getRunningPanel(overrideCfg), null)
+  assert.equal(stageCalls.length, stageCountBefore)
+
+  // Re-opening same override handler calls open again without closing.
+  const firstNotify = activeNotifyClosed
+  await manager.openPanel(overrideCfg, { msg: 'updated' })
+  assert.deepEqual(overrideEvents, [
+    ['open', { msg: 'hello' }, 'OverridePanel', 7],
+    ['open', { msg: 'updated' }, 'OverridePanel', 7],
+  ])
+
+  await manager.closePanel(overrideCfg)
+  assert.equal(manager.isPanelOpen(overrideCfg), false)
+  assert.deepEqual(overrideEvents.at(-1), ['close'])
+  assert.equal(createdPanels.length, 1)
+
+  // Calling notifyClosed synchronously inside open leaves isPanelOpen === false.
+  unregister()
+  registry.registerOverride('OverridePanel', {
+    open(_data, ctx) {
+      ctx.notifyClosed()
+      assert.equal(manager.isPanelOpen(overrideCfg), false)
+    },
+    close() {
+      overrideEvents.push(['unexpected-close'])
+    },
+  })
+  await manager.openPanel(overrideCfg, { msg: 'sync-close' })
+  assert.equal(manager.isPanelOpen(overrideCfg), false)
+  await manager.closePanel(overrideCfg)
+  assert.equal(overrideEvents.some(e => e[0] === 'unexpected-close'), false)
+  // Stale notifyClosed from earlier round is a no-op.
+  firstNotify()
+})
+
+test('GamePanels_Manager ignores stale notifyClosed callbacks after reopen with new token', async () => {
+  const { registry, manager, createFakePanelClass } = createIsolatedHarness()
+  const notifyCallbacks = []
+  let closeCount = 0
+
+  const cfg = {
+    panelId: 'TokenPanel',
+    cls: createFakePanelClass(),
+    skinName: 'TokenPanel.exml',
+    layer: 3,
+  }
+
+  registry.registerOverride('TokenPanel', {
+    open(_data, ctx) {
+      notifyCallbacks.push(ctx.notifyClosed)
+    },
+    close() {
+      closeCount++
+    },
+  })
+
+  await manager.openPanel(cfg, { round: 1 })
+  await manager.closePanel(cfg)
+  assert.equal(closeCount, 1)
+  assert.equal(manager.isPanelOpen(cfg), false)
+
+  await manager.openPanel(cfg, { round: 2 })
+  assert.equal(manager.isPanelOpen(cfg), true)
+  assert.equal(notifyCallbacks.length, 2)
+
+  // Stale round-1 callback must NOT close round-2.
+  notifyCallbacks[0]()
+  assert.equal(manager.isPanelOpen(cfg), true)
+
+  // Current round-2 callback DOES close round-2.
+  notifyCallbacks[1]()
+  assert.equal(manager.isPanelOpen(cfg), false)
+})
+
+test('GamePanels_Manager auto-closes on live register/unregister/reset and mid-flight async open switches', async () => {
+  const { registry, manager, stageCalls, createdPanels, createFakePanelClass } = createIsolatedHarness()
+
+  // 1. Legacy open -> registerOverride auto-closes legacy panel -> next openPanel opens override.
+  const cfg = {
+    panelId: 'SwitchPanel',
+    cls: createFakePanelClass(),
+    skinName: 'SwitchPanel.exml',
+    layer: 4,
+  }
+
+  const legacyPanel = await manager.openPanel(cfg, { mode: 'legacy' })
+  assert.equal(manager.isPanelOpen(cfg), true)
+
+  const h1Events = []
+  const unregisterH1 = registry.registerOverride('SwitchPanel', {
+    open: data => { h1Events.push(['open', data]) },
+    close: () => { h1Events.push(['close']) },
+  })
+  await flushMicrotasks()
+
+  assert.equal(legacyPanel.closeCount, 1)
+  assert.equal(manager.isPanelOpen(cfg), false)
+  assert.ok(stageCalls.some(c => c[0] === 'remove' && c[2] === legacyPanel.id))
+
+  await manager.openPanel(cfg, { mode: 'h1' })
+  assert.equal(manager.isPanelOpen(cfg), true)
+  assert.equal(manager.getRunningPanel(cfg), null)
+  assert.deepEqual(h1Events, [['open', { mode: 'h1' }]])
+
+  // 2. Override h1 open -> unregister auto-closes via h1.close -> register h2 -> openPanel opens h2.
+  unregisterH1()
+  await flushMicrotasks()
+  assert.deepEqual(h1Events, [['open', { mode: 'h1' }], ['close']])
+  assert.equal(manager.isPanelOpen(cfg), false)
+
+  const h2Events = []
+  const unregisterH2 = registry.registerOverride('SwitchPanel', {
+    open: data => { h2Events.push(['open', data]) },
+    close: () => { h2Events.push(['close']) },
+  })
+  await manager.openPanel(cfg, { mode: 'h2' })
+  assert.deepEqual(h2Events, [['open', { mode: 'h2' }]])
+
+  // 3. Direct replacement between h2 and h3 while queued/running cleanly closes h2 before opening h3.
+  unregisterH2()
+  const h3Events = []
+  registry.registerOverride('SwitchPanel', {
+    open: data => { h3Events.push(['open', data]) },
+    close: () => { h3Events.push(['close']) },
+  })
+  await manager.openPanel(cfg, { mode: 'h3' })
+  assert.deepEqual(h2Events, [['open', { mode: 'h2' }], ['close']])
+  assert.deepEqual(h3Events, [['open', { mode: 'h3' }]])
+
+  // 4. resetForTest auto-closes open override panels while keeping open legacy panels intact,
+  // and leaves Manager subscribed for subsequent overrides.
+  const otherLegacyCfg = {
+    panelId: 'StayLegacyPanel',
+    cls: createFakePanelClass(),
+    skinName: 'StayLegacyPanel.exml',
+    layer: 4,
+  }
+  const stayLegacy = await manager.openPanel(otherLegacyCfg, { stay: true })
+  registry.resetForTest()
+  await flushMicrotasks()
+
+  assert.equal(manager.isPanelOpen(cfg), false)
+  assert.deepEqual(h3Events, [['open', { mode: 'h3' }], ['close']])
+  assert.equal(manager.isPanelOpen(otherLegacyCfg), true)
+  assert.equal(stayLegacy.closeCount, 0)
+
+  // Manager is still subscribed after resetForTest.
+  registry.registerOverride('StayLegacyPanel', {
+    open: () => {},
+    close: () => {},
+  })
+  await flushMicrotasks()
+  assert.equal(stayLegacy.closeCount, 1)
+  assert.equal(manager.isPanelOpen(otherLegacyCfg), false)
+
+  // 5. Mid-flight async open interrupted by registerOverride auto-closes after open resolves.
+  const gate = createDeferred()
+  const asyncLegacyCfg = {
+    panelId: 'MidFlightPanel',
+    cls: createFakePanelClass({ onOpen: () => gate.promise }),
+    skinName: 'MidFlightPanel.exml',
+    layer: 2,
+  }
+  const openPromise = manager.openPanel(asyncLegacyCfg, { inflight: true })
+  await flushMicrotasks()
+  const inflightPanel = createdPanels.at(-1)
+  assert.equal(inflightPanel.closeCount, 0)
+
+  registry.registerOverride('MidFlightPanel', {
+    open: () => {},
+    close: () => {},
+  })
+  gate.resolve()
+  await openPromise
+  await flushMicrotasks()
+  assert.equal(inflightPanel.closeCount, 1)
+  assert.equal(manager.isPanelOpen(asyncLegacyCfg), false)
+})
+
+test('GamePanels_Manager enforces isExclusive and closeAllPanelsExcept across both channels', async () => {
+  const { registry, manager, createFakePanelClass } = createIsolatedHarness()
+  const events = []
+
+  const legacySameLayer = {
+    panelId: 'LegacySame',
+    cls: createFakePanelClass({
+      onClose: () => events.push(['close', 'LegacySame']),
+    }),
+    skinName: 'LegacySame.exml',
+    layer: 10,
+  }
+  const overrideSameLayer = {
+    panelId: 'OverrideSame',
+    cls: createFakePanelClass(),
+    skinName: 'OverrideSame.exml',
+    layer: 10,
+  }
+  const overrideOtherLayer = {
+    panelId: 'OverrideOther',
+    cls: createFakePanelClass(),
+    skinName: 'OverrideOther.exml',
+    layer: 20,
+  }
+  const exclusiveOverride = {
+    panelId: 'ExclusiveOverride',
+    cls: createFakePanelClass(),
+    skinName: 'ExclusiveOverride.exml',
+    layer: 10,
+    isExclusive: true,
+  }
+  const exclusiveLegacy = {
+    panelId: 'ExclusiveLegacy',
+    cls: createFakePanelClass({
+      onClose: () => events.push(['close', 'ExclusiveLegacy']),
+    }),
+    skinName: 'ExclusiveLegacy.exml',
+    layer: 10,
+    isExclusive: true,
+  }
+
+  registry.registerOverride('OverrideSame', {
+    open: () => events.push(['open', 'OverrideSame']),
+    close: () => events.push(['close', 'OverrideSame']),
+  })
+  registry.registerOverride('OverrideOther', {
+    open: () => events.push(['open', 'OverrideOther']),
+    close: () => events.push(['close', 'OverrideOther']),
+  })
+  registry.registerOverride('ExclusiveOverride', {
+    open: () => events.push(['open', 'ExclusiveOverride']),
+    close: () => events.push(['close', 'ExclusiveOverride']),
+  })
+
+  await manager.openPanel(legacySameLayer, undefined)
+  await manager.openPanel(overrideSameLayer, undefined)
+  await manager.openPanel(overrideOtherLayer, undefined)
+
+  // Opening isExclusive override closes legacy & override in layer 10, leaves layer 20 open.
+  await manager.openPanel(exclusiveOverride, undefined)
+  await flushMicrotasks()
+  assert.equal(manager.isPanelOpen(legacySameLayer), false)
+  assert.equal(manager.isPanelOpen(overrideSameLayer), false)
+  assert.equal(manager.isPanelOpen(exclusiveOverride), true)
+  assert.equal(manager.isPanelOpen(overrideOtherLayer), true)
+
+  // Opening isExclusive legacy closes override in layer 10, leaves layer 20 open.
+  await manager.openPanel(exclusiveLegacy, undefined)
+  await flushMicrotasks()
+  assert.equal(manager.isPanelOpen(exclusiveOverride), false)
+  assert.equal(manager.isPanelOpen(exclusiveLegacy), true)
+  assert.equal(manager.isPanelOpen(overrideOtherLayer), true)
+
+  // Reopen overrideSameLayer, then closeAllPanelsExcept([overrideOtherLayer]).
+  await manager.openPanel(overrideSameLayer, undefined)
+  await manager.closeAllPanelsExcept([overrideOtherLayer])
+  assert.equal(manager.isPanelOpen(exclusiveLegacy), false)
+  assert.equal(manager.isPanelOpen(overrideSameLayer), false)
+  assert.equal(manager.isPanelOpen(overrideOtherLayer), true)
+})
+
+test('GamePanels_Manager rolls back state and keeps queue healthy when override open throws or rejects', async () => {
+  const { registry, manager, createFakePanelClass } = createIsolatedHarness()
+  const cfg = {
+    panelId: 'FailingPanel',
+    cls: createFakePanelClass(),
+    skinName: 'FailingPanel.exml',
+    layer: 1,
+  }
+
+  let attempt = 0
+  registry.registerOverride('FailingPanel', {
+    open(data) {
+      attempt++
+      if (attempt === 1) {
+        throw new Error('sync open failure')
+      }
+      if (attempt === 2) {
+        return Promise.reject(new Error('async open failure'))
+      }
+      assert.deepEqual(data, { ok: true })
+    },
+    close() {},
+  })
+
+  await assert.rejects(
+    () => manager.openPanel(cfg, { ok: false }),
+    /sync open failure/,
+  )
+  assert.equal(manager.isPanelOpen(cfg), false)
+
+  await assert.rejects(
+    () => manager.openPanel(cfg, { ok: false }),
+    /async open failure/,
+  )
+  assert.equal(manager.isPanelOpen(cfg), false)
+
+  // Queue must remain unblocked for subsequent opens.
+  await manager.openPanel(cfg, { ok: true })
+  assert.equal(manager.isPanelOpen(cfg), true)
+})
+
+test('src/internal.ts exports UiBridges_PanelOverrideRegistry and GamePanels_Dict injects panelId for every entry', async () => {
+  const load = await loadInternalModules({
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Dor',
+    },
+  })
+  const internal = await load(internalPath)
+
+  assert.ok(internal.UiBridges_PanelOverrideRegistry)
+  const dict = internal.GamePanels_Dict.getDict()
+  const keys = Object.keys(dict)
+  assert.ok(keys.length > 300, `Expected >300 panels in dict, got ${keys.length}`)
+
+  for (const key of keys) {
+    assert.equal(dict[key].panelId, key, `Expected panelId to match dict key for ${key}`)
+  }
+
+  const registry = internal.UiBridges_PanelOverrideRegistry
+  registry.resetForTest()
+  const unregister = internal.GamePanels_Dict.registerPanelOverride('CommonAlertPanel', {
+    open() {},
+    close() {},
+  })
+  assert.equal(registry.hasOverride('CommonAlertPanel'), true)
+  unregister()
+  assert.equal(registry.hasOverride('CommonAlertPanel'), false)
+})
