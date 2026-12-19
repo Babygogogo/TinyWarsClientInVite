@@ -9,7 +9,6 @@ import {
     LocalData_IndexedDbAccessor,
     LocalData_Utils,
     Logger,
-    Stages_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 import { CcrRoomStaticInfo } from "../proto/schema/CommonProto/CoopCustomRoom/CcrRoomStaticInfo.ts";
@@ -58,6 +57,7 @@ const KEY_SPW_BOARD_VIEW_TRANSFORM_ID           = "SpwBoardViewTransformId";
 
 const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
+const DEFAULT_STAGE_SCALE           = 100;
 
 export function init(): Promise<void> {
     return LocalData_IndexedDbAccessor.initDatabase(database => {
@@ -225,7 +225,7 @@ export function setStageScale(scale: number): void {
     setValue(KEY_STAGE_SCALE, `${scale}`);
 }
 export function getStageScale(): number {
-    return getInt(KEY_STAGE_SCALE) || Stages_Constants.Scale.MinScale;
+    return getInt(KEY_STAGE_SCALE) || DEFAULT_STAGE_SCALE;
 }
 
 export function setIsAutoTourneyNotified(tourneyId: number, isNotified: boolean): void {

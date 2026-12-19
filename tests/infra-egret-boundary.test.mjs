@@ -13,6 +13,14 @@ const BOUNDARY_PREFIXES = [
   'src/timer/',
   'src/sounds/',
   'src/gameConfigs/',
+  'src/appSessions/',
+  'src/auxiliaryTypes/',
+  'src/lang/',
+  'src/warSettings/',
+  'src/warOperations/',
+  'src/coSkills/',
+  'src/warRules/',
+  'src/warEvents/',
 ]
 
 const BOUNDARY_EXACT = new Set([
@@ -21,6 +29,11 @@ const BOUNDARY_EXACT = new Set([
   'src/common/model/CommonModel.ts',
   'src/replayWar/model/RwWarBase.ts',
   'src/warEvents/actions/utils/SetViewpointExpr.ts',
+  'src/helpers/GameFlow.ts',
+  'src/helpers/Compatibility.ts',
+  'src/graphics/Utils.ts',
+  'src/mapEditors/models/MeDrawer.ts',
+  'src/replayWar/Types.ts',
 ])
 
 // Legacy UiPanel views living under src/sounds/panels/ that legitimately handle PointerUnifiedEventData via Egret events.
@@ -33,20 +46,61 @@ function toPosixRelative(fileName) {
   return path.relative(root, fileName).split(path.sep).join('/')
 }
 
-test('infra boundary modules and all Gateway/Proxy files contain zero Egret_* imports or references, and src/networks/ contains zero UI references', () => {
+function isForbiddenUiOrHostIdentifier(name) {
+  return (
+    name === 'FloatText'
+    || name.endsWith('_FloatText')
+    || name.startsWith('Ui_')
+    || name.startsWith('GamePanels_')
+    || name === 'ResManager'
+    || name.startsWith('Stages_')
+    || name.includes('_View_')
+    || name.includes('_Views_')
+  )
+}
+
+test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers without false positives', () => {
+  const allowed = [
+    'showFloatText',
+    'UiBridges_AppUiBridge',
+    'UiBridges_LegacyUiShell',
+  ]
+  for (const name of allowed) {
+    assert.equal(isForbiddenUiOrHostIdentifier(name), false, `Should allow identifier: ${name}`)
+  }
+
+  const forbidden = [
+    'FloatText',
+    'Foo_FloatText',
+    'Ui_Components_UiPanel',
+    'GamePanels_Manager',
+    'ResManager',
+    'Stages_StageManager',
+    'ReplayWar_View_RwReplayListPanel',
+    'Users_Views_UserLoginBackgroundPanel',
+  ]
+  for (const name of forbidden) {
+    assert.equal(isForbiddenUiOrHostIdentifier(name), true, `Should forbid identifier: ${name}`)
+  }
+})
+
+test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero Egret_* and zero forbidden UI/host references', () => {
   const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
   assert.equal(config.error, undefined)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const program = ts.createProgram(parsed.fileNames, parsed.options)
 
+  const matchedFiles = new Set()
   const matchedExact = new Set()
   const matchedPrefixes = new Set()
   const matchedAllowlist = new Set()
   let gatewayCount = 0
   let proxyCount = 0
+  let modelCount = 0
+  let providerCount = 0
 
   const egretViolations = []
-  const networkUiViolations = []
+  const uiOrHostViolations = []
 
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue
@@ -62,15 +116,18 @@ test('infra boundary modules and all Gateway/Proxy files contain zero Egret_* im
     const matchedPrefix = BOUNDARY_PREFIXES.find(prefix => rel.startsWith(prefix))
     const isGateway = rel.endsWith('Gateway.ts')
     const isProxy = rel.endsWith('Proxy.ts')
+    const isModel = rel.endsWith('Model.ts')
+    const isProvider = rel.endsWith('Provider.ts')
 
     if (isExact) matchedExact.add(rel)
     if (matchedPrefix) matchedPrefixes.add(matchedPrefix)
     if (isGateway) ++gatewayCount
     if (isProxy) ++proxyCount
+    if (isModel) ++modelCount
+    if (isProvider) ++providerCount
 
-    if (!isExact && !matchedPrefix && !isGateway && !isProxy) continue
-
-    const isNetworkFile = rel.startsWith('src/networks/')
+    if (!isExact && !matchedPrefix && !isGateway && !isProxy && !isModel && !isProvider) continue
+    matchedFiles.add(rel)
 
     function scan(node) {
       if (ts.isIdentifier(node)) {
@@ -79,15 +136,9 @@ test('infra boundary modules and all Gateway/Proxy files contain zero Egret_* im
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
           egretViolations.push(`${rel}:${line + 1} -> ${name}`)
         }
-        if (
-          isNetworkFile
-          && (name === 'FloatText'
-            || name.endsWith('_FloatText')
-            || name.startsWith('Ui_')
-            || name.startsWith('GamePanels_'))
-        ) {
+        if (isForbiddenUiOrHostIdentifier(name)) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-          networkUiViolations.push(`${rel}:${line + 1} -> ${name}`)
+          uiOrHostViolations.push(`${rel}:${line + 1} -> ${name}`)
         }
       }
       ts.forEachChild(node, scan)
@@ -108,7 +159,11 @@ test('infra boundary modules and all Gateway/Proxy files contain zero Egret_* im
   }
   assert.ok(gatewayCount > 0, 'Expected at least one *Gateway.ts file in TS program')
   assert.ok(proxyCount > 0, 'Expected at least one *Proxy.ts file in TS program')
+  assert.ok(modelCount > 0, 'Expected at least one *Model.ts file in TS program')
+  assert.ok(providerCount > 0, 'Expected at least one *Provider.ts file in TS program')
+  assert.ok(matchedFiles.has('src/chat/Provider.ts'), 'Expected src/chat/Provider.ts to be scanned')
+  assert.ok(matchedFiles.has('src/users/Model.ts'), 'Expected src/users/Model.ts to be scanned')
 
   assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
-  assert.deepEqual(networkUiViolations, [], `Unexpected UI references in src/networks/:\n${networkUiViolations.join('\n')}`)
+  assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)
 })
