@@ -1,5 +1,4 @@
 import {
-    FloatText,
     Graphics_Constants,
     Helpers_FrameScheduler,
     Helpers_Misc,
@@ -9,6 +8,7 @@ import {
     Notifications_Dispatcher,
     Timer_TimerModel,
     Timer_TimerProxy,
+    UiBridges_AppUiBridge,
 } from "../internal.ts";
 import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 
@@ -115,9 +115,9 @@ export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void 
 function heartbeat(): void {
     if (!_isHeartbeatAnswered) {
         if (!Networks_Manager.checkCanAutoReconnect()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0013));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0013));
         } else {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0008));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008));
             Networks_Manager.init();
         }
     }

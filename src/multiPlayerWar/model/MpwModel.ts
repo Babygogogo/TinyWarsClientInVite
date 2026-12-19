@@ -8,7 +8,6 @@ import {
     MultiFreeWar_Model_MfwWar,
     MultiMatchWar_Model_MmwWar,
     MultiRankWar_Model_MrwWar,
-    FloatText,
     AutoTourneys_Wars_War,
     type Common_View_CommonWarAdvancedSettingsPage,
     type Common_View_CommonWarBasicSettingsPage,
@@ -19,9 +18,7 @@ import {
     Wars_Constants,
     WarOperations_Executors_Executor,
     Helpers_Misc,
-    GamePanels_Manager,
     HalfwayReplayWar_Model_HrwModel,
-    GamePanels_Dict,
     Lang_Utils,
     GameModes_Utils,
     NormalMap_Model_NormalMapModel,
@@ -34,6 +31,7 @@ import {
     LocalData_Storage,
     Lang_Constants, Lang_TextType,
     Logger,
+    UiBridges_AppUiBridge,
     WarTypes_Constants,
     type MultiPlayerWar_Model_MpwWar,
     type Notifications_Types,
@@ -301,11 +299,11 @@ export function updateOnMsgMpwCommonSetGridMarkList(data: MpwCommonSetGridMarkLi
 
 export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroadcastGameStartResponse): Promise<void> {
     const desc = await getGameStartDesc(data);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+    UiBridges_AppUiBridge.showConfirm({
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0392),
         getContent : () => desc,
         callback   : async () => {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            UiBridges_AppUiBridge.openBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
             });
@@ -314,10 +312,10 @@ export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroa
             if (warData) {
                 Helpers_GameFlow.gotoMultiPlayerWar(warData);
             } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             }
 
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+            UiBridges_AppUiBridge.closeBlock();
         },
     });
 }
@@ -1322,7 +1320,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         const warData   = syncWarData.getWar();
         if (status === Wars_Constants.SyncStatusId.EndedOrNotExists) {
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                 callback   : () => {
@@ -1333,7 +1331,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
 
         } else if (status === Wars_Constants.SyncStatusId.NotJoined) {
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => {
@@ -1350,7 +1348,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                     throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 1.`);
                 } else {
                     await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                    FloatText.showLang(Lang_TextType.TextType.A0038);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
                 }
                 return;
 
@@ -1361,13 +1359,13 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                         throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 2.`);
                     } else {
                         await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                        FloatText.showLang(Lang_TextType.TextType.A0036);
+                        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0036);
                     }
                     return;
 
                 } else {
                     if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                        FloatText.showLang(Lang_TextType.TextType.A0038);
+                        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
                     } else {
                         // Nothing to do.
                     }
@@ -1378,7 +1376,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         } else if (status === Wars_Constants.SyncStatusId.Synchronized) {
             const requestType = syncWarData.getRequestType() as Wars_Constants.SyncRequestTypeId;
             if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                FloatText.showLang(Lang_TextType.TextType.A0038);
+                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
             } else {
                 // Nothing to do.
             }
@@ -1387,7 +1385,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         } else {
             // Something wrong!!
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => Helpers_GameFlow.gotoLobby(),
@@ -1411,7 +1409,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         const callbackForGoBack = () => Helpers_GameFlow.gotoMyWarListPanel(war.getWarType());
         const callbackForReplay = () => Helpers_GameFlow.gotoRwReplayListPanel();
         if (war.getDrawVoteManager().checkIsDraw()) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            UiBridges_AppUiBridge.showConfirm({
                 getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0030),
                 getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
@@ -1423,7 +1421,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
             const selfUserId = Helpers_Misc.getExisted(Users_Model.getSelfUserId());
             const selfPlayer = war.getPlayerManager().getPlayerByUserId(selfUserId);
             if (selfPlayer == null) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
@@ -1432,7 +1430,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                     callbackOnCancel  : callbackForReplay,
                 });
             } else {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => selfPlayer.getAliveState() === Players_Constants.AliveStateId.Dead ? Lang_Utils.getText(Lang_TextType.TextType.A0023) : Lang_Utils.getText(Lang_TextType.TextType.A0022),
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),

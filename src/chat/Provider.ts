@@ -1,11 +1,9 @@
 import {
     Chat_Constants,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Collection,
     Helpers_Misc,
     Logger,
+    UiBridges_AppUiBridge,
     Users_Model,
 } from "../internal.ts";
 import type { ChatMessage } from "../proto/schema/CommonProto/Chat/ChatMessage.ts";
@@ -59,8 +57,8 @@ export function updateOnAddMessage(msg: ChatMessage, showFloatText: boolean): vo
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.WarAndTeam) {
             addMessage(Chat_Constants.ToCategoryId.WarAndTeam, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+            if ((!isSentBySelf) && (showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
             }
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.WarAndSelf) {
@@ -71,33 +69,33 @@ export function updateOnAddMessage(msg: ChatMessage, showFloatText: boolean): vo
                 addMessage(Chat_Constants.ToCategoryId.Private, msg, msgToTarget);
             } else {
                 addMessage(Chat_Constants.ToCategoryId.Private, msg, fromUserId);
-                if ((showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                    Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+                if ((showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                    Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
                 }
             }
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.McrRoom) {
             addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+            if ((!isSentBySelf) && (showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
             }
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.MfrRoom) {
             addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+            if ((!isSentBySelf) && (showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
             }
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.CcrRoom) {
             addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+            if ((!isSentBySelf) && (showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
             }
 
         } else if (msgToCategory === Chat_Constants.ToCategoryId.MapReview) {
             addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
+            if ((!isSentBySelf) && (showFloatText) && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+                Users_Model.getUserNickname(fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
             }
 
         } else {

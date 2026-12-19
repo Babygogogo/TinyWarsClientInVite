@@ -1,7 +1,5 @@
 import {
     AuxiliaryTypes_CachedDataAccessor,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Collection,
     Helpers_GameFlow,
     Helpers_Gzip,
@@ -13,6 +11,7 @@ import {
     RogueLike_Constants,
     RogueLike_Mains_Gateway,
     RogueLike_Utils,
+    UiBridges_AppUiBridge,
     Users_Model,
     Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -118,7 +117,7 @@ export async function recoverOnReconnect(): Promise<void> {
     _isAwaitingValidation = false;
 
     const worldSave = await getWorldSave(true);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    UiBridges_AppUiBridge.closeBlock();
     if (worldSave?.getPendingLevelClear() != null) {
         openRlwFlowForWorldSave(worldSave);
     } else if ((worldSave == null) || (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)) {
@@ -130,17 +129,17 @@ export async function recoverOnReconnect(): Promise<void> {
 
 function _onNotifyMsgRlwSubmitLevelClear(): void {
     _isAwaitingValidation = true;
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+    UiBridges_AppUiBridge.openBlock({
         title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
         content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
     });
 }
 function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]): void {
     _isAwaitingValidation = false;
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    UiBridges_AppUiBridge.closeBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+    UiBridges_AppUiBridge.showAlert({
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
         getContent : () => isMapOutdated
             ? Lang_Utils.getText(Lang_TextType.TextType.A1036)
@@ -150,17 +149,17 @@ function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mappi
 }
 function _onNotifyMsgRlwLevelClearValidated(): void {
     _isAwaitingValidation = false;
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    UiBridges_AppUiBridge.closeBlock();
     Helpers_GameFlow.gotoRlwCampPanel();
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+    UiBridges_AppUiBridge.openRlwPostBattleConfirm();
 }
 function _onNotifyMsgRlwLevelClearValidatedFailed(data: Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]): void {
     _isAwaitingValidation = false;
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+    UiBridges_AppUiBridge.closeBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
         || (errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+    UiBridges_AppUiBridge.showAlert({
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
         getContent : () => isMapOutdated
             ? Lang_Utils.getText(Lang_TextType.TextType.A1036)
@@ -171,7 +170,7 @@ function _onNotifyMsgRlwLevelClearValidatedFailed(data: Notifications_Mapping.Ma
 function _onNotifyMsgRlwSaveWarFailed(data: Notifications_Mapping.Mapping["MsgRlwSaveWarFailed"]): void {
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     if (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0047) {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+        UiBridges_AppUiBridge.showAlert({
             getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1036),
             callback   : () => Helpers_GameFlow.gotoRlwCampPanel(),
@@ -194,18 +193,18 @@ export function openRlwFlowForWorldSave(worldSave: WorldSave | null, isLeaderboa
     }
     if (worldSave.getPendingLevelClear() != null) {
         Helpers_GameFlow.gotoRlwCampPanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
+        UiBridges_AppUiBridge.openRlwPostBattleConfirm();
         return;
     }
 
     switch (worldSave.getPhase()) {
         case RogueLike_Constants.RunPhase.PostBattleReward:
             Helpers_GameFlow.gotoRlwCampPanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
+            UiBridges_AppUiBridge.openRlwTalentReward();
             break;
         case RogueLike_Constants.RunPhase.Completed:
             Helpers_GameFlow.gotoRlwCampaignListPanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, {
+            UiBridges_AppUiBridge.openRlwRunSummary({
                 worldSave             : worldSave,
                 isLeaderboardEligible : isLeaderboardEligible ?? null,
             });

@@ -2,6 +2,7 @@ import {
     Helpers_Misc,
     AutoTourneys_Rooms_Provider,
     Lobby_Model_LobbyModel,
+    Lobby_View_LobbyModePanelHelpers,
     MultiPlayerWar_Model_MpwModel,
     AutoTourneys_Mains_Provider,
     GamePanels_Manager,
@@ -149,7 +150,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
     private _onTouchedBtnMode(): void {
-        Lobby_Model_LobbyModel.openMultiPlayerModePanel(GameModes_Constants.ModeId.AutoTourney);
+        Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.AutoTourney);
     }
 
     private _onNotifyLanguageChanged(): void {

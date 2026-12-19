@@ -1,6 +1,7 @@
 import {
     WarEvents_Actions_Utils_Common,
     WarEvents_Conditions_Utils_Common,
+    WarEvent_View_WeModifyPanelHelpers,
     Utils_ClientErrorCode,
     WarEvents_Events_Utils,
     WarEvents_ConditionNodes_Utils,
@@ -688,7 +689,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const fullData = Helpers_Misc.getExisted(openData.war.getWarEventManager().getWarEventFullData());
-        WarEvents_Conditions_Utils_Common.openConditionModifyPanel({
+        WarEvent_View_WeModifyPanelHelpers.openConditionModifyPanel({
             fullData  : fullData,
             condition : Helpers_Misc.getExisted(WarEvents_FullDatas_Utils.getCondition(fullData, Helpers_Misc.getExisted(openData.conditionId))),
             war       : openData.war,
@@ -808,7 +809,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const war       = openData.war;
         const fullData  = Helpers_Misc.getExisted(war.getWarEventManager().getWarEventFullData());
-        WarEvents_Actions_Utils_Common.openActionModifyPanel(war, fullData, Helpers_Misc.getExisted(WarEvents_FullDatas_Utils.getAction(fullData, Helpers_Misc.getExisted(openData.actionId))));
+        WarEvent_View_WeModifyPanelHelpers.openActionModifyPanel(war, fullData, Helpers_Misc.getExisted(WarEvents_FullDatas_Utils.getAction(fullData, Helpers_Misc.getExisted(openData.actionId))));
     }
     private _onTouchedBtnReplaceAction(): void {
         const openData = this.getOpenData();

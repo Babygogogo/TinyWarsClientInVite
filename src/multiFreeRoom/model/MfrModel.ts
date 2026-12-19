@@ -4,7 +4,6 @@ import {
     Users_Utils,
     Cos_Constants,
     ForceSkins_Utils,
-    GamePanels_Dict,
     Helpers_Misc,
     PlayerRules_Utils,
     GameConfigs_Provider,
@@ -12,12 +11,12 @@ import {
     WarRules_Utils_CommonData,
     Users_Model,
     GameModes_Constants,
-    GamePanels_Manager,
     Players_Constants,
     MultiFreeRoom_Model_MfrProxy,
     ForceSkins_Constants,
     LocalData_Storage,
     BootTimers_Constants,
+    UiBridges_AppUiBridge,
     type Common_View_CommonWarAdvancedSettingsPage,
     type Common_View_CommonWarBasicSettingsPage,
     type Common_View_CommonWarPlayerInfoPage,
@@ -248,7 +247,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
                 const usedSkinIdArray       = Helpers_Collection.getNonNullElements(playerInfoArray.map(v => v.unitAndTileSkinId));
                 const availableSkinIdArray  = ForceSkins_Utils.getAllSkinIdArray(false).filter(v => !usedSkinIdArray.includes(v));
 
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseCoAndColorPanel, {
+                UiBridges_AppUiBridge.chooseCoAndColor({
                     gcData               : gcData,
                     availableCoIdArray   : availableCoIdArray,
                     availableSkinIdArray : availableSkinIdArray,
@@ -263,7 +262,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
             const currentSkinId     = playerInfo?.unitAndTileSkinId ?? ForceSkins_Constants.SkinId.First;
             const usedSkinIdArray   = Helpers_Collection.getNonNullElements(playerInfoArray.filter(v => v.playerIndex !== playerIndex).map(v => v.unitAndTileSkinId));
 
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseCoAndColorPanel, {
+            UiBridges_AppUiBridge.chooseCoAndColor({
                 gcData             : gcData,
                 availableCoIdArray : [...PlayerRules_Utils.getFinalMfwHumanCoIdSet({
                     playerRule      : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex),

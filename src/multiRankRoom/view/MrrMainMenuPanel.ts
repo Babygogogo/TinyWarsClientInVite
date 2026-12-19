@@ -2,6 +2,7 @@ import {
     Helpers_Misc,
     MultiRankRoom_Model_MrrModel,
     Lobby_Model_LobbyModel,
+    Lobby_View_LobbyModePanelHelpers,
     MultiPlayerWar_Model_MpwModel,
     GamePanels_Manager,
     Tween_Executor,
@@ -135,7 +136,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrPreviewMapListPanel, { hasFog : false });
     }
     private _onTouchedBtnMode(): void {
-        Lobby_Model_LobbyModel.openMultiPlayerModePanel(GameModes_Constants.ModeId.RankedMatch);
+        Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.RankedMatch);
     }
     private _onTouchedBtnSetTimer(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrSetTimerPanel, void 0);

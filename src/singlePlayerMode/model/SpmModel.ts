@@ -14,8 +14,8 @@ import {
     Turns_Constants,
     Players_Constants,
     SinglePlayerMode_Model_SpmProxy,
-    FloatText,
     SinglePlayerWars_Constants,
+    UiBridges_AppUiBridge,
     LocalData_Storage,
     Lang_Constants, Lang_TextType,
     SingleRankedWars_Constants,
@@ -62,13 +62,13 @@ function _onNotifyMsgSpmValidateSrw(payload: Notifications_Mapping.Mapping["MsgS
     const data      = payload.msg;
     const status    = data.getStatus();
     if (status === SingleRankedWars_Constants.ValidateStatusId.ConfigVersionNotLatest) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0278));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0278));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreNotHighest) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0279));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0279));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreTooLow) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0281));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0281));
     } else {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0280));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0280));
     }
 }
 

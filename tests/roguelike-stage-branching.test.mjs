@@ -203,6 +203,9 @@ const runtime = (async () => {
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
     ['RogueLike_Mains_Provider', 'rogueLike/mains/Provider'],
     ['RogueLike_Managements_Gateway', 'rogueLike/managements/Gateway'],
     ['RogueLike_Managements_Provider', 'rogueLike/managements/Provider'],
@@ -226,6 +229,7 @@ const runtime = (async () => {
     internal[name] = context.exports
   }
 
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
   internal.RogueLike_Mains_Gateway.init()
   internal.RogueLike_Mains_Provider.init()
   internal.RogueLike_Managements_Gateway.init()

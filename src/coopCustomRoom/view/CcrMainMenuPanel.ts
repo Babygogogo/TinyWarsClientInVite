@@ -2,6 +2,7 @@ import {
     Helpers_Misc,
     CoopCustomRoom_Model_CcrModel,
     Lobby_Model_LobbyModel,
+    Lobby_View_LobbyModePanelHelpers,
     MultiPlayerWar_Model_MpwModel,
     GamePanels_Manager,
     Tween_Executor,
@@ -121,7 +122,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
     }
     private _onTouchedBtnMode(): void {
-        Lobby_Model_LobbyModel.openMultiPlayerModePanel(GameModes_Constants.ModeId.Coop);
+        Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.Coop);
     }
 
     private _onNotifyLanguageChanged(): void {

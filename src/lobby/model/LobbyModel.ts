@@ -12,11 +12,6 @@ import {
     MultiMatchRoom_Model_MmrModel,
     MultiRankRoom_Model_MrrModel,
     WatchWar_Model_WwModel,
-    GamePanels_Manager,
-    GamePanels_Dict,
-    Lang_Utils,
-    GameModes_Constants,
-    Lang_Constants, Lang_TextType,
 } from "../../internal.ts";
 
 export async function checkIsRedForStartButton(): Promise<boolean> {
@@ -96,52 +91,4 @@ export function checkIsRedForAutoTourneyMode(): Promise<boolean> {
         AutoTourneys_Rooms_Provider.checkIsRed(),
         AutoTourneys_Mains_Provider.checkIsRedForRegistration(),
     ]);
-}
-
-export function openMultiPlayerModePanel(currentMode: GameModes_Constants.ModeId): void {
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
-        availableNumberArray : [
-            GameModes_Constants.ModeId.Versus,
-            GameModes_Constants.ModeId.Coop,
-            GameModes_Constants.ModeId.Free,
-            GameModes_Constants.ModeId.UnrankedMatch,
-            GameModes_Constants.ModeId.RankedMatch,
-            GameModes_Constants.ModeId.AutoTourney,
-        ],
-        currentNumber     : currentMode,
-        keepOrder         : true,
-        getTitleText      : () => Lang_Utils.getText(Lang_TextType.TextType.B1013),
-        getNumberMainText : mode => Lang_Utils.getGameModeName(mode) ?? Lang_Constants.UndefinedError,
-        getNumberHelpText : mode => Lang_Utils.getGameModeHelpText(mode) ?? Lang_Constants.UndefinedError,
-        checkIsNumberRed  : mode => {
-            switch (mode) {
-                case GameModes_Constants.ModeId.Versus           : return checkIsRedForMultiCustomMode();
-                case GameModes_Constants.ModeId.Coop             : return checkIsRedForMultiCoopMode();
-                case GameModes_Constants.ModeId.Free             : return checkIsRedForMultiFreeMode();
-                case GameModes_Constants.ModeId.UnrankedMatch    : return checkIsRedForMultiMatchMode();
-                case GameModes_Constants.ModeId.RankedMatch      : return checkIsRedForRankedMode();
-                case GameModes_Constants.ModeId.AutoTourney   : return checkIsRedForAutoTourneyMode();
-                default                                             : return false;
-            }
-        },
-        callbackOnConfirm : mode => {
-            if (currentMode !== mode) {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().McrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MfrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CcrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MmrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MrrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().AtrMainMenuPanel);
-
-                switch (mode) {
-                    case GameModes_Constants.ModeId.Versus           : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0); return;
-                    case GameModes_Constants.ModeId.Coop             : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrMainMenuPanel, void 0); return;
-                    case GameModes_Constants.ModeId.Free             : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrMainMenuPanel, void 0); return;
-                    case GameModes_Constants.ModeId.UnrankedMatch    : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrMainMenuPanel, void 0); return;
-                    case GameModes_Constants.ModeId.RankedMatch      : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0); return;
-                    case GameModes_Constants.ModeId.AutoTourney   : GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrMainMenuPanel, void 0); return;
-                }
-            }
-        },
-    });
 }

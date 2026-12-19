@@ -1,6 +1,7 @@
 import {
     Helpers_Misc,
     Lobby_Model_LobbyModel,
+    Lobby_View_LobbyModePanelHelpers,
     MultiPlayerWar_Model_MpwModel,
     MultiFreeRoom_Model_MfrModel,
     MultiRankRoom_Model_MrrModel,
@@ -122,7 +123,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
     private _onTouchedBtnMode(): void {
-        Lobby_Model_LobbyModel.openMultiPlayerModePanel(GameModes_Constants.ModeId.Free);
+        Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.Free);
     }
 
     private _onNotifyLanguageChanged(): void {

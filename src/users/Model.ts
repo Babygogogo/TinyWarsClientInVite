@@ -3,7 +3,7 @@ import {
     AuxiliaryTypes_CachedDataAccessor,
     Chat_Gateway,
     Common_Model_CommonModel,
-    FloatText,
+    UiBridges_AppUiBridge,
     GameVersions_Constants,
     GameVersions_Utils,
     Graphics_Constants,
@@ -717,11 +717,11 @@ function _onNotifyNetworkDisconnected(): void {
 function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {
     const reason = (data.msg).getReason();
     if (reason === Users_Constants.LogoutTypeId.SelfRequest) {
-        FloatText.showLang(Lang_TextType.TextType.A0005);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0005);
     } else if (reason === Users_Constants.LogoutTypeId.LoginCollision) {
-        FloatText.showLang(Lang_TextType.TextType.A0006);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0006);
     } else if (reason === Users_Constants.LogoutTypeId.NetworkFailure) {
-        FloatText.showLang(Lang_TextType.TextType.A0013);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0013);
     }
 
     setIsLoggedIn(false);

@@ -108,6 +108,7 @@ const runtime = (async () => {
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['RogueLike_Mains_Provider', 'rogueLike/mains/Provider'],
   ]
 

@@ -73,6 +73,7 @@ import {
     Timer_TimerModel,
     Timer_TimerProxy,
     Ui_Utils_UiSizerHelpers,
+    UiBridges_LegacyUiBridgeAdapter,
     Users_Constants,
     Users_Model,
     Users_Proxy,
@@ -114,6 +115,7 @@ async function doStartGame(stage: Egret_Egret.Stage): Promise<void> {
     await initLangCommonText();
     initListenerForWindowOnError();
 
+    UiBridges_LegacyUiBridgeAdapter.install();
     Keyboard_KbManager.init();
     Helpers_Compatibility.init();
     Networks_Manager.addListeners(_NET_EVENTS);

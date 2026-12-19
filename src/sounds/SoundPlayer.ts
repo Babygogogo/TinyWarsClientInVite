@@ -8,7 +8,7 @@ import {
     Helpers_Misc,
     LocalData_Storage,
     Lang_Utils,
-    FloatText,
+    UiBridges_AppUiBridge,
     CoSkills_Constants,
     Lang_Constants, Lang_TextType,
     type BaseWar_Model_War,
@@ -117,7 +117,7 @@ export async function init(): Promise<void> {
         _shortSfxGain.connect(_mainGain);
         _longSfxMainGain.connect(_mainGain);
     } catch (e) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0196));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0196));
     }
 
     _initMainMute();

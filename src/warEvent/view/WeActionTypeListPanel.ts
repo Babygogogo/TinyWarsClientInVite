@@ -4,6 +4,7 @@ import {
     Notifications_Dispatcher,
     Tween_Executor,
     WarEvents_Actions_Utils_Common,
+    WarEvent_View_WeModifyPanelHelpers,
     Lang_Utils,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
@@ -104,7 +105,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             const war       = openData.war;
             if (actionType !== WarEvents_Actions_Utils_Common.getActionTypeId(action)) {
                 WarEvents_Actions_Utils_Common.resetAction(action, actionType, war.getGcData());
-                WarEvents_Actions_Utils_Common.openActionModifyPanel(war, openData.fullData, action);
+                WarEvent_View_WeModifyPanelHelpers.openActionModifyPanel(war, openData.fullData, action);
 
                 Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
             }

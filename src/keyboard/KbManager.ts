@@ -15,14 +15,27 @@ interface Listener {
 const _allKeys          = new Set<Keyboard_KbTypes.KeyCode>();
 const _newKeys          = new Set<Keyboard_KbTypes.KeyCode>();
 const _listenerArray    : Listener[] = [];
+const _blockerTokenSet  = new Set<number>();
+let _nextBlockerToken   = 0;
+let _isInitialized      = false;
 
 const _NOTIFY_EVENTS    : Notifications_Types.Listener[] = [
     { type : "GameHidden",   callback : _onNotifyGameHidden },
 ];
 
 export function init(): void {
-    document.addEventListener("keydown",    _onKeyDown);
-    document.addEventListener("keyup",      _onKeyUp);
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized = true;
+
+    if ((typeof document !== "undefined") && (typeof document.addEventListener === "function")) {
+        document.addEventListener("keydown",    _onKeyDown);
+        document.addEventListener("keyup",      _onKeyUp);
+    }
+    if ((typeof window !== "undefined") && (typeof window.addEventListener === "function")) {
+        window.addEventListener("blur", clearKeys);
+    }
 
     Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, null);
 }
@@ -30,8 +43,74 @@ export function clearKeys(): void {
     _allKeys.clear();
     _newKeys.clear();
 }
+export function pushBlocker(): () => void {
+    const token = ++_nextBlockerToken;
+    _blockerTokenSet.add(token);
+
+    let isReleased = false;
+    return () => {
+        if (isReleased) {
+            return;
+        }
+        isReleased = true;
+        _blockerTokenSet.delete(token);
+    };
+}
+export function isBlocked(): boolean {
+    return _blockerTokenSet.size > 0;
+}
+
+function _checkIsComposing(e: KeyboardEvent): boolean {
+    return Boolean(e.isComposing) || (e.key === "Process");
+}
+function _checkIsEditableTarget(target: EventTarget | null): boolean {
+    if ((target == null) || (typeof target !== "object")) {
+        return false;
+    }
+
+    const el = target as {
+        tagName?            : unknown;
+        isContentEditable?  : unknown;
+        contentEditable?    : unknown;
+        getAttribute?       : unknown;
+        parentElement?      : { isContentEditable?: unknown } | null;
+    };
+    if (typeof el.tagName === "string") {
+        const tagName = el.tagName.toUpperCase();
+        if ((tagName === "INPUT") || (tagName === "TEXTAREA") || (tagName === "SELECT")) {
+            return true;
+        }
+    }
+
+    if ((el.isContentEditable === true) || (el.parentElement?.isContentEditable === true)) {
+        return true;
+    }
+
+    if ((el.contentEditable === "true") || (el.contentEditable === "") || (el.contentEditable === "plaintext-only")) {
+        return true;
+    }
+
+    if (typeof el.getAttribute === "function") {
+        const attr = (el.getAttribute as (name: string) => unknown)("contenteditable");
+        if ((attr === "") || (attr === "true") || (attr === "plaintext-only")) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 function _onKeyDown(e: KeyboardEvent): void {
+    if (_checkIsComposing(e)) {
+        return;
+    }
+    if (_checkIsEditableTarget(e.target)) {
+        return;
+    }
+    if (isBlocked()) {
+        return;
+    }
+
     const key = e.key;
     if (key == null) {
         return;
@@ -56,6 +135,10 @@ function _onKeyDown(e: KeyboardEvent): void {
     _invokeListeners();
 }
 function _onKeyUp(e: KeyboardEvent): void {
+    if (_checkIsComposing(e)) {
+        return;
+    }
+
     const keyCode = _getKeyCode(e.key);
     if (keyCode == null) {
         return;
@@ -64,13 +147,17 @@ function _onKeyUp(e: KeyboardEvent): void {
     _allKeys.delete(keyCode);
     _newKeys.delete(keyCode);
 
+    if ((_checkIsEditableTarget(e.target)) || (isBlocked())) {
+        return;
+    }
+
     _invokeListeners();
 }
 function _onNotifyGameHidden(): void {
     clearKeys();
 }
 
-export function addListener(callback: Keyboard_KbTypes.KeyCallback, thisObject: unknown, priority = 0): void {
+export function addListener(callback: Keyboard_KbTypes.KeyCallback, thisObject: unknown, priority = 0): () => void {
     deleteListener(callback, thisObject);
 
     _listenerArray.push({
@@ -79,6 +166,10 @@ export function addListener(callback: Keyboard_KbTypes.KeyCallback, thisObject: 
         priority   : priority,
         index      : (_listenerArray[_listenerArray.length - 1]?.index ?? 0) + 1,
     });
+
+    return () => {
+        deleteListener(callback, thisObject);
+    };
 }
 export function deleteListener(callback: Keyboard_KbTypes.KeyCallback, thisObject: unknown): void {
     for (let i = 0; i < _listenerArray.length; ++i) {
