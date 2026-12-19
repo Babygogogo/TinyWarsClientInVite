@@ -186,6 +186,7 @@ export class PreviewingTileAttackableArea implements ActionPlanners_States_IStat
         actionPlanner.clearChoosingUnitForDrop();
         actionPlanner.clearChosenUnitsForDrop();
         actionPlanner.clearAvailableDropDestinations();
+        actionPlanner.clearTileProductionGridIndex();
         actionPlanner.clearCoActiveSkillSkillType();
         actionPlanner.clearCoActiveSkillTargetGridIndexArray();
         actionPlanner.clearDataForPreviewingMovableArea();

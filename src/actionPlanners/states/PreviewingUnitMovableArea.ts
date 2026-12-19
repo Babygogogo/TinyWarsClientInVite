@@ -174,6 +174,7 @@ export class PreviewingUnitMovableArea implements ActionPlanners_States_IState.I
         actionPlanner.clearChoosingUnitForDrop();
         actionPlanner.clearChosenUnitsForDrop();
         actionPlanner.clearAvailableDropDestinations();
+        actionPlanner.clearTileProductionGridIndex();
         actionPlanner.clearCoActiveSkillSkillType();
         actionPlanner.clearCoActiveSkillTargetGridIndexArray();
         actionPlanner.clearDataForPreviewingAttackableArea();

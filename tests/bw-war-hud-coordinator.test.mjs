@@ -62,6 +62,10 @@ const StateId = {
   ChoosingUnitAttackTarget: 3,
   ChoosingTileProductionTarget: 4,
   ChoosingUnitDropDestination: 5,
+  PreviewingTileAttackableArea: 6,
+  PreviewingUnitAttackableArea: 7,
+  PreviewingUnitMovableArea: 8,
+  PreviewingUnitVisibleArea: 9,
 }
 
 function createCoordinatorFixture() {
@@ -272,6 +276,99 @@ test('ChoosingTileProductionTarget sets production gridIndex before setStateId a
     'updateView',
     ['sfx', 'cancel'],
   ])
+})
+
+test('ChoosingUnitMovePath and Previewing* states clear tileProductionGridIndex before setStateId', () => {
+  const grid = { x: 4, y: 7 }
+  const unit = { id: 1 }
+  const tile = { id: 2 }
+
+  const stateDeps = {
+    ActionPlanners_Constants: { StateId },
+    ActionPlanners_States_Idle: { Idle: { getInstance: () => ({ apply() {} }) } },
+    HalfwayReplayWar_Model_HrwWar: { HrwWar: class {} },
+    Helpers_Misc: {
+      getExisted: v => {
+        if (v == null) throw new Error('expected value')
+        return v
+      },
+      newError: msg => new Error(msg),
+    },
+    MapEditor_Models_MeWar: { MeWar: class {} },
+    MultiPlayerWar_Model_MpwWar: { MpwWar: class {} },
+    ReplayWar_Model_RwWar: { RwWar: class {} },
+    SinglePlayerWars_War: { War: class {} },
+    Sounds_Constants: { ShortSfxCode: { CursorConfirm01: 'confirm', ButtonCancel01: 'cancel' } },
+    Sounds_SoundPlayer: { playShortSfx: () => {} },
+    TestWar_Model_TwWar: { TwWar: class {} },
+    Turns_Constants: { PhaseCode: { Main: 1 } },
+    Units_Constants: { ActionStateId: { Idle: 0 } },
+    Users_Model: {},
+  }
+
+  function createPlanner(currState) {
+    const events = []
+    const planner = {
+      getStateId: () => currState,
+      getWar: () => ({
+        getUnitMap: () => ({ getUnitOnMap: () => unit }),
+        getTileMap: () => ({ getTile: () => tile }),
+      }),
+      setFocusUnitOnMap: () => {},
+      resetMovableArea: () => {},
+      resetAttackableArea: () => {},
+      resetMovePathAsShortest: () => {},
+      clearFocusUnitOnMap: () => {},
+      clearFocusUnitLoaded: () => {},
+      clearChoosingUnitForDrop: () => {},
+      clearChosenUnitsForDrop: () => {},
+      clearAvailableDropDestinations: () => {},
+      clearTileProductionGridIndex: () => events.push('clearTileProductionGridIndex'),
+      clearCoActiveSkillSkillType: () => events.push('clearCoActiveSkillSkillType'),
+      clearCoActiveSkillTargetGridIndexArray: () => {},
+      clearDataForPreviewingAttackableArea: () => {},
+      clearDataForPreviewingMovableArea: () => {},
+      clearDataForPreviewingVisibleArea: () => {},
+      addTileForPreviewAttackableArea: () => {},
+      addUnitForPreviewAttackableArea: () => {},
+      updateAreaForPreviewingAttackableArea: () => {},
+      setUnitForPreviewingMovableArea: () => {},
+      resetAreaForPreviewingMovableArea: () => {},
+      setUnitForPreviewingVisibleArea: () => {},
+      setStateId: s => events.push(['setState', s]),
+      updateView: () => {},
+    }
+    return { planner, events }
+  }
+
+  // ChoosingUnitMovePath from ChoosingTileProductionTarget
+  {
+    const { planner, events } = createPlanner(StateId.ChoosingTileProductionTarget)
+    const state = loadModule('actionPlanners/states/ChoosingUnitMovePath.ts', stateDeps).ChoosingUnitMovePath.getInstance()
+    state.doApplyOnTap(planner, grid)
+    assert.deepEqual(events, [
+      'clearTileProductionGridIndex',
+      ['setState', StateId.ChoosingUnitMovePath],
+    ])
+  }
+
+  // All four Previewing* states
+  const previewCases = [
+    ['actionPlanners/states/PreviewingTileAttackableArea.ts', 'PreviewingTileAttackableArea', StateId.PreviewingTileAttackableArea],
+    ['actionPlanners/states/PreviewingUnitAttackableArea.ts', 'PreviewingUnitAttackableArea', StateId.PreviewingUnitAttackableArea],
+    ['actionPlanners/states/PreviewingUnitMovableArea.ts', 'PreviewingUnitMovableArea', StateId.PreviewingUnitMovableArea],
+    ['actionPlanners/states/PreviewingUnitVisibleArea.ts', 'PreviewingUnitVisibleArea', StateId.PreviewingUnitVisibleArea],
+  ]
+  for (const [file, className, targetStateId] of previewCases) {
+    const { planner, events } = createPlanner(StateId.ChoosingTileProductionTarget)
+    const state = loadModule(file, stateDeps)[className].getInstance()
+    state.doApplyOnTap(planner, grid)
+    assert.deepEqual(events, [
+      'clearTileProductionGridIndex',
+      'clearCoActiveSkillSkillType',
+      ['setState', targetStateId],
+    ])
+  }
 })
 
 test('AutoWarOpManager SFW return-to-MPW confirm flow and cancel rollback are preserved via AppUiBridge', async () => {

@@ -313,9 +313,6 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         const prevStateId = this._stateId;
         this._prevStateId = prevStateId;
         this._stateId     = stateId;
-        if (stateId !== ActionPlanners_Constants.StateId.ChoosingTileProductionTarget) {
-            this.clearTileProductionGridIndex();
-        }
 
         Logger.log(`ActionPlanner.setStateId() ${stateId}`);
         Notifications_Dispatcher.dispatch("ActionPlannerStateSet", {

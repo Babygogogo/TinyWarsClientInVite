@@ -254,6 +254,7 @@ export class ChoosingUnitMovePath implements ActionPlanners_States_IState.IState
             actionPlanner.resetMovableArea();
             actionPlanner.resetAttackableArea();
             actionPlanner.resetMovePathAsShortest(gridIndex);
+            actionPlanner.clearTileProductionGridIndex();
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
 
         } else if (currState === ActionPlanners_Constants.StateId.PreviewingUnitAttackableArea) {
