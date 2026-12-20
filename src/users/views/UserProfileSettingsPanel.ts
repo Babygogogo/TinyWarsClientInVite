@@ -15,7 +15,6 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-    type Ui_Interfaces_IUiScroller,
 } from "../../internal.ts";
 
 export type OpenData = void;
@@ -24,7 +23,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelTitle!               : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnClose!                 : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _group!                    : Ui_Interfaces_IUiContainer.IUiContainer;
-    private readonly _scroller!                 : Ui_Interfaces_IUiScroller.IUiScroller<Ui_Interfaces_IUiContainer.IUiContainer>;
 
     private readonly _groupButtons!             : Ui_Interfaces_IUiLayout.IUiLayout;
     private readonly _btnChangeAvatar!          : Ui_Interfaces_IUiButton.IUiButton;
@@ -59,7 +57,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableKeyEscapeToClosePanel();
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
-        this._scroller.scrollTop();
         this._updateView();
     }
 
