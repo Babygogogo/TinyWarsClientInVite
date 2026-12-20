@@ -21,6 +21,7 @@ export interface OpenData {
     currentCoId             : number;
     currentSkinId           : number;
     callback                : (coId: number, unitAndTileSkinId: number) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -40,6 +41,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _coId                       = Cos_Constants.CoId.Empty;
     private _skinId                     = ForceSkins_Constants.SkinId.First;
+    private _activeOpenData             : OpenData | null = null;
+    private _isHandled                  = false;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -60,7 +63,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        const openData = this.getOpenData();
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         if (openData == null) {
             return;
         }
@@ -69,6 +81,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._skinId    = openData.currentSkinId;
         this._updateLayoutCo();
         this._updateLayoutColor();
+    }
+
+    protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
+        await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -108,13 +133,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
     private _onTouchedBtnConfirm(): void {
-        const openData = this.getOpenData();
-        if (openData == null) {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
             return;
         }
 
-        openData.callback(this._coId, this._skinId);
+        this._isHandled = true;
         this.closePanel();
+        openData.callback(this._coId, this._skinId);
     }
 
     ////////////////////////////////////////////////////////////////////////////////

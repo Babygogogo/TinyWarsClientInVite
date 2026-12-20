@@ -30,6 +30,7 @@ export interface OpenData {
     keepOpenOnConfirm?  : boolean;
     callbackOnConfirm   : (coId: number) => void;
     callbackOnSetNull?  : () => void;
+    callbackOnCancel?   : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -47,6 +48,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _chosenCoId                     : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
     private _previewCoId                    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    private _activeOpenData                 : OpenData | null = null;
+    private _isHandled                      = false;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -66,6 +69,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this._uiCoInfo.open();
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateComponentsForLanguage();
 
         this._btnSetNull.setIsVisible(this.getOpenData()?.callbackOnSetNull != null);
@@ -73,8 +85,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._initComponentsForPreviewCo();
     }
     protected async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
         await this._uiCoInfo.close();
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     private _setPreviewCoId(coId: number): void {
@@ -95,8 +116,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSetNull(): void {
-        this.getOpenData()?.callbackOnSetNull?.();
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
+            return;
+        }
+
+        this._isHandled = true;
         this.closePanel();
+        openData.callbackOnSetNull?.();
     }
 
     public updateOnTouchedCoRenderer(renderer: RendererForCoName): void {
@@ -104,12 +131,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setPreviewCoId(coId);
 
         if (renderer.getIsSelected()) {
-            const openData = this.getOpenData();
-            if (openData) {
-                openData.callbackOnConfirm(coId);
+            const openData = this._activeOpenData;
+            if ((openData == null) || (this._isHandled)) {
+                return;
             }
-            if (!openData?.keepOpenOnConfirm) {
+
+            if (!openData.keepOpenOnConfirm) {
+                this._isHandled = true;
                 this.closePanel();
+                openData.callbackOnConfirm(coId);
+            } else {
+                openData.callbackOnConfirm(coId);
             }
         } else {
             this._chosenCoId = coId;

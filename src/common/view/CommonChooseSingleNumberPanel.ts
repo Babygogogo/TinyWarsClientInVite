@@ -31,6 +31,7 @@ export interface OpenData {
     checkIsNumberRed?       : (num: number) => boolean | Promise<boolean>;
     callbackForSettings?    : () => void;
     callbackOnConfirm       : (num: number) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -44,6 +45,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelNoData!          : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _selectedNumber                 : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    private _activeOpenData                 : OpenData | null = null;
+    private _isHandled                      = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -61,7 +64,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._list.setItemRendererClass(ItemRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        const openData = this.getOpenData();
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         if (openData == null) {
             return;
         }
@@ -73,9 +85,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._resetList();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
         await this._list.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     public checkHasSelectedNumber(num: number): boolean {
@@ -84,8 +105,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnSelectNumber(num: number): void {
         const oldSelectedNumber = this._selectedNumber;
         if (oldSelectedNumber === num) {
-            this.getOpenData()?.callbackOnConfirm(num);
+            const openData = this._activeOpenData;
+            if ((openData == null) || (this._isHandled)) {
+                return;
+            }
+
+            this._isHandled = true;
             this.closePanel();
+            openData.callbackOnConfirm(num);
 
         } else {
             this._selectedNumber = num;

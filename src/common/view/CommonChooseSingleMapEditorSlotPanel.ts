@@ -35,6 +35,7 @@ export interface OpenData {
     getTitleText?           : (() => string) | null;
     getHelpText             : (() => string) | null;
     callback                : (slotIndex: number) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -51,6 +52,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _zoomMap!          : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
 
     private _slotIndexForShowMap        = -1;
+    private _activeOpenData             : OpenData | null = null;
+    private _isHandled                  = false;
+    private _openToken                  = 0;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -69,14 +73,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listSlot.setItemRendererClass(SlotRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+        ++this._openToken;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._slotIndexForShowMap = -1;
         this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+        ++this._openToken;
+
         this._zoomMap.clearMap();
         await this._listSlot.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     public async showMap(slotIndex: number): Promise<void> {
@@ -105,20 +129,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     public async updateOnSelectedData(slotIndex: number): Promise<void> {
-        const openData = this.getOpenData();
-        if (openData == null) {
+        const openData = this._activeOpenData;
+        const token    = this._openToken;
+        if ((openData == null) || (this._isHandled)) {
             return;
         }
 
         const isEmptySlot = (await MapEditor_Models_MeModel.getMapEditorData(slotIndex))?.mapRawData == null;
+        if ((this._openToken !== token) || (this._isHandled) || (this._activeOpenData !== openData)) {
+            return;
+        }
         if ((openData.needNonEmptySlot) && (isEmptySlot)) {
             FloatText.showLang(Lang_TextType.TextType.A0442);
             return;
         }
 
-        const callback  = () => {
+        const callback = () => {
+            if ((this._openToken !== token) || (this._isHandled) || (this._activeOpenData !== openData)) {
+                return;
+            }
+            this._isHandled = true;
+            this.closePanel();
             openData.callback(slotIndex);
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel);
         };
         if ((!openData.needConfirmOverwrite) || (isEmptySlot)) {
             callback();

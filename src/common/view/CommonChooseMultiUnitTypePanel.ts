@@ -30,6 +30,7 @@ export interface OpenData {
     getTitleText?           : () => string;
     getHelpText?            : (() => string) | null;
     callbackOnConfirm       : (unitTypeIdArray: number[]) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -52,6 +53,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnConfirm!           : Ui_Interfaces_IUiButton.IUiButton;
 
     private readonly _selectedNumberSet     = new Set<number>();
+    private _activeOpenData                 : OpenData | null = null;
+    private _isHandled                      = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -71,12 +74,30 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listUnitType.setItemRendererClass(UnitTypeRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateOnOpenDataChanged();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
         await this._listUnitType.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     public checkHasSelectedNumber(num: number): boolean {
@@ -121,8 +142,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelSelected();
     }
     private _onTouchedBtnConfirm(): void {
-        this.getOpenData()?.callbackOnConfirm([...this._selectedNumberSet].sort((v1, v2) => v1 - v2));
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
+            return;
+        }
+
+        this._isHandled = true;
         this.closePanel();
+        openData.callbackOnConfirm([...this._selectedNumberSet].sort((v1, v2) => v1 - v2));
     }
     private _onTouchedBtnHelp(): void {
         const getHelpText = this.getOpenData()?.getHelpText;

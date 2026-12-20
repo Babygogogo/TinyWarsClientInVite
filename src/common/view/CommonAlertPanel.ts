@@ -13,9 +13,10 @@ import {
 } from "../../internal.ts";
 
 export interface OpenData {
-    getTitle    : () => string;
-    getContent  : () => string;
-    callback?   : () => any;
+    getTitle          : () => string;
+    getContent        : () => string;
+    callback?         : () => unknown;
+    callbackOnClose?  : () => unknown;
 }
 
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -25,6 +26,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _scrContent!   : Ui_Interfaces_IUiScroller.IUiScroller<Ui_Interfaces_IUiContainer.IUiContainer>;
     private readonly _labelContent! : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _btnConfirm!   : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _activeOpenData : OpenData | null = null;
+    private _isHandled      = false;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -41,9 +45,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnClose?.();
+        }
+
         this._updateComponentsForLanguage();
 
-        const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
@@ -61,11 +74,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }));
     }
 
-    private _onTouchedBtnClose(): void {
-        const callback = this.getOpenData()?.callback;
-        (callback) && (callback());
+    protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
 
+        await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnClose?.();
+        }
+    }
+
+    private _onTouchedBtnClose(): void {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
+            return;
+        }
+
+        this._isHandled = true;
         this.closePanel();
+        openData.callback?.();
     }
 
     private _onNotifyLanguageChanged(): void {
