@@ -183,9 +183,10 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         } else {
             img.setIsVisible(true);
             img.loadSource(Helpers_ImageSource.getUnitHp({
-                version : Users_Model.getSelfSettingsTextureVersion(),
-                hp      : hp,
-                isDark  : viewData.isDark,
+                version  : Users_Model.getSelfSettingsTextureVersion(),
+                hp       : hp,
+                isDark   : viewData.isDark,
+                isYellow : false,
             }));
         }
     }

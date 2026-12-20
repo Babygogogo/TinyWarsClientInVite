@@ -234,16 +234,17 @@ export function getUnitFlash({ version, skinId, unitType }: {
     const textForFrame      = `frame00`;
     return `unit_${textForResolution}_${textForVersion}_${textForType}_${textForDark}_${textForMoving}_${textForSkin}_${textForFrame}`;
 }
-export function getUnitHp({ version, hp, isDark }: {
+export function getUnitHp({ version, hp, isDark, isYellow }: {
     version     : Graphics_Constants.TextureVersionId;
     hp          : number;
     isDark      : boolean;
+    isYellow    : boolean;
 }): string {
     const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(hp)}`;
     const textForState      = `state${isDark ? `01` : `00`}`;
-    return `unitHp_${textForResolution}_${textForVersion}_${textForType}_${textForState}`;
+    return `unit${isYellow ? `Yellow` : ``}Hp_${textForResolution}_${textForVersion}_${textForType}_${textForState}`;
 }
 export function getUnitCornerStateIcon({ version, iconTypeId, isDark, skinId }: {
     version         : Graphics_Constants.TextureVersionId;
