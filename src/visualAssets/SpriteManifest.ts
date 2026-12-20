@@ -87,23 +87,25 @@ let _stateGeneration                           = 0;
 let _isInitialized                             = false;
 let _initPromise: Promise<boolean> | null      = null;
 
-const _sheetNameByKey          = new Map<string, string>();
-const _sheetVirtualPathByName  = new Map<string, string>();
-const _imageVirtualPathByName  = new Map<string, string>();
-const _loadedSheetNames        = new Set<string>();
-const _sheetInFlight           = new Map<string, Promise<boolean>>();
-const _frameByKey              = new Map<string, SpriteSheetFrameDescriptor>();
-const _standaloneByKey         = new Map<string, StandaloneImageDescriptor>();
+const _sheetNameByKey           = new Map<string, string>();
+const _sheetVirtualPathByKey    = new Map<string, string>();
+const _sheetVirtualPathsByName  = new Map<string, string[]>();
+const _imageVirtualPathByName   = new Map<string, string>();
+const _loadedSheetPaths         = new Set<string>();
+const _sheetInFlightByPath      = new Map<string, Promise<boolean>>();
+const _frameByKey               = new Map<string, SpriteSheetFrameDescriptor>();
+const _standaloneByKey          = new Map<string, StandaloneImageDescriptor>();
 
 function _resetState(): void {
     ++_stateGeneration;
     _isInitialized = false;
     _initPromise   = null;
     _sheetNameByKey.clear();
-    _sheetVirtualPathByName.clear();
+    _sheetVirtualPathByKey.clear();
+    _sheetVirtualPathsByName.clear();
     _imageVirtualPathByName.clear();
-    _loadedSheetNames.clear();
-    _sheetInFlight.clear();
+    _loadedSheetPaths.clear();
+    _sheetInFlightByPath.clear();
     _frameByKey.clear();
     _standaloneByKey.clear();
 }
@@ -171,17 +173,16 @@ function _isValidFrameNumber(value: unknown): value is number {
     return (typeof value === "number") && Number.isFinite(value);
 }
 
-function _loadSheet(sheetName: string): Promise<boolean> {
-    if (_loadedSheetNames.has(sheetName)) {
+function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<boolean> {
+    if (_loadedSheetPaths.has(sheetVirtualPath)) {
         return Promise.resolve(true);
     }
 
-    const existing = _sheetInFlight.get(sheetName);
+    const existing = _sheetInFlightByPath.get(sheetVirtualPath);
     if (existing != null) {
         return existing;
     }
 
-    const sheetVirtualPath = _sheetVirtualPathByName.get(sheetName);
     if (!sheetVirtualPath) {
         Logger.warn(`VisualAssets_SpriteManifest: unknown sheet "${sheetName}"`);
         return Promise.resolve(false);
@@ -261,15 +262,15 @@ function _loadSheet(sheetName: string): Promise<boolean> {
             _frameByKey.set(frameKey, descriptor);
         }
 
-        _loadedSheetNames.add(sheetName);
+        _loadedSheetPaths.add(sheetVirtualPath);
         return true;
     })().finally(() => {
-        if ((generation === _stateGeneration) && (_sheetInFlight.get(sheetName) === task)) {
-            _sheetInFlight.delete(sheetName);
+        if ((generation === _stateGeneration) && (_sheetInFlightByPath.get(sheetVirtualPath) === task)) {
+            _sheetInFlightByPath.delete(sheetVirtualPath);
         }
     });
 
-    _sheetInFlight.set(sheetName, task);
+    _sheetInFlightByPath.set(sheetVirtualPath, task);
     return task;
 }
 
@@ -328,12 +329,20 @@ export function ensureInitialized(): Promise<boolean> {
             }
             const fullVirtualPath = _toResourceVirtualPath(entry.url);
             if (entry.type === "sheet") {
-                _sheetVirtualPathByName.set(entry.name, fullVirtualPath);
+                let paths = _sheetVirtualPathsByName.get(entry.name);
+                if (paths == null) {
+                    paths = [];
+                    _sheetVirtualPathsByName.set(entry.name, paths);
+                }
+                if (!paths.includes(fullVirtualPath)) {
+                    paths.push(fullVirtualPath);
+                }
                 if (typeof entry.subkeys === "string") {
                     for (const rawKey of entry.subkeys.split(",")) {
                         const subkey = rawKey.trim();
                         if (subkey.length > 0) {
                             _sheetNameByKey.set(subkey, entry.name);
+                            _sheetVirtualPathByKey.set(subkey, fullVirtualPath);
                         }
                     }
                 }
@@ -415,15 +424,16 @@ export async function resolveSpriteAsync(key: string): Promise<SpriteDescriptor 
         return _resolveStandaloneImage(key, imageVirtualPath, true);
     }
 
-    const sheetName = _sheetNameByKey.get(key);
-    if (sheetName != null) {
-        const loaded = await _loadSheet(sheetName);
+    const sheetName        = _sheetNameByKey.get(key);
+    const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
+    if ((sheetName != null) && (sheetVirtualPath != null)) {
+        const loaded = await _loadSheetByPath(sheetName, sheetVirtualPath);
         if (!loaded) {
             return null;
         }
         const frame = _frameByKey.get(key) ?? null;
         if (frame == null) {
-            Logger.warn(`VisualAssets_SpriteManifest: key "${key}" missing from loaded sheet "${sheetName}"`);
+            Logger.warn(`VisualAssets_SpriteManifest: key "${key}" missing from loaded sheet "${sheetName}" (${sheetVirtualPath})`);
         }
         return frame;
     }
@@ -442,16 +452,25 @@ export async function preloadSheets(sheetNames: readonly string[]): Promise<void
         return;
     }
 
-    const uniqueNames = new Set<string>();
+    const pathToName = new Map<string, string>();
     for (const sheetName of sheetNames) {
-        if (sheetName && _sheetVirtualPathByName.has(sheetName)) {
-            uniqueNames.add(sheetName);
+        if (!sheetName) {
+            continue;
+        }
+        const paths = _sheetVirtualPathsByName.get(sheetName);
+        if (paths == null) {
+            continue;
+        }
+        for (const sheetVirtualPath of paths) {
+            if (!pathToName.has(sheetVirtualPath)) {
+                pathToName.set(sheetVirtualPath, sheetName);
+            }
         }
     }
 
     const tasks: Promise<boolean>[] = [];
-    for (const sheetName of uniqueNames) {
-        tasks.push(_loadSheet(sheetName));
+    for (const [sheetVirtualPath, sheetName] of pathToName) {
+        tasks.push(_loadSheetByPath(sheetName, sheetVirtualPath));
     }
     await Promise.all(tasks);
 }
@@ -462,18 +481,23 @@ export async function preloadSpriteKeys(keys: readonly string[]): Promise<void> 
         return;
     }
 
-    const uniqueSheets = new Set<string>();
+    const pathToName = new Map<string, string>();
     for (const key of keys) {
         if (!key) {
             continue;
         }
-        const sheetName = _sheetNameByKey.get(key);
-        if (sheetName != null) {
-            uniqueSheets.add(sheetName);
+        const sheetName        = _sheetNameByKey.get(key);
+        const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
+        if ((sheetName != null) && (sheetVirtualPath != null) && !pathToName.has(sheetVirtualPath)) {
+            pathToName.set(sheetVirtualPath, sheetName);
         }
     }
 
-    if (uniqueSheets.size > 0) {
-        await preloadSheets(Array.from(uniqueSheets));
+    const tasks: Promise<boolean>[] = [];
+    for (const [sheetVirtualPath, sheetName] of pathToName) {
+        tasks.push(_loadSheetByPath(sheetName, sheetVirtualPath));
+    }
+    if (tasks.length > 0) {
+        await Promise.all(tasks);
     }
 }

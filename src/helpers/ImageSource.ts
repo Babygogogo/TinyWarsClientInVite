@@ -112,19 +112,21 @@ export function getSkinButtonBackground(skinId: number): string {
     }
 }
 
-export function getTileBase({ version, themeType, skinId, baseType, isDark, shapeId, tickCount }: {
-    version     : Graphics_Constants.TextureVersionId;
-    themeType   : number;
-    skinId      : number;
-    baseType    : number;
-    isDark      : boolean;
-    shapeId     : number;
-    tickCount   : number;
+export function getTileBase({ version, themeType, skinId, baseType, isDark, shapeId, tickCount, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    themeType       : number;
+    skinId          : number;
+    baseType        : number;
+    isDark          : boolean;
+    shapeId         : number;
+    tickCount       : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
     const cfg               = Helpers_Misc.getExisted(Tiles_Constants_Common.BaseCfgDict.get(baseType));
     const cfgForFrame       = (version === Graphics_Constants.TextureVersionId.V0 ? cfg.animParamsForV0 : cfg.animParams);
     const ticksPerFrame     = cfgForFrame[1];
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForDark       = isDark ? `state01` : `state00`;
     const textForTheme      = `theme${Helpers_Text.getNumText(themeType)}`;
     const textForShapeId    = `shape${Helpers_Text.getNumText(shapeId || 0)}`;
@@ -136,7 +138,7 @@ export function getTileBase({ version, themeType, skinId, baseType, isDark, shap
         : `frame00`;
     return `tileBase_${textForResolution}_${textForVersion}_${textForTheme}_${textForType}_${textForDark}_${textForShapeId}_${textForSkin}_${textForFrame}`;
 }
-export function getTileDecoration({ version, themeType, skinId, tileDecorationType, isDark, shapeId, tickCount }: {
+export function getTileDecoration({ version, themeType, skinId, tileDecorationType, isDark, shapeId, tickCount, resolutionId }: {
     version             : Graphics_Constants.TextureVersionId;
     themeType           : number;
     skinId              : number;
@@ -144,6 +146,7 @@ export function getTileDecoration({ version, themeType, skinId, tileDecorationTy
     isDark              : boolean;
     shapeId             : number;
     tickCount           : number;
+    resolutionId?       : Graphics_Constants.TextureResolutionId;
 }): string {
     if (tileDecorationType == null) {
         return ``;
@@ -152,7 +155,8 @@ export function getTileDecoration({ version, themeType, skinId, tileDecorationTy
     const cfg               = Helpers_Misc.getExisted(Tiles_Constants_Common.DecorationCfgDict.get(tileDecorationType));
     const cfgForFrame       = (version === Graphics_Constants.TextureVersionId.V0 ? cfg.animParamsForV0 : cfg.animParams);
     const ticksPerFrame     = cfgForFrame[1];
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForDark       = isDark ? `state01` : `state00`;
     const textForTheme      = `theme${Helpers_Text.getNumText(themeType)}`;
     const textForShapeId    = `shape${Helpers_Text.getNumText(shapeId)}`;
@@ -164,19 +168,21 @@ export function getTileDecoration({ version, themeType, skinId, tileDecorationTy
         : `frame00`;
     return `tileDecoration_${textForResolution}_${textForVersion}_${textForTheme}_${textForType}_${textForDark}_${textForShapeId}_${textForSkin}_${textForFrame}`;
 }
-export function getTileObject({ version, themeType, skinId, objectType, isDark, shapeId, tickCount }: {
-    version     : Graphics_Constants.TextureVersionId;
-    themeType   : number;
-    skinId      : number;
-    objectType  : number;
-    isDark      : boolean;
-    shapeId     : number;
-    tickCount   : number;
+export function getTileObject({ version, themeType, skinId, objectType, isDark, shapeId, tickCount, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    themeType       : number;
+    skinId          : number;
+    objectType      : number;
+    isDark          : boolean;
+    shapeId         : number;
+    tickCount       : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
     const cfg               = Helpers_Misc.getExisted(Tiles_Constants_Common.ObjectCfgDict.get(objectType));
     const cfgForFrame       = (version === Graphics_Constants.TextureVersionId.V0 ? cfg.animParamsForV0 : cfg.animParams);
     const ticksPerFrame     = cfgForFrame[1];
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForDark       = isDark ? `state01` : `state00`;
     const textForTheme      = `theme${Helpers_Text.getNumText(themeType)}`;
     const textForShapeId    = `shape${Helpers_Text.getNumText(shapeId)}`;
@@ -188,30 +194,34 @@ export function getTileObject({ version, themeType, skinId, objectType, isDark, 
         : `frame00`;
     return `tileObject_${textForResolution}_${textForVersion}_${textForTheme}_${textForType}_${textForDark}_${textForShapeId}_${textForSkin}_${textForFrame}`;
 }
-export function getTileBuff({ version, buffType, isDark }: {
-    version     : Graphics_Constants.TextureVersionId;
-    buffType    : number;
-    isDark      : boolean;
+export function getTileBuff({ version, buffType, isDark, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    buffType        : number;
+    isDark          : boolean;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(buffType, 4)}`;
     const textForDark       = `state${isDark ? `01` : `00`}`;
     return `tileBuff_${textForResolution}_${textForVersion}_${textForType}_${textForDark}`;
 }
 
-export function getUnit({ version, skinId, unitTypeId, isDark, animationType, tickCount }: {
+export function getUnit({ version, skinId, unitTypeId, isDark, animationType, tickCount, resolutionId }: {
     version         : Graphics_Constants.TextureVersionId;
     skinId          : number;
     unitTypeId      : number;
     isDark          : boolean;
     animationType   : Units_Constants.AnimationTypeId;
     tickCount       : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
     const cfg               = Helpers_Misc.getExisted(Units_Constants.AnimationCfgDict.get(unitTypeId));
     const ticksPerFrame     = animationType === Units_Constants.AnimationTypeId.Stand ? cfg.idleFrameDuration : cfg.moveFrameDuration;
     const framesCount       = animationType === Units_Constants.AnimationTypeId.Stand ? cfg.idleFramesCount : cfg.moveFramesCount;
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForDark       = isDark ? `state01` : `state00`;
     const textForMoving     = `act${Helpers_Text.getNumText(animationType)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
@@ -220,12 +230,14 @@ export function getUnit({ version, skinId, unitTypeId, isDark, animationType, ti
     const textForFrame      = `frame${Helpers_Text.getNumText(Math.floor((tickCount % (framesCount * ticksPerFrame)) / ticksPerFrame))}`;
     return `unit_${textForResolution}_${textForVersion}_${textForType}_${textForDark}_${textForMoving}_${textForSkin}_${textForFrame}`;
 }
-export function getUnitFlash({ version, skinId, unitType }: {
-    version     : Graphics_Constants.TextureVersionId;
-    skinId      : number;
-    unitType    : number;
+export function getUnitFlash({ version, skinId, unitType, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    skinId          : number;
+    unitType        : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(unitType)}`;
     const textForDark       = `state99`;
@@ -234,50 +246,58 @@ export function getUnitFlash({ version, skinId, unitType }: {
     const textForFrame      = `frame00`;
     return `unit_${textForResolution}_${textForVersion}_${textForType}_${textForDark}_${textForMoving}_${textForSkin}_${textForFrame}`;
 }
-export function getUnitHp({ version, hp, isDark, isYellow }: {
-    version     : Graphics_Constants.TextureVersionId;
-    hp          : number;
-    isDark      : boolean;
-    isYellow    : boolean;
+export function getUnitHp({ version, hp, isDark, isYellow, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    hp              : number;
+    isDark          : boolean;
+    isYellow        : boolean;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(hp)}`;
     const textForState      = `state${isDark ? `01` : `00`}`;
     return `unit${isYellow ? `Yellow` : ``}Hp_${textForResolution}_${textForVersion}_${textForType}_${textForState}`;
 }
-export function getUnitCornerStateIcon({ version, iconTypeId, isDark, skinId }: {
+export function getUnitCornerStateIcon({ version, iconTypeId, isDark, skinId, resolutionId }: {
     version         : Graphics_Constants.TextureVersionId;
     isDark          : boolean;
     iconTypeId      : Units_Constants.CornerStateIconTypeId;
     skinId          : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(iconTypeId)}`;
     const textForState      = `state${isDark ? `01` : `00`}`;
     const textForSkin       = `skin${Helpers_Text.getNumText(skinId)}`;
     return `unitState_${textForResolution}_${textForVersion}_${textForType}_${textForState}_${textForSkin}`;
 }
-export function getUnitPromotion({ version, promotion, isDark, skinId }: {
-    version     : Graphics_Constants.TextureVersionId;
-    promotion   : number;
-    isDark      : boolean;
-    skinId      : number;
+export function getUnitPromotion({ version, promotion, isDark, skinId, resolutionId }: {
+    version         : Graphics_Constants.TextureVersionId;
+    promotion       : number;
+    isDark          : boolean;
+    skinId          : number;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(promotion)}`;
     const textForState      = `state${isDark ? `01` : `00`}`;
     const textForSkin       = `skin${Helpers_Text.getNumText(skinId)}`;
     return `unitPromotion_${textForResolution}_${textForVersion}_${textForType}_${textForState}_${textForSkin}`;
 }
-export function getUnitBuff({ version, buffTypeId, isDark }: {
+export function getUnitBuff({ version, buffTypeId, isDark, resolutionId }: {
     version         : Graphics_Constants.TextureVersionId;
     isDark          : boolean;
     buffTypeId      : UnitBuffs_Constants.BuffTypeId;
+    resolutionId?   : Graphics_Constants.TextureResolutionId;
 }): string {
-    const textForResolution = `res${Helpers_Text.getNumText(GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId)}`;
+    const resId             = resolutionId ?? GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId;
+    const textForResolution = `res${Helpers_Text.getNumText(resId)}`;
     const textForVersion    = `ver${Helpers_Text.getNumText(version)}`;
     const textForType       = `type${Helpers_Text.getNumText(buffTypeId)}`;
     const textForState      = `state${isDark ? `01` : `00`}`;
