@@ -522,6 +522,7 @@ export * as AppSessions_AppCore from "./appSessions/AppCore.ts";
 export * as Helpers_GameFlow from "./helpers/GameFlow.ts";
 export * as Helpers_Gzip from "./helpers/Gzip.ts";
 export * as Helpers_ImageSource from "./helpers/ImageSource.ts";
+export * as VisualAssets_SpriteManifest from "./visualAssets/SpriteManifest.ts";
 export * as Helpers_NoSleep from "./helpers/NoSleep.ts";
 export * as Helpers_PointerInput from "./helpers/PointerInput.ts";
 export * as RandomNumbers_SeedRandom from "./randomNumbers/SeedRandom.ts";

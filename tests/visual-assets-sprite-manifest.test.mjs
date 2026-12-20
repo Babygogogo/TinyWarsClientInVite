@@ -1,0 +1,513 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
+const assetsDir = path.join(srcDir, 'assets')
+
+function createSpyConsole() {
+  const warnings = []
+  const errors = []
+  return {
+    warnings,
+    errors,
+    console: {
+      trace() {},
+      debug() {},
+      log() {},
+      info() {},
+      warn(...args) {
+        warnings.push(args)
+      },
+      error(...args) {
+        errors.push(args)
+      },
+      assert() {},
+    },
+  }
+}
+
+async function loadManifestWithSpy() {
+  const spy = createSpyConsole()
+  const load = await loadInternalModules({
+    console: spy.console,
+    window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console: spy.console },
+  })
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  return {
+    manifest: internal.VisualAssets_SpriteManifest,
+    warnings: spy.warnings,
+    errors: spy.errors,
+  }
+}
+
+function createFsTransport(options = {}) {
+  const fetchCounts = new Map()
+  const resolveCounts = new Map()
+  const transport = {
+    resolveAssetUrl(virtualPath) {
+      resolveCounts.set(virtualPath, (resolveCounts.get(virtualPath) ?? 0) + 1)
+      if (options.resolveAssetUrl) {
+        const overridden = options.resolveAssetUrl(virtualPath)
+        if (overridden !== undefined) return overridden
+      }
+      const normalized = virtualPath.replace(/^\/+/, '')
+      const fullPath = path.join(assetsDir, normalized)
+      return existsSync(fullPath) ? `/virtual/${normalized}` : ''
+    },
+    async fetchJson(url) {
+      fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1)
+      if (options.onFetchJson) {
+        const result = await options.onFetchJson(url, () => readJsonFromVirtualUrl(url))
+        if (result !== undefined) return result
+      }
+      return readJsonFromVirtualUrl(url)
+    },
+  }
+  return { transport, fetchCounts, resolveCounts }
+}
+
+function readJsonFromVirtualUrl(url) {
+  const prefix = '/virtual/'
+  if (!url.startsWith(prefix)) return null
+  const fullPath = path.join(assetsDir, url.slice(prefix.length))
+  return JSON.parse(readFileSync(fullPath, 'utf8'))
+}
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+test('VisualAssets_SpriteManifest is exported via internal.ts and degrades gracefully with empty default glob', async () => {
+  const { manifest, warnings } = await loadManifestWithSpy()
+  assert.ok(manifest)
+  assert.equal(manifest.isInitialized(), false)
+
+  const ok = await manifest.ensureInitialized()
+  assert.equal(ok, false)
+  assert.equal(manifest.isInitialized(), false)
+  assert.ok(warnings.length >= 1)
+
+  const resolved = await manifest.resolveSpriteAsync('c04_t03_s01_f01')
+  assert.equal(resolved, null)
+})
+
+test('default transport fetchJson handles 200 OK, HTTP non-2xx, and network rejection', async () => {
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(srcDir, 'visualAssets', 'SpriteManifest.ts'), 'utf8'),
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2023,
+        module: ts.ModuleKind.ESNext,
+        verbatimModuleSyntax: true,
+      },
+    },
+  ).outputText
+
+  const warnings = []
+  const fetchQueue = []
+  const context = vm.createContext({
+    fetch: async url => {
+      const next = fetchQueue.shift()
+      if (!next) throw new Error(`Unexpected fetch for ${url}`)
+      return next(url)
+    },
+  })
+  const mod = new vm.SourceTextModule(compiled, {
+    context,
+    identifier: path.join(srcDir, 'visualAssets', 'SpriteManifest.ts'),
+  })
+  const urlMap = new Map([
+    ['resource/default.res.json', '/assets/default.res.json'],
+    ['resource/assets/texture/sheet.json', '/assets/sheet.json'],
+    ['resource/assets/texture/sheet.webp', '/assets/sheet.webp'],
+  ])
+  const internalStub = new vm.SyntheticModule(['Helpers_AssetLoader', 'Logger'], function () {
+    this.setExport('Helpers_AssetLoader', {
+      getAssetUrl: p => urlMap.get(p) ?? '',
+    })
+    this.setExport('Logger', {
+      warn: (...args) => warnings.push(args),
+      error() {},
+    })
+  }, { context })
+  await mod.link(() => internalStub)
+  await mod.evaluate()
+
+  // 1. HTTP 404 during init -> false, retryable (fetchJson warns + ensureInitialized warns)
+  fetchQueue.push(() => ({ ok: false, status: 404, json: async () => ({}) }))
+  assert.equal(await mod.namespace.ensureInitialized(), false)
+  assert.equal(warnings.length, 2)
+
+  // 2. Network rejection during init -> false, retryable (fetchJson warns + ensureInitialized warns)
+  fetchQueue.push(() => Promise.reject(new Error('offline')))
+  assert.equal(await mod.namespace.ensureInitialized(), false)
+  assert.equal(warnings.length, 4)
+
+  // 3. 200 OK during init + sheet load
+  fetchQueue.push(() => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      resources: [
+        { name: 'sheet_json', type: 'sheet', url: 'assets/texture/sheet.json', subkeys: 'k1' },
+      ],
+    }),
+  }))
+  fetchQueue.push(() => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      file: 'sheet.webp',
+      frames: { k1: { x: 1, y: 2, w: 3, h: 4 } },
+    }),
+  }))
+  assert.equal(await mod.namespace.ensureInitialized(), true)
+  const desc = await mod.namespace.resolveSpriteAsync('k1')
+  assert.deepEqual({ ...desc }, {
+    kind: 'sheetFrame',
+    key: 'k1',
+    sheetName: 'sheet_json',
+    sheetUrl: '/assets/sheet.json',
+    imageUrl: '/assets/sheet.webp',
+    x: 1,
+    y: 2,
+    w: 3,
+    h: 4,
+    offX: 0,
+    offY: 0,
+    sourceW: 3,
+    sourceH: 4,
+  })
+})
+
+test('reads real default.res.json, handles cross-sheet prefixes, all 3 image kinds, and frame normalization', async () => {
+  const { manifest } = await loadManifestWithSpy()
+  const { transport, fetchCounts } = createFsTransport()
+  manifest.setAssetTransport(transport)
+
+  assert.equal(manifest.isInitialized(), false)
+  assert.equal(await manifest.ensureInitialized(), true)
+  assert.equal(manifest.isInitialized(), true)
+
+  // Cross-sheet same-prefix lookup: c04_t10_s04_f00 in common_json, c04_t10_s00_f00 in common2_json
+  assert.equal(manifest.getSheetNameForKey('c04_t10_s04_f00'), 'common_json')
+  assert.equal(manifest.getSheetNameForKey('c04_t10_s00_f00'), 'common2_json')
+
+  // Lazy loading: sheet frame is null before its sheet is fetched
+  assert.equal(manifest.hasKey('c04_t03_s01_f01'), true)
+  assert.equal(manifest.getLoadedSprite('c04_t03_s01_f01'), null)
+  assert.equal(fetchCounts.size, 1) // only default.res.json so far
+
+  // Standalone image from default.res.json (bg_001, bg_002) resolves synchronously without sheet fetches
+  assert.equal(manifest.hasKey('bg_001'), true)
+  assert.equal(manifest.hasKey('bg_002'), true)
+  const bg1 = manifest.getLoadedSprite('bg_001')
+  assert.deepEqual({ ...bg1 }, {
+    kind: 'standaloneImage',
+    key: 'bg_001',
+    imageUrl: '/virtual/resource/assets/texture/background/bg_001.png',
+  })
+  assert.equal(Object.isFrozen(bg1), true)
+  const bg2 = await manifest.resolveSpriteAsync('bg_002')
+  assert.deepEqual({ ...bg2 }, {
+    kind: 'standaloneImage',
+    key: 'bg_002',
+    imageUrl: '/virtual/resource/assets/texture/background/bg_002.png',
+  })
+  assert.equal(fetchCounts.size, 1)
+
+  // Direct path image not in default.res.json
+  const directPath = 'resource/assets/texture/background/dialogueBackground0001.png'
+  assert.equal(manifest.hasKey(directPath), true)
+  const directDesc = manifest.getLoadedSprite(directPath)
+  assert.deepEqual({ ...directDesc }, {
+    kind: 'standaloneImage',
+    key: directPath,
+    imageUrl: `/virtual/${directPath}`,
+  })
+  assert.equal(Object.isFrozen(directDesc), true)
+  assert.equal(await manifest.resolveSpriteAsync(directPath), directDesc)
+  assert.equal(fetchCounts.size, 1)
+
+  // Sheet frame with explicit offX/offY/sourceW/sourceH
+  const frameWithOff = await manifest.resolveSpriteAsync('c04_t03_s02_f01')
+  assert.deepEqual({ ...frameWithOff }, {
+    kind: 'sheetFrame',
+    key: 'c04_t03_s02_f01',
+    sheetName: 'common_json',
+    sheetUrl: '/virtual/resource/assets/texture/common/common.json',
+    imageUrl: '/virtual/resource/assets/texture/common/common.webp',
+    x: 1118,
+    y: 49,
+    w: 45,
+    h: 45,
+    offX: 15,
+    offY: 15,
+    sourceW: 72,
+    sourceH: 72,
+  })
+  assert.equal(Object.isFrozen(frameWithOff), true)
+
+  // Sheet frame omitting offX/offY/sourceW/sourceH -> normalized defaults (already cached from common_json)
+  const frameNoOff = manifest.getLoadedSprite('c04_t03_s01_f01')
+  assert.deepEqual({ ...frameNoOff }, {
+    kind: 'sheetFrame',
+    key: 'c04_t03_s01_f01',
+    sheetName: 'common_json',
+    sheetUrl: '/virtual/resource/assets/texture/common/common.json',
+    imageUrl: '/virtual/resource/assets/texture/common/common.webp',
+    x: 1021,
+    y: 52,
+    w: 10,
+    h: 10,
+    offX: 0,
+    offY: 0,
+    sourceW: 10,
+    sourceH: 10,
+  })
+  assert.equal(Object.isFrozen(frameNoOff), true)
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common.json'), 1)
+
+  // .png sheet resolution (tileDecoration_res01_ver01_json)
+  const pngKey = 'tileDecoration_res01_ver01_theme00_type00_state00_shape00_skin00_frame00'
+  assert.equal(manifest.getSheetNameForKey(pngKey), 'tileDecoration_res01_ver01_json')
+  const pngFrame = await manifest.resolveSpriteAsync(pngKey)
+  assert.ok(pngFrame)
+  assert.equal(pngFrame.kind, 'sheetFrame')
+  assert.equal(pngFrame.imageUrl, '/virtual/resource/assets/texture/tileDecoration/tileDecoration_res01_ver01.png')
+  assert.deepEqual(
+    { x: pngFrame.x, y: pngFrame.y, w: pngFrame.w, h: pngFrame.h, offX: pngFrame.offX, offY: pngFrame.offY, sourceW: pngFrame.sourceW, sourceH: pngFrame.sourceH },
+    { x: 872, y: 1019, w: 1, h: 1, offX: 0, offY: 0, sourceW: 24, sourceH: 24 },
+  )
+
+  manifest.resetForTest()
+})
+
+test('deduplicates concurrent init/sheet fetches and preloads unique sheets in parallel without blocking on failures', async () => {
+  const { manifest, warnings } = await loadManifestWithSpy()
+  const initDeferred = createDeferred()
+  const commonDeferred = createDeferred()
+  let failCommon2 = true
+
+  const { transport, fetchCounts } = createFsTransport({
+    async onFetchJson(url, readReal) {
+      if (url.endsWith('default.res.json')) {
+        await initDeferred.promise
+        return readReal()
+      }
+      if (url.endsWith('/common.json')) {
+        await commonDeferred.promise
+        return readReal()
+      }
+      if (url.endsWith('/common2.json')) {
+        if (failCommon2) return null
+        return readReal()
+      }
+      return undefined
+    },
+  })
+  manifest.setAssetTransport(transport)
+
+  // Parallel ensureInitialized shares a single request
+  const initPromises = [
+    manifest.ensureInitialized(),
+    manifest.ensureInitialized(),
+    manifest.ensureInitialized(),
+  ]
+  assert.equal(fetchCounts.get('/virtual/resource/default.res.json'), 1)
+  initDeferred.resolve()
+  assert.deepEqual(await Promise.all(initPromises), [true, true, true])
+
+  // Parallel resolveSpriteAsync for distinct keys in common_json shares a single sheet request
+  const framePromises = [
+    manifest.resolveSpriteAsync('c04_t03_s01_f01'),
+    manifest.resolveSpriteAsync('c04_t03_s02_f01'),
+    manifest.resolveSpriteAsync('c04_t10_s04_f00'),
+  ]
+  await Promise.resolve()
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common.json'), 1)
+  commonDeferred.resolve()
+  const [f1, f2, f3] = await Promise.all(framePromises)
+  assert.equal(f1?.key, 'c04_t03_s01_f01')
+  assert.equal(f2?.key, 'c04_t03_s02_f01')
+  assert.equal(f3?.key, 'c04_t10_s04_f00')
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common.json'), 1)
+
+  // Cached lookup performs 0 extra fetches
+  assert.equal(await manifest.resolveSpriteAsync('c04_t03_s01_f01'), f1)
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common.json'), 1)
+
+  // preloadSpriteKeys ignores empty/standalone/unknown, deduplicates sheets, and continues past failed sheet
+  const warningsBefore = warnings.length
+  await manifest.preloadSpriteKeys([
+    '',
+    'bg_001',
+    'no_such_sprite_key',
+    'c04_t10_s00_f00', // common2_json (fails this time)
+    'c04_t10_s01_f00', // common2_json (deduplicated)
+    'coHead0000', // coHead_json (succeeds)
+    'coHead0001', // coHead_json (deduplicated)
+  ])
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common2.json'), 1)
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/co/coHead.json'), 1)
+  assert.equal(manifest.getLoadedSprite('coHead0000')?.kind, 'sheetFrame')
+  assert.equal(manifest.getLoadedSprite('c04_t10_s00_f00'), null)
+  assert.ok(warnings.length > warningsBefore)
+
+  // Retry succeeds after common2_json recovers
+  failCommon2 = false
+  const recovered = await manifest.resolveSpriteAsync('c04_t10_s00_f00')
+  assert.equal(recovered?.kind, 'sheetFrame')
+  assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common2.json'), 2)
+
+  manifest.resetForTest()
+})
+
+test('handles empty/unknown keys gracefully and retries init and sheet loads after all failure modes', async () => {
+  const { manifest, warnings } = await loadManifestWithSpy()
+
+  let initMode = 'null'
+  let sheetMode = 'null'
+  let hideTextureUrl = false
+
+  const { transport } = createFsTransport({
+    resolveAssetUrl(virtualPath) {
+      if (hideTextureUrl && virtualPath === 'resource/assets/texture/common/common.webp') {
+        return ''
+      }
+      return undefined
+    },
+    async onFetchJson(url, readReal) {
+      if (url.endsWith('default.res.json')) {
+        if (initMode === 'null') return null
+        if (initMode === 'throw') throw new Error('init boom')
+        if (initMode === 'malformed') return { notResources: true }
+        return readReal()
+      }
+      if (url.endsWith('/common.json')) {
+        if (sheetMode === 'null') return null
+        if (sheetMode === 'throw') throw new Error('sheet boom')
+        if (sheetMode === 'malformed') return { file: '', frames: null }
+        return readReal()
+      }
+      return undefined
+    },
+  })
+  manifest.setAssetTransport(transport)
+
+  // Empty string produces zero warnings
+  const w0 = warnings.length
+  assert.equal(manifest.hasKey(''), false)
+  assert.equal(manifest.getSheetNameForKey(''), null)
+  assert.equal(manifest.getLoadedSprite(''), null)
+  assert.equal(await manifest.resolveSpriteAsync(''), null)
+  assert.equal(warnings.length, w0)
+
+  // Init failure modes are retryable
+  for (const mode of ['null', 'throw', 'malformed']) {
+    initMode = mode
+    const before = warnings.length
+    assert.equal(await manifest.ensureInitialized(), false)
+    assert.equal(manifest.isInitialized(), false)
+    assert.ok(warnings.length > before)
+  }
+  initMode = 'ok'
+  assert.equal(await manifest.ensureInitialized(), true)
+
+  // Unknown key warns and returns null
+  const beforeUnknown = warnings.length
+  assert.equal(manifest.hasKey('totally_unknown_sprite'), false)
+  assert.equal(await manifest.resolveSpriteAsync('totally_unknown_sprite'), null)
+  assert.ok(warnings.length > beforeUnknown)
+
+  // Missing direct path image
+  const missingDirect = 'resource/assets/texture/background/does_not_exist.png'
+  assert.equal(manifest.hasKey(missingDirect), false)
+  assert.equal(manifest.getLoadedSprite(missingDirect), null)
+  const beforeMissingDirect = warnings.length
+  assert.equal(await manifest.resolveSpriteAsync(missingDirect), null)
+  assert.ok(warnings.length > beforeMissingDirect)
+
+  // Sheet failure modes are retryable (including missing texture URL)
+  for (const mode of ['null', 'throw', 'malformed']) {
+    sheetMode = mode
+    const before = warnings.length
+    assert.equal(await manifest.resolveSpriteAsync('c04_t03_s01_f01'), null)
+    assert.ok(warnings.length > before)
+  }
+  sheetMode = 'ok'
+  hideTextureUrl = true
+  const beforeMissingTex = warnings.length
+  assert.equal(await manifest.resolveSpriteAsync('c04_t03_s01_f01'), null)
+  assert.ok(warnings.length > beforeMissingTex)
+
+  hideTextureUrl = false
+  const okFrame = await manifest.resolveSpriteAsync('c04_t03_s01_f01')
+  assert.equal(okFrame?.kind, 'sheetFrame')
+
+  manifest.resetForTest()
+})
+
+test('resetForTest and setAssetTransport isolate state and ignore stale in-flight responses', async () => {
+  const { manifest } = await loadManifestWithSpy()
+
+  // Stale ensureInitialized ignored after transport swap
+  const staleInitDeferred = createDeferred()
+  manifest.setAssetTransport({
+    resolveAssetUrl: p => `/stale/${p}`,
+    fetchJson: async () => {
+      await staleInitDeferred.promise
+      return {
+        resources: [
+          { name: 'stale_sheet', type: 'sheet', url: 'assets/stale.json', subkeys: 'stale_key' },
+        ],
+      }
+    },
+  })
+  const staleInitPromise = manifest.ensureInitialized()
+
+  const realFs = createFsTransport()
+  manifest.setAssetTransport(realFs.transport)
+  assert.equal(manifest.isInitialized(), false)
+
+  staleInitDeferred.resolve()
+  assert.equal(await staleInitPromise, false)
+  assert.equal(manifest.isInitialized(), false)
+  assert.equal(manifest.hasKey('stale_key'), false)
+
+  // Stale sheet load ignored after resetForTest
+  const staleSheetDeferred = createDeferred()
+  const slowSheetFs = createFsTransport({
+    async onFetchJson(url, readReal) {
+      if (url.endsWith('/common.json')) {
+        await staleSheetDeferred.promise
+        return readReal()
+      }
+      return undefined
+    },
+  })
+  manifest.setAssetTransport(slowSheetFs.transport)
+  assert.equal(await manifest.ensureInitialized(), true)
+  const staleSheetPromise = manifest.resolveSpriteAsync('c04_t03_s01_f01')
+  await Promise.resolve()
+
+  manifest.resetForTest()
+  staleSheetDeferred.resolve()
+  assert.equal(await staleSheetPromise, null)
+  assert.equal(manifest.isInitialized(), false)
+  assert.equal(manifest.getLoadedSprite('c04_t03_s01_f01'), null)
+  assert.equal(await manifest.ensureInitialized(), false)
+})
