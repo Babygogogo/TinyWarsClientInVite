@@ -38,7 +38,8 @@ class Main extends Egret_Egret.DisplayObjectContainer {
         const stageInitPromise = Stages_EgretHost.initStage(stage);
         try {
             await AppSessions_AppCore.bootstrap({
-                onLangTextError : error => {
+                requireUiReadyForLobby : true,
+                onLangTextError        : error => {
                     didLangTextFail = true;
                     this._handleLangTextError(error);
                 },
@@ -60,7 +61,7 @@ class Main extends Egret_Egret.DisplayObjectContainer {
         }
 
         await Stages_EgretHost.loadMainResources();
-        AppSessions_AppCore.setRendererReady(true);
+        AppSessions_AppCore.setUiReady(true);
     }
 
     private _handleLangTextError(error: unknown): void {

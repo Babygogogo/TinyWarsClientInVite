@@ -205,9 +205,12 @@ function createIsolatedAppCore() {
   }
 }
 
-test('AppCore.bootstrap() runs headless without Egret/Stage/ResManager/GamePanels and enforces login + rendererReady gate (login first)', async () => {
+test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lobby immediately on login without setUiReady', async () => {
   const env = createIsolatedAppCore()
   const { events, core, store, dispatcher } = env
+
+  assert.equal('setRendererReady' in core, false)
+  assert.equal('getIsRendererReady' in core, false)
 
   await core.bootstrap({
     autoConnectNetwork: false,
@@ -216,7 +219,7 @@ test('AppCore.bootstrap() runs headless without Egret/Stage/ResManager/GamePanel
     onBeforeFirstLoginScene: () => { events.push('onBeforeFirstLoginScene') },
   })
 
-  assert.equal(core.getIsRendererReady(), false)
+  assert.equal(core.getIsUiReady(), false)
   assert.equal(store.getCurrentScene().type, 'Login')
   assert.equal(env.getNetListenerCount(), 1)
   assert.ok(events.includes('LocalData_Storage.init'))
@@ -225,7 +228,77 @@ test('AppCore.bootstrap() runs headless without Egret/Stage/ResManager/GamePanel
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
   assert.equal(events.includes('Networks_Manager.init'), false)
 
-  // Login succeeds while renderer is NOT ready -> must stay on Login.
+  // Login succeeds without setUiReady(true) -> immediately enters Lobby once.
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Repeated triggers must NOT enter Lobby a second time.
+  core.setUiReady(true)
+  dispatcher.dispatch('MsgCommonLatestConfigVersion')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.reset()
+  assert.equal(env.getNetListenerCount(), 0)
+
+  // Explicit requireUiReadyForLobby: false with setUiReady(false) also enters Lobby immediately.
+  await core.bootstrap({
+    requireUiReadyForLobby: false,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  core.setUiReady(false)
+  assert.equal(core.getIsUiReady(), false)
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Reconnect login syncs MPW war & recovers roguelike without re-entering Lobby.
+  events.length = 0
+  env.setActiveMpwWar({ id: 77 })
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(events.includes('gotoLobby'), false)
+  assert.ok(events.includes('reqMpwCommonSyncWar:77:7'))
+  assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
+
+  // Logout resets to Login.
+  events.length = 0
+  dispatcher.dispatch('MsgUserLogout')
+  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.deepEqual(events, [
+    'Users_Model.updateOnMsgUserLogout',
+    'RogueLike_Mains_Provider.resetUserSaveCache',
+    'gotoLogin',
+  ])
+
+  core.resetForTest()
+  store.reset()
+})
+
+test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiReady gate (login first)', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, dispatcher } = env
+
+  await core.bootstrap({
+    requireUiReadyForLobby: true,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    onBeforeFirstLoginScene: () => { events.push('onBeforeFirstLoginScene') },
+  })
+
+  assert.equal(core.getIsUiReady(), false)
+  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(env.getNetListenerCount(), 1)
+  assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
+
+  // Login succeeds while UI is NOT ready -> must stay on Login.
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
@@ -233,14 +306,14 @@ test('AppCore.bootstrap() runs headless without Egret/Stage/ResManager/GamePanel
   assert.equal(store.getCurrentScene().type, 'Login')
   assert.equal(events.includes('gotoLobby'), false)
 
-  // Renderer becomes ready -> enters Lobby exactly once.
-  core.setRendererReady(true)
-  assert.equal(core.getIsRendererReady(), true)
+  // UI becomes ready -> enters Lobby exactly once.
+  core.setUiReady(true)
+  assert.equal(core.getIsUiReady(), true)
   assert.equal(store.getCurrentScene().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   // Repeated triggers must NOT enter Lobby a second time.
-  core.setRendererReady(true)
+  core.setUiReady(true)
   dispatcher.dispatch('MsgCommonLatestConfigVersion')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
@@ -249,19 +322,20 @@ test('AppCore.bootstrap() runs headless without Egret/Stage/ResManager/GamePanel
   assert.equal(env.getNetListenerCount(), 0)
 })
 
-test('AppCore enters Lobby once when rendererReady arrives before silent login, and reconnect login syncs war instead of re-entering Lobby', async () => {
+test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady arrives before silent login, and reconnect login syncs war instead of re-entering Lobby', async () => {
   const env = createIsolatedAppCore()
   const { events, core, store, dispatcher } = env
 
   await core.bootstrap({
+    requireUiReadyForLobby: true,
     autoConnectNetwork: false,
     installGlobalErrorHandlers: false,
     applyScreenOrientation: false,
   })
 
-  // Renderer becomes ready before login -> must stay on Login.
+  // UI becomes ready before login -> must stay on Login.
   events.length = 0
-  core.setRendererReady(true)
+  core.setUiReady(true)
   assert.equal(store.getCurrentScene().type, 'Login')
   assert.equal(events.includes('gotoLobby'), false)
 
@@ -289,7 +363,49 @@ test('AppCore enters Lobby once when rendererReady arrives before silent login, 
     'gotoLogin',
   ])
 
-  // Subsequent login while renderer is still ready enters Lobby once again.
+  // Subsequent login while UI is still ready enters Lobby once again.
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.reset()
+})
+
+test('AppCore preserves pre-bootstrap setUiReady(true) and resetForTest() clears uiReady gate state', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, dispatcher } = env
+
+  core.setUiReady(true)
+  assert.equal(core.getIsUiReady(), true)
+
+  await core.bootstrap({
+    requireUiReadyForLobby: true,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.equal(core.getIsUiReady(), true)
+
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.reset()
+  env.setLoggedIn(false)
+  assert.equal(core.getIsUiReady(), false)
+
+  // Subsequent default bootstrap must not retain requireUiReadyForLobby: true.
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
@@ -379,12 +495,17 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const dispatcher = internal.Notifications_Dispatcher
   const usersModel = internal.Users_Model
   const resManager = internal.ResManager
+  const egretHost = internal.Stages_EgretHost
 
   try {
     store.reset()
     core.resetForTest()
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
+    // Default mode (requireUiReadyForLobby omitted -> false): enters Lobby immediately on login.
     await core.bootstrap({
       initLangText: async () => {
         internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
@@ -395,14 +516,51 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     })
 
     assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(core.getIsUiReady(), false)
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
+    dispatcher.dispatch('MsgUserLogin')
+    assert.equal(store.getCurrentScene().type, 'Lobby')
+    assert.equal(core.getIsUiReady(), false)
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
+    assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(usersModel.getIsLoggedIn(), false)
+
+    // Gated mode (requireUiReadyForLobby: true): waits for setUiReady(true).
+    core.resetForTest()
+    store.reset()
+
+    await core.bootstrap({
+      requireUiReadyForLobby: true,
+      initLangText: async () => {
+        internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
+      },
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+
+    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(core.getIsUiReady(), false)
 
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
     dispatcher.dispatch('MsgUserLogin')
     assert.equal(store.getCurrentScene().type, 'Login')
 
-    core.setRendererReady(true)
+    core.setUiReady(true)
     assert.equal(store.getCurrentScene().type, 'Lobby')
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })

@@ -68,6 +68,11 @@ export interface AppCoreBootstrapOptions {
     installGlobalErrorHandlers? : boolean;
     autoConnectNetwork?         : boolean;
     applyScreenOrientation?     : boolean;
+    /**
+     * 为 true 时，首次 Login -> Lobby 跳转必须等待外部调用 setUiReady(true)。
+     * 默认为 false（不阻塞，适用于未来 React-First 壳）。
+     */
+    requireUiReadyForLobby?     : boolean;
 }
 
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
@@ -80,7 +85,8 @@ const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "MsgCommonLatestConfigVersion", callback : _onMsgCommonLatestConfigVersion },
 ];
 
-let _isRendererReady                                                  = false;
+let _requireUiReadyForLobby                                           = false;
+let _isUiReady                                                        = false;
 let _hasOnceWentToLobby                                               = false;
 let _removeNetListeners: (() => void) | null                          = null;
 let _removeNotifyListeners: (() => void) | null                       = null;
@@ -95,6 +101,7 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 }
 
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
+    _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
     const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
     try {
         await initLangText();
@@ -192,15 +199,15 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     Helpers_GameFlow.gotoLogin();
 }
 
-export function setRendererReady(isReady: boolean): void {
-    _isRendererReady = isReady;
-    if (_isRendererReady) {
+export function setUiReady(isReady: boolean): void {
+    _isUiReady = isReady;
+    if (_isUiReady) {
         _tryFirstGoToLobby();
     }
 }
 
-export function getIsRendererReady(): boolean {
-    return _isRendererReady;
+export function getIsUiReady(): boolean {
+    return _isUiReady;
 }
 
 export function markEnteredLobby(): void {
@@ -208,7 +215,8 @@ export function markEnteredLobby(): void {
 }
 
 export function resetForTest(): void {
-    _isRendererReady = false;
+    _requireUiReadyForLobby = false;
+    _isUiReady = false;
     _hasOnceWentToLobby = false;
 
     _removeNetListeners?.();
@@ -237,7 +245,7 @@ export function resetForTest(): void {
 function _checkCanFirstGoToLobby(): boolean {
     return (!_hasOnceWentToLobby)
         && (Users_Model.getIsLoggedIn())
-        && (_isRendererReady);
+        && ((!_requireUiReadyForLobby) || (_isUiReady));
 }
 
 function _tryFirstGoToLobby(): boolean {
