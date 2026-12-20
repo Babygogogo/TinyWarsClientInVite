@@ -2,7 +2,6 @@ import {
     Egret_Res,
     Helpers_AssetLoader,
     Logger,
-    UiBridges_AppUiBridge,
     type Ui_Types_UiSkin,
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
@@ -12,58 +11,196 @@ export type UiComponentType = Ui_Types_UiComponentType.UiComponentType;
 export type UiSkin = Ui_Types_UiSkin.UiSkin;
 export type UiSkinAttrs = Ui_Types_UiSkinAttrs.UiSkinAttrs;
 
-const ALL_SKINS_FILENAME = "resource/AllSkins.json";
-
-let _isLoadedMainResource   = false;
-const _skinDict             = new Map<string, Ui_Types_UiSkin.UiSkin>();
-
-export async function init(): Promise<void> {
-    Egret_Res.registerVersionController(new VersionController());
-
-    await Egret_Res.loadConfig("default.res.json", "resource/");
-    await Promise.all([
-        _initAllSkins(),
-    ]);
-    // ResAutoRelease.startAutoRelease();
+export interface ResManagerRuntimeAdapter {
+    registerVersionController : (vcs: Egret_Res.IVersionController) => void;
+    loadConfig                : (url: string, resourceRoot: string) => Promise<void> | null | undefined;
+    getResByUrl               : <T = unknown>(url: string) => Promise<T> | null | undefined;
+    loadGroup                 : (name: string) => Promise<void> | null | undefined;
 }
 
-export function loadMainRes(): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-        Egret_Res.loadGroup("main")?.then(
-            () => {
+const DEFAULT_RES_CONFIG_FILENAME = "default.res.json";
+const DEFAULT_RES_ROOT            = "resource/";
+const ALL_SKINS_FILENAME          = "resource/AllSkins.json";
+const LEGACY_MAIN_GROUP_NAME      = "main";
+
+const _defaultRuntimeAdapter: ResManagerRuntimeAdapter = {
+    registerVersionController : vcs => Egret_Res.registerVersionController(vcs),
+    loadConfig                : (url, resourceRoot) => Egret_Res.loadConfig(url, resourceRoot),
+    getResByUrl               : url => Egret_Res.getResByUrl(url),
+    loadGroup                 : name => Egret_Res.loadGroup(name),
+};
+
+let _runtimeAdapter                : ResManagerRuntimeAdapter = _defaultRuntimeAdapter;
+let _resetGeneration               = 0;
+let _isVersionControllerRegistered = false;
+let _isConfigLoaded                = false;
+let _isLegacySkinsLoaded           = false;
+let _isLoadedMainResource          = false;
+let _configPromise                 : Promise<void> | null = null;
+let _legacySkinsPromise            : Promise<void> | null = null;
+let _legacyMainGroupPromise        : Promise<void> | null = null;
+const _skinDict                    = new Map<string, Ui_Types_UiSkin.UiSkin>();
+
+export function ensureConfigLoaded(): Promise<void> {
+    if (_isConfigLoaded) {
+        return Promise.resolve();
+    }
+    if (_configPromise != null) {
+        return _configPromise;
+    }
+
+    const generation = _resetGeneration;
+    const adapter = _runtimeAdapter;
+    let isSettled = false;
+    const promise = (async () => {
+        try {
+            if (!_isVersionControllerRegistered) {
+                adapter.registerVersionController(new VersionController());
+                if (generation === _resetGeneration) {
+                    _isVersionControllerRegistered = true;
+                }
+            }
+            await adapter.loadConfig(DEFAULT_RES_CONFIG_FILENAME, DEFAULT_RES_ROOT);
+            if (generation === _resetGeneration) {
+                _isConfigLoaded = true;
+            }
+        } catch (reason) {
+            Logger.error("ResManager.ensureConfigLoaded() error! ", reason);
+            throw reason;
+        } finally {
+            isSettled = true;
+            if (generation === _resetGeneration) {
+                _configPromise = null;
+            }
+        }
+    })();
+
+    if (!isSettled && (generation === _resetGeneration)) {
+        _configPromise = promise;
+    }
+    return promise;
+}
+
+export function ensureLegacySkinsLoaded(): Promise<void> {
+    if (_isLegacySkinsLoaded) {
+        return Promise.resolve();
+    }
+    if (_legacySkinsPromise != null) {
+        return _legacySkinsPromise;
+    }
+
+    const generation = _resetGeneration;
+    const adapter = _runtimeAdapter;
+    let isSettled = false;
+    const promise = (async () => {
+        try {
+            await ensureConfigLoaded();
+            if (generation !== _resetGeneration) {
+                return;
+            }
+            const rawSkinDict = await adapter.getResByUrl<Record<string, Ui_Types_UiSkin.UiSkin>>(ALL_SKINS_FILENAME);
+            if (!rawSkinDict) {
+                throw new Error(`ResManager.ensureLegacySkinsLoaded() empty skin dict for ${ALL_SKINS_FILENAME}`);
+            }
+            if (generation === _resetGeneration) {
+                _skinDict.clear();
+                for (const key in rawSkinDict) {
+                    const skin = rawSkinDict[key]!;
+                    _skinDict.set(key, skin);
+
+                    const selfSkinName = skin.selfSkinName;
+                    if (selfSkinName) {
+                        _skinDict.set(selfSkinName, skin);
+                    }
+                }
+                _isLegacySkinsLoaded = true;
+            }
+        } catch (reason) {
+            Logger.error("ResManager.ensureLegacySkinsLoaded() error! ", reason);
+            throw reason;
+        } finally {
+            isSettled = true;
+            if (generation === _resetGeneration) {
+                _legacySkinsPromise = null;
+            }
+        }
+    })();
+
+    if (!isSettled && (generation === _resetGeneration)) {
+        _legacySkinsPromise = promise;
+    }
+    return promise;
+}
+
+export function ensureLegacyMainGroupLoaded(): Promise<void> {
+    if (_isLoadedMainResource) {
+        return Promise.resolve();
+    }
+    if (_legacyMainGroupPromise != null) {
+        return _legacyMainGroupPromise;
+    }
+
+    const generation = _resetGeneration;
+    const adapter = _runtimeAdapter;
+    let isSettled = false;
+    const promise = (async () => {
+        try {
+            await ensureConfigLoaded();
+            if (generation !== _resetGeneration) {
+                return;
+            }
+            await adapter.loadGroup(LEGACY_MAIN_GROUP_NAME);
+            if (generation === _resetGeneration) {
                 _isLoadedMainResource = true;
-                resolve();
-            },
-            (reason) => {
-                Logger.error("ResManager.loadMainRes() error! ", reason);
-                UiBridges_AppUiBridge.showToast("Error loading main resource! " + reason);
-                reject();
-            },
-        );
-    });
+            }
+        } catch (reason) {
+            Logger.error("ResManager.ensureLegacyMainGroupLoaded() error! ", reason);
+            throw reason;
+        } finally {
+            isSettled = true;
+            if (generation === _resetGeneration) {
+                _legacyMainGroupPromise = null;
+            }
+        }
+    })();
+
+    if (!isSettled && (generation === _resetGeneration)) {
+        _legacyMainGroupPromise = promise;
+    }
+    return promise;
 }
+
+export function checkIsConfigLoaded(): boolean {
+    return _isConfigLoaded;
+}
+
+export function checkIsLegacySkinsLoaded(): boolean {
+    return _isLegacySkinsLoaded;
+}
+
 export function checkIsLoadedMainResource(): boolean {
     return _isLoadedMainResource;
 }
 
-async function _initAllSkins(): Promise<void> {
-    const skinDict      = _getSkinDict();
-    const rawSkinDict   = await Egret_Res.getResByUrl(ALL_SKINS_FILENAME) as Record<string, Ui_Types_UiSkin.UiSkin>;
-    for (const key in rawSkinDict) {
-        const skin = rawSkinDict[key];
-        skinDict.set(key, skin);
-
-        const selfSkinName = skin.selfSkinName;
-        if (selfSkinName) {
-            skinDict.set(selfSkinName, skin);
-        }
-    }
-}
-function _getSkinDict(): Map<string, Ui_Types_UiSkin.UiSkin> {
-    return _skinDict;
-}
 export function getSkin(alias: string): Ui_Types_UiSkin.UiSkin | undefined {
-    return _getSkinDict().get(alias);
+    return _skinDict.get(alias);
+}
+
+export function setRuntimeAdapterForTest(adapter: Partial<ResManagerRuntimeAdapter> | null): void {
+    _runtimeAdapter = adapter ? { ..._defaultRuntimeAdapter, ...adapter } : _defaultRuntimeAdapter;
+}
+
+export function resetForTest(): void {
+    ++_resetGeneration;
+    _runtimeAdapter                = _defaultRuntimeAdapter;
+    _isVersionControllerRegistered = false;
+    _isConfigLoaded                = false;
+    _isLegacySkinsLoaded           = false;
+    _isLoadedMainResource          = false;
+    _configPromise                 = null;
+    _legacySkinsPromise            = null;
+    _legacyMainGroupPromise        = null;
+    _skinDict.clear();
 }
 
 class VersionController implements Egret_Res.IVersionController {

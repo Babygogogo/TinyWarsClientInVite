@@ -1,0 +1,676 @@
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createManualClock(initialNow = 100) {
+  let now = initialNow
+  let nextId = 0
+  const queue = new Map()
+
+  const adapter = {
+    now: () => now,
+    scheduleFrame: callback => {
+      const id = ++nextId
+      queue.set(id, callback)
+      return () => {
+        queue.delete(id)
+      }
+    },
+  }
+
+  return {
+    adapter,
+    getPendingCount() {
+      return queue.size
+    },
+    stepFrame(deltaMs = 16) {
+      now += deltaMs
+      const entries = [...queue.entries()]
+      assert.equal(entries.length, 1, `Expected exactly 1 scheduled frame, found ${entries.length}`)
+      const [id, cb] = entries[0]
+      queue.delete(id)
+      cb(now)
+    },
+  }
+}
+
+function createWebRunEgretGlobals() {
+  const rafCalls = []
+  const timeoutCalls = []
+  const createCanvas = () => ({
+    width: 0,
+    height: 0,
+    style: {},
+    getContext: () => ({
+      backingStorePixelRatio: 1,
+      clearRect() {},
+      save() {},
+      restore() {},
+      setTransform() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+    }),
+  })
+  const windowObj = {
+    URL,
+    Number,
+    devicePixelRatio: 1,
+    requestAnimationFrame: cb => {
+      rafCalls.push(cb)
+      return rafCalls.length
+    },
+    setTimeout: (cb, delay) => {
+      timeoutCalls.push({ cb, delay })
+      return timeoutCalls.length
+    },
+    clearTimeout() {},
+    addEventListener() {},
+  }
+  const documentObj = {
+    createElement(tag) {
+      if (tag === 'canvas') return createCanvas()
+      if (tag === 'div') return { style: {} }
+      if (tag === 'video' || tag === 'source') {
+        return { setAttribute() {}, appendChild() {}, addEventListener() {} }
+      }
+      throw new Error(`Unexpected DOM initialization: ${tag}`)
+    },
+    querySelectorAll: () => [],
+  }
+  return {
+    rafCalls,
+    timeoutCalls,
+    globals: {
+      window: windowObj,
+      document: documentObj,
+      navigator: { userAgent: '', language: 'en-US' },
+      requestAnimationFrame: windowObj.requestAnimationFrame,
+      setTimeout: windowObj.setTimeout,
+      clearTimeout: windowObj.clearTimeout,
+    },
+  }
+}
+
+async function loadM3Modules(globals = {}) {
+  const load = await loadInternalModules(globals)
+  const [
+    egret,
+    egretWeb,
+    frameScheduler,
+    resManager,
+    egretHost,
+    logger,
+    appUiBridge,
+  ] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'egret', 'Web.ts')),
+    load(path.join(srcDir, 'helpers', 'FrameScheduler.ts')),
+    load(path.join(srcDir, 'ResManager.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'Logger.ts')),
+    load(path.join(srcDir, 'uiBridges', 'AppUiBridge.ts')),
+  ])
+  return {
+    egret,
+    egretWeb,
+    frameScheduler,
+    resManager,
+    egretHost,
+    logger,
+    appUiBridge,
+  }
+}
+
+function attachFakeStageOnEntryClass(egret, entryClass, stage) {
+  const rootInstance = new entryClass()
+  assert.equal(rootInstance instanceof egret.DisplayObjectContainer, true)
+  rootInstance.$stage = stage
+  rootInstance.dispatchEventWith(egret.Event.ADDED_TO_STAGE)
+  return rootInstance
+}
+
+test('Egret_Web.runEgret skips startTicker when externalTicker is true and starts it by default', async () => {
+  // Case 1: externalTicker: true -> zero rAF / setTimeout self-ticks
+  {
+    const env = createWebRunEgretGlobals()
+    const { egret, egretWeb } = await loadM3Modules(env.globals)
+    egretWeb.runEgret({
+      renderMode: 'canvas',
+      audioType: 0,
+      externalTicker: true,
+      entryClass: egret.DisplayObjectContainer,
+    })
+    assert.equal(egretWeb.WebMiscHelper.isRunning, true)
+    assert.equal(env.rafCalls.length, 0)
+    assert.equal(env.timeoutCalls.length, 0)
+  }
+
+  // Case 2: externalTicker omitted -> starts internal rAF ticker once
+  {
+    const env = createWebRunEgretGlobals()
+    const { egret, egretWeb } = await loadM3Modules(env.globals)
+    egretWeb.runEgret({
+      renderMode: 'canvas',
+      audioType: 0,
+      entryClass: egret.DisplayObjectContainer,
+    })
+    assert.equal(egretWeb.WebMiscHelper.isRunning, true)
+    assert.equal(env.rafCalls.length, 1)
+    assert.equal(env.timeoutCalls.length, 0)
+  }
+})
+
+test('ResManager splits config, legacy skins, and legacy main group with dedup, retryability, and no toast coupling', async () => {
+  const consoleErrors = []
+  const vcsCalls = []
+  const loadConfigCalls = []
+  const getResByUrlCalls = []
+  const loadGroupCalls = []
+  let configBehavior = () => { throw new Error('sync config failure') }
+  let skinsBehavior = () => Promise.reject(new Error('skins failure'))
+  let mainBehavior = () => Promise.reject(new Error('main failure'))
+
+  const testErrorModule = await loadM3Modules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: {
+        ...console,
+        error: (...args) => consoleErrors.push(args),
+      },
+    },
+  })
+  const rm = testErrorModule.resManager
+  const toastCalls = []
+  testErrorModule.appUiBridge.setHandler({
+    showToast: msg => toastCalls.push(msg),
+    showConfirm: () => {},
+  })
+
+  rm.setRuntimeAdapterForTest({
+    registerVersionController: vcs => vcsCalls.push(vcs),
+    loadConfig: (url, rootPath) => {
+      loadConfigCalls.push([url, rootPath])
+      return configBehavior()
+    },
+    getResByUrl: url => {
+      getResByUrlCalls.push(url)
+      return skinsBehavior()
+    },
+    loadGroup: name => {
+      loadGroupCalls.push(name)
+      return mainBehavior()
+    },
+  })
+
+  try {
+    assert.equal(rm.checkIsConfigLoaded(), false)
+    assert.equal(rm.checkIsLegacySkinsLoaded(), false)
+    assert.equal(rm.checkIsLoadedMainResource(), false)
+
+    // 1. ensureConfigLoaded: sync throw clears in-flight slot; VCS registered only once
+    await assert.rejects(() => rm.ensureConfigLoaded(), /sync config failure/)
+    assert.equal(vcsCalls.length, 1)
+    assert.equal(loadConfigCalls.length, 1)
+    assert.deepEqual([...loadConfigCalls[0]], ['default.res.json', 'resource/'])
+    assert.equal(rm.checkIsConfigLoaded(), false)
+
+    // Async rejection also clears in-flight slot and deduplicates concurrent callers
+    const configFailReason = new Error('async config failure')
+    const configDeferred1 = createDeferred()
+    configBehavior = () => configDeferred1.promise
+    const c1 = rm.ensureConfigLoaded()
+    const c2 = rm.ensureConfigLoaded()
+    assert.equal(loadConfigCalls.length, 2)
+    assert.equal(vcsCalls.length, 1)
+    configDeferred1.reject(configFailReason)
+    const [cr1, cr2] = await Promise.allSettled([c1, c2])
+    assert.equal(cr1.status, 'rejected')
+    assert.equal(cr1.reason, configFailReason)
+    assert.equal(cr2.status, 'rejected')
+    assert.equal(cr2.reason, configFailReason)
+    assert.equal(rm.checkIsConfigLoaded(), false)
+
+    // Retry succeeds and is idempotent
+    const configDeferred2 = createDeferred()
+    configBehavior = () => configDeferred2.promise
+    const c3 = rm.ensureConfigLoaded()
+    const c4 = rm.ensureConfigLoaded()
+    assert.equal(loadConfigCalls.length, 3)
+    assert.equal(vcsCalls.length, 1)
+    configDeferred2.resolve()
+    await Promise.all([c3, c4])
+    assert.equal(rm.checkIsConfigLoaded(), true)
+    assert.equal(rm.checkIsLegacySkinsLoaded(), false)
+    assert.equal(rm.checkIsLoadedMainResource(), false)
+    await rm.ensureConfigLoaded()
+    assert.equal(loadConfigCalls.length, 3)
+
+    // 2. ensureLegacySkinsLoaded: failure does not pollute config; retry populates key & selfSkinName
+    const skinsDeferredFail = createDeferred()
+    skinsBehavior = () => skinsDeferredFail.promise
+    const s1 = rm.ensureLegacySkinsLoaded()
+    const s2 = rm.ensureLegacySkinsLoaded()
+    await Promise.resolve()
+    assert.equal(getResByUrlCalls.length, 1)
+    assert.equal(getResByUrlCalls[0], 'resource/AllSkins.json')
+    const skinsError = new Error('skins network failure')
+    skinsDeferredFail.reject(skinsError)
+    const [sr1, sr2] = await Promise.allSettled([s1, s2])
+    assert.equal(sr1.status, 'rejected')
+    assert.equal(sr1.reason, skinsError)
+    assert.equal(sr2.status, 'rejected')
+    assert.equal(sr2.reason, skinsError)
+    assert.equal(rm.checkIsConfigLoaded(), true)
+    assert.equal(rm.checkIsLegacySkinsLoaded(), false)
+
+    const sampleSkin = { selfSkinName: 'SampleSelfSkin', className: 'Group' }
+    skinsBehavior = async () => ({ SampleKey: sampleSkin })
+    await rm.ensureLegacySkinsLoaded()
+    assert.equal(rm.checkIsLegacySkinsLoaded(), true)
+    assert.equal(rm.getSkin('SampleKey'), sampleSkin)
+    assert.equal(rm.getSkin('SampleSelfSkin'), sampleSkin)
+    assert.equal(getResByUrlCalls.length, 2)
+    await rm.ensureLegacySkinsLoaded()
+    assert.equal(getResByUrlCalls.length, 2)
+
+    // 3. ensureLegacyMainGroupLoaded: failure logs error, rejects original reason, never calls showToast
+    const mainError = new Error('bg_002 load failed')
+    const mainDeferredFail = createDeferred()
+    mainBehavior = () => mainDeferredFail.promise
+    const m1 = rm.ensureLegacyMainGroupLoaded()
+    const m2 = rm.ensureLegacyMainGroupLoaded()
+    await Promise.resolve()
+    assert.equal(loadGroupCalls.length, 1)
+    assert.equal(loadGroupCalls[0], 'main')
+    mainDeferredFail.reject(mainError)
+    const [mr1, mr2] = await Promise.allSettled([m1, m2])
+    assert.equal(mr1.status, 'rejected')
+    assert.equal(mr1.reason, mainError)
+    assert.equal(mr2.status, 'rejected')
+    assert.equal(mr2.reason, mainError)
+    assert.equal(toastCalls.length, 0)
+    assert.equal(consoleErrors.some(args => args.includes(mainError)), true)
+    assert.equal(rm.checkIsConfigLoaded(), true)
+    assert.equal(rm.checkIsLegacySkinsLoaded(), true)
+    assert.equal(rm.checkIsLoadedMainResource(), false)
+
+    mainBehavior = async () => undefined
+    await rm.ensureLegacyMainGroupLoaded()
+    assert.equal(rm.checkIsLoadedMainResource(), true)
+    assert.equal(loadGroupCalls.length, 2)
+    await rm.ensureLegacyMainGroupLoaded()
+    assert.equal(loadGroupCalls.length, 2)
+  } finally {
+    testErrorModule.appUiBridge.resetHandler()
+    rm.resetForTest()
+  }
+})
+
+test('EgretHost boot & staged readiness decouple board chain from legacy skins/main and recover on errors', async () => {
+  const { egret, egretHost, resManager } = await loadM3Modules()
+  const events = []
+  const fakeStage = { name: 'stage' }
+  const fakePlayer = { canvas: {}, webTouchHandler: {} }
+  let capturedOptions = null
+  let runEgretImpl = () => { throw new Error('runEgret boom') }
+  let configImpl = async () => { events.push('loadConfig') }
+  let skinsImpl = async () => { events.push('loadSkins') }
+  let mainImpl = async () => { events.push('loadMain') }
+
+  resManager.setRuntimeAdapterForTest({
+    registerVersionController: () => events.push('registerVcs'),
+    loadConfig: () => configImpl(),
+    getResByUrl: async () => {
+      await skinsImpl()
+      return { SkinA: { selfSkinName: 'SkinASelf' } }
+    },
+    loadGroup: () => mainImpl(),
+  })
+
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => {
+      capturedOptions = options
+      return runEgretImpl(options)
+    },
+    queryWebPlayer: () => {
+      events.push('queryWebPlayer')
+      return fakePlayer
+    },
+    initStageManager: stage => {
+      events.push(['initStageManager', stage])
+      assert.equal(egretHost.getWebPlayer(), fakePlayer)
+    },
+    getDevicePixelRatio: () => 2,
+  })
+
+  try {
+    assert.equal(egretHost.isBooted(), false)
+    assert.deepEqual({ ...egretHost.getSnapshot() }, {
+      isBooted: false,
+      isConfigLoaded: false,
+      isLegacySkinsLoaded: false,
+      isLegacyMainLoaded: false,
+      activeRenderLeaseCount: 0,
+      isRenderLoopAttached: false,
+      revision: 0,
+    })
+
+    // Sync throw in runEgret clears in-flight state
+    await assert.rejects(() => egretHost.boot(), /runEgret boom/)
+    assert.equal(egretHost.isBooted(), false)
+
+    // Missing ADDED_TO_STAGE rejects and clears in-flight state
+    runEgretImpl = () => undefined
+    await assert.rejects(() => egretHost.boot(), /stage was not attached/)
+    assert.equal(egretHost.isBooted(), false)
+
+    // Concurrent boot calls deduplicate via in-flight promise
+    const bootDeferred = createDeferred()
+    let runCount = 0
+    runEgretImpl = async options => {
+      ++runCount
+      await bootDeferred.promise
+      attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+    }
+    const b1 = egretHost.boot()
+    const b2 = egretHost.boot()
+    assert.equal(runCount, 1)
+    bootDeferred.resolve()
+    const [stage1, stage2] = await Promise.all([b1, b2])
+    assert.equal(stage1, fakeStage)
+    assert.equal(stage2, fakeStage)
+    assert.equal(egretHost.isBooted(), true)
+    assert.equal(capturedOptions.renderMode, 'webgl')
+    assert.equal(capturedOptions.audioType, 0)
+    assert.equal(capturedOptions.externalTicker, true)
+    assert.equal(capturedOptions.calculateCanvasScaleFactor({ backingStorePixelRatio: 2 }), 1)
+    assert.equal(capturedOptions.calculateCanvasScaleFactor({ webkitBackingStorePixelRatio: 1 }), 2)
+    assert.deepEqual(events.slice(0, 2), ['queryWebPlayer', ['initStageManager', fakeStage]])
+
+    // ensureBoardReady deduplicates concurrent callers and loads default.res.json ONLY (no skins, no main)
+    const boardDeferred = createDeferred()
+    configImpl = async () => {
+      events.push('loadConfig')
+      await boardDeferred.promise
+    }
+    const board1 = egretHost.ensureBoardReady()
+    const board2 = egretHost.ensureBoardReady()
+    assert.equal(board1, board2)
+    boardDeferred.resolve()
+    await Promise.all([board1, board2])
+    assert.equal(egretHost.getSnapshot().isBooted, true)
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, true)
+    assert.equal(egretHost.getSnapshot().isLegacySkinsLoaded, false)
+    assert.equal(egretHost.getSnapshot().isLegacyMainLoaded, false)
+    assert.deepEqual(events.slice(2), ['registerVcs', 'loadConfig'])
+
+    // ensureLegacyUiReady deduplicates concurrent callers; failure keeps board ready; retry only retries skins
+    events.length = 0
+    const skinsFailDeferred = createDeferred()
+    skinsImpl = async () => {
+      events.push('loadSkinsFail')
+      await skinsFailDeferred.promise
+      throw new Error('skins oops')
+    }
+    const ui1 = egretHost.ensureLegacyUiReady()
+    const ui2 = egretHost.ensureLegacyUiReady()
+    assert.equal(ui1, ui2)
+    skinsFailDeferred.reject(new Error('skins oops'))
+    const [uiRes1, uiRes2] = await Promise.allSettled([ui1, ui2])
+    assert.equal(uiRes1.status, 'rejected')
+    assert.match(String(uiRes1.reason), /skins oops/)
+    assert.equal(uiRes2.status, 'rejected')
+    assert.match(String(uiRes2.reason), /skins oops/)
+    assert.equal(egretHost.getSnapshot().isBooted, true)
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, true)
+    assert.equal(egretHost.getSnapshot().isLegacySkinsLoaded, false)
+    assert.equal(egretHost.getSnapshot().isLegacyMainLoaded, false)
+    assert.deepEqual(events, ['loadSkinsFail'])
+
+    events.length = 0
+    skinsImpl = async () => { events.push('loadSkinsOk') }
+    await egretHost.ensureLegacyUiReady()
+    assert.equal(egretHost.getSnapshot().isLegacySkinsLoaded, true)
+    assert.equal(egretHost.getSnapshot().isLegacyMainLoaded, false)
+    assert.deepEqual(events, ['loadSkinsOk'])
+
+    // ensureLegacyMainResourcesReady deduplicates concurrent callers; failure keeps board + skins ready; retry succeeds
+    events.length = 0
+    const mainFailDeferred = createDeferred()
+    mainImpl = async () => {
+      events.push('loadMainFail')
+      await mainFailDeferred.promise
+      throw new Error('main oops')
+    }
+    const main1 = egretHost.ensureLegacyMainResourcesReady()
+    const main2 = egretHost.ensureLegacyMainResourcesReady()
+    assert.equal(main1, main2)
+    mainFailDeferred.reject(new Error('main oops'))
+    const [mainRes1, mainRes2] = await Promise.allSettled([main1, main2])
+    assert.equal(mainRes1.status, 'rejected')
+    assert.match(String(mainRes1.reason), /main oops/)
+    assert.equal(mainRes2.status, 'rejected')
+    assert.match(String(mainRes2.reason), /main oops/)
+    assert.equal(egretHost.getSnapshot().isBooted, true)
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, true)
+    assert.equal(egretHost.getSnapshot().isLegacySkinsLoaded, true)
+    assert.equal(egretHost.getSnapshot().isLegacyMainLoaded, false)
+
+    mainImpl = async () => { events.push('loadMainOk') }
+    await egretHost.ensureLegacyMainResourcesReady()
+    assert.equal(egretHost.getSnapshot().isLegacyMainLoaded, true)
+    assert.deepEqual(events, ['loadMainFail', 'loadMainOk'])
+
+    // Fast-path refreshes snapshot if ResManager was warmed directly outside EgretHost
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    resManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {},
+      getResByUrl: async () => ({}),
+      loadGroup: async () => {},
+    })
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => fakePlayer,
+      initStageManager: () => {},
+    })
+    await egretHost.boot()
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, false)
+    await resManager.ensureConfigLoaded()
+    assert.equal(resManager.checkIsConfigLoaded(), true)
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, false)
+    await egretHost.ensureBoardReady()
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, true)
+  } finally {
+    egretHost.resetForTest()
+    resManager.resetForTest()
+  }
+})
+
+test('EgretHost render leases attach/detach FrameScheduler render phase, preserve phase order, and handle pre-boot leases', async () => {
+  const { egret, frameScheduler, egretHost, resManager } = await loadM3Modules()
+  const clock = createManualClock(100)
+  frameScheduler.setClockAdapterForTest(clock.adapter)
+
+  const order = []
+  let tickCount = 0
+  const fakeStage = { name: 'stage' }
+
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => {
+      attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+    },
+    queryWebPlayer: () => null,
+    initStageManager: () => {},
+    tickEgret: () => {
+      ++tickCount
+      order.push('render:egret')
+    },
+  })
+
+  const hUpdate = frameScheduler.startFrameLoop(() => order.push('update'), { phase: 'update' })
+  const hPreRender = frameScheduler.startFrameLoop(() => order.push('preRender'), { phase: 'preRender' })
+
+  try {
+    // Pre-boot lease: tracked in count, NOT attached until booted
+    const releasePreBoot = egretHost.acquireRenderLease('pre-boot')
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 1)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, false)
+    assert.deepEqual([...egretHost.getActiveRenderLeaseOwners()], ['pre-boot'])
+
+    // Step frame before boot: tickEgret must NOT run
+    clock.stepFrame()
+    assert.deepEqual(order, ['update', 'preRender'])
+    assert.equal(tickCount, 0)
+
+    // Boot attaches the render loop immediately because lease count > 0
+    order.length = 0
+    await egretHost.boot()
+    assert.equal(egretHost.getSnapshot().isBooted, true)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, true)
+    clock.stepFrame()
+    assert.deepEqual(order, ['update', 'preRender', 'render:egret'])
+    assert.equal(tickCount, 1)
+
+    // Multiple leases (including duplicate owner names) run tickEgret once per frame
+    const releaseA = egretHost.acquireRenderLease('board')
+    const releaseB = egretHost.acquireRenderLease('board')
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 3)
+    assert.deepEqual([...egretHost.getActiveRenderLeaseOwners()], ['pre-boot', 'board', 'board'])
+    order.length = 0
+    clock.stepFrame()
+    assert.deepEqual(order, ['update', 'preRender', 'render:egret'])
+    assert.equal(tickCount, 2)
+
+    // Releasing duplicate owner removes only one lease
+    releaseA()
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 2)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, true)
+    const revBeforeDupRelease = egretHost.getSnapshot().revision
+    releaseA() // idempotent
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 2)
+    assert.equal(egretHost.getSnapshot().revision, revBeforeDupRelease)
+
+    // Release remaining leases -> detaches render loop immediately
+    releasePreBoot()
+    releaseB()
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 0)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, false)
+    assert.deepEqual([...egretHost.getActiveRenderLeaseOwners()], [])
+    order.length = 0
+    clock.stepFrame()
+    assert.deepEqual(order, ['update', 'preRender'])
+    assert.equal(tickCount, 2)
+
+    // Re-acquiring after 0 re-attaches cleanly
+    const releaseC = egretHost.acquireRenderLease('map-preview')
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, true)
+    order.length = 0
+    clock.stepFrame()
+    assert.deepEqual(order, ['update', 'preRender', 'render:egret'])
+    assert.equal(tickCount, 3)
+
+    // Release last lease and cancel all FrameScheduler loops -> 0 pending frames
+    releaseC()
+    hUpdate.cancel()
+    hPreRender.cancel()
+    assert.equal(clock.getPendingCount(), 0)
+  } finally {
+    hUpdate.cancel()
+    hPreRender.cancel()
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    frameScheduler.resetForTest()
+  }
+})
+
+test('EgretHost snapshots are frozen, revisions increment monotonically, and subscribe/unsubscribe is safe and idempotent', async () => {
+  const { egret, frameScheduler, egretHost, resManager } = await loadM3Modules()
+  const clock = createManualClock(0)
+  frameScheduler.setClockAdapterForTest(clock.adapter)
+
+  const seen = []
+  let unsubSelf = () => {}
+  const unsub1 = egretHost.subscribe(snapshot => {
+    seen.push(snapshot)
+    if (snapshot.revision === 1) {
+      unsubSelf()
+      unsubSelf()
+    }
+  })
+  unsubSelf = egretHost.subscribe(snapshot => {
+    seen.push({ fromSecond: snapshot.revision })
+  })
+
+  resManager.setRuntimeAdapterForTest({
+    registerVersionController: () => {},
+    loadConfig: async () => {},
+    getResByUrl: async () => ({}),
+    loadGroup: async () => {},
+  })
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => {
+      attachFakeStageOnEntryClass(egret, options.entryClass, { name: 'stage' })
+    },
+    queryWebPlayer: () => null,
+    initStageManager: () => {},
+  })
+
+  try {
+    const s0 = egretHost.getSnapshot()
+    assert.equal(Object.isFrozen(s0), true)
+    assert.equal(s0.revision, 0)
+
+    await egretHost.boot()
+    await egretHost.boot() // idempotent, no extra notification
+
+    const release = egretHost.acquireRenderLease('war-board')
+    release()
+    release() // idempotent, no extra notification
+
+    // Unsubscribing before final state change stops delivery
+    unsub1()
+    await egretHost.ensureBoardReady()
+
+    const revisions = seen
+      .filter(item => typeof item.revision === 'number')
+      .map(item => item.revision)
+    assert.deepEqual(revisions, [1, 2, 3])
+    assert.equal(seen.every(item => (typeof item.revision !== 'number') || Object.isFrozen(item)), true)
+    // Second listener unsubscribed during revision 1 before being notified for revision 1 or later
+    assert.deepEqual(
+      seen.filter(item => 'fromSecond' in item),
+      [],
+    )
+    assert.equal(egretHost.getSnapshot().revision, 4)
+    assert.equal(egretHost.getSnapshot().isConfigLoaded, true)
+    assert.equal(clock.getPendingCount(), 0)
+  } finally {
+    unsub1()
+    unsubSelf()
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    frameScheduler.resetForTest()
+  }
+})

@@ -49,6 +49,7 @@ export interface RunEgretOptions {
     calculateCanvasScaleFactor?: (context: Egret_Sys.CanvasContext) => number;
     screenAdapter?: Egret_Sys.IScreenAdapter;
     entryClass: typeof Egret_Egret.DisplayObjectContainer;
+    externalTicker?: boolean;
 }
 export interface PlayerOptions {
     entryClass: typeof Egret_Egret.DisplayObjectContainer;
@@ -308,7 +309,9 @@ export function runEgret(options: RunEgretOptions): void {
         }
         Egret_Sys.DisplayList.$canvasScaleFactor = canvasScaleFactor;
         const ticker: Egret_Sys.SystemTicker = Egret_Sys.SystemTicker.instance;
-        startTicker(ticker);
+        if (!options.externalTicker) {
+            startTicker(ticker);
+        }
         if (options.screenAdapter) {
             Egret_Sys.ScreenAdapterHelper.screenAdapter = options.screenAdapter;
         } else if (!Egret_Sys.ScreenAdapterHelper.screenAdapter) {
