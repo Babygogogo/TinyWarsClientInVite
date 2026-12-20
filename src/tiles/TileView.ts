@@ -1,18 +1,20 @@
 import {
     BaseWar_Model_War,
     Common_Model_CommonModel,
-    ForceSkins_Constants,
+    GameVersions_Utils,
     Graphics_Utils,
     Helpers_Misc,
     Tiles_Tile,
     Tiles_TileViewData,
     Ui_Components_UiImage,
     Users_Model,
+    VisualAssets_TileIconLayers,
     type Ui_Interfaces_IUiImage,
 } from "../internal.ts";
 
-const getGridWidth  = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
-const getGridHeight = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
+const getResolutionId = Helpers_Misc.createLazyFunc(() => GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId);
+const getGridWidth    = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
+const getGridHeight   = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
 
 export class TileView {
     private readonly _imgBase       = new Ui_Components_UiImage.UiImage();
@@ -118,86 +120,70 @@ export class TileView {
     }
 
     private _refreshAnimation(): void {
-        const viewData      = this.getViewData();
-        const hasFog        = viewData.hasFog;
-        const themeTypeId   = viewData.themeTypeId;
-        const version       = Users_Model.getSelfSettingsTextureVersion();
-        const tickCount     = Common_Model_CommonModel.getTileAnimationTickCount();
+        const viewData = this.getViewData();
+        const context  = {
+            resolutionId      : getResolutionId(),
+            version           : Users_Model.getSelfSettingsTextureVersion(),
+            tileAnimationTick : Common_Model_CommonModel.getTileAnimationTickCount(),
+        };
 
         {
-            const objectTypeId  = viewData.objectTypeId;
-            const objectShapeId = viewData.objectShapeId;
-            const imgObject     = this.getImgObject();
-            if ((objectTypeId < 0)                          ||
-                (objectShapeId < 0)                         ||
-                ((objectTypeId == 0) && (objectShapeId == 0))
-            ) {
+            const imgObject = this.getImgObject();
+            const spriteKey = VisualAssets_TileIconLayers.resolveTileObjectSpriteKey(
+                viewData,
+                context,
+                Common_Model_CommonModel.getCachedTileObjectImageSource,
+            );
+            if (spriteKey == null) {
                 imgObject.setIsVisible(false);
             } else {
                 imgObject.setIsVisible(true);
-                imgObject.loadSource(Common_Model_CommonModel.getCachedTileObjectImageSource({
-                    version    : version,
-                    themeType  : themeTypeId,
-                    skinId     : viewData.skinId,
-                    shapeId    : objectShapeId,
-                    objectType : objectTypeId,
-                    isDark     : hasFog,
-                    tickCount  : tickCount,
-                }));
+                imgObject.loadSource(spriteKey);
             }
         }
 
         {
-            const baseTypeId    = viewData.baseTypeId;
-            const baseShapeId   = viewData.baseShapeId;
-            const imgBase       = this.getImgBase();
-            if ((baseTypeId <= 0) || (baseShapeId < 0)) {
+            const imgBase   = this.getImgBase();
+            const spriteKey = VisualAssets_TileIconLayers.resolveTileBaseSpriteKey(
+                viewData,
+                context,
+                Common_Model_CommonModel.getCachedTileBaseImageSource,
+            );
+            if (spriteKey == null) {
                 imgBase.setIsVisible(false);
             } else {
                 imgBase.setIsVisible(true);
-                imgBase.loadSource(Common_Model_CommonModel.getCachedTileBaseImageSource({
-                    version   : version,
-                    themeType : themeTypeId,
-                    skinId    : ForceSkins_Constants.SkinId.Neutral,
-                    shapeId   : baseShapeId,
-                    baseType  : baseTypeId,
-                    isDark    : hasFog,
-                    tickCount : tickCount,
-                }));
+                imgBase.loadSource(spriteKey);
             }
         }
 
         {
-            const decorationTypeId  = viewData.decorationTypeId;
-            const decorationShapeId = viewData.decorationShapeId;
-            const imgDecoration     = this.getImgDecoration();
-            if ((decorationTypeId <= 0) || (decorationShapeId < 0)) {
+            const imgDecoration = this.getImgDecoration();
+            const spriteKey     = VisualAssets_TileIconLayers.resolveTileDecorationSpriteKey(
+                viewData,
+                context,
+                Common_Model_CommonModel.getCachedTileDecorationImageSource,
+            );
+            if (spriteKey == null) {
                 imgDecoration.setIsVisible(false);
             } else {
                 imgDecoration.setIsVisible(true);
-                imgDecoration.loadSource(Common_Model_CommonModel.getCachedTileDecorationImageSource({
-                    version            : version,
-                    themeType          : themeTypeId,
-                    skinId             : ForceSkins_Constants.SkinId.Neutral,
-                    tileDecorationType : decorationTypeId,
-                    shapeId            : decorationShapeId,
-                    isDark             : hasFog,
-                    tickCount          : tickCount,
-                }));
+                imgDecoration.loadSource(spriteKey);
             }
         }
-
     }
 
     private _refreshImgBuff(): void {
-        const img               = this.getImgBuff();
-        const buffIconSources   = this._getBuffIconSources();
-        const length            = buffIconSources.length;
-        if (!length) {
+        const img       = this.getImgBuff();
+        const spriteKey = VisualAssets_TileIconLayers.pickCycleSpriteKey(
+            this._getBuffIconSources(),
+            Common_Model_CommonModel.getStateIndicatorTickCount(),
+        );
+        if (spriteKey == null) {
             img.setIsVisible(false);
         } else {
             img.setIsVisible(true);
-            img.loadSource(buffIconSources[Common_Model_CommonModel.getStateIndicatorTickCount() % length]);
+            img.loadSource(spriteKey);
         }
     }
 
@@ -206,19 +192,19 @@ export class TileView {
     }
 
     private _refreshBuffIconSources(): void {
-        const buffIconSources   = this._getBuffIconSources();
-        buffIconSources.length  = 0;
+        const buffIconSources  = this._getBuffIconSources();
+        buffIconSources.length = 0;
 
-        const viewData          = this.getViewData();
-        const buffTypeIdList    = viewData.buffTypeIdList;
-        if (buffTypeIdList.length) {
-            const version   = Users_Model.getSelfSettingsTextureVersion();
-            const hasFog    = viewData.hasFog;
-            buffIconSources.push(...buffTypeIdList.map(v => Common_Model_CommonModel.getCachedTileBuffImageSource({
-                version  : version,
-                buffType : v,
-                isDark   : hasFog,
-            })));
+        const keys = VisualAssets_TileIconLayers.resolveTileBuffSpriteKeys(
+            this.getViewData(),
+            {
+                resolutionId : getResolutionId(),
+                version      : Users_Model.getSelfSettingsTextureVersion(),
+            },
+            Common_Model_CommonModel.getCachedTileBuffImageSource,
+        );
+        if (keys.length > 0) {
+            buffIconSources.push(...keys);
         }
     }
 

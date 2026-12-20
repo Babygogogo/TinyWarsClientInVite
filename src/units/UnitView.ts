@@ -2,13 +2,11 @@ import {
     AuxiliaryTypes_GridIndex,
     BaseWar_Model_War,
     Common_Model_CommonModel,
-    CoSkills_Constants,
     ForceSkins_Utils,
+    GameVersions_Utils,
     Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
     Graphics_Utils,
-    Helpers_Collection,
-    Helpers_ImageSource,
     Helpers_Misc,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -21,12 +19,15 @@ import {
     Users_Model,
     Utils_ClientErrorCode,
     Visibilities_Utils,
+    VisualAssets_TileIconLayers,
+    VisualAssets_UnitIconLayers,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Units_Unit,
 } from "../internal.ts";
 
 import type { GridIndexAndPathInfo } from "../proto/schema/CommonProto/Structure/GridIndexAndPathInfo.ts";
 
+const getResolutionId               = Helpers_Misc.createLazyFunc(() => GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId);
 const getResolutionConfig           = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig());
 const getGridWidth                  = Helpers_Misc.createLazyFunc(() => getResolutionConfig().gridWidth);
 const getGridHeight                 = Helpers_Misc.createLazyFunc(() => getResolutionConfig().gridHeight);
@@ -99,28 +100,29 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         this._refreshCornerIcon();
     }
     public updateOnNotifyUnitFlashTick(): void {
-        const unit = this.getViewData();
-        if (unit == null) {
+        const viewData = this.getViewData();
+        if (viewData == null) {
             return;
         }
 
-        const viewData  = this.getViewData();
         const img       = this._imgFlash;
-        if ((viewData.animationTypeId !== Units_Constants.AnimationTypeId.Stand)    ||
-            (!viewData.isActiveCoSkillReady)                                        ||
-            (!Common_Model_CommonModel.getIsUnitFlashVisible())                     ||
-            (!Users_Model.getSelfSettingsIsUnitFlickeringOnFullEnergy())
-        ) {
+        const spriteKey = VisualAssets_UnitIconLayers.resolveUnitFlashSpriteKey(
+            viewData,
+            {
+                resolutionId : getResolutionId(),
+                version      : Users_Model.getSelfSettingsTextureVersion(),
+                showFlash    : Common_Model_CommonModel.getIsUnitFlashVisible()
+                    && Users_Model.getSelfSettingsIsUnitFlickeringOnFullEnergy(),
+            },
+            Common_Model_CommonModel.getCachedUnitFlashImageSource,
+        );
+        if (spriteKey == null) {
             img.setIsVisible(false);
             return;
         }
 
         img.setIsVisible(true);
-        img.loadSource(Common_Model_CommonModel.getCachedUnitFlashImageSource({
-            version  : Users_Model.getSelfSettingsTextureVersion(),
-            skinId   : viewData.skinId,
-            unitType : viewData.unitTypeId,
-        }));
+        img.loadSource(spriteKey);
     }
     public updateOnNotifyBwOverridingSkinIdChanged(war: BaseWar_Model_War.War): void {
         if (this.loadViewData({
@@ -163,60 +165,53 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         this._refreshAnimation();
     }
     private _refreshAnimation(): void {
-        const viewData = this.getViewData();
-        this._imgUnit.loadSource(Common_Model_CommonModel.getCachedUnitImageSource({
-            version       : Users_Model.getSelfSettingsTextureVersion(),
-            tickCount     : Common_Model_CommonModel.getUnitAnimationTickCount(),
-            isDark        : viewData.isDark,
-            animationType : viewData.animationTypeId,
-            skinId        : viewData.skinId,
-            unitType      : viewData.unitTypeId,
-        }));
+        this._imgUnit.loadSource(VisualAssets_UnitIconLayers.resolveUnitBaseSpriteKey(
+            this.getViewData(),
+            {
+                resolutionId      : getResolutionId(),
+                version           : Users_Model.getSelfSettingsTextureVersion(),
+                unitAnimationTick : Common_Model_CommonModel.getUnitAnimationTickCount(),
+            },
+            Common_Model_CommonModel.getCachedUnitImageSource,
+        ));
     }
 
     private _refreshImageHp(): void {
-        const viewData  = this.getViewData();
-        const hp        = viewData.normalizedHp;
         const img       = this._imgHp;
-        if (hp >= 10) {
+        const spriteKey = VisualAssets_UnitIconLayers.resolveUnitHpSpriteKey(
+            this.getViewData(),
+            {
+                resolutionId : getResolutionId(),
+                version      : Users_Model.getSelfSettingsTextureVersion(),
+            },
+        );
+        if (spriteKey == null) {
             img.setIsVisible(false);
         } else {
             img.setIsVisible(true);
-            img.loadSource(Helpers_ImageSource.getUnitHp({
-                version  : Users_Model.getSelfSettingsTextureVersion(),
-                hp       : hp,
-                isDark   : viewData.isDark,
-                isYellow : false,
-            }));
+            img.loadSource(spriteKey);
         }
     }
 
     private _refreshCornerIconSources(): void {
-        const newFrames: (string | undefined)[] = [];
-        newFrames.push(this._getCornerIconSourceForCoSkill());
-        newFrames.push(this._getCornerIconSourceForPromotion());
-        newFrames.push(this._getCornerIconSourceForFuel());
-        newFrames.push(this._getCornerIconSourceForAmmo());
-        newFrames.push(this._getCornerIconSourceForDive());
-        newFrames.push(this._getCornerIconSourceForCapture());
-        newFrames.push(this._getCornerIconSourceForBuild());
-        newFrames.push(this._getCornerIconSourceForLoader());
-        newFrames.push(this._getCornerIconSourceForMaterial());
-        newFrames.push(...this._getCornerIconSourceForBuff());
-
-        const frames    = this._getCornerIconSources();
-        frames.length   = 0;
-        frames.push(...Helpers_Collection.getNonNullElements(newFrames));
+        const frames  = this._getCornerIconSources();
+        frames.length = 0;
+        frames.push(...VisualAssets_UnitIconLayers.resolveUnitCornerIconSpriteKeys(
+            this.getViewData(),
+            {
+                resolutionId : getResolutionId(),
+                version      : Users_Model.getSelfSettingsTextureVersion(),
+            },
+        ));
 
         this._refreshCornerIcon();
     }
     private _refreshCornerIcon(): void {
-        const frames        = this._getCornerIconSources();
-        const framesCount   = frames.length;
-        this._imgCornerIcon.loadSource(framesCount <= 0
-            ? ``
-            : frames[Common_Model_CommonModel.getStateIndicatorTickCount() % framesCount],
+        const spriteKey = VisualAssets_TileIconLayers.pickCycleSpriteKey(
+            this._getCornerIconSources(),
+            Common_Model_CommonModel.getStateIndicatorTickCount(),
         );
+        this._imgCornerIcon.loadSource(spriteKey ?? ``);
     }
 
     private _getCornerIconSources(): string[] {
@@ -549,145 +544,6 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    private _getCornerIconSourceForCoSkill(): string | undefined {
-        const viewData      = this.getViewData();
-        const skillTypeId   = viewData.coSkillTypeIdInUse;
-        if (skillTypeId === CoSkills_Constants.SkillTypeId.Power) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.ActivatingCoPower,
-                skinId     : viewData.skinId,
-            });
-        } else if (skillTypeId === CoSkills_Constants.SkillTypeId.SuperPower) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.ActivatingCoSuperPower,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForPromotion(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isCoOnboard) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.CoOnboard,
-                skinId     : viewData.skinId,
-            });
-        } else {
-            const promotion = viewData.promotion;
-            if (promotion > 0) {
-                return Helpers_ImageSource.getUnitPromotion({
-                    version   : Users_Model.getSelfSettingsTextureVersion(),
-                    isDark    : viewData.isDark,
-                    promotion : promotion,
-                    skinId    : viewData.skinId,
-                });
-            }
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForFuel(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isFuelInShort) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.LowFuel,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForAmmo(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isAmmoInShort) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.LowPrimaryAmmo,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForDive(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isDived) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.Diving,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForCapture(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isCapturingTile) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.CapturingTile,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForBuild(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isBuildingTile) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.BuildingTile,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForLoader(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.hasLoadedUnits) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.LoadingUnits,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForMaterial(): string | undefined {
-        const viewData = this.getViewData();
-        if (viewData.isMaterialInShort) {
-            return Helpers_ImageSource.getUnitCornerStateIcon({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                iconTypeId : Units_Constants.CornerStateIconTypeId.LowBuildMaterial,
-                skinId     : viewData.skinId,
-            });
-        }
-        return undefined;
-    }
-    private _getCornerIconSourceForBuff(): string[] {
-        const viewData = this.getViewData();
-        const arr      : string[] = [];
-        for (const buff of viewData.buffTypeIdList) {
-            arr.push(Helpers_ImageSource.getUnitBuff({
-                version    : Users_Model.getSelfSettingsTextureVersion(),
-                isDark     : viewData.isDark,
-                buffTypeId : buff,
-            }));
-        }
-        return arr;
-    }
-
     private _refreshPosition(): void {
         const viewData = this.getViewData();
         this.setX(getGridWidth() * viewData.gridX);
@@ -700,6 +556,6 @@ export class UnitView extends Ui_Components_UiContainer.UiContainer {
         this._imgFlash.setScaleX(scaleX);
     }
     private _refreshImgUnitFlippedX(): void {
-        this._setImgUnitFlippedX(this.getViewData().playerIndex % 2 === 0);
+        this._setImgUnitFlippedX(VisualAssets_UnitIconLayers.getUnitDefaultFlippedX(this.getViewData().playerIndex));
     }
 }
