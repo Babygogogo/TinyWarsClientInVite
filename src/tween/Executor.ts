@@ -1,6 +1,6 @@
 import {
+    Helpers_FrameScheduler,
     Timer_TimerModel,
-    Egret_Egret,
     Tween_Ease,
     Graphics_Constants,
 } from "../internal.ts";
@@ -21,15 +21,13 @@ interface TweenProps {
     useTicks?           : boolean;
     ignoreGlobalPause?  : boolean;
     loop?               : boolean;
-    onChange?           : any;
-    onChangeObj?        : any;
     override?           : any;
     paused?             : any;
     position?           : null;
 }
 
-export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher {
-    private static _initialized         = false;
+export class Executor<T extends TweenTarget> {
+    private static _isTickRegistered    = false;
     private static _lastTime            = 0;
 
     private readonly _target            : T;
@@ -46,14 +44,11 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
     private readonly _curQueueProps     : { [K in keyof T]?: T[K] } = {};
 
     private constructor(target: T, props: TweenProps | undefined) {
-        super();
-
         this._target = target;
         if (props) {
             this._useTicks          = !!props.useTicks;
             this.ignoreGlobalPause  = !!props.ignoreGlobalPause;
             this.loop               = !!props.loop;
-            props.onChange && this.addEventListener("change", props.onChange, props.onChangeObj);
             if (props.override) {
                 Executor.removeTweens(target);
             }
@@ -91,6 +86,7 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
             }
         }
         target.tween_count = 0;
+        Executor._unregisterTickIfIdle();
     }
 
     public static pauseTweens<Target extends TweenTarget>(target: Target): void {
@@ -103,6 +99,7 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
                 tweens[i].paused = true;
             }
         }
+        Executor._unregisterTickIfIdle();
     }
 
     public static resumeTweens<Target extends TweenTarget>(target: Target): void {
@@ -110,9 +107,21 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
             return;
         }
         const tweens = AllTweens;
+        const hadActiveTween = Executor._hasActiveTween();
+        let didResume = false;
         for (let i = tweens.length - 1; i >= 0; i--) {
             if (tweens[i]._target == target) {
-                tweens[i].paused = false;
+                if (tweens[i].paused) {
+                    tweens[i].paused = false;
+                    didResume = true;
+                }
+            }
+        }
+        if ((!hadActiveTween) && (didResume)) {
+            Executor._lastTime = Helpers_FrameScheduler.getNow();
+            if (!Executor._isTickRegistered) {
+                Timer_TimerModel.addTickCallback(Executor.tick);
+                Executor._isTickRegistered = true;
             }
         }
     }
@@ -140,8 +149,8 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
         if (paused === void 0) {
             paused = false; 
         }
-        const delta = timeStamp - Executor._lastTime;
-        Executor._lastTime = timeStamp;
+        const delta = Math.max(0, timeStamp - Executor._lastTime);
+        Executor._lastTime = Math.max(Executor._lastTime, timeStamp);
         const tweens = AllTweens.concat();
         for (let i = tweens.length - 1; i >= 0; i--) {
             const tween_1 = tweens[i];
@@ -153,19 +162,32 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
         return false;
     }
 
+    private static _hasActiveTween(): boolean {
+        return AllTweens.some(tween => !tween.paused);
+    }
+
+    private static _unregisterTickIfIdle(): void {
+        if ((!Executor._hasActiveTween()) && (Executor._isTickRegistered)) {
+            Timer_TimerModel.removeTickCallback(Executor.tick);
+            Executor._isTickRegistered = false;
+        }
+    }
+
     private static _register<Target extends TweenTarget>(tween: Executor<Target>, value: boolean): void {
         const target = tween._target;
         const tweens = AllTweens;
         if (value) {
+            const hadActiveTween = Executor._hasActiveTween();
             if (target) {
                 target.tween_count = target.tween_count! > 0 ? target.tween_count! + 1 : 1;
             }
             tweens.push(tween);
-            if (!Executor._initialized) {
-                Executor._lastTime = Egret_Egret.getTimer();
-                // egret.ticker.$startTick(Tween.tick, null);
+            if (!hadActiveTween) {
+                Executor._lastTime = Helpers_FrameScheduler.getNow();
+            }
+            if (!Executor._isTickRegistered) {
                 Timer_TimerModel.addTickCallback(Executor.tick);
-                Executor._initialized = true;
+                Executor._isTickRegistered = true;
             }
         } else {
             if (target) {
@@ -175,9 +197,10 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
             while (i--) {
                 if (tweens[i] == tween) {
                     tweens.splice(i, 1);
-                    return;
+                    break;
                 }
             }
+            Executor._unregisterTickIfIdle();
         }
     }
 
@@ -189,6 +212,7 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
             tween_2._target.tween_count = 0;
         }
         tweens.length = 0;
+        Executor._unregisterTickIfIdle();
     }
 
     private setPosition(value: number, actionsMode?: number | undefined): boolean {
@@ -260,7 +284,6 @@ export class Executor<T extends TweenTarget> extends Egret_Egret.EventDispatcher
                 }
             }
         }
-        this.dispatchEventWith("change");
         return end;
     }
 

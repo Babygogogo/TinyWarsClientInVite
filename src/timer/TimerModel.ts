@@ -59,29 +59,56 @@ export function wait(timeMs: number = Graphics_Constants.Tween.DefaultDuration):
     });
 }
 
-const _tickCallbackArray    : { callback: (timestamp: number) => void; priority: number }[] = [];
+type TickCallbackEntry = {
+    callback  : (timestamp: number) => void;
+    priority  : number;
+    isRemoved : boolean;
+};
+
+const _tickCallbackArray    : TickCallbackEntry[] = [];
 let _mainTickHandle         : Helpers_FrameScheduler.FrameLoopHandle | null = null;
 export function addTickCallback(callback: (timestamp: number) => void, priority = 0): void {
-    if (_mainTickHandle == null) {
-        _mainTickHandle = Helpers_FrameScheduler.startFrameLoop(mainTick);
-    }
-
     {
         const index = _tickCallbackArray.findIndex(v => v.callback === callback);
         if (index >= 0) {
+            _tickCallbackArray[index].isRemoved = true;
             _tickCallbackArray.splice(index, 1);
         }
     }
 
     _tickCallbackArray.push({
-        callback : callback,
-        priority : priority,
+        callback  : callback,
+        priority  : priority,
+        isRemoved : false,
     });
     _tickCallbackArray.sort((v1, v2) => v2.priority - v1.priority);
+
+    if (_mainTickHandle == null) {
+        _mainTickHandle = Helpers_FrameScheduler.startFrameLoop(mainTick, { phase : "preRender" });
+    }
+}
+export function removeTickCallback(callback: (timestamp: number) => void): void {
+    const index = _tickCallbackArray.findIndex(v => v.callback === callback);
+    if (index >= 0) {
+        _tickCallbackArray[index].isRemoved = true;
+        _tickCallbackArray.splice(index, 1);
+    }
+    if ((_tickCallbackArray.length === 0) && (_mainTickHandle != null)) {
+        _mainTickHandle.cancel();
+        _mainTickHandle = null;
+    }
 }
 function mainTick(timestamp: number): void {
-    for (const data of _tickCallbackArray) {
-        data.callback(timestamp);
+    const snapshot = _tickCallbackArray.slice();
+    for (const data of snapshot) {
+        if (data.isRemoved) {
+            continue;
+        }
+        try {
+            data.callback(timestamp);
+        } catch (error) {
+            console.error("[TimerModel] Error in tick callback:", error);
+        }
     }
 }
 
