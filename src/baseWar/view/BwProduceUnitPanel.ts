@@ -445,7 +445,7 @@ function handleProduce(data: DataForUnitRenderer): void {
         return;
     }
 
-    if (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().BwProduceUnitPanel)) {
+    if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().BwProduceUnitPanel)) {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
         return;
     }

@@ -106,6 +106,17 @@ dispatcher.dispatch("WarEventFullDataChanged", { fullData: warEventFullData });
 dispatcher.addEventListener("WarEventFullDataChanged", data => {
     const value: undefined = data;
 });
+dispatcher.dispatch("WeSelectEvent", { eventId: 1, needScroll: true });
+dispatcher.addEventListener("WeSelectEvent", data => {
+    const eventId: number = data.eventId;
+    const needScroll: boolean = data.needScroll;
+});
+// @ts-expect-error WeSelectEvent requires eventId and needScroll.
+dispatcher.dispatch("WeSelectEvent");
+// @ts-expect-error WeSelectEvent eventId must be a number.
+dispatcher.dispatch("WeSelectEvent", { eventId: "1", needScroll: true });
+// @ts-expect-error WeSelectEvent needScroll must be a boolean.
+dispatcher.dispatch("WeSelectEvent", { eventId: 1, needScroll: "true" });
 dispatcher.dispatch("MsgUserLogin", { msg: response });
 // @ts-expect-error Numeric values are not Mapping keys.
 dispatcher.dispatch(0);

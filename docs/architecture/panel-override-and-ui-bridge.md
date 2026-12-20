@@ -20,8 +20,8 @@
    - 必须通过 `tests/infra-egret-boundary.test.mjs` 的 AST 守卫。由于该测试会扫描源码中**全部** `ts.isIdentifier`（包括 `import type` 中的标识符），因此**不得**在 `src/uiBridges/PanelOverrideRegistry.ts` 内直接出现 `GamePanels_*` 标识符。推荐做法：将 `PanelId` / `PanelOpenDataMap` 的纯类型隔离至 `src/uiBridges/PanelIdTypes.ts`（或借助 `Dict.ts` 反向做类型断言校验），详见 §3.1 与 §8.2。
 3. **统一生命周期协同与零 `UiPanel` 实例外泄**：
    - 被接管面板与旧 `UiPanel` 共享 `GamePanels_Manager` 的同一套 `_queueDict` 串行队列、同 `layer` 的 `isExclusive` 互斥关闭、以及 `closeAllPanelsExcept` 切场景清场逻辑。
-   - 新增 `GamePanels_Manager.isPanelOpen(config): boolean`，统一反映旧面板与被接管面板的打开状态。
-   - 全仓现有 **7 处** `getRunningPanel(...) != null` / `== null` 判空全部迁移到 `isPanelOpen`；最后 **1 处**跨面板实例方法调用（`WeEventNameListPanel.ts:245` → `WeMainPanel.setAndReviseSelectedEventId`）解耦为 `Notifications_Dispatcher` 事件；外部代码不再依赖 `getRunningPanel`。
+   - 新增 `GamePanels_Manager.checkIsPanelOpen(config): boolean`，统一反映旧面板与被接管面板的打开状态。
+   - 全仓现有 **7 处** `getRunningPanel(...) != null` / `== null` 判空全部迁移到 `checkIsPanelOpen`；最后 **1 处**跨面板实例方法调用（`WeEventNameListPanel.ts:245` → `WeMainPanel.setAndReviseSelectedEventId`）解耦为 `Notifications_Dispatcher` 事件；外部代码不再依赖 `getRunningPanel`。
 4. **严格防冲突与运行中切换自动清场**：
    - `registerOverride(panelId, handler)` 若检测到该 `panelId` 已存在接管器，**直接抛出明确错误**（必须先注销旧接管器，禁止静默覆盖）；返回值是一个**幂等、带 token 校验**的 `unregister: () => void`（旧 token 不会误删后续新注册的接管器）。同时提供 `unregisterOverride(panelId)` 与 `resetForTest()`。
    - 当某 `panelId` 正处于运行状态时发生 `registerOverride` 或 `unregisterOverride`，通过 `subscribeChange` 通知 `GamePanels_Manager` 自动排队关闭当前运行中的实例。关闭操作**严格按本次打开时记录的归属通道**执行（legacy 走 `panel.close()`，override 走原 `handler.close()`），杜绝“旧面板关不掉”或“新旧双实例残留”。
@@ -66,7 +66,7 @@ flowchart LR
 
     OverrideHandler["外部接管实现\n(未来 React 弹窗/页面)"]
 
-    LegacyViews -->|"openPanel / closePanel / isPanelOpen"| PanelMgr
+    LegacyViews -->|"openPanel / closePanel / checkIsPanelOpen"| PanelMgr
     CoreLogic -->|"语义化调用 / *Async"| AppBridge
     CoreLogic -->|"战内过场"| WarBridge
     FutureReact -->|"registerOverride(panelId, handler)"| Registry
@@ -238,7 +238,7 @@ let _nextOverrideToken  = 0;
         - 若 `!_runningEntryDict.has(config) && config.isExclusive`，调用 `closeAllPanelsInLayerExcept(config.layer, [config])`（**保持与现有代码一致的同步入队行为，不要在此处引入意外的异步时序倒挂**，详见 §8.2 陷阱 7）。
      6. **新开 override 通道**：
         - 分配 `const token = ++_nextOverrideToken`；
-        - 先写入 `_runningEntryDict.set(config, { kind: "override", panelId, handler: overrideHandler, token })`（确保 `open()` 内部同步调用 `notifyClosed()` 或 `isPanelOpen()` 时状态正确）；
+        - 先写入 `_runningEntryDict.set(config, { kind: "override", panelId, handler: overrideHandler, token })`（确保 `open()` 内部同步调用 `notifyClosed()` 或 `checkIsPanelOpen()` 时状态正确）；
         - 执行 `await overrideHandler.open(openData, { panelId, layer: config.layer, notifyClosed: () => _onOverrideSelfClosed(config, token) })`；
         - 若 `overrideHandler.open` **抛出异常**：仅当当前 `_runningEntryDict.get(config)` 仍是该 `token` 时删除该条目，然后继续 rethrow。
         - 返回 `null`。
@@ -257,34 +257,34 @@ let _nextOverrideToken  = 0;
 4. **响应 `PanelOverrideRegistry.subscribeChange(event)`**（在 `GamePanels_Manager` 模块初始化时订阅一次）
    - `event.type === "registered"` 或 `"unregistered"`：
      - 查找 `const config = _configByPanelId.get(event.panelId)`；
-     - 若 `config != null && isPanelOpen(config)`（或者 `_queueDict.get(config)?.length` 大于 0），立即调用 `void closePanel(config)` 排队关闭当前运行中实例。
+     - 若 `config != null && checkIsPanelOpen(config)`（或者 `_queueDict.get(config)?.length` 大于 0），立即调用 `void closePanel(config)` 排队关闭当前运行中实例。
    - `event.type === "reset"`：
      - 遍历 `_runningEntryDict`，对所有 `entry.kind === "override"` 的 `config` 调用 `void closePanel(config)`。
 
 5. **统一查询与清场**
-   - 新增 `export function isPanelOpen<T>(config: GamePanels_Types.PanelConfig<T>): boolean { return _runningEntryDict.has(config); }`
+   - 新增 `export function checkIsPanelOpen<T>(config: GamePanels_Types.PanelConfig<T>): boolean { return _runningEntryDict.has(config); }`
    - 保留 `export function getRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>): Ui_Interfaces_IUiPanel.IUiPanel<T> | null` 并标记 `@deprecated`：仅在 `entry?.kind === "legacy"` 时返回 `entry.panel`，否则返回 `null`。
    - `closeAllPanelsExcept` 与 `closeAllPanelsInLayerExcept`（原 L120–L144）内的判断条件从：
      `((queue.length) || (getRunningPanel(config)))`
      统一改为：
-     `((queue.length) || (isPanelOpen(config)))`。
+     `((queue.length) || (checkIsPanelOpen(config)))`。
    - 同时检查并确保：即便某个 `config` 是以某种路径进入 `_runningEntryDict` 而 `_queueDict` 尚无条目，也被正确覆盖。
 
 ---
 
 ## 4. `getRunningPanel` 清理与 `WeMainPanel` 解耦精确清单
 
-### 4.1 迁移为 `GamePanels_Manager.isPanelOpen(...)` 的 7 处判空
+### 4.1 迁移为 `GamePanels_Manager.checkIsPanelOpen(...)` 的 7 处判空
 
 | # | 文件路径 | 行号 | 说明 |
 | :---: | :--- | :---: | :--- |
-| 1 | `src/baseWar/view/BwProduceUnitPanel.ts` | L448 | `!getRunningPanel(...BwProduceUnitPanel)` → `!isPanelOpen(...)` |
-| 2 | `src/lobby/view/LobbyBottomPanel.ts` | L154 | `!getRunningPanel(...ChatPanel)` → `!isPanelOpen(...)` |
-| 3 | `src/lobby/view/LobbyBottomPanel.ts` | L184 | `!getRunningPanel(...LobbyStartPanel)` → `!isPanelOpen(...)` |
-| 4 | `src/rogueLike/views/RlwCampPanel.ts` | L148 | `getRunningPanel(...RlwTalentRewardPanel) != null` → `isPanelOpen(...)` |
-| 5 | `src/rogueLike/views/RlwCampPanel.ts` | L577 | `getRunningPanel(...RlwPostBattleConfirmPanel) == null` → `!isPanelOpen(...)` |
-| 6 | `src/rogueLike/views/RlwCampPanel.ts` | L581 | `getRunningPanel(...RlwTalentRewardPanel) == null` → `!isPanelOpen(...)` |
-| 7 | `src/uiBridges/LegacyUiBridgeAdapter.ts` | L21 | `isChatPanelOpen: () => GamePanels_Manager.isPanelOpen(GamePanels_Dict.getDict().ChatPanel)` |
+| 1 | `src/baseWar/view/BwProduceUnitPanel.ts` | L448 | `!getRunningPanel(...BwProduceUnitPanel)` → `!checkIsPanelOpen(...)` |
+| 2 | `src/lobby/view/LobbyBottomPanel.ts` | L154 | `!getRunningPanel(...ChatPanel)` → `!checkIsPanelOpen(...)` |
+| 3 | `src/lobby/view/LobbyBottomPanel.ts` | L184 | `!getRunningPanel(...LobbyStartPanel)` → `!checkIsPanelOpen(...)` |
+| 4 | `src/rogueLike/views/RlwCampPanel.ts` | L148 | `getRunningPanel(...RlwTalentRewardPanel) != null` → `checkIsPanelOpen(...)` |
+| 5 | `src/rogueLike/views/RlwCampPanel.ts` | L577 | `getRunningPanel(...RlwPostBattleConfirmPanel) == null` → `!checkIsPanelOpen(...)` |
+| 6 | `src/rogueLike/views/RlwCampPanel.ts` | L581 | `getRunningPanel(...RlwTalentRewardPanel) == null` → `!checkIsPanelOpen(...)` |
+| 7 | `src/uiBridges/LegacyUiBridgeAdapter.ts` | L21 | `isChatPanelOpen: () => GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().ChatPanel)` |
 
 ### 4.2 解耦全仓最后 1 处跨面板实例方法调用
 
@@ -296,7 +296,7 @@ let _nextOverrideToken  = 0;
 
 ### 4.3 需同步更新 mock 的现有测试文件
 
-以下测试手动 mock 了 `GamePanels_Manager`，需同步补齐/切换 `isPanelOpen`：
+以下测试手动 mock 了 `GamePanels_Manager`，需同步补齐/切换 `checkIsPanelOpen`：
 - `tests/ui-bridges.test.mjs:144`
 - `tests/roguelike-m6-regression.test.mjs:114`
 - `tests/roguelike-stage-branching.test.mjs:138`
@@ -373,7 +373,7 @@ export type OpenData = {
 | 8 | `chooseSingleNumber(options)` | `CommonChooseSingleNumberPanel` | `callbackOnCancel?: () => unknown` |
 | 9 | `chooseCoAndColor(options)` | `CommonChooseCoAndColorPanel` | `callbackOnCancel?: () => unknown` |
 | 10 | `chooseSingleMapEditorSlot(options)` | `CommonChooseSingleMapEditorSlotPanel` | `callbackOnCancel?: () => unknown` |
-| 11 | `isChatPanelOpen()` | `GamePanels_Manager.isPanelOpen(ChatPanel)` | 底层切 `isPanelOpen` |
+| 11 | `isChatPanelOpen()` | `GamePanels_Manager.checkIsPanelOpen(ChatPanel)` | 底层切 `checkIsPanelOpen` |
 | 12 | `openRlwPostBattleConfirm()` | `RlwPostBattleConfirmPanel` | — |
 | 13 | `openRlwTalentReward()` | `RlwTalentRewardPanel` | — |
 | 14 | `openRlwRunSummary(options?)` | `RlwRunSummaryPanel` | — |
@@ -537,7 +537,7 @@ protected override async _onClosed(): Promise<void> {
 | 里程碑 | 核心工作 | 主要改动文件 | 完成标准 |
 | :---: | :--- | :--- | :--- |
 | **M1** | 建立 `PanelOverrideRegistry`、`PanelConfig.panelId` 自动注入、`GamePanels_Manager` 双通道调度/互斥/清场/冲突自关 | `src/uiBridges/PanelOverrideRegistry.ts`（新）、`src/internal.ts`、`src/gamePanels/Types.ts`、`src/gamePanels/Dict.ts`、`src/gamePanels/Manager.ts`、`tests/panel-override-registry.test.mjs`（新） | 覆盖：重复注册抛错、token 注销幂等、legacy↔override 运行中切换自关、陈旧 `notifyClosed` 忽略、`isExclusive` 互斥与 `closeAllPanelsExcept` 统一清场、`open()` 异常回滚 |
-| **M2** | 全仓 7 处 `getRunningPanel` 判空切 `isPanelOpen`；`WeEventNameListPanel` → `WeMainPanel` 解耦为 `WeSelectEvent` 通知；更新测试 mock | §4.1 列出 7 文件、`src/notifications/Mapping.ts`、`src/warEvent/view/WeMainPanel.ts`、`src/warEvent/view/WeEventNameListPanel.ts`、§4.3 列出 3 测试文件 | 全仓业务代码无多余 `getRunningPanel` 调用；`npm run check` 与相关单测全绿 |
+| **M2** | 全仓 7 处 `getRunningPanel` 判空切 `checkIsPanelOpen`；`WeEventNameListPanel` → `WeMainPanel` 解耦为 `WeSelectEvent` 通知；更新测试 mock | §4.1 列出 7 文件、`src/notifications/Mapping.ts`、`src/warEvent/view/WeMainPanel.ts`、`src/warEvent/view/WeEventNameListPanel.ts`、§4.3 列出 3 测试文件 | 全仓业务代码无多余 `getRunningPanel` 调用；`npm run check` 与相关单测全绿 |
 | **M3** | 清洗 `CommonInputPanel.OpenData`（移除 `panel: Panel` 泄露，改纯回调 + `callbackOnCancel?`），同步迁移 19 文件 31 处调用 | `src/common/view/CommonInputPanel.ts`、§5.2 列出 19 文件 | `CommonInputPanel.OpenData` 零 `Panel` 引用；`isAutoClose: false` 路径校验失败后取消仍触发 `callbackOnCancel`；`npm run check` 通过 |
 | **M4** | 18 个 `Common*Panel` 补齐一次性取消/关闭闭环；`AppUiBridge` 扩展 +16 方法、`patchHandler`、19 个 `*Async`；`LegacyUiBridgeAdapter` 全量对接 | 18 个 `src/common/view/Common*Panel.ts`、`src/uiBridges/AppUiBridge.ts`、`src/uiBridges/LegacyUiBridgeAdapter.ts`、`tests/ui-bridges.test.mjs` | 覆盖：`patchHandler` 叠加/撤销/被 `setHandler` 清空、全部 19 个 `*Async` headless 默认 resolve、confirm/cancel/dismiss/setNull/nullable-integer 精确分流、多次回调幂等、`openViaRunningPanel` 顶替结算 |
 | **M5** | 扩展 `tests/infra-egret-boundary.test.mjs` 守卫（纳入 `PanelOverrideRegistry.ts`、`AppUiBridge.ts`、`WarUiBridge.ts`）+ 全量回归验收 | `tests/infra-egret-boundary.test.mjs` | `npm run check` 与 `npm test` 全量通过；无新增 Egret 或 UI 宿主边界违规 |

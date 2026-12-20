@@ -127,7 +127,7 @@ test('WarUiBridge headless defaults resolve immediately and support handler over
 
 test('LegacyUiBridgeAdapter.install() delegates AppUiBridge and WarUiBridge to FloatText and GamePanels_Manager', () => {
   const calls = []
-  let chatRunning = null
+  let isChatOpen = false
   const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
 
   const internal = {
@@ -141,7 +141,7 @@ test('LegacyUiBridgeAdapter.install() delegates AppUiBridge and WarUiBridge to F
     GamePanels_Manager: {
       openPanel: (panel, data) => calls.push(['open', panel, data]),
       closePanel: panel => calls.push(['close', panel]),
-      getRunningPanel: panel => (panel === 'ChatPanel' ? chatRunning : null),
+      checkIsPanelOpen: panel => (panel === 'ChatPanel' && isChatOpen),
     },
   }
 
@@ -174,7 +174,7 @@ test('LegacyUiBridgeAdapter.install() delegates AppUiBridge and WarUiBridge to F
   app.showToast('hi')
   app.showToastLang(42)
   assert.equal(app.isChatPanelOpen(), false)
-  chatRunning = {}
+  isChatOpen = true
   assert.equal(app.isChatPanelOpen(), true)
   app.showError('boom')
   app.openBlock({ title: 'T', content: 'C' })

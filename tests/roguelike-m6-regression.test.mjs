@@ -111,8 +111,8 @@ const runtime = (async () => {
         closedPanels.push(panel)
         runningPanels.delete(panel)
       },
-      getRunningPanel(panel) {
-        return runningPanels.has(panel) ? {} : null
+      checkIsPanelOpen(panel) {
+        return runningPanels.has(panel)
       },
     },
     Lang_TextType: {

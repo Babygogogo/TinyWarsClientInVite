@@ -222,7 +222,7 @@ function _onOverrideSelfClosed<T>(config: GamePanels_Types.PanelConfig<T>, token
 export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
     const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
     for (const [config, queue] of _queueDict) {
-        if ((queue.length) || (isPanelOpen(config))) {
+        if ((queue.length) || (checkIsPanelOpen(config))) {
             candidates.add(config);
         }
     }
@@ -242,7 +242,7 @@ export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelCon
 async function closeAllPanelsInLayerExcept(layer: Graphics_Constants.DisplayLayerId, exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
     const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
     for (const [config, queue] of _queueDict) {
-        if (((queue.length) || (isPanelOpen(config))) && (config.layer === layer)) {
+        if (((queue.length) || (checkIsPanelOpen(config))) && (config.layer === layer)) {
             candidates.add(config);
         }
     }
@@ -274,10 +274,10 @@ async function createPanel<T>(config: GamePanels_Types.PanelConfig<T>): Promise<
     return panel;
 }
 
-export function isPanelOpen<T>(config: GamePanels_Types.PanelConfig<T>): boolean {
+export function checkIsPanelOpen<T>(config: GamePanels_Types.PanelConfig<T>): boolean {
     return _runningEntryDict.has(config);
 }
-/** @deprecated Use `isPanelOpen` instead. Returns null for overridden panels. */
+/** @deprecated Use `checkIsPanelOpen` instead. Returns null for overridden panels. */
 export function getRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>): Ui_Interfaces_IUiPanel.IUiPanel<T> | null {
     const entry = _runningEntryDict.get(config);
     return entry?.kind === "legacy" ? entry.panel : null;
@@ -370,7 +370,7 @@ UiBridges_PanelOverrideRegistry.subscribeChange(event => {
     }
 
     const queue = _queueDict.get(config);
-    if ((isPanelOpen(config)) || ((queue != null) && (queue.length > 0))) {
+    if ((checkIsPanelOpen(config)) || ((queue != null) && (queue.length > 0))) {
         closePanelIfChannelMismatched(config).catch(err => {
             Logger.error(`GamePanels_Manager failed to close panel on override change (${event.panelId}):`, err);
         });

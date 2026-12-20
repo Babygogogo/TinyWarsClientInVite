@@ -151,7 +151,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().UserOnlineUsersPanel);
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().UserPanel);
-        if (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel)) {
+        if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().ChatPanel)) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ChatPanel, { toTarget : new AuxiliaryTypes_ChatToTarget.ChatToTarget({}) });
         } else {
             GamePanels_Manager.closePanel(GamePanels_Dict.getDict().ChatPanel);
@@ -181,7 +181,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyTimeTick(): void {
         if ((Timer_TimerModel.getServerTimestamp() % 10 === 0)                                 &&
             (!Helpers_Compatibility.getIsGameHidden())                               &&
-            (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().LobbyStartPanel))
+            (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().LobbyStartPanel))
         ) {
             this._updateImgStart();
         }

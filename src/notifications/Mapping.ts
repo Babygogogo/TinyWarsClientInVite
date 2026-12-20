@@ -416,6 +416,7 @@ export type Mapping = {
     MeMapSimpleDialogueChanged: undefined;
     MeTaskObjectiveFullDataChanged: undefined;
     WarEventFullDataChanged: undefined;
+    WeSelectEvent: { eventId: number; needScroll: boolean };
 
     MsgCommonHeartbeat: { msg: MsgCommonHeartbeatS };
     MsgCommonLatestConfigVersion: { msg: MsgCommonLatestConfigVersionS };

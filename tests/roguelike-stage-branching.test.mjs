@@ -135,7 +135,7 @@ const runtime = (async () => {
     GamePanels_Manager: {
       openPanel(panel, data) { openedPanels.push({ panel, data }) },
       closePanel(panel) { closedPanels.push(panel) },
-      getRunningPanel: () => null,
+      checkIsPanelOpen: () => false,
     },
     Lang_Constants: { UndefinedError: 'ERR' },
     Lang_TextType: { TextType: new Proxy({}, { get: (_t, key) => String(key) }) },

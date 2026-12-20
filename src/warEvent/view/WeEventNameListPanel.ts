@@ -21,7 +21,6 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type WarEvent_View_WeMainPanel,
 } from "../../internal.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
@@ -242,7 +241,7 @@ class ConditionRenderer extends Ui_Components_UiListItemRenderer.UiListItemRende
             return;
         }
 
-        (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().WeMainPanel) as WarEvent_View_WeMainPanel.Panel)?.setAndReviseSelectedEventId(openData.eventId, true);
+        Notifications_Dispatcher.dispatch("WeSelectEvent", { eventId : openData.eventId, needScroll : true });
         openData.panel.closePanel();
     }
     private _onTouchedBtnDelete(): void {

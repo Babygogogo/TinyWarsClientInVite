@@ -145,7 +145,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwAbandonRun",            callback : this._onNotifyMsgRlwAbandonRun },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
-            if ((GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) != null)
+            if ((GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwTalentRewardPanel))
                 || (this._worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward)
             ) {
                 return;
@@ -574,11 +574,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const cachedWorldSave = RogueLike_Mains_Provider.getCachedWorldSave();
         if (cachedWorldSave?.getPendingLevelClear() != null) {
-            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel) == null) {
+            if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
             }
         } else if (cachedWorldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
-            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) == null) {
+            if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwTalentRewardPanel)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
             }
         }

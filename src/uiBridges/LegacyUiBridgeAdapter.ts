@@ -18,7 +18,7 @@ export function install(): void {
         chooseSingleNumber        : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, options),
         chooseCoAndColor          : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseCoAndColorPanel, options),
         chooseSingleMapEditorSlot : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, options),
-        isChatPanelOpen           : () => GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel) != null,
+        isChatPanelOpen           : () => GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().ChatPanel),
         openRlwPostBattleConfirm  : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0),
         openRlwTalentReward       : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0),
         openRlwRunSummary         : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, options),
