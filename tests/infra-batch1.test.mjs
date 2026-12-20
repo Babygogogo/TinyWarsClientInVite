@@ -225,9 +225,11 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
 test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, and cancels idempotently', async () => {
   // Path A: requestAnimationFrame available
   {
+    let perfNow = 100
     let nextId = 0
     const rafQueue = new Map()
     const load = await loadInternalModules({
+      performance: { now: () => perfNow },
       requestAnimationFrame: cb => {
         const id = ++nextId
         rafQueue.set(id, cb)
@@ -252,6 +254,7 @@ test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, 
     rafQueue.delete(id1)
     cb1(100)
     assert.equal(rafQueue.size, 1)
+    perfNow = 116
     const [id2, cb2] = [...rafQueue.entries()][0]
     rafQueue.delete(id2)
     cb2(116)
@@ -293,71 +296,11 @@ test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, 
   }
 })
 
-test('Helpers_FrameScheduler.setExternalFrameDriver switches pumps cleanly, runs callbacks in order, and falls back to rAF', async () => {
-  let nextRafId = 0
-  const rafQueue = new Map()
-  const load = await loadInternalModules({
-    requestAnimationFrame: cb => {
-      const id = ++nextRafId
-      rafQueue.set(id, cb)
-      return id
-    },
-    cancelAnimationFrame: id => {
-      rafQueue.delete(id)
-    },
-  })
-  const scheduler = await load(path.join(srcDir, 'helpers', 'FrameScheduler.ts'))
-
-  const callOrder = []
-  const handle1 = scheduler.startFrameLoop(ts => callOrder.push(['first', ts]))
-  const handle2 = scheduler.startFrameLoop(ts => {
-    callOrder.push(['second', ts])
-    if (ts === 200) handle2.cancel()
-  })
-  assert.equal(rafQueue.size, 1)
-
-  let externalCallback = null
-  let teardownCount = 0
-  scheduler.setExternalFrameDriver(onFrame => {
-    externalCallback = onFrame
-    return () => {
-      ++teardownCount
-      externalCallback = null
-    }
-  })
-  assert.equal(rafQueue.size, 0, 'Switching to external driver must cancel pending native rAF')
-  assert.equal(typeof externalCallback, 'function')
-
-  externalCallback(100)
-  externalCallback(200)
-  assert.deepEqual(callOrder, [
-    ['first', 100],
-    ['second', 100],
-    ['first', 200],
-    ['second', 200],
-  ])
-  assert.equal(teardownCount, 0)
-
-  // Cancelling remaining handle tears down the external driver; clearing driver restores native rAF on next loop.
-  handle1.cancel()
-  assert.equal(teardownCount, 1)
-  assert.equal(externalCallback, null)
-
-  scheduler.setExternalFrameDriver(null)
-  const handle3 = scheduler.startFrameLoop(ts => callOrder.push(['third', ts]))
-  assert.equal(rafQueue.size, 1)
-  const [rafId, rafCb] = [...rafQueue.entries()][0]
-  rafQueue.delete(rafId)
-  rafCb(300)
-  assert.deepEqual(callOrder.slice(-1), [['third', 300]])
-  handle3.cancel()
-  assert.equal(rafQueue.size, 0)
-})
-
 test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempotent and dispatch ticks cleanly', async () => {
   let nextId = 0
   const rafQueue = new Map()
   const load = await loadInternalModules({
+    performance: { now: () => 120 },
     requestAnimationFrame: cb => {
       const id = ++nextId
       rafQueue.set(id, cb)
@@ -698,6 +641,7 @@ test('Timer_TimerModel orders tick callbacks by priority, yields in checkAndCall
 
     const load = await loadInternalModules({
       Date: MockDate,
+      performance: { now: () => 500 },
       requestAnimationFrame: cb => {
         const id = ++nextRafId
         rafQueue.set(id, cb)

@@ -56,12 +56,16 @@ async function createViewHarness(gameVersion) {
   }
 
   let pumpFrame = null
+  let nowMs = 0
   const frameScheduler = internal.Helpers_FrameScheduler
-  frameScheduler.setExternalFrameDriver(onFrame => {
-    pumpFrame = onFrame
-    return () => {
-      pumpFrame = null
-    }
+  frameScheduler.setClockAdapterForTest({
+    now: () => nowMs,
+    scheduleFrame: onFrame => {
+      pumpFrame = onFrame
+      return () => {
+        pumpFrame = null
+      }
+    },
   })
 
   const commonModel = internal.Common_Model_CommonModel
@@ -81,7 +85,7 @@ async function createViewHarness(gameVersion) {
   const cleanup = () => {
     commonModel.stopTileAnimationTick()
     commonModel.stopUnitAnimationTick()
-    frameScheduler.setExternalFrameDriver(null)
+    frameScheduler.setClockAdapterForTest(null)
     intervalHandlers.clear()
   }
 
@@ -100,8 +104,11 @@ async function createViewHarness(gameVersion) {
     stepTileTick: () => stepInterval(200),
     stepStateIndicatorTick: () => stepInterval(720),
     pumpFrame: timestampMs => {
-      assert.equal(typeof pumpFrame, 'function', 'Expected external frame driver to be active')
-      pumpFrame(timestampMs)
+      assert.equal(typeof pumpFrame, 'function', 'Expected test clock frame callback to be active')
+      nowMs = timestampMs
+      const cb = pumpFrame
+      pumpFrame = null
+      cb(timestampMs)
     },
     cleanup,
   }
@@ -366,8 +373,8 @@ for (const [gameVersion, expectedGridSize] of [['Dor', 24], ['Trilogy', 48]]) {
         assertUnitViewMatchesComposite(view, comp, `${gameVersion} flash@${tsMs}ms`)
       }
 
-      // Unit animation frame stepping (0, 120, 240, 360, 480)
-      for (const tsMs of [0, 120, 240, 360, 480]) {
+      // Unit animation frame stepping (monotonic equivalents of 0, 120, 240, 360, 480)
+      for (const tsMs of [2880, 3000, 3120, 3240, 3360]) {
         h.pumpFrame(tsMs)
         view.updateOnNotifyUnitAnimationTick()
         view.updateOnNotifyUnitFlashTick()
@@ -376,7 +383,7 @@ for (const [gameVersion, expectedGridSize] of [['Dor', 24], ['Trilogy', 48]]) {
       }
 
       // Non-Stand animation hides flash even when flash tick is active
-      h.pumpFrame(0)
+      h.pumpFrame(4320)
       view.showAnimation(MoveHorizontal)
       view.updateOnNotifyUnitFlashTick()
       assert.equal(view.getUiChildren()[1].getIsVisible(), false, `${gameVersion} MoveHorizontal hides flash`)
@@ -392,7 +399,7 @@ for (const [gameVersion, expectedGridSize] of [['Dor', 24], ['Trilogy', 48]]) {
       assert.equal(view.getUiChildren()[1].getIsVisible(), false, `${gameVersion} not ready hides flash`)
 
       // SuperPower + promotion visible (isCoOnboard = false) + HP 10 hidden + odd playerIndex (scaleX = 1)
-      h.pumpFrame(0)
+      h.pumpFrame(5760)
       view.loadViewData({
         unitTypeId: 1,
         gridX: 0,

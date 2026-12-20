@@ -1,7 +1,6 @@
 import {
     Egret_Egret,
     type Egret_Web,
-    Helpers_FrameScheduler,
     ResManager,
     Stages_StageManager,
 } from "../internal.ts";
@@ -18,17 +17,8 @@ type EgretPlayerContainer = Element & {
 let _webPlayer: WebPlayer | null = null;
 
 export function installFrameDriver(): void {
-    // Drive shared frame loops inside Egret's pre-render tick so layout (UiSizerHelpers) and tweens settle before WebGL draws each frame.
-    Helpers_FrameScheduler.setExternalFrameDriver(onFrame => {
-        const tick = (timestamp: number): boolean => {
-            onFrame(timestamp);
-            return false;
-        };
-        Egret_Egret.startTick(tick, undefined);
-        return () => {
-            Egret_Egret.stopTick(tick, undefined);
-        };
-    });
+    // No-op during M1: Helpers_FrameScheduler now owns the native rAF pump.
+    // This hook will be removed in M3/M5 when EgretHost attaches to the "render" phase via externalTicker: true and render leases.
 }
 
 export async function initStage(stage: Egret_Egret.Stage): Promise<void> {
