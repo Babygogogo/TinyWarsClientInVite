@@ -34,6 +34,9 @@ const BOUNDARY_EXACT = new Set([
   'src/graphics/Utils.ts',
   'src/mapEditors/models/MeDrawer.ts',
   'src/replayWar/Types.ts',
+  'src/uiBridges/AppUiBridge.ts',
+  'src/uiBridges/WarUiBridge.ts',
+  'src/uiBridges/PanelOverrideRegistry.ts',
 ])
 
 // Legacy UiPanel views living under src/sounds/panels/ that legitimately handle PointerUnifiedEventData via Egret events.
@@ -63,6 +66,8 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
   const allowed = [
     'showFloatText',
     'UiBridges_AppUiBridge',
+    'UiBridges_WarUiBridge',
+    'UiBridges_PanelOverrideRegistry',
     'UiBridges_LegacyUiShell',
   ]
   for (const name of allowed) {
@@ -73,6 +78,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
     'FloatText',
     'Foo_FloatText',
     'Ui_Components_UiPanel',
+    'GamePanels_Dict',
     'GamePanels_Manager',
     'ResManager',
     'Stages_StageManager',
