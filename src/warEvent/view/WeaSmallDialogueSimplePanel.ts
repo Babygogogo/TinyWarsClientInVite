@@ -446,8 +446,8 @@ class DialogueRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, Dialogues_Constants.Common.MaxTextLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }
@@ -509,8 +509,8 @@ class DialogueRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, Dialogues_Constants.Common.MaxTextLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

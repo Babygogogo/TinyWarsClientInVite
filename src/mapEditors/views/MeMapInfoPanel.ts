@@ -577,8 +577,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 currentValue : war.getMapDesignerName(),
                 maxChars     : Maps_Constants.Common.MaxDesignerLength,
                 charRestrict : null,
-                callback     : (panel) => {
-                    war.setMapDesignerName(panel.getInputText());
+                callback     : text => {
+                    war.setMapDesignerName(text);
                     this._updateLabelMapDesigner();
                 },
             });

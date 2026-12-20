@@ -528,15 +528,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             charRestrict : "0-9, ",
             canBeEmpty   : false,
             isAutoClose  : false,
-            callback     : panel => {
-                const parsed = RogueLike_Utils.parseRarityWeightMultipliers(panel.getInputText());
+            callback     : (text, closePanel) => {
+                const parsed = RogueLike_Utils.parseRarityWeightMultipliers(text);
                 if (parsed == null) {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                     return;
                 }
                 setter(rule, parsed);
                 war.setIsMapModified(true);
-                panel.closePanel();
+                closePanel();
                 this._updateView();
             },
         });
@@ -571,15 +571,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             charRestrict : `0-9`,
             canBeEmpty   : true,
             isAutoClose  : false,
-            callback     : panel => {
-                const parsed = RogueLike_Utils.parseOptionalIntegerInRange(panel.getInputText(), minValue, maxValue);
+            callback     : (text, closePanel) => {
+                const parsed = RogueLike_Utils.parseOptionalIntegerInRange(text, minValue, maxValue);
                 if (!parsed.isValid) {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                     return;
                 }
                 setter(rule, parsed.value);
                 war.setIsMapModified(true);
-                panel.closePanel();
+                closePanel();
                 this._updateView();
             },
         });

@@ -377,8 +377,8 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             maxChars     : Wars_Constants.Misc.MaxNameLength,
             charRestrict : null,
             tips         : null,
-            callback     : panel => {
-                const newValue = panel.getInputText() || null;
+            callback     : text => {
+                const newValue = text || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -399,8 +399,8 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             maxChars     : Wars_Constants.Misc.MaxPasswordLength,
             charRestrict : `0-9`,
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0068, Wars_Constants.Misc.MaxPasswordLength),
-            callback     : panel => {
-                const newValue = panel.getInputText() || null;
+            callback     : text => {
+                const newValue = text || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -421,8 +421,8 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             maxChars     : Wars_Constants.Misc.MaxCommentLength,
             charRestrict : null,
             tips         : null,
-            callback     : panel => {
-                const newValue = panel.getInputText() || null;
+            callback     : text => {
+                const newValue = text || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -627,8 +627,8 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             maxChars     : SinglePlayerWars_Constants.Common.MaxSaveSlotCommentLength,
             charRestrict : null,
             tips         : null,
-            callback     : panel => {
-                const newValue = panel.getInputText() || null;
+            callback     : text => {
+                const newValue = text || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }

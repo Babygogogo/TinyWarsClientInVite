@@ -2009,12 +2009,12 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const inputCfg = openedPanels.at(-1).data
     let closedInput = false
     const countBefore = sentMessages.length
-    inputCfg.callback({ getInputText: () => '1,2', closePanel: () => { closedInput = true } })
+    inputCfg.callback('1,2', () => { closedInput = true })
     assert.equal(floatErrors.includes('A0098'), true)
     assert.equal(closedInput, false)
     assert.equal(sentMessages.length, countBefore)
 
-    inputCfg.callback({ getInputText: () => '   ', closePanel: () => { closedInput = true } })
+    inputCfg.callback('   ', () => { closedInput = true })
     assert.equal(closedInput, true)
     assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [])
   } finally {
@@ -2623,22 +2623,22 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentDrawCount).callback.call(panel)
     assert.equal(openedPanels[0].panel, 'CommonInputPanel')
-    openedPanels[0].data.callback({ getInputText: () => '99', closePanel: noop })
+    openedPanels[0].data.callback('99', noop)
     assert.equal(floatTexts.at(-1), 'A0098')
     assert.equal(rule.getPostBattleTalentDrawCount() ?? null, null)
-    openedPanels[0].data.callback({ getInputText: () => '2', closePanel: noop })
+    openedPanels[0].data.callback('2', noop)
     assert.equal(rule.getPostBattleTalentDrawCount(), 2)
     assert.equal(panel._labelPostBattleTalentDrawCount.text, '2')
     assert.equal(isMapModified, true)
 
-    openedPanels[0].data.callback({ getInputText: () => '', closePanel: noop })
+    openedPanels[0].data.callback('', noop)
     assert.equal(rule.getPostBattleTalentDrawCount(), null)
     assert.equal(panel._labelPostBattleTalentDrawCount.text, 'B0543 (1)')
 
     // Edit postBattleTalentChoiceCount -> 5
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentChoiceCount).callback.call(panel)
-    openedPanels[0].data.callback({ getInputText: () => '5', closePanel: noop })
+    openedPanels[0].data.callback('5', noop)
     assert.equal(rule.getPostBattleTalentChoiceCount(), 5)
     assert.equal(panel._labelPostBattleTalentChoiceCount.text, '5')
 
@@ -2654,7 +2654,7 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
     // Edit shopTalentSlotCount -> 0
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyShopTalentSlotCount).callback.call(panel)
-    openedPanels[0].data.callback({ getInputText: () => '0', closePanel: noop })
+    openedPanels[0].data.callback('0', noop)
     assert.equal(rule.getShopTalentSlotCount(), 0)
     assert.equal(panel._labelShopTalentSlotCount.text, '0')
     await new Promise(resolve => setImmediate(resolve))

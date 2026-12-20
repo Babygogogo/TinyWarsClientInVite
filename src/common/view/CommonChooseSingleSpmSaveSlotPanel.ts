@@ -273,8 +273,8 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
                     tips         : Lang_Utils.getText(Lang_TextType.TextType.A0144),
                     canBeEmpty   : true,
                     charRestrict : null,
-                    callback     : panel => {
-                        openData.callback(openData.slotIndex, panel.getInputText());
+                    callback     : text => {
+                        openData.callback(openData.slotIndex, text);
                         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel);
                     },
                 });

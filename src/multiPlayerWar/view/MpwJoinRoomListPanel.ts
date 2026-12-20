@@ -240,12 +240,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 MultiCustomRoom_Model_McrProxy.reqMcrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });
@@ -270,12 +270,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 CoopCustomRoom_Model_CcrProxy.reqCcrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });
@@ -300,12 +300,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 MultiFreeRoom_Model_MfrProxy.reqMfrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });

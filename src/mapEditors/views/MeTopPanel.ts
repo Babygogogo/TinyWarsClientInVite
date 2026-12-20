@@ -615,7 +615,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             isMultiLine  : true,
             maxChars     : Maps_Constants.Common.MaxReviewCommentLength,
             charRestrict : null,
-            callback     : panel => {
+            callback     : text => {
                 const war       = this._getWar();
                 const callback  = () => {
                     NormalMap_Model_NormalMapProxy.reqMmReviewMap({
@@ -623,7 +623,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         slotIndex      : war.getMapSlotIndex(),
                         modifiedTime   : war.getMapModifiedTime(),
                         isAccept       : true,
-                        reviewComment  : panel.getInputText(),
+                        reviewComment  : text,
                     });
                 };
                 if (!war.getTemplateWarRuleArray().some(v => v.getRuleAvailability()?.getCanMrw())) {
@@ -646,14 +646,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             isMultiLine  : true,
             maxChars     : Maps_Constants.Common.MaxReviewCommentLength,
             charRestrict : null,
-            callback     : panel => {
+            callback     : text => {
                 const war = this._getWar();
                 NormalMap_Model_NormalMapProxy.reqMmReviewMap({
                     designerUserId : war.getMapDesignerUserId(),
                     slotIndex      : war.getMapSlotIndex(),
                     modifiedTime   : war.getMapModifiedTime(),
                     isAccept       : false,
-                    reviewComment  : panel.getInputText(),
+                    reviewComment  : text,
                 });
             },
         });

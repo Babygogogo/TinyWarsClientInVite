@@ -169,8 +169,8 @@ class CustomCounterRenderer extends Ui_Components_UiListItemRenderer.UiListItemR
             tips         : Lang_Utils.getText(Lang_TextType.TextType.A0659),
             canBeEmpty   : true,
             isMultiLine  : false,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

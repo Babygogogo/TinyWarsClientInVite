@@ -1,6 +1,6 @@
 import {
     FloatText,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Types_UiInputEventType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
@@ -11,16 +11,17 @@ import {
 } from "../../internal.ts";
 
 export type OpenData = {
-    title           : string;
-    currentValue    : string;
-    tips            : string | null;
-    minLength?      : number;
-    maxChars        : number | null;
-    charRestrict    : string | null;
-    canBeEmpty?     : boolean;
-    isMultiLine?    : boolean;
-    isAutoClose?    : boolean;          // 留空=true
-    callback        : (panel: Panel) => any;
+    title               : string;
+    currentValue        : string;
+    tips                : string | null;
+    minLength?          : number;
+    maxChars            : number | null;
+    charRestrict        : string | null;
+    canBeEmpty?         : boolean;
+    isMultiLine?        : boolean;
+    isAutoClose?        : boolean;          // 留空=true
+    callback            : (text: string, closePanel: () => void) => unknown;
+    callbackOnCancel?   : () => unknown;
 };
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!      : Ui_Interfaces_IUiImage.IUiImage;
@@ -30,6 +31,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnDelete!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnCancel!    : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnConfirm!   : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _activeOpenData : OpenData | null = null;
+    private _isHandled      = false;
+    private _openToken      = 0;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -48,9 +53,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+        ++this._openToken;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateComponentsForLanguage();
 
-        const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
@@ -68,6 +83,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // egret.setTimeout(() => this._activateInput(), null, GameConfig.Graphic.TweenConst.DefaultDuration + 50);
     }
 
+    protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
+        await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+    }
+
     public getInputText(): string {
         return this._input.trimInputText() ?? ``;
     }
@@ -77,8 +105,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnConfirm(): void {
-        const openData = this.getOpenData();
-        if (openData == null) {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
             return;
         }
 
@@ -95,10 +123,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        openData.callback(this);
+        const token = this._openToken;
+        const closeThis = (): void => {
+            if ((!this._isHandled) && (this._openToken === token)) {
+                this._isHandled = true;
+                this.closePanel();
+            }
+        };
 
         if (openData.isAutoClose !== false) {
-            this.closePanel();
+            closeThis();
+            openData.callback(text, closeThis);
+        } else {
+            openData.callback(text, closeThis);
         }
     }
 

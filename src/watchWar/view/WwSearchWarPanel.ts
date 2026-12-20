@@ -215,8 +215,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             maxChars     : Wars_Constants.Misc.MaxNameLength,
             tips         : null,
             currentValue : filter.warName ?? ``,
-            callback     : panel => {
-                filter.warName = panel.getInputText();
+            callback     : text => {
+                filter.warName = text;
                 this._updateLabelWarName();
             },
         });

@@ -111,8 +111,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     maxChars     : 10,
                     tips         : Lang_Utils.getText(Lang_TextType.TextType.A0743),
                     canBeEmpty   : true,
-                    callback     : panel => {
-                        const numberArray   = panel.getInputText().split(` `).map(v => parseInt(v)).filter(v => isFinite(v));
+                    callback     : text => {
+                        const numberArray   = text.split(` `).map(v => parseInt(v)).filter(v => isFinite(v));
                         const isEmpty       = !numberArray.length;
                         const turnIndex     = isEmpty ? null : numberArray[0];
                         const playerIndex   = isEmpty ? null : numberArray[1] ?? 0;
@@ -263,8 +263,8 @@ class BuffRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
             currentValue : ``,
             maxChars     : 10,
             tips         : Lang_Utils.getText(Lang_TextType.TextType.A0743),
-            callback     : panel => {
-                const numberArray   = panel.getInputText().split(` `).map(v => parseInt(v)).filter(v => isFinite(v));
+            callback     : text => {
+                const numberArray   = text.split(` `).map(v => parseInt(v)).filter(v => isFinite(v));
                 const isEmpty       = !numberArray.length;
                 const buff          = openData.buff;
                 buff.setExpiringTurnIndex(isEmpty ? null : numberArray[0]);

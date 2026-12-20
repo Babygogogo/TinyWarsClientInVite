@@ -110,8 +110,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, WarEvents_Actions_Constants_PersistentShowText.Common.MaxLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }
@@ -151,8 +151,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, WarEvents_Actions_Constants_PersistentShowText.Common.MaxLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

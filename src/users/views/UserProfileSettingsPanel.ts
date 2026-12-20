@@ -98,8 +98,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             maxChars     : Users_Constants.Common.NicknameMaxLength,
             charRestrict : null,
             currentValue : currentNickname,
-            callback     : panel => {
-                const nickname = panel.getInputText();
+            callback     : nickname => {
                 if (nickname === currentNickname) {
                     return;
                 }
