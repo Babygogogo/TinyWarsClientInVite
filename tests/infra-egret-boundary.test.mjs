@@ -21,6 +21,7 @@ const BOUNDARY_PREFIXES = [
   'src/coSkills/',
   'src/warRules/',
   'src/warEvents/',
+  'src/visualAssets/',
 ]
 
 const BOUNDARY_EXACT = new Set([
@@ -37,6 +38,7 @@ const BOUNDARY_EXACT = new Set([
   'src/uiBridges/AppUiBridge.ts',
   'src/uiBridges/WarUiBridge.ts',
   'src/uiBridges/PanelOverrideRegistry.ts',
+  'src/helpers/ImageSource.ts',
 ])
 
 // Legacy UiPanel views living under src/sounds/panels/ that legitimately handle PointerUnifiedEventData via Egret events.
@@ -169,6 +171,11 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
   assert.ok(providerCount > 0, 'Expected at least one *Provider.ts file in TS program')
   assert.ok(matchedFiles.has('src/chat/Provider.ts'), 'Expected src/chat/Provider.ts to be scanned')
   assert.ok(matchedFiles.has('src/users/Model.ts'), 'Expected src/users/Model.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/SpriteManifest.ts'), 'Expected src/visualAssets/SpriteManifest.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/ColorTokens.ts'), 'Expected src/visualAssets/ColorTokens.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/TileIconLayers.ts'), 'Expected src/visualAssets/TileIconLayers.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/UnitIconLayers.ts'), 'Expected src/visualAssets/UnitIconLayers.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/IconLayerResolver.ts'), 'Expected src/visualAssets/IconLayerResolver.ts to be scanned')
 
   assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
   assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)

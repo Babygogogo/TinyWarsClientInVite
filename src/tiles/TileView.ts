@@ -1,5 +1,5 @@
 import {
-    BaseWar_Model_War,
+    type BaseWar_Model_War,
     Common_Model_CommonModel,
     GameVersions_Utils,
     Graphics_Utils,
