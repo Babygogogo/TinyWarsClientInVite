@@ -501,6 +501,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     store.reset()
     core.resetForTest()
     assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
     assert.equal(resManager.checkIsConfigLoaded(), false)
     assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
@@ -518,6 +522,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentScene().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
     assert.equal(resManager.checkIsConfigLoaded(), false)
     assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
@@ -527,6 +535,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentScene().type, 'Lobby')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
     assert.equal(resManager.checkIsConfigLoaded(), false)
     assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
@@ -559,6 +571,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     core.setUiReady(true)
     assert.equal(store.getCurrentScene().type, 'Lobby')
     assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
     assert.equal(resManager.checkIsConfigLoaded(), false)
     assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
@@ -574,35 +590,531 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   }
 })
 
-test('LegacyUiShell.install() runs bridge/sync/hud/sizer initializers in order and is idempotent', () => {
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createLegacyShellHarness(overrides = {}) {
   const calls = []
-  const internal = {
-    UiBridges_LegacyUiBridgeAdapter: { install: () => calls.push('LegacyUiBridgeAdapter.install') },
-    UiBridges_LegacyScenePanelSync: { install: () => calls.push('LegacyScenePanelSync.install') },
-    BaseWar_View_BwWarHudCoordinator: { init: () => calls.push('BwWarHudCoordinator.init') },
-    Ui_Utils_UiSizerHelpers: { init: () => calls.push('UiSizerHelpers.init') },
+  const consoleErrors = []
+  const loggerWarnings = []
+  const createdButtons = []
+  let reloadCount = 0
+  let outLoadingRemoved = false
+
+  const loadingText = {
+    id: 'loadingTxt',
+    children: [],
+    replaceChildren(...items) {
+      this.children = items
+      calls.push({ type: 'loadingTxt.replaceChildren', items })
+    },
+    getRetryButton() {
+      return this.children.find(item => item && typeof item === 'object' && item.tagName === 'BUTTON') ?? null
+    },
+    getText() {
+      return this.children
+        .map(item => (typeof item === 'string' ? item : item?.textContent ?? ''))
+        .join('')
+    },
   }
 
-  const compiled = ts.transpileModule(
-    readFileSync(new URL('../src/uiBridges/LegacyUiShell.ts', import.meta.url), 'utf8'),
+  const body = {
+    removeChild(node) {
+      if (node === outLoadingLayer) {
+        outLoadingRemoved = true
+        node.parentNode = null
+        calls.push('removeLoadingDom')
+      }
+    },
+  }
+
+  const outLoadingLayer = {
+    id: 'outLoadingLayer',
+    parentNode: body,
+  }
+
+  const documentObj = {
+    body,
+    getElementById(id) {
+      if (id === 'loadingTxt') return loadingText
+      if (id === 'outLoadingLayer') return outLoadingRemoved ? null : outLoadingLayer
+      return null
+    },
+    createElement(tag) {
+      const el = {
+        tagName: tag.toUpperCase(),
+        textContent: '',
+        disabled: false,
+        onclick: null,
+      }
+      if (tag === 'button') createdButtons.push(el)
+      return el
+    },
+  }
+
+  const windowObj = {
+    document: documentObj,
+    location: {
+      reload() {
+        ++reloadCount
+        calls.push('window.location.reload')
+      },
+    },
+  }
+
+  const internal = {}
+  const appUiBridgeCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/uiBridges/AppUiBridge.ts', import.meta.url), 'utf8'),
     { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
   ).outputText
-  const ctx = {
+  const bridgeCtx = {
     exports: {},
     require(specifier) {
       assert.match(specifier, /\/internal(?:\.ts)?$/)
       return internal
     },
   }
-  vm.runInNewContext(compiled, ctx)
+  vm.runInNewContext(appUiBridgeCompiled, bridgeCtx)
 
-  ctx.exports.install()
-  ctx.exports.install()
+  const leaseReleaseCount = []
+  const sceneSyncUnsubscribeCount = []
+  let isBooted = false
 
-  assert.deepEqual(calls, [
+  Object.assign(internal, {
+    UiBridges_AppUiBridge: bridgeCtx.exports,
+    UiBridges_LegacyUiBridgeAdapter: {
+      install: () => calls.push('LegacyUiBridgeAdapter.install'),
+    },
+    UiBridges_LegacyScenePanelSync: {
+      install: () => {
+        calls.push('LegacyScenePanelSync.install')
+        const idx = sceneSyncUnsubscribeCount.length
+        sceneSyncUnsubscribeCount.push(0)
+        return () => {
+          ++sceneSyncUnsubscribeCount[idx]
+          calls.push('LegacyScenePanelSync.unsubscribe')
+        }
+      },
+    },
+    BaseWar_View_BwWarHudCoordinator: {
+      init: () => calls.push('BwWarHudCoordinator.init'),
+    },
+    Ui_Utils_UiSizerHelpers: {
+      init: () => calls.push('UiSizerHelpers.init'),
+    },
+    Stages_EgretHost: {
+      acquireRenderLease: owner => {
+        calls.push(`Stages_EgretHost.acquireRenderLease:${owner}`)
+        const idx = leaseReleaseCount.length
+        leaseReleaseCount.push(0)
+        return () => {
+          ++leaseReleaseCount[idx]
+          calls.push(`Stages_EgretHost.releaseRenderLease:${owner}`)
+        }
+      },
+      isBooted: () => (overrides.isBooted ? overrides.isBooted() : isBooted),
+      boot: async () => {
+        calls.push('Stages_EgretHost.boot')
+        const stage = overrides.boot ? await overrides.boot() : {}
+        isBooted = true
+        return stage
+      },
+      ensureLegacyUiReady: () => {
+        calls.push('Stages_EgretHost.ensureLegacyUiReady')
+        return overrides.ensureLegacyUiReady ? overrides.ensureLegacyUiReady() : Promise.resolve({})
+      },
+      ensureLegacyMainResourcesReady: async () => {
+        calls.push('Stages_EgretHost.ensureLegacyMainResourcesReady')
+        return overrides.ensureLegacyMainResourcesReady ? overrides.ensureLegacyMainResourcesReady() : undefined
+      },
+      applyStageScale: scale => {
+        calls.push(`Stages_EgretHost.applyStageScale:${scale}`)
+        overrides.applyStageScale?.(scale)
+      },
+    },
+    LocalData_Storage: {
+      getStageScale: () => overrides.stageScale ?? 1.5,
+    },
+    Logger: {
+      warn: (...args) => loggerWarnings.push(args),
+      error: (...args) => consoleErrors.push(args),
+    },
+    AppSessions_AppCore: {
+      bootstrap: async options => {
+        calls.push({ type: 'AppCore.bootstrap', requireUiReadyForLobby: options.requireUiReadyForLobby })
+        if (overrides.bootstrap) {
+          return overrides.bootstrap(options, calls)
+        }
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        calls.push('gotoLogin')
+      },
+      setUiReady: isReady => {
+        calls.push(`AppCore.setUiReady:${isReady}`)
+        overrides.setUiReady?.(isReady)
+      },
+    },
+  })
+
+  const shellCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/uiBridges/LegacyUiShell.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const shellCtx = {
+    exports: {},
+    document: documentObj,
+    window: windowObj,
+    console: {
+      ...console,
+      error: (...args) => consoleErrors.push(args),
+      warn: (...args) => loggerWarnings.push(args),
+    },
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return internal
+    },
+  }
+  vm.runInNewContext(shellCompiled, shellCtx)
+
+  return {
+    shell: shellCtx.exports,
+    appUiBridge: bridgeCtx.exports,
+    calls,
+    consoleErrors,
+    loggerWarnings,
+    loadingText,
+    createdButtons,
+    leaseReleaseCount,
+    sceneSyncUnsubscribeCount,
+    isOutLoadingRemoved: () => outLoadingRemoved,
+    getReloadCount: () => reloadCount,
+  }
+}
+
+test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell render lease in order, is idempotent, and uninstallForTest releases cleanly', () => {
+  const h = createLegacyShellHarness()
+
+  h.shell.install()
+  h.shell.install()
+
+  assert.deepEqual(h.calls, [
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
+    'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
   ])
+  assert.deepEqual(h.leaseReleaseCount, [0])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
+
+  h.shell.uninstallForTest()
+  h.shell.uninstallForTest()
+  assert.deepEqual(h.leaseReleaseCount, [1])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
+
+  h.shell.install()
+  assert.deepEqual(h.leaseReleaseCount, [1, 0])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
+})
+
+test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 download after gotoLogin', async () => {
+  const mainDeferred = createDeferred()
+  const h = createLegacyShellHarness({
+    stageScale: 1.25,
+    ensureLegacyMainResourcesReady: () => mainDeferred.promise,
+  })
+
+  const startPromise = h.shell.startLegacyApp()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(h.isOutLoadingRemoved(), true)
+  const installIdx = h.calls.indexOf('Stages_EgretHost.acquireRenderLease:legacy-ui-shell')
+  const uiReadyIdx = h.calls.indexOf('Stages_EgretHost.ensureLegacyUiReady')
+  const bootstrapIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'AppCore.bootstrap')
+  const bootIdx = h.calls.indexOf('Stages_EgretHost.boot')
+  const scaleIdx = h.calls.indexOf('Stages_EgretHost.applyStageScale:1.25')
+  const removeDomIdx = h.calls.indexOf('removeLoadingDom')
+  const gotoLoginIdx = h.calls.indexOf('gotoLogin')
+  const mainLoadIdx = h.calls.indexOf('Stages_EgretHost.ensureLegacyMainResourcesReady')
+
+  assert.ok(installIdx >= 0 && installIdx < uiReadyIdx)
+  assert.ok(installIdx < bootstrapIdx)
+  assert.equal(h.calls[bootstrapIdx].requireUiReadyForLobby, true)
+  assert.ok(bootIdx < scaleIdx)
+  assert.ok(removeDomIdx < gotoLoginIdx)
+  assert.ok(gotoLoginIdx < mainLoadIdx)
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), false)
+
+  mainDeferred.resolve()
+  await startPromise
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  assert.equal(h.getReloadCount(), 0)
+})
+
+test('LegacyUiShell.startLegacyApp() retries ensureLegacyUiReady() in-place after boot/ui failures without page reload', async () => {
+  let bootAttempts = 0
+  let uiAttempts = 0
+  const h = createLegacyShellHarness({
+    stageScale: 2,
+    boot: async () => {
+      ++bootAttempts
+      if (bootAttempts === 1) throw new Error('boot failed once')
+      return {}
+    },
+    ensureLegacyUiReady: async () => {
+      ++uiAttempts
+      if (uiAttempts === 1) throw new Error('boot failed once')
+      if (uiAttempts === 2) throw new Error('skins failed twice')
+      return {}
+    },
+  })
+
+  const startPromise = h.shell.startLegacyApp()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(uiAttempts, 1)
+  assert.equal(h.isOutLoadingRemoved(), false)
+  assert.equal(h.calls.includes('gotoLogin'), false)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:2'), false)
+  const retry1 = h.loadingText.getRetryButton()
+  assert.ok(retry1)
+  assert.match(h.loadingText.getText(), /Failed to load UI resources/)
+
+  retry1.onclick()
+  assert.equal(retry1.disabled, true)
+  assert.match(h.loadingText.getText(), /Retrying/)
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(uiAttempts, 2)
+  assert.equal(h.isOutLoadingRemoved(), false)
+  assert.equal(h.calls.includes('gotoLogin'), false)
+  const retry2 = h.loadingText.getRetryButton()
+  assert.ok(retry2)
+  assert.notEqual(retry2, retry1)
+
+  retry2.onclick()
+  await startPromise
+
+  assert.equal(uiAttempts, 3)
+  assert.equal(h.getReloadCount(), 0)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:2'), true)
+  assert.equal(h.isOutLoadingRemoved(), true)
+  assert.equal(h.calls.includes('gotoLogin'), true)
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+})
+
+test('LegacyUiShell.startLegacyApp() skips redundant boot in onStorageReady when initial ensureLegacyUiReady fails before boot, and still applies scale if already booted', async () => {
+  // Case 1: initial ensureLegacyUiReady() fails while not booted -> onStorageReady skips duplicate boot
+  {
+    let uiAttempts = 0
+    let booted = false
+    let bootCalls = 0
+    const h = createLegacyShellHarness({
+      stageScale: 1.75,
+      isBooted: () => booted,
+      boot: async () => {
+        ++bootCalls
+        booted = true
+        return {}
+      },
+      ensureLegacyUiReady: async () => {
+        ++uiAttempts
+        if (uiAttempts === 1) {
+          throw new Error('initial boot failure')
+        }
+        booted = true
+        return {}
+      },
+      bootstrap: async options => {
+        await Promise.resolve()
+        await Promise.resolve()
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        h.calls.push('gotoLogin')
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(uiAttempts, 1)
+    assert.equal(bootCalls, 0)
+    assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:1.75'), false)
+    assert.equal(h.isOutLoadingRemoved(), false)
+
+    const retryBtn = h.loadingText.getRetryButton()
+    assert.ok(retryBtn)
+    retryBtn.onclick()
+    await startPromise
+
+    assert.equal(uiAttempts, 2)
+    assert.equal(bootCalls, 0)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.75').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), true)
+    assert.equal(h.calls.includes('gotoLogin'), true)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  }
+
+  // Case 2: boot already succeeded, skins/config failed before onStorageReady -> onStorageReady still applies scale once
+  {
+    let uiAttempts = 0
+    let booted = true
+    let bootCalls = 0
+    const h = createLegacyShellHarness({
+      stageScale: 1.5,
+      isBooted: () => booted,
+      boot: async () => {
+        ++bootCalls
+        booted = true
+        return {}
+      },
+      ensureLegacyUiReady: async () => {
+        ++uiAttempts
+        if (uiAttempts === 1) {
+          throw new Error('skins failure after boot')
+        }
+        return {}
+      },
+      bootstrap: async options => {
+        await Promise.resolve()
+        await Promise.resolve()
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        h.calls.push('gotoLogin')
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(uiAttempts, 1)
+    assert.equal(bootCalls, 1)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.5').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), false)
+
+    const retryBtn = h.loadingText.getRetryButton()
+    assert.ok(retryBtn)
+    retryBtn.onclick()
+    await startPromise
+
+    assert.equal(uiAttempts, 2)
+    assert.equal(bootCalls, 1)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.5').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), true)
+    assert.equal(h.calls.includes('gotoLogin'), true)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  }
+})
+
+test('LegacyUiShell.startLegacyApp() prevents unhandledrejection when CommonText fails concurrently with ensureLegacyUiReady rejection', async () => {
+  const uiDeferred = createDeferred()
+  const unhandled = []
+  const onUnhandled = reason => unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+
+  try {
+    const h = createLegacyShellHarness({
+      ensureLegacyUiReady: () => uiDeferred.promise,
+      bootstrap: async options => {
+        options.onLangTextError?.(new Error('lang failed'))
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    uiDeferred.reject(new Error('concurrent legacy ui failure'))
+    await startPromise
+    await new Promise(resolve => setTimeout(resolve, 20))
+
+    assert.deepEqual(unhandled, [])
+    assert.equal(h.calls.includes('Stages_EgretHost.ensureLegacyMainResourcesReady'), false)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), false)
+    assert.match(h.loadingText.getText(), /Failed to load language resources/)
+    const langRetryBtn = h.loadingText.getRetryButton()
+    assert.ok(langRetryBtn)
+    langRetryBtn.onclick()
+    assert.equal(h.getReloadCount(), 1)
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})
+
+test('LegacyUiShell.loadLegacyMainResourcesWithRetry() prompts via AppUiBridge confirmAsync on failure and recovers or cancels cleanly', async () => {
+  // Case 1: fail once -> confirm retry -> succeed -> setUiReady(true)
+  {
+    let attempts = 0
+    let confirmCalls = 0
+    let enteredLobby = false
+    const h = createLegacyShellHarness({
+      ensureLegacyMainResourcesReady: async () => {
+        ++attempts
+        if (attempts === 1) throw new Error('bg_002 network error')
+      },
+      setUiReady: isReady => {
+        if (isReady) enteredLobby = true
+      },
+    })
+    h.appUiBridge.setHandler({
+      showConfirm: options => {
+        ++confirmCalls
+        assert.match(options.getContent(), /Failed to load main resources/)
+        assert.equal(options.getTextForConfirm(), 'Retry')
+        options.callback()
+      },
+    })
+
+    const result = await h.shell.loadLegacyMainResourcesWithRetry()
+    assert.equal(result, true)
+    assert.equal(attempts, 2)
+    assert.equal(confirmCalls, 1)
+    assert.equal(enteredLobby, true)
+    assert.equal(h.loggerWarnings.length, 1)
+  }
+
+  // Case 2: fail -> user cancels -> returns false without setUiReady(true)
+  {
+    let attempts = 0
+    let uiReadySet = false
+    const h = createLegacyShellHarness({
+      ensureLegacyMainResourcesReady: async () => {
+        ++attempts
+        throw new Error('bg_002 offline')
+      },
+      setUiReady: () => {
+        uiReadySet = true
+      },
+    })
+    h.appUiBridge.setHandler({
+      showConfirm: options => {
+        options.callbackOnCancel?.()
+      },
+    })
+
+    const result = await h.shell.loadLegacyMainResourcesWithRetry()
+    assert.equal(result, false)
+    assert.equal(attempts, 1)
+    assert.equal(uiReadySet, false)
+    assert.equal(h.loggerWarnings.length, 2)
+  }
+})
+
+test('Main.ts is decoupled from Egret DisplayObjectContainer/runEgret and removed EgretHost wrappers', () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  for (const forbidden of [
+    'DisplayObjectContainer',
+    'runEgret',
+    'installFrameDriver',
+    'initStage',
+    'loadMainResources',
+    'initWebPlayer',
+  ]) {
+    assert.equal(mainSource.includes(forbidden), false, `Main.ts must not reference ${forbidden}`)
+  }
+  assert.equal(mainSource.includes('UiBridges_LegacyUiShell.startLegacyApp()'), true)
 })

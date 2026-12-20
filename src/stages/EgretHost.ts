@@ -369,42 +369,8 @@ export function getActiveRenderLeaseOwners(): string[] {
     return Array.from(_renderLeases.values());
 }
 
-export function installFrameDriver(): void {
-    // Transitional no-op retained until M5 switches Main.ts to EgretHost.boot().
-}
-
-export async function initStage(stage: Egret_Egret.Stage): Promise<void> {
-    // Transitional wrapper retained until M5 switches Main.ts to ensureLegacyUiReady().
-    const generation = _resetGeneration;
-    const adapter = _runtimeAdapter;
-    _webPlayer = adapter.queryWebPlayer();
-    adapter.initStageManager(stage);
-    _bootedStage = stage;
-    _syncRenderLoopAttachment();
-    _publishSnapshotIfChanged();
-
-    await adapter.ensureConfigLoaded();
-    if (generation !== _resetGeneration) {
-        return;
-    }
-    _publishSnapshotIfChanged();
-    await adapter.ensureLegacySkinsLoaded();
-    if (generation === _resetGeneration) {
-        _publishSnapshotIfChanged();
-    }
-}
-
 export function applyStageScale(scale: number): void {
     _runtimeAdapter.setStageScale(scale);
-}
-
-export function loadMainResources(): Promise<void> {
-    // Transitional wrapper retained until M5 switches Main.ts to ensureLegacyMainResourcesReady().
-    return ensureLegacyMainResourcesReady();
-}
-
-export function initWebPlayer(): void {
-    _webPlayer = _runtimeAdapter.queryWebPlayer();
 }
 
 export function getWebPlayer(): WebPlayer | null {
