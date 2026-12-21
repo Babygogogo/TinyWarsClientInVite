@@ -75,6 +75,8 @@ export function getStageScale(): number {
 }
 
 function _onStageResize(): void {
+    _canvasBoundsInfo.isUpdated = false;
+
     const stage     = getStage();
     const width     = stage.stageWidth;
     const height    = stage.stageHeight;

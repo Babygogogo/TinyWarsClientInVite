@@ -42,6 +42,7 @@ const BOUNDARY_EXACT = new Set([
   'src/uiBridges/AppUiBridge.ts',
   'src/uiBridges/WarUiBridge.ts',
   'src/uiBridges/PanelOverrideRegistry.ts',
+  'src/uiBridges/BoardCameraBridge.ts',
   'src/helpers/ImageSource.ts',
 ])
 
@@ -75,6 +76,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
     'UiBridges_AppUiBridge',
     'UiBridges_WarUiBridge',
     'UiBridges_PanelOverrideRegistry',
+    'UiBridges_BoardCameraBridge',
     'UiBridges_LegacyUiShell',
   ]
   for (const name of allowed) {

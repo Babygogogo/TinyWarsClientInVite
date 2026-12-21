@@ -50,17 +50,44 @@ function createFakeLayer() {
 
 function createFakeWar(name) {
   const visibilityCalls = []
+  const paddingCalls = []
   const view = {
     name,
     visibilityCalls,
+    paddingCalls,
     setLegacyPersistentTextVisible(visible) {
       visibilityCalls.push(visible)
     },
+    setSafeAreaPadding(padding) {
+      paddingCalls.push(padding)
+    },
+    getEffectivePadding: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+    getBoardViewTransformId: () => 0,
+    getCameraState: () => ({
+      contentX: 0,
+      contentY: 0,
+      contentScale: 1,
+      transformId: 0,
+      gridWidth: 40,
+      gridHeight: 40,
+      stageWidth: 1280,
+      stageHeight: 720,
+    }),
+    getFieldContainer: () => ({
+      getContentX: () => 0,
+      getContentY: () => 0,
+      getContentScale: () => 1,
+      getContentsContainerLocalToGlobal: pt => ({ x: pt.x, y: pt.y }),
+      getContentsContainerGlobalToLocal: pt => ({ x: pt.x, y: pt.y }),
+    }),
   }
   return {
     name,
     view,
     getView: () => view,
+    getTileMap: () => ({
+      getMapSize: () => ({ getWidth: () => 10, getHeight: () => 10 }),
+    }),
   }
 }
 
@@ -76,9 +103,17 @@ function createIsolatedBoardHost() {
 
   const internal = {
     Egret_Egret: { Event: { RESIZE: 'resize' } },
+    Geometries_Constants: { BoardViewTransformId: { Identity: 0 } },
     Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
+    Graphics_Utils: { getCurrentTextureResolutionConfig: () => ({ gridWidth: 40, gridHeight: 40 }) },
     Logger: { warn: (...args) => warnings.push(args) },
     Notifications_Dispatcher: { addEventListener: () => () => {} },
+    UiBridges_BoardCameraBridge: {
+      bindAdapter: () => {},
+      notifyCameraChanged: () => {},
+      getSafeAreaInsets: () => null,
+      resolveSafeAreaInStage: () => null,
+    },
     Stages_EgretHost: {
       ensureBoardReady: () => ensureBoardReadyImpl(),
       acquireRenderLease: owner => {

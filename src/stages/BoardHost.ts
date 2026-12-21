@@ -4,13 +4,16 @@ import {
     type BaseWar_Model_War,
     type BaseWar_View_WarView,
     Egret_Egret,
+    Geometries_Constants,
     Graphics_Constants,
+    Graphics_Utils,
     Logger,
     Notifications_Dispatcher,
     Stages_EgretHost,
     Stages_StageManager,
     Tween_Executor,
     type Ui_Interfaces_IUiLayer,
+    UiBridges_BoardCameraBridge,
 } from "../internal.ts";
 
 export interface BoardHostRuntimeAdapter {
@@ -94,7 +97,159 @@ let _mountedWar                    : BaseWar_Model_War.War | null = null;
 let _mountedWarView                : BaseWar_View_WarView.WarView | null = null;
 let _mountedLayer                  : Ui_Interfaces_IUiLayer.IUiLayer | null = null;
 let _releaseRenderLease            : (() => void) | null = null;
+let _detachCameraListenersFn       : (() => void) | null = null;
 let _isLegacyPersistentTextVisible = true;
+
+function _applyCurrentSafeAreaToView(warView: BaseWar_View_WarView.WarView): void {
+    const insets = UiBridges_BoardCameraBridge.getSafeAreaInsets();
+    if (insets == null) {
+        warView.setSafeAreaPadding(null);
+        return;
+    }
+
+    const resolved = UiBridges_BoardCameraBridge.resolveSafeAreaInStage(
+        insets,
+        _runtimeAdapter.getStageSize(),
+        _runtimeAdapter.getCanvasBoundingClientRect(),
+    );
+    if (resolved != null) {
+        warView.setSafeAreaPadding(resolved);
+    }
+}
+
+function _onStageResize(): void {
+    const warView = _mountedWarView;
+    const insets  = UiBridges_BoardCameraBridge.getSafeAreaInsets();
+    if ((warView != null) && (insets?.unit === "viewport")) {
+        const resolved = UiBridges_BoardCameraBridge.resolveSafeAreaInStage(
+            insets,
+            _runtimeAdapter.getStageSize(),
+            _runtimeAdapter.getCanvasBoundingClientRect(),
+        );
+        if (resolved != null) {
+            warView.setSafeAreaPadding(resolved);
+        }
+    }
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
+}
+
+function _onCameraSignal(): void {
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
+}
+
+function _attachCameraListeners(): void {
+    _detachCameraListeners();
+    const removeResize    = _runtimeAdapter.addStageResizeListener(_onStageResize);
+    const removeMoved     = _runtimeAdapter.addZoomableMovedListener(_onCameraSignal);
+    const removeTransform = _runtimeAdapter.addTransformChangedListener(_onCameraSignal);
+    let isDetached        = false;
+    _detachCameraListenersFn = () => {
+        if (isDetached) {
+            return;
+        }
+        isDetached = true;
+        removeResize();
+        removeMoved();
+        removeTransform();
+    };
+}
+
+function _detachCameraListeners(): void {
+    const detach = _detachCameraListenersFn;
+    _detachCameraListenersFn = null;
+    detach?.();
+}
+
+const _cameraAdapter: UiBridges_BoardCameraBridge.BoardCameraAdapter = {
+    isReady       : () => (_mountedWar != null) && (_mountedWarView != null),
+    getStageSize  : () => _runtimeAdapter.getStageSize(),
+    getCanvasRect : () => {
+        const rect = _runtimeAdapter.getCanvasBoundingClientRect();
+        if (rect == null) {
+            return null;
+        }
+        return {
+            left   : rect.left,
+            top    : rect.top,
+            width  : rect.width,
+            height : rect.height,
+        };
+    },
+    getGridSize : () => {
+        const warView = _mountedWarView;
+        if (warView != null) {
+            const state = warView.getCameraState();
+            return {
+                width  : state.gridWidth,
+                height : state.gridHeight,
+            };
+        }
+        const resolution = Graphics_Utils.getCurrentTextureResolutionConfig();
+        return {
+            width  : resolution.gridWidth,
+            height : resolution.gridHeight,
+        };
+    },
+    getMapSize              : () => _mountedWar?.getTileMap().getMapSize() ?? null,
+    getBoardViewTransformId : () => _mountedWarView?.getBoardViewTransformId() ?? Geometries_Constants.BoardViewTransformId.Identity,
+    getContentTransform     : () => {
+        const container = _mountedWarView?.getFieldContainer();
+        if (container == null) {
+            return null;
+        }
+        return {
+            x     : container.getContentX(),
+            y     : container.getContentY(),
+            scale : container.getContentScale(),
+        };
+    },
+    getEffectiveStagePadding : () => _mountedWarView?.getEffectivePadding() ?? null,
+    localToStagePoint        : localPoint => {
+        const container = _mountedWarView?.getFieldContainer();
+        if (container == null) {
+            return null;
+        }
+        const point = container.getContentsContainerLocalToGlobal(localPoint);
+        return {
+            x : point.x,
+            y : point.y,
+        };
+    },
+    stageToLocalPoint : stagePoint => {
+        const container = _mountedWarView?.getFieldContainer();
+        if (container == null) {
+            return null;
+        }
+        const point = container.getContentsContainerGlobalToLocal(stagePoint);
+        return {
+            x : point.x,
+            y : point.y,
+        };
+    },
+    applyStagePadding : padding => {
+        _mountedWarView?.setSafeAreaPadding(padding);
+    },
+    focusGrid : (gridIndex, mode) => {
+        const warView = _mountedWarView;
+        if (warView == null) {
+            return;
+        }
+        if (mode === "center") {
+            warView.moveGridToCenter(gridIndex);
+        } else {
+            warView.tweenGridToCentralArea(gridIndex);
+        }
+    },
+    zoomAtStagePoint : (stageX, stageY, isZoomIn) => {
+        _mountedWarView?.zoomField(stageX, stageY, isZoomIn);
+    },
+    setBoardViewTransform    : transformId => _mountedWarView?.setBoardViewTransformId(transformId) ?? false,
+    rotateClockwise90        : () => _mountedWarView?.rotateBoardClockwise90() ?? false,
+    rotateCounterClockwise90 : () => _mountedWarView?.rotateBoardCounterClockwise90() ?? false,
+    flipHorizontal           : () => _mountedWarView?.flipBoardHorizontal() ?? false,
+    flipVertical             : () => _mountedWarView?.flipBoardVertical() ?? false,
+    resetBoardViewTransform  : () => _mountedWarView?.resetBoardViewTransform() ?? false,
+};
 
 function _extractWarFromScene(scene: AppSessions_SceneTypes.AppScene): BaseWar_Model_War.War | null {
     switch (scene.type) {
@@ -118,6 +273,8 @@ function _releaseLeaseIfHeld(): void {
 }
 
 function _unmountCurrentView(): void {
+    _detachCameraListeners();
+
     const view  = _mountedWarView;
     const layer = _mountedLayer;
     _mountedWar     = null;
@@ -134,6 +291,7 @@ function _unmountCurrentView(): void {
             layer.removeUiChild(view);
         }
     }
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
 }
 
 function _clearMountedBoard(): void {
@@ -174,7 +332,10 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
     _mountedLayer   = sceneLayer;
 
     warView.setLegacyPersistentTextVisible(_isLegacyPersistentTextVisible);
+    _applyCurrentSafeAreaToView(warView);
+    _attachCameraListeners();
     _runtimeAdapter.animateFadeIn(warView);
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
 }
 
 function _syncScene(scene: AppSessions_SceneTypes.AppScene): void {
@@ -204,6 +365,7 @@ export function install(): () => void {
         return _uninstall;
     }
 
+    UiBridges_BoardCameraBridge.bindAdapter(_cameraAdapter);
     const unsubscribeScene = AppSessions_SceneStore.subscribe(snapshot => {
         _syncScene(snapshot.scene);
     });
@@ -214,6 +376,7 @@ export function install(): () => void {
         _uninstall = null;
         unsubscribeScene();
         _clearMountedBoard();
+        UiBridges_BoardCameraBridge.bindAdapter(null);
     };
     _uninstall = uninstall;
 
@@ -244,6 +407,7 @@ export function resetForTest(): void {
     const uninstall = _uninstall;
     uninstall?.();
     _clearMountedBoard();
+    UiBridges_BoardCameraBridge.bindAdapter(null);
     _isLegacyPersistentTextVisible = true;
     _runtimeAdapter                = _defaultRuntimeAdapter;
 }
