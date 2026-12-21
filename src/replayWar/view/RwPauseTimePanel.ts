@@ -1,7 +1,8 @@
 import {
+    AppSessions_LocalSettingsController,
     GamePanels_Dict,
     GamePanels_Manager,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
     Ui_Components_UiPanel,
@@ -59,7 +60,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             currentValue : LocalData_Storage.getReplayPauseTime(),
             getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A0290),
             callback     : value => {
-                LocalData_Storage.setReplayPauseTime(value);
+                AppSessions_LocalSettingsController.setReplayPauseTime(value);
                 this._updateLabelPauseTime();
             },
         });
@@ -71,7 +72,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        LocalData_Storage.setIsShowReplayTurnStartPopup(!LocalData_Storage.getIsShowReplayTurnStartPopup());
+        AppSessions_LocalSettingsController.setIsShowReplayTurnStartPopup(!LocalData_Storage.getIsShowReplayTurnStartPopup());
         this._updateLabelTurnStart();
     }
 

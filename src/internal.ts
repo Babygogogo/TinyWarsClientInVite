@@ -765,6 +765,7 @@ export * as RogueLike_War from "./rogueLike/War.ts";
 export * as SinglePlayerWars_ProviderForDualWars from "./singlePlayerWars/ProviderForDualWars.ts";
 export * as Sounds_Constants from "./sounds/Constants.ts";
 export * as Sounds_SoundPlayer from "./sounds/SoundPlayer.ts";
+export * as AppSessions_LocalSettingsController from "./appSessions/LocalSettingsController.ts";
 export * as Sounds_Types from "./sounds/Types.ts";
 export * as Sounds_Utils from "./sounds/Utils.ts";
 export * as Sounds_Panels_ChooseSingleBgmPanel from "./sounds/panels/ChooseSingleBgmPanel.ts";

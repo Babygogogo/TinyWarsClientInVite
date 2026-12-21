@@ -27,6 +27,7 @@ function createIsolatedAppCore() {
   let langStoreResetCalls = 0
   let authUserStoreResetCalls = 0
   let localSettingsStoreResetCalls = 0
+  let localSettingsControllerResetCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -179,6 +180,12 @@ function createIsolatedAppCore() {
         events.push('AppSessions_LocalSettingsStore.reset')
       },
     },
+    AppSessions_LocalSettingsController: {
+      resetForTest: () => {
+        ++localSettingsControllerResetCalls
+        events.push('AppSessions_LocalSettingsController.resetForTest')
+      },
+    },
   }
 
   for (const name of [
@@ -264,6 +271,7 @@ function createIsolatedAppCore() {
     getLangStoreResetCalls() { return langStoreResetCalls },
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
+    getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_SceneStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
@@ -328,6 +336,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getLangStoreResetCalls(), 1)
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
   assert.equal(env.getLocalSettingsStoreResetCalls(), 1)
+  assert.equal(env.getLocalSettingsControllerResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({
@@ -885,6 +894,8 @@ function createLegacyShellHarness(overrides = {}) {
   const sceneSyncUnsubscribeCount = []
   const boardHostUnsubscribeCount = []
   const mapPreviewHostUnsubscribeCount = []
+  let registeredStageScaleApplier = null
+  const stageScaleApplierHistory = []
   let isBooted = false
 
   Object.assign(internal, {
@@ -923,6 +934,13 @@ function createLegacyShellHarness(overrides = {}) {
           ++mapPreviewHostUnsubscribeCount[idx]
           calls.push('Stages_MapPreviewHost.unsubscribe')
         }
+      },
+    },
+    AppSessions_LocalSettingsController: {
+      setStageScaleApplier: applier => {
+        registeredStageScaleApplier = applier
+        stageScaleApplierHistory.push(applier)
+        calls.push(applier ? 'LocalSettingsController.setStageScaleApplier:fn' : 'LocalSettingsController.setStageScaleApplier:null')
       },
     },
     BaseWar_View_BwWarHudCoordinator: {
@@ -1021,6 +1039,8 @@ function createLegacyShellHarness(overrides = {}) {
     sceneSyncUnsubscribeCount,
     boardHostUnsubscribeCount,
     mapPreviewHostUnsubscribeCount,
+    getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
+    stageScaleApplierHistory,
     isOutLoadingRemoved: () => outLoadingRemoved,
     getReloadCount: () => reloadCount,
   }
@@ -1037,6 +1057,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     'LegacyScenePanelSync.install',
     'Stages_BoardHost.install',
     'Stages_MapPreviewHost.install',
+    'LocalSettingsController.setStageScaleApplier:fn',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
     'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
@@ -1045,6 +1066,10 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [0])
   assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [0])
+  assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
+
+  h.getRegisteredStageScaleApplier()(175)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:175'), true)
 
   h.shell.uninstallForTest()
   h.shell.uninstallForTest()
@@ -1052,12 +1077,15 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1])
   assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1])
+  assert.equal(h.getRegisteredStageScaleApplier(), null)
+  assert.equal(h.stageScaleApplierHistory.length, 2)
 
   h.shell.install()
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])
   assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1, 0])
+  assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 })
 
 test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 download after gotoLogin', async () => {

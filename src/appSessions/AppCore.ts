@@ -1,6 +1,7 @@
 import {
     AppSessions_AuthUserStore,
     AppSessions_LangStore,
+    AppSessions_LocalSettingsController,
     AppSessions_LocalSettingsStore,
     AppSessions_NetworkStore,
     AppSessions_WarSessionController,
@@ -268,6 +269,7 @@ export function resetForTest(): void {
     AppSessions_LangStore.reset();
     AppSessions_AuthUserStore.reset();
     AppSessions_LocalSettingsStore.reset();
+    AppSessions_LocalSettingsController.resetForTest();
 }
 
 function _checkCanFirstGoToLobby(): boolean {

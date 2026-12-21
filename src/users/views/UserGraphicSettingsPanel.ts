@@ -1,5 +1,5 @@
 import {
-    Notifications_Dispatcher,
+    AppSessions_LocalSettingsController,
     GameVersions_Utils,
     GamePanels_Dict,
     Users_Model,
@@ -9,7 +9,6 @@ import {
     GamePanels_Manager,
     Users_Proxy,
     FloatText,
-    Common_Model_CommonModel,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
     Ui_Components_UiPanel,
@@ -87,28 +86,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             }
         });
         this._uiSwitchUnitAnimation.setCallbackOnTouch(() => {
-            if (LocalData_Storage.getShowUnitAnimation()) {
-                LocalData_Storage.setShowUnitAnimation(false);
-                Common_Model_CommonModel.stopUnitAnimationTick();
-            } else {
-                LocalData_Storage.setShowUnitAnimation(true);
-                Common_Model_CommonModel.startUnitAnimationTick();
-            }
+            AppSessions_LocalSettingsController.setShowUnitAnimation(!LocalData_Storage.getShowUnitAnimation());
             this._updateUiSwitchUnitAnimation(true);
         });
         this._uiSwitchTileAnimation.setCallbackOnTouch(() => {
-            if (LocalData_Storage.getShowTileAnimation()) {
-                LocalData_Storage.setShowTileAnimation(false);
-                Common_Model_CommonModel.stopTileAnimationTick();
-            } else {
-                LocalData_Storage.setShowTileAnimation(true);
-                Common_Model_CommonModel.startTileAnimationTick();
-            }
+            AppSessions_LocalSettingsController.setShowTileAnimation(!LocalData_Storage.getShowTileAnimation());
             this._updateUiSwitchTileAnimation(true);
         });
         this._uiSwitchWeatherAnimation.setCallbackOnTouch(() => {
-            LocalData_Storage.setShowWeatherAnimation(!LocalData_Storage.getShowWeatherAnimation());
-            Notifications_Dispatcher.dispatch("UserSettingsIsShowWeatherAnimationChanged");
+            AppSessions_LocalSettingsController.setShowWeatherAnimation(!LocalData_Storage.getShowWeatherAnimation());
             this._updateUiSwitchWeatherAnimation(true);
         });
         this._uiSwitchShowGridBorder.setCallbackOnTouch(() => {
@@ -168,7 +154,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 getContent : () => Lang_Utils.getText(Helpers_Compatibility.isPc ? Lang_TextType.TextType.A0416 : Lang_TextType.TextType.A0417),
             });
         } else {
-            let currentRotation: number | null = null;
+            let currentRotation: number;
             try {
                 currentRotation = inject.getScreenOrientation();
             } catch {
@@ -190,10 +176,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                     }
                 },
                 callbackOnConfirm : num => {
-                    try {
-                        LocalData_Storage.setScreenRotation(num);
-                        inject.setScreenOrientation(num);
-                    } catch {
+                    if (!AppSessions_LocalSettingsController.setScreenOrientation(num)) {
                         FloatText.showLang(Lang_TextType.TextType.A0841);
                     }
                 },

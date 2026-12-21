@@ -1,5 +1,5 @@
 import {
-    Notifications_Dispatcher,
+    AppSessions_LocalSettingsController,
     GamePanels_Dict,
     LocalData_Storage,
     Lang_Utils,
@@ -221,10 +221,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchedGroupRealTimeToggle(): void {
-        LocalData_Storage.setShowMapEditorAutoAdjustToggle(!LocalData_Storage.getShowMapEditorAutoAdjustToggle());
+        AppSessions_LocalSettingsController.setShowMapEditorAutoAdjustToggle(!LocalData_Storage.getShowMapEditorAutoAdjustToggle());
         this._updateImgRealTimeToggle();
 
-        Notifications_Dispatcher.dispatch("MeAutoAdjustToggleVisibilityChanged");
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchedBtnHelpRealTimeAdjust(): void {

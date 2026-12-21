@@ -1,13 +1,13 @@
 import {
+    AppSessions_LocalSettingsController,
+    AppSessions_LocalSettingsStore,
     Helpers_Misc,
-    Helpers_Text,
-    Stages_StageManager,
-    Sounds_SoundPlayer,
     Helpers_PointerInput,
-    Stages_Constants,
-    LocalData_Storage,
+    Helpers_Text,
+    Lang_TextType,
     Sounds_Constants,
-    Lang_Constants, Lang_TextType,
+    Sounds_SoundPlayer,
+    Stages_Constants,
     Ui_Components_UiPanel,
     type Egret_Egret,
     type Ui_Interfaces_IUiButton,
@@ -35,7 +35,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnDefault!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnConfirm!       : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _prevScale                  : number | null = null;
     private _selectedScale              : number | null = null;
 
     public updateOnLoadedSkin(): void {
@@ -57,9 +56,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
-        const scale         = Stages_StageManager.getStageScale();
-        this._prevScale     = scale;
-        this._selectedScale = scale;
+        this._selectedScale = AppSessions_LocalSettingsStore.getSnapshot().display.stageScale;
 
         this._updateView();
     }
@@ -81,28 +78,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const point         = group.globalToLocal(data.stageX, data.stageY);
         const scale         = Math.floor(Math.max(0, Math.min(point.x, width)) / width * (Stages_Constants.Scale.MaxScale - Stages_Constants.Scale.MinScale) + Stages_Constants.Scale.MinScale);
         this._selectedScale = scale;
-        Stages_StageManager.setStageScale(scale);
+        AppSessions_LocalSettingsController.previewStageScale(scale);
         this._updateGroupScale();
     }
 
     private _onTouchedBtnClose(): void {
-        Stages_StageManager.setStageScale(this._prevScale || Stages_Constants.Scale.MinScale);
+        AppSessions_LocalSettingsController.revertStageScale();
 
         this.closePanel();
     }
     private _onTouchedBtnDefault(): void {
         this._selectedScale = Stages_Constants.Scale.MinScale;
-        Stages_StageManager.setStageScale(Stages_Constants.Scale.MinScale);
+        AppSessions_LocalSettingsController.previewStageScale(Stages_Constants.Scale.MinScale);
 
         this._updateView();
     }
     private _onTouchedBtnConfirm(): void {
-        LocalData_Storage.setStageScale(this._selectedScale || Stages_Constants.Scale.MinScale);
+        AppSessions_LocalSettingsController.commitStageScale(this._selectedScale ?? Stages_Constants.Scale.MinScale);
 
         this.closePanel();
     }
     private _onTouchedPanelMask(): void {
-        Stages_StageManager.setStageScale(this._prevScale || Stages_Constants.Scale.MinScale);
+        AppSessions_LocalSettingsController.revertStageScale();
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
 
         this.closePanel();
@@ -125,7 +122,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _updateGroupScale(): void {
-        const scale = this._selectedScale || Stages_Constants.Scale.MinScale;
+        const scale = this._selectedScale ?? Stages_Constants.Scale.MinScale;
         const width = this._groupScale.getUnscaledWidth();
         const pos   = width * (scale - Stages_Constants.Scale.MinScale) / (Stages_Constants.Scale.MaxScale - Stages_Constants.Scale.MinScale);
         this._imgScalePoint.setX(pos);

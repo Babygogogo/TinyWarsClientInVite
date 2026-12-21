@@ -1,5 +1,6 @@
 import {
     AppSessions_AppCore,
+    AppSessions_LocalSettingsController,
     BaseWar_View_BwWarHudCoordinator,
     LocalData_Storage,
     Logger,
@@ -32,6 +33,7 @@ export function install(): void {
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
     _unsubscribeBoardHost = Stages_BoardHost.install();
     _unsubscribeMapPreviewHost = Stages_MapPreviewHost.install();
+    AppSessions_LocalSettingsController.setStageScaleApplier(scale => Stages_EgretHost.applyStageScale(scale));
     BaseWar_View_BwWarHudCoordinator.init();
     Ui_Utils_UiSizerHelpers.init();
     _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");
@@ -50,6 +52,8 @@ export function uninstallForTest(): void {
     const unsubscribeMapPreviewHost = _unsubscribeMapPreviewHost;
     _unsubscribeMapPreviewHost = null;
     unsubscribeMapPreviewHost?.();
+
+    AppSessions_LocalSettingsController.setStageScaleApplier(null);
 
     const unsubscribeBoardHost = _unsubscribeBoardHost;
     _unsubscribeBoardHost = null;
