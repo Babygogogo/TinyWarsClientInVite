@@ -201,6 +201,7 @@ function createIsolatedAppCore() {
   })
 
   const moduleList = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
     ['AppSessions_SceneStore', 'appSessions/SceneStore'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],

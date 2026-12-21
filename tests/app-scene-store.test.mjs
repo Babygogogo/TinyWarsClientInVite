@@ -36,6 +36,7 @@ function createIsolatedSceneSync() {
   }
 
   const files = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
     ['AppSessions_SceneStore', 'appSessions/SceneStore'],
     ['UiBridges_LegacyScenePanelSync', 'uiBridges/LegacyScenePanelSync'],
   ]

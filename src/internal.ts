@@ -26,6 +26,7 @@ export * as Stages_EgretHost from "./stages/EgretHost.ts";
 export * as Ui_Types_UiListener from "./ui/types/UiListener.ts";
 export * as WarSettings_PageDataTypes from "./warSettings/PageDataTypes.ts";
 export * as ReplayWar_Types from "./replayWar/Types.ts";
+export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts";
 export * as AppSessions_SceneTypes from "./appSessions/SceneTypes.ts";
 export * as AppSessions_SceneStore from "./appSessions/SceneStore.ts";
 export * as ActionPlanners_ActionPlanner from "./actionPlanners/ActionPlanner.ts";

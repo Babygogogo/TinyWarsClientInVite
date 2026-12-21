@@ -206,6 +206,7 @@ function createIsolatedEnv() {
   })
 
   for (const [exportName, file] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore.ts'],
     ['AppSessions_SceneStore', 'appSessions/SceneStore.ts'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher.ts'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge.ts'],

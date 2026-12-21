@@ -1,6 +1,9 @@
-import type { AppSessions_SceneTypes } from "../internal.ts";
+import {
+    AuxiliaryTypes_ExternalStore,
+    type AppSessions_SceneTypes,
+} from "../internal.ts";
 
-export type SceneListener = (snapshot: AppSessions_SceneTypes.AppSceneSnapshot) => void;
+export type SceneListener = AuxiliaryTypes_ExternalStore.StoreListener<AppSessions_SceneTypes.AppSceneSnapshot>;
 
 const _INITIAL_SCENE: AppSessions_SceneTypes.AppScene = Object.freeze({ type : "Boot" });
 
@@ -14,44 +17,26 @@ function _createSnapshot(
     });
 }
 
-let _snapshot: AppSessions_SceneTypes.AppSceneSnapshot = _createSnapshot(_INITIAL_SCENE, 0);
-const _listeners = new Set<SceneListener>();
+const _store = AuxiliaryTypes_ExternalStore.createExternalStore<AppSessions_SceneTypes.AppSceneSnapshot>(
+    _createSnapshot(_INITIAL_SCENE, 0),
+);
 
 export function getSnapshot(): AppSessions_SceneTypes.AppSceneSnapshot {
-    return _snapshot;
+    return _store.getSnapshot();
 }
 
 export function getCurrentScene(): AppSessions_SceneTypes.AppScene {
-    return _snapshot.scene;
+    return _store.getSnapshot().scene;
 }
 
 export function setScene(scene: AppSessions_SceneTypes.AppScene): AppSessions_SceneTypes.AppSceneSnapshot {
-    const nextSnapshot = _createSnapshot(scene, _snapshot.revision + 1);
-    _snapshot = nextSnapshot;
-
-    for (const listener of Array.from(_listeners)) {
-        if (_listeners.has(listener)) {
-            listener(nextSnapshot);
-        }
-    }
-
-    return nextSnapshot;
+    return _store.update((prev) => _createSnapshot(scene, prev.revision + 1));
 }
 
 export function subscribe(listener: SceneListener): () => void {
-    _listeners.add(listener);
-
-    let isUnsubscribed = false;
-    return () => {
-        if (isUnsubscribed) {
-            return;
-        }
-        isUnsubscribed = true;
-        _listeners.delete(listener);
-    };
+    return _store.subscribe(listener);
 }
 
 export function reset(): void {
-    _snapshot = _createSnapshot(_INITIAL_SCENE, 0);
-    _listeners.clear();
+    _store.reset(true);
 }
