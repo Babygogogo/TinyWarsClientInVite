@@ -73,6 +73,11 @@ export interface AppCoreBootstrapOptions {
      * 默认为 false（不阻塞，适用于未来 React-First 壳）。
      */
     requireUiReadyForLobby?     : boolean;
+    /**
+     * 为 true 时启用浏览器返回拦截提示（preventBrowserBack）。
+     * 默认为 false（适用于未来带 URL 路由的 React-First 壳）。
+     */
+    preventBrowserBack?         : boolean;
 }
 
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
@@ -119,7 +124,9 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
 
     Networks_Manager.checkAndOverrideGameVersion();
     Keyboard_KbManager.init();
-    Helpers_Compatibility.init();
+    Helpers_Compatibility.init({
+        preventBrowserBack : options.preventBrowserBack === true,
+    });
     _removeNetListeners?.();
     _removeNetListeners = Networks_Manager.addListeners(_getNetEvents());
     _removeNotifyListeners?.();
@@ -224,6 +231,8 @@ export function resetForTest(): void {
 
     _removeNotifyListeners?.();
     _removeNotifyListeners = null;
+
+    Helpers_Compatibility.disablePreventBrowserBack();
 
     if (typeof window !== "undefined") {
         if ((_unhandledRejectionHandler != null) && (typeof window.removeEventListener === "function")) {

@@ -18,6 +18,8 @@ function isForbiddenHeadlessNamespace(name) {
 
 function createIsolatedAppCore() {
   const events = []
+  const compatInitCalls = []
+  let compatDisableBackCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -60,7 +62,14 @@ function createIsolatedAppCore() {
       init: () => { events.push('Keyboard_KbManager.init') },
     },
     Helpers_Compatibility: {
-      init: () => { events.push('Helpers_Compatibility.init') },
+      init: options => {
+        compatInitCalls.push(options)
+        events.push('Helpers_Compatibility.init')
+      },
+      disablePreventBrowserBack: () => {
+        ++compatDisableBackCalls
+        events.push('Helpers_Compatibility.disablePreventBrowserBack')
+      },
     },
     LocalData_Storage: {
       init: async () => { events.push('LocalData_Storage.init') },
@@ -196,6 +205,8 @@ function createIsolatedAppCore() {
 
   return {
     events,
+    compatInitCalls,
+    getCompatDisableBackCalls() { return compatDisableBackCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_SceneStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
@@ -222,6 +233,10 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(core.getIsUiReady(), false)
   assert.equal(store.getCurrentScene().type, 'Login')
   assert.equal(env.getNetListenerCount(), 1)
+  assert.deepEqual(
+    env.compatInitCalls.map(c => ({ preventBrowserBack: c?.preventBrowserBack })),
+    [{ preventBrowserBack: false }],
+  )
   assert.ok(events.includes('LocalData_Storage.init'))
   assert.ok(events.includes('LocalData_DeprecatedStorage.init'))
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
@@ -243,14 +258,23 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   core.resetForTest()
   store.reset()
   assert.equal(env.getNetListenerCount(), 0)
+  assert.equal(env.getCompatDisableBackCalls(), 1)
 
-  // Explicit requireUiReadyForLobby: false with setUiReady(false) also enters Lobby immediately.
+  // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({
+    preventBrowserBack: true,
     requireUiReadyForLobby: false,
     autoConnectNetwork: false,
     installGlobalErrorHandlers: false,
     applyScreenOrientation: false,
   })
+  assert.deepEqual(
+    env.compatInitCalls.map(c => ({ preventBrowserBack: c?.preventBrowserBack })),
+    [
+      { preventBrowserBack: false },
+      { preventBrowserBack: true },
+    ],
+  )
   core.setUiReady(false)
   assert.equal(core.getIsUiReady(), false)
   events.length = 0
@@ -443,6 +467,8 @@ test('AppCore.bootstrap() invokes onLangTextError and aborts before storage/mode
 test('AppCore.bootstrap() runs against real internal.ts module graph in headless Node VM without Egret/Stage/ResManager', async () => {
   const intervalIds = new Set()
   const timeoutIds = new Set()
+  const pushStateCalls = []
+  const winListeners = new Map()
   const origSetInterval = globalThis.setInterval
   const origClearInterval = globalThis.clearInterval
   const origSetTimeout = globalThis.setTimeout
@@ -473,6 +499,26 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
       Number,
       GAME_VERSION: 'Test',
       CLIENT_VERSION: 'TEST',
+      location: { href: 'https://tinywars.example/' },
+      history: {
+        pushState(state, title, url) {
+          pushStateCalls.push({ state, title, url })
+        },
+      },
+      addEventListener(type, fn) {
+        let list = winListeners.get(type)
+        if (!list) {
+          list = []
+          winListeners.set(type, list)
+        }
+        list.push(fn)
+      },
+      removeEventListener(type, fn) {
+        const list = winListeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      },
       indexedDB: {
         open: () => {
           const request = {
@@ -521,6 +567,9 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
 
     assert.equal(store.getCurrentScene().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
+    assert.equal(pushStateCalls.length, 0)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
     assert.equal(egretHost.isBooted(), false)
     assert.equal('installFrameDriver' in egretHost, false)
     assert.equal('initStage' in egretHost, false)
@@ -553,6 +602,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
 
     await core.bootstrap({
       requireUiReadyForLobby: true,
+      preventBrowserBack: true,
       initLangText: async () => {
         internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
       },
@@ -563,6 +613,9 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
 
     assert.equal(store.getCurrentScene().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), true)
+    assert.equal(pushStateCalls.length, 1)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 1)
 
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
     dispatcher.dispatch('MsgUserLogin')
@@ -584,6 +637,9 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(usersModel.getIsLoggedIn(), false)
   } finally {
     core.resetForTest()
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
+    internal.Helpers_Compatibility.resetForTest()
     store.reset()
     for (const id of intervalIds) origClearInterval(id)
     for (const id of timeoutIds) origClearTimeout(id)
@@ -748,7 +804,11 @@ function createLegacyShellHarness(overrides = {}) {
     },
     AppSessions_AppCore: {
       bootstrap: async options => {
-        calls.push({ type: 'AppCore.bootstrap', requireUiReadyForLobby: options.requireUiReadyForLobby })
+        calls.push({
+          type: 'AppCore.bootstrap',
+          requireUiReadyForLobby: options.requireUiReadyForLobby,
+          preventBrowserBack: options.preventBrowserBack,
+        })
         if (overrides.bootstrap) {
           return overrides.bootstrap(options, calls)
         }
@@ -847,6 +907,7 @@ test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 do
   assert.ok(installIdx >= 0 && installIdx < uiReadyIdx)
   assert.ok(installIdx < bootstrapIdx)
   assert.equal(h.calls[bootstrapIdx].requireUiReadyForLobby, true)
+  assert.equal(h.calls[bootstrapIdx].preventBrowserBack, true)
   assert.ok(bootIdx < scaleIdx)
   assert.ok(removeDomIdx < gotoLoginIdx)
   assert.ok(gotoLoginIdx < mainLoadIdx)

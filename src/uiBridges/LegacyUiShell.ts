@@ -78,6 +78,7 @@ export async function startLegacyApp(): Promise<void> {
 
     await AppSessions_AppCore.bootstrap({
         requireUiReadyForLobby : true,
+        preventBrowserBack     : true,
         onLangTextError        : error => {
             didLangTextFail = true;
             _handleLangTextError(error);
