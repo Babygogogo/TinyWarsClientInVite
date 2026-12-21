@@ -1,4 +1,5 @@
 import {
+    AppSessions_LocalSettingsStore,
     Notifications_Dispatcher,
     Sounds_Constants,
     Utils_ClientErrorCode,
@@ -126,6 +127,16 @@ export async function init(): Promise<void> {
     _initBgmVolume();
     _initEffectMute();
     _initEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({
+        audio : {
+            isMainMute   : getIsMainMute(),
+            mainVolume   : getMainVolume(),
+            isBgmMute    : getIsBgmMute(),
+            bgmVolume    : getBgmVolume(),
+            isEffectMute : getIsEffectMute(),
+            effectVolume : getEffectVolume(),
+        },
+    });
 
     Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, null);
     // playBgm(GameConfig.BgmSfxCode.Lobby);
@@ -208,6 +219,7 @@ export function setIsMainMute(isMute: boolean, isForce = false): void {
 
     _mainMute = isMute;
     _updateMainVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isMainMute : _mainMute } });
 }
 export function setIsMainMuteToStore(): void {
     LocalData_Storage.setIsSoundMainMute(getIsMainMute());
@@ -227,6 +239,7 @@ export function setMainVolume(volume: number, isForce = false): void {
 
     _mainVolume = volume;
     _updateMainVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { mainVolume : _mainVolume } });
 }
 export function setMainVolumeToStore(): void {
     LocalData_Storage.setSoundMainVolume(getMainVolume());
@@ -255,6 +268,7 @@ export function setIsBgmMute(isMute: boolean): void {
 
     _bgmMute = isMute;
     _updateBgmVolumeForNormal();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isBgmMute : _bgmMute } });
 }
 export function setIsBgmMuteToStore(): void {
     LocalData_Storage.setIsSoundBgmMute(getIsBgmMute());
@@ -274,6 +288,7 @@ export function setBgmVolume(volume: number): void {
 
     _bgmVolume = volume;
     _updateBgmVolumeForNormal();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { bgmVolume : _bgmVolume } });
 }
 export function setBgmVolumeToStore(): void {
     LocalData_Storage.setSoundBgmVolume(getBgmVolume());
@@ -378,6 +393,7 @@ export function setIsEffectMute(isMute: boolean): void {
     _effectMute = isMute;
     _updateShortEffectVolume();
     _updateLongEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isEffectMute : _effectMute } });
 }
 export function setIsEffectMuteToStore(): void {
     LocalData_Storage.setIsSoundEffectMute(getIsEffectMute());
@@ -398,6 +414,7 @@ export function setEffectVolume(volume: number): void {
     _effectVolume = volume;
     _updateShortEffectVolume();
     _updateLongEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { effectVolume : _effectVolume } });
 }
 export function setEffectVolumeToStore(): void {
     LocalData_Storage.setSoundEffectVolume(getEffectVolume());

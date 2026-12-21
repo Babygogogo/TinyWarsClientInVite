@@ -26,6 +26,7 @@ function createIsolatedAppCore() {
   let networkStoreResetCalls = 0
   let langStoreResetCalls = 0
   let authUserStoreResetCalls = 0
+  let localSettingsStoreResetCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -79,6 +80,7 @@ function createIsolatedAppCore() {
     },
     LocalData_Storage: {
       init: async () => { events.push('LocalData_Storage.init') },
+      syncGlobalSettingsToStore: () => { events.push('LocalData_Storage.syncGlobalSettingsToStore') },
       getScreenOrientation: () => 0,
       getAccount: () => '',
       getPassword: () => '',
@@ -171,6 +173,12 @@ function createIsolatedAppCore() {
         events.push('AppSessions_AuthUserStore.reset')
       },
     },
+    AppSessions_LocalSettingsStore: {
+      reset: () => {
+        ++localSettingsStoreResetCalls
+        events.push('AppSessions_LocalSettingsStore.reset')
+      },
+    },
   }
 
   for (const name of [
@@ -255,6 +263,7 @@ function createIsolatedAppCore() {
     getNetworkStoreResetCalls() { return networkStoreResetCalls },
     getLangStoreResetCalls() { return langStoreResetCalls },
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
+    getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_SceneStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
@@ -286,7 +295,10 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
     [{ preventBrowserBack: false }],
   )
   assert.ok(events.includes('LocalData_Storage.init'))
+  assert.ok(events.includes('LocalData_Storage.syncGlobalSettingsToStore'))
   assert.ok(events.includes('LocalData_DeprecatedStorage.init'))
+  assert.ok(events.indexOf('LocalData_Storage.init') < events.indexOf('LocalData_Storage.syncGlobalSettingsToStore'))
+  assert.ok(events.indexOf('LocalData_Storage.syncGlobalSettingsToStore') < events.indexOf('gotoLogin'))
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
   assert.ok(events.includes('AppSessions_WarSessionController.install'))
   assert.equal(env.getWarSessionInstallCalls(), 1)
@@ -315,6 +327,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getNetworkStoreResetCalls(), 1)
   assert.equal(env.getLangStoreResetCalls(), 1)
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
+  assert.equal(env.getLocalSettingsStoreResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({
@@ -529,6 +542,16 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const origClearInterval = globalThis.clearInterval
   const origSetTimeout = globalThis.setTimeout
   const origClearTimeout = globalThis.clearTimeout
+  const storageMap = new Map([
+    ['TinyWarsStorage_Test_StageScale', '135'],
+    ['TinyWarsStorage_Test_ShowUnitAnimation', '0'],
+    ['TinyWarsStorage_Test_SoundMainVolume', '0.45'],
+  ])
+  const mockLocalStorage = {
+    getItem: key => (storageMap.has(key) ? storageMap.get(key) : null),
+    setItem: (key, value) => { storageMap.set(key, String(value)) },
+    removeItem: key => { storageMap.delete(key) },
+  }
 
   const trackedGlobals = {
     console: { ...console, warn: () => {} },
@@ -555,6 +578,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
       Number,
       GAME_VERSION: 'Test',
       CLIENT_VERSION: 'TEST',
+      localStorage: mockLocalStorage,
       location: { href: 'https://tinywars.example/' },
       history: {
         pushState(state, title, url) {
@@ -599,6 +623,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const networkStore = internal.AppSessions_NetworkStore
   const langStore = internal.AppSessions_LangStore
   const authUserStore = internal.AppSessions_AuthUserStore
+  const localSettingsStore = internal.AppSessions_LocalSettingsStore
   const resManager = internal.ResManager
   const egretHost = internal.Stages_EgretHost
 
@@ -615,14 +640,27 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
     // Default mode (requireUiReadyForLobby omitted -> false): enters Lobby immediately on login.
+    let stageScaleDuringStorageReady = null
+    let showUnitAnimationDuringStorageReady = null
     await core.bootstrap({
       initLangText: async () => {
         internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
+      },
+      onStorageReady: () => {
+        const snap = localSettingsStore.getSnapshot()
+        stageScaleDuringStorageReady = snap.display.stageScale
+        showUnitAnimationDuringStorageReady = snap.graphics.showUnitAnimation
       },
       autoConnectNetwork: false,
       installGlobalErrorHandlers: false,
       applyScreenOrientation: false,
     })
+
+    assert.equal(stageScaleDuringStorageReady, 135)
+    assert.equal(showUnitAnimationDuringStorageReady, false)
+    assert.equal(localSettingsStore.getSnapshot().audio.mainVolume, 0.45)
+    assert.equal(localSettingsStore.getSnapshot().display.stageScale, 135)
+    assert.equal(localSettingsStore.getSnapshot().graphics.showUnitAnimation, false)
 
     assert.equal(store.getCurrentScene().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
@@ -699,20 +737,25 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     let networkCalled = false
     let langCalled = false
     let authCalled = false
+    let localSettingsCalled = false
     networkStore.subscribe(() => { networkCalled = true })
     langStore.subscribe(() => { langCalled = true })
     authUserStore.subscribe(() => { authCalled = true })
+    localSettingsStore.subscribe(() => { localSettingsCalled = true })
     networkStore.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
     langStore.setLanguageType(internal.Lang_Constants.LanguageType.English)
     langStore.setTextLoaded(true)
     usersModel.setSelfAccount('dirty-account')
+    localSettingsStore.updateSlices({ display: { stageScale: 180 } })
     assert.ok(networkStore.getSnapshot().revision > 0)
     assert.ok(langStore.getSnapshot().revision > 0)
     assert.ok(authUserStore.getSnapshot().revision > 0)
+    assert.ok(localSettingsStore.getSnapshot().revision > 0)
 
     networkCalled = false
     langCalled = false
     authCalled = false
+    localSettingsCalled = false
     core.resetForTest()
     assert.equal(networkStore.getSnapshot().revision, 0)
     assert.equal(networkStore.getSnapshot().status, 'idle')
@@ -720,15 +763,20 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(langStore.getSnapshot().isTextLoaded, false)
     assert.equal(authUserStore.getSnapshot().revision, 0)
     assert.equal(authUserStore.getSnapshot().auth.account, null)
+    assert.equal(localSettingsStore.getSnapshot().revision, 0)
+    assert.equal(localSettingsStore.getSnapshot().display.stageScale, 100)
     assert.equal(networkCalled, false)
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
+    assert.equal(localSettingsCalled, false)
     networkStore.updateState({ status: 'connecting' })
     langStore.setTextLoaded(true)
     authUserStore.applyProjection({ ...authUserStore.getSnapshot(), forceBumpRevision: true })
+    localSettingsStore.updateSlices({ display: { stageScale: 120 } })
     assert.equal(networkCalled, false)
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
+    assert.equal(localSettingsCalled, false)
   } finally {
     core.resetForTest()
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)

@@ -1,6 +1,7 @@
 import {
     AppSessions_AuthUserStore,
     AppSessions_LangStore,
+    AppSessions_LocalSettingsStore,
     AppSessions_NetworkStore,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
@@ -141,6 +142,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         LocalData_Storage.init(),
         LocalData_DeprecatedStorage.init(),
     ]);
+    LocalData_Storage.syncGlobalSettingsToStore();
 
     await options.onStorageReady?.();
 
@@ -265,6 +267,7 @@ export function resetForTest(): void {
     AppSessions_NetworkStore.reset();
     AppSessions_LangStore.reset();
     AppSessions_AuthUserStore.reset();
+    AppSessions_LocalSettingsStore.reset();
 }
 
 function _checkCanFirstGoToLobby(): boolean {
