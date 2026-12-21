@@ -57,6 +57,7 @@ function isForbiddenUiOrHostIdentifier(name) {
   return (
     name === 'FloatText'
     || name.endsWith('_FloatText')
+    || name.endsWith('_LegacyFloatText')
     || name.startsWith('Ui_')
     || name.startsWith('GamePanels_')
     || name === 'ResManager'
@@ -81,6 +82,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
   const forbidden = [
     'FloatText',
     'Foo_FloatText',
+    'UiBridges_LegacyFloatText',
     'Ui_Components_UiPanel',
     'GamePanels_Dict',
     'GamePanels_Manager',

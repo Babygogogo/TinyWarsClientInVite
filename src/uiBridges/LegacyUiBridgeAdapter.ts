@@ -1,15 +1,15 @@
 import {
-    FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     UiBridges_AppUiBridge,
+    UiBridges_LegacyFloatText,
     UiBridges_WarUiBridge,
 } from "../internal.ts";
 
 export function install(): void {
     UiBridges_AppUiBridge.setHandler({
-        showToast                 : text => FloatText.show(text),
-        showToastLang             : textType => FloatText.showLang(textType),
+        showToast                 : text => UiBridges_LegacyFloatText.show(text),
+        showToastLang             : textType => UiBridges_LegacyFloatText.showLang(textType),
         showAlert                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, options),
         showConfirm               : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, options),
         showError                 : content => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonErrorPanel, { content : content }),

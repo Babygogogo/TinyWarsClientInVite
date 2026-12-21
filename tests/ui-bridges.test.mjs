@@ -823,7 +823,7 @@ test('LegacyUiBridgeAdapter.install() delegates all 30 AppUiBridge methods and 4
   const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
 
   const internal = {
-    FloatText: {
+    UiBridges_LegacyFloatText: {
       show: text => calls.push(['toast', text]),
       showLang: textType => calls.push(['toastLang', textType]),
     },
@@ -1490,4 +1490,253 @@ test('Remaining 11 Common*Panel implementations enforce confirm/cancel/replaceme
     assert.equal(c2, 0)
     assert.equal(events.filter(e => e === 'closePanel').length, 1)
   }
+})
+
+test('FloatText facade forwards through AppUiBridge and supports patchHandler interception', () => {
+  const internal = {}
+  internal.UiBridges_AppUiBridge = loadTranspiledModule('uiBridges/AppUiBridge', internal)
+  internal.FloatText = loadTranspiledModule('FloatText', internal)
+
+  const bridge = internal.UiBridges_AppUiBridge
+  const floatText = internal.FloatText
+
+  // Headless default: safe no-ops
+  bridge.resetHandler()
+  assert.doesNotThrow(() => floatText.show('headless'))
+  assert.doesNotThrow(() => floatText.showLang(1))
+
+  // Base handler receives forwarded calls
+  const log = []
+  bridge.setHandler({
+    showToast: text => log.push(['baseToast', text]),
+    showToastLang: textType => log.push(['baseToastLang', textType]),
+  })
+  floatText.show('hello')
+  floatText.showLang(12)
+  assert.deepEqual(log, [
+    ['baseToast', 'hello'],
+    ['baseToastLang', 12],
+  ])
+
+  // patchHandler intercepts and restores cleanly on revoke
+  const revoke = bridge.patchHandler({
+    showToast: text => log.push(['patchedToast', text]),
+    showToastLang: textType => log.push(['patchedToastLang', textType]),
+  })
+  floatText.show('intercepted')
+  floatText.showLang(99)
+  revoke()
+  revoke() // idempotent
+  floatText.show('restored')
+  floatText.showLang(7)
+  assert.deepEqual(log, [
+    ['baseToast', 'hello'],
+    ['baseToastLang', 12],
+    ['patchedToast', 'intercepted'],
+    ['patchedToastLang', 99],
+    ['baseToast', 'restored'],
+    ['baseToastLang', 7],
+  ])
+})
+
+test('FloatText -> AppUiBridge -> LegacyUiBridgeAdapter -> LegacyFloatText has zero recursion', () => {
+  const legacyCalls = []
+  const patchCalls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    GamePanels_Dict: { getDict: () => panelDict },
+    GamePanels_Manager: {
+      openPanel: () => {},
+      closePanel: () => {},
+      checkIsPanelOpen: () => false,
+    },
+    UiBridges_LegacyFloatText: {
+      show: text => legacyCalls.push(['show', text]),
+      showLang: textType => legacyCalls.push(['showLang', textType]),
+    },
+  }
+  internal.UiBridges_AppUiBridge = loadTranspiledModule('uiBridges/AppUiBridge', internal)
+  internal.UiBridges_WarUiBridge = loadTranspiledModule('uiBridges/WarUiBridge', internal)
+  internal.FloatText = loadTranspiledModule('FloatText', internal)
+  internal.UiBridges_LegacyUiBridgeAdapter = loadTranspiledModule('uiBridges/LegacyUiBridgeAdapter', internal)
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+
+  internal.FloatText.show('hello')
+  internal.FloatText.showLang(42)
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+  ])
+
+  const revoke = internal.UiBridges_AppUiBridge.patchHandler({
+    showToast: text => patchCalls.push(['show', text]),
+    showToastLang: textType => patchCalls.push(['showLang', textType]),
+  })
+  internal.FloatText.show('override')
+  internal.FloatText.showLang(7)
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+  ])
+  assert.deepEqual(patchCalls, [
+    ['show', 'override'],
+    ['showLang', 7],
+  ])
+
+  revoke()
+  internal.FloatText.show('back-to-legacy')
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+    ['show', 'back-to-legacy'],
+  ])
+})
+
+test('LegacyFloatText lazily resolves layer, stacks existing items, handles showLang, and resetForTest clears cached layer', () => {
+  const layerRequests = []
+  const layers = []
+  const tweenLog = []
+
+  function makeLayer(id) {
+    const children = []
+    return {
+      id,
+      children,
+      getUiChildren: () => children,
+      getUiChildAt: i => children[i],
+      addUiChild: child => {
+        child._parent = {
+          removeChild: target => {
+            const idx = children.indexOf(target)
+            if (idx >= 0) children.splice(idx, 1)
+          },
+        }
+        children.push(child)
+      },
+    }
+  }
+
+  class FakeUiContainer {
+    constructor() {
+      this._children = []
+      this.y = 0
+      this._alpha = 1
+      this._parent = null
+    }
+    addUiChild(child) { this._children.push(child) }
+    getParent() { return this._parent }
+    setAlpha(v) { this._alpha = v }
+    setY(v) { this.y = v }
+    checkAndInitSizerInfo() {
+      return { setSizerOptions: opts => { this._sizerOptions = opts } }
+    }
+    setIsTouchChildrenEnabled(v) { this._touchChildrenEnabled = v }
+    setUnscaledManualWidth(v) { this._manualWidth = v }
+    setUnscaledManualHeight(v) { this._manualHeight = v }
+    setAnchorOffsetY(v) { this._anchorOffsetY = v }
+  }
+
+  class FakeUiLabel {
+    setTextColor(v) { this._color = v }
+    setStrokeWidth(v) { this._strokeWidth = v }
+    setFontSize(v) { this._fontSize = v }
+    setText(v) { this._text = v }
+    setAutoShrinkWidth(v) { this._autoShrinkWidth = v }
+    getScaledWidth() { return 120 }
+    getScaledHeight() { return 24 }
+  }
+
+  function makeTweenChain(target) {
+    const chain = {
+      wait: ms => { tweenLog.push(['wait', ms]); return chain },
+      set: props => { tweenLog.push(['set', props]); return chain },
+      to: (props, ms) => { tweenLog.push(['to', props, ms]); return chain },
+      call: fn => { tweenLog.push(['call', target]); chain._onCall = fn; return chain },
+    }
+    return chain
+  }
+
+  const internal = {
+    Stages_Constants: { Dimension: { DesignWidth: 960 } },
+    Graphics_Constants: { DisplayLayerId: { FloatText: 'FloatTextLayer' } },
+    Stages_StageManager: {
+      getLayer: layerId => {
+        layerRequests.push(layerId)
+        const layer = makeLayer(layers.length + 1)
+        layers.push(layer)
+        return layer
+      },
+    },
+    Lang_Utils: { getText: code => `LANG:${String(code)}` },
+    Ui_Components_UiContainer: { UiContainer: FakeUiContainer },
+    Ui_Components_UiLabel: { UiLabel: FakeUiLabel },
+    Ui_Types_UiHorizontalAlign: { UiHorizontalAlign: { Center: 'center' } },
+    Tween_Executor: { Executor: { get: target => makeTweenChain(target) } },
+  }
+
+  const legacyFloatText = loadTranspiledModule('uiBridges/LegacyFloatText', internal)
+
+  // Lazy: layer must NOT be fetched at module load time
+  assert.deepEqual(layerRequests, [])
+
+  legacyFloatText.show('first')
+  assert.deepEqual(layerRequests, ['FloatTextLayer'])
+  assert.equal(layers[0].children.length, 1)
+  assert.equal(layers[0].children[0].y, 100)
+  assert.equal(layers[0].children[0]._children[0]._text, 'first')
+
+  // Second show reuses cached layer and stacks first item
+  legacyFloatText.showLang('A0001')
+  assert.deepEqual(layerRequests, ['FloatTextLayer'])
+  assert.equal(layers[0].children.length, 2)
+  assert.equal(layers[0].children[0]._alpha, Math.pow(0.7, 1))
+  assert.equal(layers[0].children[0].y, 100 - 24 * 1)
+  assert.equal(layers[0].children[1].y, 100)
+  assert.equal(layers[0].children[1]._children[0]._text, 'LANG:A0001')
+
+  // Third show stacks both previous items
+  legacyFloatText.show('third')
+  assert.equal(layers[0].children.length, 3)
+  assert.equal(layers[0].children[0]._alpha, Math.pow(0.7, 2))
+  assert.equal(layers[0].children[0].y, 100 - 24 * 2)
+  assert.equal(layers[0].children[1]._alpha, Math.pow(0.7, 1))
+  assert.equal(layers[0].children[1].y, 100 - 24 * 1)
+  assert.equal(layers[0].children[2].y, 100)
+
+  // resetForTest clears cached layer so next show fetches a fresh layer
+  legacyFloatText.resetForTest()
+  legacyFloatText.show('after-reset')
+  assert.deepEqual(layerRequests, ['FloatTextLayer', 'FloatTextLayer'])
+  assert.equal(layers[0].children.length, 3)
+  assert.equal(layers[1].children.length, 1)
+  assert.equal(layers[1].children[0]._children[0]._text, 'after-reset')
+})
+
+test('src/FloatText.ts contains zero Egret_*/Stages_*/Ui_*/Tween_* and zero UiBridges_LegacyFloatText references', () => {
+  const filePath = new URL('../src/FloatText.ts', import.meta.url)
+  const source = readFileSync(filePath, 'utf8')
+  const sourceFile = ts.createSourceFile('src/FloatText.ts', source, ts.ScriptTarget.ESNext, true)
+  const violations = []
+
+  function scan(node) {
+    if (ts.isIdentifier(node)) {
+      const name = node.text
+      if (
+        name.startsWith('Egret_')
+        || name.startsWith('Stages_')
+        || name.startsWith('Ui_')
+        || name.startsWith('Tween_')
+        || name === 'UiBridges_LegacyFloatText'
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`src/FloatText.ts:${line + 1} -> ${name}`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  assert.deepEqual(violations, [], `Unexpected forbidden references in src/FloatText.ts:\n${violations.join('\n')}`)
 })
