@@ -763,6 +763,7 @@ export * as Sounds_Panels_ChooseSingleBgmPanel from "./sounds/panels/ChooseSingl
 export * as Sounds_Panels_SettingsPanel from "./sounds/panels/SettingsPanel.ts";
 export * as Stages_Constants from "./stages/Constants.ts";
 export * as Stages_StageManager from "./stages/StageManager.ts";
+export * as Stages_BoardHost from "./stages/BoardHost.ts";
 export * as TaskObjectives_Constants from "./taskObjectives/Constants.ts";
 export * as TaskObjectives_Manager from "./taskObjectives/Manager.ts";
 export * as TaskObjectives_Utils from "./taskObjectives/Utils.ts";

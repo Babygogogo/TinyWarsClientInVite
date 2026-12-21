@@ -87,7 +87,6 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.MpwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.MpwSidePanel, { war : war });
-            GamePanels_Manager.openPanel(dict.BwWarPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwTileBriefPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwUnitBriefPanel, { war : war });
@@ -103,7 +102,6 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.SpwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.SpwSidePanel, { war : war });
-            GamePanels_Manager.openPanel(dict.BwWarPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwTileBriefPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwUnitBriefPanel, { war : war });
@@ -118,7 +116,6 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             ]);
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.RwTopPanel, { war : war });
-            GamePanels_Manager.openPanel(dict.BwWarPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwTileBriefPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwUnitBriefPanel, { war : war });
@@ -133,7 +130,6 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             ]);
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.HrwTopPanel, { war : war });
-            GamePanels_Manager.openPanel(dict.BwWarPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwTileBriefPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwUnitBriefPanel, { war : war });
@@ -148,7 +144,6 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             ]);
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.MeTopPanel, void 0);
-            GamePanels_Manager.openPanel(dict.BwWarPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwTileBriefPanel, { war : war });
             GamePanels_Manager.openPanel(dict.BwUnitBriefPanel, { war : war });

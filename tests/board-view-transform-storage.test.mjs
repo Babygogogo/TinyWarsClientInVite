@@ -86,6 +86,8 @@ function createRuntime({ failLocalStorage = false } = {}) {
         }
         addUiChild() {}
         setIsTouchChildrenEnabled() {}
+        setIsVisible() {}
+        getIsVisible() { return true; }
     }
     class UiLabelMock extends UiContainerMock {
         setFontSize() {}

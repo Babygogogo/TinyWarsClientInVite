@@ -3,6 +3,7 @@ import {
     BaseWar_View_BwWarHudCoordinator,
     LocalData_Storage,
     Logger,
+    Stages_BoardHost,
     Stages_EgretHost,
     Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
@@ -17,6 +18,7 @@ type PromiseResult<T> =
 let _isInstalled = false;
 let _releaseRenderLease: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
+let _unsubscribeBoardHost: (() => void) | null = null;
 
 export function install(): void {
     if (_isInstalled) {
@@ -26,6 +28,7 @@ export function install(): void {
 
     UiBridges_LegacyUiBridgeAdapter.install();
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
+    _unsubscribeBoardHost = Stages_BoardHost.install();
     BaseWar_View_BwWarHudCoordinator.init();
     Ui_Utils_UiSizerHelpers.init();
     _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");
@@ -40,6 +43,10 @@ export function uninstallForTest(): void {
     const releaseRenderLease = _releaseRenderLease;
     _releaseRenderLease = null;
     releaseRenderLease?.();
+
+    const unsubscribeBoardHost = _unsubscribeBoardHost;
+    _unsubscribeBoardHost = null;
+    unsubscribeBoardHost?.();
 
     const unsubscribeSceneSync = _unsubscribeSceneSync;
     _unsubscribeSceneSync = null;

@@ -741,6 +741,7 @@ function createLegacyShellHarness(overrides = {}) {
 
   const leaseReleaseCount = []
   const sceneSyncUnsubscribeCount = []
+  const boardHostUnsubscribeCount = []
   let isBooted = false
 
   Object.assign(internal, {
@@ -756,6 +757,17 @@ function createLegacyShellHarness(overrides = {}) {
         return () => {
           ++sceneSyncUnsubscribeCount[idx]
           calls.push('LegacyScenePanelSync.unsubscribe')
+        }
+      },
+    },
+    Stages_BoardHost: {
+      install: () => {
+        calls.push('Stages_BoardHost.install')
+        const idx = boardHostUnsubscribeCount.length
+        boardHostUnsubscribeCount.push(0)
+        return () => {
+          ++boardHostUnsubscribeCount[idx]
+          calls.push('Stages_BoardHost.unsubscribe')
         }
       },
     },
@@ -853,6 +865,7 @@ function createLegacyShellHarness(overrides = {}) {
     createdButtons,
     leaseReleaseCount,
     sceneSyncUnsubscribeCount,
+    boardHostUnsubscribeCount,
     isOutLoadingRemoved: () => outLoadingRemoved,
     getReloadCount: () => reloadCount,
   }
@@ -867,21 +880,25 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.calls, [
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
+    'Stages_BoardHost.install',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
     'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
   ])
   assert.deepEqual(h.leaseReleaseCount, [0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [0])
 
   h.shell.uninstallForTest()
   h.shell.uninstallForTest()
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [1])
 
   h.shell.install()
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])
 })
 
 test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 download after gotoLogin', async () => {
