@@ -280,6 +280,7 @@ export interface AppUiBridgeHandler {
     chooseSingleSpmSaveSlot     : (options: ChooseSingleSpmSaveSlotOptions) => void;
     showMap                     : (options: ShowMapOptions) => void;
     showCoInfo                  : (options: ShowCoInfoOptions) => void;
+    showUserInfo                : (userId: number) => void;
     isChatPanelOpen             : () => boolean;
     openRlwPostBattleConfirm    : () => void;
     openRlwTalentReward         : () => void;
@@ -313,6 +314,7 @@ const _DEFAULT_HANDLER: AppUiBridgeHandler = {
     chooseSingleSpmSaveSlot   : () => {},
     showMap                   : () => {},
     showCoInfo                : () => {},
+    showUserInfo              : () => {},
     isChatPanelOpen           : () => false,
     openRlwPostBattleConfirm  : () => {},
     openRlwTalentReward       : () => {},
@@ -496,6 +498,10 @@ export function showMap(options: ShowMapOptions): void {
 
 export function showCoInfo(options: ShowCoInfoOptions): void {
     _handler.showCoInfo(options);
+}
+
+export function showUserInfo(userId: number): void {
+    _handler.showUserInfo(userId);
 }
 
 export function isChatPanelOpen(): boolean {

@@ -283,7 +283,7 @@ function createPanelHarness(relPath, overrides = {}) {
   return { mod, panel, events, openedPanels, floatMessages, internal }
 }
 
-test('AppUiBridge headless defaults are safe no-ops for all 30 base methods and isChatPanelOpen returns false', async () => {
+test('AppUiBridge headless defaults are safe no-ops for all 31 base methods and isChatPanelOpen returns false', async () => {
   const load = await loadInternalModules()
   const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
   const bridge = internal.UiBridges_AppUiBridge
@@ -404,6 +404,7 @@ test('AppUiBridge headless defaults are safe no-ops for all 30 base methods and 
   }))
   assert.doesNotThrow(() => bridge.showMap({}))
   assert.doesNotThrow(() => bridge.showCoInfo({ gameConfig: {}, coId: 0 }))
+  assert.doesNotThrow(() => bridge.showUserInfo(123))
   assert.equal(bridge.isChatPanelOpen(), false)
   assert.doesNotThrow(() => bridge.openRlwPostBattleConfirm())
   assert.doesNotThrow(() => bridge.openRlwTalentReward())
@@ -817,7 +818,7 @@ test('WarUiBridge headless defaults resolve immediately and support handler over
   assert.deepEqual(events, [['beginTurn', 'Alice']])
 })
 
-test('LegacyUiBridgeAdapter.install() delegates all 30 AppUiBridge methods and 4 WarUiBridge methods', async () => {
+test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4 WarUiBridge methods', async () => {
   const calls = []
   let isChatOpen = false
   const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
@@ -881,6 +882,7 @@ test('LegacyUiBridgeAdapter.install() delegates all 30 AppUiBridge methods and 4
   app.chooseSingleSpmSaveSlot(opts)
   app.showMap(opts)
   app.showCoInfo(opts)
+  app.showUserInfo(77)
   app.openRlwPostBattleConfirm()
   app.openRlwTalentReward()
   app.openRlwRunSummary({ isLeaderboardEligible: false })
@@ -912,14 +914,16 @@ test('LegacyUiBridgeAdapter.install() delegates all 30 AppUiBridge methods and 4
     ['open', 'CommonChooseSingleSpmSaveSlotPanel'],
     ['open', 'CommonShowMapPanel'],
     ['open', 'CommonCoInfoPanel'],
+    ['open', 'UserPanel'],
     ['open', 'RlwPostBattleConfirmPanel'],
     ['open', 'RlwTalentRewardPanel'],
     ['open', 'RlwRunSummaryPanel'],
   ])
   assert.equal(calls[4][2].content, 'boom')
-  assert.equal(calls[26][2], undefined)
+  assert.deepEqual(normalize(calls[26][2]), { userId: 77 })
   assert.equal(calls[27][2], undefined)
-  assert.equal(calls[28][2].isLeaderboardEligible, false)
+  assert.equal(calls[28][2], undefined)
+  assert.equal(calls[29][2].isLeaderboardEligible, false)
 
   const verifyAsync = async (invoke, expectedPanel, cbKey) => {
     const before = calls.length

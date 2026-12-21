@@ -34,6 +34,7 @@ export function install(): void {
         chooseSingleSpmSaveSlot   : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel, options),
         showMap                   : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonShowMapPanel, options),
         showCoInfo                : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonCoInfoPanel, options),
+        showUserInfo              : userId => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId : userId }),
         isChatPanelOpen           : () => GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().ChatPanel),
         openRlwPostBattleConfirm  : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0),
         openRlwTalentReward       : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0),
