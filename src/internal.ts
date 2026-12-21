@@ -29,6 +29,7 @@ export * as ReplayWar_Types from "./replayWar/Types.ts";
 export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts";
 export * as AppSessions_SceneTypes from "./appSessions/SceneTypes.ts";
 export * as AppSessions_SceneStore from "./appSessions/SceneStore.ts";
+export * as AppSessions_NetworkStore from "./appSessions/NetworkStore.ts";
 export * as ActionPlanners_ActionPlanner from "./actionPlanners/ActionPlanner.ts";
 export * as Graphics_Constants from "./graphics/Constants.ts";
 export * as Ui_Components_UiOpenableComponent from "./ui/components/UiOpenableComponent.ts";
@@ -379,6 +380,7 @@ export * as Common_View_CommonShowSelectedCoCategoryIdPanel from "./common/view/
 export * as Common_View_CommonShowUnitTypePanel from "./common/view/CommonShowUnitTypePanel.ts";
 export * as Common_View_CommonTileChartPanel from "./common/view/CommonTileChartPanel.ts";
 export * as Lang_Constants from "./lang/Constants.ts";
+export * as AppSessions_LangStore from "./appSessions/LangStore.ts";
 export * as Lang_TextType from "./lang/TextType.ts";
 export * as Common_View_CommonTutorialPanel from "./common/view/CommonTutorialPanel.ts";
 export * as Common_View_CommonWarAdvancedSettingsPage from "./common/view/CommonWarAdvancedSettingsPage.ts";

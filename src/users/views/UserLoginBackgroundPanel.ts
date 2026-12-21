@@ -11,7 +11,6 @@ import {
     Lang_Utils,
     LocalData_DeprecatedStorage,
     LocalData_Storage,
-    Notifications_Dispatcher,
     Sounds_SoundPlayer,
     Stages_EgretHost,
     Timer_TimerModel,
@@ -336,11 +335,7 @@ class LanguageRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        if (Lang_Utils.getCurrentLanguageType() !== languageType) {
-            Lang_Utils.setCurrentLanguageType(languageType);
-            LocalData_Storage.setLanguageType(languageType);
-            Notifications_Dispatcher.dispatch("LanguageChanged");
-        }
+        Lang_Utils.changeLanguageType(languageType);
     }
 
     private _updateCurrentState(): void {

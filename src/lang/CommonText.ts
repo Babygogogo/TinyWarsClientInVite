@@ -1,3 +1,4 @@
+import { AppSessions_LangStore } from "../internal.ts";
 import commonTextUrl from "./CommonText.json?url&no-inline";
 
 export const CommonText: Record<number, string[]> = {};
@@ -37,4 +38,6 @@ async function _load(): Promise<void> {
         }
         CommonText[Number(key)] = texts;
     }
+
+    AppSessions_LangStore.setTextLoaded(true);
 }

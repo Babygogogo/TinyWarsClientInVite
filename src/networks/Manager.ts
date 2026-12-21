@@ -1,4 +1,5 @@
 import {
+    AppSessions_NetworkStore,
     GameVersions_Utils,
     Helpers_Misc,
     Logger,
@@ -267,6 +268,14 @@ function initConnection(): void {
             });
 
             setCanAutoReconnect(true);
+            const isReconnecting = (_reconnectAttemptCount > 0) || AppSessions_NetworkStore.getSnapshot().hasEverConnected;
+            AppSessions_NetworkStore.updateState({
+                status                : isReconnecting ? "reconnecting" : "connecting",
+                isConnected           : false,
+                canAutoReconnect      : true,
+                reconnectAttemptCount : _reconnectAttemptCount,
+                nextRetryDelayMs      : null,
+            });
             _webSocketConnection = connection;
             connection.connect(getFullUrl());
         }
@@ -301,6 +310,14 @@ function _scheduleReconnect(): void {
     const delayMs = Math.min(RECONNECT_MAX_DELAY_MS, RECONNECT_INITIAL_DELAY_MS * (2 ** _reconnectAttemptCount));
     ++_reconnectAttemptCount;
 
+    AppSessions_NetworkStore.updateState({
+        status                : "reconnecting",
+        isConnected           : false,
+        canAutoReconnect      : true,
+        reconnectAttemptCount : _reconnectAttemptCount,
+        nextRetryDelayMs      : delayMs,
+    });
+
     _reconnectTimeoutId = globalThis.setTimeout(() => {
         _reconnectTimeoutId = null;
         if (checkCanAutoReconnect()) {
@@ -313,6 +330,13 @@ function _onConnectionOpened(connection: Networks_WebsocketConnection.WebsocketC
     if (connection === _webSocketConnection) {
         _reconnectAttemptCount = 0;
         _clearReconnectTimer();
+        AppSessions_NetworkStore.updateState({
+            status                : "connected",
+            isConnected           : true,
+            reconnectAttemptCount : 0,
+            nextRetryDelayMs      : null,
+            hasEverConnected      : true,
+        });
         _feedbackHandler?.onConnected?.();
 
         Notifications_Dispatcher.dispatch("NetworkConnected");
@@ -321,13 +345,20 @@ function _onConnectionOpened(connection: Networks_WebsocketConnection.WebsocketC
 function _onConnectionClosed(connection: Networks_WebsocketConnection.WebsocketConnection): void {
     if (connection === _webSocketConnection) {
         destroyConnection();
-        Notifications_Dispatcher.dispatch("NetworkDisconnected");
 
         if (!checkCanAutoReconnect()) {
+            AppSessions_NetworkStore.updateState({
+                status           : "disconnected",
+                isConnected      : false,
+                canAutoReconnect : false,
+                nextRetryDelayMs : null,
+            });
+            Notifications_Dispatcher.dispatch("NetworkDisconnected");
             // FloatText.show(Lang.getText(Lang.Type.A0013));
         } else {
-            _feedbackHandler?.onReconnecting?.();
             _scheduleReconnect();
+            Notifications_Dispatcher.dispatch("NetworkDisconnected");
+            _feedbackHandler?.onReconnecting?.();
         }
     }
 }
@@ -336,14 +367,22 @@ function _onConnectionErrored(connection: Networks_WebsocketConnection.Websocket
         const wasOpened = connection.hasOpened;
         destroyConnection();
 
-        if (wasOpened) {
-            Notifications_Dispatcher.dispatch("NetworkDisconnected");
-        }
-        if (checkCanAutoReconnect()) {
+        if (!checkCanAutoReconnect()) {
+            AppSessions_NetworkStore.updateState({
+                status           : "disconnected",
+                isConnected      : false,
+                canAutoReconnect : false,
+                nextRetryDelayMs : null,
+            });
             if (wasOpened) {
+                Notifications_Dispatcher.dispatch("NetworkDisconnected");
+            }
+        } else {
+            _scheduleReconnect();
+            if (wasOpened) {
+                Notifications_Dispatcher.dispatch("NetworkDisconnected");
                 _feedbackHandler?.onReconnecting?.();
             }
-            _scheduleReconnect();
         }
     }
 }
@@ -358,6 +397,10 @@ function _onConnectionData(connection: Networks_WebsocketConnection.WebsocketCon
     if (container.getMsgCommonServerDisconnect()) {
         setCanAutoReconnect(false);
         _clearReconnectTimer();
+        AppSessions_NetworkStore.updateState({
+            canAutoReconnect : false,
+            nextRetryDelayMs : null,
+        });
     }
 
     dispatcher.dispatchWithContainer(container);
