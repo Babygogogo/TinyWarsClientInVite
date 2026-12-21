@@ -535,6 +535,7 @@ export * as Helpers_Team from "./helpers/Team.ts";
 export * as Helpers_Text from "./helpers/Text.ts";
 export * as Helpers_ProtoSchema_WarSerialization_SerialWar from "./helpers/protoSchema/warSerialization/SerialWar.ts";
 export * as Keyboard_KbManager from "./keyboard/KbManager.ts";
+export * as Helpers_InputGate from "./helpers/InputGate.ts";
 export * as Keyboard_KbTypes from "./keyboard/KbTypes.ts";
 export * as Lang_CommonText from "./lang/CommonText.ts";
 export * as Utils_ClientErrorCode from "./utils/ClientErrorCode.ts";

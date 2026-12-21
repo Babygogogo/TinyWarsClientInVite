@@ -22,6 +22,7 @@ const BOUNDARY_PREFIXES = [
   'src/warRules/',
   'src/warEvents/',
   'src/visualAssets/',
+  'src/keyboard/',
 ]
 
 const BOUNDARY_EXACT = new Set([
@@ -33,6 +34,7 @@ const BOUNDARY_EXACT = new Set([
   'src/helpers/GameFlow.ts',
   'src/helpers/Compatibility.ts',
   'src/helpers/FrameScheduler.ts',
+  'src/helpers/InputGate.ts',
   'src/tween/Executor.ts',
   'src/graphics/Utils.ts',
   'src/mapEditors/models/MeDrawer.ts',
