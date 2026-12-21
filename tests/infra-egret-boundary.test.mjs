@@ -43,6 +43,7 @@ const BOUNDARY_EXACT = new Set([
   'src/uiBridges/WarUiBridge.ts',
   'src/uiBridges/PanelOverrideRegistry.ts',
   'src/uiBridges/BoardCameraBridge.ts',
+  'src/uiBridges/MapPreviewBridge.ts',
   'src/helpers/ImageSource.ts',
 ])
 
@@ -77,6 +78,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
     'UiBridges_WarUiBridge',
     'UiBridges_PanelOverrideRegistry',
     'UiBridges_BoardCameraBridge',
+    'UiBridges_MapPreviewBridge',
     'UiBridges_LegacyUiShell',
   ]
   for (const name of allowed) {
@@ -184,6 +186,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
   assert.ok(matchedFiles.has('src/visualAssets/TileIconLayers.ts'), 'Expected src/visualAssets/TileIconLayers.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/UnitIconLayers.ts'), 'Expected src/visualAssets/UnitIconLayers.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/IconLayerResolver.ts'), 'Expected src/visualAssets/IconLayerResolver.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/MapThumbnailRenderer.ts'), 'Expected src/visualAssets/MapThumbnailRenderer.ts to be scanned')
 
   assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
   assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)

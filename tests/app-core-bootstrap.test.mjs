@@ -742,6 +742,7 @@ function createLegacyShellHarness(overrides = {}) {
   const leaseReleaseCount = []
   const sceneSyncUnsubscribeCount = []
   const boardHostUnsubscribeCount = []
+  const mapPreviewHostUnsubscribeCount = []
   let isBooted = false
 
   Object.assign(internal, {
@@ -768,6 +769,17 @@ function createLegacyShellHarness(overrides = {}) {
         return () => {
           ++boardHostUnsubscribeCount[idx]
           calls.push('Stages_BoardHost.unsubscribe')
+        }
+      },
+    },
+    Stages_MapPreviewHost: {
+      install: () => {
+        calls.push('Stages_MapPreviewHost.install')
+        const idx = mapPreviewHostUnsubscribeCount.length
+        mapPreviewHostUnsubscribeCount.push(0)
+        return () => {
+          ++mapPreviewHostUnsubscribeCount[idx]
+          calls.push('Stages_MapPreviewHost.unsubscribe')
         }
       },
     },
@@ -866,6 +878,7 @@ function createLegacyShellHarness(overrides = {}) {
     leaseReleaseCount,
     sceneSyncUnsubscribeCount,
     boardHostUnsubscribeCount,
+    mapPreviewHostUnsubscribeCount,
     isOutLoadingRemoved: () => outLoadingRemoved,
     getReloadCount: () => reloadCount,
   }
@@ -881,6 +894,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
     'Stages_BoardHost.install',
+    'Stages_MapPreviewHost.install',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
     'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
@@ -888,17 +902,20 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.leaseReleaseCount, [0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [0])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [0])
 
   h.shell.uninstallForTest()
   h.shell.uninstallForTest()
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1])
 
   h.shell.install()
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1, 0])
 })
 
 test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 download after gotoLogin', async () => {
