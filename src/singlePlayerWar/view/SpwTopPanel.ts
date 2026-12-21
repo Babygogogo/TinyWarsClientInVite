@@ -32,7 +32,6 @@ import {
     Ui_Components_UiPanel,
     Ui_Types_UiSkinState,
     Ui_Utils_UiSkinHelpers,
-    Users_Model,
     Utils_ClientErrorCode,
     WarOperations_AutoWarOpManager,
     WarTypes_Constants,
@@ -156,17 +155,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelFundAndAddFund();
     }
     private _onNotifyBwPlayerIndexInTurnChanged(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateView();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwTurnIndexChanged(): void {
         this._updateLabelTurnIndex();
@@ -176,17 +165,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwCoUsingSkillChanged(): void {
         this._updateLabelEnergy();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwCoIdChanged(eventData: Notifications_Mapping.Mapping["BwCoIdChanged"]): void {
         if (eventData.player === this.getOpenData()?.war.getPlayerInTurn()) {

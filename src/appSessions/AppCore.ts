@@ -1,4 +1,5 @@
 import {
+    AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -98,6 +99,7 @@ let _removeNotifyListeners: (() => void) | null                       = null;
 let _unhandledRejectionHandler: ((err: PromiseRejectionEvent) => void) | null = null;
 let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
+let _uninstallWarSessionController: (() => void) | null               = null;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -202,6 +204,9 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     RogueLike_Managements_Gateway.init();
     Gm_Model_GmProxy.init();
 
+    _uninstallWarSessionController?.();
+    _uninstallWarSessionController = AppSessions_WarSessionController.install();
+
     await options.onBeforeFirstLoginScene?.();
     Helpers_GameFlow.gotoLogin();
 }
@@ -231,6 +236,10 @@ export function resetForTest(): void {
 
     _removeNotifyListeners?.();
     _removeNotifyListeners = null;
+
+    _uninstallWarSessionController?.();
+    _uninstallWarSessionController = null;
+    AppSessions_WarSessionController.resetForTest();
 
     Helpers_Compatibility.disablePreventBrowserBack();
 

@@ -26,7 +26,6 @@ import {
     MapEditor_Models_MeDrawer,
     MapEditor_Models_MeHelpers,
     MapEditor_Models_MeModel,
-    MapEditor_Models_MeProxy,
     MapEditors_Constants,
     Maps_Constants,
     NormalMap_Model_NormalMapProxy,
@@ -35,7 +34,6 @@ import {
     Sounds_SoundPlayer,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
-    Timer_TimerModel,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Units_UnitView,
@@ -128,7 +126,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",                            callback : this._onNotifyTimeTick },
             { type : "MeDrawerModeChanged",                 callback : this._onNotifyMeDrawerModeChanged },
             { type : "MeAutoAdjustToggleVisibilityChanged", callback : this._onNotifyMeAutoAdjustToggleVisibilityChanged },
             { type : "MeRealTimeAdjustChanged",             callback : this._onNotifyMeRealTimeAdjustChanged },
@@ -243,35 +240,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyLanguageChanged(): void  {
         this._updateComponentsForLanguage();
-    }
-    private async _onNotifyTimeTick(): Promise<void> {
-        const autoSaveTime = Users_Model.getSelfMapEditorAutoSaveTime();
-        if ((!autoSaveTime) || (Timer_TimerModel.getServerTimestamp() % autoSaveTime !== 0)) {
-            return;
-        }
-
-        const war = MapEditor_Models_MeModel.getWar();
-        if ((war == null) || (!war.getIsMapModified()) || (war.getIsReviewingMap())) {
-            return;
-        }
-
-        const slotIndex = war.getMapSlotIndex();
-        if (slotIndex === await MapEditor_Models_MeModel.getReviewingMapSlotIndex()) {
-            return;
-        }
-
-        const mapRawData = await war.serializeForMap();
-        if (await MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0304));
-        } else {
-            MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
-                slotIndex                 : slotIndex,
-                mapRawData                : mapRawData,
-                needReview                : false,
-                srcNormalMapIdForAddEvent : war.getSrcNormalMapIdForAddEvent(),
-                gridMarkData              : war.getGridMarkData(),
-            });
-        }
     }
     private async _onNotifyMeDrawerModeChanged(): Promise<void> {
         this._updateGroupRight();

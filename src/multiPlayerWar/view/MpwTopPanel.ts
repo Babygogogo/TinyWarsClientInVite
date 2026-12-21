@@ -7,10 +7,8 @@ import {
     GamePanels_Manager,
     Graphics_Constants,
     Helpers_ImageSource,
-    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MultiPlayerWar_Model_MpwProxy,
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -136,10 +134,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateGroupTimer();
 
-        if ((!war.getIsExecutingAction()) && (war.checkIsBoot())) {
-            MultiPlayerWar_Model_MpwProxy.reqMpwCommonHandleBoot(Helpers_Misc.getExisted(war.getWarId()));
-        }
-
         const userId = war.getPlayerInTurn().getUserId();
         if ((userId != null)                            &&
             (userId !== Users_Model.getSelfUserId()) &&
@@ -161,11 +155,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         this._updateView();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
 
         const userId = war.getPlayerInTurn().getUserId();
         if ((userId != null) && (userId !== Users_Model.getSelfUserId())) {
@@ -176,17 +165,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelEnergy();
     }
     private _onNotifyBwCoUsingSkillChanged(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateLabelEnergy();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateLabelFundAndAddFund();

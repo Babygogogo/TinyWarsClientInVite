@@ -20,6 +20,9 @@ function createIsolatedAppCore() {
   const events = []
   const compatInitCalls = []
   let compatDisableBackCalls = 0
+  let warSessionInstallCalls = 0
+  let warSessionUninstallCalls = 0
+  let warSessionResetCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -130,6 +133,23 @@ function createIsolatedAppCore() {
         ExeUserSilentLogin_0000: 1000,
       },
     },
+    AppSessions_WarSessionController: {
+      install: () => {
+        ++warSessionInstallCalls
+        events.push('AppSessions_WarSessionController.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++warSessionUninstallCalls
+          events.push('AppSessions_WarSessionController.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++warSessionResetCalls
+        events.push('AppSessions_WarSessionController.resetForTest')
+      },
+    },
   }
 
   for (const name of [
@@ -207,6 +227,9 @@ function createIsolatedAppCore() {
     events,
     compatInitCalls,
     getCompatDisableBackCalls() { return compatDisableBackCalls },
+    getWarSessionInstallCalls() { return warSessionInstallCalls },
+    getWarSessionUninstallCalls() { return warSessionUninstallCalls },
+    getWarSessionResetCalls() { return warSessionResetCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_SceneStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
@@ -240,7 +263,10 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.includes('LocalData_Storage.init'))
   assert.ok(events.includes('LocalData_DeprecatedStorage.init'))
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
+  assert.ok(events.includes('AppSessions_WarSessionController.install'))
+  assert.equal(env.getWarSessionInstallCalls(), 1)
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
+  assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.equal(events.includes('Networks_Manager.init'), false)
 
   // Login succeeds without setUiReady(true) -> immediately enters Lobby once.
@@ -259,6 +285,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   store.reset()
   assert.equal(env.getNetListenerCount(), 0)
   assert.equal(env.getCompatDisableBackCalls(), 1)
+  assert.equal(env.getWarSessionUninstallCalls(), 1)
+  assert.equal(env.getWarSessionResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({

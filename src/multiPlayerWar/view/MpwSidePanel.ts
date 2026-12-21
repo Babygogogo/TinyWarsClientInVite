@@ -74,7 +74,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
             { type : "TimeTick",                        callback : this._onNotifyTimeTick },
 
-            { type : "MouseRightButtonClicked",         callback : this._onNotifyMouseRightButtonClicked },
             { type : "BwTurnPhaseCodeChanged",          callback : this._onNotifyBwTurnPhaseCodeChanged },
             { type : "BwPlayerIndexInTurnChanged",      callback : this._onNotifyBwPlayerIndexInTurnChanged },
             { type : "BwCoEnergyChanged",               callback : this._onNotifyBwCoEnergyChanged },
@@ -123,38 +122,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateBtnMenu();
         }
     }
-    private _onNotifyMouseRightButtonClicked(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        const planner = war.getActionPlanner();
-        if (planner == null) {
-            return;
-        }
-
-        if ((!war.getIsExecutingAction()) && (!planner.checkIsStateRequesting())) {
-            ActionPlanners_States_Idle.Idle.getInstance().apply(planner);
-        }
-    }
     private _onNotifyBwTurnPhaseCodeChanged(): void {
         this._isWaitingOpenTalentDrawPanel = false;
         this._updateDynamicButtons();
     }
     private _onNotifyBwPlayerIndexInTurnChanged(): void {
         this._isWaitingOpenTalentDrawPanel = false;
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateDynamicButtons();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwCoEnergyChanged(): void {
         this._updateBtnCop();
@@ -163,16 +137,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwCoUsingSkillChanged(): void {
         this._updateBtnCop();
         this._updateBtnScop();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
         if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {

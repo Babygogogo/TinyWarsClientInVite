@@ -521,6 +521,7 @@ export * as HalfwayReplayWar_View_HrwWarMenuPanel from "./halfwayReplayWar/view/
 export * as Helpers_Compatibility from "./helpers/Compatibility.ts";
 export * as Helpers_Cookies from "./helpers/Cookies.ts";
 export * as Networks_MessageCodes from "./networks/MessageCodes.ts";
+export * as AppSessions_WarSessionController from "./appSessions/WarSessionController.ts";
 export * as AppSessions_AppCore from "./appSessions/AppCore.ts";
 export * as Helpers_GameFlow from "./helpers/GameFlow.ts";
 export * as Helpers_Gzip from "./helpers/Gzip.ts";
