@@ -36,7 +36,7 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import type { ChatMessage } from "../../proto/schema/CommonProto/Chat/ChatMessage.ts";
 

@@ -40,7 +40,7 @@ import {
     type Ui_Interfaces_IUiList,
     type Ui_Interfaces_IUiScroller,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 
 const enum InfoType {

@@ -32,7 +32,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { RogueLikeTalentCfg } from "../../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";

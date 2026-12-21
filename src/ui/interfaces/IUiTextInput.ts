@@ -2,7 +2,7 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Types_UiHorizontalAlign,
     type Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiTextInput extends Ui_Interfaces_IUiComponent.IUiComponent {
     getText(): string;

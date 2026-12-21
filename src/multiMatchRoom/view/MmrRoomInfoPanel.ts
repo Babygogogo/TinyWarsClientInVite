@@ -35,7 +35,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     roomId  : number;

@@ -37,7 +37,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { C as MfrSetSelfSettingsRequest } from "../../proto/schema/CommonProto/NetMessage/MsgMfrSetSelfSettings/C.ts";
 
 export interface OpenData {

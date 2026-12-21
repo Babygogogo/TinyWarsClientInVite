@@ -43,7 +43,7 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     Units_Utils_Common,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { TileCustomBuildingData } from "../../proto/schema/CommonProto/WarSerialization/TileCustomBuildingData.ts";
 
 type CalculatorData = {

@@ -29,7 +29,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiItemTapEventData,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { TileTemplateCfg } from "../../proto/schema/CommonProto/Config/TileTemplateCfg.ts";
 
 export interface OpenData {

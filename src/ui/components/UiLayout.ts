@@ -5,7 +5,7 @@ import {
     type Egret_Egret,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiLayout extends Ui_Components_UiLayoutBase.UiLayoutBase implements Ui_Interfaces_IUiLayout.IUiLayout {
     public getItemAt(index: number): Ui_Interfaces_IUiComponent.IUiComponent | undefined {

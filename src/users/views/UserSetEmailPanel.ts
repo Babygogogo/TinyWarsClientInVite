@@ -18,7 +18,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiPromptedInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 let _lastRequestTimestamp = 0;
 

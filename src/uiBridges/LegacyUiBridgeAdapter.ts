@@ -4,7 +4,7 @@ import {
     UiBridges_AppUiBridge,
     UiBridges_LegacyFloatText,
     UiBridges_WarUiBridge,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 export function install(): void {
     UiBridges_AppUiBridge.setHandler({

@@ -3,7 +3,7 @@ import {
     type Ui_Interfaces_IUiContainerBase,
     type Ui_Types_UiOrientation,
     type Ui_Types_UiScrollerOptions,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiScrollerBase extends Ui_Interfaces_IUiContainerBase.IUiContainerBase {
     getIsTouchChildrenEnabled(): boolean;

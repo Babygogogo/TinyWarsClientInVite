@@ -21,7 +21,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 import type { TemplateWarRule } from "../../proto/schema/CommonProto/WarRule/TemplateWarRule.ts";
 

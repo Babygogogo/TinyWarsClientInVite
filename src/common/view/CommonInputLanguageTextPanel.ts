@@ -9,7 +9,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiPromptedInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 
 export interface OpenData {

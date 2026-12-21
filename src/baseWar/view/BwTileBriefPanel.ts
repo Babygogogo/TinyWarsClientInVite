@@ -22,7 +22,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const _IMAGE_SOURCE_HP      = `c04_t10_s00_f00`;
 const _IMAGE_SOURCE_CAPTURE = `c04_t10_s04_f00`;

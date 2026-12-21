@@ -24,7 +24,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type WarSettings_PageDataTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = WarSettings_PageDataTypes.WarBasicSettingsPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {

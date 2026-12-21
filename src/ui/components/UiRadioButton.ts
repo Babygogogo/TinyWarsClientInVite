@@ -8,7 +8,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiRadioButton,
     type Ui_Types_UiRadioButtonData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiRadioButton extends Ui_Components_UiOpenableComponent.UiOpenableComponent<Ui_Types_UiRadioButtonData.UiRadioButtonData> implements Ui_Interfaces_IUiRadioButton.IUiRadioButton {
     private readonly _groupLeft!        : Ui_Interfaces_IUiContainer.IUiContainer;

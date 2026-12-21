@@ -13,7 +13,7 @@ import {
     type Ui_Types_UiInputEventListener,
     type Ui_Types_UiPointerEventListener,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 interface KeyboardListener {
     callback    : Keyboard_KbTypes.KeyCallback;

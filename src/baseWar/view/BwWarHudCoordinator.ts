@@ -10,7 +10,7 @@ import {
     type BaseWar_Model_War,
     type Notifications_Mapping,
     type Notifications_Types,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 let _isInitialized = false;
 

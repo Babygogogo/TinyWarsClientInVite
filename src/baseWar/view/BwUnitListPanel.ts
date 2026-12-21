@@ -31,7 +31,7 @@ import {
     Units_UnitViewPool,
     Users_Model,
     Visibilities_Utils,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war                     : BaseWar_Model_War.War;

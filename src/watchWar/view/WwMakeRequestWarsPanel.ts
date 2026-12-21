@@ -31,7 +31,7 @@ import {
     WarSettings_Utils_MpwWarSettings,
     WatchWar_Model_WwModel,
     WatchWar_Model_WwProxy,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MapsPerPage   = 50;
 let _pageIndex      = 0;

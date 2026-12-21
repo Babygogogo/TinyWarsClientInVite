@@ -44,7 +44,7 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     WarTypes_Utils,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import type { TileTemplateCfg } from "../../proto/schema/CommonProto/Config/TileTemplateCfg.ts";
 import { TileCustomBuildingData } from "../../proto/schema/CommonProto/WarSerialization/TileCustomBuildingData.ts";

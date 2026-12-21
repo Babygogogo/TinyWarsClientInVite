@@ -43,7 +43,7 @@ import {
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {

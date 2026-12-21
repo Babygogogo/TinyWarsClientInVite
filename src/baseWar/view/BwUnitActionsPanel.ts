@@ -24,7 +24,7 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     Units_Utils_Serialization,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war         : BaseWar_Model_War.War;

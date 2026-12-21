@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";

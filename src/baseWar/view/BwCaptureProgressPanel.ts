@@ -5,7 +5,7 @@ import {
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiProgressBar,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     maxValue        : number;

@@ -27,7 +27,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type SingleCustomRoom_Model_ScrWarCreator,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     warCreator: SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator;

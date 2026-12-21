@@ -19,7 +19,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
     Ui_Utils_UiSkinHelpers,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentCoCategoryId             : number | null;

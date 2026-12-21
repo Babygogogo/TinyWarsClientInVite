@@ -19,7 +19,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentNumberArray      : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>;

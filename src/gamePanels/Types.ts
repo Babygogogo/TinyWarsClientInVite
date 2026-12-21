@@ -1,7 +1,7 @@
 import {
     type Graphics_Constants,
     type Ui_Interfaces_IUiPanel,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 export interface PanelConfig<T> {
     panelId?        : string;

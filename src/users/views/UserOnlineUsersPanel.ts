@@ -20,7 +20,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { S as UserGetOnlineUserIdArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineUserIdArray/S.ts";
 
 export type OpenData = void;

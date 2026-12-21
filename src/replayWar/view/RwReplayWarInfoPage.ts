@@ -11,7 +11,7 @@ import {
     Ui_Types_UiVerticalAlign,
     type Ui_Interfaces_IUiLabel,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { ReplayInfo } from "../../proto/schema/CommonProto/Replay/ReplayInfo.ts";
 
 export type OpenData = {

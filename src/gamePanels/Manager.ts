@@ -9,7 +9,7 @@ import {
     type Graphics_Constants,
     type Ui_Interfaces_IUiPanel,
     type GamePanels_Types,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 type RunningPanelEntry =
     | {

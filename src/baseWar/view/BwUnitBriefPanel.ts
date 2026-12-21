@@ -30,7 +30,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Units_Unit,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const _CELL_WIDTH   = 70;
 

@@ -31,7 +31,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiTab,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {

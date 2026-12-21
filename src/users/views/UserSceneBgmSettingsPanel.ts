@@ -13,7 +13,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     gameConfig  : GameConfigs_GameConfig.GameConfig;

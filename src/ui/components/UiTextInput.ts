@@ -18,7 +18,7 @@ import {
     Ui_Utils_UiSkinHelpers,
     Ui_Utils_UiHelpers,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 interface CanvasBounds {
     top     : number;

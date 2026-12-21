@@ -15,7 +15,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     filter  : AuxiliaryTypes_WarFilter.WarFilter | null;

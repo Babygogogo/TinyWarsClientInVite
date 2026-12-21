@@ -16,7 +16,7 @@ import {
     Ui_Utils_UiSizerHelpers,
     Ui_Utils_UiSkinHelpers,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiList<DataForRenderer extends Ui_Types_UiListItemData.UiListItemData>
     extends Ui_Components_UiLayoutBase.UiLayoutBase

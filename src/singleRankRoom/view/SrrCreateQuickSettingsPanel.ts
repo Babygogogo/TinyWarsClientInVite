@@ -30,7 +30,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type SingleRankRoom_Model_SrrWarCreator,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     warCreator: SingleRankRoom_Model_SrrWarCreator.SrrWarCreator;

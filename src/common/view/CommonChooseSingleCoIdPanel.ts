@@ -20,7 +20,7 @@ import {
     type Ui_Interfaces_IUiScroller,
     type AuxiliaryTypes_AuxiliaryTypes,
     Ui_Utils_UiSkinHelpers,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentCoId         : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;

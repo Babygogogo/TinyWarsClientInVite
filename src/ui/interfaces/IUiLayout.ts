@@ -1,7 +1,7 @@
 import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiLayoutBase,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiLayout extends Ui_Interfaces_IUiLayoutBase.IUiLayoutBase {
     getItemAt(index: number): Ui_Interfaces_IUiComponent.IUiComponent | undefined;

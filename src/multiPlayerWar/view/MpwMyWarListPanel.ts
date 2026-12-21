@@ -30,7 +30,7 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MAX_COUNTDOWN_FOR_AUTO_UPDATE = 30;
 

@@ -41,7 +41,7 @@ import {
     Users_Model,
     Utils_ClientErrorCode,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MaxLengthForListRecent = 30;
 

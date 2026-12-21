@@ -367,7 +367,7 @@ import {
     WatchWar_View_WwSearchWarPanel,
     UiBridges_PanelOverrideRegistry,
     type GamePanels_Types,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 type DictType = {
     ActionPlannerPanel                                      : GamePanels_Types.PanelConfig<ActionPlanners_ActionPlannerPanel.OpenData>;

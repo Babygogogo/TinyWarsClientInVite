@@ -26,7 +26,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiCoData,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiCoInfo extends Ui_Components_UiOpenableComponent.UiOpenableComponent<Ui_Types_UiCoData.UiCoData> implements Ui_Interfaces_IUiCoInfo.IUiCoInfo {
     private readonly _groupDorBasicInfo!            : Ui_Interfaces_IUiContainer.IUiContainer;

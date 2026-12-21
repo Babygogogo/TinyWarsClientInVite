@@ -49,7 +49,7 @@ import {
     Users_Model,
     WarTypes_Constants,
     WarTypes_Utils,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import { WeightedGridIndex } from "../../proto/schema/CommonProto/Structure/WeightedGridIndex.ts";
 

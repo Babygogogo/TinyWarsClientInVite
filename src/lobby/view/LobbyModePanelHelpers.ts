@@ -6,7 +6,7 @@ import {
     Lang_TextType,
     Lang_Utils,
     Lobby_Model_LobbyModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export function openMultiPlayerModePanel(currentMode: GameModes_Constants.ModeId): void {
     GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {

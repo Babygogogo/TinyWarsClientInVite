@@ -3,7 +3,7 @@ import {
     type Ui_Types_UiLayoutOrientation,
     type Ui_Types_UiPadding,
     type Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface UiLayoutOptions {
     itemsHAlign?                : Ui_Types_UiHorizontalAlign.UiHorizontalAlign;

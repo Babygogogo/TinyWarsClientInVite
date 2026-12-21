@@ -19,7 +19,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { TileBuff } from "../../proto/schema/CommonProto/Structure/TileBuff.ts";
 
 export interface OpenData {

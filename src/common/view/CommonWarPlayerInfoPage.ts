@@ -33,7 +33,7 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiListItemData,
     type WarSettings_PageDataTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = WarSettings_PageDataTypes.WarPlayerInfoPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {

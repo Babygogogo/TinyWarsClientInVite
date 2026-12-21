@@ -32,7 +32,7 @@ import {
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
     type ReplayWar_Types,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { ReplayInfo } from "../../proto/schema/CommonProto/Replay/ReplayInfo.ts";
 
 const MapsPerPage       = 50;

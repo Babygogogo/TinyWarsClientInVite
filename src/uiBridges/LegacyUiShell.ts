@@ -11,7 +11,7 @@ import {
     UiBridges_AppUiBridge,
     UiBridges_LegacyScenePanelSync,
     UiBridges_LegacyUiBridgeAdapter,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 type PromiseResult<T> =
     | { readonly ok: true; readonly value: T }

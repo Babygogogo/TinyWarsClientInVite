@@ -18,7 +18,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapSimpleDialogue } from "../../proto/schema/CommonProto/Map/MapSimpleDialogue.ts";
 
 export type OpenData = {

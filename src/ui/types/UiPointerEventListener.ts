@@ -2,7 +2,7 @@ import {
     type Egret_Egret,
     type Ui_Interfaces_IUiComponent,
     type Helpers_PointerInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface UiPointerEventListener {
     ui              : Ui_Interfaces_IUiComponent.IUiComponent;

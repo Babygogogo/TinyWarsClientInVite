@@ -1,7 +1,7 @@
 import {
     Ui_Utils_UiSpring,
     type Ui_Utils_UiSlidingNumber,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiScrollSpring implements Ui_Utils_UiSlidingNumber.ConstrainEase {
     public done = false;

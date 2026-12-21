@@ -7,7 +7,7 @@ import {
     Lang_Constants, Lang_TextType,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const _FLOW_SPEED = 80;
 

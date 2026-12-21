@@ -31,7 +31,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const CONFIRM_INTERVAL_MS = 5000;
 

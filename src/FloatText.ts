@@ -1,7 +1,7 @@
 import {
     UiBridges_AppUiBridge,
     type Lang_TextType,
-} from "./internal.ts";
+} from "./internalLegacy.ts";
 
 export function show(text: string): void {
     UiBridges_AppUiBridge.showToast(text);

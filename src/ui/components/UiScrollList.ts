@@ -9,7 +9,7 @@ import {
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiScrollList<DataForRenderer extends Ui_Types_UiListItemData.UiListItemData>
     extends     Ui_Components_UiScrollerBase.UiScrollerBase

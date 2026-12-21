@@ -29,7 +29,7 @@ import {
     type AuxiliaryTypes_MapFilter,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MapsPerPage           = 50;
 let _pageIndex              = 0;

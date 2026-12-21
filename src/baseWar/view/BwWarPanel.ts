@@ -4,7 +4,7 @@ import {
     Timer_TimerModel,
     type BaseWar_Model_War,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war: BaseWar_Model_War.War;

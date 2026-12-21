@@ -1,6 +1,6 @@
 import {
     type GameConfigs_GameConfig,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface UiCoData {
     gameConfig      : GameConfigs_GameConfig.GameConfig;

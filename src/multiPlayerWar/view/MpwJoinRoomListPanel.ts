@@ -37,7 +37,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     preferredRoomType   : MultiPlayerRooms_Constants.MultiPlayerRoomType;

@@ -4,7 +4,7 @@ import {
     Helpers_Misc,
     Utils_ClientErrorCode,
     type MapEditor_Models_MeWar,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventCondition } from "../../proto/schema/CommonProto/WarEvent/WarEventCondition.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";

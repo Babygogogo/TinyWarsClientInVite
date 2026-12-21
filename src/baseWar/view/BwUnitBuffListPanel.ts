@@ -18,7 +18,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Units_Unit,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { UnitBuff } from "../../proto/schema/CommonProto/Structure/UnitBuff.ts";
 
 export interface OpenData {

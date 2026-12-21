@@ -28,7 +28,7 @@ import {
     Sounds_SoundPlayer,
     Ui_Components_UiPanel,
     Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war     : MapEditor_Models_MeWar.MeWar;

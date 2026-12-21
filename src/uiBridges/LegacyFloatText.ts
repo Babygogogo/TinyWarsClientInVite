@@ -9,7 +9,7 @@ import {
     Ui_Components_UiLabel,
     type Ui_Interfaces_IUiLayer,
     type Lang_TextType,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 const StartY = 100;
 let _container: Ui_Interfaces_IUiLayer.IUiLayer | undefined;

@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MapSortTypeArray = [
     Maps_Constants.SortType.MapName,

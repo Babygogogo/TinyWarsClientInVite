@@ -33,7 +33,7 @@ import {
     Units_UnitViewPool,
     Units_Utils_Common,
     Units_Utils_Serialization,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import type { UnitProductionPermissions } from "../../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileCommonAttributes/UnitProductionPermissions.ts";
 

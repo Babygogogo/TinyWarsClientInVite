@@ -27,7 +27,7 @@ import {
     type Ui_Types_UiSkin,
     type Ui_Types_UiSkinAttrs,
     Ui_Utils_UiSkinAttrHelpers,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const UiSkinDefaultAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs = {
     x                 : 0,

@@ -2,7 +2,7 @@ import {
     Ui_Utils_UiSlidingNumber,
     Numbers_Utils,
     Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 interface TrackPadOptions {
     /** override the easing function when constraining */

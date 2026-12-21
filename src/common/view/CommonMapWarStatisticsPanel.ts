@@ -15,7 +15,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const WarTypeFullArray = [
     WarTypes_Constants.WarTypeId.MrwStd,

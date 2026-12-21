@@ -2,7 +2,7 @@ import {
     Ui_Components_UiListItemRenderer,
     type Ui_Interfaces_IUiTabItemRenderer,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export abstract class UiTabItemRenderer<DataForRenderer extends Ui_Types_UiListItemData.UiListItemData>
     extends     Ui_Components_UiListItemRenderer.UiListItemRenderer<DataForRenderer>

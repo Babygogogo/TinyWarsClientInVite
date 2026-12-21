@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiOpenableComponent,
     type Ui_Interfaces_IUiZoomableMap,
     type WarSettings_PageDataTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = WarSettings_PageDataTypes.WarMapInfoPageData;
 export class Page

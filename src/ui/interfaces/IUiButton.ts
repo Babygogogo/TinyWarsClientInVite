@@ -3,7 +3,7 @@ import {
     type Lang_TextType,
     type Sounds_Constants,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiButton extends Ui_Interfaces_IUiContainer.IUiContainer {
     getIconSource(): string | undefined;

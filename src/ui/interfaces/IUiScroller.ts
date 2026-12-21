@@ -3,7 +3,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollerBase,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiScroller<T extends Ui_Interfaces_IUiContainer.IUiContainer | Ui_Interfaces_IUiLayout.IUiLayout> extends Ui_Interfaces_IUiScrollerBase.IUiScrollerBase {
     initViewport(viewport: T): void;

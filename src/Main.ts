@@ -1,5 +1,5 @@
 import loadingIcon from "./assets/resource/assets/texture/index/loadingIcon.png";
-import { UiBridges_LegacyUiShell } from "./internal.ts";
+import { UiBridges_LegacyUiShell } from "./internalLegacy.ts";
 
 const logoCon = document.getElementById("logoCon");
 if (logoCon) {

@@ -2,7 +2,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiTextInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiPromptedInput extends Ui_Interfaces_IUiContainer.IUiContainer {
     getPromptComponent(): Ui_Interfaces_IUiLabel.IUiLabel | undefined;

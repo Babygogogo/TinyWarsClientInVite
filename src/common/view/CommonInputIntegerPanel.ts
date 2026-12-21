@@ -14,7 +14,7 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     getTitle        : () => string;

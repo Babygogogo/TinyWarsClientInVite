@@ -4,7 +4,7 @@ import {
     Ui_Types_UiVerticalAlign,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiLayoutBase,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 interface RowInfo {
     maxHeight   : number;

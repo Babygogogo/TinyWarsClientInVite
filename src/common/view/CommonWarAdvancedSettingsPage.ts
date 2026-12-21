@@ -21,7 +21,7 @@ import {
     Ui_Components_UiOpenableComponent,
     Ui_Types_UiVerticalAlign,
     type WarSettings_PageDataTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = WarSettings_PageDataTypes.WarAdvancedSettingsPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {

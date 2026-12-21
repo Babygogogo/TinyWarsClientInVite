@@ -4,7 +4,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     type GamePanels_Types,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
 
 let _unsubscribe: (() => void) | null = null;
 

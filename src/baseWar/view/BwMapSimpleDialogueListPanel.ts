@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiScroller,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war     : BaseWar_Model_War.War;

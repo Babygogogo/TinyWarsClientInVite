@@ -13,7 +13,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { UserOpacitySettings } from "../../proto/schema/CommonProto/User/UserOpacitySettings.ts";
 
 export type OpenData = void;

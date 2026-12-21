@@ -16,7 +16,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiPanel,
     type Ui_Interfaces_IUiZoomableMap,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
