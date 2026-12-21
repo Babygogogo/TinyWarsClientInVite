@@ -75,4 +75,5 @@ export interface IUiComponent {
     setUnscaledManualWidth(width: number | undefined): boolean;
     getUnscaledManualHeight(): number | undefined;
     setUnscaledManualHeight(height: number | undefined): boolean;
+    resize?(width: number, height: number): void;
 }

@@ -3,9 +3,6 @@ import {
     ActionPlanners_States_Idle,
     ActionPlanners_States_RequestingPlayerEndTurn,
     AuxiliaryTypes_GridIndex,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Geometries_Utils_Common,
     Graphics_Utils,
     Helpers_ImageSource,
@@ -28,6 +25,7 @@ import {
     Tween_Executor,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
+    UiBridges_AppUiBridge,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_MapSize,
     type BaseWar_Model_BwCursor,
@@ -367,13 +365,13 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
                 if (deltaTime < 500) {
                     return;
                 } else if (deltaTime < 10000) {
-                    FloatText.showLang(Lang_TextType.TextType.A0421);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0421);
                     return;
                 }
                 this._lastSaveMapTime = currentTime;
 
                 if ((war == null) || (war.getIsReviewingMap())) {
-                    FloatText.showLang(Lang_TextType.TextType.A0273);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0273);
                     return;
                 }
                 // if (!war.getIsMapModified()) {
@@ -383,14 +381,14 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
 
                 const slotIndex = war.getMapSlotIndex();
                 if (slotIndex === await MapEditor_Models_MeModel.getReviewingMapSlotIndex()) {
-                    FloatText.showLang(Lang_TextType.TextType.A0422);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0422);
                     return;
                 }
 
                 const mapRawData = await war.serializeForMap();
                 MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData).then(errorCode => {
                     if (errorCode) {
-                        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0304));
+                        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0304));
                     } else {
                         MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
                             slotIndex                 : slotIndex,
@@ -454,10 +452,10 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
                 ((war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) && (war.getPlayerIndexLoggedIn() === war.getPlayerIndexInTurn()))
             ) {
                 if (war.getDrawVoteManager().checkNeedVoteBeforeEndTurn(war.getPlayerIndexInTurn())) {
-                    FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0034));
+                    UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0034));
                     Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
                 } else {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    UiBridges_AppUiBridge.showConfirm({
                         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0036),
                         getContent : () => war.getHintForEndTurn(),
                         callback   : () => ActionPlanners_States_RequestingPlayerEndTurn.RequestingPlayerEndTurn.getInstance().doApplyOnChooseAction(actionPlanner),
