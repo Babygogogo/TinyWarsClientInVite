@@ -209,7 +209,7 @@ const runtime = (async () => {
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -530,7 +530,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -815,7 +815,7 @@ test('RlwRunSummaryPanel acts as read-only popup using default Esc/mask/back clo
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1011,7 +1011,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1254,7 +1254,7 @@ test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1471,7 +1471,7 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -1731,7 +1731,7 @@ test('RlwCampPanel enables shop before Level 1 clear, defaults to shop when init
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1850,7 +1850,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
   const mgmtCtx = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1940,7 +1940,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const listCtx = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -1968,7 +1968,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const cfgCtx = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -2132,7 +2132,7 @@ test('RlwLeaderboardPanel, RlwRunSummaryPanel, and RlwPostBattleConfirmPanel for
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -2340,7 +2340,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -2519,7 +2519,7 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -2908,7 +2908,7 @@ test('RlwCampPanel toggles unit-alt shop section beside reroll, binds all eligib
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },

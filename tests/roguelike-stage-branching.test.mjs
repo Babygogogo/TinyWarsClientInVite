@@ -220,7 +220,7 @@ const runtime = (async () => {
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },

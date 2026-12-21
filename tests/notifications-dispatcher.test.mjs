@@ -63,13 +63,15 @@ import {
     type Egret_Egret,
     Helpers_PointerInput,
     type Ui_Interfaces_IUiEventAgent,
-    type Ui_Types_UiPointerEventListener,
     Networks_Manager,
     Networks_MessageCodes,
     Ui_Types_UiInputEventType,
     Ui_Types_UiCommonEventType,
-    type Ui_Types_UiInputEventListener,
 } from "./internal.ts";
+import type {
+    Ui_Types_UiPointerEventListener,
+    Ui_Types_UiInputEventListener,
+} from "./internalLegacy.ts";
 import type { S } from "./proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
 import type { TaskObjectiveFullData } from "./proto/schema/CommonProto/TaskObjectives/TaskObjectiveFullData.ts";
 import type { WarEventFullData } from "./proto/schema/CommonProto/WarEvent/WarEventFullData.ts";

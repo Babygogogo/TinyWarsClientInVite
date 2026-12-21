@@ -240,10 +240,10 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius,
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 201, EnergyTypeId.Trilogy), false)
 })
 
-test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
+test('AllSkins.json, Dict.ts, and internalLegacy.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
-  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internalLegacy.ts', import.meta.url), 'utf8')
   const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
 
   const expectedPanels = [
@@ -262,7 +262,7 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
     assert.ok(skinKey in allSkins, `Missing skin entry ${skinKey} in AllSkins.json`)
     assert.ok(dictSrc.includes(`${panelName} :`), `Missing Dict entry for ${panelName}`)
     assert.ok(dictSrc.includes(skinKey), `Missing skinName ${skinKey} in Dict.ts`)
-    assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internal.ts`)
+    assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internalLegacy.ts`)
   }
 
   assert.ok(!('rogueLike/views/RlwInitialCoSelectPanel.exml' in allSkins), 'RlwInitialCoSelectPanel.exml should be removed from AllSkins.json')
@@ -431,7 +431,7 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   const ctx = {
     exports: {},
     require(specifier) {
-      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return panelInternal
       if (specifier.includes('/proto/schema/CommonProto/')) return proto
       throw new Error(`Unexpected import ${specifier}`)
     },
@@ -759,7 +759,7 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   const ctx = {
     exports: {},
     require(specifier) {
-      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return panelInternal
       if (specifier.includes('/proto/schema/CommonProto/')) return proto
       throw new Error(`Unexpected import ${specifier}`)
     },
@@ -948,16 +948,16 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   assert.equal(closedPanels.includes(fakeDict.CommonChooseSingleCoIdPanel), true)
 })
 
-test('AllSkins.json, Dict.ts, and internal.ts register RmCampaignCfgPanel and RmCampaignCommandsPanel._btnSetCfg', () => {
+test('AllSkins.json, Dict.ts, and internalLegacy.ts register RmCampaignCfgPanel and RmCampaignCommandsPanel._btnSetCfg', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
-  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internalLegacy.ts', import.meta.url), 'utf8')
 
   const rmCfgSkinKey = 'rogueLike/managements/views/RmCampaignCfgPanel.exml'
   assert.ok(rmCfgSkinKey in allSkins, `Missing skin entry ${rmCfgSkinKey} in AllSkins.json`)
   assert.ok(dictSrc.includes('RmCampaignCfgPanel :'), 'Missing Dict entry for RmCampaignCfgPanel')
   assert.ok(dictSrc.includes(rmCfgSkinKey), `Missing skinName ${rmCfgSkinKey} in Dict.ts`)
-  assert.ok(internalSrc.includes('RogueLike_Managements_Views_RmCampaignCfgPanel'), 'Missing export RogueLike_Managements_Views_RmCampaignCfgPanel in internal.ts')
+  assert.ok(internalSrc.includes('RogueLike_Managements_Views_RmCampaignCfgPanel'), 'Missing export RogueLike_Managements_Views_RmCampaignCfgPanel in internalLegacy.ts')
 
   const rmCfgSkinText = JSON.stringify(allSkins[rmCfgSkinKey])
   for (const id of [

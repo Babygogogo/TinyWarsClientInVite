@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadLegacyInternalModules } from './helpers/load-modules.mjs'
 
-const internalPath = new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const internalLegacyPath = new URL('../src/internalLegacy.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 
 function createDeferred() {
   let resolve
@@ -151,7 +151,7 @@ function createIsolatedHarness() {
       Array,
       Promise,
       require(specifier) {
-        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
         return internal
       },
     }
@@ -602,15 +602,15 @@ test('GamePanels_Manager rolls back state and keeps queue healthy when override 
   assert.equal(manager.checkIsPanelOpen(cfg), true)
 })
 
-test('src/internal.ts exports UiBridges_PanelOverrideRegistry and GamePanels_Dict injects panelId for every entry', async () => {
-  const load = await loadInternalModules({
+test('src/internalLegacy.ts exports UiBridges_PanelOverrideRegistry and GamePanels_Dict injects panelId for every entry', async () => {
+  const load = await loadLegacyInternalModules({
     window: {
       URL,
       Number,
       GAME_VERSION: 'Dor',
     },
   })
-  const internal = await load(internalPath)
+  const internal = await load(internalLegacyPath)
 
   assert.ok(internal.UiBridges_PanelOverrideRegistry)
   const dict = internal.GamePanels_Dict.getDict()
@@ -735,7 +735,7 @@ test('WeEventNameListPanel dispatches WeSelectEvent and WeMainPanel handles it w
     const ctx = {
       exports: {},
       require(specifier) {
-        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
         return internal
       },
     }

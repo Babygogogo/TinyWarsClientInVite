@@ -16,7 +16,12 @@ description: >-
   - Focused test: `node --experimental-vm-modules --test tests/<name>.test.mjs`
   - Full suite: `npm test` | Egret circular-ref check: `npm run testEgretCircleRef`
   - Existing tests include: `co-skill-attack-range.test.mjs`, `co-skill-boarding.test.mjs`, `co-skill-boarding-cost.test.mjs`, `co-skill-fuel-consumption.test.mjs`, `co-skill-luck-range.test.mjs`, `co-skill-self-primary-ammo.test.mjs`, `co-skill-weather-immunity.test.mjs`, `single-player-dual-wars.test.mjs`, `outer-war-executors.test.mjs`, `roguelike-score-and-bonus.test.mjs`, `roguelike-dual-war.test.mjs`, `roguelike-map-validation.test.mjs`, `roguelike-m4-sync.test.mjs`, `roguelike-m5-ui.test.mjs`, `roguelike-m6-regression.test.mjs`.
-- **Import convention**: Application implementation imports must continue to use `src/internal.ts` (export order is significant: eager dependencies must precede consumers).
+- **Import convention**: Application implementation imports use the dual barrels enforced by `tests/internal-modules.test.mjs` (export order is significant in both: eager dependencies must precede consumers):
+  - Core and board modules import only from `src/internal.ts` (never `src/internalLegacy.ts`, including `import type`).
+  - Legacy UI panels, widgets, and shell modules import only from `src/internalLegacy.ts` (re-exports `./internal.ts`). Never add new legacy panels/widgets back into `src/internal.ts`.
+- **Test module loaders**:
+  - `loadInternalModules()` in `tests/helpers/load-modules.mjs` loads only `src/internal.ts` (fast Core-only default for unit tests).
+  - `loadLegacyInternalModules()` in `tests/helpers/load-modules.mjs` (or `loadModules("internalLegacy.ts")` in `tests/module-loader.mjs`) loads `src/internalLegacy.ts` for tests that require legacy panels, widgets, or shell at runtime.
 - **Node VM test loader caveat (`tests/module-loader.mjs`)**: Does not evaluate arbitrary Vite asset URL imports (such as `?url&no-inline`). If unrelated app initialization blocks a focused test, follow existing isolated source/schema-loading patterns in `tests/`, report the limitation, and never claim the full suite passed.
 
 ## Server (`TinyWarsGameServerCs` — .NET 10, Orleans 9.1.2)

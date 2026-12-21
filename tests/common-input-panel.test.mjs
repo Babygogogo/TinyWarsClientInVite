@@ -69,7 +69,7 @@ function createHarness() {
   const ctx = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) {
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) {
         return internal
       }
       throw new Error(`Unexpected require: ${specifier}`)

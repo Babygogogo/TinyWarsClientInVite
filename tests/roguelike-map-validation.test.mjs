@@ -994,7 +994,7 @@ test('MeRlwDifficultyPlayerTalentPanel splits selected/clear on left and availab
   const context = {
     exports: {},
     require(specifier) {
-      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return panelInternal
       throw new Error(`Unexpected import ${specifier}`)
     },
   }

@@ -832,7 +832,7 @@ test('BwTalentDrawPanel displays updated RogueLike description and shows expecte
   const panelContext = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return mockInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return mockInternal
       return { WoContainer: { fromJson: v => v } }
     },
   }

@@ -5,16 +5,16 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { loadInternalModules, loadModules } from './helpers/load-modules.mjs'
+import { loadLegacyInternalModules, loadModules } from './helpers/load-modules.mjs'
 
 const sourceDirectory = fileURLToPath(new URL('../src/', import.meta.url))
-const internalFile = path.join(sourceDirectory, 'internal.ts')
+const internalLegacyFile = path.join(sourceDirectory, 'internalLegacy.ts')
 
 const runtime = (async () => {
-  const loadInternal = await loadInternalModules({
+  const loadInternal = await loadLegacyInternalModules({
     window: { URL, Number, GAME_VERSION: 'Test' },
   })
-  const internal = await loadInternal(internalFile)
+  const internal = await loadInternal(internalLegacyFile)
   const loadProto = await loadModules(path.join(sourceDirectory, 'proto/schema/CommonProto/WarSerialization/SerialPlayer.ts'))
   const proto = {}
   for (const name of [
@@ -57,7 +57,7 @@ test('CommonCoListPanel routes talent button to SpwPlayerTalentPanel only for Si
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return fakeInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return fakeInternal
       throw new Error(`Unexpected require: ${specifier}`)
     },
   }

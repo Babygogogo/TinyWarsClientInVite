@@ -32,7 +32,7 @@ function loadTranspiledModule(relPath, internalMock) {
     JSON,
     console,
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) {
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) {
         return internalMock
       }
       throw new Error(`Unexpected require: ${specifier}`)

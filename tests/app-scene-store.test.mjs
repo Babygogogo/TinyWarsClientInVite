@@ -48,7 +48,7 @@ function createIsolatedSceneSync() {
     const ctx = {
       exports: {},
       require(specifier) {
-        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
         return internal
       },
     }

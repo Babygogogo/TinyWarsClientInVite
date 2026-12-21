@@ -20,7 +20,7 @@ function loadTsModule(relPath, internal) {
       if (specifier.includes('/proto/schema/CommonProto/Structure/GridIndex')) {
         return { GridIndex: { fromJson: raw => raw } }
       }
-      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
       return internal
     },
   }

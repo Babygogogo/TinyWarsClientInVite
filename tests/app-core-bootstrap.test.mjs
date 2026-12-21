@@ -1021,7 +1021,7 @@ function createLegacyShellHarness(overrides = {}) {
       warn: (...args) => loggerWarnings.push(args),
     },
     require(specifier) {
-      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      assert.match(specifier, /\/internalLegacy(?:\.ts)?$/)
       return internal
     },
   }
@@ -1382,4 +1382,123 @@ test('Main.ts is decoupled from Egret DisplayObjectContainer/runEgret and remove
     assert.equal(mainSource.includes(forbidden), false, `Main.ts must not reference ${forbidden}`)
   }
   assert.equal(mainSource.includes('UiBridges_LegacyUiShell.startLegacyApp()'), true)
+})
+
+test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, and renders a working Retry button on load failure', async () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('Main.ts', mainSource, ts.ScriptTarget.Latest, true)
+  for (const stmt of ast.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      assert.equal(
+        stmt.moduleSpecifier.text.includes('internalLegacy'),
+        false,
+        `Main.ts must not statically import ${stmt.moduleSpecifier.text}`,
+      )
+    }
+  }
+
+  const transpiled = ts.transpileModule(mainSource, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText
+
+  const logoStyle = {}
+  const loadingChildrenHistory = []
+  let latestRetryButton = null
+  const consoleErrors = []
+  let importAttempts = 0
+  let startCalls = 0
+
+  const loadingText = {
+    replaceChildren(...items) {
+      loadingChildrenHistory.push(items)
+    },
+  }
+  const doc = {
+    getElementById(id) {
+      if (id === 'logoCon') return { style: logoStyle }
+      if (id === 'loadingTxt') return loadingText
+      return null
+    },
+    createElement(tag) {
+      assert.equal(tag, 'button')
+      const btn = { textContent: '', disabled: false, onclick: null }
+      latestRetryButton = btn
+      return btn
+    },
+  }
+  const context = vm.createContext({
+    document: doc,
+    console: {
+      ...console,
+      error: (...args) => consoleErrors.push(args),
+    },
+  })
+
+  const iconModule = new vm.SyntheticModule(['default'], function () {
+    this.setExport('default', 'mock://loading-icon.png')
+  }, { context, identifier: 'loadingIcon.png' })
+
+  const legacyModule = new vm.SyntheticModule(['UiBridges_LegacyUiShell'], function () {
+    this.setExport('UiBridges_LegacyUiShell', {
+      startLegacyApp: async () => {
+        ++startCalls
+      },
+    })
+  }, { context, identifier: './internalLegacy.ts' })
+
+  const mainModule = new vm.SourceTextModule(transpiled, {
+    context,
+    identifier: 'Main.ts',
+    importModuleDynamically: async specifier => {
+      assert.equal(specifier, './internalLegacy.ts')
+      ++importAttempts
+      if (importAttempts === 1) {
+        throw new Error('chunk 404')
+      }
+      if (legacyModule.status === 'unlinked') {
+        await legacyModule.link(() => {
+          throw new Error('Unexpected link inside mock legacyModule')
+        })
+      }
+      if (legacyModule.status === 'linked') {
+        await legacyModule.evaluate()
+      }
+      return legacyModule
+    },
+  })
+
+  await mainModule.link(specifier => {
+    if (specifier.includes('loadingIcon.png')) return iconModule
+    throw new Error(`Unexpected static import from Main.ts: ${specifier}`)
+  })
+  await mainModule.evaluate()
+
+  // Logo background is set synchronously before dynamic import settles.
+  assert.equal(logoStyle.backgroundImage, 'url(mock://loading-icon.png)')
+
+  // Wait for first failed dynamic import handling.
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(importAttempts, 1)
+  assert.equal(startCalls, 0)
+  assert.equal(consoleErrors.length, 1)
+  assert.ok(latestRetryButton)
+  assert.equal(latestRetryButton.textContent, 'Retry')
+  assert.match(String(loadingChildrenHistory[0][0]), /Failed to load application/)
+  assert.equal(loadingChildrenHistory[0][1], latestRetryButton)
+
+  // Click Retry -> button disabled, "Retrying..." shown, second attempt succeeds and starts legacy app.
+  latestRetryButton.onclick()
+  assert.equal(latestRetryButton.disabled, true)
+  assert.deepEqual(loadingChildrenHistory[1], ['Retrying...'])
+
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(importAttempts, 2)
+  assert.equal(startCalls, 1)
 })

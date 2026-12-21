@@ -25,7 +25,7 @@ function loadTranspiledModule(relPath, internalMock, extraGlobals = {}) {
     JSON,
     console,
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) {
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) {
         return internalMock
       }
       if (/\/LanguageText\.ts$/.test(specifier)) {

@@ -12,7 +12,7 @@ function loadModule(filename, dependencies, proto = {}) {
   const ctx = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return dependencies
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return dependencies
       assert.match(specifier, /\/proto\//)
       return proto
     },
