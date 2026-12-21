@@ -1,4 +1,7 @@
 import {
+    AppSessions_AuthUserStore,
+    AppSessions_LangStore,
+    AppSessions_NetworkStore,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
@@ -258,6 +261,10 @@ export function resetForTest(): void {
         Networks_Manager.setFeedbackHandler(null);
         _didSetFeedbackHandler = false;
     }
+
+    AppSessions_NetworkStore.reset();
+    AppSessions_LangStore.reset();
+    AppSessions_AuthUserStore.reset();
 }
 
 function _checkCanFirstGoToLobby(): boolean {

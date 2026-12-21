@@ -30,6 +30,7 @@ export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts
 export * as AppSessions_SceneTypes from "./appSessions/SceneTypes.ts";
 export * as AppSessions_SceneStore from "./appSessions/SceneStore.ts";
 export * as AppSessions_NetworkStore from "./appSessions/NetworkStore.ts";
+export * as AppSessions_AuthUserStore from "./appSessions/AuthUserStore.ts";
 export * as ActionPlanners_ActionPlanner from "./actionPlanners/ActionPlanner.ts";
 export * as Graphics_Constants from "./graphics/Constants.ts";
 export * as Ui_Components_UiOpenableComponent from "./ui/components/UiOpenableComponent.ts";

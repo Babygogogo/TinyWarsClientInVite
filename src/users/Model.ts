@@ -1,9 +1,9 @@
 import {
+    AppSessions_AuthUserStore,
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
     Chat_Gateway,
     Common_Model_CommonModel,
-    UiBridges_AppUiBridge,
     GameVersions_Constants,
     GameVersions_Utils,
     Graphics_Constants,
@@ -14,6 +14,7 @@ import {
     LocalData_Storage,
     Notifications_Dispatcher,
     Sounds_Constants,
+    UiBridges_AppUiBridge,
     Users_Constants,
     Users_Proxy,
     Utils_ClientErrorCode,
@@ -81,12 +82,92 @@ export function init(): void {
     ], null);
 }
 
+function _abortPendingUserAccessors(): void {
+    _userPublicInfoAccessor.abortPending();
+    _userBriefInfoAccessor.abortPending();
+    _userOnlineStateAccessor.abortPending();
+}
+
+function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
+    if ((typeof window !== "undefined") && (GameVersions_Utils.getGameEssentialConfig(window.GAME_VERSION) != null)) {
+        return getSelfSettingsTextureVersion();
+    }
+    return getSelfSettings()?.getUnitAndTileTextureVersion() ?? Graphics_Constants.TextureVersionId.V0;
+}
+
+function _syncAuthUserStore(forceBumpRevision = false): void {
+    const selfInfo        = getSelfInfo();
+    const selfComplexInfo = getSelfUserComplexInfo();
+    const privilege       = getSelfUserPrivilege();
+    const rawDiscordInfo  = getSelfDiscordInfo();
+    const rawOpacity      = getSelfSettingsOpacitySettings();
+
+    AppSessions_AuthUserStore.applyProjection({
+        auth : {
+            isLoggedIn      : getIsLoggedIn(),
+            userId          : getSelfUserId() ?? null,
+            account         : getSelfAccount() ?? null,
+            isSilentAccount : getIsSelfSilentAccount(),
+        },
+        profile : {
+            nickname                      : getSelfNickname() ?? null,
+            avatarId                      : getSelfAvatarId() ?? null,
+            emailAddress                  : selfInfo?.getEmailAddress() ?? null,
+            unverifiedEmailAddress        : selfComplexInfo?.getUnverifiedEmailAddress() ?? null,
+            emailVerificationEndTimestamp : selfComplexInfo?.getEmailVerificationEndTimestamp() ?? null,
+            showMedalIdArray              : getSelfShowMedalIdArray(),
+            discordInfo                   : rawDiscordInfo == null
+                ? null
+                : {
+                    discordId                   : rawDiscordInfo.getDiscordId() ?? null,
+                    ignoreRankPhaseNotification : !!rawDiscordInfo.getIgnoreRankPhaseNotification(),
+                    ignoreTurnNotification      : !!rawDiscordInfo.getIgnoreTurnNotification(),
+                    ignoreRoomNotification      : !!rawDiscordInfo.getIgnoreRoomNotification(),
+                },
+        },
+        privileges : {
+            isAdmin                : getIsSelfAdmin(),
+            isMapCommittee         : getIsSelfMapCommittee(),
+            isChangeLogEditor      : !!privilege?.getIsChangeLogEditor(),
+            isChatManager          : getIsSelfChatManager(),
+            isAutoTourneyCommittee : getIsSelfAutoTourneyCommittee(),
+            isCampaignManager      : getIsSelfCampaignManager(),
+            isRogueLikeManager     : getIsSelfRogueLikeManager(),
+        },
+        settings : {
+            textureVersion                : _getProjectedTextureVersion(),
+            isSetPathMode                 : getSelfSettingsIsSetPathMode(),
+            isShowGridBorder              : getSelfSettingsIsShowGridBorder(),
+            isAutoScrollMap               : getSelfSettingsIsAutoScrollMap(),
+            isUnitFlickeringOnFullEnergy  : getSelfSettingsIsUnitFlickeringOnFullEnergy(),
+            isReplayResultVisible         : getSelfSettingsIsReplayResultVisible(),
+            canAcceptNotFollowingMessages : getSelfSettingsCanAcceptNotFollowingMessages(),
+            unitMoveAniSpeedMultiplierPct : getSelfSettingsUnitMoveAniSpeedMultiplierPct(),
+            isScreenVibrationEnabled      : getSelfSettingsIsScreenVibrationEnabled(),
+            lobbyBgmCode                  : getSelfSettingsBgmCodeForLobby(),
+            mapEditorBgmCode              : getSelfSettingsBgmCodeForMapEditor(),
+            mapEditorAutoSaveTime         : getSelfMapEditorAutoSaveTime() ?? null,
+            opacitySettings               : rawOpacity == null
+                ? null
+                : {
+                    tileBaseOpacity       : rawOpacity.getTileBaseOpacity() ?? null,
+                    tileDecorationOpacity : rawOpacity.getTileDecorationOpacity() ?? null,
+                    tileObjectOpacity     : rawOpacity.getTileObjectOpacity() ?? null,
+                    unitOpacity           : rawOpacity.getUnitOpacity() ?? null,
+                },
+        },
+        forceBumpRevision : forceBumpRevision,
+    });
+}
+
 export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
-    setSelfAccount(null);
+    _selfAccount = null;
     setSelfPassword(null);
     setSelfSilentLoginToken(null);
+    _abortPendingUserAccessors();
+    _syncAuthUserStore();
 }
 
 function setIsLoggedIn(isLoggedIn: boolean): void {
@@ -112,6 +193,7 @@ export function getSelfUserId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
 
 export function setSelfAccount(account: string | null): void {
     _selfAccount = account;
+    _syncAuthUserStore();
 }
 export function getSelfAccount(): string | null {
     return _selfAccount;
@@ -177,6 +259,7 @@ export function getSelfAvatarId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<num
 }
 export function setSelfAvatarId(avatarId: number): void {
     getSelfInfo()?.getUserComplexInfo()?.setAvatarId(avatarId);
+    _syncAuthUserStore();
 }
 
 export function getSelfShowMedalIdArray(): number[] {
@@ -188,6 +271,7 @@ export function getSelfMapEditorAutoSaveTime(): AuxiliaryTypes_AuxiliaryTypes.Un
 }
 export function setSelfMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
     getSelfInfo()?.getUserComplexInfo()?.setMapEditorAutoSaveTime(time);
+    _syncAuthUserStore();
 }
 
 export function getSelfDiscordInfo(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserDiscordInfo> {
@@ -297,6 +381,7 @@ export function setSelfSettingsOpacitySettings(opacitySettings: UserOpacitySetti
     }
 
     selfSettings.setOpacitySettings(opacitySettings);
+    _syncAuthUserStore();
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 export function reqTickSelfSettingsUnitOpacity(): void {
@@ -327,6 +412,7 @@ function mergeSelfSettingsOpacitySettings(newOpacitySettings: UserOpacitySetting
         currentOpacitySettings.setUnitOpacity(newOpacitySettings.getUnitOpacity() ?? currentOpacitySettings.getUnitOpacity());
     }
 
+    _syncAuthUserStore();
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 
@@ -394,6 +480,8 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
             highScore           : highScore,
         }));
     }
+
+    _syncAuthUserStore(true);
 }
 
 export function updateOnMsgUserLogin(data: UserLoginResponse): void {
@@ -405,6 +493,7 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
         setSelfInfo(userSelfInfo);
     }
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
@@ -412,7 +501,7 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
 }
 export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
     setIsLoggedIn(true);
-    setSelfAccount(null);
+    _selfAccount = null;
     setSelfPassword(null);
 
     const userSelfInfo = data.getUserSelfInfo();
@@ -426,6 +515,7 @@ export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void 
         setSelfSilentLoginToken(silentToken);
     }
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
@@ -445,12 +535,13 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
 
     const account = data.getAccount();
     if (account) {
-        setSelfAccount(account);
+        _selfAccount = account;
         LocalData_Storage.setAccount(account);
     }
 
     setSelfSilentLoginToken(null);
     LocalData_Storage.clearSilentLoginToken();
+    _syncAuthUserStore();
 }
 
 export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
@@ -492,15 +583,18 @@ export function updateOnFailedMsgUserGetBriefInfo(data: UserGetBriefInfoResponse
 export function updateOnMsgUserSetNickname(data: UserSetNicknameResponse): void {
     setSelfNickname(Helpers_Misc.getExisted(data.getNickname()));
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
 }
 export function updateOnMsgUserSetDiscordInfo(data: UserSetDiscordInfoResponse): void {
     setSelfDiscordInfo(data.getDiscordInfo());
+    _syncAuthUserStore();
 }
 export function updateOnMsgGmSetUserPrivilege(data: GmSetUserPrivilegeResponse): void {
     const userId = data.getUserId() ?? 0;
     if (userId === getSelfUserId()) {
         setSelfUserPrivilege(data.getUserPrivilege() ?? new UserPrivilege());
+        _syncAuthUserStore();
     }
 }
 export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void {
@@ -533,6 +627,8 @@ export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void 
         const opacitySettings = newSettings.getOpacitySettings();
         if (opacitySettings != null) {
             mergeSelfSettingsOpacitySettings(opacitySettings);
+        } else {
+            _syncAuthUserStore();
         }
     }
 
@@ -579,6 +675,8 @@ export function updateOnMsgUserSetMapRating(data: UserSetMapRatingResponse): voi
             rating      : rating,
         }));
     }
+
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserSetAvatarId(data: UserSetAvatarIdResponse): void {
     setSelfAvatarId(Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00));
@@ -610,6 +708,8 @@ export function updateOnMsgUserSetCoBgmSettings(data: UserSetCoBgmSettingsRespon
             }));
         }
     }
+
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettingsResponse): void {
     const selfSettings = getSelfSettings();
@@ -631,6 +731,8 @@ export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettings
             oldSceneBgmSettings.setMapEditorBgmCode(mapEditorBgmCode);
         }
     }
+
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetRelation(data: UserSetRelationResponse): void {
     const selfInfo = getSelfInfo();
@@ -653,6 +755,8 @@ export function updateOnMsgUserSetRelation(data: UserSetRelationResponse): void 
     } else {
         Helpers_Collection.deleteElementFromList(blockingUserIdArray, userId);
     }
+
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArrayResponse): void {
     const selfInfo = getSelfInfo();
@@ -661,6 +765,7 @@ export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArray
     }
 
     selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(data.getShowMedalIdArray());
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavoriteReplayIdArrayResponse): void {
     const info = getSelfUserComplexInfo();
@@ -676,6 +781,7 @@ export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavor
         replayIdSet.delete(replayId);
     }
     info.setFavoriteReplayIdArray([...replayIdSet]);
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserRequestEmailVerificationCode(data: UserRequestEmailVerificationCodeResponse): void {
     const selfInfo = getSelfInfo();
@@ -683,12 +789,14 @@ export function updateOnMsgUserRequestEmailVerificationCode(data: UserRequestEma
         const complexInfo = selfInfo.createIfNotExistsUserComplexInfo();
         complexInfo.setUnverifiedEmailAddress(data.getEmailAddress());
         complexInfo.setEmailVerificationEndTimestamp(data.getEndTimestamp());
+        _syncAuthUserStore();
     }
 }
 export function updateOnMsgUserVerifyEmail(data: UserVerifyEmailResponse): void {
     const info = getSelfInfo();
     if (info) {
         info.setEmailAddress(data.getEmailAddress());
+        _syncAuthUserStore();
     }
 }
 
@@ -713,6 +821,8 @@ export function updateOnMsgCampaignGetScore(data:CampaignGetScoreResponse): void
 
 function _onNotifyNetworkDisconnected(): void {
     setIsLoggedIn(false);
+    _abortPendingUserAccessors();
+    _syncAuthUserStore();
 }
 function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {
     const reason = (data.msg).getReason();
@@ -725,6 +835,7 @@ function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogo
     }
 
     setIsLoggedIn(false);
+    _syncAuthUserStore();
 }
 
 function _updateDocumentTitle(): void {

@@ -23,6 +23,9 @@ function createIsolatedAppCore() {
   let warSessionInstallCalls = 0
   let warSessionUninstallCalls = 0
   let warSessionResetCalls = 0
+  let networkStoreResetCalls = 0
+  let langStoreResetCalls = 0
+  let authUserStoreResetCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -150,6 +153,24 @@ function createIsolatedAppCore() {
         events.push('AppSessions_WarSessionController.resetForTest')
       },
     },
+    AppSessions_NetworkStore: {
+      reset: () => {
+        ++networkStoreResetCalls
+        events.push('AppSessions_NetworkStore.reset')
+      },
+    },
+    AppSessions_LangStore: {
+      reset: () => {
+        ++langStoreResetCalls
+        events.push('AppSessions_LangStore.reset')
+      },
+    },
+    AppSessions_AuthUserStore: {
+      reset: () => {
+        ++authUserStoreResetCalls
+        events.push('AppSessions_AuthUserStore.reset')
+      },
+    },
   }
 
   for (const name of [
@@ -231,6 +252,9 @@ function createIsolatedAppCore() {
     getWarSessionInstallCalls() { return warSessionInstallCalls },
     getWarSessionUninstallCalls() { return warSessionUninstallCalls },
     getWarSessionResetCalls() { return warSessionResetCalls },
+    getNetworkStoreResetCalls() { return networkStoreResetCalls },
+    getLangStoreResetCalls() { return langStoreResetCalls },
+    getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_SceneStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
@@ -288,6 +312,9 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getCompatDisableBackCalls(), 1)
   assert.equal(env.getWarSessionUninstallCalls(), 1)
   assert.equal(env.getWarSessionResetCalls(), 1)
+  assert.equal(env.getNetworkStoreResetCalls(), 1)
+  assert.equal(env.getLangStoreResetCalls(), 1)
+  assert.equal(env.getAuthUserStoreResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({
@@ -569,6 +596,9 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const store = internal.AppSessions_SceneStore
   const dispatcher = internal.Notifications_Dispatcher
   const usersModel = internal.Users_Model
+  const networkStore = internal.AppSessions_NetworkStore
+  const langStore = internal.AppSessions_LangStore
+  const authUserStore = internal.AppSessions_AuthUserStore
   const resManager = internal.ResManager
   const egretHost = internal.Stages_EgretHost
 
@@ -664,6 +694,41 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
     assert.equal(store.getCurrentScene().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
+
+    // Dirty base stores and attach subscribers; resetForTest() must reset snapshots and clear listeners.
+    let networkCalled = false
+    let langCalled = false
+    let authCalled = false
+    networkStore.subscribe(() => { networkCalled = true })
+    langStore.subscribe(() => { langCalled = true })
+    authUserStore.subscribe(() => { authCalled = true })
+    networkStore.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
+    langStore.setLanguageType(internal.Lang_Constants.LanguageType.English)
+    langStore.setTextLoaded(true)
+    usersModel.setSelfAccount('dirty-account')
+    assert.ok(networkStore.getSnapshot().revision > 0)
+    assert.ok(langStore.getSnapshot().revision > 0)
+    assert.ok(authUserStore.getSnapshot().revision > 0)
+
+    networkCalled = false
+    langCalled = false
+    authCalled = false
+    core.resetForTest()
+    assert.equal(networkStore.getSnapshot().revision, 0)
+    assert.equal(networkStore.getSnapshot().status, 'idle')
+    assert.equal(langStore.getSnapshot().revision, 0)
+    assert.equal(langStore.getSnapshot().isTextLoaded, false)
+    assert.equal(authUserStore.getSnapshot().revision, 0)
+    assert.equal(authUserStore.getSnapshot().auth.account, null)
+    assert.equal(networkCalled, false)
+    assert.equal(langCalled, false)
+    assert.equal(authCalled, false)
+    networkStore.updateState({ status: 'connecting' })
+    langStore.setTextLoaded(true)
+    authUserStore.applyProjection({ ...authUserStore.getSnapshot(), forceBumpRevision: true })
+    assert.equal(networkCalled, false)
+    assert.equal(langCalled, false)
+    assert.equal(authCalled, false)
   } finally {
     core.resetForTest()
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
