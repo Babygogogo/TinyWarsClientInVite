@@ -131,9 +131,25 @@ function createIsolatedHarness() {
     Logger: {
       warn: msg => logs.push(msg),
     },
+    Graphics_Constants: {
+      DisplayLayerId: {
+        Top: 0,
+        FloatText: 1,
+        Notify1: 2,
+        Notify0: 3,
+        Hud3: 4,
+        Hud2: 5,
+        Hud1: 6,
+        Hud0: 7,
+        Scene: 8,
+        Bottom: 9,
+      },
+    },
   }
 
   const files = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
     ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
     ['GamePanels_Manager', 'gamePanels/Manager'],
   ]
@@ -149,6 +165,8 @@ function createIsolatedHarness() {
       Map,
       Set,
       Array,
+      Object,
+      Boolean,
       Promise,
       require(specifier) {
         assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
@@ -162,6 +180,7 @@ function createIsolatedHarness() {
   return {
     registry: internal.UiBridges_PanelOverrideRegistry,
     manager: internal.GamePanels_Manager,
+    surfaceBridge: internal.UiBridges_CanvasSurfaceBridge,
     stageCalls,
     logs,
     createdPanels,

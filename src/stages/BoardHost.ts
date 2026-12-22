@@ -14,6 +14,7 @@ import {
     Tween_Executor,
     type Ui_Interfaces_IUiLayer,
     UiBridges_BoardCameraBridge,
+    UiBridges_CanvasSurfaceBridge,
 } from "../internal.ts";
 
 export interface BoardHostRuntimeAdapter {
@@ -280,6 +281,7 @@ function _unmountCurrentView(): void {
     _mountedWar     = null;
     _mountedWarView = null;
     _mountedLayer   = null;
+    UiBridges_CanvasSurfaceBridge.setBoardActive(false);
 
     if (view == null) {
         return;
@@ -330,6 +332,7 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
     _mountedWar     = war;
     _mountedWarView = warView;
     _mountedLayer   = sceneLayer;
+    UiBridges_CanvasSurfaceBridge.setBoardActive(true);
 
     warView.setLegacyPersistentTextVisible(_isLegacyPersistentTextVisible);
     _applyCurrentSafeAreaToView(warView);

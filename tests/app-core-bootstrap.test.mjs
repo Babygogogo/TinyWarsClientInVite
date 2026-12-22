@@ -890,16 +890,90 @@ function createLegacyShellHarness(overrides = {}) {
   }
   vm.runInNewContext(appUiBridgeCompiled, bridgeCtx)
 
+  const domHostUnsubscribeCount = []
   const leaseReleaseCount = []
   const sceneSyncUnsubscribeCount = []
   const boardHostUnsubscribeCount = []
   const mapPreviewHostUnsubscribeCount = []
+  const exemptPanelIdHistory = []
   let registeredStageScaleApplier = null
   const stageScaleApplierHistory = []
   let isBooted = false
 
+  const domHostDeps = {
+    Stages_EgretHost: {
+      getSnapshot: () => ({
+        isBooted,
+        isConfigLoaded: false,
+        isLegacySkinsLoaded: false,
+        isLegacyMainLoaded: false,
+        activeRenderLeaseCount: 0,
+        isRenderLoopAttached: false,
+        revision: 0,
+      }),
+      subscribe: () => () => {},
+    },
+    UiBridges_MapPreviewBridge: {
+      getSnapshot: () => ({
+        isOpen: false,
+        isReady: false,
+        transformId: 0,
+        safeAreaStage: { left: 0, right: 0, top: 0, bottom: 0 },
+        backdropEnabled: false,
+        revision: 0,
+      }),
+      subscribe: () => () => {},
+    },
+    UiBridges_CanvasSurfaceBridge: {
+      setCanvasActive: () => {},
+      setMapPreviewActive: () => {},
+    },
+  }
+  const domHostCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/stages/DomHost.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const domHostCtx = {
+    exports: {},
+    document: documentObj,
+    window: windowObj,
+    Object,
+    Boolean,
+    Promise,
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return domHostDeps
+    },
+  }
+  vm.runInNewContext(domHostCompiled, domHostCtx)
+  const domHost = domHostCtx.exports
+
   Object.assign(internal, {
     UiBridges_AppUiBridge: bridgeCtx.exports,
+    GamePanels_Manager: {
+      setYieldExemptPanelIds: panelIds => {
+        const copy = Array.from(panelIds)
+        exemptPanelIdHistory.push(copy)
+        calls.push({ type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: copy })
+      },
+      clearLegacyForegroundPanelReport: () => {
+        calls.push('GamePanels_Manager.clearLegacyForegroundPanelReport')
+      },
+    },
+    Stages_DomHost: {
+      ...domHost,
+      install: () => {
+        calls.push('Stages_DomHost.install')
+        const idx = domHostUnsubscribeCount.length
+        domHostUnsubscribeCount.push(0)
+        const unsub = domHost.install()
+        return () => {
+          ++domHostUnsubscribeCount[idx]
+          calls.push('Stages_DomHost.unsubscribe')
+          unsub()
+        }
+      },
+    },
     UiBridges_LegacyUiBridgeAdapter: {
       install: () => calls.push('LegacyUiBridgeAdapter.install'),
     },
@@ -1035,10 +1109,12 @@ function createLegacyShellHarness(overrides = {}) {
     loggerWarnings,
     loadingText,
     createdButtons,
+    domHostUnsubscribeCount,
     leaseReleaseCount,
     sceneSyncUnsubscribeCount,
     boardHostUnsubscribeCount,
     mapPreviewHostUnsubscribeCount,
+    exemptPanelIdHistory,
     getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
     stageScaleApplierHistory,
     isOutLoadingRemoved: () => outLoadingRemoved,
@@ -1053,6 +1129,8 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   h.shell.install()
 
   assert.deepEqual(h.calls, [
+    'Stages_DomHost.install',
+    { type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: ['BroadcastPanel'] },
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
     'Stages_BoardHost.install',
@@ -1062,6 +1140,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     'UiSizerHelpers.init',
     'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
   ])
+  assert.deepEqual(h.domHostUnsubscribeCount, [0])
   assert.deepEqual(h.leaseReleaseCount, [0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [0])
@@ -1073,14 +1152,21 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
 
   h.shell.uninstallForTest()
   h.shell.uninstallForTest()
+  assert.deepEqual(h.domHostUnsubscribeCount, [1])
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1])
   assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1])
+  assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
   assert.equal(h.getRegisteredStageScaleApplier(), null)
   assert.equal(h.stageScaleApplierHistory.length, 2)
+  assert.ok(h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport') >= 0)
+  assert.ok(h.calls.indexOf('Stages_DomHost.unsubscribe') > h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
+  const clearExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setYieldExemptPanelIds' && c.panelIds.length === 0)
+  assert.ok(clearExemptIdx >= 0 && clearExemptIdx < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
 
   h.shell.install()
+  assert.deepEqual(h.domHostUnsubscribeCount, [1, 0])
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
   assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])

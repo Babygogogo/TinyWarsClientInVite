@@ -2,9 +2,11 @@ import {
     AppSessions_AppCore,
     AppSessions_LocalSettingsController,
     BaseWar_View_BwWarHudCoordinator,
+    GamePanels_Manager,
     LocalData_Storage,
     Logger,
     Stages_BoardHost,
+    Stages_DomHost,
     Stages_EgretHost,
     Stages_MapPreviewHost,
     Ui_Utils_UiSizerHelpers,
@@ -18,6 +20,7 @@ type PromiseResult<T> =
     | { readonly ok: false; readonly error: unknown };
 
 let _isInstalled = false;
+let _uninstallDomHost: (() => void) | null = null;
 let _releaseRenderLease: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
 let _unsubscribeBoardHost: (() => void) | null = null;
@@ -29,6 +32,8 @@ export function install(): void {
     }
     _isInstalled = true;
 
+    _uninstallDomHost = Stages_DomHost.install();
+    GamePanels_Manager.setYieldExemptPanelIds(["BroadcastPanel"]);
     UiBridges_LegacyUiBridgeAdapter.install();
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
     _unsubscribeBoardHost = Stages_BoardHost.install();
@@ -62,6 +67,13 @@ export function uninstallForTest(): void {
     const unsubscribeSceneSync = _unsubscribeSceneSync;
     _unsubscribeSceneSync = null;
     unsubscribeSceneSync?.();
+
+    GamePanels_Manager.setYieldExemptPanelIds([]);
+    GamePanels_Manager.clearLegacyForegroundPanelReport();
+
+    const uninstallDomHost = _uninstallDomHost;
+    _uninstallDomHost = null;
+    uninstallDomHost?.();
 }
 
 export async function loadLegacyMainResourcesWithRetry(): Promise<boolean> {
@@ -119,7 +131,7 @@ export async function startLegacyApp(): Promise<void> {
                 Stages_EgretHost.applyStageScale(LocalData_Storage.getStageScale());
                 didApplyStageScale = true;
             }
-            _removeLoadingDom();
+            Stages_DomHost.dismissLoadingOverlay();
         },
     });
     if (didLangTextFail) {
@@ -146,22 +158,10 @@ async function _waitForLegacyUiReadyWithRetry(initialPromise: Promise<PromiseRes
     let result = await initialPromise;
     while (!result.ok) {
         console.error("Failed to load legacy UI resources.", result.error);
-        const doc = typeof document !== "undefined" ? document : null;
-        const loadingText = doc?.getElementById("loadingTxt") ?? null;
-        if (!loadingText) {
+        const didRetry = await Stages_DomHost.waitForLoadingRetry("Failed to load UI resources. Please retry.");
+        if (!didRetry) {
             throw result.error;
         }
-
-        await new Promise<void>(resolve => {
-            const retryButton = doc!.createElement("button");
-            retryButton.textContent = "Retry";
-            retryButton.onclick = () => {
-                retryButton.disabled = true;
-                loadingText.replaceChildren("Retrying...");
-                resolve();
-            };
-            loadingText.replaceChildren("Failed to load UI resources. Please retry. ", retryButton);
-        });
 
         result = await _wrapPromiseResult(Stages_EgretHost.ensureLegacyUiReady());
     }
@@ -169,28 +169,8 @@ async function _waitForLegacyUiReadyWithRetry(initialPromise: Promise<PromiseRes
 
 function _handleLangTextError(error: unknown): void {
     console.error("Failed to load CommonText.", error);
-    const doc = typeof document !== "undefined" ? document : null;
-    const loadingText = doc?.getElementById("loadingTxt") ?? null;
-    if (!loadingText) {
+    const didRender = Stages_DomHost.showLoadingReloadRetry("Failed to load language resources. Please retry.");
+    if (!didRender) {
         throw error;
-    }
-
-    const retryButton = doc!.createElement("button");
-    retryButton.textContent = "Retry";
-    retryButton.onclick = () => {
-        if (typeof window !== "undefined") {
-            window.location.reload();
-        }
-    };
-    loadingText.replaceChildren("Failed to load language resources. Please retry. ", retryButton);
-}
-
-function _removeLoadingDom(): void {
-    const doc = typeof document !== "undefined" ? document : null;
-    if (doc) {
-        const outLoadingLayer = doc.getElementById("outLoadingLayer");
-        if (outLoadingLayer) {
-            outLoadingLayer.parentNode?.removeChild(outLoadingLayer);
-        }
     }
 }

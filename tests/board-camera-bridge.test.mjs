@@ -500,6 +500,7 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   })
 
   internal.AuxiliaryTypes_ExternalStore = loadTsModule('auxiliaryTypes/ExternalStore.ts', internal)
+  internal.UiBridges_CanvasSurfaceBridge = loadTsModule('uiBridges/CanvasSurfaceBridge.ts', internal)
   const sceneStore = loadTsModule('appSessions/SceneStore.ts', internal)
   internal.AppSessions_SceneStore = sceneStore
   const boardHost = loadTsModule('stages/BoardHost.ts', internal)

@@ -142,6 +142,7 @@ function createIsolatedBoardHost() {
 
   for (const [exportName, file] of [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore.ts'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge.ts'],
     ['AppSessions_SceneStore', 'appSessions/SceneStore.ts'],
     ['Stages_BoardHost', 'stages/BoardHost.ts'],
   ]) {
@@ -173,6 +174,7 @@ function createIsolatedBoardHost() {
   return {
     host,
     store,
+    surfaceBridge: internal.UiBridges_CanvasSurfaceBridge,
     events,
     warnings,
     activeLeases,
@@ -195,10 +197,13 @@ test('LegacyScenePanelSync no longer references BwWarPanel', () => {
 
 test('BoardHost mounts and fades in WarView across all 5 war scenes, manages war-board lease, and unmounts on non-war scene', async () => {
   const env = createIsolatedBoardHost()
-  const { host, store, events, activeLeases } = env
+  const { host, store, surfaceBridge, events, activeLeases } = env
   const uninstall = host.install()
 
   try {
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false)
+
     const sceneTypes = [
       'MultiPlayerWar',
       'SinglePlayerWar',
@@ -216,6 +221,8 @@ test('BoardHost mounts and fades in WarView across all 5 war scenes, manages war
 
       assert.equal(host.getMountedWar(), war)
       assert.equal(host.getMountedWarView(), war.view)
+      assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
+      assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false)
       assert.equal(env.getLayer().children.length, 1)
       assert.equal(env.getLayer().children[0], war.view)
       assert.deepEqual([...activeLeases.values()], ['war-board'])
@@ -225,6 +232,8 @@ test('BoardHost mounts and fades in WarView across all 5 war scenes, manages war
       store.setScene({ type: 'Lobby' })
       assert.equal(host.getMountedWar(), null)
       assert.equal(host.getMountedWarView(), null)
+      assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
+      assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false)
       assert.equal(env.getLayer().children.length, 0)
       assert.equal(activeLeases.size, 0)
       assert.equal(events.some(e => Array.isArray(e) && e[0] === 'cancelFadeIn' && e[1] === sceneType), true)
@@ -233,12 +242,13 @@ test('BoardHost mounts and fades in WarView across all 5 war scenes, manages war
     uninstall()
     host.resetForTest()
     store.reset()
+    surfaceBridge.resetForTest()
   }
 })
 
 test('BoardHost switches directly between War A and War B reusing a single render lease and deduplicates same-war scenes', async () => {
   const env = createIsolatedBoardHost()
-  const { host, store, events, activeLeases } = env
+  const { host, store, surfaceBridge, events, activeLeases } = env
   const uninstall = host.install()
 
   try {
@@ -248,6 +258,7 @@ test('BoardHost switches directly between War A and War B reusing a single rende
     store.setScene({ type: 'MultiPlayerWar', war: warA })
     await flushAsync()
     assert.equal(host.getMountedWar(), warA)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
     assert.equal(activeLeases.size, 1)
 
     // Duplicate same war should be a complete no-op
@@ -256,17 +267,20 @@ test('BoardHost switches directly between War A and War B reusing a single rende
     await flushAsync()
     assert.deepEqual(events, [])
     assert.equal(host.getMountedWar(), warA)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
 
     // Direct switch War A -> War B reuses lease without releasing/re-acquiring
     events.length = 0
     store.setScene({ type: 'SinglePlayerWar', war: warB })
     // Immediately unmounts War A synchronously
     assert.equal(host.getMountedWar(), null)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
     assert.equal(env.getLayer().children.length, 0)
     assert.equal(activeLeases.size, 1)
 
     await flushAsync()
     assert.equal(host.getMountedWar(), warB)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
     assert.deepEqual(env.getLayer().children, [warB.view])
     assert.equal(activeLeases.size, 1)
     assert.equal(events.some(e => Array.isArray(e) && e[0] === 'releaseLease'), false)
@@ -276,12 +290,13 @@ test('BoardHost switches directly between War A and War B reusing a single rende
     uninstall()
     host.resetForTest()
     store.reset()
+    surfaceBridge.resetForTest()
   }
 })
 
 test('BoardHost supports setScene before install(), idempotent install/uninstall, and persistent text toggle forwarding', async () => {
   const env = createIsolatedBoardHost()
-  const { host, store, activeLeases } = env
+  const { host, store, surfaceBridge, activeLeases } = env
 
   const war = createFakeWar('PreMounted')
   host.setLegacyPersistentTextVisible(false)
@@ -293,6 +308,7 @@ test('BoardHost supports setScene before install(), idempotent install/uninstall
 
   await flushAsync()
   assert.equal(host.getMountedWar(), war)
+  assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
   assert.deepEqual(war.view.visibilityCalls, [false])
 
   host.setLegacyPersistentTextVisible(true)
@@ -301,10 +317,12 @@ test('BoardHost supports setScene before install(), idempotent install/uninstall
   unsub1()
   unsub1()
   assert.equal(host.getMountedWar(), null)
+  assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
   assert.equal(env.getLayer().children.length, 0)
   assert.equal(activeLeases.size, 0)
   host.resetForTest()
   store.reset()
+  surfaceBridge.resetForTest()
 })
 
 test('BoardHost guards async ensureBoardReady() races against leaving, out-of-order switching, and uninstall', async () => {
@@ -375,7 +393,7 @@ test('BoardHost guards async ensureBoardReady() races against leaving, out-of-or
 
 test('BoardHost releases lease on ensureBoardReady rejection or missing view/layer and recovers on retry', async () => {
   const env = createIsolatedBoardHost()
-  const { host, store, activeLeases, warnings } = env
+  const { host, store, surfaceBridge, activeLeases, warnings } = env
   const uninstall = host.install()
 
   try {
@@ -388,6 +406,7 @@ test('BoardHost releases lease on ensureBoardReady rejection or missing view/lay
     store.setScene({ type: 'SinglePlayerWar', war })
     await flushAsync()
     assert.equal(host.getMountedWar(), null)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
     assert.equal(activeLeases.size, 0)
     assert.equal(warnings.length, 1)
 
@@ -396,6 +415,7 @@ test('BoardHost releases lease on ensureBoardReady rejection or missing view/lay
     store.setScene({ type: 'SinglePlayerWar', war })
     await flushAsync()
     assert.equal(host.getMountedWar(), war)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, true)
     assert.equal(activeLeases.size, 1)
 
     // Case 2: war.getView() returns null
@@ -403,6 +423,7 @@ test('BoardHost releases lease on ensureBoardReady rejection or missing view/lay
     store.setScene({ type: 'MultiPlayerWar', war: nullViewWar })
     await flushAsync()
     assert.equal(host.getMountedWar(), null)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
     assert.equal(activeLeases.size, 0)
 
     // Case 3: scene layer is null
@@ -410,11 +431,13 @@ test('BoardHost releases lease on ensureBoardReady rejection or missing view/lay
     store.setScene({ type: 'MapEditorWar', war })
     await flushAsync()
     assert.equal(host.getMountedWar(), null)
+    assert.equal(surfaceBridge.getSnapshot().isBoardActive, false)
     assert.equal(activeLeases.size, 0)
   } finally {
     uninstall()
     host.resetForTest()
     store.reset()
+    surfaceBridge.resetForTest()
   }
 })
 
