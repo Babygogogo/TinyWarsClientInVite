@@ -69,6 +69,7 @@ export interface PushOverlayInput {
 
 export interface RouteTransitionOptions {
     readonly isLoginReset? : boolean;
+    readonly force?        : boolean;
 }
 
 export type NavigationSnapshot = Readonly<{

@@ -1,9 +1,13 @@
 import {
+    AppSessions_ActiveWarStore,
     AppSessions_AuthUserStore,
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
     AppSessions_LocalSettingsStore,
+    AppSessions_NavigationOverlayCoordinator,
+    AppSessions_NavigationStore,
     AppSessions_NetworkStore,
+    AppSessions_SessionDraftStore,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
@@ -105,6 +109,7 @@ let _unhandledRejectionHandler: ((err: PromiseRejectionEvent) => void) | null = 
 let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
 let _uninstallWarSessionController: (() => void) | null               = null;
+let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -213,6 +218,9 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallWarSessionController?.();
     _uninstallWarSessionController = AppSessions_WarSessionController.install();
 
+    _uninstallOverlayCoordinator?.();
+    _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
+
     await options.onBeforeFirstLoginScene?.();
     Helpers_GameFlow.gotoLogin();
 }
@@ -247,6 +255,10 @@ export function resetForTest(): void {
     _uninstallWarSessionController = null;
     AppSessions_WarSessionController.resetForTest();
 
+    _uninstallOverlayCoordinator?.();
+    _uninstallOverlayCoordinator = null;
+    AppSessions_NavigationOverlayCoordinator.resetForTest();
+
     Helpers_Compatibility.disablePreventBrowserBack();
 
     if (typeof window !== "undefined") {
@@ -270,6 +282,9 @@ export function resetForTest(): void {
     AppSessions_AuthUserStore.reset();
     AppSessions_LocalSettingsStore.reset();
     AppSessions_LocalSettingsController.resetForTest();
+    AppSessions_NavigationStore.resetForTest();
+    AppSessions_ActiveWarStore.reset();
+    AppSessions_SessionDraftStore.resetForTest();
 }
 
 function _checkCanFirstGoToLobby(): boolean {

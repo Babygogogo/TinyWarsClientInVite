@@ -1,25 +1,34 @@
 import {
-    AppSessions_SceneStore,
-    type AppSessions_SceneTypes,
+    AppSessions_ActiveWarStore,
+    AppSessions_NavigationStore,
+    type AppSessions_NavigationTypes,
+    AppSessions_SessionDraftStore,
     GamePanels_Dict,
     GamePanels_Manager,
     type GamePanels_Types,
+    Logger,
+    type MultiFreeRoom_Model_MfrRoomCreator,
+    type ReplayWar_Types,
 } from "../internalLegacy.ts";
 
 let _unsubscribe: (() => void) | null = null;
+let _lastSyncedRoute: AppSessions_NavigationTypes.MainRoute | null = null;
 
 export function install(): () => void {
     if (_unsubscribe != null) {
         return _unsubscribe;
     }
 
-    const rawUnsubscribe = AppSessions_SceneStore.subscribe(_onSceneChanged);
+    _lastSyncedRoute = AppSessions_NavigationStore.getCurrentRoute();
+
+    const rawUnsubscribe = AppSessions_NavigationStore.subscribe(_onNavigationChanged);
     const unsubscribe = () => {
         if (_unsubscribe !== unsubscribe) {
             return;
         }
         rawUnsubscribe();
-        _unsubscribe = null;
+        _unsubscribe     = null;
+        _lastSyncedRoute = null;
     };
     _unsubscribe = unsubscribe;
     return unsubscribe;
@@ -38,11 +47,16 @@ function _openLobbyCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConf
     GamePanels_Manager.openPanel(dict.LobbyTopRightPanel, void 0);
 }
 
-function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): void {
-    const dict  = GamePanels_Dict.getDict();
-    const scene = snapshot.scene;
+function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSnapshot): void {
+    const route = snapshot.currentRoute;
+    if (route === _lastSyncedRoute) {
+        return;
+    }
 
-    switch (scene.type) {
+    _lastSyncedRoute = route;
+    const dict = GamePanels_Dict.getDict();
+
+    switch (route.type) {
         case "Boot": {
             return;
         }
@@ -79,7 +93,11 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "MultiPlayerWar": {
-            const war = scene.war;
+            const activeWar = AppSessions_ActiveWarStore.getActiveWar();
+            if (activeWar?.kind !== route.type) {
+                return;
+            }
+            const war = activeWar.war;
             GamePanels_Manager.closeAllPanelsExcept([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
@@ -94,7 +112,11 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "SinglePlayerWar": {
-            const war = scene.war;
+            const activeWar = AppSessions_ActiveWarStore.getActiveWar();
+            if (activeWar?.kind !== route.type) {
+                return;
+            }
+            const war = activeWar.war;
             GamePanels_Manager.closeAllPanelsExcept([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
@@ -109,7 +131,11 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "ReplayWar": {
-            const war = scene.war;
+            const activeWar = AppSessions_ActiveWarStore.getActiveWar();
+            if (activeWar?.kind !== route.type) {
+                return;
+            }
+            const war = activeWar.war;
             GamePanels_Manager.closeAllPanelsExcept([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
@@ -123,7 +149,11 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "HalfwayReplayWar": {
-            const war = scene.war;
+            const activeWar = AppSessions_ActiveWarStore.getActiveWar();
+            if (activeWar?.kind !== route.type) {
+                return;
+            }
+            const war = activeWar.war;
             GamePanels_Manager.closeAllPanelsExcept([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
@@ -137,7 +167,11 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "MapEditorWar": {
-            const war = scene.war;
+            const activeWar = AppSessions_ActiveWarStore.getActiveWar();
+            if (activeWar?.kind !== route.type) {
+                return;
+            }
+            const war = activeWar.war;
             GamePanels_Manager.closeAllPanelsExcept([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
@@ -161,8 +195,15 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         case "RwReplayList": {
+            const openData = (route.draftId != null)
+                ? AppSessions_SessionDraftStore.getDraft<ReplayWar_Types.ReplayListOpenData>(route.draftId)
+                : undefined;
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.RwReplayListPanel, scene.openData);
+            GamePanels_Manager.openPanel(dict.RwReplayListPanel, openData ?? {
+                filter               : null,
+                usePreviousFilter    : true,
+                usePreviousPageIndex : true,
+            });
             return;
         }
         case "WatchWarList": {
@@ -172,22 +213,27 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
         }
         case "McrRoomInfo": {
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.McrRoomInfoPanel, { roomId : scene.roomId });
+            GamePanels_Manager.openPanel(dict.McrRoomInfoPanel, { roomId : route.roomId });
             return;
         }
         case "CcrRoomInfo": {
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.CcrRoomInfoPanel, { roomId : scene.roomId });
+            GamePanels_Manager.openPanel(dict.CcrRoomInfoPanel, { roomId : route.roomId });
             return;
         }
         case "MfrRoomInfo": {
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.MfrRoomInfoPanel, { roomId : scene.roomId });
+            GamePanels_Manager.openPanel(dict.MfrRoomInfoPanel, { roomId : route.roomId });
             return;
         }
         case "MfrCreateSettings": {
+            const roomCreator = AppSessions_SessionDraftStore.getDraft<MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator>(route.draftId);
+            if (roomCreator == null) {
+                Logger.warn(`LegacyScenePanelSync missing MfrRoomCreator draft: ${route.draftId}`);
+                return;
+            }
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.MfrCreateSettingsPanel, { roomCreator : scene.roomCreator });
+            GamePanels_Manager.openPanel(dict.MfrCreateSettingsPanel, { roomCreator : roomCreator });
             return;
         }
         case "SrrCreateMapList": {
@@ -202,7 +248,7 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
         }
         case "CampaignCreateMaps": {
             _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.CampaignCreateMapsPanel, { campaignId : scene.campaignId });
+            GamePanels_Manager.openPanel(dict.CampaignCreateMapsPanel, { campaignId : route.campaignId });
             return;
         }
         case "RlwCampaignList": {
@@ -216,7 +262,7 @@ function _onSceneChanged(snapshot: AppSessions_SceneTypes.AppSceneSnapshot): voi
             return;
         }
         default: {
-            const exhaustiveCheck: never = scene;
+            const exhaustiveCheck: never = route;
             void exhaustiveCheck;
         }
     }

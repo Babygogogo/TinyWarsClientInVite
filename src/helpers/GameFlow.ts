@@ -1,7 +1,9 @@
 import {
+    AppSessions_ActiveWarStore,
     AppSessions_AppCore,
-    AppSessions_SceneStore,
-    type AppSessions_SceneTypes,
+    AppSessions_NavigationStore,
+    type AppSessions_NavigationTypes,
+    AppSessions_SessionDraftStore,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
     GameConfigs_Provider,
@@ -41,7 +43,7 @@ import type { SerialWar } from "../proto/schema/CommonProto/WarSerialization/Ser
 export function gotoLogin(): void {
     _unloadAllWars();
 
-    AppSessions_SceneStore.setScene({ type : "Login" });
+    AppSessions_NavigationStore.resetRoute({ type : "Login" }, { isLoginReset : true, force : true });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
@@ -49,7 +51,7 @@ export function gotoLobby(): void {
     AppSessions_AppCore.markEnteredLobby();
 
     _unloadAllWars();
-    AppSessions_SceneStore.setScene({ type : "Lobby" });
+    AppSessions_NavigationStore.resetRoute({ type : "Lobby" }, { force : true });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
@@ -62,10 +64,14 @@ export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    AppSessions_SceneStore.setScene({
-        type : "MultiPlayerWar",
+    AppSessions_ActiveWarStore.setActiveWar({
+        kind : "MultiPlayerWar",
         war  : war,
     });
+    AppSessions_NavigationStore.resetRoute({
+        type  : "MultiPlayerWar",
+        warId : war.getWarId() ?? null,
+    }, { force : true });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -81,10 +87,14 @@ export async function gotoReplayWar(warData: SerialWar, replayId: number): Promi
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    AppSessions_SceneStore.setScene({
-        type : "ReplayWar",
+    AppSessions_ActiveWarStore.setActiveWar({
+        kind : "ReplayWar",
         war  : war,
     });
+    AppSessions_NavigationStore.resetRoute({
+        type     : "ReplayWar",
+        replayId : replayId,
+    }, { force : true });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -100,10 +110,14 @@ export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    AppSessions_SceneStore.setScene({
-        type : "HalfwayReplayWar",
+    AppSessions_ActiveWarStore.setActiveWar({
+        kind : "HalfwayReplayWar",
         war  : war,
     });
+    AppSessions_NavigationStore.resetRoute({
+        type  : "HalfwayReplayWar",
+        warId : war.getWarId() ?? null,
+    }, { force : true });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -140,10 +154,14 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
 
-    AppSessions_SceneStore.setScene({
-        type : "SinglePlayerWar",
+    AppSessions_ActiveWarStore.setActiveWar({
+        kind : "SinglePlayerWar",
         war  : war,
     });
+    AppSessions_NavigationStore.resetRoute({
+        type      : "SinglePlayerWar",
+        slotIndex : slotIndex,
+    }, { force : true });
 
     Sounds_SoundPlayer.playCoBgmWithWar({
         war                            : war,
@@ -173,10 +191,15 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
 
-    AppSessions_SceneStore.setScene({
-        type : "MapEditorWar",
+    AppSessions_ActiveWarStore.setActiveWar({
+        kind : "MapEditorWar",
         war  : war,
     });
+    AppSessions_NavigationStore.resetRoute({
+        type      : "MapEditorWar",
+        slotIndex : slotIndex,
+        isReview  : isReview,
+    }, { force : true });
 
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForMapEditor());
 }
@@ -269,13 +292,12 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
     }
 }
 export function gotoRwReplayListPanel(openData?: ReplayWar_Types.ReplayListOpenData): void {
+    const draftId = openData != null
+        ? AppSessions_SessionDraftStore.putDraft(openData, { prefix : "rw-replay-list" })
+        : null;
     _enterLobbySubScene({
-        type     : "RwReplayList",
-        openData : openData ?? {
-            filter               : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        },
+        type    : "RwReplayList",
+        draftId : draftId,
     });
 }
 export function gotoWatchWarListPanel(): void {
@@ -306,9 +328,10 @@ export async function gotoMfrCreateSettingsPanel(warData: SerialWar): Promise<vo
         await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(warData.getSettingsForCommon()?.getConfigVersion())),
         warData,
     );
+    const draftId = AppSessions_SessionDraftStore.putDraft(roomCreator, { prefix : "mfr-create" });
     _enterLobbySubScene({
-        type        : "MfrCreateSettings",
-        roomCreator : roomCreator,
+        type    : "MfrCreateSettings",
+        draftId : draftId,
     });
 }
 
@@ -341,11 +364,12 @@ function _unloadAllWars(): void {
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     MapEditor_Models_MeModel.unloadWar();
+    AppSessions_ActiveWarStore.clearActiveWar();
 }
 
-function _enterLobbySubScene(scene: AppSessions_SceneTypes.AppScene): void {
+function _enterLobbySubScene(route: AppSessions_NavigationTypes.MainRoute): void {
     _unloadAllWars();
-    AppSessions_SceneStore.setScene(scene);
+    AppSessions_NavigationStore.resetRoute(route, { force : true });
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 
@@ -361,7 +385,8 @@ function _gotoSpmWarListPanel(): void {
 }
 
 export function getOngoingWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<BaseWar_Model_War.War> {
-    return (MultiPlayerWar_Model_MpwModel.getWar())
+    return (AppSessions_ActiveWarStore.getWarInstance())
+        ?? (MultiPlayerWar_Model_MpwModel.getWar())
         ?? (ReplayWar_Model_RwModel.getWar())
         ?? (HalfwayReplayWar_Model_HrwModel.getWar())
         ?? (SinglePlayerWars_ProviderForUnifiedWar.getWar())

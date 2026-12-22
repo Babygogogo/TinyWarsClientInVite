@@ -1,6 +1,6 @@
 import {
     ActionPlanners_States_Idle,
-    AppSessions_SceneStore,
+    AppSessions_ActiveWarStore,
     Keyboard_KbManager,
     Keyboard_KbTypes,
     Lang_TextType,
@@ -17,15 +17,11 @@ import {
     UiBridges_AppUiBridge,
     Users_Model,
     type ActionPlanners_IActionPlanner,
-    type AppSessions_SceneTypes,
+    type AppSessions_NavigationTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
     type BaseWar_Model_War,
-    type HalfwayReplayWar_Model_HrwWar,
     type MapEditor_Models_MeWar,
-    type MultiPlayerWar_Model_MpwWar,
-    type ReplayWar_Model_RwWar,
     type ReplayWar_Model_RwWarBase,
-    type SinglePlayerWars_War,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 
@@ -48,13 +44,6 @@ export interface WarSessionControllerRuntimeAdapter {
     getText                           : (textType: Lang_TextType.TextType) => string;
 }
 
-type ActiveWarScene =
-    | { readonly type : "MultiPlayerWar";   readonly war : MultiPlayerWar_Model_MpwWar.MpwWar }
-    | { readonly type : "SinglePlayerWar";  readonly war : SinglePlayerWars_War.War }
-    | { readonly type : "ReplayWar";        readonly war : ReplayWar_Model_RwWar.RwWar }
-    | { readonly type : "HalfwayReplayWar"; readonly war : HalfwayReplayWar_Model_HrwWar.HrwWar }
-    | { readonly type : "MapEditorWar";     readonly war : MapEditor_Models_MeWar.MeWar };
-
 const _defaultRuntimeAdapter: WarSessionControllerRuntimeAdapter = {
     reqMpwCommonHandleBoot            : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonHandleBoot(warId),
     getSelfMapEditorAutoSaveTime      : () => Users_Model.getSelfMapEditorAutoSaveTime(),
@@ -72,37 +61,24 @@ const _defaultRuntimeAdapter: WarSessionControllerRuntimeAdapter = {
 
 let _runtimeAdapter                           : WarSessionControllerRuntimeAdapter = _defaultRuntimeAdapter;
 let _uninstall                                : (() => void) | null = null;
-let _activeScene                              : ActiveWarScene | null = null;
-let _sceneGeneration                          = 0;
+let _activeEntry                              : AppSessions_NavigationTypes.ActiveWarEntry | null = null;
+let _entryGeneration                          = 0;
 let _detachModeListeners                      : (() => void) | null = null;
 let _activeAutoSaveToken                      : number | null = null;
 let _nextAutoSaveToken                        = 0;
 
-function _extractActiveWarScene(scene: AppSessions_SceneTypes.AppScene): ActiveWarScene | null {
-    switch (scene.type) {
-        case "MultiPlayerWar":
-        case "SinglePlayerWar":
-        case "ReplayWar":
-        case "HalfwayReplayWar":
-        case "MapEditorWar":
-            return scene;
-        default:
-            return null;
-    }
-}
-
 function _isCurrentMapEditorWar(war: MapEditor_Models_MeWar.MeWar, generation: number): boolean {
-    return (generation === _sceneGeneration)
-        && (_activeScene?.type === "MapEditorWar")
-        && (_activeScene.war === war);
+    return (generation === _entryGeneration)
+        && (_activeEntry?.kind === "MapEditorWar")
+        && (_activeEntry.war === war);
 }
 
 function _onNotifyTimeTickForMpw(): void {
-    if (_activeScene?.type !== "MultiPlayerWar") {
+    if (_activeEntry?.kind !== "MultiPlayerWar") {
         return;
     }
 
-    const war   = _activeScene.war;
+    const war   = _activeEntry.war;
     const warId = war.getWarId();
     if ((warId != null) && (!war.getIsExecutingAction()) && (war.checkIsBoot())) {
         _runtimeAdapter.reqMpwCommonHandleBoot(warId);
@@ -113,7 +89,7 @@ async function _onNotifyTimeTickForMapEditor(): Promise<void> {
     if (_activeAutoSaveToken != null) {
         return;
     }
-    if (_activeScene?.type !== "MapEditorWar") {
+    if (_activeEntry?.kind !== "MapEditorWar") {
         return;
     }
 
@@ -122,12 +98,12 @@ async function _onNotifyTimeTickForMapEditor(): Promise<void> {
         return;
     }
 
-    const war = _activeScene.war;
+    const war = _activeEntry.war;
     if ((!war.getIsMapModified()) || (war.getIsReviewingMap())) {
         return;
     }
 
-    const generation = _sceneGeneration;
+    const generation = _entryGeneration;
     const slotIndex  = war.getMapSlotIndex();
     const token      = ++_nextAutoSaveToken;
     _activeAutoSaveToken = token;
@@ -172,11 +148,11 @@ async function _onNotifyTimeTickForMapEditor(): Promise<void> {
 }
 
 function _onNotifyMouseRightButtonClicked(): void {
-    if ((_activeScene == null) || ((_activeScene.type !== "MultiPlayerWar") && (_activeScene.type !== "SinglePlayerWar"))) {
+    if ((_activeEntry == null) || ((_activeEntry.kind !== "MultiPlayerWar") && (_activeEntry.kind !== "SinglePlayerWar"))) {
         return;
     }
 
-    const war     = _activeScene.war;
+    const war     = _activeEntry.war;
     const planner = war.getActionPlanner();
     if (planner == null) {
         return;
@@ -188,11 +164,11 @@ function _onNotifyMouseRightButtonClicked(): void {
 }
 
 function _playCoBgmForActiveWar(): void {
-    if ((_activeScene == null) || (_activeScene.type === "MapEditorWar")) {
+    if ((_activeEntry == null) || (_activeEntry.kind === "MapEditorWar")) {
         return;
     }
 
-    const war = _activeScene.war;
+    const war = _activeEntry.war;
     _runtimeAdapter.playCoBgmWithWar({
         war                            : war,
         force                          : false,
@@ -363,11 +339,11 @@ function _onReplayKeyboard(data: Keyboard_KbTypes.EventData): void {
     if (data.isHandled) {
         return;
     }
-    if ((_activeScene == null) || ((_activeScene.type !== "ReplayWar") && (_activeScene.type !== "HalfwayReplayWar"))) {
+    if ((_activeEntry == null) || ((_activeEntry.kind !== "ReplayWar") && (_activeEntry.kind !== "HalfwayReplayWar"))) {
         return;
     }
 
-    const war       = _activeScene.war;
+    const war       = _activeEntry.war;
     const newKeys   = data.newKeys;
     const hasKeyAlt = data.allKeys.has(Keyboard_KbTypes.KeyCode.Alt);
     if (newKeys.has(Keyboard_KbTypes.KeyCode.Num3)) {
@@ -409,8 +385,8 @@ function _onReplayKeyboard(data: Keyboard_KbTypes.EventData): void {
     }
 }
 
-function _attachModeListeners(scene: ActiveWarScene): () => void {
-    switch (scene.type) {
+function _attachModeListeners(entry: AppSessions_NavigationTypes.ActiveWarEntry): () => void {
+    switch (entry.kind) {
         case "MultiPlayerWar":
             return Notifications_Dispatcher.addEventListeners([
                 { type : "TimeTick",                   callback : _onNotifyTimeTickForMpw },
@@ -444,28 +420,27 @@ function _attachModeListeners(scene: ActiveWarScene): () => void {
     }
 }
 
-function _clearActiveScene(): void {
-    ++_sceneGeneration;
+function _clearActiveEntry(): void {
+    ++_entryGeneration;
     _activeAutoSaveToken = null;
     const detach = _detachModeListeners;
     _detachModeListeners = null;
-    _activeScene         = null;
+    _activeEntry         = null;
     detach?.();
 }
 
-function _syncScene(scene: AppSessions_SceneTypes.AppScene): void {
-    const nextActiveScene = _extractActiveWarScene(scene);
-    if ((nextActiveScene?.type === _activeScene?.type) && (nextActiveScene?.war === _activeScene?.war)) {
+function _syncActiveWar(nextEntry: AppSessions_NavigationTypes.ActiveWarEntry | null): void {
+    if ((nextEntry?.kind === _activeEntry?.kind) && (nextEntry?.war === _activeEntry?.war)) {
         return;
     }
 
-    _clearActiveScene();
-    if (nextActiveScene == null) {
+    _clearActiveEntry();
+    if (nextEntry == null) {
         return;
     }
 
-    _activeScene         = nextActiveScene;
-    _detachModeListeners = _attachModeListeners(nextActiveScene);
+    _activeEntry         = nextEntry;
+    _detachModeListeners = _attachModeListeners(nextEntry);
 }
 
 export function install(): () => void {
@@ -473,25 +448,25 @@ export function install(): () => void {
         return _uninstall;
     }
 
-    const unsubscribeScene = AppSessions_SceneStore.subscribe(snapshot => {
-        _syncScene(snapshot.scene);
+    const unsubscribeActiveWar = AppSessions_ActiveWarStore.subscribe(snapshot => {
+        _syncActiveWar(snapshot.activeWar);
     });
     const uninstall = () => {
         if (_uninstall !== uninstall) {
             return;
         }
         _uninstall = null;
-        unsubscribeScene();
-        _clearActiveScene();
+        unsubscribeActiveWar();
+        _clearActiveEntry();
     };
     _uninstall = uninstall;
 
-    _syncScene(AppSessions_SceneStore.getCurrentScene());
+    _syncActiveWar(AppSessions_ActiveWarStore.getActiveWar());
     return uninstall;
 }
 
 export function getActiveWar(): BaseWar_Model_War.War | null {
-    return _activeScene?.war ?? null;
+    return _activeEntry?.war ?? null;
 }
 
 export function setRuntimeAdapterForTest(adapter: Partial<WarSessionControllerRuntimeAdapter> | null): void {
@@ -503,6 +478,6 @@ export function setRuntimeAdapterForTest(adapter: Partial<WarSessionControllerRu
 export function resetForTest(): void {
     const uninstall = _uninstall;
     uninstall?.();
-    _clearActiveScene();
+    _clearActiveEntry();
     _runtimeAdapter = _defaultRuntimeAdapter;
 }

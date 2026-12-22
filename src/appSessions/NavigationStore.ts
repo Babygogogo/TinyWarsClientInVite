@@ -314,18 +314,20 @@ export function resetRoute(
     const prev = _store.getSnapshot();
     const frozenRoute = _freezeRoute(route);
     const isLoginReset = options?.isLoginReset === true;
+    const force = options?.force === true;
     const isStackSame = (prev.mainStack.length === 1) && _areRoutesEqual(prev.mainStack[0], frozenRoute);
     const { kept, removed } = _partitionOverlays(
         prev.overlayStack,
         entry => (isLoginReset ? !entry.preserveOnLoginReset : entry.scope === "route"),
     );
 
-    if (isStackSame && (removed.length === 0)) {
+    if ((!force) && isStackSame && (removed.length === 0)) {
         return prev;
     }
 
-    const nextMainStack = isStackSame ? prev.mainStack : Object.freeze([frozenRoute]);
-    const nextCurrentRoute = isStackSame ? prev.currentRoute : frozenRoute;
+    const shouldReuseStack = (!force) && isStackSame;
+    const nextMainStack = shouldReuseStack ? prev.mainStack : Object.freeze([frozenRoute]);
+    const nextCurrentRoute = shouldReuseStack ? prev.currentRoute : frozenRoute;
     const dismissals = _extractDismissals(removed, isLoginReset ? "loginReset" : "routeChanged");
 
     const nextSnapshot: AppSessions_NavigationTypes.NavigationSnapshot = Object.freeze({

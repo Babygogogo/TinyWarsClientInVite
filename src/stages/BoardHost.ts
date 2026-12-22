@@ -1,6 +1,6 @@
 import {
-    AppSessions_SceneStore,
-    type AppSessions_SceneTypes,
+    AppSessions_ActiveWarStore,
+    type AppSessions_NavigationTypes,
     type BaseWar_Model_War,
     type BaseWar_View_WarView,
     Egret_Egret,
@@ -252,21 +252,6 @@ const _cameraAdapter: UiBridges_BoardCameraBridge.BoardCameraAdapter = {
     resetBoardViewTransform  : () => _mountedWarView?.resetBoardViewTransform() ?? false,
 };
 
-function _extractWarFromScene(scene: AppSessions_SceneTypes.AppScene): BaseWar_Model_War.War | null {
-    switch (scene.type) {
-        case "MultiPlayerWar":
-        case "SinglePlayerWar":
-        case "ReplayWar":
-        case "HalfwayReplayWar":
-        case "MapEditorWar": {
-            return scene.war;
-        }
-        default: {
-            return null;
-        }
-    }
-}
-
 function _releaseLeaseIfHeld(): void {
     const release = _releaseRenderLease;
     _releaseRenderLease = null;
@@ -341,8 +326,8 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
     UiBridges_BoardCameraBridge.notifyCameraChanged();
 }
 
-function _syncScene(scene: AppSessions_SceneTypes.AppScene): void {
-    const nextWar = _extractWarFromScene(scene);
+function _syncActiveWar(entry: AppSessions_NavigationTypes.ActiveWarEntry | null): void {
+    const nextWar = entry?.war ?? null;
     if (nextWar === _targetWar) {
         return;
     }
@@ -369,21 +354,21 @@ export function install(): () => void {
     }
 
     UiBridges_BoardCameraBridge.bindAdapter(_cameraAdapter);
-    const unsubscribeScene = AppSessions_SceneStore.subscribe(snapshot => {
-        _syncScene(snapshot.scene);
+    const unsubscribeActiveWar = AppSessions_ActiveWarStore.subscribe(snapshot => {
+        _syncActiveWar(snapshot.activeWar);
     });
     const uninstall = () => {
         if (_uninstall !== uninstall) {
             return;
         }
         _uninstall = null;
-        unsubscribeScene();
+        unsubscribeActiveWar();
         _clearMountedBoard();
         UiBridges_BoardCameraBridge.bindAdapter(null);
     };
     _uninstall = uninstall;
 
-    _syncScene(AppSessions_SceneStore.getCurrentScene());
+    _syncActiveWar(AppSessions_ActiveWarStore.getActiveWar());
     return uninstall;
 }
 

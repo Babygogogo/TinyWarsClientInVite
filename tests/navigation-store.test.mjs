@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
 import { test } from 'node:test'
+import ts from 'typescript'
 import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const internalPath = new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
@@ -115,6 +118,36 @@ test('NavigationStore handles push/replace/pop/reset, stack-bottom protection, a
   assert.equal(s6.mainStack.length, 1)
   assert.equal(s6.currentRoute.type, 'Login')
   assert.equal(nav.resetRoute({ type: 'Login' }), s6)
+
+  // resetRoute({ force: true }) mints fresh frozen mainStack & currentRoute references and notifies synchronously.
+  const seenBeforeForce = seen.length
+  const s7 = nav.resetRoute({ type: 'Login' }, { force: true })
+  assert.notEqual(s7, s6)
+  assert.equal(s7.revision, s6.revision + 1)
+  assert.equal(Object.isFrozen(s7), true)
+  assert.equal(Object.isFrozen(s7.mainStack), true)
+  assert.equal(Object.isFrozen(s7.currentRoute), true)
+  assert.notEqual(s7.mainStack, s6.mainStack)
+  assert.notEqual(s7.currentRoute, s6.currentRoute)
+  assert.deepEqual({ ...s7.currentRoute }, { type: 'Login' })
+  assert.equal(seen.length, seenBeforeForce + 1)
+  assert.equal(seen.at(-1), s7)
+
+  // Without force, clearing a route overlay bumps revision while keeping mainStack/currentRoute references stable.
+  nav.pushOverlay({ panelId: 'RouteModal', scope: 'route' })
+  const s8 = nav.resetRoute({ type: 'Login' })
+  assert.equal(s8.overlayStack.length, 0)
+  assert.equal(s8.revision, s7.revision + 2)
+  assert.equal(Object.is(s8.mainStack, s7.mainStack), true)
+  assert.equal(Object.is(s8.currentRoute, s7.currentRoute), true)
+
+  // With force: true, clearing a route overlay also allocates fresh mainStack/currentRoute references.
+  nav.pushOverlay({ panelId: 'RouteModal2', scope: 'route' })
+  const s9 = nav.resetRoute({ type: 'Login' }, { force: true })
+  assert.equal(s9.overlayStack.length, 0)
+  assert.equal(s9.revision, s8.revision + 2)
+  assert.notEqual(s9.mainStack, s8.mainStack)
+  assert.notEqual(s9.currentRoute, s8.currentRoute)
 
   unsub()
   nav.resetForTest()
@@ -317,5 +350,172 @@ test('NavigationStore commits snapshot & GCs drafts before onDismiss, handles re
   assert.equal(calledAfterReset, false)
 
   nav.resetForTest()
+  drafts.resetForTest()
+})
+
+function createIsolatedLegacyScenePanelSync() {
+  const calls = []
+  const warnings = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    Logger: {
+      warn: (...args) => warnings.push(args.join(' ')),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      closeAllPanelsExcept: exceptions => calls.push(['closeExcept', Array.from(exceptions)]),
+      openPanel: (panel, openData) => {
+        const normalized = (openData != null && typeof openData === 'object' && Object.getPrototypeOf(openData) !== Object.prototype)
+          ? { ...openData }
+          : openData
+        calls.push(['open', panel, normalized])
+      },
+    },
+  }
+
+  const modules = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['UiBridges_LegacyScenePanelSync', 'uiBridges/LegacyScenePanelSync'],
+  ]
+  for (const [name, filename] of modules) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  return {
+    calls,
+    warnings,
+    drafts: internal.AppSessions_SessionDraftStore,
+    activeWar: internal.AppSessions_ActiveWarStore,
+    nav: internal.AppSessions_NavigationStore,
+    sync: internal.UiBridges_LegacyScenePanelSync,
+  }
+}
+
+test('LegacyScenePanelSync ignores overlay-only updates, re-syncs on force: true, handles war reloads, and resolves drafts safely', () => {
+  const { calls, warnings, drafts, activeWar, nav, sync } = createIsolatedLegacyScenePanelSync()
+
+  const unsub1 = sync.install()
+  const unsub2 = sync.install()
+  assert.equal(unsub1, unsub2)
+
+  // Initial Lobby transition opens Lobby panels.
+  nav.resetRoute({ type: 'Lobby' }, { force: true })
+  const lobbyCalls = calls.slice()
+  assert.deepEqual(lobbyCalls, [
+    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyBottomPanel', 'LobbyTopPanel', 'LobbyTopRightPanel', 'LobbyPanel']],
+    ['open', 'BroadcastPanel', undefined],
+    ['open', 'LobbyBackgroundPanel', undefined],
+    ['open', 'LobbyBottomPanel', undefined],
+    ['open', 'LobbyTopPanel', undefined],
+    ['open', 'LobbyTopRightPanel', undefined],
+    ['open', 'LobbyPanel', undefined],
+  ])
+
+  // Overlay-only updates and non-forced same-route resetRoute clearing route overlays must NOT re-sync panels.
+  calls.length = 0
+  const ovId = nav.pushOverlay({ panelId: 'ReactModal', scope: 'route' })
+  nav.closeOverlay(ovId)
+  nav.pushOverlay({ panelId: 'ReactModal2', scope: 'route' })
+  nav.resetRoute({ type: 'Lobby' })
+  assert.deepEqual(calls, [])
+
+  // resetRoute({ type: 'Lobby' }, { force: true }) re-syncs Lobby panels even though route type is unchanged.
+  nav.resetRoute({ type: 'Lobby' }, { force: true })
+  assert.deepEqual(calls, lobbyCalls)
+
+  // Same-route war reload with force: true reopens war panels with the new war instance.
+  calls.length = 0
+  const war1 = { id: 'war-1' }
+  const war2 = { id: 'war-2' }
+  activeWar.setActiveWar({ kind: 'MultiPlayerWar', war: war1 })
+  nav.resetRoute({ type: 'MultiPlayerWar', warId: 10 }, { force: true })
+  assert.deepEqual(calls, [
+    ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+    ['open', 'BwBackgroundPanel', undefined],
+    ['open', 'MpwTopPanel', { war: war1 }],
+    ['open', 'MpwSidePanel', { war: war1 }],
+    ['open', 'ActionPlannerPanel', { war: war1 }],
+    ['open', 'BwTileBriefPanel', { war: war1 }],
+    ['open', 'BwUnitBriefPanel', { war: war1 }],
+    ['open', 'BroadcastPanel', undefined],
+  ])
+
+  calls.length = 0
+  activeWar.setActiveWar({ kind: 'MultiPlayerWar', war: war2 })
+  nav.resetRoute({ type: 'MultiPlayerWar', warId: 10 }, { force: true })
+  assert.deepEqual(calls, [
+    ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+    ['open', 'BwBackgroundPanel', undefined],
+    ['open', 'MpwTopPanel', { war: war2 }],
+    ['open', 'MpwSidePanel', { war: war2 }],
+    ['open', 'ActionPlannerPanel', { war: war2 }],
+    ['open', 'BwTileBriefPanel', { war: war2 }],
+    ['open', 'BwUnitBriefPanel', { war: war2 }],
+    ['open', 'BroadcastPanel', undefined],
+  ])
+
+  // Empty or mismatched ActiveWarStore safely skips without modifying panels.
+  calls.length = 0
+  activeWar.clearActiveWar()
+  nav.resetRoute({ type: 'MultiPlayerWar', warId: 10 }, { force: true })
+  activeWar.setActiveWar({ kind: 'SinglePlayerWar', war: war1 })
+  nav.resetRoute({ type: 'MultiPlayerWar', warId: 10 }, { force: true })
+  assert.deepEqual(calls, [])
+
+  // RwReplayList with draftId vs without draftId.
+  calls.length = 0
+  const replayOpenData = { filter: { coId: 7 }, usePreviousFilter: false, usePreviousPageIndex: false }
+  const replayDraftId = drafts.putDraft(replayOpenData, { prefix: 'rw-replay-list' })
+  nav.resetRoute({ type: 'RwReplayList', draftId: replayDraftId }, { force: true })
+  assert.deepEqual(calls.at(-1), ['open', 'RwReplayListPanel', replayOpenData])
+
+  calls.length = 0
+  nav.resetRoute({ type: 'RwReplayList', draftId: null }, { force: true })
+  assert.deepEqual(calls.at(-1), ['open', 'RwReplayListPanel', {
+    filter: null,
+    usePreviousFilter: true,
+    usePreviousPageIndex: true,
+  }])
+
+  // MfrCreateSettings with valid draftId opens panel; missing draftId logs warn and skips.
+  calls.length = 0
+  const creator = { id: 'mfr-creator' }
+  const creatorDraftId = drafts.putDraft(creator, { prefix: 'mfr-create' })
+  nav.resetRoute({ type: 'MfrCreateSettings', draftId: creatorDraftId }, { force: true })
+  assert.deepEqual(calls.at(-1), ['open', 'MfrCreateSettingsPanel', { roomCreator: creator }])
+  assert.equal(warnings.length, 0)
+
+  calls.length = 0
+  nav.resetRoute({ type: 'MfrCreateSettings', draftId: 'missing-draft' }, { force: true })
+  assert.deepEqual(calls, [])
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /missing-draft/)
+
+  // Unsubscribe stops further syncs.
+  calls.length = 0
+  unsub1()
+  nav.resetRoute({ type: 'Lobby' }, { force: true })
+  assert.deepEqual(calls, [])
+
+  nav.resetForTest()
+  activeWar.reset()
   drafts.resetForTest()
 })

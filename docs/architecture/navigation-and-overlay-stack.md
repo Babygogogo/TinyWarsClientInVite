@@ -252,6 +252,7 @@ export interface PushOverlayInput {
 
 export interface RouteTransitionOptions {
     readonly isLoginReset? : boolean;
+    readonly force?        : boolean;
 }
 
 export type NavigationSnapshot = Readonly<{
@@ -323,7 +324,7 @@ export type ActiveWarKind =
 #### 3.2.1 `src/appSessions/NavigationStore.ts`（新增）
 
 * 初始快照：`mainStack = Object.freeze([Object.freeze({ type: "Boot" })])`、`currentRoute = mainStack[0]`、`overlayStack = Object.freeze([])`、`revision = 0`。
-* **纯值相等性 helper**：`_areRoutesEqual(a, b)` 对 21 种路由逐字段 `Object.is` 比较；`replaceRoute` / `resetRoute` 若目标路由与当前单元素栈完全相等且无须清理弹层（无 `isLoginReset` 且无待清理 `route` 弹层），直接返回 `prev` 不触发订阅者。
+* **纯值相等性 helper**：`_areRoutesEqual(a, b)` 对 21 种路由逐字段 `Object.is` 比较；`replaceRoute` / `resetRoute` 若目标路由与当前单元素栈完全相等且无须清理弹层（无 `isLoginReset` 且无待清理 `route` 弹层），默认直接返回 `prev` 不触发订阅者。`resetRoute` 支持 `{ force: true }`：即使路由相等也始终分配新的冻结 `mainStack` / `currentRoute` 引用并递增 `revision`（供 `GameFlow` 在同路由下强制重置旧面板或重载同 `warId` / `slotIndex` 战局）。
 * **主栈操作 API**：
   * `getSnapshot(): NavigationSnapshot`
   * `getCurrentRoute(): MainRoute`
@@ -432,17 +433,17 @@ export interface NavigationOverlayCoordinatorRuntimeAdapter {
    * 删除 `src/appSessions/SceneStore.ts`。
 2. **`src/helpers/GameFlow.ts`**：
    * 替换 `AppSessions_SceneStore` / `AppSessions_SceneTypes` 引用为 `AppSessions_NavigationStore` / `AppSessions_NavigationTypes` / `AppSessions_ActiveWarStore` / `AppSessions_SessionDraftStore`；
-   * `gotoLogin()`：`_unloadAllWars()`（同步 `ActiveWarStore.clearActiveWar()`）→ `NavigationStore.resetRoute({ type: "Login" }, { isLoginReset: true })`；
-   * `gotoLobby()`：`_unloadAllWars()` → `NavigationStore.resetRoute({ type: "Lobby" })`；
-   * 5 个战局入口（严格遵守先 `ActiveWarStore.setActiveWar` 再 `NavigationStore.resetRoute`）：
-     * `gotoMultiPlayerWar` → `ActiveWarStore.setActiveWar({ kind: "MultiPlayerWar", war })` → `NavigationStore.resetRoute({ type: "MultiPlayerWar", warId: war.getWarId() ?? null })`；
-     * `gotoSinglePlayerWar` → `ActiveWarStore.setActiveWar({ kind: "SinglePlayerWar", war })` → `NavigationStore.resetRoute({ type: "SinglePlayerWar", slotIndex })`；
-     * `gotoReplayWar` → `ActiveWarStore.setActiveWar({ kind: "ReplayWar", war })` → `NavigationStore.resetRoute({ type: "ReplayWar", replayId })`；
-     * `gotoHalfwayReplayWar` → `ActiveWarStore.setActiveWar({ kind: "HalfwayReplayWar", war })` → `NavigationStore.resetRoute({ type: "HalfwayReplayWar", warId: war.getWarId() ?? null })`；
-     * `gotoMapEditorWar` → `ActiveWarStore.setActiveWar({ kind: "MapEditorWar", war })` → `NavigationStore.resetRoute({ type: "MapEditorWar", slotIndex, isReview })`；
+   * `gotoLogin()`：`_unloadAllWars()`（同步 `ActiveWarStore.clearActiveWar()`）→ `NavigationStore.resetRoute({ type: "Login" }, { isLoginReset: true, force: true })`；
+   * `gotoLobby()`：`_unloadAllWars()` → `NavigationStore.resetRoute({ type: "Lobby" }, { force: true })`；
+   * 5 个战局入口（严格遵守先 `ActiveWarStore.setActiveWar` 再 `NavigationStore.resetRoute(..., { force: true })`）：
+     * `gotoMultiPlayerWar` → `ActiveWarStore.setActiveWar({ kind: "MultiPlayerWar", war })` → `NavigationStore.resetRoute({ type: "MultiPlayerWar", warId: war.getWarId() ?? null }, { force: true })`；
+     * `gotoSinglePlayerWar` → `ActiveWarStore.setActiveWar({ kind: "SinglePlayerWar", war })` → `NavigationStore.resetRoute({ type: "SinglePlayerWar", slotIndex }, { force: true })`；
+     * `gotoReplayWar` → `ActiveWarStore.setActiveWar({ kind: "ReplayWar", war })` → `NavigationStore.resetRoute({ type: "ReplayWar", replayId }, { force: true })`；
+     * `gotoHalfwayReplayWar` → `ActiveWarStore.setActiveWar({ kind: "HalfwayReplayWar", war })` → `NavigationStore.resetRoute({ type: "HalfwayReplayWar", warId: war.getWarId() ?? null }, { force: true })`；
+     * `gotoMapEditorWar` → `ActiveWarStore.setActiveWar({ kind: "MapEditorWar", war })` → `NavigationStore.resetRoute({ type: "MapEditorWar", slotIndex, isReview }, { force: true })`；
    * `gotoRwReplayListPanel(openData?)`：若传入 `openData`，则 `const draftId = SessionDraftStore.putDraft(openData, { prefix: "rw-replay-list" })`，再进入 `{ type: "RwReplayList", draftId }`；未传则 `{ type: "RwReplayList", draftId: null }`；
    * `gotoMfrCreateSettingsPanel(warData)`：`const draftId = SessionDraftStore.putDraft(roomCreator, { prefix: "mfr-create" })`，再进入 `{ type: "MfrCreateSettings", draftId }`；
-   * `_enterLobbySubScene(route)`：`_unloadAllWars()` → `NavigationStore.resetRoute(route)`；
+   * `_enterLobbySubScene(route)`：`_unloadAllWars()` → `NavigationStore.resetRoute(route, { force: true })`；
    * `_unloadAllWars()`：在卸载 6 个 War Model/Provider 后调用 `ActiveWarStore.clearActiveWar()`；
    * `getOngoingWar()`：保持兼容签名，优先返回 `ActiveWarStore.getWarInstance()` 或继续按原回退顺序查询（推荐直接 `return AppSessions_ActiveWarStore.getWarInstance() ?? ...`，避免极少数绕过 `GameFlow` 直接 `loadWar` 的测试路径失配；待后续统一）。
 3. **`src/stages/BoardHost.ts`**：
@@ -460,7 +461,7 @@ export interface NavigationOverlayCoordinatorRuntimeAdapter {
      * `AppSessions_ActiveWarStore.reset()`；
      * `AppSessions_SessionDraftStore.resetForTest()`。
 6. **`src/uiBridges/LegacyScenePanelSync.ts`**：
-   * 改为订阅 `AppSessions_NavigationStore`（消费 `snapshot.currentRoute`）；
+   * 改为订阅 `AppSessions_NavigationStore`（消费 `snapshot.currentRoute`），并记录 `_lastSyncedRoute`：仅当 `route !== _lastSyncedRoute` 时同步面板，忽略仅变更 `overlayStack` 的通知；当 `GameFlow` 调用 `resetRoute(..., { force: true })` 时会分配新的 `currentRoute` 引用，从而正常触发同路由旧面板重置与同 `warId` / `slotIndex` 战局重载；
    * 5 个战局路由分支从 `AppSessions_ActiveWarStore.getActiveWar()` 获取并校验 `entry.kind === route.type` 后打开对应旧面板（不匹配时仅安全跳过，避免打开空 `war` 面板）；
    * `RwReplayList` 分支：若 `route.draftId` 存在，从 `SessionDraftStore.getDraft<ReplayWar_Types.ReplayListOpenData>(route.draftId)` 还原；否则使用默认 `{ filter: null, usePreviousFilter: true, usePreviousPageIndex: true }`；
    * `MfrCreateSettings` 分支：从 `SessionDraftStore.getDraft<MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator>(route.draftId)` 还原 `roomCreator`；缺失时安全跳过并打 `Logger.warn`。
@@ -474,7 +475,7 @@ export interface NavigationOverlayCoordinatorRuntimeAdapter {
 | 删除 | `tests/app-scene-store.test.mjs` | 由 `navigation-store.test.mjs` + `active-war-store.test.mjs` 替代 |
 | 新增 | `tests/session-draft-store.test.mjs` | `putDraft` / `getDraft` / `deleteDraft` / `pin` 与 `unpin` / `retainOnly` 回收计数与 `resetForTest` |
 | 新增 | `tests/active-war-store.test.mjs` | 5 种战局写入、相同引用幂等不 bump `revision`、`clearActiveWar`、订阅/取消订阅、`reset` |
-| 新增 | `tests/navigation-store.test.mjs` | 21 种路由纯值校验、`push/replace/pop/reset`、栈底保护、相同路由幂等、`overlay` 元数据默认值、重复 `overlayId` 替换结算、主栈变更自动清 `route` 弹层、`isLoginReset` 清 `global` 保留 `preserveOnLoginReset`、`onDismiss` 仅触发一次且防重入、孤儿 `draftId` 自动 GC |
+| 新增 | `tests/navigation-store.test.mjs` | 21 种路由纯值校验、`push/replace/pop/reset`、栈底保护、相同路由幂等、`resetRoute({ force: true })`、`overlay` 元数据默认值、重复 `overlayId` 替换结算、主栈变更自动清 `route` 弹层、`isLoginReset` 清 `global` 保留 `preserveOnLoginReset`、`onDismiss` 仅触发一次且防重入、孤儿 `draftId` 自动 GC、`LegacyScenePanelSync`（`force: true` 同路由重同步与仅改 `overlayStack` 忽略） |
 | 新增 | `tests/navigation-overlay-coordinator.test.mjs` | `InputGate` 动态让位与恢复矩阵、IME 组合态跳过、输入框聚焦时 `Escape` 关闭 React 弹层、不可关闭 `blocking` 层吞掉 `Escape` 不越级、`activeLegacyForegroundPanelIds` 让位、`isMapPreviewActive` 关闭地图预览、`createOverlayBackedOverride` 的 `open/replace/close/notifyClosed/onOpen throw` 全生命周期 |
 | 迁移 | `tests/app-core-bootstrap.test.mjs` | 切换 `SceneStore` → `NavigationStore` + 校验 `NavigationOverlayCoordinator` 安装与 `resetForTest` 清理 |
 | 迁移 | `tests/board-camera-bridge.test.mjs` | 切换场景驱动 → `ActiveWarStore` |
