@@ -1,5 +1,7 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Common_Model_CommonProxy,
     Helpers_FrameScheduler,
     Helpers_ImageSource,
@@ -45,9 +47,19 @@ const _tileObjectImageSourceDict        = new Map<Graphics_Constants.TextureVers
 const _tileBuffImageSourceDict          = new Map<Graphics_Constants.TextureVersionId, Map<number, Map<boolean, string>>>();
 
 let _mrwRankArray           : DataForMrwPlayerRank[] | null = null;
-const _coStatisticsAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, CommonGetCoStatisticsResponse>({
-    reqData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
+const _coStatisticsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, CommonGetCoStatisticsResponse>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, CommonGetCoStatisticsResponse>({
+        reqData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
+    }),
 });
+
+export const CoStatisticsResource: AuxiliaryTypes_ReadResource.ReadResource<null, CommonGetCoStatisticsResponse> = _coStatisticsController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Common_Model_CommonModel.CoStatisticsResource",
+    "public",
+    _coStatisticsController,
+);
 
 export function init(): void {
     if (LocalData_Storage.getShowTileAnimation()) {
@@ -441,10 +453,10 @@ export function getMrwRankList(): DataForMrwPlayerRank[] | null {
 }
 
 export function getCoStatistics(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CommonGetCoStatisticsResponse>> {
-    return _coStatisticsAccessor.getData(null);
+    return CoStatisticsResource.load(null);
 }
 export function setCoStatistics(data: CommonGetCoStatisticsResponse): void {
-    _coStatisticsAccessor.setData(null, data);
+    _coStatisticsController.setData(null, data);
 }
 
 export function getIsTransparentTouchLayerTouched(): boolean {

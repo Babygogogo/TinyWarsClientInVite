@@ -24,7 +24,11 @@ export interface ReadResource<KeyType, DataType> {
 /** 仅留在 Model/Provider 内部私有的写控制器。 */
 export interface ReadResourceController<KeyType, DataType, CacheKey extends ReadResourceKey = ReadResourceKey> {
     readonly resource              : ReadResource<KeyType, DataType>;
-    readonly setData               : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => void;
+    readonly setData               : (
+        key      : KeyType,
+        data     : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
+        options? : { readonly persist?: boolean },
+    ) => void;
     readonly setDataAndPersist?    : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => Promise<void>;
     readonly updateOnRequestFailed : (key: KeyType, error?: unknown) => void;
     readonly abortPending          : (key?: KeyType, reason?: unknown) => void;
@@ -786,11 +790,14 @@ export function createLayeredReadResource<
     };
 
     const setData = (
-        key  : KeyType,
-        data : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
+        key         : KeyType,
+        data        : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
+        setOptions? : { readonly persist?: boolean },
     ): void => {
         const normalized = _applySetData(key, data);
-        void _persistLocal(key, normalized);
+        if (setOptions?.persist !== false) {
+            void _persistLocal(key, normalized);
+        }
     };
 
     const setDataAndPersist = (

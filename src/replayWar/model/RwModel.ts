@@ -1,5 +1,7 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     GameConfigs_Provider,
     Helpers_Misc,
     Helpers_ProtoSchema_WarSerialization_SerialWar,
@@ -25,73 +27,121 @@ import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/Seria
 
 let _war                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayWar_Model_RwWar.RwWar>;
 
-const _replaySelfRatingAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-    reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetSelfRating(replayId),
+const _replaySelfRatingController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
+        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetSelfRating(replayId),
+    }),
 });
-const _replayIdSetAccessor  = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, Set<number>>({
-    reqData : () => ReplayWar_Model_RwProxy.reqReplayGetAllInfoVersions(),
+const _replayIdSetController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlySet<number>>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlySet<number>>({
+        reqData : () => ReplayWar_Model_RwProxy.reqReplayGetAllInfoVersions(),
+    }),
+    normalizeData : data => data == null ? null : new Set(data),
 });
-const _infoVersionAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-    reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqMsgReplayGetInfoVersion(replayId),
+const _infoVersionController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
+        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqMsgReplayGetInfoVersion(replayId),
+    }),
 });
 /** 只用于保证收到过消息 */
 const _replayInfoArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
     reqData : () => { /** nothing to do */ },
 });
-const _replayInfoAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, ReplayInfo>({
-    reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetReplayInfo(replayId),
+const _replayInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, ReplayInfo, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, ReplayInfo>({
+        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetReplayInfo(replayId),
+    }),
+    getVersion        : (replayId: number) => getInfoVersion(replayId),
+    isLocalFresh      : (localData, version) => localData.getInfoVersion() === version,
+    readLocal         : (replayId: number) => LocalData_Storage.StoreMpmFullReplayInfo.getData(replayId),
+    writeLocal        : (replayId: number, data) => LocalData_Storage.StoreMpmFullReplayInfo.setData(replayId, data),
+    hydrateStaleLocal : true,
 });
-const _replayDataAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-    reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetData(replayId),
+const _replayDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
+        reqData : (replayId: number) => ReplayWar_Model_RwProxy.reqReplayGetData(replayId),
+    }),
+    readLocal  : (replayId: number) => LocalData_Storage.StoreMpmFullReplayData.getData(replayId),
+    writeLocal : (replayId: number, data) => LocalData_Storage.StoreMpmFullReplayData.setData(replayId, data),
 });
+
+export const ReplaySelfRatingResource: AuxiliaryTypes_ReadResource.ReadResource<number, number> = _replaySelfRatingController.resource;
+export const ReplayIdSetResource: AuxiliaryTypes_ReadResource.ReadResource<null, ReadonlySet<number>> = _replayIdSetController.resource;
+export const InfoVersionResource: AuxiliaryTypes_ReadResource.ReadResource<number, number> = _infoVersionController.resource;
+export const ReplayInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, ReplayInfo> = _replayInfoController.resource;
+export const ReplayDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, SerialWar> = _replayDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "ReplayWar_Model_RwModel.ReplaySelfRatingResource",
+    "user",
+    _replaySelfRatingController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "ReplayWar_Model_RwModel.ReplayIdSetResource",
+    "public",
+    _replayIdSetController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "ReplayWar_Model_RwModel.InfoVersionResource",
+    "public",
+    _infoVersionController,
+);
+AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
+    "ReplayWar_Model_RwModel._replayInfoArrayAccessor",
+    "public",
+    _replayInfoArrayAccessor,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "ReplayWar_Model_RwModel.ReplayInfoResource",
+    "public",
+    _replayInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "ReplayWar_Model_RwModel.ReplayDataResource",
+    "public",
+    _replayDataController,
+);
 
 export function init(): void {
     // nothing to do
 }
 
 export async function getReplayIdSet(): Promise<Set<number>> {
-    return Helpers_Misc.getExisted(await _replayIdSetAccessor.getData(null));
+    return new Set(await ReplayIdSetResource.load(null) ?? []);
 }
 async function addReplayId(replayId: number): Promise<void> {
-    (await getReplayIdSet()).add(replayId);
+    const prevSet = await ReplayIdSetResource.load(null);
+    if ((prevSet == null) || (prevSet.has(replayId))) {
+        return;
+    }
+    const nextSet = new Set(prevSet);
+    nextSet.add(replayId);
+    _replayIdSetController.setData(null, nextSet);
 }
 
 export async function getInfoVersion(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>> {
-    await getReplayIdSet();
-
-    return _infoVersionAccessor.getData(replayId);
-}
-function setInfoVersion(replayId: number, infoVersion: number): void {
-    _infoVersionAccessor.setData(replayId, infoVersion);
-}
-
-export async function getReplayInfo(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayInfo>> {
-    const dataVersion = await getInfoVersion(replayId);
-    if (dataVersion == null) {
+    if ((await ReplayIdSetResource.load(null)) == null) {
         return null;
     }
 
-    const cachedData = await LocalData_Storage.StoreMpmFullReplayInfo.getData(replayId);
-    if (cachedData != null) {
-        if ((cachedData.getInfoVersion()) === dataVersion) {
-            return cachedData;
-        }
-        return _replayInfoAccessor.getData(replayId, true);
-    }
+    return InfoVersionResource.load(replayId);
+}
+function setInfoVersion(replayId: number, infoVersion: number): void {
+    _infoVersionController.setData(replayId, infoVersion);
+}
 
-    return _replayInfoAccessor.getData(replayId);
+export function getReplayInfo(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayInfo>> {
+    return ReplayInfoResource.load(replayId);
 }
 function setReplayInfo(replayId: number, replayInfo: ReplayInfo | null): Promise<void> {
-    _replayInfoAccessor.setData(replayId, replayInfo);
-    return LocalData_Storage.StoreMpmFullReplayInfo.setData(replayId, replayInfo);
+    return Helpers_Misc.getExisted(_replayInfoController.setDataAndPersist)(replayId, replayInfo);
 }
 
-export async function getReplayData(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
-    return (await LocalData_Storage.StoreMpmFullReplayData.getData(replayId)) ?? _replayDataAccessor.getData(replayId);
+export function getReplayData(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
+    return ReplayDataResource.load(replayId);
 }
 function setReplayData(replayId: number, replayData: SerialWar | null): Promise<void> {
-    _replayDataAccessor.setData(replayId, replayData);
-    return LocalData_Storage.StoreMpmFullReplayData.setData(replayId, replayData);
+    return Helpers_Misc.getExisted(_replayDataController.setDataAndPersist)(replayId, replayData);
 }
 
 export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfoVersionsResponse): Promise<void> {
@@ -103,17 +153,24 @@ export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfo
         const infoVersion   = info.getInfoVersion() ?? 0;
         setInfoVersion(replayId, infoVersion);
 
-        if ((!existingInfoDict.has(replayId))                                     ||
-            ((existingInfoDict.get(replayId)?.getInfoVersion() ?? 0) !== infoVersion)
-        ) {
+        const existingInfo = existingInfoDict.get(replayId);
+        if ((existingInfo == null) || ((existingInfo.getInfoVersion() ?? 0) !== infoVersion)) {
             neededReplayIdSet.add(replayId);
+        } else {
+            const snap = ReplayInfoResource.getSnapshot(replayId);
+            if ((!_replayInfoController.hasKey(replayId)) || snap.isStale || snap.isFetching || (snap.data?.getInfoVersion() !== infoVersion)) {
+                _replayInfoController.setData(replayId, existingInfo, { persist : false });
+            }
         }
     }
 
+    _replayInfoArrayAccessor.invalidate(null, { clearData : true });
     ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray([...neededReplayIdSet]);
-    await _replayInfoArrayAccessor.getData(null);
+    if (!(await _replayInfoArrayAccessor.getData(null))) {
+        return;
+    }
 
-    _replayIdSetAccessor.setData(null, new Set(infoArray.map(v => v.getReplayId() ?? 0)));
+    _replayIdSetController.setData(null, new Set(infoArray.map(v => v.getReplayId() ?? 0)));
 }
 
 export async function updateOnMsgReplayGetReplayInfoArray(data: ReplayGetReplayInfoArrayResponse): Promise<void> {
@@ -136,7 +193,7 @@ export function updateOnMsgReplayGetInfoVersion(data: ReplayGetInfoVersionRespon
 export function updateOnFailedMsgReplayGetInfoVersion(data: ReplayGetInfoVersionResponse): void {
     const replayId = data.getReplayId();
     if (replayId != null) {
-        _infoVersionAccessor.updateOnRequestFailed(replayId);
+        _infoVersionController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -147,7 +204,7 @@ export function updateOnMsgReplayGetReplayInfo(data: ReplayGetReplayInfoResponse
 export function updateOnFailedMsgReplayGetReplayInfo(data: ReplayGetReplayInfoResponse): void {
     const replayId = data.getReplayId();
     if (replayId != null) {
-        _replayInfoAccessor.updateOnRequestFailed(replayId);
+        _replayInfoController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -158,7 +215,7 @@ export function updateOnMsgReplayGetData(data: ReplayGetDataResponse): Promise<v
 export function updateOnFailedMsgReplayGetData(data: ReplayGetDataResponse): void {
     const replayId = data.getReplayId();
     if (replayId != null) {
-        _replayDataAccessor.updateOnRequestFailed(replayId);
+        _replayDataController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -229,10 +286,10 @@ export function getWar(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayWar_Mo
 // Functions for replay data.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export function getReplaySelfRating(replayId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>> {
-    return _replaySelfRatingAccessor.getData(replayId);
+    return ReplaySelfRatingResource.load(replayId);
 }
 function setReplaySelfRating(replayId: number, rating: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
-    _replaySelfRatingAccessor.setData(replayId, rating);
+    _replaySelfRatingController.setData(replayId, rating);
 }
 
 export function updateOnMsgReplayGetSelfRating(data: ReplayGetSelfRatingResponse): void {
@@ -241,7 +298,7 @@ export function updateOnMsgReplayGetSelfRating(data: ReplayGetSelfRatingResponse
 export function updateOnFailedMsgReplayGetSelfRating(data: ReplayGetSelfRatingResponse): void {
     const replayId = data.getReplayId();
     if (replayId != null) {
-        _replaySelfRatingAccessor.updateOnRequestFailed(replayId);
+        _replaySelfRatingController.updateOnRequestFailed(replayId, data.getErrorCode() ?? undefined);
     }
 }
 

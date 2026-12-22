@@ -1,7 +1,9 @@
 import {
     AppSessions_AuthUserStore,
+    AppSessions_DomainReadModelRegistry,
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Chat_Gateway,
     Common_Model_CommonModel,
     GameVersions_Constants,
@@ -64,28 +66,49 @@ let _selfInfo                   : UserSelfInfo | null = null;
 let _selfAccount                : string | null = null;
 let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
-const _userPublicInfoAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
-    reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
+        reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+    }),
 });
-const _userBriefInfoAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
-    reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+const _userBriefInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserBriefInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
+        reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+    }),
 });
-const _userOnlineStateAccessor  = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
-    reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
-    dataExpireTime : 5,
+const _userOnlineStateController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
+        reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
+        dataExpireTime : 5,
+    }),
+    normalizeData : state => state == null ? null : Object.freeze({ ...state }),
 });
+
+export const UserPublicInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, UserPublicInfo> = _userPublicInfoController.resource;
+export const UserBriefInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, UserBriefInfo> = _userBriefInfoController.resource;
+export const UserOnlineStateResource: AuxiliaryTypes_ReadResource.ReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState> = _userOnlineStateController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserPublicInfoResource",
+    "public",
+    _userPublicInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserBriefInfoResource",
+    "public",
+    _userBriefInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserOnlineStateResource",
+    "public",
+    _userOnlineStateController,
+);
 
 export function init(): void {
     Notifications_Dispatcher.addEventListeners([
         { type : "NetworkDisconnected",    callback : _onNotifyNetworkDisconnected },
         { type : "MsgUserLogout",          callback : _onNotifyMsgUserLogout },
     ], null);
-}
-
-function _abortPendingUserAccessors(): void {
-    _userPublicInfoAccessor.abortPending();
-    _userBriefInfoAccessor.abortPending();
-    _userOnlineStateAccessor.abortPending();
 }
 
 function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
@@ -171,7 +194,6 @@ export function updateOnMsgUserLogout(): void {
     _selfAccount = null;
     setSelfPassword(null);
     setSelfSilentLoginToken(null);
-    _abortPendingUserAccessors();
     _syncAuthUserStore();
 }
 
@@ -287,27 +309,27 @@ function setSelfDiscordInfo(discordInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinab
 }
 
 export function checkHasUserPublicInfo(userId: number): boolean {
-    return _userPublicInfoAccessor.getHasKey(userId);
+    return _userPublicInfoController.hasKey(userId);
 }
 export function getUserPublicInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>> {
-    return _userPublicInfoAccessor.getData(userId);
+    return UserPublicInfoResource.load(userId);
 }
 function setUserPublicInfo(userId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>): void {
-    _userPublicInfoAccessor.setData(userId, info);
+    _userPublicInfoController.setData(userId, info);
 }
 
 export function getUserBriefInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserBriefInfo>> {
-    return _userBriefInfoAccessor.getData(userId);
+    return UserBriefInfoResource.load(userId);
 }
 function setUserBriefInfo(userId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserBriefInfo>): void {
-    _userBriefInfoAccessor.setData(userId, info);
+    _userBriefInfoController.setData(userId, info);
 }
 
 export function getUserOnlineState(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>> {
-    return _userOnlineStateAccessor.getData(userId);
+    return UserOnlineStateResource.load(userId);
 }
 function setUserOnlineState(userId: number, state: AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>): void {
-    _userOnlineStateAccessor.setData(userId, state);
+    _userOnlineStateController.setData(userId, state);
 }
 
 export async function getUserNickname(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>> {
@@ -561,7 +583,7 @@ export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse):
 export function updateOnFailedMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userOnlineStateAccessor.updateOnRequestFailed(userId);
+        _userOnlineStateController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -571,7 +593,7 @@ export function updateOnMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): v
 export function updateOnFailedMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userPublicInfoAccessor.updateOnRequestFailed(userId);
+        _userPublicInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -581,7 +603,7 @@ export function updateOnMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): voi
 export function updateOnFailedMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userBriefInfoAccessor.updateOnRequestFailed(userId);
+        _userBriefInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -826,7 +848,6 @@ export function updateOnMsgCampaignGetScore(data:CampaignGetScoreResponse): void
 
 function _onNotifyNetworkDisconnected(): void {
     setIsLoggedIn(false);
-    _abortPendingUserAccessors();
     _syncAuthUserStore();
 }
 function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {

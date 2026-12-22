@@ -1,6 +1,8 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     Wars_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Helpers_Misc,
     Utils_ClientErrorCode,
     BootTimers_Constants,
@@ -28,36 +30,56 @@ let _requestableWarIdArray  : number[] | null = null;
 let _ongoingWarIdArray      : number[] | null = null;
 let _requestedWarIdArray    : number[] | null = null;
 let _watchedWarIdArray      : number[] | null = null;
-const _watchWarDataAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-    reqData : warId => WatchWar_Model_WwProxy.reqWatchContinueWar(warId),
+
+function _clearLegacyWarIdArrays(): void {
+    _requestableWarIdArray  = null;
+    _ongoingWarIdArray      = null;
+    _requestedWarIdArray    = null;
+    _watchedWarIdArray      = null;
+}
+
+const _watchWarDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
+        reqData : warId => WatchWar_Model_WwProxy.reqWatchContinueWar(warId),
+    }),
+    getVersion   : (warId: number) => MultiPlayerWar_Model_MpwModel.getWarTimestamp(warId),
+    isLocalFresh : (localData, timestamp) => (localData.getModifiedTime() ?? 0) >= timestamp,
+    readLocal    : (warId: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreMpwWatchWarData.getData(userId, warId);
+    },
+    writeLocal : async (warId: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreMpwWatchWarData.setData(userId, warId, data);
+        }
+    },
+    hydrateStaleLocal : false,
 });
 
-export async function getWatchWarData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
-    const timestamp = await MultiPlayerWar_Model_MpwModel.getWarTimestamp(warId);
-    if (timestamp == null) {
-        return null;
-    }
+export const WatchWarDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, SerialWar> = _watchWarDataController.resource;
 
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreMpwWatchWarData.getData(userId, warId);
-        if (cachedData != null) {
-            if ((cachedData.getModifiedTime()) >= timestamp) {
-                return cachedData;
-            }
-            return _watchWarDataAccessor.getData(warId, true);
-        }
-    }
+AppSessions_DomainReadModelRegistry.register({
+    id                    : "WatchWar_Model_WwModel.WatchWarDataResource",
+    scope                 : "user",
+    onNetworkDisconnected : () => _watchWarDataController.abortPending(),
+    onUserLogout          : () => {
+        _watchWarDataController.abortPending();
+        _watchWarDataController.clearMemory();
+        _clearLegacyWarIdArrays();
+    },
+    onResetForTest : () => {
+        _watchWarDataController.abortPending();
+        _watchWarDataController.clearMemory();
+        _clearLegacyWarIdArrays();
+    },
+});
 
-    return _watchWarDataAccessor.getData(warId);
+export function getWatchWarData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
+    return WatchWarDataResource.load(warId);
 }
-async function setWatchWarData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
-    _watchWarDataAccessor.setData(warId, data);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreMpwWatchWarData.setData(userId, warId, data);
-    }
+function setWatchWarData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
+    return Helpers_Misc.getExisted(_watchWarDataController.setDataAndPersist)(warId, data);
 }
 
 export function updateOnMsgMpwWatchContinueWar(data: MpwWatchContinueWarResponse): Promise<void> {
@@ -66,7 +88,7 @@ export function updateOnMsgMpwWatchContinueWar(data: MpwWatchContinueWarResponse
 export function updateOnFailedMsgMpwWatchContinueWar(data: MpwWatchContinueWarResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _watchWarDataAccessor.updateOnRequestFailed(warId);
+        _watchWarDataController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -111,15 +133,25 @@ export async function checkIsRed(): Promise<boolean> {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for incoming info.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-const _watchIncomingInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchIncomingInfo>({
-    reqData : (warId: number) => WatchWar_Model_WwProxy.reqMpwWatchGetIncomingInfo(warId),
+const _watchIncomingInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MpwWatchIncomingInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchIncomingInfo>({
+        reqData : (warId: number) => WatchWar_Model_WwProxy.reqMpwWatchGetIncomingInfo(warId),
+    }),
 });
 
+export const WatchIncomingInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, MpwWatchIncomingInfo> = _watchIncomingInfoController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "WatchWar_Model_WwModel.WatchIncomingInfoResource",
+    "user",
+    _watchIncomingInfoController,
+);
+
 export function getWatchIncomingInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchIncomingInfo>> {
-    return _watchIncomingInfoAccessor.getData(warId);
+    return WatchIncomingInfoResource.load(warId);
 }
 function setWatchIncomingInfo(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchIncomingInfo>): void {
-    _watchIncomingInfoAccessor.setData(warId, data);
+    _watchIncomingInfoController.setData(warId, data);
 }
 
 export function updateOnMsgMpwWatchGetIncomingInfo(data: MpwWatchGetIncomingInfoResponse): void {
@@ -128,22 +160,32 @@ export function updateOnMsgMpwWatchGetIncomingInfo(data: MpwWatchGetIncomingInfo
 export function updateOnFailedMpwWatchGetIncomingInfo(data: MpwWatchGetIncomingInfoResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _watchIncomingInfoAccessor.updateOnRequestFailed(warId);
+        _watchIncomingInfoController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for outgoing info.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-const _watchOutgoingInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchOutgoingInfo>({
-    reqData : (warId: number) => WatchWar_Model_WwProxy.reqMpwWatchGetOutgoingInfo(warId),
+const _watchOutgoingInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MpwWatchOutgoingInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchOutgoingInfo>({
+        reqData : (warId: number) => WatchWar_Model_WwProxy.reqMpwWatchGetOutgoingInfo(warId),
+    }),
 });
 
+export const WatchOutgoingInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, MpwWatchOutgoingInfo> = _watchOutgoingInfoController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "WatchWar_Model_WwModel.WatchOutgoingInfoResource",
+    "user",
+    _watchOutgoingInfoController,
+);
+
 export function getWatchOutgoingInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchOutgoingInfo>> {
-    return _watchOutgoingInfoAccessor.getData(warId);
+    return WatchOutgoingInfoResource.load(warId);
 }
 function setWatchOutgoingInfo(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchOutgoingInfo>): void {
-    _watchOutgoingInfoAccessor.setData(warId, data);
+    _watchOutgoingInfoController.setData(warId, data);
 }
 
 export function updateOnMsgMpwWatchGetOutgoingInfo(data: MpwWatchGetOutgoingInfoResponse): void {
@@ -152,7 +194,7 @@ export function updateOnMsgMpwWatchGetOutgoingInfo(data: MpwWatchGetOutgoingInfo
 export function updateOnFailedMpwWatchGetOutgoingInfo(data: MpwWatchGetOutgoingInfoResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _watchOutgoingInfoAccessor.updateOnRequestFailed(warId);
+        _watchOutgoingInfoController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 

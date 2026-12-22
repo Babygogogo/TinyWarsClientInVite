@@ -187,7 +187,11 @@ export interface ReadResource<KeyType, DataType> {
 /** 仅留在 Model/Provider 内部私有的写控制器。 */
 export interface ReadResourceController<KeyType, DataType, CacheKey extends ReadResourceKey = ReadResourceKey> {
     readonly resource              : ReadResource<KeyType, DataType>;
-    readonly setData               : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => void;
+    readonly setData               : (
+        key      : KeyType,
+        data     : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
+        options? : { readonly persist?: boolean },
+    ) => void;
     readonly setDataAndPersist?    : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => Promise<void>;
     readonly updateOnRequestFailed : (key: KeyType, error?: unknown) => void;
     readonly abortPending          : (key?: KeyType, reason?: unknown) => void;
@@ -443,7 +447,7 @@ export type ChangeLogMessageSnapshot = Readonly<{
 | `MpwModel` | `WarTimestampResource` | `number` | `number` | `memory` (`dataExpireTime: 30`) | n/a | `public` |
 | `MpwModel` | `WarProgressInfoResource` | `number` | `MpwWarProgressInfo` | `idb-versioned` (`StoreMpwWarProgressInfo`, `getVersion=getWarTimestamp`) | `true` | `public` |
 | `MpwModel` | `OngoingWarDataResource` | `number` | `SerialWar` | `idb-versioned` (`StoreMpwOngoingWarData`, key `(userId, warId)`) | `false` | `user` |
-| `MpwModel` | `HalfwayReplayDataResource` | `number` | `SerialWar` | `idb-versioned` (`StoreMpwHalfwayReplayData`, key `(userId, warId)`) | `false` | `public`* |
+| `MpwModel` | `HalfwayReplayDataResource` | `number` | `SerialWar` | `idb-versioned` (`StoreMpwHalfwayReplayData`, key `(userId, warId)`) | `false` | `user` |
 | `MpwModel` | `UnitStatisticsResource` | `number` | `MpwCommonGetUnitStatisticsResponse` | `idb-versioned` (`StoreMpwUnitStatistics`, key `(userId, warId)`) | `true` | `user` |
 | `MpwModel` | `WarSettingsResource` | `number` | `MpwWarSettings` | `idb-immutable` (`StoreMpwWarSettings`) | n/a | `public` |
 | `WwModel` (`src/watchWar/model/WwModel.ts`) | `WatchWarDataResource` | `number` | `SerialWar` | `idb-versioned` (`StoreMpwWatchWarData`, key `(userId, warId)`) | `false` | `user` |
@@ -459,7 +463,7 @@ export type ChangeLogMessageSnapshot = Readonly<{
 > **M3 关键修复与实现细节**：
 > 1. **`RwModel.addReplayId` 不可变修复**：当前 [RwModel.ts](../../src/replayWar/model/RwModel.ts) 第 55–57 行原地调用 `(await getReplayIdSet()).add(replayId)`，不会触发 `Object.is` 变化通知。必须改为读取旧集合后创建 `new Set(prev)`，加入 `replayId` 后再通过 `setData(null, nextSet)` 替换引用并通知订阅者（同时为 `RwModel` 的 `getReplayIdSet()` 保留兼容）。
 > 2. **`NormalMapModel.ReviewingMapsResource` 权限域说明**：审核列表仅地图委员会成员可见，切号后必须清空，故设为 `scope: "user"`。
-> 3. **`MpwModel.HalfwayReplayDataResource` 备注**：`*` 其本地 IndexedDB (`StoreMpwHalfwayReplayData`) 按 `(userId, warId)` 存储；按既定策略该资源生命周期标记为 `public`（如登出时保留公共观战/中途回放缓存），但 `readLocal` / `writeLocal` 若当前 `userId == null` 需安全返回 `null` / 跳过写入。实施 M3 时请一并核对 `StoreMpwHalfwayReplayData` 对跨账号切换是否可接受，若存在可见性差异可直接改为 `user` 并更新本表。
+> 3. **`MpwModel.HalfwayReplayDataResource` 备注**：经核对服务端 `TinyWarsGameServerCs/Twgs.Grains.Common/src/Wars/GrainMpwWar.cs` 的 `exeMpwCommonGetHalfwayReplayData`，中途回放数据按 `requesterUserId` 所属 `teamIndexes` 做迷雾视角过滤（且本地 IndexedDB `StoreMpwHalfwayReplayData` 按 `(userId, warId)` 存储），跨账号保留内存缓存会泄露视角可见性，故已修正为 `scope: "user"`，且 `readLocal` / `writeLocal` 在 `userId == null` 时安全返回 `null` / 跳过写入。
 > 4. **批量水合一致性**：`NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions` 与 `RwModel.updateOnMsgReplayGetAllInfoVersions` 在批量写入 `BriefData`/`ReplayInfo` 时，须走对应 `Controller.setData`（而非仅写 IndexedDB），确保内存快照同步新鲜。
 
 ---

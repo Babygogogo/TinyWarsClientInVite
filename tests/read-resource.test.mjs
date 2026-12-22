@@ -746,3 +746,44 @@ test('layered ReadResource: exception degradation, setDataAndPersist, composite 
     process.off('unhandledRejection', onUnhandled)
   }
 })
+
+test('layered ReadResource: setData({ persist: false }) settles in-flight load, guards late readLocal, and skips writeLocal', async () => {
+  const readDeferred = createDeferred()
+  let writeLocalCalls = 0
+  let netCalls = 0
+
+  const controller = createLayeredReadResource({
+    accessor: new CachedDataAccessor({
+      reqData: () => { ++netCalls },
+    }),
+    getVersion: async () => 1,
+    isLocalFresh: () => true,
+    readLocal: () => readDeferred.promise,
+    writeLocal: async () => { ++writeLocalCalls },
+  })
+  const res = controller.resource
+
+  const loadPromise = res.load(42)
+  await flushMicrotasks()
+  assert.equal(res.getSnapshot(42).isFetching, true)
+
+  controller.setData(42, 'hydrated-no-persist', { persist: false })
+  assert.equal(await loadPromise, 'hydrated-no-persist')
+  assert.equal(res.getSnapshot(42).status, 'ready')
+  assert.equal(res.getSnapshot(42).isFetching, false)
+  assert.equal(res.getSnapshot(42).data, 'hydrated-no-persist')
+  assert.equal(writeLocalCalls, 0)
+  assert.equal(netCalls, 0)
+
+  // Late readLocal must be discarded by generation guard and must not trigger network or writeLocal
+  readDeferred.resolve('late-stale-read')
+  await flushMicrotasks()
+  assert.equal(res.getSnapshot(42).data, 'hydrated-no-persist')
+  assert.equal(writeLocalCalls, 0)
+  assert.equal(netCalls, 0)
+
+  // Explicit persist: true (default) still calls writeLocal
+  controller.setData(42, 'persisted-explicit', { persist: true })
+  await flushMicrotasks()
+  assert.equal(writeLocalCalls, 1)
+})

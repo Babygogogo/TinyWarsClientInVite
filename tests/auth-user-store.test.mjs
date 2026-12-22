@@ -373,6 +373,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
   let onlineStateReqCount = 0
   const win = { GAME_VERSION: 'Test' }
   const internal = {
+    Logger: { warn: () => {} },
     AutoTourneys_Constants: { Common: { PlayersCountUnneutral: 2 } },
     Chat_Gateway: {
       reqGetAllMessages: () => {},
@@ -453,13 +454,28 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
   internal.Helpers_Collection = runTsModule('helpers/Collection.ts')
   internal.AuxiliaryTypes_ExternalStore = runTsModule('auxiliaryTypes/ExternalStore.ts')
   internal.AuxiliaryTypes_CachedDataAccessor = runTsModule('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ReadResource = runTsModule('auxiliaryTypes/ReadResource.ts')
+  internal.AppSessions_DomainReadModelRegistry = runTsModule('appSessions/DomainReadModelRegistry.ts')
   internal.Notifications_Dispatcher = runTsModule('notifications/Dispatcher.ts')
   internal.GameVersions_Constants = runTsModule('gameVersions/Constants.ts')
   internal.GameVersions_Utils = runTsModule('gameVersions/Utils.ts')
   internal.AppSessions_AuthUserStore = runTsModule('appSessions/AuthUserStore.ts')
   const usersModel = runTsModule('users/Model.ts')
   const authUserStore = internal.AppSessions_AuthUserStore
+  const registry = internal.AppSessions_DomainReadModelRegistry
   const dispatcher = internal.Notifications_Dispatcher
+
+  // Verify Users_Model ReadResources are read-only and registered as public.
+  for (const [id, resource] of [
+    ['Users_Model.UserPublicInfoResource', usersModel.UserPublicInfoResource],
+    ['Users_Model.UserBriefInfoResource', usersModel.UserBriefInfoResource],
+    ['Users_Model.UserOnlineStateResource', usersModel.UserOnlineStateResource],
+  ]) {
+    assert.equal('setData' in resource, false, `${id} must be read-only`)
+    assert.equal('clearMemory' in resource, false, `${id} must be read-only`)
+    const entry = registry.getRegisteredEntries().find(e => e.id === id)
+    assert.deepEqual(entry ? { id: entry.id, scope: entry.scope } : null, { id, scope: 'public' })
+  }
 
   const storeEvents = []
   const eventSnapshots = []
@@ -838,7 +854,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(completeSnap.auth.account, 'full-user')
     assert.equal(completeSnap.profile.nickname, 'FullName')
 
-    // 8. Disconnect aborts all 3 user accessors and marks isLoggedIn=false; subsequent calls re-request.
+    // 8. Disconnect aborts all 3 user accessors (via DomainReadModelRegistry) and marks isLoggedIn=false; subsequent calls re-request.
     const pub1 = usersModel.getUserPublicInfo(77)
     const brief1 = usersModel.getUserBriefInfo(77)
     const online1 = usersModel.getUserOnlineState(77)
@@ -852,6 +868,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(settledBeforeDisconnect, false)
 
     dispatcher.dispatch('NetworkDisconnected')
+    registry.handleNetworkDisconnected()
     const resultsAfterDisconnect = await Promise.all([pub1, brief1, online1])
     assert.deepEqual(resultsAfterDisconnect, [null, null, null])
     assert.equal(authUserStore.getSnapshot().auth.isLoggedIn, false)
@@ -864,12 +881,24 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(briefInfoReqCount, 2)
     assert.equal(onlineStateReqCount, 2)
 
-    // 9. updateOnMsgUserLogout aborts all 3 accessors and resets AuthUserStore to logged-out snapshot.
+    // 9. updateOnMsgUserLogout + registry.handleUserLogout aborts pending accessors, keeps loaded public data, and resets AuthUserStore.
+    const loadedPublic = { getNickname: () => 'LoadedPub' }
+    const loadedBrief = { getNickname: () => 'LoadedBrief' }
+    usersModel.updateOnMsgUserGetPublicInfo({ getUserId: () => 88, getUserPublicInfo: () => loadedPublic })
+    usersModel.updateOnMsgUserGetBriefInfo({ getUserId: () => 88, getUserBriefInfo: () => loadedBrief })
+    usersModel.updateOnMsgUserGetOnlineState({ getUserId: () => 88, getIsOnline: () => true, getLastActivityTime: () => 1234 })
+    assert.equal(usersModel.checkHasUserPublicInfo(88), true)
+    assert.equal(Object.isFrozen(usersModel.UserOnlineStateResource.getSnapshot(88).data), true)
+
     const eventsBeforeLogout = storeEvents.length
     usersModel.updateOnMsgUserLogout()
+    registry.handleUserLogout()
     assert.equal(storeEvents.length, eventsBeforeLogout + 1)
     const resultsAfterLogout = await Promise.all([pub2, brief2, online2])
     assert.deepEqual(resultsAfterLogout, [null, null, null])
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(88).status, 'ready')
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(88).status, 'ready')
+    assert.equal(usersModel.UserOnlineStateResource.getSnapshot(88).status, 'ready')
     const loggedOut = authUserStore.getSnapshot()
     assert.equal(loggedOut.auth.isLoggedIn, false)
     assert.equal(loggedOut.auth.userId, null)
@@ -882,6 +911,27 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       blockingUserIdArray: [],
       favoriteReplayIdArray: [],
     })
+
+    // Failed handlers forward error codes into resource snapshots.
+    const pPubErr = usersModel.getUserPublicInfo(91)
+    const pBriefErr = usersModel.getUserBriefInfo(91)
+    const pOnlineErr = usersModel.getUserOnlineState(91)
+    for (let i = 0; i < 6; ++i) {
+      usersModel.updateOnFailedMsgUserGetPublicInfo({ getUserId: () => 91, getErrorCode: () => 401 })
+      usersModel.updateOnFailedMsgUserGetBriefInfo({ getUserId: () => 91, getErrorCode: () => 402 })
+      usersModel.updateOnFailedMsgUserGetOnlineState({ getUserId: () => 91, getErrorCode: () => 403 })
+    }
+    assert.deepEqual(await Promise.all([pPubErr, pBriefErr, pOnlineErr]), [null, null, null])
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(91).error, 401)
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(91).error, 402)
+    assert.equal(usersModel.UserOnlineStateResource.getSnapshot(91).error, 403)
+
+    // resetAllForTest clears public user resources.
+    registry.resetAllForTest()
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(88).status, 'idle')
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(88).status, 'idle')
+    assert.equal(usersModel.UserOnlineStateResource.getSnapshot(88).status, 'idle')
+    assert.equal(usersModel.checkHasUserPublicInfo(88), false)
 
     // 10. Direct MsgUserLogout notification sets isLoggedIn=false.
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => silentInfo })
