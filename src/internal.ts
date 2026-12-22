@@ -26,6 +26,7 @@ export * as Ui_Types_UiListener from "./ui/types/UiListener.ts";
 export * as WarSettings_PageDataTypes from "./warSettings/PageDataTypes.ts";
 export * as ReplayWar_Types from "./replayWar/Types.ts";
 export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts";
+export * as UiBridges_CanvasSurfaceBridge from "./uiBridges/CanvasSurfaceBridge.ts";
 export * as AppSessions_SceneTypes from "./appSessions/SceneTypes.ts";
 export * as AppSessions_SceneStore from "./appSessions/SceneStore.ts";
 export * as AppSessions_NetworkStore from "./appSessions/NetworkStore.ts";
