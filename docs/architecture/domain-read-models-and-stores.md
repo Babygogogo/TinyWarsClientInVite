@@ -531,7 +531,7 @@ export type ChangeLogMessageSnapshot = Readonly<{
 | `RogueLike_Managements_Provider` | `DesigningCampaignIdArrayResource` | `null` | `readonly number[]` | `memory` | n/a | `user` |
 | `AutoTourneys_Mains_Provider` (`src/autoTourneys/mains/Provider.ts`) | `GlobalSettingsResource` | `null` | `GlobalSettings` | `memory` | n/a | `public` |
 | `AutoTourneys_Mains_Provider` | `PhaseInfoResource` | `null` | `PhaseInfo` | `memory` | n/a | `public` |
-| `AutoTourneys_Mains_Provider` | `RegistrationInfoResource` | `number` | `RegistrationInfo` | `memory` | n/a | `public` |
+| `AutoTourneys_Mains_Provider` | `RegistrationInfoResource` | `number` | `RegistrationInfo` | `memory` | n/a | `user` |
 | `AutoTourneys_Mains_Provider` | `TourneyInfoResource` | `number` | `TourneyInfo` | `memory` | n/a | `public` |
 | `AutoTourneys_Mains_Provider` | `FullMapInfoResource` | `number` | `FullMapInfo` | `memory` | n/a | `public` |
 | `AutoTourneys_Mains_Provider` | `FullBracketInfoResource` | `number` | `FullBracketInfo` | `memory` | n/a | `public` |
@@ -545,6 +545,7 @@ export type ChangeLogMessageSnapshot = Readonly<{
 > - `Campaigns_Mains_Provider` 原先维护 `_campaignMapLeaderboardAccessorArray[campaignId]` 与 `_campaignMapRawDataAccessorArray[campaignId]` 两个稀疏数组；`RogueLike_Mains_Provider` 原先维护 `_levelMapRawDataAccessorMap.get(rlwCampaignId)` 嵌套 `Map`。
 > - 改用单一 `ReadResource` + 字符串 `normalizeKey`（`${id1}:${id2}`）后，**单张 `CachedDataAccessor<string, T>`** 即可统一管理所有子项，其 `reqData` 反向解析 `cacheKey`（或通过闭包/小型 `split(":")` 解析器）发起请求。这样 React 订阅任何关卡地图/排行榜时只需固定传入同一个 `Resource` 引用，彻底消除动态创建 accessor 无法稳定订阅与漏注册 `abortPending()` 的问题。
 > - `RogueLike_Mains_Provider.UserSaveResource` 仍保留既有 `resetUserSaveCache()` 与 `recoverOnReconnect()` 的多阶段时间戳合并协议，确保 `persistUserSave` 同时更新 `_cachedUserSave`、`_cachedUserSaveOwnerUserId`、`UserSaveResource` 控制器与 `StoreRlwUserSave`。
+> - `AutoTourneys_Mains_Provider.RegistrationInfoResource` 的 `RegistrationInfo.isRegistered` 属于当前账号个人报名状态，因此使用 `scope: "user"`，防止登出切换账号后残留上一账号的报名态。
 
 > **全量盘点校验**：M2（1）+ M3（29）+ M4（26）+ M5（30）= **86 个静态 `CachedDataAccessor` 实例**，分布于 **22 个文件**；其中 **79 个公开 `ReadResource`** + **7 个内部批量同步屏障**，另加 **4 个列表 Store**（`Chat_Store`、`Mail_Model_MailStore`、`Broadcasts_Store`、`ChangeLogs_Store`）。
 

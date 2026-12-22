@@ -125,6 +125,11 @@ const runtime = (async () => {
     Users_Model: {
       getSelfUserId: () => selfUserId,
     },
+    Logger: {
+      warn: () => {},
+      log: () => {},
+      error: () => {},
+    },
     SinglePlayerWars_ProviderForDualWars: {
       getInnerWarForOuterWar: () => null,
     },
@@ -192,6 +197,8 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
+    ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],

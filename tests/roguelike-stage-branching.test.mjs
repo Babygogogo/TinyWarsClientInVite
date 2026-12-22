@@ -155,6 +155,7 @@ const runtime = (async () => {
     Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
     Ui_Types_UiVerticalAlign: { UiVerticalAlign: { Top: 0, Middle: 1, Bottom: 2 } },
     Users_Model: { getSelfUserId: () => 2000101 },
+    Logger: { warn: () => {}, log: () => {}, error: () => {} },
     SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: () => null },
     LocalData_Storage: {
       StoreRlwMapRawData: {
@@ -200,6 +201,8 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
+    ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
