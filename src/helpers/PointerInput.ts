@@ -87,6 +87,7 @@ const PointerHoverObjectDict    = new Map<number, WeakRef<Egret_Egret.DisplayObj
 const PointerPressObjectDict    = new Map<number, WeakRef<Egret_Egret.DisplayObject>>();
 const PointerPressStatusDict    = new Map<number, PointerPressStatus>();
 const PointerMoveTimeDict       = new Map<number, number>();
+const _capturedPointerIdSet     = new Set<number>();
 const _cleanupCallbacks         : Array<() => void> = [];
 
 let _runtimeAdapter             : PointerInputRuntimeAdapter = _defaultRuntimeAdapter;
@@ -238,6 +239,7 @@ export function enable(): void {
         const lastPressObject   = getPointerPressObject(pointerId);
         setPointerPressObject(pointerId, undefined);
         setPointerPressStatus(pointerId, undefined);
+        _tryReleasePointerCapture(pointerId);
 
         if (lastPressObject) {
             const hoverObject = getPointerHoverObject(pointerId);
@@ -290,6 +292,11 @@ export function enable(): void {
             originY  : stageY,
             hasMoved : false,
         });
+        if (targetObject != null) {
+            _tryCapturePointer(pointerId);
+        } else {
+            _tryReleasePointerCapture(pointerId);
+        }
 
         if ((lastPressObject != null) || (targetObject != null)) {
             const hoverObject = getPointerHoverObject(pointerId);
@@ -350,6 +357,7 @@ export function enable(): void {
         const pressStatus       = getPointerPressStatus(pointerId);
         setPointerPressObject(pointerId, undefined);
         setPointerPressStatus(pointerId, undefined);
+        _tryReleasePointerCapture(pointerId);
 
         if (lastPressObject != null) {
             const hoverObject   = getPointerHoverObject(pointerId);
@@ -531,12 +539,14 @@ export function enable(): void {
 
             const pointerId = e.pointerId;
             if (!PointerPressObjectDict.has(pointerId)) {
+                _tryReleasePointerCapture(pointerId);
                 return;
             }
 
             const lastPressObject = getPointerPressObject(pointerId);
             setPointerPressObject(pointerId, undefined);
             setPointerPressStatus(pointerId, undefined);
+            _tryReleasePointerCapture(pointerId);
 
             if (lastPressObject != null) {
                 const point         = getSafeStagePoint(e);
@@ -603,6 +613,7 @@ export function disable(): void {
         _cleanupCallbacks.pop()?.();
     }
 
+    _releaseAllPointerCaptures();
     _resetCanvasCursor();
     _stage              = undefined;
     _webTouchHandler    = undefined;
@@ -612,6 +623,7 @@ export function disable(): void {
 }
 
 export function cancelAllActivePointers(): void {
+    _releaseAllPointerCaptures();
     const stageX = _mouseX ?? 0;
     const stageY = _mouseY ?? 0;
 
@@ -693,6 +705,7 @@ export function cancelAllActivePointers(): void {
 
 export function resetForTest(): void {
     disable();
+    _capturedPointerIdSet.clear();
     PointerHoverObjectDict.clear();
     PointerPressObjectDict.clear();
     PointerPressStatusDict.clear();
@@ -717,6 +730,41 @@ function _resetCanvasCursor(): void {
     if (_canvas?.style != null) {
         _canvas.style.cursor = getStyleString(MouseStyleType.Auto);
     }
+}
+
+function _tryCapturePointer(pointerId: number): void {
+    const canvas = _canvas;
+    if ((canvas == null) || (typeof canvas.setPointerCapture !== "function")) {
+        return;
+    }
+    try {
+        canvas.setPointerCapture(pointerId);
+        _capturedPointerIdSet.add(pointerId);
+    } catch {
+        // Synthetic events or detached canvases may reject pointer capture.
+    }
+}
+
+function _tryReleasePointerCapture(pointerId: number): void {
+    const wasCaptured = _capturedPointerIdSet.delete(pointerId);
+    const canvas      = _canvas;
+    if ((!wasCaptured) || (canvas == null) || (typeof canvas.releasePointerCapture !== "function")) {
+        return;
+    }
+    try {
+        if ((typeof canvas.hasPointerCapture !== "function") || canvas.hasPointerCapture(pointerId)) {
+            canvas.releasePointerCapture(pointerId);
+        }
+    } catch {
+        // Browser may have already implicitly released the pointer capture.
+    }
+}
+
+function _releaseAllPointerCaptures(): void {
+    for (const pointerId of Array.from(_capturedPointerIdSet)) {
+        _tryReleasePointerCapture(pointerId);
+    }
+    _capturedPointerIdSet.clear();
 }
 
 function getMouseExpectedStyle(obj: Egret_Egret.DisplayObject): MouseExpectedStyle | undefined {

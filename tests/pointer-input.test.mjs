@@ -44,7 +44,7 @@ function createEventTarget() {
   }
 }
 
-async function createPointerHarness({ isPc = true } = {}) {
+async function createPointerHarness({ isPc = true, capture = null } = {}) {
   const load = await loadInternalModules()
   const [egret, pointerInput, inputGate, dispatcher, kbManager] = await Promise.all([
     load(path.join(srcDir, 'egret', 'Egret.ts')),
@@ -59,6 +59,44 @@ async function createPointerHarness({ isPc = true } = {}) {
     style: { touchAction: '', cursor: 'crosshair' },
     addEventListener: canvasTarget.addEventListener.bind(canvasTarget),
     removeEventListener: canvasTarget.removeEventListener.bind(canvasTarget),
+  }
+
+  let captureTracker = null
+  if (capture) {
+    const opts = capture === true ? {} : capture
+    const activeCaptures = new Set()
+    const calls = []
+    captureTracker = { activeCaptures, calls }
+
+    if (opts.hasSet !== false) {
+      canvas.setPointerCapture = pointerId => {
+        calls.push({ method: 'set', pointerId })
+        if (opts.onSet) {
+          opts.onSet(pointerId, activeCaptures)
+          return
+        }
+        activeCaptures.add(pointerId)
+      }
+    }
+    if (opts.hasRelease !== false) {
+      canvas.releasePointerCapture = pointerId => {
+        calls.push({ method: 'release', pointerId })
+        if (opts.onRelease) {
+          opts.onRelease(pointerId, activeCaptures)
+          return
+        }
+        activeCaptures.delete(pointerId)
+      }
+    }
+    if (opts.hasCheck !== false) {
+      canvas.hasPointerCapture = pointerId => {
+        calls.push({ method: 'has', pointerId })
+        if (opts.onHas) {
+          return opts.onHas(pointerId, activeCaptures)
+        }
+        return activeCaptures.has(pointerId)
+      }
+    }
   }
 
   const winTarget = createEventTarget()
@@ -113,6 +151,7 @@ async function createPointerHarness({ isPc = true } = {}) {
     winTarget,
     stage,
     targetA,
+    captureTracker,
     setHitTarget(obj) { hitTarget = obj },
     setLocationImpl(fn) { locationImpl = fn },
     tickStarts,
@@ -550,5 +589,323 @@ test('PointerInput.disable() resets cursor before callbacks and preserves re-ent
     assert.equal(presses[1].stageY, 50)
   } finally {
     h.cleanup()
+  }
+})
+
+test('PointerInput captures valid presses, preserves capture across pointerleave, and releases before callbacks on all end paths', async () => {
+  const h = await createPointerHarness({ capture: true })
+  const log = []
+  const record = name => e => {
+    log.push({
+      event: name,
+      pointerId: e.data.pointerId,
+      isCaptured: h.captureTracker.activeCaptures.has(e.data.pointerId),
+    })
+  }
+
+  h.targetA.addEventListener('PointerPress', record('Press'), null)
+  h.targetA.addEventListener('PointerReleaseIn', record('ReleaseIn'), null)
+  h.targetA.addEventListener('PointerTap', record('Tap'), null)
+  h.targetA.addEventListener('PointerReleaseOut', record('ReleaseOut'), null)
+
+  try {
+    h.pointerInput.enable()
+
+    // Right-click, blocked InputGate, and null hitTarget must not capture.
+    h.canvasTarget.emit('pointerdown', { pointerId: 10, button: 2, clientX: 1, clientY: 2 })
+    const releaseBlocker = h.inputGate.pushPointerBlocker()
+    h.canvasTarget.emit('pointerdown', { pointerId: 11, button: 0, clientX: 1, clientY: 2 })
+    releaseBlocker()
+    h.setHitTarget(undefined)
+    h.canvasTarget.emit('pointerdown', { pointerId: 12, button: 0, clientX: 1, clientY: 2 })
+    assert.deepEqual(h.captureTracker.calls, [])
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+
+    // Valid press captures before Press callback; pointerleave keeps capture; pointerup releases before ReleaseIn/Tap.
+    h.setHitTarget(h.targetA)
+    h.canvasTarget.emit('pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.has(1), true)
+    assert.deepEqual(log, [{ event: 'Press', pointerId: 1, isCaptured: true }])
+
+    h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.has(1), true)
+
+    h.canvasTarget.emit('pointerup', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+    h.winTarget.emit('pointerup', { pointerId: 1, button: 0, target: h.canvas, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(log.slice(1), [
+      { event: 'ReleaseIn', pointerId: 1, isCaptured: false },
+      { event: 'Tap', pointerId: 1, isCaptured: false },
+    ])
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 1 },
+        { method: 'release', pointerId: 1 },
+      ],
+    )
+
+    // pointercancel releases before ReleaseOut.
+    log.length = 0
+    h.captureTracker.calls.length = 0
+    h.canvasTarget.emit('pointerdown', { pointerId: 2, button: 0, clientX: 10, clientY: 20 })
+    h.canvasTarget.emit('pointercancel', { pointerId: 2, button: 0, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(log, [
+      { event: 'Press', pointerId: 2, isCaptured: true },
+      { event: 'ReleaseOut', pointerId: 2, isCaptured: false },
+    ])
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 2 },
+        { method: 'release', pointerId: 2 },
+      ],
+    )
+
+    // Off-canvas window pointerup and pointercancel release once before ReleaseOut.
+    log.length = 0
+    h.captureTracker.calls.length = 0
+    h.canvasTarget.emit('pointerdown', { pointerId: 3, button: 0, clientX: 10, clientY: 20 })
+    h.winTarget.emit('pointerup', { pointerId: 3, button: 0, target: {}, clientX: 50, clientY: 60 })
+    h.winTarget.emit('pointerup', { pointerId: 3, button: 0, target: {}, clientX: 50, clientY: 60 })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(log, [
+      { event: 'Press', pointerId: 3, isCaptured: true },
+      { event: 'ReleaseOut', pointerId: 3, isCaptured: false },
+    ])
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 3 },
+        { method: 'release', pointerId: 3 },
+      ],
+    )
+
+    log.length = 0
+    h.captureTracker.calls.length = 0
+    h.canvasTarget.emit('pointerdown', { pointerId: 4, button: 0, clientX: 10, clientY: 20 })
+    h.winTarget.emit('pointercancel', { pointerId: 4, button: 0, target: {} })
+    h.winTarget.emit('pointercancel', { pointerId: 4, button: 0, target: {} })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(log, [
+      { event: 'Press', pointerId: 4, isCaptured: true },
+      { event: 'ReleaseOut', pointerId: 4, isCaptured: false },
+    ])
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 4 },
+        { method: 'release', pointerId: 4 },
+      ],
+    )
+
+    // Stale captured pointer replaced by pointerdown hitting undefined releases prior capture.
+    log.length = 0
+    h.captureTracker.calls.length = 0
+    h.canvasTarget.emit('pointerdown', { pointerId: 5, button: 0, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.has(5), true)
+    h.setHitTarget(undefined)
+    h.canvasTarget.emit('pointerdown', { pointerId: 5, button: 0, clientX: 10, clientY: 20 })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(log, [
+      { event: 'Press', pointerId: 5, isCaptured: true },
+      { event: 'ReleaseOut', pointerId: 5, isCaptured: false },
+    ])
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 5 },
+        { method: 'release', pointerId: 5 },
+      ],
+    )
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('PointerInput tracks and releases multi-touch pointer captures independently', async () => {
+  const h = await createPointerHarness({ capture: true })
+  try {
+    h.pointerInput.enable()
+
+    h.canvasTarget.emit('pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+    h.canvasTarget.emit('pointerdown', { pointerId: 2, button: 0, clientX: 30, clientY: 40 })
+    assert.deepEqual([...h.captureTracker.activeCaptures].sort(), [1, 2])
+
+    h.canvasTarget.emit('pointerup', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+    assert.deepEqual([...h.captureTracker.activeCaptures], [2])
+    assert.equal(h.pointerInput.getPointerPressObject(1), undefined)
+    assert.equal(h.pointerInput.getPointerPressObject(2), h.targetA)
+
+    h.canvasTarget.emit('pointercancel', { pointerId: 2, button: 0, clientX: 30, clientY: 40 })
+    assert.equal(h.captureTracker.activeCaptures.size, 0)
+    assert.deepEqual(
+      h.captureTracker.calls.filter(c => c.method !== 'has'),
+      [
+        { method: 'set', pointerId: 1 },
+        { method: 'set', pointerId: 2 },
+        { method: 'release', pointerId: 1 },
+        { method: 'release', pointerId: 2 },
+      ],
+    )
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('PointerInput atomically releases all captured pointers before callbacks on block, blur, GameHidden, and disable (with re-entrant enable)', async () => {
+  const triggers = [
+    { name: 'pushPointerBlocker', trigger: h => h.inputGate.pushPointerBlocker() },
+    { name: 'pushModalBlocker', trigger: h => h.inputGate.pushModalBlocker() },
+    { name: 'window.blur', trigger: h => { h.winTarget.emit('blur', {}); return () => {} } },
+    { name: 'GameHidden', trigger: h => { h.dispatcher.dispatch('GameHidden'); return () => {} } },
+    { name: 'disable', trigger: h => { h.pointerInput.disable(); return () => {} } },
+  ]
+
+  for (const { name, trigger } of triggers) {
+    const h = await createPointerHarness({ capture: true })
+    const releaseStates = []
+    let didReEnable = false
+
+    h.targetA.addEventListener('PointerReleaseOut', e => {
+      releaseStates.push({
+        pointerId: e.data.pointerId,
+        activeCount: h.captureTracker.activeCaptures.size,
+      })
+      if (name === 'disable' && !didReEnable) {
+        didReEnable = true
+        h.pointerInput.enable()
+      }
+    }, null)
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerdown', { pointerId: 2, button: 0, clientX: 30, clientY: 40 })
+      assert.deepEqual([...h.captureTracker.activeCaptures].sort(), [1, 2], name)
+
+      const release = trigger(h)
+      assert.equal(h.captureTracker.activeCaptures.size, 0, name)
+      assert.deepEqual(releaseStates, [
+        { pointerId: 1, activeCount: 0 },
+        { pointerId: 2, activeCount: 0 },
+      ], name)
+      assert.deepEqual(
+        h.captureTracker.calls.filter(c => c.method === 'release').map(c => c.pointerId).sort(),
+        [1, 2],
+        name,
+      )
+      if (name === 'disable') {
+        assert.equal(didReEnable, true)
+        assert.equal(h.canvasTarget.getTotalListenerCount(), 8)
+      }
+      release()
+    } finally {
+      h.cleanup()
+    }
+  }
+})
+
+test('PointerInput handles missing pointer-capture APIs and thrown capture errors gracefully', async () => {
+  // 1. No setPointerCapture / releasePointerCapture at all.
+  {
+    const h = await createPointerHarness()
+    const events = []
+    for (const type of ['PointerPress', 'PointerReleaseIn', 'PointerTap']) {
+      h.targetA.addEventListener(type, () => events.push(type), null)
+    }
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerup', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+      assert.deepEqual(events, ['PointerPress', 'PointerReleaseIn', 'PointerTap'])
+    } finally {
+      h.cleanup()
+    }
+  }
+
+  // 2. setPointerCapture + releasePointerCapture without hasPointerCapture.
+  {
+    const h = await createPointerHarness({ capture: { hasCheck: false } })
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointerdown', { pointerId: 7, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerup', { pointerId: 7, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerup', { pointerId: 7, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointercancel', { pointerId: 99, button: 0, clientX: 10, clientY: 20 })
+      assert.deepEqual(h.captureTracker.calls, [
+        { method: 'set', pointerId: 7 },
+        { method: 'release', pointerId: 7 },
+      ])
+    } finally {
+      h.cleanup()
+    }
+  }
+
+  // 3. hasPointerCapture returns false (browser already implicitly released).
+  {
+    const h = await createPointerHarness({ capture: { onHas: () => false } })
+    const events = []
+    h.targetA.addEventListener('PointerReleaseIn', () => events.push('ReleaseIn'), null)
+    h.targetA.addEventListener('PointerTap', () => events.push('Tap'), null)
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointerdown', { pointerId: 8, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerup', { pointerId: 8, button: 0, clientX: 10, clientY: 20 })
+      assert.deepEqual(events, ['ReleaseIn', 'Tap'])
+      assert.deepEqual(h.captureTracker.calls.filter(c => c.method === 'release'), [])
+    } finally {
+      h.cleanup()
+    }
+  }
+
+  // 4. setPointerCapture throws -> press still dispatches and pointerup does not call releasePointerCapture.
+  {
+    const h = await createPointerHarness({
+      capture: {
+        onSet: () => { throw new Error('capture rejected') },
+      },
+    })
+    const events = []
+    for (const type of ['PointerPress', 'PointerReleaseIn', 'PointerTap']) {
+      h.targetA.addEventListener(type, () => events.push(type), null)
+    }
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointerdown', { pointerId: 9, button: 0, clientX: 10, clientY: 20 })
+      h.canvasTarget.emit('pointerup', { pointerId: 9, button: 0, clientX: 10, clientY: 20 })
+      assert.deepEqual(events, ['PointerPress', 'PointerReleaseIn', 'PointerTap'])
+      assert.deepEqual(h.captureTracker.calls.filter(c => c.method === 'release'), [])
+    } finally {
+      h.cleanup()
+    }
+  }
+
+  // 5. releasePointerCapture and hasPointerCapture throw -> events still dispatch and disable() does not retry.
+  {
+    for (const failingMethod of ['release', 'has']) {
+      const h = await createPointerHarness({
+        capture: {
+          onRelease: failingMethod === 'release' ? () => { throw new Error('release failed') } : undefined,
+          onHas: failingMethod === 'has' ? () => { throw new Error('has failed') } : undefined,
+        },
+      })
+      const events = []
+      for (const type of ['PointerPress', 'PointerReleaseIn', 'PointerTap']) {
+        h.targetA.addEventListener(type, () => events.push(type), null)
+      }
+      try {
+        h.pointerInput.enable()
+        h.canvasTarget.emit('pointerdown', { pointerId: 10, button: 0, clientX: 10, clientY: 20 })
+        h.canvasTarget.emit('pointerup', { pointerId: 10, button: 0, clientX: 10, clientY: 20 })
+        assert.deepEqual(events, ['PointerPress', 'PointerReleaseIn', 'PointerTap'], failingMethod)
+        const countAfterUp = h.captureTracker.calls.length
+        h.pointerInput.disable()
+        assert.equal(h.captureTracker.calls.length, countAfterUp, failingMethod)
+      } finally {
+        h.cleanup()
+      }
+    }
   }
 })
