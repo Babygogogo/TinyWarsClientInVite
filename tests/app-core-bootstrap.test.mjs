@@ -31,6 +31,9 @@ function createIsolatedAppCore() {
   let authUserStoreResetCalls = 0
   let localSettingsStoreResetCalls = 0
   let localSettingsControllerResetCalls = 0
+  let registryDisconnectCalls = 0
+  let registryLogoutCalls = 0
+  let registryResetCalls = 0
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
@@ -208,6 +211,20 @@ function createIsolatedAppCore() {
         events.push('AppSessions_LocalSettingsController.resetForTest')
       },
     },
+    AppSessions_DomainReadModelRegistry: {
+      handleNetworkDisconnected: () => {
+        ++registryDisconnectCalls
+        events.push('AppSessions_DomainReadModelRegistry.handleNetworkDisconnected')
+      },
+      handleUserLogout: () => {
+        ++registryLogoutCalls
+        events.push('AppSessions_DomainReadModelRegistry.handleUserLogout')
+      },
+      resetAllForTest: () => {
+        ++registryResetCalls
+        events.push('AppSessions_DomainReadModelRegistry.resetAllForTest')
+      },
+    },
   }
 
   for (const name of [
@@ -299,6 +316,9 @@ function createIsolatedAppCore() {
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
     getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
+    getRegistryDisconnectCalls() { return registryDisconnectCalls },
+    getRegistryLogoutCalls() { return registryLogoutCalls },
+    getRegistryResetCalls() { return registryResetCalls },
     core: rawInternal.AppSessions_AppCore,
     store: rawInternal.AppSessions_NavigationStore,
     activeWarStore: rawInternal.AppSessions_ActiveWarStore,
@@ -374,6 +394,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
   assert.equal(env.getLocalSettingsStoreResetCalls(), 1)
   assert.equal(env.getLocalSettingsControllerResetCalls(), 1)
+  assert.equal(env.getRegistryResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
   await core.bootstrap({
@@ -406,15 +427,23 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.includes('reqMpwCommonSyncWar:77:7'))
   assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
 
+  // NetworkDisconnected aborts pending domain read models via registry.
+  events.length = 0
+  dispatcher.dispatch('NetworkDisconnected')
+  assert.deepEqual(events, ['AppSessions_DomainReadModelRegistry.handleNetworkDisconnected'])
+  assert.equal(env.getRegistryDisconnectCalls(), 1)
+
   // Logout resets to Login.
   events.length = 0
   dispatcher.dispatch('MsgUserLogout')
   assert.equal(store.getCurrentRoute().type, 'Login')
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
+    'AppSessions_DomainReadModelRegistry.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
     'gotoLogin',
   ])
+  assert.equal(env.getRegistryLogoutCalls(), 1)
 
   core.resetForTest()
   store.resetForTest()
@@ -498,6 +527,7 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   assert.equal(store.getCurrentRoute().type, 'Login')
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
+    'AppSessions_DomainReadModelRegistry.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
     'gotoLogin',
   ])
@@ -673,8 +703,17 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const langStore = internal.AppSessions_LangStore
   const authUserStore = internal.AppSessions_AuthUserStore
   const localSettingsStore = internal.AppSessions_LocalSettingsStore
+  const domainRegistry = internal.AppSessions_DomainReadModelRegistry
   const resManager = internal.ResManager
   const egretHost = internal.Stages_EgretHost
+  const pubCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+  })
+  const userCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+  })
+  const unregPub = domainRegistry.registerReadResource('test.bootstrap.pub', 'public', pubCtrl)
+  const unregUser = domainRegistry.registerReadResource('test.bootstrap.user', 'user', userCtrl)
 
   try {
     store.resetForTest()
@@ -791,6 +830,24 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
 
+    // Verify DomainReadModelRegistry lifecycle end-to-end (disconnect, logout, resetForTest).
+    pubCtrl.setData('k', 'pub-val')
+    userCtrl.setData('k', 'user-val')
+    const pubPending = pubCtrl.resource.load('k', true)
+    const userPending = userCtrl.resource.load('k', true)
+    dispatcher.dispatch('NetworkDisconnected')
+    assert.equal(await pubPending, null)
+    assert.equal(await userPending, null)
+    assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-val')
+    assert.equal(userCtrl.resource.getSnapshot('k').data, 'user-val')
+
+    dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-val')
+    assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
+    assert.equal(userCtrl.resource.getSnapshot('k').hasData, false)
+
+    userCtrl.setData('k', 'user-val-before-reset')
+
     // Dirty base & navigation stores and attach subscribers; resetForTest() must reset snapshots and clear listeners.
     let networkCalled = false
     let langCalled = false
@@ -831,6 +888,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     activeWarCalled = false
     draftCalled = false
     core.resetForTest()
+    assert.equal(pubCtrl.resource.getSnapshot('k').status, 'idle')
+    assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
     assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
     assert.equal(networkStore.getSnapshot().revision, 0)
     assert.equal(networkStore.getSnapshot().status, 'idle')
@@ -869,6 +928,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(activeWarCalled, false)
     assert.equal(draftCalled, false)
   } finally {
+    unregPub()
+    unregUser()
     core.resetForTest()
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 0)

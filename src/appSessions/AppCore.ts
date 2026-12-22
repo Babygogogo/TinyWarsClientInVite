@@ -1,6 +1,7 @@
 import {
     AppSessions_ActiveWarStore,
     AppSessions_AuthUserStore,
+    AppSessions_DomainReadModelRegistry,
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
     AppSessions_LocalSettingsStore,
@@ -92,6 +93,7 @@ export interface AppCoreBootstrapOptions {
 
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "NetworkConnected",             callback : _onNotifyNetworkConnected },
+    { type : "NetworkDisconnected",          callback : _onNotifyNetworkDisconnected },
     { type : "MsgUserLogin",                 callback : _onMsgUserLogin },
     { type : "MsgUserLoginFailed",           callback : _onMsgUserLoginFailed },
     { type : "MsgUserSilentLogin",           callback : _onMsgUserSilentLogin },
@@ -285,6 +287,7 @@ export function resetForTest(): void {
     AppSessions_SessionDraftStore.resetForTest();
     AppSessions_NavigationStore.resetForTest();
     AppSessions_ActiveWarStore.reset();
+    AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 
 function _checkCanFirstGoToLobby(): boolean {
@@ -324,6 +327,10 @@ function _onNotifyNetworkConnected(): void {
 
         _resetToLogin();
     }
+}
+
+function _onNotifyNetworkDisconnected(): void {
+    AppSessions_DomainReadModelRegistry.handleNetworkDisconnected();
 }
 
 function _onMsgCommonServerDisconnect(): void {
@@ -376,6 +383,7 @@ function _onMsgUserLogout(): void {
 function _resetToLogin(): void {
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
+    AppSessions_DomainReadModelRegistry.handleUserLogout();
     RogueLike_Mains_Provider.resetUserSaveCache();
     Helpers_GameFlow.gotoLogin();
 }

@@ -33,6 +33,7 @@ export * as AppSessions_ActiveWarStore from "./appSessions/ActiveWarStore.ts";
 export * as AppSessions_NavigationStore from "./appSessions/NavigationStore.ts";
 export * as AppSessions_NetworkStore from "./appSessions/NetworkStore.ts";
 export * as AppSessions_AuthUserStore from "./appSessions/AuthUserStore.ts";
+export * as AppSessions_DomainReadModelRegistry from "./appSessions/DomainReadModelRegistry.ts";
 export * as AppSessions_LocalSettingsStore from "./appSessions/LocalSettingsStore.ts";
 export * as ActionPlanners_ActionPlanner from "./actionPlanners/ActionPlanner.ts";
 export * as Graphics_Constants from "./graphics/Constants.ts";
@@ -89,6 +90,7 @@ export * as CoSkills_Utils_Persistent_SelfUnitCommonAttributes_RepairCosts from 
 export * as AutoTourneys_Constants from "./autoTourneys/Constants.ts";
 export * as AutoTourneys_Mains_Gateway from "./autoTourneys/mains/Gateway.ts";
 export * as AuxiliaryTypes_CachedDataAccessor from "./auxiliaryTypes/CachedDataAccessor.ts";
+export * as AuxiliaryTypes_ReadResource from "./auxiliaryTypes/ReadResource.ts";
 export * as AuxiliaryTypes_TileAppearanceInfo from "./auxiliaryTypes/TileAppearanceInfo.ts";
 export * as AuxiliaryTypes_VisibleThings from "./auxiliaryTypes/VisibleThings.ts";
 export * as AuxiliaryTypes_ChangedThingsForWarOperation from "./auxiliaryTypes/ChangedThingsForWarOperation.ts";

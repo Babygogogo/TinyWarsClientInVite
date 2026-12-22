@@ -118,16 +118,20 @@ sequenceDiagram
 
     Caller->>RR: "load(key, forceNew?)"
     RR->>RR: "normalizeKey(key) -> cacheKey"
-    alt "memory ready & fresh & !forceNew"
-        RR-->>Caller: "resolve(memory.data)"
+    alt "idb-immutable & memory ready & !isStale & !forceNew"
+        RR-->>Caller: "resolve(memory.data) (0 IDB / 0 net)"
     else "in-flight pipeline exists"
-        RR-->>Caller: "reuse existing Promise"
+        RR-->>Caller: "reuse existing Promise (upgrade forceNetwork if forceNew)"
     else "start new pipeline (gen = nextGen)"
-        RR->>Mem: "mark isFetching=true (status=loading if no data)"
-        par "optional version check & local read"
-            RR->>RR: "getVersion(key) (if configured)"
-            RR->>IDB: "readLocal(key)"
+        opt "idb-versioned & memory ready & !isStale & !forceNew"
+            RR->>RR: "getVersion(key) & isLocalFresh(memory.data, version)"
+            Note over RR,Caller: "Fresh hit -> resolve(memory.data) with 0 IDB / 0 net / 0 notify"
         end
+        RR->>Mem: "mark isFetching=true (status=loading if no data; clear stale if hydrateStaleLocal=false)"
+        opt "idb-versioned & version not yet checked"
+            RR->>RR: "getVersion(key) (missing version -> resolve(null))"
+        end
+        RR->>IDB: "readLocal(key) (skipped if forceNetwork)"
         alt "gen invalidated by abort/clear/newer setData"
             RR-->>Caller: "discard stale read & resolve(null or current)"
         else "IDB hit & fresh (or immutable store with no getVersion)"
@@ -253,7 +257,7 @@ export function createLayeredReadResource<
 | :--- | :--- | :--- | :--- |
 | 未访问过的 `key` | 共享冻结空单例 `{ status:"idle", data:null, hasData:false, isFetching:false, isStale:false, error:null, updatedAt:null, revision:0 }` | N/A | 必须保证引用稳定，不随每次读取创建新对象 |
 | 发起 `load(key)` 且内存无数据 | 立即置为 `{ status:"loading", data:null, hasData:false, isFetching:true, isStale:false, ... }` | 等待管线完成 | 并发相同 `cacheKey` 复用同一 Promise，只查 1 次版本/IDB |
-| 内存中已有 `ready` 且 `!isStale && !forceNew` | 不变 | 立即 `resolve(memData)` | 零 IDB 读取、零网络请求（仍受底层 `CachedDataAccessor` 自身 `dataExpireTime` 约束） |
+| 内存中已有 `ready` 且 `!isStale && !forceNew` | `idb-immutable` 不变；`idb-versioned` 命中新鲜版本时不变（零通知）；版本过期或未命中时按 `hydrateStaleLocal` 进入 `isFetching:true` | 命中新鲜数据时 `resolve(memData)`；否则等待 IDB / 网络回包 | 纯内存资源受底层 `CachedDataAccessor` 自身 `dataExpireTime` 约束；`idb-immutable` 零 IDB/网络直至 `invalidate` / `clearMemory`；`idb-versioned` 仍先校验 `getVersion` + `isLocalFresh`（见实施提示 2） |
 | `getVersion()` 返回 `null`/`undefined`（且 `returnNullOnMissingVersion !== false`） | 若原本无数据则置回 `idle`（`isFetching:false`）；若原本有旧数据则保留并置 `isFetching:false` | `resolve(null)` | 不发起 IDB 与网络请求 |
 | IDB 命中且新鲜（或不可变库命中） | `setData` 写入内存 -> `{ status:"ready", data:localData, hasData:true, isFetching:false, isStale:false }` | `resolve(localData)` | 零网络请求；通知 `subscribe(key)` 与 `subscribeAll` |
 | IDB 命中但过期，`hydrateStaleLocal: true` | 先水合 `{ status:"ready", data:localData, hasData:true, isFetching:true, isStale:true }` -> 网络回包后更新为新鲜 `ready` | **等待网络回包**后 `resolve(freshData)` | 若网络期间 `setData` 已先到达，不得被过期 IDB 覆盖 |
@@ -266,7 +270,7 @@ export function createLayeredReadResource<
 
 > **实施提示**：由于 `CachedDataAccessor.invalidateAll({ clearData: true })` 会保留 `revision` 而将 `status` 重置为 `"idle"`、`data: null`、`hasData: false`、`isFetching: false`、`isStale: false`，这对 `useSyncExternalStore` 反而是最安全的——因为 `revision` 递增能确保已挂载订阅者一定会收到清空通知，不会漏刷旧 UI。若 `CachedDataAccessor` 仍有 `setData` 时写入的旧 `_dataDict` 或重试定时器，`clearMemory()` 必须**先** `abortPending()` 再 `invalidateAll({ clearData: true })`。
 >
-> **实施提示 2（`dataExpireTime` 同步）**：对于纯内存且配置了 `dataExpireTime` 的资源（例如 `Users_Model._userOnlineStateAccessor` 的 `5` 秒、`NormalMapModel._reviewingMapsAccessor` 的 `60` 秒、`MpwModel._warTimestampAccessor` 的 `30` 秒），`ReadResource.load(key, forceNew)` 直接委托给 `accessor.getData(cacheKey, forceNew)` 即可保留原有过期判断。对于分层 `LayeredReadResource`，若 `accessor.getData` 内存已新鲜且 `!forceNew`，在未触发 `getVersion()` 前直接返回；若 `MpwModel._warTimestampAccessor` 已过期则由 `getVersion()` 重新拉取。
+> **实施提示 2（`dataExpireTime` 同步）**：对于纯内存且配置了 `dataExpireTime` 的资源（例如 `Users_Model._userOnlineStateAccessor` 的 `5` 秒、`NormalMapModel._reviewingMapsAccessor` 的 `60` 秒、`MpwModel._warTimestampAccessor` 的 `30` 秒），`ReadResource.load(key, forceNew)` 直接委托给 `accessor.getData(cacheKey, forceNew)` 即可保留原有过期判断。对于分层 `LayeredReadResource`：`idb-immutable`（省略 `getVersion`）在内存已有 `ready && !isStale` 时直接同步返回，零 IDB 读取、零网络请求；`idb-versioned`（配置了 `getVersion`）在 `load(key, false)` 时仍会先执行 `getVersion(key)` 并用 `isLocalFresh(memData, version, key)` 校验内存数据，确保版本号变化或 `MpwModel._warTimestampAccessor` 的 `30` 秒过期不会被漏检——命中新鲜内存时直接返回且零 IDB 读取、零网络请求、零快照通知，仅当版本变化或内存缺失/过期时才过渡到 `isFetching: true` 并继续校验 IDB / 拉取网络。
 
 #### 3.1.2 `src/appSessions/DomainReadModelRegistry.ts`（新增）
 
