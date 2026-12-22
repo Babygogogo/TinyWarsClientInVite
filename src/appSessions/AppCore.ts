@@ -282,9 +282,9 @@ export function resetForTest(): void {
     AppSessions_AuthUserStore.reset();
     AppSessions_LocalSettingsStore.reset();
     AppSessions_LocalSettingsController.resetForTest();
+    AppSessions_SessionDraftStore.resetForTest();
     AppSessions_NavigationStore.resetForTest();
     AppSessions_ActiveWarStore.reset();
-    AppSessions_SessionDraftStore.resetForTest();
 }
 
 function _checkCanFirstGoToLobby(): boolean {

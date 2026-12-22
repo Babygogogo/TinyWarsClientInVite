@@ -501,8 +501,8 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
 
   internal.AuxiliaryTypes_ExternalStore = loadTsModule('auxiliaryTypes/ExternalStore.ts', internal)
   internal.UiBridges_CanvasSurfaceBridge = loadTsModule('uiBridges/CanvasSurfaceBridge.ts', internal)
-  const sceneStore = loadTsModule('appSessions/SceneStore.ts', internal)
-  internal.AppSessions_SceneStore = sceneStore
+  const activeWarStore = loadTsModule('appSessions/ActiveWarStore.ts', internal)
+  internal.AppSessions_ActiveWarStore = activeWarStore
   const boardHost = loadTsModule('stages/BoardHost.ts', internal)
   const bridge = internal.UiBridges_BoardCameraBridge
 
@@ -553,7 +553,7 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   bridge.setSafeAreaInsets({ left: 200, right: 100, top: 80, bottom: 40, unit: 'viewport' })
 
   const uninstall = boardHost.install()
-  sceneStore.setScene({ type: 'MultiPlayerWar', war: fakeWar })
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: fakeWar })
   await flushAsync()
 
   // Pre-mount viewport safe area applied (scaleX = 0.5, scaleY = 0.5)
@@ -581,7 +581,7 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   assert.equal(bridge.getCameraSnapshot().transformId, 1)
 
   // Unmount detaches listeners and marks snapshot not ready
-  sceneStore.setScene({ type: 'Lobby' })
+  activeWarStore.clearActiveWar()
   assert.equal(resizeListeners.size, 0)
   assert.equal(movedListeners.size, 0)
   assert.equal(transformListeners.size, 0)
@@ -590,7 +590,7 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   // Uninstall unbinds adapter
   uninstall()
   boardHost.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
   bridge.resetForTest()
 })
 

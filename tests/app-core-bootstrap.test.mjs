@@ -23,6 +23,9 @@ function createIsolatedAppCore() {
   let warSessionInstallCalls = 0
   let warSessionUninstallCalls = 0
   let warSessionResetCalls = 0
+  let overlayCoordinatorInstallCalls = 0
+  let overlayCoordinatorUninstallCalls = 0
+  let overlayCoordinatorResetCalls = 0
   let networkStoreResetCalls = 0
   let langStoreResetCalls = 0
   let authUserStoreResetCalls = 0
@@ -36,11 +39,13 @@ function createIsolatedAppCore() {
     Helpers_GameFlow: {
       gotoLogin: () => {
         events.push('gotoLogin')
-        rawInternal.AppSessions_SceneStore.setScene({ type: 'Login' })
+        rawInternal.AppSessions_ActiveWarStore.clearActiveWar()
+        rawInternal.AppSessions_NavigationStore.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
       },
       gotoLobby: () => {
         events.push('gotoLobby')
-        rawInternal.AppSessions_SceneStore.setScene({ type: 'Lobby' })
+        rawInternal.AppSessions_ActiveWarStore.clearActiveWar()
+        rawInternal.AppSessions_NavigationStore.resetRoute({ type: 'Lobby' }, { force: true })
       },
     },
     Lang_CommonText: {
@@ -156,6 +161,23 @@ function createIsolatedAppCore() {
         events.push('AppSessions_WarSessionController.resetForTest')
       },
     },
+    AppSessions_NavigationOverlayCoordinator: {
+      install: () => {
+        ++overlayCoordinatorInstallCalls
+        events.push('AppSessions_NavigationOverlayCoordinator.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++overlayCoordinatorUninstallCalls
+          events.push('AppSessions_NavigationOverlayCoordinator.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++overlayCoordinatorResetCalls
+        events.push('AppSessions_NavigationOverlayCoordinator.resetForTest')
+      },
+    },
     AppSessions_NetworkStore: {
       reset: () => {
         ++networkStoreResetCalls
@@ -238,7 +260,9 @@ function createIsolatedAppCore() {
 
   const moduleList = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
-    ['AppSessions_SceneStore', 'appSessions/SceneStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['AppSessions_AppCore', 'appSessions/AppCore'],
@@ -267,13 +291,18 @@ function createIsolatedAppCore() {
     getWarSessionInstallCalls() { return warSessionInstallCalls },
     getWarSessionUninstallCalls() { return warSessionUninstallCalls },
     getWarSessionResetCalls() { return warSessionResetCalls },
+    getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
+    getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
+    getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
     getNetworkStoreResetCalls() { return networkStoreResetCalls },
     getLangStoreResetCalls() { return langStoreResetCalls },
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
     getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
     core: rawInternal.AppSessions_AppCore,
-    store: rawInternal.AppSessions_SceneStore,
+    store: rawInternal.AppSessions_NavigationStore,
+    activeWarStore: rawInternal.AppSessions_ActiveWarStore,
+    draftStore: rawInternal.AppSessions_SessionDraftStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
     setLoggedIn(v) { isLoggedIn = v },
     setActiveMpwWar(war) { activeMpwWar = war },
@@ -283,7 +312,7 @@ function createIsolatedAppCore() {
 
 test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lobby immediately on login without setUiReady', async () => {
   const env = createIsolatedAppCore()
-  const { events, core, store, dispatcher } = env
+  const { events, core, store, activeWarStore, draftStore, dispatcher } = env
 
   assert.equal('setRendererReady' in core, false)
   assert.equal('getIsRendererReady' in core, false)
@@ -296,7 +325,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   })
 
   assert.equal(core.getIsUiReady(), false)
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.equal(env.getNetListenerCount(), 1)
   assert.deepEqual(
     env.compatInitCalls.map(c => ({ preventBrowserBack: c?.preventBrowserBack })),
@@ -310,15 +339,18 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
   assert.ok(events.includes('AppSessions_WarSessionController.install'))
   assert.equal(env.getWarSessionInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_NavigationOverlayCoordinator.install'))
+  assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
   assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.ok(events.indexOf('AppSessions_NavigationOverlayCoordinator.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.equal(events.includes('Networks_Manager.init'), false)
 
   // Login succeeds without setUiReady(true) -> immediately enters Lobby once.
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   // Repeated triggers must NOT enter Lobby a second time.
@@ -327,11 +359,16 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   core.resetForTest()
-  store.reset()
+  assert.equal(store.getCurrentRoute().type, 'Boot')
+  assert.equal(activeWarStore.getActiveWar(), null)
+  assert.equal(draftStore.getSize(), 0)
+  store.resetForTest()
   assert.equal(env.getNetListenerCount(), 0)
   assert.equal(env.getCompatDisableBackCalls(), 1)
   assert.equal(env.getWarSessionUninstallCalls(), 1)
   assert.equal(env.getWarSessionResetCalls(), 1)
+  assert.equal(env.getOverlayCoordinatorUninstallCalls(), 1)
+  assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
   assert.equal(env.getNetworkStoreResetCalls(), 1)
   assert.equal(env.getLangStoreResetCalls(), 1)
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
@@ -358,7 +395,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   // Reconnect login syncs MPW war & recovers roguelike without re-entering Lobby.
@@ -372,7 +409,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   // Logout resets to Login.
   events.length = 0
   dispatcher.dispatch('MsgUserLogout')
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
@@ -380,7 +417,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   ])
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
 })
 
 test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiReady gate (login first)', async () => {
@@ -396,7 +433,7 @@ test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiR
   })
 
   assert.equal(core.getIsUiReady(), false)
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.equal(env.getNetListenerCount(), 1)
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
 
@@ -405,13 +442,13 @@ test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiR
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
   dispatcher.dispatch('MsgCommonLatestConfigVersion')
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.equal(events.includes('gotoLobby'), false)
 
   // UI becomes ready -> enters Lobby exactly once.
   core.setUiReady(true)
   assert.equal(core.getIsUiReady(), true)
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   // Repeated triggers must NOT enter Lobby a second time.
@@ -420,7 +457,7 @@ test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiR
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
   assert.equal(env.getNetListenerCount(), 0)
 })
 
@@ -438,13 +475,13 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   // UI becomes ready before login -> must stay on Login.
   events.length = 0
   core.setUiReady(true)
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.equal(events.includes('gotoLobby'), false)
 
   // Silent login arrives -> enters Lobby exactly once.
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserSilentLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   // Reconnect login with active MPW war -> syncs war & recovers roguelike, does NOT re-enter Lobby.
@@ -458,7 +495,7 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   // Logout resets to Login and clears login/cache state.
   events.length = 0
   dispatcher.dispatch('MsgUserLogout')
-  assert.equal(store.getCurrentScene().type, 'Login')
+  assert.equal(store.getCurrentRoute().type, 'Login')
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
@@ -469,11 +506,11 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
 })
 
 test('AppCore preserves pre-bootstrap setUiReady(true) and resetForTest() clears uiReady gate state', async () => {
@@ -494,11 +531,11 @@ test('AppCore preserves pre-bootstrap setUiReady(true) and resetForTest() clears
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
   env.setLoggedIn(false)
   assert.equal(core.getIsUiReady(), false)
 
@@ -511,11 +548,11 @@ test('AppCore preserves pre-bootstrap setUiReady(true) and resetForTest() clears
   events.length = 0
   env.setLoggedIn(true)
   dispatcher.dispatch('MsgUserLogin')
-  assert.equal(store.getCurrentScene().type, 'Lobby')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
 })
 
 test('AppCore.bootstrap() invokes onLangTextError and aborts before storage/model/scene init when initLangText fails', async () => {
@@ -535,11 +572,11 @@ test('AppCore.bootstrap() invokes onLangTextError and aborts before storage/mode
 
   assert.equal(capturedError, boom)
   assert.deepEqual(events, [])
-  assert.equal(store.getCurrentScene().type, 'Boot')
+  assert.equal(store.getCurrentRoute().type, 'Boot')
   assert.equal(env.getNetListenerCount(), 0)
 
   core.resetForTest()
-  store.reset()
+  store.resetForTest()
 })
 
 test('AppCore.bootstrap() runs against real internal.ts module graph in headless Node VM without Egret/Stage/ResManager', async () => {
@@ -626,7 +663,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const load = await loadInternalModules(trackedGlobals)
   const internal = await load(internalPath)
   const core = internal.AppSessions_AppCore
-  const store = internal.AppSessions_SceneStore
+  const store = internal.AppSessions_NavigationStore
+  const activeWarStore = internal.AppSessions_ActiveWarStore
+  const draftStore = internal.AppSessions_SessionDraftStore
+  const overlayCoordinator = internal.AppSessions_NavigationOverlayCoordinator
   const dispatcher = internal.Notifications_Dispatcher
   const usersModel = internal.Users_Model
   const networkStore = internal.AppSessions_NetworkStore
@@ -637,7 +677,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const egretHost = internal.Stages_EgretHost
 
   try {
-    store.reset()
+    store.resetForTest()
+    activeWarStore.reset()
+    draftStore.resetForTest()
+    overlayCoordinator.resetForTest()
     core.resetForTest()
     assert.equal(egretHost.isBooted(), false)
     assert.equal('installFrameDriver' in egretHost, false)
@@ -671,7 +714,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(localSettingsStore.getSnapshot().display.stageScale, 135)
     assert.equal(localSettingsStore.getSnapshot().graphics.showUnitAnimation, false)
 
-    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(pushStateCalls.length, 0)
@@ -685,9 +728,15 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
+    // Verify NavigationOverlayCoordinator is installed and active after bootstrap.
+    const probeOverlayId = store.pushOverlay({ panelId: 'TestBlockingModal', blocking: true })
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), true)
+    store.closeOverlay(probeOverlayId)
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
+
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
     dispatcher.dispatch('MsgUserLogin')
-    assert.equal(store.getCurrentScene().type, 'Lobby')
+    assert.equal(store.getCurrentRoute().type, 'Lobby')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(egretHost.isBooted(), false)
     assert.equal('installFrameDriver' in egretHost, false)
@@ -699,12 +748,12 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
-    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
 
     // Gated mode (requireUiReadyForLobby: true): waits for setUiReady(true).
     core.resetForTest()
-    store.reset()
+    store.resetForTest()
 
     await core.bootstrap({
       requireUiReadyForLobby: true,
@@ -717,7 +766,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
       applyScreenOrientation: false,
     })
 
-    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), true)
     assert.equal(pushStateCalls.length, 1)
@@ -725,10 +774,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
 
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
     dispatcher.dispatch('MsgUserLogin')
-    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(store.getCurrentRoute().type, 'Login')
 
     core.setUiReady(true)
-    assert.equal(store.getCurrentScene().type, 'Lobby')
+    assert.equal(store.getCurrentRoute().type, 'Lobby')
     assert.equal(egretHost.isBooted(), false)
     assert.equal('installFrameDriver' in egretHost, false)
     assert.equal('initStage' in egretHost, false)
@@ -739,33 +788,50 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(resManager.checkIsLoadedMainResource(), false)
 
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
-    assert.equal(store.getCurrentScene().type, 'Login')
+    assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
 
-    // Dirty base stores and attach subscribers; resetForTest() must reset snapshots and clear listeners.
+    // Dirty base & navigation stores and attach subscribers; resetForTest() must reset snapshots and clear listeners.
     let networkCalled = false
     let langCalled = false
     let authCalled = false
     let localSettingsCalled = false
+    let navCalled = false
+    let activeWarCalled = false
+    let draftCalled = false
     networkStore.subscribe(() => { networkCalled = true })
     langStore.subscribe(() => { langCalled = true })
     authUserStore.subscribe(() => { authCalled = true })
     localSettingsStore.subscribe(() => { localSettingsCalled = true })
+    store.subscribe(() => { navCalled = true })
+    activeWarStore.subscribe(() => { activeWarCalled = true })
+    draftStore.subscribe(() => { draftCalled = true })
     networkStore.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
     langStore.setLanguageType(internal.Lang_Constants.LanguageType.English)
     langStore.setTextLoaded(true)
     usersModel.setSelfAccount('dirty-account')
     localSettingsStore.updateSlices({ display: { stageScale: 180 } })
+    store.pushOverlay({ panelId: 'DirtyBlockingModal', blocking: true })
+    activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: { id: 'dirty-war' } })
+    draftStore.putDraft({ dirty: true }, { prefix: 'dirty' })
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), true)
     assert.ok(networkStore.getSnapshot().revision > 0)
     assert.ok(langStore.getSnapshot().revision > 0)
     assert.ok(authUserStore.getSnapshot().revision > 0)
     assert.ok(localSettingsStore.getSnapshot().revision > 0)
+    assert.ok(store.getSnapshot().revision > 0)
+    assert.ok(activeWarStore.getSnapshot().revision > 0)
+    assert.ok(draftStore.getSnapshot().revision > 0)
 
     networkCalled = false
     langCalled = false
     authCalled = false
     localSettingsCalled = false
+    navCalled = false
+    activeWarCalled = false
+    draftCalled = false
     core.resetForTest()
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
     assert.equal(networkStore.getSnapshot().revision, 0)
     assert.equal(networkStore.getSnapshot().status, 'idle')
     assert.equal(langStore.getSnapshot().revision, 0)
@@ -774,24 +840,43 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(authUserStore.getSnapshot().auth.account, null)
     assert.equal(localSettingsStore.getSnapshot().revision, 0)
     assert.equal(localSettingsStore.getSnapshot().display.stageScale, 100)
+    assert.equal(store.getSnapshot().revision, 0)
+    assert.equal(store.getCurrentRoute().type, 'Boot')
+    assert.equal(store.getOverlayStack().length, 0)
+    assert.equal(activeWarStore.getSnapshot().revision, 0)
+    assert.equal(activeWarStore.getActiveWar(), null)
+    assert.equal(draftStore.getSnapshot().revision, 0)
+    assert.equal(draftStore.getSize(), 0)
     assert.equal(networkCalled, false)
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
     assert.equal(localSettingsCalled, false)
+    assert.equal(navCalled, false)
+    assert.equal(activeWarCalled, false)
+    assert.equal(draftCalled, false)
     networkStore.updateState({ status: 'connecting' })
     langStore.setTextLoaded(true)
     authUserStore.applyProjection({ ...authUserStore.getSnapshot(), forceBumpRevision: true })
     localSettingsStore.updateSlices({ display: { stageScale: 120 } })
+    store.pushRoute({ type: 'Lobby' })
+    activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: { id: 'post-reset' } })
+    draftStore.putDraft({ postReset: true })
     assert.equal(networkCalled, false)
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
     assert.equal(localSettingsCalled, false)
+    assert.equal(navCalled, false)
+    assert.equal(activeWarCalled, false)
+    assert.equal(draftCalled, false)
   } finally {
     core.resetForTest()
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
     internal.Helpers_Compatibility.resetForTest()
-    store.reset()
+    overlayCoordinator.resetForTest()
+    store.resetForTest()
+    activeWarStore.reset()
+    draftStore.resetForTest()
     for (const id of intervalIds) origClearInterval(id)
     for (const id of timeoutIds) origClearTimeout(id)
   }

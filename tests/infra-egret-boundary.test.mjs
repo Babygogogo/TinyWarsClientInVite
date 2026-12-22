@@ -192,6 +192,11 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
   assert.ok(matchedFiles.has('src/visualAssets/IconLayerResolver.ts'), 'Expected src/visualAssets/IconLayerResolver.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/MapThumbnailRenderer.ts'), 'Expected src/visualAssets/MapThumbnailRenderer.ts to be scanned')
   assert.ok(matchedFiles.has('src/uiBridges/CanvasSurfaceBridge.ts'), 'Expected src/uiBridges/CanvasSurfaceBridge.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationTypes.ts'), 'Expected src/appSessions/NavigationTypes.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/SessionDraftStore.ts'), 'Expected src/appSessions/SessionDraftStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/ActiveWarStore.ts'), 'Expected src/appSessions/ActiveWarStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationStore.ts'), 'Expected src/appSessions/NavigationStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationOverlayCoordinator.ts'), 'Expected src/appSessions/NavigationOverlayCoordinator.ts to be scanned')
 
   assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
   assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)

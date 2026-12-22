@@ -406,6 +406,7 @@ function createIsolatedLegacyScenePanelSync() {
     activeWar: internal.AppSessions_ActiveWarStore,
     nav: internal.AppSessions_NavigationStore,
     sync: internal.UiBridges_LegacyScenePanelSync,
+    panelManager: internal.GamePanels_Manager,
   }
 }
 
@@ -515,6 +516,307 @@ test('LegacyScenePanelSync ignores overlay-only updates, re-syncs on force: true
   nav.resetRoute({ type: 'Lobby' }, { force: true })
   assert.deepEqual(calls, [])
 
+  nav.resetForTest()
+  activeWar.reset()
+  drafts.resetForTest()
+})
+
+test('LegacyScenePanelSync maps all 21 MainRoute variants to exact GamePanels_Manager calls and supports re-install', () => {
+  const { calls, drafts, activeWar, nav, sync } = createIsolatedLegacyScenePanelSync()
+
+  const unsub1 = sync.install()
+  const unsub2 = sync.install()
+  assert.equal(unsub1, unsub2)
+
+  const fakeWar = { id: 'war-1' }
+  const fakeCreator = { id: 'creator-1' }
+  const replayOpenData = { filter: { coId: 1 }, usePreviousFilter: false, usePreviousPageIndex: false }
+  const replayDraftId = drafts.putDraft(replayOpenData, { prefix: 'rw-replay-list', pinned: true })
+  const creatorDraftId = drafts.putDraft(fakeCreator, { prefix: 'mfr-create', pinned: true })
+  const lobbyCommon = ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel']
+
+  const cases = [
+    {
+      route: { type: 'Boot' },
+      expected: [],
+    },
+    {
+      route: { type: 'Login' },
+      expected: [
+        ['closeExcept', ['UserLoginBackgroundPanel', 'UserLoginPanel', 'BroadcastPanel']],
+        ['open', 'UserLoginBackgroundPanel', undefined],
+        ['open', 'UserLoginPanel', undefined],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'Lobby' },
+      expected: [
+        ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyBottomPanel', 'LobbyTopPanel', 'LobbyTopRightPanel', 'LobbyPanel']],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyBottomPanel', undefined],
+        ['open', 'LobbyTopPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'LobbyPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'LobbyShell' },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'MultiPlayerWar', warId: 1 },
+      activeWarKind: 'MultiPlayerWar',
+      expected: [
+        ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+        ['open', 'BwBackgroundPanel', undefined],
+        ['open', 'MpwTopPanel', { war: fakeWar }],
+        ['open', 'MpwSidePanel', { war: fakeWar }],
+        ['open', 'ActionPlannerPanel', { war: fakeWar }],
+        ['open', 'BwTileBriefPanel', { war: fakeWar }],
+        ['open', 'BwUnitBriefPanel', { war: fakeWar }],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'SinglePlayerWar', slotIndex: 2 },
+      activeWarKind: 'SinglePlayerWar',
+      expected: [
+        ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+        ['open', 'BwBackgroundPanel', undefined],
+        ['open', 'SpwTopPanel', { war: fakeWar }],
+        ['open', 'SpwSidePanel', { war: fakeWar }],
+        ['open', 'ActionPlannerPanel', { war: fakeWar }],
+        ['open', 'BwTileBriefPanel', { war: fakeWar }],
+        ['open', 'BwUnitBriefPanel', { war: fakeWar }],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'ReplayWar', replayId: 3 },
+      activeWarKind: 'ReplayWar',
+      expected: [
+        ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+        ['open', 'BwBackgroundPanel', undefined],
+        ['open', 'RwTopPanel', { war: fakeWar }],
+        ['open', 'ActionPlannerPanel', { war: fakeWar }],
+        ['open', 'BwTileBriefPanel', { war: fakeWar }],
+        ['open', 'BwUnitBriefPanel', { war: fakeWar }],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'HalfwayReplayWar', warId: 4 },
+      activeWarKind: 'HalfwayReplayWar',
+      expected: [
+        ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+        ['open', 'BwBackgroundPanel', undefined],
+        ['open', 'HrwTopPanel', { war: fakeWar }],
+        ['open', 'ActionPlannerPanel', { war: fakeWar }],
+        ['open', 'BwTileBriefPanel', { war: fakeWar }],
+        ['open', 'BwUnitBriefPanel', { war: fakeWar }],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'MapEditorWar', slotIndex: 5, isReview: false },
+      activeWarKind: 'MapEditorWar',
+      expected: [
+        ['closeExcept', ['BwBackgroundPanel', 'BroadcastPanel']],
+        ['open', 'BwBackgroundPanel', undefined],
+        ['open', 'MeTopPanel', undefined],
+        ['open', 'ActionPlannerPanel', { war: fakeWar }],
+        ['open', 'BwTileBriefPanel', { war: fakeWar }],
+        ['open', 'BwUnitBriefPanel', { war: fakeWar }],
+        ['open', 'BroadcastPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'MpwMyWarList' },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'MpwMyWarListPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'SpmWarList' },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'SpmWarListPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'RwReplayList', draftId: replayDraftId },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'RwReplayListPanel', replayOpenData],
+      ],
+    },
+    {
+      route: { type: 'WatchWarList' },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'WwOngoingWarsPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'McrRoomInfo', roomId: 101 },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'McrRoomInfoPanel', { roomId: 101 }],
+      ],
+    },
+    {
+      route: { type: 'CcrRoomInfo', roomId: 202 },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'CcrRoomInfoPanel', { roomId: 202 }],
+      ],
+    },
+    {
+      route: { type: 'MfrRoomInfo', roomId: 303 },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'MfrRoomInfoPanel', { roomId: 303 }],
+      ],
+    },
+    {
+      route: { type: 'MfrCreateSettings', draftId: creatorDraftId },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'MfrCreateSettingsPanel', { roomCreator: fakeCreator }],
+      ],
+    },
+    {
+      route: { type: 'SrrCreateMapList' },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'SrrCreateMapListPanel', {
+          mapFilter: null,
+          mapSorter: null,
+          usePreviousFilter: true,
+          usePreviousPageIndex: true,
+        }],
+      ],
+    },
+    {
+      route: { type: 'CampaignCreateMaps', campaignId: 42 },
+      expected: [
+        ['closeExcept', lobbyCommon],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'CampaignCreateMapsPanel', { campaignId: 42 }],
+      ],
+    },
+    {
+      route: { type: 'RlwCampaignList' },
+      expected: [
+        ['closeExcept', [...lobbyCommon, 'RlwCampaignListPanel']],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'RlwCampaignListPanel', undefined],
+      ],
+    },
+    {
+      route: { type: 'RlwCamp' },
+      expected: [
+        ['closeExcept', [...lobbyCommon, 'RlwCampPanel']],
+        ['open', 'BroadcastPanel', undefined],
+        ['open', 'LobbyBackgroundPanel', undefined],
+        ['open', 'LobbyTopRightPanel', undefined],
+        ['open', 'RlwCampPanel', undefined],
+      ],
+    },
+  ]
+
+  for (const { route, activeWarKind, expected } of cases) {
+    calls.length = 0
+    if (activeWarKind) {
+      activeWar.setActiveWar({ kind: activeWarKind, war: fakeWar })
+    } else {
+      activeWar.clearActiveWar()
+    }
+    nav.resetRoute(route, { force: true })
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)), JSON.parse(JSON.stringify(expected)), `Unexpected panel calls for route "${route.type}"`)
+  }
+
+  // Unsubscribe stops syncing and re-install returns a new unsubscribe function.
+  unsub1()
+  calls.length = 0
+  nav.resetRoute({ type: 'Login' }, { force: true })
+  assert.deepEqual(calls, [])
+
+  const unsub3 = sync.install()
+  assert.notEqual(unsub3, unsub1)
+  nav.resetRoute({ type: 'Login' }, { force: true })
+  assert.equal(calls.length, 4)
+  unsub3()
+
+  drafts.unpinDraft(replayDraftId)
+  drafts.unpinDraft(creatorDraftId)
+  nav.resetForTest()
+  activeWar.reset()
+  drafts.resetForTest()
+})
+
+test('LegacyScenePanelSync dispatches closeAllPanelsExcept synchronously before subsequent openPanel calls on repeated LobbyShell', () => {
+  const { calls, drafts, activeWar, nav, sync, panelManager } = createIsolatedLegacyScenePanelSync()
+  const unsub = sync.install()
+
+  nav.resetRoute({ type: 'LobbyShell' }, { force: true })
+  panelManager.openPanel('CampaignCreateCampaignsPanel', undefined)
+  nav.resetRoute({ type: 'LobbyShell' }, { force: true })
+  panelManager.openPanel('SpmWarListPanel', undefined)
+
+  assert.deepEqual(calls, [
+    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel']],
+    ['open', 'BroadcastPanel', undefined],
+    ['open', 'LobbyBackgroundPanel', undefined],
+    ['open', 'LobbyTopRightPanel', undefined],
+    ['open', 'CampaignCreateCampaignsPanel', undefined],
+    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel']],
+    ['open', 'BroadcastPanel', undefined],
+    ['open', 'LobbyBackgroundPanel', undefined],
+    ['open', 'LobbyTopRightPanel', undefined],
+    ['open', 'SpmWarListPanel', undefined],
+  ])
+
+  unsub()
   nav.resetForTest()
   activeWar.reset()
   drafts.resetForTest()

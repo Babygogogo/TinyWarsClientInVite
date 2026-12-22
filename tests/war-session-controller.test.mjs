@@ -207,7 +207,7 @@ function createIsolatedEnv() {
 
   for (const [exportName, file] of [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore.ts'],
-    ['AppSessions_SceneStore', 'appSessions/SceneStore.ts'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore.ts'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher.ts'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge.ts'],
     ['Keyboard_KbManager', 'keyboard/KbManager.ts'],
@@ -253,7 +253,7 @@ function createIsolatedEnv() {
     warnCalls,
     TextType,
     ShortSfxCode,
-    sceneStore: rawInternal.AppSessions_SceneStore,
+    activeWarStore: rawInternal.AppSessions_ActiveWarStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
     kbManager: rawInternal.Keyboard_KbManager,
     controller: rawInternal.AppSessions_WarSessionController,
@@ -364,10 +364,10 @@ function createFakeReplayWar({
 
 test('install() is idempotent, picks up pre-existing active scene, and cleans up on uninstall/reset', () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller } = env
+  const { activeWarStore, dispatcher, controller } = env
   const war = createFakeMpwWar({ warId: 7 })
 
-  sceneStore.setScene({ type: 'MultiPlayerWar', war })
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war })
 
   const uninstall1 = controller.install()
   const uninstall2 = controller.install()
@@ -385,21 +385,21 @@ test('install() is idempotent, picks up pre-existing active scene, and cleans up
   assert.deepEqual(env.bootCalls, [7])
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('MPW boot polling triggers only when MultiPlayerWar is active, has warId, is not executing, and checkIsBoot() is true', () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller } = env
+  const { activeWarStore, dispatcher, controller } = env
   controller.install()
 
-  // Non-MPW scene ignores TimeTick
-  sceneStore.setScene({ type: 'Lobby' })
+  // Non-MPW state ignores TimeTick
+  activeWarStore.clearActiveWar()
   dispatcher.dispatch('TimeTick')
   assert.deepEqual(env.bootCalls, [])
 
   const war = createFakeMpwWar({ warId: 99, isExecuting: false, isBoot: true })
-  sceneStore.setScene({ type: 'MultiPlayerWar', war })
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war })
   dispatcher.dispatch('TimeTick')
   assert.deepEqual(env.bootCalls, [99])
 
@@ -418,12 +418,12 @@ test('MPW boot polling triggers only when MultiPlayerWar is active, has warId, i
   assert.deepEqual(env.bootCalls, [99])
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
-test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and scene-switch race', async () => {
+test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and war-switch race', async () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller, TextType } = env
+  const { activeWarStore, dispatcher, controller, TextType } = env
   let autoSaveTime = 10
   let timestamp = 20
   let reviewingSlotIndex = null
@@ -440,7 +440,7 @@ test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and
   controller.install()
 
   const war1 = createFakeEditorWar({ slotIndex: 2, isModified: true, isReviewing: false })
-  sceneStore.setScene({ type: 'MapEditorWar', war: war1 })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: war1 })
 
   // Valid auto-save
   dispatcher.dispatch('TimeTick')
@@ -511,7 +511,7 @@ test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and
   await flushAsync()
 
   const war2 = createFakeEditorWar({ slotIndex: 5, isModified: true, isReviewing: false })
-  sceneStore.setScene({ type: 'MapEditorWar', war: war2 })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: war2 })
   dispatcher.dispatch('TimeTick')
   await flushAsync()
   assert.equal(adapterSubmitCalls.length, 3)
@@ -523,16 +523,16 @@ test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and
   assert.equal(env.toasts.length, 1)
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('right-click cancel applies Idle in MPW/SPW, skips invalid states, and respects priority-10 interception', () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller } = env
+  const { activeWarStore, dispatcher, controller } = env
   controller.install()
 
   const mpwWar = createFakeMpwWar({ isExecuting: false })
-  sceneStore.setScene({ type: 'MultiPlayerWar', war: mpwWar })
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpwWar })
   dispatcher.dispatch('MouseRightButtonClicked', {})
   assert.deepEqual(env.idleCalls, [mpwWar.planner])
 
@@ -559,7 +559,7 @@ test('right-click cancel applies Idle in MPW/SPW, skips invalid states, and resp
 
   // Works in SinglePlayerWar
   const spwWar = createFakeSpwWar({ isExecuting: false })
-  sceneStore.setScene({ type: 'SinglePlayerWar', war: spwWar })
+  activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
   dispatcher.dispatch('MouseRightButtonClicked', {})
   assert.equal(env.idleCalls.length, 2)
   assert.equal(env.idleCalls[1], spwWar.planner)
@@ -569,18 +569,18 @@ test('right-click cancel applies Idle in MPW/SPW, skips invalid states, and resp
   dispatcher.dispatch('MouseRightButtonClicked', {})
   assert.equal(env.idleCalls.length, 2)
 
-  // Other scenes ignore right-click
-  sceneStore.setScene({ type: 'ReplayWar', war: createFakeReplayWar() })
+  // Other war kinds ignore right-click
+  activeWarStore.setActiveWar({ kind: 'ReplayWar', war: createFakeReplayWar() })
   dispatcher.dispatch('MouseRightButtonClicked', {})
   assert.equal(env.idleCalls.length, 2)
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('CO BGM auto-switch fires for MPW/SPW/RW/HRW, fires on SpwRetractStateLoaded for SPW, and ignores MapEditorWar/Lobby', () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller } = env
+  const { activeWarStore, dispatcher, controller } = env
   const settingsMap = new Map([
     [7, [701, 702, 703]],
     [9, [901, 902, 903]],
@@ -592,7 +592,7 @@ test('CO BGM auto-switch fires for MPW/SPW/RW/HRW, fires on SpwRetractStateLoade
   controller.install()
 
   const mpwWar = createFakeMpwWar({ coCategoryId: 7 })
-  sceneStore.setScene({ type: 'MultiPlayerWar', war: mpwWar })
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpwWar })
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   dispatcher.dispatch('SpwRetractStateLoaded')
@@ -601,7 +601,7 @@ test('CO BGM auto-switch fires for MPW/SPW/RW/HRW, fires on SpwRetractStateLoade
   assert.equal(env.bgmCalls[0].force, false)
 
   const spwWar = createFakeSpwWar({ coCategoryId: 9 })
-  sceneStore.setScene({ type: 'SinglePlayerWar', war: spwWar })
+  activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   dispatcher.dispatch('SpwRetractStateLoaded')
@@ -609,31 +609,31 @@ test('CO BGM auto-switch fires for MPW/SPW/RW/HRW, fires on SpwRetractStateLoade
   assert.deepEqual(env.bgmCalls[4].coBgmCodeArrayFromUserSettings, [901, 902, 903])
 
   const rwWar = createFakeReplayWar({ coCategoryId: 5 })
-  sceneStore.setScene({ type: 'ReplayWar', war: rwWar })
+  activeWarStore.setActiveWar({ kind: 'ReplayWar', war: rwWar })
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   dispatcher.dispatch('SpwRetractStateLoaded')
   assert.equal(env.bgmCalls.length, 7)
 
   const hrwWar = createFakeReplayWar({ coCategoryId: 5 })
-  sceneStore.setScene({ type: 'HalfwayReplayWar', war: hrwWar })
+  activeWarStore.setActiveWar({ kind: 'HalfwayReplayWar', war: hrwWar })
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   assert.equal(env.bgmCalls.length, 9)
 
-  sceneStore.setScene({ type: 'MapEditorWar', war: createFakeEditorWar() })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: createFakeEditorWar() })
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   dispatcher.dispatch('SpwRetractStateLoaded')
   assert.equal(env.bgmCalls.length, 9)
 
-  sceneStore.setScene({ type: 'Lobby' })
+  activeWarStore.clearActiveWar()
   dispatcher.dispatch('BwPlayerIndexInTurnChanged')
   dispatcher.dispatch('BwCoUsingSkillTypeChanged')
   assert.equal(env.bgmCalls.length, 9)
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('shared replay commands enforce preconditions, execute happy paths, and guarantee closeBlock in try/finally', async () => {
@@ -734,12 +734,12 @@ test('shared replay commands enforce preconditions, execute happy paths, and gua
 
 test('replay keyboard shortcuts handle all 8 combos in ReplayWar and HalfwayReplayWar, respect handled events, and detach on exit', async () => {
   const env = createIsolatedEnv()
-  const { doc, sceneStore, controller, ShortSfxCode } = env
+  const { doc, activeWarStore, controller, ShortSfxCode } = env
   controller.install()
 
-  for (const sceneType of ['ReplayWar', 'HalfwayReplayWar']) {
+  for (const warKind of ['ReplayWar', 'HalfwayReplayWar']) {
     const war = createFakeReplayWar({ checkpointCount: 3 })
-    sceneStore.setScene({ type: sceneType, war })
+    activeWarStore.setActiveWar({ kind: warKind, war })
     env.sfxCalls.length = 0
 
     // Num3 -> forwardEnd
@@ -818,20 +818,20 @@ test('replay keyboard shortcuts handle all 8 combos in ReplayWar and HalfwayRepl
     removeHighPriority()
     assert.equal(env.sfxCalls.length, 8)
 
-    // Exiting replay scene detaches keyboard listener
-    sceneStore.setScene({ type: 'Lobby' })
+    // Exiting replay war detaches keyboard listener
+    activeWarStore.clearActiveWar()
     doc.dispatch('keydown', createKeyEvent('1'))
     doc.dispatch('keyup', createKeyEvent('1'))
     assert.equal(env.sfxCalls.length, 8)
   }
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('MapEditor auto-save catches async rejections, logs via Logger.warn, and releases lock for subsequent ticks', async () => {
   const env = createIsolatedEnv()
-  const { sceneStore, dispatcher, controller } = env
+  const { activeWarStore, dispatcher, controller } = env
   const adapterSubmitCalls = []
   const boom = new Error('serialize boom')
 
@@ -845,7 +845,7 @@ test('MapEditor auto-save catches async rejections, logs via Logger.warn, and re
   controller.install()
 
   const war = createFakeEditorWar({ slotIndex: 4, isModified: true, isReviewing: false })
-  sceneStore.setScene({ type: 'MapEditorWar', war })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war })
 
   war.setSerializeImpl(async () => { throw boom })
   dispatcher.dispatch('TimeTick')
@@ -866,12 +866,12 @@ test('MapEditor auto-save catches async rejections, logs via Logger.warn, and re
   assert.equal(adapterSubmitCalls[0].mapRawData, war.serialized)
 
   controller.resetForTest()
-  sceneStore.reset()
+  activeWarStore.reset()
 })
 
 test('replay keyboard shortcut catches async rejections, logs via Logger.warn, and still closes block overlay', async () => {
   const env = createIsolatedEnv()
-  const { doc, sceneStore, controller, TextType } = env
+  const { doc, activeWarStore, controller, TextType } = env
   const boom = new Error('keyboard checkpoint boom')
   let unhandledCount = 0
   const onUnhandled = () => { ++unhandledCount }
@@ -881,7 +881,7 @@ test('replay keyboard shortcut catches async rejections, logs via Logger.warn, a
     controller.install()
     const war = createFakeReplayWar({ checkpointCount: 3 })
     war.setLoadCheckpointImpl(async () => { throw boom })
-    sceneStore.setScene({ type: 'ReplayWar', war })
+    activeWarStore.setActiveWar({ kind: 'ReplayWar', war })
 
     doc.dispatch('keydown', createKeyEvent('3'))
     doc.dispatch('keyup', createKeyEvent('3'))
@@ -899,7 +899,7 @@ test('replay keyboard shortcut catches async rejections, logs via Logger.warn, a
   } finally {
     process.off('unhandledRejection', onUnhandled)
     controller.resetForTest()
-    sceneStore.reset()
+    activeWarStore.reset()
   }
 })
 

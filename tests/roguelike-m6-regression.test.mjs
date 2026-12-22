@@ -730,7 +730,7 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
   assert.ok(gotoCampMatch, 'gotoRlwCampPanel must exist in GameFlow.ts')
   assert.ok(
     gotoCampMatch[0].includes('"RlwCamp"'),
-    'gotoRlwCampPanel must transition SceneStore to "RlwCamp"',
+    'gotoRlwCampPanel must transition NavigationStore to "RlwCamp"',
   )
 
   const campCaseMatch = sceneSyncSrc.match(/case "RlwCamp": \{[\s\S]*?\}/)
@@ -744,6 +744,14 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
     rewardSrc.includes('this._enableKeyEscapeToClosePanel('),
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
+  assert.ok(
+    gameFlowSrc.includes('AppSessions_NavigationStore.resetRoute(route, { force : true })'),
+    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetRoute',
+  )
+  assert.ok(
+    gameFlowSrc.includes('AppSessions_ActiveWarStore.clearActiveWar()'),
+    '_unloadAllWars must clear AppSessions_ActiveWarStore',
+  )
 })
 
 test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles Esc/Back cleanly', () => {
@@ -755,7 +763,7 @@ test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles E
   assert.ok(gotoCampaignListMatch, 'gotoRlwCampaignListPanel must exist in GameFlow.ts')
   assert.ok(
     gotoCampaignListMatch[0].includes('"RlwCampaignList"'),
-    'gotoRlwCampaignListPanel must transition SceneStore to "RlwCampaignList"',
+    'gotoRlwCampaignListPanel must transition NavigationStore to "RlwCampaignList"',
   )
 
   const campaignListCaseMatch = sceneSyncSrc.match(/case "RlwCampaignList": \{[\s\S]*?\}/)

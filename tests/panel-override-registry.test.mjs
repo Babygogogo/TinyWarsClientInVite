@@ -818,3 +818,217 @@ test('WeEventNameListPanel dispatches WeSelectEvent and WeMainPanel handles it w
   )
   assert.equal(closeCalled, true)
 })
+
+test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordinator.createOverlayBackedOverride', async () => {
+  const logs = []
+  let blockerCount = 0
+  let keydownHandler = null
+  const internal = {
+    Utils_ClientErrorCode: {
+      ClientErrorCode: {
+        PanelManager_OpenViaRunningPanel_00: 1,
+        PanelManager_OpenViaCachedPanel_00: 2,
+        PanelManager_AddToQueue_00: 3,
+        PanelManager_AddToQueue_01: 4,
+        PanelManager_AddToQueue_02: 5,
+      },
+    },
+    Helpers_Misc: {
+      getExisted(value, code) {
+        if (value == null) throw new Error(`Expected value (code ${code})`)
+        return value
+      },
+      newError(message, code) {
+        const err = new Error(message)
+        err.code = code
+        return err
+      },
+    },
+    Stages_StageManager: {
+      getLayer: () => ({ addUiChild() {}, removeUiChild() {} }),
+    },
+    ResManager: {
+      getSkin: skinName => ({ skinName }),
+    },
+    Ui_Utils_UiSkinHelpers: {
+      loadSkin() {},
+    },
+    Logger: {
+      warn: (...args) => logs.push(args.join(' ')),
+    },
+    Graphics_Constants: {
+      DisplayLayerId: {
+        Top: 0, FloatText: 1, Notify1: 2, Notify0: 3,
+        Hud3: 4, Hud2: 5, Hud1: 6, Hud0: 7, Scene: 8, Bottom: 9,
+      },
+    },
+    Helpers_InputGate: {
+      pushModalBlocker() {
+        ++blockerCount
+        let released = false
+        return () => {
+          if (released) return
+          released = true
+          --blockerCount
+        }
+      },
+    },
+    UiBridges_MapPreviewBridge: {
+      close() {},
+    },
+  }
+
+  const files = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['AppSessions_NavigationOverlayCoordinator', 'appSessions/NavigationOverlayCoordinator'],
+    ['GamePanels_Manager', 'gamePanels/Manager'],
+  ]
+  for (const [name, filename] of files) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      console,
+      Error,
+      Map,
+      Set,
+      Array,
+      Object,
+      Boolean,
+      Promise,
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  const registry = internal.UiBridges_PanelOverrideRegistry
+  const manager = internal.GamePanels_Manager
+  const surfaceBridge = internal.UiBridges_CanvasSurfaceBridge
+  const drafts = internal.AppSessions_SessionDraftStore
+  const nav = internal.AppSessions_NavigationStore
+  const coordinator = internal.AppSessions_NavigationOverlayCoordinator
+
+  coordinator.setRuntimeAdapterForTest({
+    addDomKeydownListener(listener) {
+      keydownHandler = listener
+      return () => {
+        if (keydownHandler === listener) keydownHandler = null
+      }
+    },
+  })
+  const uninstall = coordinator.install()
+
+  try {
+    const cfg = {
+      panelId: 'OverlayBackedPanel',
+      cls: class DummyPanel {},
+      skinName: 'OverlayBackedPanel.exml',
+      layer: 7,
+    }
+    const events = []
+    let failOpen = false
+
+    registry.registerOverride('OverlayBackedPanel', coordinator.createOverlayBackedOverride({
+      blocking: true,
+      dismissibleByEscape: true,
+      scope: 'route',
+      onOpen: (data, overlayId) => {
+        events.push(['open', data, overlayId])
+        if (failOpen) {
+          throw new Error('override open failed')
+        }
+      },
+      onClose: reason => {
+        events.push(['close', reason])
+      },
+    }))
+
+    // 1. Open pushes overlay with draft and reports no legacy foreground panel.
+    const data1 = { step: 1 }
+    await manager.openPanel(cfg, data1)
+    assert.equal(manager.checkIsPanelOpen(cfg), true)
+    assert.equal(nav.getOverlayStack().length, 1)
+    const entry1 = nav.getOverlayStack()[0]
+    assert.equal(entry1.source, 'override')
+    assert.equal(entry1.panelId, 'OverlayBackedPanel')
+    assert.equal(entry1.layer, 7)
+    assert.equal(drafts.getDraft(entry1.draftId), data1)
+    assert.equal(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds.length, 0)
+    assert.equal(blockerCount, 1)
+
+    // 2. Re-open reuses overlayId and GCs previous draft.
+    const data2 = { step: 2 }
+    await manager.openPanel(cfg, data2)
+    assert.equal(nav.getOverlayStack().length, 1)
+    const entry2 = nav.getOverlayStack()[0]
+    assert.equal(entry2.overlayId, entry1.overlayId)
+    assert.equal(drafts.hasDraft(entry1.draftId), false)
+    assert.equal(drafts.getDraft(entry2.draftId), data2)
+
+    // 3. External Escape close calls notifyClosed(), GCs draft, releases blocker.
+    keydownHandler?.({
+      key: 'Escape',
+      isComposing: false,
+      defaultPrevented: false,
+      preventDefault() {},
+      stopPropagation() {},
+    })
+    assert.equal(nav.getOverlayStack().length, 0)
+    assert.equal(manager.checkIsPanelOpen(cfg), false)
+    assert.equal(drafts.hasDraft(entry2.draftId), false)
+    assert.equal(blockerCount, 0)
+    assert.deepEqual(events.at(-1), ['close', 'escape'])
+
+    // 4. Route transition also cleans up route-scoped override and calls notifyClosed().
+    const data3 = { step: 3 }
+    await manager.openPanel(cfg, data3)
+    const entry3 = nav.getOverlayStack()[0]
+    assert.equal(manager.checkIsPanelOpen(cfg), true)
+    nav.pushRoute({ type: 'Lobby' })
+    assert.equal(nav.getOverlayStack().length, 0)
+    assert.equal(manager.checkIsPanelOpen(cfg), false)
+    assert.equal(drafts.hasDraft(entry3.draftId), false)
+    assert.deepEqual(events.at(-1), ['close', 'routeChanged'])
+
+    // 5. Manager close removes overlay and GCs draft.
+    const data4 = { step: 4 }
+    await manager.openPanel(cfg, data4)
+    const entry4 = nav.getOverlayStack()[0]
+    await manager.closePanel(cfg)
+    assert.equal(nav.getOverlayStack().length, 0)
+    assert.equal(manager.checkIsPanelOpen(cfg), false)
+    assert.equal(drafts.hasDraft(entry4.draftId), false)
+    assert.deepEqual(events.at(-1), ['close', 'close'])
+
+    // 6. onOpen throw rolls back overlay, GCs draft, marks closed, and keeps manager queue healthy.
+    failOpen = true
+    await assert.rejects(() => manager.openPanel(cfg, { step: 5 }), /override open failed/)
+    assert.equal(nav.getOverlayStack().length, 0)
+    assert.equal(manager.checkIsPanelOpen(cfg), false)
+    assert.equal(drafts.getSize(), 0)
+    assert.equal(blockerCount, 0)
+
+    failOpen = false
+    await manager.openPanel(cfg, { step: 6 })
+    assert.equal(manager.checkIsPanelOpen(cfg), true)
+    assert.equal(nav.getOverlayStack().length, 1)
+    await manager.closePanel(cfg)
+  } finally {
+    uninstall()
+    coordinator.resetForTest()
+    nav.resetForTest()
+    drafts.resetForTest()
+    registry.resetForTest()
+    surfaceBridge.resetForTest()
+  }
+})
