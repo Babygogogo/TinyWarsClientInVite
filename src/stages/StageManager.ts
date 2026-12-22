@@ -11,6 +11,12 @@ import {
     Egret_Sys,
 } from "../internal.ts";
 
+export type ScreenAdapterMode = "legacyScaled" | "viewport";
+
+export interface StageManagerInitOptions {
+    readonly screenAdapterMode?: ScreenAdapterMode;
+}
+
 // Expand either dimension to fit the viewport while preserving the minimum design size.
 const RATIO_FOR_MIN_HEIGHT = Stages_Constants.Dimension.DesignWidth / Stages_Constants.Dimension.DesignMinHeight;
 
@@ -18,14 +24,19 @@ const _canvasBoundsInfo: { isUpdated: boolean; rect?: DOMRect } = {
     isUpdated : false,
 };
 
-let   _stage        : Egret_Egret.Stage;
-let   _stageScale   = Stages_Constants.Scale.MinScale;
-const _LAYERS       = new Map<Graphics_Constants.DisplayLayerId, Ui_Interfaces_IUiLayer.IUiLayer>();
+let   _stage             : Egret_Egret.Stage | undefined;
+let   _stageScale        = Stages_Constants.Scale.MinScale;
+let   _screenAdapterMode : ScreenAdapterMode = "legacyScaled";
+const _LAYERS            = new Map<Graphics_Constants.DisplayLayerId, Ui_Interfaces_IUiLayer.IUiLayer>();
 
-export function init(stg: Egret_Egret.Stage): void {
+export function init(stg: Egret_Egret.Stage, options?: StageManagerInitOptions): void {
     _stage = stg;
+    _canvasBoundsInfo.isUpdated = false;
+    if (options?.screenAdapterMode != null) {
+        _screenAdapterMode = options.screenAdapterMode;
+    }
 
-    Egret_Egret.startTick(() => _canvasBoundsInfo.isUpdated = false, undefined);
+    Egret_Egret.startTick(_resetCanvasBoundsUpdated, undefined);
 
     Helpers_PointerInput.enable();
 
@@ -47,7 +58,22 @@ export function init(stg: Egret_Egret.Stage): void {
 }
 
 export function getStage(): Egret_Egret.Stage {
-    return _stage;
+    return _stage!;
+}
+
+export function getScreenAdapterMode(): ScreenAdapterMode {
+    return _screenAdapterMode;
+}
+
+export function setScreenAdapterMode(mode: ScreenAdapterMode): void {
+    if (_screenAdapterMode === mode) {
+        return;
+    }
+    _screenAdapterMode = mode;
+    _canvasBoundsInfo.isUpdated = false;
+    if (_stage != null) {
+        Egret_Egret.updateAllScreens();
+    }
 }
 
 export function getCanvasBoundingClientRect(): DOMRect {
@@ -62,16 +88,94 @@ export function getLayer(layer: Graphics_Constants.DisplayLayerId): Ui_Interface
     return Helpers_Misc.getExisted(_LAYERS.get(layer));
 }
 
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function setStageScale(scale: number): void {
+    if (!Number.isFinite(scale)) {
+        return;
+    }
     const s = Math.min(Math.max(Stages_Constants.Scale.MinScale, scale), Stages_Constants.Scale.MaxScale);
     if (getStageScale() !== s) {
         _stageScale = s;
-
-        Egret_Egret.updateAllScreens();
+        if (_screenAdapterMode === "legacyScaled") {
+            _canvasBoundsInfo.isUpdated = false;
+            Egret_Egret.updateAllScreens();
+        }
     }
 }
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function getStageScale(): number {
     return _stageScale;
+}
+
+export function calculateStageSizeForMode(
+    mode         : ScreenAdapterMode,
+    screenWidth  : number,
+    screenHeight : number,
+    stageScale   : number = getStageScale(),
+): Egret_Sys.StageSize {
+    if (mode === "viewport") {
+        const width  = reviseStageDisplaySize(screenWidth);
+        const height = reviseStageDisplaySize(screenHeight);
+        return {
+            stageWidth    : width,
+            stageHeight   : height,
+            displayWidth  : width,
+            displayHeight : height,
+        };
+    }
+
+    // Legacy-only scaled mode (960x540 design baseline * stageScale / 100).
+    if (!Number.isFinite(screenWidth) || !Number.isFinite(screenHeight) || (screenWidth <= 0) || (screenHeight <= 0)) {
+        return {
+            stageWidth    : 0,
+            stageHeight   : 0,
+            displayWidth  : 0,
+            displayHeight : 0,
+        };
+    }
+    const safeScale    = Number.isFinite(stageScale) ? stageScale : Stages_Constants.Scale.MinScale;
+    const clampedScale = Math.min(Math.max(Stages_Constants.Scale.MinScale, safeScale), Stages_Constants.Scale.MaxScale);
+    const scaler       = clampedScale / 100;
+    if (screenWidth / screenHeight > RATIO_FOR_MIN_HEIGHT) {
+        // 屏幕高度不足
+        return {
+            stageWidth    : reviseStageDisplaySize(Stages_Constants.Dimension.DesignMinHeight * screenWidth / screenHeight * scaler),
+            stageHeight   : reviseStageDisplaySize(Stages_Constants.Dimension.DesignMinHeight * scaler),
+            displayWidth  : reviseStageDisplaySize(screenWidth),
+            displayHeight : reviseStageDisplaySize(screenHeight),
+        };
+    } else {
+        // 屏幕高度充足
+        return {
+            stageWidth    : reviseStageDisplaySize(Stages_Constants.Dimension.DesignWidth * scaler),
+            stageHeight   : reviseStageDisplaySize(Stages_Constants.Dimension.DesignWidth * screenHeight / screenWidth * scaler),
+            displayWidth  : reviseStageDisplaySize(screenWidth),
+            displayHeight : reviseStageDisplaySize(screenHeight),
+        };
+    }
+}
+
+export function resetForTest(): void {
+    if ((_stage != null) && (typeof _stage.removeEventListener === "function")) {
+        _stage.removeEventListener(Egret_Egret.Event.RESIZE, _onStageResize, undefined);
+    }
+    if (typeof Egret_Egret.stopTick === "function") {
+        Egret_Egret.stopTick(_resetCanvasBoundsUpdated, undefined);
+    }
+    if (Egret_Sys?.ScreenAdapterHelper != null) {
+        Egret_Sys.ScreenAdapterHelper.screenAdapter = undefined;
+    }
+    _stage                      = undefined;
+    _stageScale                 = Stages_Constants.Scale.MinScale;
+    _screenAdapterMode          = "legacyScaled";
+    _canvasBoundsInfo.isUpdated = false;
+    _canvasBoundsInfo.rect      = undefined;
+    _LAYERS.clear();
+}
+
+function _resetCanvasBoundsUpdated(): boolean {
+    _canvasBoundsInfo.isUpdated = false;
+    return false;
 }
 
 function _onStageResize(): void {
@@ -101,45 +205,14 @@ function _addLayer(layerType: Graphics_Constants.DisplayLayerId): void {
 
 class ScreenAdapter implements Egret_Sys.IScreenAdapter {
     public calculateStageSize(_scaleMode: string, screenWidth: number, screenHeight: number): Egret_Sys.StageSize {
-        // const currRatio = screenWidth / screenHeight;
-        // if (currRatio > RATIO_FOR_MIN_HEIGHT) {
-        //     return {
-        //         stageWidth   : DESIGN_WIDTH,
-        //         stageHeight  : DESIGN_MIN_HEIGHT,
-        //         displayWidth : screenHeight * RATIO_FOR_MIN_HEIGHT,
-        //         displayHeight: screenHeight,
-        //     };
-        // } else {
-        //     return {
-        //         stageWidth   : DESIGN_WIDTH,
-        //         stageHeight  : screenHeight / screenWidth * DESIGN_WIDTH,
-        //         displayWidth : screenWidth,
-        //         displayHeight: screenHeight,
-        //     };
-        // }
-
-        const scaler = getStageScale() / 100;
-        if (screenWidth / screenHeight > RATIO_FOR_MIN_HEIGHT) {
-            // 屏幕高度不足
-            return {
-                stageWidth    : reviseStageDisplaySize(Stages_Constants.Dimension.DesignMinHeight * screenWidth / screenHeight * scaler),
-                stageHeight   : reviseStageDisplaySize(Stages_Constants.Dimension.DesignMinHeight * scaler),
-                displayWidth  : reviseStageDisplaySize(screenWidth),
-                displayHeight : reviseStageDisplaySize(screenHeight),
-            };
-        } else {
-            // 屏幕高度充足
-            return {
-                stageWidth    : reviseStageDisplaySize(Stages_Constants.Dimension.DesignWidth * scaler),
-                stageHeight   : reviseStageDisplaySize(Stages_Constants.Dimension.DesignWidth * screenHeight / screenWidth * scaler),
-                displayWidth  : reviseStageDisplaySize(screenWidth),
-                displayHeight : reviseStageDisplaySize(screenHeight),
-            };
-        }
+        return calculateStageSizeForMode(_screenAdapterMode, screenWidth, screenHeight, getStageScale());
     }
 }
 
 function reviseStageDisplaySize(num: number): number {
+    if (!Number.isFinite(num) || (num <= 0)) {
+        return 0;
+    }
     // 宽高不是2的整数倍会导致图片绘制出现问题
     num = Math.floor(num);
     return (num % 2 === 0) ? num : num + 1;

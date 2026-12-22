@@ -674,3 +674,135 @@ test('EgretHost snapshots are frozen, revisions increment monotonically, and sub
     frameScheduler.resetForTest()
   }
 })
+
+test('EgretHost forwards boot screenAdapterMode options, coalesces concurrent boot mode, and forwards setScreenAdapterMode', async () => {
+  const load = await loadInternalModules()
+  const [egret, egretHost, stageManager] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'stages', 'StageManager.ts')),
+  ])
+
+  const fakeStage = { name: 'stage' }
+  const initCalls = []
+  const modeCalls = []
+  let runCount = 0
+
+  try {
+    // 1. Default adapter forwards setScreenAdapterMode to Stages_StageManager
+    stageManager.resetForTest()
+    assert.equal(stageManager.getScreenAdapterMode(), 'legacyScaled')
+    egretHost.setScreenAdapterMode('viewport')
+    assert.equal(stageManager.getScreenAdapterMode(), 'viewport')
+    egretHost.setScreenAdapterMode('legacyScaled')
+    assert.equal(stageManager.getScreenAdapterMode(), 'legacyScaled')
+
+    // 2. boot() with no options passes undefined to initStageManager
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        ++runCount
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => null,
+      initStageManager: (stage, options) => initCalls.push({ stage, options }),
+      setScreenAdapterMode: mode => modeCalls.push(mode),
+    })
+
+    await egretHost.boot()
+    assert.equal(runCount, 1)
+    assert.equal(initCalls.length, 1)
+    assert.equal(initCalls[0].stage, fakeStage)
+    assert.equal(initCalls[0].options, undefined)
+    assert.deepEqual(modeCalls, [])
+
+    // 3. Already-booted boot() is a no-op; boot({ screenAdapterMode }) calls setScreenAdapterMode without re-running runEgret
+    await egretHost.boot()
+    assert.equal(runCount, 1)
+    assert.deepEqual(modeCalls, [])
+
+    await egretHost.boot({ screenAdapterMode: 'viewport' })
+    assert.equal(runCount, 1)
+    assert.deepEqual(modeCalls, ['viewport'])
+
+    // 4. Direct setScreenAdapterMode forwards to runtime adapter
+    egretHost.setScreenAdapterMode('legacyScaled')
+    assert.deepEqual(modeCalls, ['viewport', 'legacyScaled'])
+
+    // 5. boot({ screenAdapterMode: 'viewport' }) forwards options on fresh boot
+    egretHost.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    runCount = 0
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        ++runCount
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => null,
+      initStageManager: (stage, options) => initCalls.push({ stage, options }),
+      setScreenAdapterMode: mode => modeCalls.push(mode),
+    })
+
+    await egretHost.boot({ screenAdapterMode: 'viewport' })
+    assert.equal(runCount, 1)
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'viewport' })
+    assert.deepEqual(modeCalls, [])
+
+    // 6. Concurrent boot() + boot({ screenAdapterMode: 'viewport' }) coalesces and passes viewport
+    egretHost.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    runCount = 0
+    const bootDeferred = createDeferred()
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: async options => {
+        ++runCount
+        await bootDeferred.promise
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => null,
+      initStageManager: (stage, options) => initCalls.push({ stage, options }),
+      setScreenAdapterMode: mode => modeCalls.push(mode),
+    })
+
+    const p1 = egretHost.boot()
+    const p2 = egretHost.boot({ screenAdapterMode: 'viewport' })
+    assert.equal(p1, p2)
+    assert.equal(runCount, 1)
+    bootDeferred.resolve()
+    await Promise.all([p1, p2])
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'viewport' })
+    assert.deepEqual(modeCalls, [])
+
+    // 7. Calling setScreenAdapterMode while boot({ screenAdapterMode }) is in-flight overrides pending boot mode
+    egretHost.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    runCount = 0
+    const bootDeferred2 = createDeferred()
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: async options => {
+        ++runCount
+        await bootDeferred2.promise
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => null,
+      initStageManager: (stage, options) => initCalls.push({ stage, options }),
+      setScreenAdapterMode: mode => modeCalls.push(mode),
+    })
+
+    const p3 = egretHost.boot({ screenAdapterMode: 'legacyScaled' })
+    egretHost.setScreenAdapterMode('viewport')
+    assert.deepEqual(modeCalls, ['viewport'])
+    bootDeferred2.resolve()
+    await p3
+    assert.equal(runCount, 1)
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'viewport' })
+  } finally {
+    egretHost.resetForTest()
+    stageManager.resetForTest()
+  }
+})

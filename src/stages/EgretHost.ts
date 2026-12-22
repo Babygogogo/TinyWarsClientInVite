@@ -24,10 +24,15 @@ export interface EgretHostSnapshot {
 
 export type EgretHostListener = (snapshot: EgretHostSnapshot) => void;
 
+export interface EgretHostBootOptions {
+    readonly screenAdapterMode?: Stages_StageManager.ScreenAdapterMode;
+}
+
 export interface EgretHostRuntimeAdapter {
     runEgret                    : (options: Egret_Web.RunEgretOptions) => void | Promise<void>;
     queryWebPlayer              : () => WebPlayer | null;
-    initStageManager            : (stage: Egret_Egret.Stage) => void;
+    initStageManager            : (stage: Egret_Egret.Stage, options?: EgretHostBootOptions) => void;
+    setScreenAdapterMode        : (mode: Stages_StageManager.ScreenAdapterMode) => void;
     setStageScale               : (scale: number) => void;
     tickEgret                   : () => void;
     checkIsWebGl                : () => boolean;
@@ -62,7 +67,8 @@ const _defaultRuntimeAdapter: EgretHostRuntimeAdapter = {
         const container     = containerList[0] as EgretPlayerContainer | undefined;
         return container?.["egret-player"] ?? null;
     },
-    initStageManager            : stage => Stages_StageManager.init(stage),
+    initStageManager            : (stage, options) => Stages_StageManager.init(stage, options),
+    setScreenAdapterMode        : mode => Stages_StageManager.setScreenAdapterMode(mode),
     setStageScale               : scale => Stages_StageManager.setStageScale(scale),
     tickEgret                   : () => Egret_Sys.SystemTicker.instance.update(),
     checkIsWebGl                : () => Egret_Egret.Capabilities.renderMode === "webgl",
@@ -83,7 +89,8 @@ let _bootPromise                : Promise<Egret_Egret.Stage> | null = null;
 let _boardReadyPromise          : Promise<Egret_Egret.Stage> | null = null;
 let _legacyUiReadyPromise       : Promise<Egret_Egret.Stage> | null = null;
 let _legacyMainResourcesPromise : Promise<void> | null = null;
-let _onEntryAddedToStage        : ((stage: Egret_Egret.Stage) => void) | null = null;
+let _onEntryAddedToStage         : ((stage: Egret_Egret.Stage) => void) | null = null;
+let _pendingBootScreenAdapterMode: Stages_StageManager.ScreenAdapterMode | undefined;
 let _nextLeaseToken             = 0;
 let _renderLoopHandle           : Helpers_FrameScheduler.FrameLoopHandle | null = null;
 const _renderLeases             = new Map<number, string>();
@@ -178,16 +185,23 @@ function _syncRenderLoopAttachment(): void {
     }
 }
 
-export function boot(): Promise<Egret_Egret.Stage> {
+export function boot(options?: EgretHostBootOptions): Promise<Egret_Egret.Stage> {
     if (_bootedStage != null) {
+        if (options?.screenAdapterMode != null) {
+            _runtimeAdapter.setScreenAdapterMode(options.screenAdapterMode);
+        }
         return Promise.resolve(_bootedStage);
     }
     if (_bootPromise != null) {
+        if (options?.screenAdapterMode != null) {
+            _pendingBootScreenAdapterMode = options.screenAdapterMode;
+        }
         return _bootPromise;
     }
 
     const generation = _resetGeneration;
     const adapter = _runtimeAdapter;
+    _pendingBootScreenAdapterMode = options?.screenAdapterMode;
     let isSettled = false;
     const promise = (async () => {
         let capturedStage: Egret_Egret.Stage | null = null;
@@ -210,8 +224,11 @@ export function boot(): Promise<Egret_Egret.Stage> {
                 return capturedStage;
             }
 
+            const initOptions = (_pendingBootScreenAdapterMode != null)
+                ? { screenAdapterMode : _pendingBootScreenAdapterMode }
+                : undefined;
             _webPlayer = adapter.queryWebPlayer();
-            adapter.initStageManager(capturedStage);
+            adapter.initStageManager(capturedStage, initOptions);
             _bootedStage = capturedStage;
             _syncRenderLoopAttachment();
             _publishSnapshotIfChanged();
@@ -219,8 +236,9 @@ export function boot(): Promise<Egret_Egret.Stage> {
         } finally {
             isSettled = true;
             if (generation === _resetGeneration) {
-                _onEntryAddedToStage = null;
-                _bootPromise = null;
+                _onEntryAddedToStage          = null;
+                _pendingBootScreenAdapterMode = undefined;
+                _bootPromise                  = null;
             }
         }
     })();
@@ -369,6 +387,14 @@ export function getActiveRenderLeaseOwners(): string[] {
     return Array.from(_renderLeases.values());
 }
 
+export function setScreenAdapterMode(mode: Stages_StageManager.ScreenAdapterMode): void {
+    if (_bootPromise != null) {
+        _pendingBootScreenAdapterMode = mode;
+    }
+    _runtimeAdapter.setScreenAdapterMode(mode);
+}
+
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function applyStageScale(scale: number): void {
     _runtimeAdapter.setStageScale(scale);
 }
@@ -422,8 +448,9 @@ export function resetForTest(): void {
     _boardReadyPromise          = null;
     _legacyUiReadyPromise       = null;
     _legacyMainResourcesPromise = null;
-    _onEntryAddedToStage        = null;
-    _webPlayer                  = null;
+    _onEntryAddedToStage          = null;
+    _pendingBootScreenAdapterMode = undefined;
+    _webPlayer                    = null;
     _runtimeAdapter             = _defaultRuntimeAdapter;
     _snapshot                   = _createSnapshot(0);
 }

@@ -181,15 +181,18 @@ export function setScreenOrientation(orientation: number): boolean {
     return true;
 }
 
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function previewStageScale(scale: number): void {
     _stageScaleApplier?.(scale);
 }
 
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function commitStageScale(scale: number): void {
     _runtimeAdapter.setStageScaleStore(scale);
     _stageScaleApplier?.(scale);
 }
 
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export function revertStageScale(): void {
     _stageScaleApplier?.(_runtimeAdapter.getConfirmedStageScale());
 }

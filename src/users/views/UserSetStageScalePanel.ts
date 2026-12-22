@@ -18,6 +18,7 @@ import {
 } from "../../internalLegacy.ts";
 
 export type OpenData = void;
+/** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _group!            : Ui_Interfaces_IUiContainer.IUiContainer;

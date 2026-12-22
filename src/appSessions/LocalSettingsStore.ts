@@ -29,6 +29,7 @@ export type LocalSettingsMapEditorSlice = Readonly<{
 
 export type LocalSettingsDisplaySlice = Readonly<{
     screenOrientation : number;
+    /** @deprecated Legacy-only (`"legacyScaled"` mode). Ignored in `"viewport"` mode and scheduled for removal with `internalLegacy.ts`. */
     stageScale        : number;
 }>;
 
