@@ -60,11 +60,18 @@ export type AuthUserSettingsSlice = Readonly<{
     opacitySettings               : AuthUserOpacitySettingsSnapshot | null;
 }>;
 
+export type AuthUserRelationsSlice = Readonly<{
+    followingUserIdArray  : readonly number[];
+    blockingUserIdArray   : readonly number[];
+    favoriteReplayIdArray : readonly number[];
+}>;
+
 export type AuthUserSnapshot = Readonly<{
     auth       : AuthUserAuthSlice;
     profile    : AuthUserProfileSlice;
     privileges : AuthUserPrivilegesSlice;
     settings   : AuthUserSettingsSlice;
+    relations  : AuthUserRelationsSlice;
     revision   : number;
 }>;
 
@@ -73,6 +80,7 @@ export interface AuthUserProjectionInput {
     profile            : AuthUserProfileSlice;
     privileges         : AuthUserPrivilegesSlice;
     settings           : AuthUserSettingsSlice;
+    relations?         : AuthUserRelationsSlice;
     forceBumpRevision? : boolean;
 }
 
@@ -123,11 +131,18 @@ const _INITIAL_SETTINGS: AuthUserSettingsSlice = Object.freeze({
     opacitySettings               : null,
 });
 
+const _INITIAL_RELATIONS: AuthUserRelationsSlice = Object.freeze({
+    followingUserIdArray  : Object.freeze([]),
+    blockingUserIdArray   : Object.freeze([]),
+    favoriteReplayIdArray : Object.freeze([]),
+});
+
 const _INITIAL_SNAPSHOT: AuthUserSnapshot = Object.freeze({
     auth       : _INITIAL_AUTH,
     profile    : _INITIAL_PROFILE,
     privileges : _INITIAL_PRIVILEGES,
     settings   : _INITIAL_SETTINGS,
+    relations  : _INITIAL_RELATIONS,
     revision   : 0,
 });
 
@@ -300,6 +315,39 @@ function _resolveSettingsSlice(
     });
 }
 
+function _resolveRelationsSlice(
+    prev : AuthUserRelationsSlice,
+    next?: AuthUserRelationsSlice,
+): AuthUserRelationsSlice {
+    if (next === undefined) {
+        return prev;
+    }
+
+    const followingUserIdArray = _areNumberArraysEqual(prev.followingUserIdArray, next.followingUserIdArray)
+        ? prev.followingUserIdArray
+        : Object.freeze([...next.followingUserIdArray]);
+    const blockingUserIdArray = _areNumberArraysEqual(prev.blockingUserIdArray, next.blockingUserIdArray)
+        ? prev.blockingUserIdArray
+        : Object.freeze([...next.blockingUserIdArray]);
+    const favoriteReplayIdArray = _areNumberArraysEqual(prev.favoriteReplayIdArray, next.favoriteReplayIdArray)
+        ? prev.favoriteReplayIdArray
+        : Object.freeze([...next.favoriteReplayIdArray]);
+
+    if (
+        Object.is(prev.followingUserIdArray, followingUserIdArray)
+        && Object.is(prev.blockingUserIdArray, blockingUserIdArray)
+        && Object.is(prev.favoriteReplayIdArray, favoriteReplayIdArray)
+    ) {
+        return prev;
+    }
+
+    return Object.freeze({
+        followingUserIdArray  : followingUserIdArray,
+        blockingUserIdArray   : blockingUserIdArray,
+        favoriteReplayIdArray : favoriteReplayIdArray,
+    });
+}
+
 export function getSnapshot(): AuthUserSnapshot {
     return _store.getSnapshot();
 }
@@ -314,6 +362,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
         const profile    = _resolveProfileSlice(prev.profile, next.profile);
         const privileges = _resolvePrivilegesSlice(prev.privileges, next.privileges);
         const settings   = _resolveSettingsSlice(prev.settings, next.settings);
+        const relations  = _resolveRelationsSlice(prev.relations, next.relations);
 
         if (
             !next.forceBumpRevision
@@ -321,6 +370,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
             && Object.is(profile, prev.profile)
             && Object.is(privileges, prev.privileges)
             && Object.is(settings, prev.settings)
+            && Object.is(relations, prev.relations)
         ) {
             return prev;
         }
@@ -330,6 +380,7 @@ export function applyProjection(next: AuthUserProjectionInput): AuthUserSnapshot
             profile    : profile,
             privileges : privileges,
             settings   : settings,
+            relations  : relations,
             revision   : prev.revision + 1,
         });
     });

@@ -17,6 +17,20 @@ export class MailData {
         this._mailContainer     = MailContainer.decode(Helpers_Misc.getExisted(mailFullData.getEncodedContainer()));
     }
 
+    public static fromDecoded(params: {
+        readonly mailId          : number;
+        readonly createTimestamp : number;
+        readonly isNew           : boolean;
+        readonly mailContainer   : MailContainer;
+    }): MailData {
+        return Object.assign(Object.create(MailData.prototype) as MailData, {
+            _mailId          : params.mailId,
+            _createTimestamp : params.createTimestamp,
+            _isNew           : !!params.isNew,
+            _mailContainer   : params.mailContainer,
+        });
+    }
+
     public getMailId(): number {
         return this._mailId;
     }

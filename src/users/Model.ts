@@ -156,6 +156,11 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
                     unitOpacity           : rawOpacity.getUnitOpacity() ?? null,
                 },
         },
+        relations : {
+            followingUserIdArray  : getFollowingUserIdArray() ?? [],
+            blockingUserIdArray   : getSelfInfo()?.getUserRelationInfo()?.getBlockingUserIdArray() ?? [],
+            favoriteReplayIdArray : getFavoriteReplayIdArray() ?? [],
+        },
         forceBumpRevision : forceBumpRevision,
     });
 }
@@ -756,7 +761,7 @@ export function updateOnMsgUserSetRelation(data: UserSetRelationResponse): void 
         Helpers_Collection.deleteElementFromList(blockingUserIdArray, userId);
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArrayResponse): void {
     const selfInfo = getSelfInfo();
@@ -781,7 +786,7 @@ export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavor
         replayIdSet.delete(replayId);
     }
     info.setFavoriteReplayIdArray([...replayIdSet]);
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserRequestEmailVerificationCode(data: UserRequestEmailVerificationCodeResponse): void {
     const selfInfo = getSelfInfo();

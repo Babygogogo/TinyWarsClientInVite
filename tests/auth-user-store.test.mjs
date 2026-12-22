@@ -57,6 +57,7 @@ function makeProjection(overrides = {}) {
       opacitySettings: null,
       ...overrides.settings,
     },
+    ...(overrides.relations !== undefined ? { relations: overrides.relations } : {}),
     ...(overrides.forceBumpRevision !== undefined ? { forceBumpRevision: overrides.forceBumpRevision } : {}),
   }
 }
@@ -68,11 +69,16 @@ function assertNoProtoInstances(snapshot, ProtoSchemaBase) {
   assert.equal(Object.isFrozen(snapshot.profile.showMedalIdArray), true)
   assert.equal(Object.isFrozen(snapshot.privileges), true)
   assert.equal(Object.isFrozen(snapshot.settings), true)
+  assert.equal(Object.isFrozen(snapshot.relations), true)
+  assert.equal(Object.isFrozen(snapshot.relations.followingUserIdArray), true)
+  assert.equal(Object.isFrozen(snapshot.relations.blockingUserIdArray), true)
+  assert.equal(Object.isFrozen(snapshot.relations.favoriteReplayIdArray), true)
   assert.equal(snapshot instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.auth instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.profile instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.privileges instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.settings instanceof ProtoSchemaBase, false)
+  assert.equal(snapshot.relations instanceof ProtoSchemaBase, false)
   if (snapshot.profile.discordInfo !== null) {
     assert.equal(Object.isFrozen(snapshot.profile.discordInfo), true)
     assert.equal(snapshot.profile.discordInfo instanceof ProtoSchemaBase, false)
@@ -95,6 +101,10 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(Object.isFrozen(s0.profile.showMedalIdArray), true)
   assert.equal(Object.isFrozen(s0.privileges), true)
   assert.equal(Object.isFrozen(s0.settings), true)
+  assert.equal(Object.isFrozen(s0.relations), true)
+  assert.equal(Object.isFrozen(s0.relations.followingUserIdArray), true)
+  assert.equal(Object.isFrozen(s0.relations.blockingUserIdArray), true)
+  assert.equal(Object.isFrozen(s0.relations.favoriteReplayIdArray), true)
   assert.equal(s0.revision, 0)
   assert.equal(store.getSnapshot(), s0)
   assert.deepEqual(
@@ -103,6 +113,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
       profile: s0.profile,
       privileges: s0.privileges,
       settings: s0.settings,
+      relations: s0.relations,
     }),
     {
       auth: { isLoggedIn: false, userId: null, account: null, isSilentAccount: false },
@@ -138,6 +149,11 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
         mapEditorBgmCode: 10100,
         mapEditorAutoSaveTime: null,
         opacitySettings: null,
+      },
+      relations: {
+        followingUserIdArray: [],
+        blockingUserIdArray: [],
+        favoriteReplayIdArray: [],
       },
     },
   )
@@ -234,7 +250,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(s4.revision, 4)
   assert.equal(s4.settings.opacitySettings, null)
 
-  // forceBumpRevision bumps revision and notifies while reusing all 4 slice references.
+  // forceBumpRevision bumps revision and notifies while reusing all 5 slice references.
   const s5 = store.applyProjection({
     auth: { ...s4.auth },
     profile: { ...s4.profile },
@@ -247,7 +263,67 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(s5.profile, s4.profile)
   assert.equal(s5.privileges, s4.privileges)
   assert.equal(s5.settings, s4.settings)
+  assert.equal(s5.relations, s4.relations)
   assert.equal(seen.length, 5)
+
+  // Updating relations copies & freezes caller arrays and preserves other 4 slices.
+  const callerFollowing = [10, 20]
+  const callerBlocking = [30]
+  const callerFavorites = [100, 200]
+  const s6 = store.applyProjection({
+    auth: { ...s5.auth },
+    profile: { ...s5.profile },
+    privileges: { ...s5.privileges },
+    settings: { ...s5.settings },
+    relations: {
+      followingUserIdArray: callerFollowing,
+      blockingUserIdArray: callerBlocking,
+      favoriteReplayIdArray: callerFavorites,
+    },
+  })
+  callerFollowing.push(999)
+  callerBlocking.push(999)
+  callerFavorites.push(999)
+  assert.equal(s6.revision, 6)
+  assert.equal(s6.auth, s5.auth)
+  assert.equal(s6.profile, s5.profile)
+  assert.equal(s6.privileges, s5.privileges)
+  assert.equal(s6.settings, s5.settings)
+  assert.notEqual(s6.relations, s5.relations)
+  assert.equal(Object.isFrozen(s6.relations), true)
+  assert.deepEqual(toPlain(s6.relations), {
+    followingUserIdArray: [10, 20],
+    blockingUserIdArray: [30],
+    favoriteReplayIdArray: [100, 200],
+  })
+
+  // Changing only blockingUserIdArray reuses followingUserIdArray & favoriteReplayIdArray references.
+  const s7 = store.applyProjection({
+    auth: { ...s6.auth },
+    profile: { ...s6.profile },
+    privileges: { ...s6.privileges },
+    settings: { ...s6.settings },
+    relations: {
+      followingUserIdArray: [10, 20],
+      blockingUserIdArray: [30, 40],
+      favoriteReplayIdArray: [100, 200],
+    },
+  })
+  assert.equal(s7.revision, 7)
+  assert.equal(s7.relations.followingUserIdArray, s6.relations.followingUserIdArray)
+  assert.notEqual(s7.relations.blockingUserIdArray, s6.relations.blockingUserIdArray)
+  assert.equal(s7.relations.favoriteReplayIdArray, s6.relations.favoriteReplayIdArray)
+  assert.deepEqual(toPlain(s7.relations.blockingUserIdArray), [30, 40])
+
+  // Omitting relations preserves existing relations slice reference.
+  const s8 = store.applyProjection({
+    auth: { ...s7.auth },
+    profile: { ...s7.profile },
+    privileges: { ...s7.privileges },
+    settings: { ...s7.settings },
+  })
+  assert.equal(s8, s7)
+  assert.equal(s8.relations, s7.relations)
 
   // Idempotent unsubscribe & re-entrant unsubscribe safety.
   unsub1()
@@ -256,7 +332,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   let bCalls = 0
   const unsubA = store.subscribe(() => { unsubB() })
   unsubB = store.subscribe(() => { ++bCalls })
-  store.applyProjection({ ...s5, forceBumpRevision: true })
+  store.applyProjection({ ...s8, forceBumpRevision: true })
   assert.equal(bCalls, 0)
   unsubA()
 
@@ -509,6 +585,11 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
         unitOpacity: 60,
       },
     })
+    assert.deepEqual(toPlain(loggedIn.relations), {
+      followingUserIdArray: [],
+      blockingUserIdArray: [],
+      favoriteReplayIdArray: [5],
+    })
 
     // Direct mutation of source protobuf instance must not mutate snapshot.
     selfInfo.setNickname('MutatedDirect')
@@ -659,12 +740,49 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(authUserStore.getSnapshot().settings.lobbyBgmCode, 10002)
     assert.equal(authUserStore.getSnapshot().settings.mapEditorBgmCode, 10102)
 
-    // 6. Cold-field mutations bump revision while reusing all 4 slice references.
+    // 6. Relations slice updates mutate only relations (and no-ops do not bump revision).
+    const beforeFollow = authUserStore.getSnapshot()
+    usersModel.updateOnMsgUserSetRelation({ getTargetUserId: () => 2002, getIsFollowing: () => true, getIsBlocking: () => false })
+    const afterFollow = authUserStore.getSnapshot()
+    assert.equal(afterFollow.revision, beforeFollow.revision + 1)
+    assert.equal(afterFollow.auth, beforeFollow.auth)
+    assert.equal(afterFollow.profile, beforeFollow.profile)
+    assert.equal(afterFollow.privileges, beforeFollow.privileges)
+    assert.equal(afterFollow.settings, beforeFollow.settings)
+    assert.notEqual(afterFollow.relations, beforeFollow.relations)
+    assert.deepEqual(toPlain(afterFollow.relations), {
+      followingUserIdArray: [2002],
+      blockingUserIdArray: [],
+      favoriteReplayIdArray: [5],
+    })
+    assert.equal(afterFollow.relations.favoriteReplayIdArray, beforeFollow.relations.favoriteReplayIdArray)
+    assert.equal(afterFollow.relations.blockingUserIdArray, beforeFollow.relations.blockingUserIdArray)
+
+    // No-op relation update does not bump revision.
+    usersModel.updateOnMsgUserSetRelation({ getTargetUserId: () => 2002, getIsFollowing: () => true, getIsBlocking: () => false })
+    assert.equal(authUserStore.getSnapshot(), afterFollow)
+
+    // Favorite replay add/delete updates only relations.favoriteReplayIdArray.
+    usersModel.updateOnMsgUserModifyFavoriteReplayIdArray({ getAddIdArray: () => [9], getDeleteIdArray: () => [] })
+    const afterFavAdd = authUserStore.getSnapshot()
+    assert.equal(afterFavAdd.revision, afterFollow.revision + 1)
+    assert.equal(afterFavAdd.auth, afterFollow.auth)
+    assert.equal(afterFavAdd.profile, afterFollow.profile)
+    assert.equal(afterFavAdd.privileges, afterFollow.privileges)
+    assert.equal(afterFavAdd.settings, afterFollow.settings)
+    assert.equal(afterFavAdd.relations.followingUserIdArray, afterFollow.relations.followingUserIdArray)
+    assert.equal(afterFavAdd.relations.blockingUserIdArray, afterFollow.relations.blockingUserIdArray)
+    assert.deepEqual(toPlain(afterFavAdd.relations.favoriteReplayIdArray), [5, 9])
+
+    usersModel.updateOnMsgUserModifyFavoriteReplayIdArray({ getAddIdArray: () => [], getDeleteIdArray: () => [5] })
+    const afterFavDel = authUserStore.getSnapshot()
+    assert.equal(afterFavDel.revision, afterFavAdd.revision + 1)
+    assert.deepEqual(toPlain(afterFavDel.relations.favoriteReplayIdArray), [9])
+
+    // Cold-field mutations bump revision while reusing all 5 slice references.
     const coldActions = [
       () => usersModel.updateOnMsgUserSetCoBgmSettings({ getCoCategoryId: () => 1, getBgmCodeArray: () => [7] }),
       () => usersModel.updateOnMsgUserSetMapRating({ getNormalMapId: () => 10, getRating: () => 5 }),
-      () => usersModel.updateOnMsgUserSetRelation({ getTargetUserId: () => 2002, getIsFollowing: () => true, getIsBlocking: () => false }),
-      () => usersModel.updateOnMsgUserModifyFavoriteReplayIdArray({ getAddIdArray: () => [9], getDeleteIdArray: () => [] }),
       () => usersModel.updateOnMsgCampaignValidateWar({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1 }),
       () => usersModel.updateOnMsgCampaignGetScore({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1, getHighScore: () => 300 }),
     ]
@@ -677,6 +795,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       assert.equal(next.profile, prev.profile)
       assert.equal(next.privileges, prev.privileges)
       assert.equal(next.settings, prev.settings)
+      assert.equal(next.relations, prev.relations)
     }
 
     // 7. Trilogy texture override forces V1 on silent login, and silent login + complete account are each atomic.
@@ -758,6 +877,11 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(loggedOut.profile.nickname, null)
     assert.equal(loggedOut.privileges.isAdmin, false)
     assert.equal(loggedOut.settings.opacitySettings, null)
+    assert.deepEqual(toPlain(loggedOut.relations), {
+      followingUserIdArray: [],
+      blockingUserIdArray: [],
+      favoriteReplayIdArray: [],
+    })
 
     // 10. Direct MsgUserLogout notification sets isLoggedIn=false.
     usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => silentInfo })

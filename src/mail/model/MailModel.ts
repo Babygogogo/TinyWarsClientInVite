@@ -1,49 +1,64 @@
 import {
     Helpers_Misc,
     Mail_Model_MailData,
+    Mail_Model_MailStore,
 } from "../../internal.ts";
+import { MailContainer } from "../../proto/schema/CommonProto/Mail/MailContainer.ts";
 import type { MailFullData } from "../../proto/schema/CommonProto/Mail/MailFullData.ts";
 import type { S as MailSetIsNewResponse } from "../../proto/schema/CommonProto/NetMessage/MsgMailSetIsNew/S.ts";
 
-const _mailArray: Mail_Model_MailData.MailData[] = [];
+let _cachedLegacySnapshot: Mail_Model_MailStore.MailStoreSnapshot | null = null;
+let _cachedLegacyMailArray: Mail_Model_MailData.MailData[] = [];
+let _cachedLegacyMailById: Map<number, Mail_Model_MailData.MailData> = new Map();
+
+function _toMailItemSnapshot(mailFullData: MailFullData): Mail_Model_MailStore.MailItemSnapshot {
+    return {
+        mailId          : mailFullData.getMailId() ?? 0,
+        createTimestamp : mailFullData.getCreateTimestamp() ?? 0,
+        isNew           : !!mailFullData.getIsNew(),
+        mailContainer   : MailContainer.decode(Helpers_Misc.getExisted(mailFullData.getEncodedContainer())),
+    };
+}
+
+function _ensureLegacyCache(): void {
+    const snapshot = Mail_Model_MailStore.getSnapshot();
+    if (_cachedLegacySnapshot === snapshot) {
+        return;
+    }
+    _cachedLegacySnapshot = snapshot;
+    const mailArray: Mail_Model_MailData.MailData[] = [];
+    const mailById = new Map<number, Mail_Model_MailData.MailData>();
+    for (const item of snapshot.mailList) {
+        const mailData = Mail_Model_MailData.MailData.fromDecoded(item);
+        mailArray.push(mailData);
+        mailById.set(item.mailId, mailData);
+    }
+    _cachedLegacyMailArray = mailArray;
+    _cachedLegacyMailById = mailById;
+}
 
 export function resetAllMailDataArray(mailFullDataArray: MailFullData[]): void {
-    _mailArray.length = 0;
-
-    for (const data of mailFullDataArray) {
-        _mailArray.push(new Mail_Model_MailData.MailData(data));
-    }
-
-    _mailArray.sort((v1, v2) => v2.getMailId() - v1.getMailId());
+    Mail_Model_MailStore.resetAllMails((mailFullDataArray || []).map(_toMailItemSnapshot));
 }
 export function getAllMailDataArray(): Mail_Model_MailData.MailData[] {
-    return _mailArray;
+    _ensureLegacyCache();
+    return _cachedLegacyMailArray;
 }
 export function getMail(mailId: number): Mail_Model_MailData.MailData | null {
-    return getAllMailDataArray().find(v => v.getMailId() === mailId) ?? null;
+    _ensureLegacyCache();
+    return _cachedLegacyMailById.get(mailId) ?? null;
 }
 
 export function checkIsRed(): boolean {
-    return _mailArray.some(v => v.getIsNew());
+    return Mail_Model_MailStore.getSnapshot().hasUnread;
 }
 
 export function updateOnMsgMailGetMail(mailFullData: MailFullData): void {
-    const mailData  = new Mail_Model_MailData.MailData(mailFullData);
-    const mailId    = mailData.getMailId();
-    const index     = _mailArray.findIndex(v => v.getMailId() === mailId);
-    if (index >= 0) {
-        _mailArray[index] = mailData;
-    } else {
-        _mailArray.push(mailData);
-        _mailArray.sort((v1, v2) => v2.getMailId() - v1.getMailId());
-    }
+    Mail_Model_MailStore.upsertMail(_toMailItemSnapshot(mailFullData));
 }
 export function updateOnMsgMailDeleteMail(mailId: number): void {
-    const index = _mailArray.findIndex(v => v.getMailId() === mailId);
-    if (index >= 0) {
-        _mailArray.splice(index, 1);
-    }
+    Mail_Model_MailStore.deleteMail(mailId);
 }
 export function updateOnMsgMailSetIsNew(msg: MailSetIsNewResponse): void {
-    getMail(Helpers_Misc.getExisted(msg.getMailId()))?.setIsNew(!!msg.getIsNew());
+    Mail_Model_MailStore.setMailIsNew(Helpers_Misc.getExisted(msg.getMailId()), !!msg.getIsNew());
 }

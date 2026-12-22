@@ -1,37 +1,48 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
+    Broadcasts_Gateway,
+    Broadcasts_Store,
     Helpers_Collection,
     Timer_TimerModel,
-    Broadcasts_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 import type { BroadcastMessage } from "../proto/schema/CommonProto/Broadcast/BroadcastMessage.ts";
 import type { S as BroadcastGetMessageDataResponse } from "../proto/schema/CommonProto/NetMessage/MsgBroadcastGetMessageData/S.ts";
 
-const _allMessageIdArray    : number[] = [];
-const _messageDataAccessor  = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, BroadcastMessage>({
-    reqData : (messageId: number) => Broadcasts_Gateway.reqBroadcastGetMessageData(messageId),
+const _messageDataController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, BroadcastMessage>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, BroadcastMessage>({
+        reqData : (messageId: number) => Broadcasts_Gateway.reqBroadcastGetMessageData(messageId),
+    }),
 });
 
+export const MessageDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, BroadcastMessage> = _messageDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Broadcasts_Provider.MessageDataResource",
+    "public",
+    _messageDataController,
+);
+
 export function setAllMessageIdArray(messageIdArray: number[]): void {
-    _allMessageIdArray.length = 0;
-    _allMessageIdArray.push(...messageIdArray);
+    Broadcasts_Store.setAllMessageIdArray(messageIdArray ?? []);
 }
 export function getAllMessageIdArray(): number[] {
-    return _allMessageIdArray;
+    return [...Broadcasts_Store.getSnapshot().allMessageIdArray];
 }
 
 export function getMessageData(messageId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<BroadcastMessage>> {
-    return _messageDataAccessor.getData(messageId);
+    return MessageDataResource.load(messageId);
 }
 function setMessageData(messageId: number, messageData: AuxiliaryTypes_AuxiliaryTypes.Undefinable<BroadcastMessage>): void {
-    _messageDataAccessor.setData(messageId, messageData);
+    _messageDataController.setData(messageId, messageData);
 }
 
 export async function getOngoingMessageIdArray(): Promise<number[]> {
     const currTime      = Timer_TimerModel.getServerTimestamp();
     const promiseArray  : Promise<number | null>[] = [];
-    for (const messageId of getAllMessageIdArray()) {
+    for (const messageId of Broadcasts_Store.getSnapshot().allMessageIdArray) {
         promiseArray.push((async () => {
             const messageData = await getMessageData(messageId);
             if ((messageData)                                                           &&
@@ -53,6 +64,6 @@ export function updateOnMsgBroadcastGetMessageData(data: BroadcastGetMessageData
 export function updateOnFailedMsgBroadcastGetMessageData(data: BroadcastGetMessageDataResponse): void {
     const messageId = data.getMessageId();
     if (messageId != null) {
-        _messageDataAccessor.updateOnRequestFailed(messageId);
+        _messageDataController.updateOnRequestFailed(messageId, data.getErrorCode() ?? undefined);
     }
 }
