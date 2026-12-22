@@ -1,7 +1,9 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     Wars_Constants,
     MultiMatchWars_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Helpers_Misc,
     Utils_ClientErrorCode,
     GameConfigs_Provider,
@@ -35,11 +37,50 @@ let _bannedNormalMapIdArrayForFog   : number[] = [];
 let _bootTimerDaysRangeForStd       = [MultiMatchWars_Constants.BootTimer.DefaultDays, MultiMatchWars_Constants.BootTimer.DefaultDays];
 let _bootTimerDaysRangeForFog       = [MultiMatchWars_Constants.BootTimer.DefaultDays, MultiMatchWars_Constants.BootTimer.DefaultDays];
 const _selfSettingsDict             = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
-const _roomInfoAccessor             = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MmrRoomInfo>({
-    reqData : (roomId: number) => MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
+const _roomInfoController           = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MmrRoomInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MmrRoomInfo>({
+        reqData : (roomId: number) => MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
+    }),
 });
-const _joinedRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+const _joinedRoomIdArrayController  = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
+});
+
+export const RoomInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, MmrRoomInfo> = _roomInfoController.resource;
+export const JoinedRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinedRoomIdArrayController.resource;
+
+function _resetUserLocalState(): void {
+    _selfSettingsDict.clear();
+    _maxConcurrentCountForStd     = 0;
+    _maxConcurrentCountForFog     = 0;
+    _bannedNormalMapIdArrayForStd = [];
+    _bannedNormalMapIdArrayForFog = [];
+    _bootTimerDaysRangeForStd     = [MultiMatchWars_Constants.BootTimer.DefaultDays, MultiMatchWars_Constants.BootTimer.DefaultDays];
+    _bootTimerDaysRangeForFog     = [MultiMatchWars_Constants.BootTimer.DefaultDays, MultiMatchWars_Constants.BootTimer.DefaultDays];
+}
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiMatchRoom_Model_MmrModel.RoomInfoResource",
+    "public",
+    _roomInfoController,
+);
+AppSessions_DomainReadModelRegistry.register({
+    id                    : "MultiMatchRoom_Model_MmrModel.JoinedRoomIdArrayResource",
+    scope                 : "user",
+    onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onUserLogout          : () => {
+        _joinedRoomIdArrayController.abortPending();
+        _joinedRoomIdArrayController.clearMemory();
+        _resetUserLocalState();
+    },
+    onResetForTest : () => {
+        _joinedRoomIdArrayController.abortPending();
+        _joinedRoomIdArrayController.clearMemory();
+        _resetUserLocalState();
+    },
 });
 
 export function setMaxConcurrentCount(hasFog: boolean, count: number): void {
@@ -62,17 +103,18 @@ export function getBootTimerDaysRange(hasFog: boolean): number[] {
 }
 
 function setRoomInfo(roomId: number, roomInfo: MmrRoomInfo | null): void {
-    _roomInfoAccessor.setData(roomId, roomInfo);
+    _roomInfoController.setData(roomId, roomInfo);
 }
 export function getRoomInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MmrRoomInfo>> {
-    return _roomInfoAccessor.getData(roomId);
+    return RoomInfoResource.load(roomId);
 }
 
 export function setJoinedRoomIdArray(roomIdArray: number[]): void {
-    _joinedRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinedRoomIdArrayController.setData(null, roomIdArray);
 }
-export function getJoinedRoomIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinedRoomIdArrayAccessor.getData(null);
+export async function getJoinedRoomIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinedRoomIdArrayResource.load(null);
+    return data == null ? null : [...data];
 }
 
 export async function getSelfSettings(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerRooms_SelfSettings.SelfSettings>> {
@@ -152,7 +194,7 @@ export async function updateOnMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfo
 export function updateOnFailedMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomInfoAccessor.updateOnRequestFailed(roomId);
+        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -163,7 +205,8 @@ export async function updateOnMsgMmrSetBannedCoIdArray(data: MmrSetBannedCoIdArr
         return;
     }
 
-    const settingsForMmw    = Helpers_Misc.getExisted(roomInfo.getSettingsForMmw());
+    const nextRoomInfo      = roomInfo.clone();
+    const settingsForMmw    = Helpers_Misc.getExisted(nextRoomInfo.getSettingsForMmw());
     const srcPlayerIndex    = data.getPlayerIndex();
     const bannedCoIdArray   = data.getBannedCoIdArray();
     const dataArray         = settingsForMmw.getDataArrayForBanCo();
@@ -176,17 +219,20 @@ export async function updateOnMsgMmrSetBannedCoIdArray(data: MmrSetBannedCoIdArr
             bannedCoIdArray : bannedCoIdArray,
         }));
     }
+    setRoomInfo(roomId, nextRoomInfo);
 }
 export async function updateOnMsgMmrSetSelfSettings(data: MmrSetSelfSettingsResponse): Promise<void> {
-    const roomInfo = await getRoomInfo(Helpers_Misc.getExisted(data.getRoomId()));
+    const roomId   = Helpers_Misc.getExisted(data.getRoomId());
+    const roomInfo = await getRoomInfo(roomId);
     if (!roomInfo) {
         return;
     }
 
+    const nextRoomInfo      = roomInfo.clone();
     const playerIndex       = data.getPlayerIndex();
     const coId              = data.getCoId();
     const unitAndTileSkinId = data.getUnitAndTileSkinId();
-    const dataArray         = roomInfo.getPlayerDataList();
+    const dataArray         = nextRoomInfo.getPlayerDataList();
     const playerData        = dataArray.find(v => v.getPlayerIndex() === playerIndex);
     if (playerData) {
         playerData.setCoId(coId);
@@ -202,9 +248,12 @@ export async function updateOnMsgMmrSetSelfSettings(data: MmrSetSelfSettingsResp
             isReady           : true,
         }));
     }
+    setRoomInfo(roomId, nextRoomInfo);
 }
 export function updateOnMsgMmrDeleteRoomByServer(data: MmrDeleteRoomByServerResponse): void {
-    setRoomInfo(Helpers_Misc.getExisted(data.getRoomId()), null);
+    const roomId = Helpers_Misc.getExisted(data.getRoomId());
+    _selfSettingsDict.delete(roomId);
+    setRoomInfo(roomId, null);
 }
 
 export async function checkIsRed(): Promise<boolean> {

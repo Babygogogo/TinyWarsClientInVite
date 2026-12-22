@@ -421,12 +421,56 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             else slotStore.set(key, data);
         },
     };
+    internal.AppSessions_DomainReadModelRegistry = {
+        registerReadResource: () => () => {},
+        registerBarrierAccessor: () => () => {},
+    };
     internal.AuxiliaryTypes_CachedDataAccessor = {
         CachedDataAccessor: class {
             setData() {}
             getData() { return Promise.resolve(new Map()); }
             updateOnRequestFailed() {}
+            invalidate() {}
+            invalidateAll() {}
+            abortPending() {}
         },
+    };
+    internal.AuxiliaryTypes_ReadResource = {
+        createMemoryReadResource: () => ({
+            resource: {
+                getSnapshot: () => ({ status: "idle", data: null, hasData: false, isFetching: false, isStale: false, error: null, updatedAt: null, revision: 0 }),
+                subscribe: () => () => {},
+                subscribeAll: () => () => {},
+                load: () => Promise.resolve(new Map()),
+                ensureLoaded: () => {},
+                invalidate: () => {},
+                invalidateAll: () => {},
+            },
+            setData: () => {},
+            updateOnRequestFailed: () => {},
+            abortPending: () => {},
+            clearMemory: () => {},
+            hasKey: () => false,
+            getCachedAccessor: () => ({}),
+        }),
+        createLayeredReadResource: (options) => ({
+            resource: {
+                getSnapshot: () => ({ status: "idle", data: null, hasData: false, isFetching: false, isStale: false, error: null, updatedAt: null, revision: 0 }),
+                subscribe: () => () => {},
+                subscribeAll: () => () => {},
+                load: () => Promise.resolve(null),
+                ensureLoaded: () => {},
+                invalidate: () => {},
+                invalidateAll: () => {},
+            },
+            setData: () => {},
+            setDataAndPersist: (key, data) => options.writeLocal(key, data),
+            updateOnRequestFailed: () => {},
+            abortPending: () => {},
+            clearMemory: () => {},
+            hasKey: () => false,
+            getCachedAccessor: () => ({}),
+        }),
     };
     internal.WarRules_Utils_Instance = {};
     internal.FogMaps_Constants = {};

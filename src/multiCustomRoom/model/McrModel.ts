@@ -1,6 +1,8 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     Wars_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Users_Utils,
     Cos_Constants,
     ForceSkins_Utils,
@@ -27,50 +29,89 @@ import type { McrRoomStaticInfo } from "../../proto/schema/CommonProto/MultiCust
 import type { S as McrGetRoomPlayerInfoResponse } from "../../proto/schema/CommonProto/NetMessage/MsgMcrGetRoomPlayerInfo/S.ts";
 import type { S as McrGetRoomStaticInfoResponse } from "../../proto/schema/CommonProto/NetMessage/MsgMcrGetRoomStaticInfo/S.ts";
 
-const _roomStaticInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomStaticInfo>({
-    reqData : (roomId: number) => MultiCustomRoom_Model_McrProxy.reqMcrGetRoomStaticInfo(roomId),
+const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, McrRoomStaticInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomStaticInfo>({
+        reqData : (roomId: number) => MultiCustomRoom_Model_McrProxy.reqMcrGetRoomStaticInfo(roomId),
+    }),
+    readLocal  : (roomId: number) => LocalData_Storage.StoreMcrRoomStaticInfo.getData(roomId),
+    writeLocal : (roomId: number, data) => LocalData_Storage.StoreMcrRoomStaticInfo.setData(roomId, data),
 });
-const _roomPlayerInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomPlayerInfo>({
-    // dataExpireTime  : 30,
-    reqData : (roomId: number) => MultiCustomRoom_Model_McrProxy.reqMcrGetRoomPlayerInfo(roomId),
+const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, McrRoomPlayerInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomPlayerInfo>({
+        // dataExpireTime  : 30,
+        reqData : (roomId: number) => MultiCustomRoom_Model_McrProxy.reqMcrGetRoomPlayerInfo(roomId),
+    }),
 });
-const _joinableRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => MultiCustomRoom_Model_McrProxy.reqMcrGetJoinableRoomIdArray(),
+const _joinableRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => MultiCustomRoom_Model_McrProxy.reqMcrGetJoinableRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
-const _joinedRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => MultiCustomRoom_Model_McrProxy.reqMcrGetJoinedRoomIdArray(),
+const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => MultiCustomRoom_Model_McrProxy.reqMcrGetJoinedRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
+
+export const RoomStaticInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, McrRoomStaticInfo> = _roomStaticInfoController.resource;
+export const RoomPlayerInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, McrRoomPlayerInfo> = _roomPlayerInfoController.resource;
+export const JoinableRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinableRoomIdArrayController.resource;
+export const JoinedRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinedRoomIdArrayController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiCustomRoom_Model_McrModel.RoomStaticInfoResource",
+    "public",
+    _roomStaticInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource",
+    "public",
+    _roomPlayerInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiCustomRoom_Model_McrModel.JoinableRoomIdArrayResource",
+    "public",
+    _joinableRoomIdArrayController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiCustomRoom_Model_McrModel.JoinedRoomIdArrayResource",
+    "user",
+    _joinedRoomIdArrayController,
+);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for rooms.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function getRoomStaticInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<McrRoomStaticInfo>> {
-    return (await LocalData_Storage.StoreMcrRoomStaticInfo.getData(roomId)) ?? (_roomStaticInfoAccessor.getData(roomId));
+export function getRoomStaticInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<McrRoomStaticInfo>> {
+    return RoomStaticInfoResource.load(roomId);
 }
 function setRoomStaticInfo(roomId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<McrRoomStaticInfo>): Promise<void> {
-    _roomStaticInfoAccessor.setData(roomId, info);
-    return LocalData_Storage.StoreMcrRoomStaticInfo.setData(roomId, info);
+    return Helpers_Misc.getExisted(_roomStaticInfoController.setDataAndPersist)(roomId, info);
 }
 
 export function getRoomPlayerInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<McrRoomPlayerInfo>> {
-    return _roomPlayerInfoAccessor.getData(roomId);
+    return RoomPlayerInfoResource.load(roomId);
 }
 function setRoomPlayerInfo(roomId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<McrRoomPlayerInfo>): void {
-    _roomPlayerInfoAccessor.setData(roomId, info);
+    _roomPlayerInfoController.setData(roomId, info);
 }
 
-export function getJoinableRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinableRoomIdArrayAccessor.getData(null, forceNew);
+export async function getJoinableRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinableRoomIdArrayResource.load(null, forceNew);
+    return data == null ? null : [...data];
 }
 export function setJoinableRoomIdArray(roomIdArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>): void {
-    _joinableRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinableRoomIdArrayController.setData(null, roomIdArray);
 }
 
-export function getJoinedRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinedRoomIdArrayAccessor.getData(null, forceNew);
+export async function getJoinedRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinedRoomIdArrayResource.load(null, forceNew);
+    return data == null ? null : [...data];
 }
 export function setJoinedRoomIdArray(roomIdArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>): void {
-    _joinedRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinedRoomIdArrayController.setData(null, roomIdArray);
 }
 
 export async function getJoinableRoomIdSetWithFilter(filter: AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_RoomFilter.RoomFilter>): Promise<Set<number>> {
@@ -176,7 +217,7 @@ export function updateOnMsgMcrGetRoomStaticInfo(data: McrGetRoomStaticInfoRespon
 export function updateOnFailedMsgMcrGetRoomStaticInfo(data: McrGetRoomStaticInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomStaticInfoAccessor.updateOnRequestFailed(roomId);
+        _roomStaticInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -186,7 +227,7 @@ export function updateOnMsgMcrGetRoomPlayerInfo(data: McrGetRoomPlayerInfoRespon
 export function updateOnFailedMsgMcrGetRoomPlayerInfo(data: McrGetRoomPlayerInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomPlayerInfoAccessor.updateOnRequestFailed(roomId);
+        _roomPlayerInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 

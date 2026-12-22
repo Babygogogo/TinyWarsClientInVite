@@ -1,5 +1,7 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     GameConfigs_Provider,
     Helpers_Misc,
     LocalData_Storage,
@@ -24,62 +26,84 @@ import type { S as MeGetMapDataTimestampResponse } from "../../proto/schema/Comm
 import type { GridMarkData } from "../../proto/schema/CommonProto/Structure/GridMarkData.ts";
 import { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
-const _allDataTimestampsAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, Map<number, number | null>>({
-    reqData : () => MapEditor_Models_MeProxy.reqMeGetAllMapDataTimestamps(),
+const _allDataTimestampsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlyMap<number, number | null>>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlyMap<number, number | null>>({
+        reqData : () => MapEditor_Models_MeProxy.reqMeGetAllMapDataTimestamps(),
+    }),
+    normalizeData : data => data == null ? null : new Map(data),
 });
 /** 只用于保证收到过消息 */
-const _dataArrayAccessor            = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
+const _dataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
     reqData : () => { /** nothing to do */},
 });
-const _mapEditorDataAccessor        = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>({
-    reqData : slotIndex => MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex),
+const _mapEditorDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>({
+        reqData : slotIndex => MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex),
+    }),
+    getVersion   : async (slotIndex: number) => (await AllDataTimestampsResource.load(null))?.get(slotIndex) ?? null,
+    isLocalFresh : (localData, timestamp) => (localData?.dataTimestamp ?? 0) === timestamp,
+    readLocal    : (slotIndex: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreMeFullData.getData(userId, slotIndex);
+    },
+    writeLocal : async (slotIndex: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreMeFullData.setData(userId, slotIndex, data);
+        }
+    },
+    hydrateStaleLocal : false,
 });
+
+export const AllDataTimestampsResource: AuxiliaryTypes_ReadResource.ReadResource<null, ReadonlyMap<number, number | null>> = _allDataTimestampsController.resource;
+export const MapEditorDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null> = _mapEditorDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MapEditor_Models_MeModel.AllDataTimestampsResource",
+    "user",
+    _allDataTimestampsController,
+);
+AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
+    "MapEditor_Models_MeModel._dataArrayAccessor",
+    "user",
+    _dataArrayAccessor,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MapEditor_Models_MeModel.MapEditorDataResource",
+    "user",
+    _mapEditorDataController,
+);
+
 let _war                        : MapEditor_Models_MeWar.MeWar | null = null;
 
 export function init(): void {
     // nothing to do.
 }
 
-export function getAllDataTimestamps(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
-    return _allDataTimestampsAccessor.getData(null);
+export async function getAllDataTimestamps(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
+    const data = await AllDataTimestampsResource.load(null);
+    return data == null ? null : new Map(data);
 }
-function setAllDataTimestamps(dict: Map<number, number>): void {
-    _allDataTimestampsAccessor.setData(null, dict);
+function setAllDataTimestamps(dict: Map<number, number | null>): void {
+    _allDataTimestampsController.setData(null, dict);
 }
 
-export async function getMapEditorData(slotIndex: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData>> {
-    const timestamp = (await getAllDataTimestamps())?.get(slotIndex);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const accessor  = _mapEditorDataAccessor;
-    const userId    = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreMeFullData.getData(userId, slotIndex);
-        if (cachedData != null) {
-            if ((cachedData.dataTimestamp ?? 0) === timestamp) {
-                return cachedData;
-            }
-            return accessor.getData(slotIndex, true);
-        }
-    }
-
-    // 取巧处理地图删除后重新创建的情况下，地图仍然显示为no data的问题
-    return (await accessor.getData(slotIndex)) ?? (await accessor.getData(slotIndex, true));
+export function getMapEditorData(slotIndex: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData>> {
+    return MapEditorDataResource.load(slotIndex);
 }
-async function setMapEditorData(slotIndex: number, data: AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null): Promise<void> {
-    _mapEditorDataAccessor.setData(slotIndex, data);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreMeFullData.setData(userId, slotIndex, data);
-    }
+function setMapEditorData(slotIndex: number, data: AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null): Promise<void> {
+    return Helpers_Misc.getExisted(_mapEditorDataController.setDataAndPersist)(slotIndex, data);
 }
 
 export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): Promise<void> {
     const selfUserId            = Users_Model.getSelfUserId();
-    const existingDataDict      = selfUserId == null ? null : await LocalData_Storage.StoreMeFullData.getAllDataDictForKey1(selfUserId);
+    if (selfUserId == null) {
+        return;
+    }
+    const existingDataDict      = await LocalData_Storage.StoreMeFullData.getAllDataDictForKey1(selfUserId);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
     const infoArray             = data.getInfoArray();
     const neededSlotIndexSet    = new Set<number>();
     const resultDict            = new Map<number, number>();
@@ -88,53 +112,109 @@ export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapData
         const dataTimestamp = info.getDataTimestamp() ?? 0;
         resultDict.set(slotIndex, dataTimestamp);
 
-        if (existingDataDict != null) {
-            if ((!existingDataDict.has(slotIndex))  ||
-                ((existingDataDict.get(slotIndex)?.dataTimestamp ?? 0) !== dataTimestamp)
-            ) {
-                neededSlotIndexSet.add(slotIndex);
+        const existingData = existingDataDict.get(slotIndex);
+        if ((existingData == null)  ||
+            ((existingData.dataTimestamp ?? 0) !== dataTimestamp)
+        ) {
+            neededSlotIndexSet.add(slotIndex);
+        } else {
+            const snap = MapEditorDataResource.getSnapshot(slotIndex);
+            if ((!_mapEditorDataController.hasKey(slotIndex)) || snap.isStale || snap.isFetching || ((snap.data?.dataTimestamp ?? 0) !== dataTimestamp)) {
+                _mapEditorDataController.setData(slotIndex, existingData, { persist : false });
             }
         }
     }
 
+    _dataArrayAccessor.invalidate(null, { clearData : true });
     MapEditor_Models_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
-    await _dataArrayAccessor.getData(null);
+    if (!(await _dataArrayAccessor.getData(null))) {
+        return;
+    }
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
 
     setAllDataTimestamps(resultDict);
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function updateOnFailedMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): void {
-    _allDataTimestampsAccessor.updateOnRequestFailed(null);
+    _allDataTimestampsController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export async function updateOnMsgMeGetMapDataArray(data: MeGetMapDataArrayResponse): Promise<void> {
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
     const promiseArray: Promise<void>[] = [];
     for (const d of data.getDataArray()) {
-        promiseArray.push(setMapEditorData(d.getSlotIndex(), await convertMapEditorData(d)));
+        const decoded = await convertMapEditorData(d);
+        if (Users_Model.getSelfUserId() !== selfUserId) {
+            return;
+        }
+        promiseArray.push(setMapEditorData(d.getSlotIndex(), decoded));
     }
     await Promise.all(promiseArray);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
 
     _dataArrayAccessor.setData(null, true);
 }
 
 export async function updateOnMsgMeGetMapDataTimestamp(data: MeGetMapDataTimestampResponse): Promise<void> {
-    (await getAllDataTimestamps())?.set(data.getSlotIndex() ?? 0, data.getDataTimestamp() ?? null);
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
+    const prevDict = await AllDataTimestampsResource.load(null);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
+    if (prevDict != null) {
+        const nextDict = new Map(prevDict);
+        nextDict.set(data.getSlotIndex() ?? 0, data.getDataTimestamp() ?? null);
+        setAllDataTimestamps(nextDict);
+    }
 }
 
 export async function updateOnMsgMeGetMapData(msg: MeGetMapDataResponse): Promise<void> {
-    await setMapEditorData(msg.getSlotIndex() ?? 0, await convertMapEditorData(msg.getData() ?? null));
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
+    const decoded = await convertMapEditorData(msg.getData() ?? null);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
+    await setMapEditorData(msg.getSlotIndex() ?? 0, decoded);
 }
 export function updateOnFailedMsgMeGetMapData(data: MeGetMapDataResponse): void {
     const slotIndex = data.getSlotIndex();
     if (slotIndex != null) {
-        _mapEditorDataAccessor.updateOnRequestFailed(slotIndex);
+        _mapEditorDataController.updateOnRequestFailed(slotIndex, data.getErrorCode() ?? undefined);
     }
 }
 
 export async function updateOnMsgMeDeleteSlot(data: MeDeleteSlotResponse): Promise<void> {
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
     const slotIndex = data.getSlotIndex() ?? 0;
-    (await getAllDataTimestamps())?.delete(slotIndex);
-    return setMapEditorData(slotIndex, null);   // 会导致地图删除再创建时，仍会错误显示no data；正确做法是直接删掉缓存的key，但是担心引起各种异步问题，所以暂时不搞
+    const prevDict  = await AllDataTimestampsResource.load(null);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
+    if ((prevDict != null) && (prevDict.has(slotIndex))) {
+        const nextDict = new Map(prevDict);
+        nextDict.delete(slotIndex);
+        setAllDataTimestamps(nextDict);
+    }
+    return setMapEditorData(slotIndex, null);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
