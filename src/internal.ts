@@ -29,6 +29,9 @@ export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts
 export * as UiBridges_CanvasSurfaceBridge from "./uiBridges/CanvasSurfaceBridge.ts";
 export * as AppSessions_SceneTypes from "./appSessions/SceneTypes.ts";
 export * as AppSessions_SceneStore from "./appSessions/SceneStore.ts";
+export * as AppSessions_NavigationTypes from "./appSessions/NavigationTypes.ts";
+export * as AppSessions_SessionDraftStore from "./appSessions/SessionDraftStore.ts";
+export * as AppSessions_ActiveWarStore from "./appSessions/ActiveWarStore.ts";
 export * as AppSessions_NetworkStore from "./appSessions/NetworkStore.ts";
 export * as AppSessions_AuthUserStore from "./appSessions/AuthUserStore.ts";
 export * as AppSessions_LocalSettingsStore from "./appSessions/LocalSettingsStore.ts";
