@@ -106,7 +106,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
   }
 })
 
-test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero Egret_* and zero forbidden UI/host references', () => {
+test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain zero Egret_* and zero forbidden UI/host references', () => {
   const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
   assert.equal(config.error, undefined)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
@@ -120,6 +120,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
   let proxyCount = 0
   let modelCount = 0
   let providerCount = 0
+  let storeCount = 0
 
   const egretViolations = []
   const uiOrHostViolations = []
@@ -140,6 +141,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
     const isProxy = rel.endsWith('Proxy.ts')
     const isModel = rel.endsWith('Model.ts')
     const isProvider = rel.endsWith('Provider.ts')
+    const isStore = rel.endsWith('Store.ts')
 
     if (isExact) matchedExact.add(rel)
     if (matchedPrefix) matchedPrefixes.add(matchedPrefix)
@@ -147,8 +149,9 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
     if (isProxy) ++proxyCount
     if (isModel) ++modelCount
     if (isProvider) ++providerCount
+    if (isStore) ++storeCount
 
-    if (!isExact && !matchedPrefix && !isGateway && !isProxy && !isModel && !isProvider) continue
+    if (!isExact && !matchedPrefix && !isGateway && !isProxy && !isModel && !isProvider && !isStore) continue
     matchedFiles.add(rel)
 
     function scan(node) {
@@ -183,8 +186,15 @@ test('boundary modules and all Gateway/Proxy/Model/Provider files contain zero E
   assert.ok(proxyCount > 0, 'Expected at least one *Proxy.ts file in TS program')
   assert.ok(modelCount > 0, 'Expected at least one *Model.ts file in TS program')
   assert.ok(providerCount > 0, 'Expected at least one *Provider.ts file in TS program')
+  assert.ok(storeCount > 0, 'Expected at least one *Store.ts file in TS program')
   assert.ok(matchedFiles.has('src/chat/Provider.ts'), 'Expected src/chat/Provider.ts to be scanned')
   assert.ok(matchedFiles.has('src/users/Model.ts'), 'Expected src/users/Model.ts to be scanned')
+  assert.ok(matchedFiles.has('src/auxiliaryTypes/ReadResource.ts'), 'Expected src/auxiliaryTypes/ReadResource.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/DomainReadModelRegistry.ts'), 'Expected src/appSessions/DomainReadModelRegistry.ts to be scanned')
+  assert.ok(matchedFiles.has('src/chat/Store.ts'), 'Expected src/chat/Store.ts to be scanned')
+  assert.ok(matchedFiles.has('src/mail/model/MailStore.ts'), 'Expected src/mail/model/MailStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/broadcasts/Store.ts'), 'Expected src/broadcasts/Store.ts to be scanned')
+  assert.ok(matchedFiles.has('src/changeLogs/Store.ts'), 'Expected src/changeLogs/Store.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/SpriteManifest.ts'), 'Expected src/visualAssets/SpriteManifest.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/ColorTokens.ts'), 'Expected src/visualAssets/ColorTokens.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/TileIconLayers.ts'), 'Expected src/visualAssets/TileIconLayers.ts to be scanned')
