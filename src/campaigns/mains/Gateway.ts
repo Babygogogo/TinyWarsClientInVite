@@ -2,7 +2,6 @@ import {
     Campaigns_Mains_Provider,
     Campaigns_Wars_War,
     Helpers_Gzip,
-    Helpers_Misc,
     Networks_Manager,
     Networks_MessageCodes,
     Notifications_Dispatcher,
@@ -10,7 +9,6 @@ import {
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_War,
     Users_Model,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { PlayerCoInfo } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/PlayerCoInfo.ts";
 import type { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
@@ -51,8 +49,7 @@ export function reqCampaignCreateWar({ slotIndex, slotExtraData, campaignId, cam
         },
     });
 }
-async function _onMsgCampaignCreateWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignCreateWar(data: Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgCampaignCreateWarFailed", { msg : data });
     } else {
@@ -73,8 +70,7 @@ export function reqCampaignSaveWar(war: SinglePlayerWars_War.War): void {
         },
     });
 }
-async function _onMsgCampaignSaveWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignSaveWar(data: Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]): Promise<void> {
     if (!data.getErrorCode()) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignSaveWar(data);
         Notifications_Dispatcher.dispatch("MsgCampaignSaveWar", { msg : data });
@@ -90,8 +86,7 @@ export function reqCampaignValidateWar(war: Campaigns_Wars_War.War): void {
         },
     });
 }
-function _onMsgCampaignValidateWar(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgCampaignValidateWar(data);
         Notifications_Dispatcher.dispatch("MsgCampaignValidateWar", { msg : data });
@@ -107,8 +102,7 @@ export function reqCampaignGetCampaignInfo(campaignId: number): void {
         },
     });
 }
-function _onMsgCampaignGetCampaignInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignGetCampaignInfo(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]): void {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignInfo(data);
     } else {
@@ -122,8 +116,7 @@ export function reqCampaignGetEnabledCampaignIdArray(): void {
         MsgCampaignGetEnabledCampaignIdArray : { c : {} },
     });
 }
-function _onMsgCampaignGetEnabledCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignGetEnabledCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetEnabledCampaignIdArray(data);
     } else {
@@ -142,8 +135,7 @@ export function reqCampaignGetMapRawData(campaignId: number, campaignMapId: numb
         },
     });
 }
-async function _onMsgCampaignGetMapRawData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignGetMapRawData(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]): Promise<void> {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetMapRawData(data);
     } else {
@@ -162,8 +154,7 @@ export function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdA
         },
     });
 }
-async function _onMsgCampaignGetMapRawDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignGetMapRawDataArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]): Promise<void> {
     if (data.getErrorCode()) {
         // CampaignModel.updateOnFailedMsgCampaignGetMapRawDataArray(data);
     } else {
@@ -182,8 +173,7 @@ export function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: nu
         },
     });
 }
-async function _onMsgCampaignGetMapTimestamp(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapTimestamp(data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetMapTimestamp", { msg : data });
@@ -199,8 +189,7 @@ export function reqCampaignGetAllMapTimestampArray(campaignId: number): void {
         },
     });
 }
-async function _onMsgCampaignGetAllMapTimestampArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCampaignGetAllMapTimestampArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]): Promise<void> {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetAllMapTimestampArray(data);
     } else {
@@ -218,8 +207,7 @@ export function reqCampaignGetCampaignLeaderboard(campaignId: number): void {
         },
     });
 }
-function _onMsgCampaignGetCampaignLeaderboard(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignGetCampaignLeaderboard(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]): void {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignLeaderboard(data);
     } else {
@@ -238,8 +226,7 @@ export function reqCampaignGetCampaignMapLeaderboard(campaignId: number, campaig
         },
     });
 }
-function _onMsgCampaignGetCampaignMapLeaderboard(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignGetCampaignMapLeaderboard(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]): void {
     if (data.getErrorCode()) {
         Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignMapLeaderboard(data);
     } else {
@@ -248,8 +235,7 @@ function _onMsgCampaignGetCampaignMapLeaderboard(e: Egret_Egret.Event<Networks_M
     }
 }
 
-function _onMsgCampaignGetScore(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCampaignGetScore"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCampaignGetScore(data: Networks_Manager.ResponseMapping["MsgCampaignGetScore"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgCampaignGetScore(data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetScore", { msg : data });

@@ -5,6 +5,7 @@ import {
     GamePanels_Dict,
     Lang_Utils,
     WarEvents_Conditions_Utils_Common,
+    WarEvent_View_WeModifyPanelHelpers,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -15,7 +16,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { WarEventCondition } from "../../proto/schema/CommonProto/WarEvent/WarEventCondition.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
@@ -128,7 +129,7 @@ class TypeRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         const war           = openData.war;
         if (conditionType !== getConditionType(condition)) {
             WarEvents_Conditions_Utils_Common.resetCondition(condition, conditionType);
-            WarEvents_Conditions_Utils_Common.openConditionModifyPanel({ fullData : openData.fullData, condition, war });
+            WarEvent_View_WeModifyPanelHelpers.openConditionModifyPanel({ fullData : openData.fullData, condition, war });
             GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeConditionTypeListPanel);
 
             Notifications_Dispatcher.dispatch("WarEventFullDataChanged");

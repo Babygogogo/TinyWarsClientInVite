@@ -507,9 +507,9 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
         this._updateGridBorderLayerVisible();
     }
 
-    private _onNotifyBwTileHasLocationIdSet(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwTileHasLocationIdSet"]>): void {
+    private _onNotifyBwTileHasLocationIdSet(data: Notifications_Mapping.Mapping["BwTileHasLocationIdSet"]): void {
         const tileMap   = Helpers_Misc.getExisted(this._tileMap);
-        const { tile }  = Helpers_Misc.getExisted(e.data);
+        const { tile }  = data;
         const img       = this._locationLayer.getUiChildAt(tile.getGridIndex().getGridId(tileMap.getMapSize()));
         for (let locationId = Locations_Constants.MinId; locationId <= Locations_Constants.MaxId; ++locationId) {
             if ((tileMap.getIsLocationVisible(locationId)) && (tile.getHasLocationId(locationId))) {
@@ -523,32 +523,27 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
     private _onNotifyBwOverridingSkinIdChanged(): void {
         this.updateCoZone();
     }
-    private _onNotifyGridMarkAdded(e: Egret_Egret.Event<Notifications_Mapping.Mapping["GridMarkAdded"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyGridMarkAdded(data: Notifications_Mapping.Mapping["GridMarkAdded"]): void {
         if (data.war === this._tileMap?.getWar()) {
             this._updateMarkGrid(data.gridId);
         }
     }
-    private _onNotifyGridMarkDeleted(e: Egret_Egret.Event<Notifications_Mapping.Mapping["GridMarkDeleted"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyGridMarkDeleted(data: Notifications_Mapping.Mapping["GridMarkDeleted"]): void {
         if (data.war === this._tileMap?.getWar()) {
             this._updateMarkGrid(data.gridId);
         }
     }
-    private _onNotifyHiddenGridMarkTypeIdListChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["HiddenGridMarkTypeIdListChanged"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyHiddenGridMarkTypeIdListChanged(data: Notifications_Mapping.Mapping["HiddenGridMarkTypeIdListChanged"]): void {
         if (data.war === this._tileMap?.getWar()) {
             this.resetMarkLayer();
         }
     }
-    private _onNotifyGridMarkListChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["GridMarkListChanged"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyGridMarkListChanged(data: Notifications_Mapping.Mapping["GridMarkListChanged"]): void {
         if (data.war === this._tileMap?.getWar()) {
             this.resetMarkLayer();
         }
     }
-    private _onNotifyBwPlayerPlayerIndexArrayForShowMarkedGridUpdated(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwPlayerPlayerIndexArrayForShowMarkedGridUpdated"]>): void {
-        const data = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwPlayerPlayerIndexArrayForShowMarkedGridUpdated(data: Notifications_Mapping.Mapping["BwPlayerPlayerIndexArrayForShowMarkedGridUpdated"]): void {
         if (data.player.getWar() === this._tileMap?.getWar()) {
             this.resetMarkLayer();
         }
@@ -557,9 +552,9 @@ export class TileMapView extends Ui_Components_UiContainer.UiContainer {
     private _onNotifyUserSettingsOpacitySettingsChanged(): void {
         this._updateOpacityForTileLayers();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         const tileMap = this._tileMap;
-        if ((tileMap == null) || (Helpers_Misc.getExisted(e.data).war !== tileMap.getRawWar())) {
+        if ((tileMap == null) || (data.war !== tileMap.getRawWar())) {
             return;
         }
 

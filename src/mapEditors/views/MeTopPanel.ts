@@ -1,6 +1,5 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
     type Notifications_Mapping,
@@ -27,7 +26,6 @@ import {
     MapEditor_Models_MeDrawer,
     MapEditor_Models_MeHelpers,
     MapEditor_Models_MeModel,
-    MapEditor_Models_MeProxy,
     MapEditors_Constants,
     Maps_Constants,
     NormalMap_Model_NormalMapProxy,
@@ -36,7 +34,6 @@ import {
     Sounds_SoundPlayer,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
-    Timer_TimerModel,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Units_UnitView,
@@ -44,7 +41,7 @@ import {
     Users_Model,
     Utils_ClientErrorCode,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MaxLengthForListRecent = 30;
 
@@ -129,7 +126,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",                            callback : this._onNotifyTimeTick },
             { type : "MeDrawerModeChanged",                 callback : this._onNotifyMeDrawerModeChanged },
             { type : "MeAutoAdjustToggleVisibilityChanged", callback : this._onNotifyMeAutoAdjustToggleVisibilityChanged },
             { type : "MeRealTimeAdjustChanged",             callback : this._onNotifyMeRealTimeAdjustChanged },
@@ -245,35 +241,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void  {
         this._updateComponentsForLanguage();
     }
-    private async _onNotifyTimeTick(): Promise<void> {
-        const autoSaveTime = Users_Model.getSelfMapEditorAutoSaveTime();
-        if ((!autoSaveTime) || (Timer_TimerModel.getServerTimestamp() % autoSaveTime !== 0)) {
-            return;
-        }
-
-        const war = MapEditor_Models_MeModel.getWar();
-        if ((war == null) || (!war.getIsMapModified()) || (war.getIsReviewingMap())) {
-            return;
-        }
-
-        const slotIndex = war.getMapSlotIndex();
-        if (slotIndex === await MapEditor_Models_MeModel.getReviewingMapSlotIndex()) {
-            return;
-        }
-
-        const mapRawData = await war.serializeForMap();
-        if (await MapEditor_Models_MeHelpers.getCriticalErrorCodeForMapRawData(mapRawData)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0304));
-        } else {
-            MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
-                slotIndex                 : slotIndex,
-                mapRawData                : mapRawData,
-                needReview                : false,
-                srcNormalMapIdForAddEvent : war.getSrcNormalMapIdForAddEvent(),
-                gridMarkData              : war.getGridMarkData(),
-            });
-        }
-    }
     private async _onNotifyMeDrawerModeChanged(): Promise<void> {
         this._updateGroupRight();
 
@@ -368,8 +335,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwTileLocationFlatSet(): void {
         this._updateLabelLocation();
     }
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const data = payload.msg;
         if (!data.getNeedReview()) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0085));
         } else {
@@ -384,8 +351,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._getWar().setIsMapModified(false);
     }
-    private _onNotifyMsgMmReviewMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMmReviewMap"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMmReviewMap(payload: Notifications_Mapping.Mapping["MsgMmReviewMap"]): void {
+        const data = payload.msg;
         if (data.getIsAccept()) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0092));
         } else {
@@ -616,7 +583,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             isMultiLine  : true,
             maxChars     : Maps_Constants.Common.MaxReviewCommentLength,
             charRestrict : null,
-            callback     : panel => {
+            callback     : text => {
                 const war       = this._getWar();
                 const callback  = () => {
                     NormalMap_Model_NormalMapProxy.reqMmReviewMap({
@@ -624,7 +591,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         slotIndex      : war.getMapSlotIndex(),
                         modifiedTime   : war.getMapModifiedTime(),
                         isAccept       : true,
-                        reviewComment  : panel.getInputText(),
+                        reviewComment  : text,
                     });
                 };
                 if (!war.getTemplateWarRuleArray().some(v => v.getRuleAvailability()?.getCanMrw())) {
@@ -647,14 +614,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             isMultiLine  : true,
             maxChars     : Maps_Constants.Common.MaxReviewCommentLength,
             charRestrict : null,
-            callback     : panel => {
+            callback     : text => {
                 const war = this._getWar();
                 NormalMap_Model_NormalMapProxy.reqMmReviewMap({
                     designerUserId : war.getMapDesignerUserId(),
                     slotIndex      : war.getMapSlotIndex(),
                     modifiedTime   : war.getMapModifiedTime(),
                     isAccept       : false,
-                    reviewComment  : panel.getInputText(),
+                    reviewComment  : text,
                 });
             },
         });

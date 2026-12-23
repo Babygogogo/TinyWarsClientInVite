@@ -1,14 +1,4 @@
 import {
-    type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
-    type Notifications_Mapping,
-    type Ui_Interfaces_IUiButton,
-    type Ui_Interfaces_IUiContainer,
-    type Ui_Interfaces_IUiImage,
-    type Ui_Interfaces_IUiLabel,
-    type Ui_Interfaces_IUiLayout,
-    type Ui_Interfaces_IUiScrollList,
-    type Ui_Types_UiListItemData,
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
     CoSkills_Constants,
@@ -17,11 +7,8 @@ import {
     GamePanels_Manager,
     Graphics_Constants,
     Helpers_ImageSource,
-    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
-    MultiPlayerWar_Model_MpwProxy,
-    MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -31,7 +18,17 @@ import {
     Ui_Types_UiSkinState,
     Ui_Utils_UiSkinHelpers,
     Users_Model,
-} from "../../internal.ts";
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type MultiPlayerWar_Model_MpwWar,
+    type Notifications_Mapping,
+    type Ui_Interfaces_IUiButton,
+    type Ui_Interfaces_IUiContainer,
+    type Ui_Interfaces_IUiImage,
+    type Ui_Interfaces_IUiLabel,
+    type Ui_Interfaces_IUiLayout,
+    type Ui_Interfaces_IUiScrollList,
+    type Ui_Types_UiListItemData,
+} from "../../internalLegacy.ts";
 
 enum PanelSkinState {
     Normal,
@@ -137,10 +134,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateGroupTimer();
 
-        if ((!war.getIsExecutingAction()) && (war.checkIsBoot())) {
-            MultiPlayerWar_Model_MpwProxy.reqMpwCommonHandleBoot(Helpers_Misc.getExisted(war.getWarId()));
-        }
-
         const userId = war.getPlayerInTurn().getUserId();
         if ((userId != null)                            &&
             (userId !== Users_Model.getSelfUserId()) &&
@@ -162,11 +155,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         this._updateView();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
 
         const userId = war.getPlayerInTurn().getUserId();
         if ((userId != null) && (userId !== Users_Model.getSelfUserId())) {
@@ -177,17 +165,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelEnergy();
     }
     private _onNotifyBwCoUsingSkillChanged(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateLabelEnergy();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateLabelFundAndAddFund();
@@ -210,8 +188,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgChatAddMessage(): void {
         this._updateBtnChat();
     }
-    private _onNotifyMsgUserGetOnlineState(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserGetOnlineState"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserGetOnlineState(payload: Notifications_Mapping.Mapping["MsgUserGetOnlineState"]): void {
+        const data = payload.msg;
         if (data.getUserId() === this.getOpenData()?.war.getPlayerInTurn().getUserId()) {
             this._updateLabelPlayerState();
         }
@@ -601,8 +579,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         }
     }
 
-    private _onNotifyBwPlayerFundChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwPlayerFundChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwPlayerFundChanged(eventData: Notifications_Mapping.Mapping["BwPlayerFundChanged"]): void {
         const openData  = this.getOpenData();
         if (eventData.player === openData?.war.getPlayer(openData.playerIndex)) {
             this._updateLabelFundAndAddFund();

@@ -16,9 +16,17 @@
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 
   <style>
+    :root {
+      --tw-z-canvas: 0;
+      --tw-z-legacy-input: 10;
+      --tw-z-legacy-touch: 15;
+      --tw-z-ui-root: 20;
+      --tw-z-modal-root: 30;
+      --tw-z-loading: 10000;
+    }
+
     html,
     body {
-      touch-action: none;
       background: #000000;
       padding: 0;
       border: 0;
@@ -26,16 +34,23 @@
       height: 100%;
     }
 
+    .egret-player {
+      position: fixed;
+      inset: 0;
+      z-index: var(--tw-z-canvas);
+      touch-action: none;
+    }
+
     #outLoadingLayer div {
       display: block;
     }
 
     #outLoadingLayer {
-      z-index: 10000;
+      position: fixed;
+      inset: 0;
+      z-index: var(--tw-z-loading);
       width: 100%;
       height: 100%;
-      position: absolute;
-      top: 0px;
     }
 
     #loadingLayer {
@@ -114,6 +129,7 @@
       width: 100%;
       height: 100%;
       position: fixed;
+      z-index: var(--tw-z-legacy-input);
       pointer-events: none;
       touch-action: none;
       background-color: rgba(0, 0, 0, 0);
@@ -213,8 +229,25 @@
       width: 100%;
       height: 100%;
       position: fixed;
+      z-index: var(--tw-z-legacy-touch);
       pointer-events: none;
       touch-action: none;
+    }
+
+    #tw-ui-root,
+    #tw-modal-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    #tw-ui-root {
+      z-index: var(--tw-z-ui-root);
+    }
+
+    #tw-modal-root {
+      z-index: var(--tw-z-modal-root);
     }
   </style>
 </head>
@@ -225,6 +258,11 @@
     data-content-height="540" data-show-paint-rect="false" data-multi-fingered="2" data-show-fps="false"
     data-show-log="false" data-show-fps-style="x:0,y:0,size:12,textColor:0xffffff,bgAlpha:0.9">
   </div>
+
+  <div id="TextInputContainer"></div>
+  <div id="TransparentTouchLayer"></div>
+  <div id="tw-ui-root"></div>
+  <div id="tw-modal-root"></div>
 
   <div id="outLoadingLayer">
     <div id="loadingLayer">
@@ -245,9 +283,6 @@
       </div>
     </div>
   </div>
-
-  <div id="TextInputContainer"></div>
-  <div id="TransparentTouchLayer"></div>
 
   <script>
     window.CLIENT_VERSION = "DEVELOP";

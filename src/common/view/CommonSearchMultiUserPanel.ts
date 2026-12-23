@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     GamePanels_Dict,
     Users_Model,
@@ -13,7 +12,6 @@ import {
     Ui_Types_UiInputEventType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -22,7 +20,7 @@ import {
     type Ui_Interfaces_IUiPromptedInput,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     maxChooseCount      : number | null;
@@ -204,8 +202,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgUserGetUsersByNickname(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserGetUsersByNickname"]>): void {
-        const data                  = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserGetUsersByNickname(payload: Notifications_Mapping.Mapping["MsgUserGetUsersByNickname"]): void {
+        const data                  = payload.msg;
         this._candidateUserIdArray  = data.getUserIdArray();
         this.getSelectedUserIdSet().clear();
         this._updateListNickname();

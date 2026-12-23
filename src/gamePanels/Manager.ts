@@ -4,16 +4,65 @@ import {
     Stages_StageManager,
     ResManager,
     Ui_Utils_UiSkinHelpers,
+    UiBridges_PanelOverrideRegistry,
     Logger,
-    type Graphics_Constants,
+    Graphics_Constants,
+    UiBridges_CanvasSurfaceBridge,
     type Ui_Interfaces_IUiPanel,
     type GamePanels_Types,
-} from "../internal.ts";
+} from "../internalLegacy.ts";
+
+type RunningPanelEntry =
+    | {
+        readonly kind  : "legacy";
+        readonly panel : Ui_Interfaces_IUiPanel.IUiPanel<any>;
+    }
+    | {
+        readonly kind    : "override";
+        readonly panelId : string;
+        readonly handler : UiBridges_PanelOverrideRegistry.PanelOverrideHandler<unknown>;
+        readonly token   : number;
+    };
 
 const _IS_CACHE_ENABLED = true;
-const _runningPanelDict = new Map<GamePanels_Types.PanelConfig<any>, Ui_Interfaces_IUiPanel.IUiPanel<any>>();
+const _runningEntryDict = new Map<GamePanels_Types.PanelConfig<any>, RunningPanelEntry>();
+const _configByPanelId  = new Map<string, GamePanels_Types.PanelConfig<any>>();
 const _cachedPanelDict  = new Map<GamePanels_Types.PanelConfig<any>, Ui_Interfaces_IUiPanel.IUiPanel<any>>();
 const _queueDict        = new Map<GamePanels_Types.PanelConfig<any>, (() => Promise<void>)[]>();
+const _yieldExemptPanelIdSet = new Set<string>();
+let _nextOverrideToken  = 0;
+
+export function setYieldExemptPanelIds(panelIds: readonly string[]): void {
+    _yieldExemptPanelIdSet.clear();
+    for (const panelId of panelIds) {
+        if (panelId) {
+            _yieldExemptPanelIdSet.add(panelId);
+        }
+    }
+    _syncLegacyForegroundPanelIds();
+}
+
+export function clearLegacyForegroundPanelReport(): void {
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyForegroundPanelIds([]);
+}
+
+function _syncLegacyForegroundPanelIds(): void {
+    const activeIds: string[] = [];
+    for (const [config, entry] of _runningEntryDict) {
+        if (entry.kind !== "legacy") {
+            continue;
+        }
+        if (config.layer === Graphics_Constants.DisplayLayerId.Bottom) {
+            continue;
+        }
+        const panelId = config.panelId;
+        if ((!panelId) || (_yieldExemptPanelIdSet.has(panelId))) {
+            continue;
+        }
+        activeIds.push(panelId);
+    }
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyForegroundPanelIds(activeIds);
+}
 
 /**
  * 打开面板不是瞬时的，因为可能需要加载远程资源。
@@ -28,16 +77,70 @@ const _queueDict        = new Map<GamePanels_Types.PanelConfig<any>, (() => Prom
  *
  * 如果不是以上情况，则会从头创建面板。
  */
-export async function openPanel<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
+export async function openPanel<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T> | null> {
     return addToQueue(config, () => doOpen(config, openData));
 }
-async function doOpen<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
-    return getRunningPanel(config)
-        ? openViaRunningPanel(config, openData)
-        : (getCachedPanel(config)
-            ? openViaCachedPanel(config, openData)
-            : openViaCreatePanel(config, openData)
-        );
+async function doOpen<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T> | null> {
+    const panelId       = config.panelId;
+    let overrideHandler = panelId ? UiBridges_PanelOverrideRegistry.getOverride(panelId) : null;
+    const running       = _runningEntryDict.get(config);
+
+    if (running != null) {
+        if ((running.kind === "legacy") && (overrideHandler == null)) {
+            return openViaRunningPanel(config, openData);
+        }
+        if ((running.kind === "override") && (overrideHandler === running.handler)) {
+            const token = running.token;
+            await overrideHandler.open(openData, {
+                panelId      : running.panelId,
+                layer        : config.layer,
+                notifyClosed : () => _onOverrideSelfClosed(config, token),
+            });
+            return null;
+        }
+
+        await doClose(config);
+        overrideHandler = panelId ? UiBridges_PanelOverrideRegistry.getOverride(panelId) : null;
+    }
+
+    if ((overrideHandler != null) && (panelId != null)) {
+        if ((!_runningEntryDict.has(config)) && (config.isExclusive)) {
+            closeAllPanelsInLayerExcept(config.layer, [config]).catch(err => {
+                Logger.error(`GamePanels_Manager failed to close exclusive panels in layer ${config.layer}:`, err);
+            });
+        }
+
+        const token = ++_nextOverrideToken;
+        _runningEntryDict.set(config, {
+            kind    : "override",
+            panelId : panelId,
+            handler : overrideHandler,
+            token   : token,
+        });
+        _syncLegacyForegroundPanelIds();
+
+        try {
+            await overrideHandler.open(openData, {
+                panelId      : panelId,
+                layer        : config.layer,
+                notifyClosed : () => _onOverrideSelfClosed(config, token),
+            });
+        } catch (err) {
+            const current = _runningEntryDict.get(config);
+            if ((current?.kind === "override") && (current.token === token)) {
+                _runningEntryDict.delete(config);
+                _syncLegacyForegroundPanelIds();
+            }
+            throw err;
+        }
+
+        Logger.warn(`Panel opened via override: ${panelId}`);
+        return null;
+    }
+
+    return getCachedPanel(config)
+        ? openViaCachedPanel(config, openData)
+        : openViaCreatePanel(config, openData);
 }
 async function openViaRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): Promise<Ui_Interfaces_IUiPanel.IUiPanel<T>> {
     const panel = Helpers_Misc.getExisted(getRunningPanel(config), Utils_ClientErrorCode.ClientErrorCode.PanelManager_OpenViaRunningPanel_00);
@@ -51,7 +154,9 @@ async function openViaCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     const panel     = Helpers_Misc.getExisted(getCachedPanel(config), Utils_ClientErrorCode.ClientErrorCode.PanelManager_OpenViaCachedPanel_00);
     const layerType = config.layer;
     if (config.isExclusive) {
-        closeAllPanelsInLayerExcept(layerType, [config]);
+        closeAllPanelsInLayerExcept(layerType, [config]).catch(err => {
+            Logger.error(`GamePanels_Manager failed to close exclusive panels in layer ${layerType}:`, err);
+        });
     }
     Stages_StageManager.getLayer(layerType).addUiChild(panel);
 
@@ -70,7 +175,9 @@ async function openViaCreatePanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     const panel     = await createPanel(config);
     const layerType = config.layer;
     if (config.isExclusive) {
-        closeAllPanelsInLayerExcept(layerType, [config]);
+        closeAllPanelsInLayerExcept(layerType, [config]).catch(err => {
+            Logger.error(`GamePanels_Manager failed to close exclusive panels in layer ${layerType}:`, err);
+        });
     }
     Stages_StageManager.getLayer(layerType).addUiChild(panel);
 
@@ -101,28 +208,70 @@ async function openViaCreatePanel<T>(config: GamePanels_Types.PanelConfig<T>, op
  * 轮到此次close时，如果指定面板未被打开，那么此次关闭将直接被忽略，否则就正常进行关闭。
  */
 export async function closePanel<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void> {
-    addToQueue(config, () => doClose(config));
+    return addToQueue(config, () => doClose(config));
 }
 async function doClose<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void> {
-    const panel = getRunningPanel(config);
-    if (panel == null) {
+    const entry = _runningEntryDict.get(config);
+    if (entry == null) {
         // Logger.warn(`Panel close ignored because it's not opened: ${config.skinName}`);
         return;
     }
 
-    await panel.close();
+    if (entry.kind === "legacy") {
+        await entry.panel.close();
+        Stages_StageManager.getLayer(config.layer).removeUiChild(entry.panel);
+        if (_runningEntryDict.get(config) === entry) {
+            _runningEntryDict.delete(config);
+            _syncLegacyForegroundPanelIds();
+        }
+        Logger.warn(`Panel closed: ${config.skinName}`);
+    } else {
+        _runningEntryDict.delete(config);
+        _syncLegacyForegroundPanelIds();
+        await entry.handler.close();
+        Logger.warn(`Panel closed via override: ${entry.panelId}`);
+    }
+}
+function closePanelIfChannelMismatched<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void> {
+    return addToQueue(config, () => doCloseIfChannelMismatched(config));
+}
+async function doCloseIfChannelMismatched<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void> {
+    const entry = _runningEntryDict.get(config);
+    if (entry == null) {
+        return;
+    }
 
-    Stages_StageManager.getLayer(config.layer).removeUiChild(panel);
-    deleteRunningPanel(config);
+    const currentOverride = config.panelId ? UiBridges_PanelOverrideRegistry.getOverride(config.panelId) : null;
+    if ((entry.kind === "legacy") && (currentOverride == null)) {
+        return;
+    }
+    if ((entry.kind === "override") && (entry.handler === currentOverride)) {
+        return;
+    }
 
-    Logger.warn(`Panel closed: ${config.skinName}`);
+    await doClose(config);
+}
+function _onOverrideSelfClosed<T>(config: GamePanels_Types.PanelConfig<T>, token: number): void {
+    const entry = _runningEntryDict.get(config);
+    if ((entry?.kind === "override") && (entry.token === token)) {
+        _runningEntryDict.delete(config);
+        _syncLegacyForegroundPanelIds();
+    }
 }
 export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
-    const promiseArray: Promise<void>[] = [];
+    const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
     for (const [config, queue] of _queueDict) {
-        if (((queue.length) || (getRunningPanel(config)))   &&
-            (exceptions.indexOf(config) < 0)
-        ) {
+        if ((queue.length) || (checkIsPanelOpen(config))) {
+            candidates.add(config);
+        }
+    }
+    for (const config of _runningEntryDict.keys()) {
+        candidates.add(config);
+    }
+
+    const promiseArray: Promise<void>[] = [];
+    for (const config of candidates) {
+        if (exceptions.indexOf(config) < 0) {
             promiseArray.push(closePanel(config));
         }
     }
@@ -130,12 +279,21 @@ export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelCon
     await Promise.all(promiseArray);
 }
 async function closeAllPanelsInLayerExcept(layer: Graphics_Constants.DisplayLayerId, exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
-    const promiseArray: Promise<void>[] = [];
+    const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
     for (const [config, queue] of _queueDict) {
-        if (((queue.length) || (getRunningPanel(config)))   &&
-            (config.layer === layer)                        &&
-            (exceptions.indexOf(config) < 0)
-        ) {
+        if (((queue.length) || (checkIsPanelOpen(config))) && (config.layer === layer)) {
+            candidates.add(config);
+        }
+    }
+    for (const config of _runningEntryDict.keys()) {
+        if (config.layer === layer) {
+            candidates.add(config);
+        }
+    }
+
+    const promiseArray: Promise<void>[] = [];
+    for (const config of candidates) {
+        if (exceptions.indexOf(config) < 0) {
             promiseArray.push(closePanel(config));
         }
     }
@@ -155,14 +313,20 @@ async function createPanel<T>(config: GamePanels_Types.PanelConfig<T>): Promise<
     return panel;
 }
 
+export function checkIsPanelOpen<T>(config: GamePanels_Types.PanelConfig<T>): boolean {
+    return _runningEntryDict.has(config);
+}
+/** @deprecated Use `checkIsPanelOpen` instead. Returns null for overridden panels. */
 export function getRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>): Ui_Interfaces_IUiPanel.IUiPanel<T> | null {
-    return _runningPanelDict.get(config) ?? null;
+    const entry = _runningEntryDict.get(config);
+    return entry?.kind === "legacy" ? entry.panel : null;
 }
 function addRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, panel: Ui_Interfaces_IUiPanel.IUiPanel<T>): void {
-    _runningPanelDict.set(config, panel);
-}
-function deleteRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>): void {
-    _runningPanelDict.delete(config);
+    _runningEntryDict.set(config, {
+        kind  : "legacy",
+        panel : panel,
+    });
+    _syncLegacyForegroundPanelIds();
 }
 
 function getCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>): Ui_Interfaces_IUiPanel.IUiPanel<T> | null {
@@ -173,37 +337,82 @@ function addCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, panel: Ui_In
 }
 
 function addToQueue<T>(config: GamePanels_Types.PanelConfig<any>, rawFunc: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve) => {
+    if (config.panelId) {
+        _configByPanelId.set(config.panelId, config);
+    }
+
+    return new Promise<T>((resolve, reject) => {
         const func = async (): Promise<void> => {
             const funcList = _queueDict.get(config);
             if (!funcList) {
-                throw Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 1!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_00);
-            } else {
-                if (funcList[0] !== func) {
-                    throw Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 2!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_01);
-                } else {
-                    const result = await rawFunc();
-                    if (funcList.shift() !== func) {
-                        throw Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 3!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_02);
-                    }
-                    resolve(result);
+                reject(Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 1!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_00));
+                return;
+            }
+            if (funcList[0] !== func) {
+                reject(Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 2!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_01));
+                return;
+            }
 
-                    if (funcList.length) {
-                        funcList[0]();
-                    } else {
-                        // _queueDict.delete(config);
-                    }
-                }
+            let hasError = false;
+            let caughtError: unknown;
+            let result!: T;
+            try {
+                result = await rawFunc();
+            } catch (err) {
+                hasError    = true;
+                caughtError = err;
+            }
+
+            if (funcList.shift() !== func) {
+                reject(Helpers_Misc.newError(`PanelManager.addToQueue() exception queueing 3!!`, Utils_ClientErrorCode.ClientErrorCode.PanelManager_AddToQueue_02));
+                return;
+            }
+
+            if (hasError) {
+                reject(caughtError);
+            } else {
+                resolve(result);
+            }
+
+            if (funcList.length) {
+                void funcList[0]();
             }
         };
 
         const currQueue = _queueDict.get(config);
         if (currQueue) {
             currQueue.push(func);
-            (currQueue.length === 1) && (func());
+            if (currQueue.length === 1) {
+                void func();
+            }
         } else {
             _queueDict.set(config, [func]);
-            func();
+            void func();
         }
     });
 }
+
+UiBridges_PanelOverrideRegistry.subscribeChange(event => {
+    if (event.type === "reset") {
+        for (const [config, entry] of Array.from(_runningEntryDict.entries())) {
+            if (entry.kind === "override") {
+                closePanelIfChannelMismatched(config).catch(err => {
+                    Logger.error(`GamePanels_Manager failed to close overridden panel on reset (${entry.panelId}):`, err);
+                });
+            }
+        }
+        return;
+    }
+
+    const config = _configByPanelId.get(event.panelId);
+    if (config == null) {
+        return;
+    }
+
+    const queue = _queueDict.get(config);
+    if ((checkIsPanelOpen(config)) || ((queue != null) && (queue.length > 0))) {
+        closePanelIfChannelMismatched(config).catch(err => {
+            Logger.error(`GamePanels_Manager failed to close panel on override change (${event.panelId}):`, err);
+        });
+    }
+});

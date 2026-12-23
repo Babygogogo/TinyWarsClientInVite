@@ -12,14 +12,13 @@ import {
     Users_Proxy,
     Users_Utils,
     Utils_ClientErrorCode,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiPromptedInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -59,8 +58,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onMsgUserRegister(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserRegister"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onMsgUserRegister(payload: Notifications_Mapping.Mapping["MsgUserRegister"]): void {
+        const data = payload.msg;
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0004));
 
         const account   = Helpers_Misc.getExisted(data.getAccount(), Utils_ClientErrorCode.ClientErrorCode.UserRegisterPanel_OnMsgUserRegister_00);

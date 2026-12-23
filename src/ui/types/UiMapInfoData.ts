@@ -1,6 +1,6 @@
 import {
     type GameConfigs_GameConfig,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 

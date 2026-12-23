@@ -1,11 +1,9 @@
 import {
     type BaseWar_Model_War,
     Common_Model_CommonModel,
-    Egret_Egret,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
@@ -33,7 +31,7 @@ import {
     Units_UnitViewPool,
     Users_Model,
     Visibilities_Utils,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war                     : BaseWar_Model_War.War;
@@ -76,7 +74,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateChanged",   callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateSet",       callback : this._onNotifyActionPlannerStateSet },
             { type : "BwBoardViewTransformChanged", callback : this._onNotifyBwBoardViewTransformChanged },
         ]);
         this._setUiListenerArray([
@@ -137,11 +135,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyBwPlannerStateChanged(): void {
-        this._updateComponentsForUnits();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
+            this._updateComponentsForUnits();
+        }
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
             this._updateView();
         }
     }

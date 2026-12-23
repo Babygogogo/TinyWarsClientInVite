@@ -22,7 +22,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentSlotIndex        : number;
@@ -31,6 +31,7 @@ export interface OpenData {
     needNonEmptyData?       : boolean;
     getHelpText?            : () => string;
     callback                : (slotIndex: number, comment: string | null) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -47,6 +48,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _zoomMap!          : Ui_Interfaces_IUiZoomableMap.IUiZoomableMap;
 
     private _selectedSlotIndex        = -1;
+    private _activeOpenData           : OpenData | null = null;
+    private _isHandled                = false;
+    private _openToken                = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -70,13 +74,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+        ++this._openToken;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateOnOpenDataChanged();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+        ++this._openToken;
+
         this._zoomMap.clearMap();
         await this._srlSaveSlot.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -173,13 +197,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelTips.setLangText(Lang_TextType.TextType.B1249);
     }
 
+    private _confirmSlot(slotIndex: number, comment: string | null, token: number): void {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled) || (this._openToken !== token)) {
+            return;
+        }
+
+        this._isHandled = true;
+        this.closePanel();
+        openData.callback(slotIndex, comment);
+    }
+
     private _createDataForList(): DataForSlotRenderer[] {
         const openData = this.getOpenData();
         if (openData == null) {
             return [];
         }
 
-        const callback              = openData.callback;
+        const token                 = this._openToken;
+        const callback              = (slotIndex: number, comment: string | null) => this._confirmSlot(slotIndex, comment, token);
         const needComment           = openData.needComment;
         const needConfirmOverwrite  = openData.needConfirmOverwrite;
         const needNonEmptyData      = openData.needNonEmptyData ?? false;
@@ -264,7 +300,6 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
         const callback  = () => {
             if (!openData.needComment) {
                 openData.callback(openData.slotIndex, null);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel);
             } else {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputPanel, {
                     title        : Lang_Utils.getText(Lang_TextType.TextType.B0088),
@@ -273,9 +308,8 @@ class SlotRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
                     tips         : Lang_Utils.getText(Lang_TextType.TextType.A0144),
                     canBeEmpty   : true,
                     charRestrict : null,
-                    callback     : panel => {
-                        openData.callback(openData.slotIndex, panel.getInputText());
-                        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleSpmSaveSlotPanel);
+                    callback     : text => {
+                        openData.callback(openData.slotIndex, text);
                     },
                 });
             }

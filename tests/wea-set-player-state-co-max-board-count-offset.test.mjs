@@ -39,7 +39,7 @@ const runtime = (async () => {
     },
     Users_Model: { getSelfUserId: () => 42 },
     Notifications_Dispatcher: { dispatch() {} },
-    Helpers_Collection: { checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)) },
+    Helpers_Collection: { checkIsSameList: (a, b) => a.length === b.length && a.every((v, i) => v == b[i]), checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)) },
     GridMarks_Utils: {},
     CoSkills_Utils_Common: { checkIsValidSkillTypeId: id => id === 0 || id === 1 || id === 2 },
     CoSkills_Constants: { SkillTypeId: { Passive: 0, Power: 1, SuperPower: 2 } },

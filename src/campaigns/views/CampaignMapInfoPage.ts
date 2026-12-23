@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScroller,
     Ui_Utils_UiSkinHelpers,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const CO_GROUP_WIDTH = 200;
 

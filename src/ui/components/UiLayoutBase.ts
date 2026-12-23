@@ -10,7 +10,7 @@ import {
     type Ui_Types_UiLayoutOptions,
     type Ui_Types_UiPadding,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export abstract class UiLayoutBase extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiLayoutBase.IUiLayoutBase {
     private _options: Ui_Types_UiLayoutOptions.UiLayoutOptions = {};

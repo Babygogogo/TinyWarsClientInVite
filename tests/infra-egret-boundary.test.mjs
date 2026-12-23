@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import ts from 'typescript'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+
+const BOUNDARY_PREFIXES = [
+  'src/networks/',
+  'src/notifications/',
+  'src/localData/',
+  'src/timer/',
+  'src/sounds/',
+  'src/gameConfigs/',
+  'src/appSessions/',
+  'src/auxiliaryTypes/',
+  'src/lang/',
+  'src/warSettings/',
+  'src/warOperations/',
+  'src/coSkills/',
+  'src/warRules/',
+  'src/warEvents/',
+  'src/visualAssets/',
+  'src/keyboard/',
+]
+
+const BOUNDARY_EXACT = new Set([
+  'src/Logger.ts',
+  'src/auxiliaryTypes/CachedDataAccessor.ts',
+  'src/common/model/CommonModel.ts',
+  'src/replayWar/model/RwWarBase.ts',
+  'src/warEvents/actions/utils/SetViewpointExpr.ts',
+  'src/helpers/GameFlow.ts',
+  'src/helpers/Compatibility.ts',
+  'src/helpers/FrameScheduler.ts',
+  'src/helpers/InputGate.ts',
+  'src/tween/Executor.ts',
+  'src/graphics/Utils.ts',
+  'src/mapEditors/models/MeDrawer.ts',
+  'src/replayWar/Types.ts',
+  'src/uiBridges/AppUiBridge.ts',
+  'src/uiBridges/WarUiBridge.ts',
+  'src/uiBridges/PanelOverrideRegistry.ts',
+  'src/uiBridges/BoardCameraBridge.ts',
+  'src/uiBridges/MapPreviewBridge.ts',
+  'src/uiBridges/MapPreviewActions.ts',
+  'src/uiBridges/CanvasSurfaceBridge.ts',
+  'src/helpers/ImageSource.ts',
+])
+
+// Legacy UiPanel views living under src/sounds/panels/ that legitimately handle PointerUnifiedEventData via Egret events.
+const SOUNDS_LEGACY_UI_ALLOWLIST = new Set([
+  'src/sounds/panels/ChooseSingleBgmPanel.ts',
+  'src/sounds/panels/SettingsPanel.ts',
+])
+
+function toPosixRelative(fileName) {
+  return path.relative(root, fileName).split(path.sep).join('/')
+}
+
+function isForbiddenUiOrHostIdentifier(name) {
+  return (
+    name === 'FloatText'
+    || name.endsWith('_FloatText')
+    || name.endsWith('_LegacyFloatText')
+    || name.startsWith('Ui_')
+    || name.startsWith('GamePanels_')
+    || name === 'ResManager'
+    || name.startsWith('Stages_')
+    || name.includes('_View_')
+    || name.includes('_Views_')
+  )
+}
+
+test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers without false positives', () => {
+  const allowed = [
+    'showFloatText',
+    'UiBridges_AppUiBridge',
+    'UiBridges_WarUiBridge',
+    'UiBridges_PanelOverrideRegistry',
+    'UiBridges_BoardCameraBridge',
+    'UiBridges_MapPreviewBridge',
+    'UiBridges_MapPreviewActions',
+    'UiBridges_CanvasSurfaceBridge',
+    'UiBridges_LegacyUiShell',
+  ]
+  for (const name of allowed) {
+    assert.equal(isForbiddenUiOrHostIdentifier(name), false, `Should allow identifier: ${name}`)
+  }
+
+  const forbidden = [
+    'FloatText',
+    'Foo_FloatText',
+    'UiBridges_LegacyFloatText',
+    'Ui_Components_UiPanel',
+    'GamePanels_Dict',
+    'GamePanels_Manager',
+    'ResManager',
+    'Stages_StageManager',
+    'ReplayWar_View_RwReplayListPanel',
+    'Users_Views_UserLoginBackgroundPanel',
+  ]
+  for (const name of forbidden) {
+    assert.equal(isForbiddenUiOrHostIdentifier(name), true, `Should forbid identifier: ${name}`)
+  }
+})
+
+test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain zero Egret_* and zero forbidden UI/host references', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const matchedFiles = new Set()
+  const matchedExact = new Set()
+  const matchedPrefixes = new Set()
+  const matchedAllowlist = new Set()
+  let gatewayCount = 0
+  let proxyCount = 0
+  let modelCount = 0
+  let providerCount = 0
+  let storeCount = 0
+
+  const egretViolations = []
+  const uiOrHostViolations = []
+
+  for (const sourceFile of program.getSourceFiles()) {
+    if (sourceFile.isDeclarationFile) continue
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!rel.startsWith('src/') || rel.startsWith('src/proto/')) continue
+
+    if (SOUNDS_LEGACY_UI_ALLOWLIST.has(rel)) {
+      matchedAllowlist.add(rel)
+      continue
+    }
+
+    const isExact = BOUNDARY_EXACT.has(rel)
+    const matchedPrefix = BOUNDARY_PREFIXES.find(prefix => rel.startsWith(prefix))
+    const isGateway = rel.endsWith('Gateway.ts')
+    const isProxy = rel.endsWith('Proxy.ts')
+    const isModel = rel.endsWith('Model.ts')
+    const isProvider = rel.endsWith('Provider.ts')
+    const isStore = rel.endsWith('Store.ts')
+
+    if (isExact) matchedExact.add(rel)
+    if (matchedPrefix) matchedPrefixes.add(matchedPrefix)
+    if (isGateway) ++gatewayCount
+    if (isProxy) ++proxyCount
+    if (isModel) ++modelCount
+    if (isProvider) ++providerCount
+    if (isStore) ++storeCount
+
+    if (!isExact && !matchedPrefix && !isGateway && !isProxy && !isModel && !isProvider && !isStore) continue
+    matchedFiles.add(rel)
+
+    function scan(node) {
+      if (ts.isIdentifier(node)) {
+        const name = node.text
+        if (name.startsWith('Egret_')) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          egretViolations.push(`${rel}:${line + 1} -> ${name}`)
+        }
+        if (isForbiddenUiOrHostIdentifier(name)) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          uiOrHostViolations.push(`${rel}:${line + 1} -> ${name}`)
+        }
+      }
+      ts.forEachChild(node, scan)
+    }
+
+    scan(sourceFile)
+  }
+
+  // Non-vacuous coverage assertions
+  for (const file of BOUNDARY_EXACT) {
+    assert.ok(matchedExact.has(file), `Expected boundary file not found in TS program: ${file}`)
+  }
+  for (const prefix of BOUNDARY_PREFIXES) {
+    assert.ok(matchedPrefixes.has(prefix), `Expected boundary prefix matched zero files: ${prefix}`)
+  }
+  for (const file of SOUNDS_LEGACY_UI_ALLOWLIST) {
+    assert.ok(matchedAllowlist.has(file), `Stale sounds UI allowlist entry (file not found): ${file}`)
+  }
+  assert.ok(gatewayCount > 0, 'Expected at least one *Gateway.ts file in TS program')
+  assert.ok(proxyCount > 0, 'Expected at least one *Proxy.ts file in TS program')
+  assert.ok(modelCount > 0, 'Expected at least one *Model.ts file in TS program')
+  assert.ok(providerCount > 0, 'Expected at least one *Provider.ts file in TS program')
+  assert.ok(storeCount > 0, 'Expected at least one *Store.ts file in TS program')
+  assert.ok(matchedFiles.has('src/chat/Provider.ts'), 'Expected src/chat/Provider.ts to be scanned')
+  assert.ok(matchedFiles.has('src/users/Model.ts'), 'Expected src/users/Model.ts to be scanned')
+  assert.ok(matchedFiles.has('src/auxiliaryTypes/ReadResource.ts'), 'Expected src/auxiliaryTypes/ReadResource.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/DomainReadModelRegistry.ts'), 'Expected src/appSessions/DomainReadModelRegistry.ts to be scanned')
+  assert.ok(matchedFiles.has('src/chat/Store.ts'), 'Expected src/chat/Store.ts to be scanned')
+  assert.ok(matchedFiles.has('src/mail/model/MailStore.ts'), 'Expected src/mail/model/MailStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/broadcasts/Store.ts'), 'Expected src/broadcasts/Store.ts to be scanned')
+  assert.ok(matchedFiles.has('src/changeLogs/Store.ts'), 'Expected src/changeLogs/Store.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/SpriteManifest.ts'), 'Expected src/visualAssets/SpriteManifest.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/ColorTokens.ts'), 'Expected src/visualAssets/ColorTokens.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/TileIconLayers.ts'), 'Expected src/visualAssets/TileIconLayers.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/UnitIconLayers.ts'), 'Expected src/visualAssets/UnitIconLayers.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/IconLayerResolver.ts'), 'Expected src/visualAssets/IconLayerResolver.ts to be scanned')
+  assert.ok(matchedFiles.has('src/visualAssets/MapThumbnailRenderer.ts'), 'Expected src/visualAssets/MapThumbnailRenderer.ts to be scanned')
+  assert.ok(matchedFiles.has('src/uiBridges/CanvasSurfaceBridge.ts'), 'Expected src/uiBridges/CanvasSurfaceBridge.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationTypes.ts'), 'Expected src/appSessions/NavigationTypes.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/SessionDraftStore.ts'), 'Expected src/appSessions/SessionDraftStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/ActiveWarStore.ts'), 'Expected src/appSessions/ActiveWarStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationStore.ts'), 'Expected src/appSessions/NavigationStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationOverlayCoordinator.ts'), 'Expected src/appSessions/NavigationOverlayCoordinator.ts to be scanned')
+
+  assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
+  assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)
+})

@@ -33,7 +33,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 
 export interface OpenData {

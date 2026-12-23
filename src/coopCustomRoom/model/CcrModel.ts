@@ -1,10 +1,11 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     Wars_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Users_Utils,
     Cos_Constants,
     ForceSkins_Utils,
-    GamePanels_Dict,
     Helpers_Misc,
     PlayerRules_Utils,
     GameConfigs_Provider,
@@ -13,15 +14,13 @@ import {
     NormalMap_Model_NormalMapModel,
     Users_Model,
     GameModes_Constants,
-    GamePanels_Manager,
     Players_Constants,
     CoopCustomRoom_Model_CcrProxy,
     ForceSkins_Constants,
     LocalData_Storage,
     BootTimers_Constants,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
+    UiBridges_AppUiBridge,
+    type WarSettings_PageDataTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_RoomFilter,
 } from "../../internal.ts";
@@ -35,49 +34,88 @@ import type { C as CcrJoinRoomRequest } from "../../proto/schema/CommonProto/Net
 export type DataForCreateRoom   = CcrCreateRoomRequest;
 export type DataForJoinRoom     = CcrJoinRoomRequest;
 
-const _roomStaticInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomStaticInfo>({
-    reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfo(roomId),
+const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, CcrRoomStaticInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomStaticInfo>({
+        reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfo(roomId),
+    }),
+    readLocal  : (roomId: number) => LocalData_Storage.StoreCcrRoomStaticInfo.getData(roomId),
+    writeLocal : (roomId: number, data) => LocalData_Storage.StoreCcrRoomStaticInfo.setData(roomId, data),
 });
-const _roomPlayerInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomPlayerInfo>({
-    reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfo(roomId),
+const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, CcrRoomPlayerInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomPlayerInfo>({
+        reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfo(roomId),
+    }),
 });
-const _joinableRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinableRoomIdArray(),
+const _joinableRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinableRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
-const _joinedRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinedRoomIdArray(),
+const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinedRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
+
+export const RoomStaticInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, CcrRoomStaticInfo> = _roomStaticInfoController.resource;
+export const RoomPlayerInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, CcrRoomPlayerInfo> = _roomPlayerInfoController.resource;
+export const JoinableRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinableRoomIdArrayController.resource;
+export const JoinedRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinedRoomIdArrayController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "CoopCustomRoom_Model_CcrModel.RoomStaticInfoResource",
+    "public",
+    _roomStaticInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource",
+    "public",
+    _roomPlayerInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "CoopCustomRoom_Model_CcrModel.JoinableRoomIdArrayResource",
+    "public",
+    _joinableRoomIdArrayController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "CoopCustomRoom_Model_CcrModel.JoinedRoomIdArrayResource",
+    "user",
+    _joinedRoomIdArrayController,
+);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for rooms.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function getRoomStaticInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CcrRoomStaticInfo>> {
-    return (await LocalData_Storage.StoreCcrRoomStaticInfo.getData(roomId)) ?? (_roomStaticInfoAccessor.getData(roomId));
+export function getRoomStaticInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CcrRoomStaticInfo>> {
+    return RoomStaticInfoResource.load(roomId);
 }
 function setRoomStaticInfo(roomId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<CcrRoomStaticInfo>): Promise<void> {
-    _roomStaticInfoAccessor.setData(roomId, info);
-    return LocalData_Storage.StoreCcrRoomStaticInfo.setData(roomId, info);
+    return Helpers_Misc.getExisted(_roomStaticInfoController.setDataAndPersist)(roomId, info);
 }
 
 export function getRoomPlayerInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CcrRoomPlayerInfo>> {
-    return _roomPlayerInfoAccessor.getData(roomId);
+    return RoomPlayerInfoResource.load(roomId);
 }
 function setRoomPlayerInfo(roomId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<CcrRoomPlayerInfo>): void {
-    _roomPlayerInfoAccessor.setData(roomId, info);
+    _roomPlayerInfoController.setData(roomId, info);
 }
 
-export function getJoinableRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinableRoomIdArrayAccessor.getData(null, forceNew);
+export async function getJoinableRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinableRoomIdArrayResource.load(null, forceNew);
+    return data == null ? null : [...data];
 }
 export function setJoinableRoomIdArray(roomIdArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>): void {
-    _joinableRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinableRoomIdArrayController.setData(null, roomIdArray);
 }
 
-export function getJoinedRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinedRoomIdArrayAccessor.getData(null, forceNew);
+export async function getJoinedRoomIdArray(forceNew: boolean): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinedRoomIdArrayResource.load(null, forceNew);
+    return data == null ? null : [...data];
 }
 export function setJoinedRoomIdArray(roomIdArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>): void {
-    _joinedRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinedRoomIdArrayController.setData(null, roomIdArray);
 }
 
 export async function getJoinableRoomIdSetWithFilter(filter: AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_RoomFilter.RoomFilter>): Promise<Set<number>> {
@@ -180,7 +218,7 @@ export function updateOnMsgCcrGetRoomStaticInfo(data: CcrGetRoomStaticInfoRespon
 export function updateOnFailedMsgCcrGetRoomStaticInfo(data: CcrGetRoomStaticInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomStaticInfoAccessor.updateOnRequestFailed(roomId);
+        _roomStaticInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -190,12 +228,12 @@ export function updateOnMsgCcrGetRoomPlayerInfo(data: CcrGetRoomPlayerInfoRespon
 export function updateOnFailedMsgCcrGetRoomPlayerInfo(data: CcrGetRoomPlayerInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomPlayerInfoAccessor.updateOnRequestFailed(roomId);
+        _roomPlayerInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarPlayerInfoPage.OpenData> {
+export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarPlayerInfoPageData> {
     if (roomId == null) {
         return null;
     }
@@ -251,7 +289,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
                 const usedSkinIdArray       = Helpers_Collection.getNonNullElements(playerInfoArray.map(v => v.unitAndTileSkinId));
                 const availableSkinIdArray  = ForceSkins_Utils.getAllSkinIdArray(false).filter(v => !usedSkinIdArray.includes(v));
 
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseCoAndColorPanel, {
+                UiBridges_AppUiBridge.chooseCoAndColor({
                     gcData               : gcData,
                     availableCoIdArray   : availableCoIdArray,
                     availableSkinIdArray : availableSkinIdArray,
@@ -266,7 +304,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
             const currentSkinId     = playerInfo?.unitAndTileSkinId ?? ForceSkins_Constants.SkinId.First;
             const usedSkinIdArray   = Helpers_Collection.getNonNullElements(playerInfoArray.filter(v => v.playerIndex !== playerIndex).map(v => v.unitAndTileSkinId));
 
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseCoAndColorPanel, {
+            UiBridges_AppUiBridge.chooseCoAndColor({
                 gcData             : gcData,
                 availableCoIdArray : [...PlayerRules_Utils.getFinalCcwHumanCoIdSet({
                     playerRule      : WarRules_Utils_CommonData.getPlayerRule(warRuleCommonData, playerIndex),
@@ -292,7 +330,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
     };
 }
 
-export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, showPassword: boolean): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>, showPassword: boolean): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     if (roomId == null) {
         return null;
     }
@@ -311,7 +349,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(normalMapId))?.getWarEventFullData() ?? null;
     const warPassword       = settingsForCcw.getWarPassword();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -430,7 +468,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     return openData;
 }
 
-export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarAdvancedSettingsPage.OpenData> {
+export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarAdvancedSettingsPageData> {
     if (roomId == null) {
         return null;
     }

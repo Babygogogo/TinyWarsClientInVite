@@ -11,17 +11,14 @@ import {
     WarEvents_Conditions_Utils_UnitPresence,
     WarEvents_Conditions_Utils_WeatherAndFog,
     Utils_ClientErrorCode,
-    GamePanels_Manager,
     ValueAndComparators_Constants,
     WarEvents_Conditions_Constants,
     WarEvents_Constants,
-    GamePanels_Dict,
     Helpers_Misc,
     WarEvents_FullDatas_Utils,
     Lang_Constants, Lang_TextType,
     type BaseWar_Model_War,
     type GameConfigs_GameConfig,
-    type MapEditor_Models_MeWar,
     type AuxiliaryTypes_MapSize,
 } from "../../../internal.ts";
 import { ConditionIdAndFlags } from "../../../proto/schema/CommonProto/WarEvent/ConditionIdAndFlags.ts";
@@ -147,48 +144,6 @@ export function resetCondition(condition: WarEventCondition, conditionType: WarE
     } else {
         // todo: handle more condition types.
         throw Helpers_Misc.newError(`Invalid conditionType: ${conditionType}.`, Utils_ClientErrorCode.ClientErrorCode.WarEventHelper_ResetCondition_00);
-    }
-}
-
-export function openConditionModifyPanel({ fullData, condition, war }: {
-    fullData    : WarEventFullData;
-    condition   : WarEventCondition;
-    war         : MapEditor_Models_MeWar.MeWar;
-}): void {
-    // todo: handle more condition types.
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecPlayerPresencePanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecTurnAndPlayerPanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecEventCalledCountPanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecTilePresencePanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecUnitPresencePanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecWeatherAndFogPanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecExpressionPanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WeConditionModifyPanel60);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecOngoingPersistentActionPanel);
-    GamePanels_Manager.closePanel(GamePanels_Dict.getDict().WecManualActionStatisticsPanel);
-
-    if      (condition.getWecPlayerPresence())                  {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecPlayerPresencePanel,                 { fullData, condition, war });
-    } else if (condition.getWecTurnAndPlayer())                   {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecTurnAndPlayerPanel,                  { fullData, condition, war });
-    } else if (condition.getWecEventCalledCount())                {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecEventCalledCountPanel,               { fullData, condition, war });
-    } else if (condition.getWecTilePresence())                    {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecTilePresencePanel,                   { fullData, condition, war });
-    } else if (condition.getWecUnitPresence())                    {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecUnitPresencePanel,                   { fullData, condition, war });
-    } else if (condition.getWecWeatherAndFog())                   {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecWeatherAndFogPanel,                  { fullData, condition, war });
-    } else if (condition.getWecExpression())                      {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecExpressionPanel,                     { fullData, condition, war });
-    } else if (condition.getWecCustomCounter())                   {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WeConditionModifyPanel60,               { fullData, condition, war });
-    } else if (condition.getWecOngoingPersistentActionPresence()) {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecOngoingPersistentActionPanel,        { fullData, condition, war });
-    } else if (condition.getWecManualActionStatistics())          {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WecManualActionStatisticsPanel,         { fullData, condition, war });
-    } else                                                        {
-        throw Helpers_Misc.newError(`Invalid condition.`, Utils_ClientErrorCode.ClientErrorCode.WarEventHelper_OpenConditionModifyPanel_00);
     }
 }
 

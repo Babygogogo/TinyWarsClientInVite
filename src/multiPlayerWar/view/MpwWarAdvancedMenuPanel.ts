@@ -20,7 +20,6 @@ import {
     Units_Constants,
     Users_Model,
     Users_Proxy,
-    type Egret_Egret,
     type MultiPlayerWar_Model_MpwWar,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -28,7 +27,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war: MultiPlayerWar_Model_MpwWar.MpwWar;
@@ -102,8 +101,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgUserSetMapRating(): void {
         this._updateBtnMapRating();
     }
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const slotIndex = ((Helpers_Misc.getExisted(e.data)).msg).getSlotIndex() ?? 0;
+    private _onNotifyMsgMeSubmitNormalMap(data: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const slotIndex = (data.msg).getSlotIndex() ?? 0;
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0872),
             callback   : async () => {

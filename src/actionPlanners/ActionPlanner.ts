@@ -47,9 +47,6 @@ import {
     AuxiliaryTypes_MovePathNode,
     CoSkills_Constants,
     CoSkills_Types,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
     Lang_TextType,
@@ -61,6 +58,7 @@ import {
     ReplayWar_Model_RwWar,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
+    UiBridges_AppUiBridge,
     Units_Constants,
     Users_Model,
     Utils_ClientErrorCode,
@@ -74,8 +72,6 @@ import {
     type AuxiliaryTypes_MapSize,
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
-    type BaseWar_View_BwUnitActionsPanel,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Notifications_Types,
     type Tiles_Tile,
@@ -106,6 +102,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
     private _coActiveSkillTargetGridIndexArray  : AuxiliaryTypes_GridIndex.GridIndex[] | null = null;
     private _unitCrushTargetGridIndex           : AuxiliaryTypes_GridIndex.GridIndex | null = null;
     private _unitRepairTargetGridIndex          : AuxiliaryTypes_GridIndex.GridIndex | null = null;
+    private _tileProductionGridIndex            : AuxiliaryTypes_GridIndex.GridIndex | null = null;
 
     private readonly _unitsForPreviewAttack              = new Map<number, Units_Unit.Unit>();
     private readonly _tilesForPreviewAttack              = new Set<Tiles_Tile.Tile>();
@@ -233,6 +230,7 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         this.clearAvailableDropDestinations();
         this.clearUnitCrushTargetGridIndex();
         this.clearUnitRepairTargetGridIndex();
+        this.clearTileProductionGridIndex();
         this.clearCoActiveSkillSkillType();
         this.clearCoActiveSkillTargetGridIndexArray();
         this.clearDataForPreviewingAttackableArea();
@@ -267,10 +265,10 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         getState(nextStateId).doApplyOnTap(this, gridIndex);
     }
 
-    private _onNotifyBwCursorDragged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorDragged"]>): void {
+    private _onNotifyBwCursorDragged(data: Notifications_Mapping.Mapping["BwCursorDragged"]): void {
         const war = this.getWar();
         if (Users_Model.getSelfSettingsIsAutoScrollMap()) {
-            war.getView()?.tweenGridToCentralArea((Helpers_Misc.getExisted(e.data)).draggedTo);
+            war.getView()?.tweenGridToCentralArea(data.draggedTo);
         }
 
         const currStateId = this.getStateId();
@@ -312,15 +310,16 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         return this._prevStateId;
     }
     public setStateId(stateId: ActionPlanners_Constants.StateId): void {
-        const isChanged = this._stateId !== stateId;
-        this._prevStateId = this._stateId;
+        const prevStateId = this._stateId;
+        this._prevStateId = prevStateId;
         this._stateId     = stateId;
 
         Logger.log(`ActionPlanner.setStateId() ${stateId}`);
-        Notifications_Dispatcher.dispatch("ActionPlannerStateSet");
-        if (isChanged) {
-            Notifications_Dispatcher.dispatch("ActionPlannerStateChanged");
-        }
+        Notifications_Dispatcher.dispatch("ActionPlannerStateSet", {
+            war         : this.getWar(),
+            prevStateId : prevStateId,
+            stateId     : stateId,
+        });
     }
 
     public cancelCurrentState(): void {
@@ -338,77 +337,17 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
         if (war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar) {
             this.getView().updateView();
 
-            const currState = this.getStateId();
-            if (currState === ActionPlanners_Constants.StateId.ChoosingUnitAction) {
-                GamePanels_Manager.openPanel(
-                    GamePanels_Dict.getDict().BwUnitActionsPanel,
-                    generateOpenDataForUnitActionsPanel(this),
-                );
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitActionsPanel);
-            }
-            if ((currState === ActionPlanners_Constants.StateId.ChoosingUnitMovePath) || (currState === ActionPlanners_Constants.StateId.ChoosingUnitAttackTarget)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwDamagePreviewPanel, { war : this.getWar() });
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwDamagePreviewPanel);
-            }
-
         } else if (war instanceof MapEditor_Models_MeWar.MeWar) {
             // nothing to do
 
         } else if (war instanceof MultiPlayerWar_Model_MpwWar.MpwWar) {
             this.getView().updateView();
 
-            const currState = this.getStateId();
-            if (currState === ActionPlanners_Constants.StateId.ChoosingUnitAction) {
-                GamePanels_Manager.openPanel(
-                    GamePanels_Dict.getDict().BwUnitActionsPanel,
-                    generateOpenDataForUnitActionsPanel(this),
-                );
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitActionsPanel);
-            }
-            if ((currState === ActionPlanners_Constants.StateId.ChoosingUnitMovePath) || (currState === ActionPlanners_Constants.StateId.ChoosingUnitAttackTarget)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwDamagePreviewPanel, { war : this.getWar() });
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwDamagePreviewPanel);
-            }
-
         } else if (war instanceof ReplayWar_Model_RwWar.RwWar) {
             this.getView().updateView();
 
-            const currState = this.getStateId();
-            if (currState === ActionPlanners_Constants.StateId.ChoosingUnitAction) {
-                GamePanels_Manager.openPanel(
-                    GamePanels_Dict.getDict().BwUnitActionsPanel,
-                    generateOpenDataForUnitActionsPanel(this),
-                );
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitActionsPanel);
-            }
-            if ((currState === ActionPlanners_Constants.StateId.ChoosingUnitMovePath) || (currState === ActionPlanners_Constants.StateId.ChoosingUnitAttackTarget)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwDamagePreviewPanel, { war : this.getWar() });
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwDamagePreviewPanel);
-            }
-
         } else if (war instanceof SinglePlayerWars_War.War) {
             this.getView().updateView();
-
-            const currState = this.getStateId();
-            if (currState === ActionPlanners_Constants.StateId.ChoosingUnitAction) {
-                GamePanels_Manager.openPanel(
-                    GamePanels_Dict.getDict().BwUnitActionsPanel,
-                    generateOpenDataForUnitActionsPanel(this),
-                );
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitActionsPanel);
-            }
-            if ((currState === ActionPlanners_Constants.StateId.ChoosingUnitMovePath) || (currState === ActionPlanners_Constants.StateId.ChoosingUnitAttackTarget)) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwDamagePreviewPanel, { war : this.getWar() });
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwDamagePreviewPanel);
-            }
 
         } else if (war instanceof TestWar_Model_TwWar.TwWar) {
             // nothing to do
@@ -577,6 +516,23 @@ export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlann
                 predicate   : (gridIndex) => unit.checkCanAttackTargetAfterMovePath(this.getMovePath().map(v => v.getGridIndex()), gridIndex),
             });
         }
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    // Functions for unit actions panel and tile production.
+    ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public getDataForUnitActionsPanel(): ActionPlanners_Types.DataForUnitActionsPanel {
+        return generateDataForUnitActionsPanel(this);
+    }
+
+    public getTileProductionGridIndex(): AuxiliaryTypes_GridIndex.GridIndex | null {
+        return this._tileProductionGridIndex;
+    }
+    public setTileProductionGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
+        this._tileProductionGridIndex = gridIndex.clone();
+    }
+    public clearTileProductionGridIndex(): void {
+        this._tileProductionGridIndex = null;
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1164,7 +1120,7 @@ function checkIsRequesting(stateId: ActionPlanners_Constants.StateId): boolean {
     return ActionPlanners_Constants.StateIdsForRequesting.has(stateId);
 }
 
-function generateOpenDataForUnitActionsPanel(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner): BaseWar_View_BwUnitActionsPanel.OpenData {
+function generateDataForUnitActionsPanel(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner): ActionPlanners_Types.DataForUnitActionsPanel {
     const war                   = actionPlanner.getWar();
     const destination           = actionPlanner.getMovePathDestination();
     const actionUnitBeLoaded    = getActionUnitBeLoaded(actionPlanner);
@@ -1247,7 +1203,7 @@ function getActionUnitJoin(actionPlanner: ActionPlanners_IActionPlanner.IActionP
                     if (target.getActionState() === Units_Constants.ActionStateId.Acted) {
                         cb();
                     } else {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0885),
                             callback   : cb,
                         });
@@ -1290,7 +1246,7 @@ function getActionUnitUseCoSuperPower(actionPlanner: ActionPlanners_IActionPlann
                 callback   : () => {
                     const targetsCount = focusUnit.getPlayer().getPowerSkillTargetsCount(skillType);
                     if (targetsCount <= 0) {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0058),
                             callback   : () => {
                                 actionPlanner.setCoActiveSkillSkillType(skillType);
@@ -1298,7 +1254,7 @@ function getActionUnitUseCoSuperPower(actionPlanner: ActionPlanners_IActionPlann
                             },
                         });
                     } else {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0205, targetsCount),
                             callback   : () => ActionPlanners_States_ChoosingCoActiveSkillTarget.ChoosingCoActiveSkillTarget.getInstance().doApplyOnChooseAction(actionPlanner, skillType),
                         });
@@ -1320,7 +1276,7 @@ function getActionUnitUseCoPower(actionPlanner: ActionPlanners_IActionPlanner.IA
                 callback   : () => {
                     const targetsCount = focusUnit.getPlayer().getPowerSkillTargetsCount(skillType);
                     if (targetsCount <= 0) {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0054),
                             callback   : () => {
                                 actionPlanner.setCoActiveSkillSkillType(skillType);
@@ -1328,7 +1284,7 @@ function getActionUnitUseCoPower(actionPlanner: ActionPlanners_IActionPlanner.IA
                             },
                         });
                     } else {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                        UiBridges_AppUiBridge.showConfirm({
                             getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0205, targetsCount),
                             callback   : () => ActionPlanners_States_ChoosingCoActiveSkillTarget.ChoosingCoActiveSkillTarget.getInstance().doApplyOnChooseAction(actionPlanner, skillType),
                         });
@@ -1400,7 +1356,7 @@ function getActionUnitSurface(actionPlanner: ActionPlanners_IActionPlanner.IActi
         return (Helpers_Misc.getExisted(actionPlanner.getFocusUnit()).checkCanSurface())
             ? [{
                 actionType : Units_Constants.ActionTypeId.Surface,
-                callback   : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                callback   : () => UiBridges_AppUiBridge.showConfirm({
                     getContent : () => Lang_Utils.getText(Lang_TextType.TextType.AreYouSureYouWantToContinue),
                     callback   : () => ActionPlanners_States_RequestingUnitSurface.RequestingUnitSurface.getInstance().doApplyOnChooseAction(actionPlanner),
                 }),
@@ -1445,7 +1401,7 @@ function getActionUnitSelfDetonate(actionPlanner: ActionPlanners_IActionPlanner.
         if (selfDetonateCfg) {
             return [{
                 actionType : Units_Constants.ActionTypeId.SelfDetonate,
-                callback   : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                callback   : () => UiBridges_AppUiBridge.showConfirm({
                     getContent : () => Lang_Utils.getFormattedText(Lang_TextType.TextType.F0209, selfDetonateCfg.getRadius(), selfDetonateCfg.getDamage()),
                     callback   : () => ActionPlanners_States_RequestingUnitSelfDetonate.RequestingUnitSelfDetonate.getInstance().doApplyOnChooseAction(actionPlanner),
                 }),
@@ -1470,7 +1426,7 @@ function getActionUnitSupply(actionPlanner: ActionPlanners_IActionPlanner.IActio
                         actionType : Units_Constants.ActionTypeId.Supply,
                         callback   : !canDropUnits
                             ? cb
-                            : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                            : () => UiBridges_AppUiBridge.showConfirm({
                                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0055),
                                 callback   : cb,
                             }),
@@ -1495,7 +1451,7 @@ function getActionUnitBuildTile(actionPlanner: ActionPlanners_IActionPlanner.IAc
                 actionType : Units_Constants.ActionTypeId.BuildTile,
                 callback   : !canDropUnits
                     ? cb
-                    : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    : () => UiBridges_AppUiBridge.showConfirm({
                         getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0055),
                         callback   : cb,
                     }),
@@ -1575,28 +1531,28 @@ function getActionUnitProduceUnit(actionPlanner: ActionPlanners_IActionPlanner.I
         if (focusUnit.getCurrentProduceMaterial() < 1) {
             return [{
                 actionType         : Units_Constants.ActionTypeId.ProduceUnit,
-                callback           : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0051)),
+                callback           : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.B0051)),
                 costForProduceUnit : costForProduceUnit,
                 produceUnitType    : produceUnitType,
             }];
         } else if (focusUnit.getLoadedUnitsCount() >= Helpers_Misc.getExisted(focusUnit.getMaxLoadUnitsCount())) {
             return [{
                 actionType         : Units_Constants.ActionTypeId.ProduceUnit,
-                callback           : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0052)),
+                callback           : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.B0052)),
                 costForProduceUnit : costForProduceUnit,
                 produceUnitType    : produceUnitType,
             }];
         } else if (player.getFund() < costForProduceUnit) {
             return [{
                 actionType         : Units_Constants.ActionTypeId.ProduceUnit,
-                callback           : () => FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0053)),
+                callback           : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.B0053)),
                 costForProduceUnit : costForProduceUnit,
                 produceUnitType    : produceUnitType,
             }];
         } else if ((maxUnitsCount != null) && (currentUnitsCount >= maxUnitsCount)) {
             return [{
                 actionType         : Units_Constants.ActionTypeId.ProduceUnit,
-                callback           : () => FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0266, currentUnitsCount, maxUnitsCount)),
+                callback           : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0266, currentUnitsCount, maxUnitsCount)),
                 costForProduceUnit : costForProduceUnit,
                 produceUnitType    : produceUnitType,
             }];
@@ -1621,7 +1577,7 @@ function getActionUnitWait(actionPlanner: ActionPlanners_IActionPlanner.IActionP
                 actionType : Units_Constants.ActionTypeId.Wait,
                 callback   : !hasOtherAction
                     ? cb
-                    : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    : () => UiBridges_AppUiBridge.showConfirm({
                         getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0055),
                         callback   : cb,
                     }),
@@ -1632,7 +1588,7 @@ function getActionUnitWait(actionPlanner: ActionPlanners_IActionPlanner.IActionP
                 actionType : Units_Constants.ActionTypeId.Wait,
                 callback   : !hasOtherAction
                     ? cb
-                    : () => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                    : () => UiBridges_AppUiBridge.showConfirm({
                         getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0055),
                         callback   : cb,
                     }),

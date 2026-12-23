@@ -12,7 +12,6 @@ import {
     RogueLike_Utils,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -22,7 +21,7 @@ import {
     type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
 
 export type OpenData = void;
@@ -95,8 +94,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateView();
     }
 
-    private _onNotifyMsgRlwClaimTalentReward(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwClaimTalentReward"]>): void {
-        const worldSave = e.data?.msg.getWorldSave() ?? RogueLike_Mains_Provider.getCachedWorldSave();
+    private _onNotifyMsgRlwClaimTalentReward(data: Notifications_Mapping.Mapping["MsgRlwClaimTalentReward"]): void {
+        const worldSave = data?.msg.getWorldSave() ?? RogueLike_Mains_Provider.getCachedWorldSave();
         if (worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
             void this._updateView();
             return;

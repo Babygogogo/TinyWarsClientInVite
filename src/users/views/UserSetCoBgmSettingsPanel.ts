@@ -10,14 +10,13 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     gameConfig  : GameConfigs_GameConfig.GameConfig;
@@ -85,10 +84,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgUserSetCoBgmSettings(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSetCoBgmSettings"]>): void {
+    private _onNotifyMsgUserSetCoBgmSettings(payload: Notifications_Mapping.Mapping["MsgUserSetCoBgmSettings"]): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
 
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+        const data = payload.msg;
         if (data.getCoCategoryId() === this._coCategoryId) {
             this._updateComponentsForCoAndBgm();
         }

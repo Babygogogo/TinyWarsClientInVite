@@ -1,5 +1,4 @@
 import {
-    Notifications_Dispatcher,
     Lang_Utils,
     GamePanels_Dict,
     Users_Model,
@@ -7,7 +6,6 @@ import {
     GamePanels_Manager,
     Sounds_SoundPlayer,
     Users_Proxy,
-    LocalData_Storage,
     Sounds_Constants,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
@@ -16,7 +14,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiSwitch,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -120,10 +118,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             currentNumber     : Lang_Utils.getCurrentLanguageType(),
             getNumberMainText : num => Lang_Utils.getLanguageTypeName(num) ?? Lang_Constants.UndefinedError,
             callbackOnConfirm : num => {
-                Lang_Utils.setCurrentLanguageType(num);
-                LocalData_Storage.setLanguageType(num);
-
-                Notifications_Dispatcher.dispatch("LanguageChanged");
+                Lang_Utils.changeLanguageType(num);
             },
         });
     }

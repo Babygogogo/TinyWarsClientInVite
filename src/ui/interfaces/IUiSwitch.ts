@@ -1,7 +1,7 @@
 import {
     type Ui_Interfaces_IUiContainer,
     type Sounds_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiSwitch extends Ui_Interfaces_IUiContainer.IUiContainer {
     getIsSwitchOn(): boolean;

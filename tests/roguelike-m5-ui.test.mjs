@@ -240,10 +240,10 @@ test('checkIsCoCompatibleWithTalent enforces coEnergyTypeId, conMinCoZoneRadius,
   assert.equal(checkIsCoCompatibleWithTalent(gcData, tExact2, 201, EnergyTypeId.Trilogy), false)
 })
 
-test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
+test('AllSkins.json, Dict.ts, and internalLegacy.ts register all 7 M5 RLW panels and SpmMainMenuPanel entry', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
-  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internalLegacy.ts', import.meta.url), 'utf8')
   const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
 
   const expectedPanels = [
@@ -262,7 +262,7 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
     assert.ok(skinKey in allSkins, `Missing skin entry ${skinKey} in AllSkins.json`)
     assert.ok(dictSrc.includes(`${panelName} :`), `Missing Dict entry for ${panelName}`)
     assert.ok(dictSrc.includes(skinKey), `Missing skinName ${skinKey} in Dict.ts`)
-    assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internal.ts`)
+    assert.ok(internalSrc.includes(`RogueLike_Views_${panelName}`), `Missing export RogueLike_Views_${panelName} in internalLegacy.ts`)
   }
 
   assert.ok(!('rogueLike/views/RlwInitialCoSelectPanel.exml' in allSkins), 'RlwInitialCoSelectPanel.exml should be removed from AllSkins.json')
@@ -357,7 +357,6 @@ test('AllSkins.json, Dict.ts, and internal.ts register all 7 M5 RLW panels and S
     '_uiSwitchCoFilter',
     '_groupCoInfo',
     '_imgCoHead',
-    '_labelCoName',
     '_btnChangeCo',
     '_btnRarityAll',
     '_btnRarityCommon',
@@ -432,7 +431,7 @@ test('RlwOwnedTalentListPanel defaults to brief mode, toggles detail/brief lists
   const ctx = {
     exports: {},
     require(specifier) {
-      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return panelInternal
       if (specifier.includes('/proto/schema/CommonProto/')) return proto
       throw new Error(`Unexpected import ${specifier}`)
     },
@@ -760,7 +759,7 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   const ctx = {
     exports: {},
     require(specifier) {
-      if (specifier.endsWith('/internal.ts') || specifier.endsWith('/internal')) return panelInternal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return panelInternal
       if (specifier.includes('/proto/schema/CommonProto/')) return proto
       throw new Error(`Unexpected import ${specifier}`)
     },
@@ -827,7 +826,6 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   panel._uiSwitchCoFilter = createSwitch()
   panel._groupCoInfo = createContainer()
   panel._imgCoHead = { source: '', loadSource(v) { this.source = v } }
-  panel._labelCoName = createLabel()
   panel._btnChangeCo = createButton()
   panel._btnRarityAll = createButton()
   panel._btnRarityCommon = createButton()
@@ -904,7 +902,6 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   assert.equal(panel._uiSwitchCoFilter.isOn, true)
   assert.equal(panel._groupCoInfo.visible, true)
   assert.equal(panel._groupCoInfo.alpha, 1)
-  assert.equal(panel._labelCoName.text, 'TrilogyCo')
   assert.equal(panel._imgCoHead.source, 'coHead201')
   assert.equal(panel._btnChangeCo.langText, 'B0230')
   assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 20])
@@ -931,7 +928,6 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   openedPanels[1].data.callbackOnConfirm(101)
   await Promise.resolve()
   assert.equal(panel._uiSwitchCoFilter.isOn, true)
-  assert.equal(panel._labelCoName.text, 'DorZone2')
   assert.deepEqual(Array.from(panel._listTalentBrief.data, d => d.talentId), [5, 10, 15])
 
   // 4. Open WITH initialCoId = 0 ((No CO)): auto-enables CO filter for CO 0
@@ -939,7 +935,6 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   await panel._doApplyOpenData()
   assert.equal(panel._uiSwitchCoFilter.isOn, true)
   assert.equal(panel._groupCoInfo.visible, true)
-  assert.equal(panel._labelCoName.text, '(No CO)')
   assert.equal(panel._imgCoHead.source, 'coHead0')
   assert.equal(panel._btnChangeCo.langText, 'B0230')
   assert.deepEqual(Array.from(panel._listTalent.data, d => d.talentId), [5, 15])
@@ -953,16 +948,16 @@ test('RlwAllTalentListPanel previews only enabled talents, filters by rarity and
   assert.equal(closedPanels.includes(fakeDict.CommonChooseSingleCoIdPanel), true)
 })
 
-test('AllSkins.json, Dict.ts, and internal.ts register RmCampaignCfgPanel and RmCampaignCommandsPanel._btnSetCfg', () => {
+test('AllSkins.json, Dict.ts, and internalLegacy.ts register RmCampaignCfgPanel and RmCampaignCommandsPanel._btnSetCfg', () => {
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
-  const internalSrc = readFileSync(new URL('../src/internal.ts', import.meta.url), 'utf8')
+  const internalSrc = readFileSync(new URL('../src/internalLegacy.ts', import.meta.url), 'utf8')
 
   const rmCfgSkinKey = 'rogueLike/managements/views/RmCampaignCfgPanel.exml'
   assert.ok(rmCfgSkinKey in allSkins, `Missing skin entry ${rmCfgSkinKey} in AllSkins.json`)
   assert.ok(dictSrc.includes('RmCampaignCfgPanel :'), 'Missing Dict entry for RmCampaignCfgPanel')
   assert.ok(dictSrc.includes(rmCfgSkinKey), `Missing skinName ${rmCfgSkinKey} in Dict.ts`)
-  assert.ok(internalSrc.includes('RogueLike_Managements_Views_RmCampaignCfgPanel'), 'Missing export RogueLike_Managements_Views_RmCampaignCfgPanel in internal.ts')
+  assert.ok(internalSrc.includes('RogueLike_Managements_Views_RmCampaignCfgPanel'), 'Missing export RogueLike_Managements_Views_RmCampaignCfgPanel in internalLegacy.ts')
 
   const rmCfgSkinText = JSON.stringify(allSkins[rmCfgSkinKey])
   for (const id of [
@@ -1083,7 +1078,8 @@ test('isUnitAlt talents: proto round-trip, random draw exclusion, shop listing, 
   const trilogyUnitAlts = getShopUnitAltTalentCfgArray(gcData, 201, EnergyTypeId.Trilogy)
   assert.deepEqual(Array.from(trilogyUnitAlts, t => t.getTalentId()), [4, 2])
 
-  // 4. Preset talent validation & pruning accept enabled isUnitAlt with baseWeight=0, while still rejecting non-unit-alt with baseWeight=0
+  // 4. Preset talent validation accepts enabled isUnitAlt with baseWeight=0, while still rejecting non-unit-alt with baseWeight=0;
+  //    pruneInvalidOwnedTalentArray still prunes talents with baseWeight=0 (even if isUnitAlt) while retaining enabled compatible talents with baseWeight>0.
   assert.equal(
     getErrorCodeForPlayerOwnedTalentArray({
       ownedTalentArray: [proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 })],
@@ -1100,7 +1096,7 @@ test('isUnitAlt talents: proto round-trip, random draw exclusion, shop listing, 
     }),
     internal.Utils_ClientErrorCode.ClientErrorCode.NoError,
   )
-  const pruned = pruneInvalidOwnedTalentArray({
+  const prunedZeroWeight = pruneInvalidOwnedTalentArray({
     ownedTalentArray: [
       proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 }),
       proto.OwnedTalentData.fromJson({ talentId: 6, count: 1 }),
@@ -1108,6 +1104,17 @@ test('isUnitAlt talents: proto round-trip, random draw exclusion, shop listing, 
     coId: 101,
     gameConfig: gcData,
   })
-  assert.equal(pruned.changed, true)
-  assert.deepEqual(Array.from(pruned.prunedTalents, v => v.getTalentId()), [2])
+  assert.equal(prunedZeroWeight.changed, true)
+  assert.deepEqual(Array.from(prunedZeroWeight.prunedTalents, v => v.getTalentId()), [])
+  const prunedWithWeighted = pruneInvalidOwnedTalentArray({
+    ownedTalentArray: [
+      proto.OwnedTalentData.fromJson({ talentId: 2, count: 1 }),
+      proto.OwnedTalentData.fromJson({ talentId: 3, count: 1 }),
+      proto.OwnedTalentData.fromJson({ talentId: 6, count: 1 }),
+    ],
+    coId: 101,
+    gameConfig: gcData,
+  })
+  assert.equal(prunedWithWeighted.changed, true)
+  assert.deepEqual(Array.from(prunedWithWeighted.prunedTalents, v => v.getTalentId()), [3])
 })

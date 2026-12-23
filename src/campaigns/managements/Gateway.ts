@@ -1,11 +1,9 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     Campaigns_Managements_Provider,
     Campaigns_Mains_Provider,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
@@ -36,8 +34,7 @@ export function reqCmCreateCampaign(): void {
         MsgCmCreateCampaign : { c : {} },
     });
 }
-async function _onMsgCmCreateCampaign(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmCreateCampaign"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmCreateCampaign(data: Networks_Manager.ResponseMapping["MsgCmCreateCampaign"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Managements_Provider.updateOnMsgCmCreateCampaign(data);
         Notifications_Dispatcher.dispatch("MsgCmCreateCampaign", { msg: data });
@@ -53,8 +50,7 @@ export function reqCmCreateCampaignMap(campaignId: number): void {
         },
     });
 }
-async function _onMsgCmCreateCampaignMap(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmCreateCampaignMap"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmCreateCampaignMap(data: Networks_Manager.ResponseMapping["MsgCmCreateCampaignMap"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmCreateCampaignMap(data);
         Notifications_Dispatcher.dispatch("MsgCmCreateCampaignMap", { msg: data });
@@ -66,8 +62,7 @@ export function reqCmGetAllCampaignIdArray(): void {
         MsgCmGetAllCampaignIdArray : { c : {} },
     });
 }
-function _onMsgCmGetAllCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmGetAllCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCmGetAllCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetAllCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         Campaigns_Managements_Provider.updateOnFailedMsgCmGetAllCampaignIdArray(data);
     } else {
@@ -81,8 +76,7 @@ export function reqCmGetDesigningCampaignIdArray(): void {
         MsgCmGetDesigningCampaignIdArray : { c : {} },
     });
 }
-function _onMsgCmGetDesigningCampaignIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgCmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]): void {
     if (data.getErrorCode()) {
         Campaigns_Managements_Provider.updateOnFailedMsgCmGetDesigningCampaignIdArray(data);
     } else {
@@ -101,8 +95,7 @@ export function reqCmSetCampaignDesc(campaignId: number, descArray: LanguageText
         },
     });
 }
-async function _onMsgCmSetCampaignDesc(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignDesc"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignDesc(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignDesc"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignDesc(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignDesc", { msg: data });
@@ -119,8 +112,7 @@ export function reqCmSetCampaignName(campaignId: number, nameArray: LanguageText
         },
     });
 }
-async function _onMsgCmSetCampaignName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignName(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignName(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignName", { msg: data });
@@ -137,8 +129,7 @@ export function reqCmSetCampaignEnabled(campaignId: number, isEnabled: boolean):
         },
     });
 }
-async function _onMsgCmSetCampaignEnabled(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignEnabled"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignEnabled(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignEnabled"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignEnabled(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignEnabled", { msg: data });
@@ -156,8 +147,7 @@ export function reqCmSetCampaignMapEnabled(campaignId: number, campaignMapId: nu
         },
     });
 }
-async function _onMsgCmSetCampaignMapEnabled(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapEnabled"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignMapEnabled(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapEnabled"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapEnabled(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapEnabled", { msg: data });
@@ -173,8 +163,7 @@ export function reqCmSetCampaignMapRawData(mapRawData: MapRawData): void {
         },
     });
 }
-async function _onMsgCmSetCampaignMapRawData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapRawData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignMapRawData(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapRawData"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapRawData(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapRawData", { msg: data });
@@ -192,8 +181,7 @@ export function reqCmSetCampaignMapExtraText(campaignId: number, campaignMapId: 
         },
     });
 }
-async function _onMsgCmSetCampaignMapExtraText(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapExtraText"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignMapExtraText(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapExtraText"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapExtraText(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapExtraText", { msg: data });
@@ -211,8 +199,7 @@ export function reqCmSetCampaignMapName(campaignId: number, campaignMapId: numbe
         },
     });
 }
-async function _onMsgCmSetCampaignMapName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignMapName(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapName(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapName", { msg: data });
@@ -230,8 +217,7 @@ export function reqCmSetCampaignMapWarEventAction(campaignId: number, campaignMa
         }, 
     });
 }
-async function _onMsgCmSetCampaignMapWarEventAction(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapWarEventAction"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetCampaignMapWarEventAction(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapWarEventAction"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapWarEventAction(data);
         Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapWarEventAction", { msg: data });
@@ -249,8 +235,7 @@ export function reqCmUpdateCampaignDesigners(campaignId: number, addUserIdArray:
         },
     });
 }
-async function _onMsgCmUpdateCampaignDesigners(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmUpdateCampaignDesigners"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmUpdateCampaignDesigners(data: Networks_Manager.ResponseMapping["MsgCmUpdateCampaignDesigners"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmUpdateCampaignDesigners(data);
         Notifications_Dispatcher.dispatch("MsgCmUpdateCampaignDesigners", { msg: data });
@@ -267,8 +252,7 @@ export function reqCmSetExtraLink(campaignId: number, extraLink: string): void {
         },
     });
 }
-async function _onMsgCmSetExtraLink(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgCmSetExtraLink"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgCmSetExtraLink(data: Networks_Manager.ResponseMapping["MsgCmSetExtraLink"]): Promise<void> {
     if (!data.getErrorCode()) {
         await Campaigns_Mains_Provider.updateOnMsgCmSetExtraLink(data);
         Notifications_Dispatcher.dispatch("MsgCmSetExtraLink", { msg: data });

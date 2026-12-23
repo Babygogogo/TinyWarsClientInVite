@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import ts from 'typescript'
 
@@ -26,6 +26,11 @@ export async function loadModules(entry) {
     URL,
     navigator: { userAgent: '', language: 'en-US' },
     DOMParser: class DOMParser {},
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    performance: globalThis.performance,
     DOMRect: class DOMRect {
       constructor(x = 0, y = 0, width = 0, height = 0) {
         Object.assign(this, { x, y, width, height })
@@ -67,6 +72,26 @@ export async function loadModules(entry) {
           }, { context, identifier: specifier })))
       }
       return modules.get(specifier)
+    }
+    const queryIndex = specifier.indexOf('?')
+    if (queryIndex >= 0) {
+      const rawPath = specifier.slice(0, queryIndex)
+      const query = specifier.slice(queryIndex + 1)
+      const params = new URLSearchParams(query)
+      if (params.has('url')) {
+        const assetPath = path.resolve(path.dirname(parent.identifier), rawPath)
+        if (!existsSync(assetPath)) {
+          throw new Error(`Missing asset for Vite URL import: ${assetPath}`)
+        }
+        const id = `${assetPath}?${query}`
+        if (!modules.has(id)) {
+          const href = pathToFileURL(assetPath).href
+          modules.set(id, new vm.SyntheticModule(['default'], function () {
+            this.setExport('default', href)
+          }, { context, identifier: id }))
+        }
+        return modules.get(id)
+      }
     }
     let filename = path.resolve(path.dirname(parent.identifier), specifier)
     if (filename.endsWith('.js') && !existsSync(filename)) filename = filename.slice(0, -3) + '.ts'

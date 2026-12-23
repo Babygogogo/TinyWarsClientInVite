@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     Users_Model,
     GamePanels_Dict,
@@ -11,12 +10,11 @@ import {
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     userId  : number;
@@ -67,8 +65,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgUserSetRelation(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSetRelation"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserSetRelation(payload: Notifications_Mapping.Mapping["MsgUserSetRelation"]): void {
+        const data = payload.msg;
         if (data.getTargetUserId() === this.getOpenData()?.userId) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0377));
             this.closePanel();

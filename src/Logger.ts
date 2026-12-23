@@ -1,5 +1,5 @@
 import {
-    Egret_Egret,
+    Helpers_Misc,
 } from "./internal.ts";
 
 const LogLevel = {
@@ -19,7 +19,7 @@ const IS_ASSERT_ENABLED = true;
 
 export function trace(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Trace) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.trace(rest.join(" "));
         } else {
             CONSOLE.trace(...rest);
@@ -29,7 +29,7 @@ export function trace(...rest: unknown[]): void {
 
 export function debug(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Debug) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.debug(rest.join(" "));
         } else {
             CONSOLE.debug(...rest);
@@ -39,7 +39,7 @@ export function debug(...rest: unknown[]): void {
 
 export function log(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Log) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.log(rest.join(" "));
         } else {
             CONSOLE.log(...rest);
@@ -49,7 +49,7 @@ export function log(...rest: unknown[]): void {
 
 export function info(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Info) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.info(rest.join(" "));
         } else {
             CONSOLE.info(...rest);
@@ -59,7 +59,7 @@ export function info(...rest: unknown[]): void {
 
 export function warn(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Warn) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.warn(rest.join(" "));
         } else {
             CONSOLE.warn(...rest);
@@ -69,7 +69,7 @@ export function warn(...rest: unknown[]): void {
 
 export function error(...rest: unknown[]): void {
     if (LOG_LEVEL <= LogLevel.Error) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.error(rest.join(" "));
         } else {
             CONSOLE.error(...rest);
@@ -83,7 +83,7 @@ export function dump(obj: unknown): void {
 
 export function assert(cond: boolean, ...rest: unknown[]): void {
     if (IS_ASSERT_ENABLED) {
-        if (Egret_Egret.Capabilities.isMobile) {
+        if (Helpers_Misc.checkIsMobile()) {
             CONSOLE.assert(cond, rest.join(" "));
         } else {
             CONSOLE.assert(cond, ...rest);

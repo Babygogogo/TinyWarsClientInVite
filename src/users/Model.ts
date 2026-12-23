@@ -1,9 +1,11 @@
 import {
+    AppSessions_AuthUserStore,
+    AppSessions_DomainReadModelRegistry,
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Chat_Gateway,
     Common_Model_CommonModel,
-    FloatText,
     GameVersions_Constants,
     GameVersions_Utils,
     Graphics_Constants,
@@ -14,13 +16,13 @@ import {
     LocalData_Storage,
     Notifications_Dispatcher,
     Sounds_Constants,
+    UiBridges_AppUiBridge,
     Users_Constants,
     Users_Proxy,
     Utils_ClientErrorCode,
     WarTypes_Constants,
     WatchWar_Model_WwProxy,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
 } from "../internal.ts";
 import type { S as CampaignGetScoreResponse } from "../proto/schema/CommonProto/NetMessage/MsgCampaignGetScore/S.ts";
@@ -64,16 +66,43 @@ let _selfInfo                   : UserSelfInfo | null = null;
 let _selfAccount                : string | null = null;
 let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
-const _userPublicInfoAccessor   = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
-    reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
+        reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+    }),
 });
-const _userBriefInfoAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
-    reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+const _userBriefInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserBriefInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
+        reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+    }),
 });
-const _userOnlineStateAccessor  = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
-    reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
-    dataExpireTime : 5,
+const _userOnlineStateController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
+        reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
+        dataExpireTime : 5,
+    }),
+    normalizeData : state => state == null ? null : Object.freeze({ ...state }),
 });
+
+export const UserPublicInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, UserPublicInfo> = _userPublicInfoController.resource;
+export const UserBriefInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, UserBriefInfo> = _userBriefInfoController.resource;
+export const UserOnlineStateResource: AuxiliaryTypes_ReadResource.ReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState> = _userOnlineStateController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserPublicInfoResource",
+    "public",
+    _userPublicInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserBriefInfoResource",
+    "public",
+    _userBriefInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Users_Model.UserOnlineStateResource",
+    "public",
+    _userOnlineStateController,
+);
 
 export function init(): void {
     Notifications_Dispatcher.addEventListeners([
@@ -82,12 +111,90 @@ export function init(): void {
     ], null);
 }
 
+function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
+    if ((typeof window !== "undefined") && (GameVersions_Utils.getGameEssentialConfig(window.GAME_VERSION) != null)) {
+        return getSelfSettingsTextureVersion();
+    }
+    return getSelfSettings()?.getUnitAndTileTextureVersion() ?? Graphics_Constants.TextureVersionId.V0;
+}
+
+function _syncAuthUserStore(forceBumpRevision = false): void {
+    const selfInfo        = getSelfInfo();
+    const selfComplexInfo = getSelfUserComplexInfo();
+    const privilege       = getSelfUserPrivilege();
+    const rawDiscordInfo  = getSelfDiscordInfo();
+    const rawOpacity      = getSelfSettingsOpacitySettings();
+
+    AppSessions_AuthUserStore.applyProjection({
+        auth : {
+            isLoggedIn      : getIsLoggedIn(),
+            userId          : getSelfUserId() ?? null,
+            account         : getSelfAccount() ?? null,
+            isSilentAccount : getIsSelfSilentAccount(),
+        },
+        profile : {
+            nickname                      : getSelfNickname() ?? null,
+            avatarId                      : getSelfAvatarId() ?? null,
+            emailAddress                  : selfInfo?.getEmailAddress() ?? null,
+            unverifiedEmailAddress        : selfComplexInfo?.getUnverifiedEmailAddress() ?? null,
+            emailVerificationEndTimestamp : selfComplexInfo?.getEmailVerificationEndTimestamp() ?? null,
+            showMedalIdArray              : getSelfShowMedalIdArray(),
+            discordInfo                   : rawDiscordInfo == null
+                ? null
+                : {
+                    discordId                   : rawDiscordInfo.getDiscordId() ?? null,
+                    ignoreRankPhaseNotification : !!rawDiscordInfo.getIgnoreRankPhaseNotification(),
+                    ignoreTurnNotification      : !!rawDiscordInfo.getIgnoreTurnNotification(),
+                    ignoreRoomNotification      : !!rawDiscordInfo.getIgnoreRoomNotification(),
+                },
+        },
+        privileges : {
+            isAdmin                : getIsSelfAdmin(),
+            isMapCommittee         : getIsSelfMapCommittee(),
+            isChangeLogEditor      : !!privilege?.getIsChangeLogEditor(),
+            isChatManager          : getIsSelfChatManager(),
+            isAutoTourneyCommittee : getIsSelfAutoTourneyCommittee(),
+            isCampaignManager      : getIsSelfCampaignManager(),
+            isRogueLikeManager     : getIsSelfRogueLikeManager(),
+        },
+        settings : {
+            textureVersion                : _getProjectedTextureVersion(),
+            isSetPathMode                 : getSelfSettingsIsSetPathMode(),
+            isShowGridBorder              : getSelfSettingsIsShowGridBorder(),
+            isAutoScrollMap               : getSelfSettingsIsAutoScrollMap(),
+            isUnitFlickeringOnFullEnergy  : getSelfSettingsIsUnitFlickeringOnFullEnergy(),
+            isReplayResultVisible         : getSelfSettingsIsReplayResultVisible(),
+            canAcceptNotFollowingMessages : getSelfSettingsCanAcceptNotFollowingMessages(),
+            unitMoveAniSpeedMultiplierPct : getSelfSettingsUnitMoveAniSpeedMultiplierPct(),
+            isScreenVibrationEnabled      : getSelfSettingsIsScreenVibrationEnabled(),
+            lobbyBgmCode                  : getSelfSettingsBgmCodeForLobby(),
+            mapEditorBgmCode              : getSelfSettingsBgmCodeForMapEditor(),
+            mapEditorAutoSaveTime         : getSelfMapEditorAutoSaveTime() ?? null,
+            opacitySettings               : rawOpacity == null
+                ? null
+                : {
+                    tileBaseOpacity       : rawOpacity.getTileBaseOpacity() ?? null,
+                    tileDecorationOpacity : rawOpacity.getTileDecorationOpacity() ?? null,
+                    tileObjectOpacity     : rawOpacity.getTileObjectOpacity() ?? null,
+                    unitOpacity           : rawOpacity.getUnitOpacity() ?? null,
+                },
+        },
+        relations : {
+            followingUserIdArray  : getFollowingUserIdArray() ?? [],
+            blockingUserIdArray   : getSelfInfo()?.getUserRelationInfo()?.getBlockingUserIdArray() ?? [],
+            favoriteReplayIdArray : getFavoriteReplayIdArray() ?? [],
+        },
+        forceBumpRevision : forceBumpRevision,
+    });
+}
+
 export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
-    setSelfAccount(null);
+    _selfAccount = null;
     setSelfPassword(null);
     setSelfSilentLoginToken(null);
+    _syncAuthUserStore();
 }
 
 function setIsLoggedIn(isLoggedIn: boolean): void {
@@ -113,6 +220,7 @@ export function getSelfUserId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
 
 export function setSelfAccount(account: string | null): void {
     _selfAccount = account;
+    _syncAuthUserStore();
 }
 export function getSelfAccount(): string | null {
     return _selfAccount;
@@ -178,6 +286,7 @@ export function getSelfAvatarId(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<num
 }
 export function setSelfAvatarId(avatarId: number): void {
     getSelfInfo()?.getUserComplexInfo()?.setAvatarId(avatarId);
+    _syncAuthUserStore();
 }
 
 export function getSelfShowMedalIdArray(): number[] {
@@ -189,6 +298,7 @@ export function getSelfMapEditorAutoSaveTime(): AuxiliaryTypes_AuxiliaryTypes.Un
 }
 export function setSelfMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
     getSelfInfo()?.getUserComplexInfo()?.setMapEditorAutoSaveTime(time);
+    _syncAuthUserStore();
 }
 
 export function getSelfDiscordInfo(): AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserDiscordInfo> {
@@ -199,27 +309,27 @@ function setSelfDiscordInfo(discordInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinab
 }
 
 export function checkHasUserPublicInfo(userId: number): boolean {
-    return _userPublicInfoAccessor.getHasKey(userId);
+    return _userPublicInfoController.hasKey(userId);
 }
 export function getUserPublicInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>> {
-    return _userPublicInfoAccessor.getData(userId);
+    return UserPublicInfoResource.load(userId);
 }
 function setUserPublicInfo(userId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserPublicInfo>): void {
-    _userPublicInfoAccessor.setData(userId, info);
+    _userPublicInfoController.setData(userId, info);
 }
 
 export function getUserBriefInfo(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserBriefInfo>> {
-    return _userBriefInfoAccessor.getData(userId);
+    return UserBriefInfoResource.load(userId);
 }
 function setUserBriefInfo(userId: number, info: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserBriefInfo>): void {
-    _userBriefInfoAccessor.setData(userId, info);
+    _userBriefInfoController.setData(userId, info);
 }
 
 export function getUserOnlineState(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>> {
-    return _userOnlineStateAccessor.getData(userId);
+    return UserOnlineStateResource.load(userId);
 }
 function setUserOnlineState(userId: number, state: AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>): void {
-    _userOnlineStateAccessor.setData(userId, state);
+    _userOnlineStateController.setData(userId, state);
 }
 
 export async function getUserNickname(userId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>> {
@@ -298,6 +408,7 @@ export function setSelfSettingsOpacitySettings(opacitySettings: UserOpacitySetti
     }
 
     selfSettings.setOpacitySettings(opacitySettings);
+    _syncAuthUserStore();
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 export function reqTickSelfSettingsUnitOpacity(): void {
@@ -328,6 +439,7 @@ function mergeSelfSettingsOpacitySettings(newOpacitySettings: UserOpacitySetting
         currentOpacitySettings.setUnitOpacity(newOpacitySettings.getUnitOpacity() ?? currentOpacitySettings.getUnitOpacity());
     }
 
+    _syncAuthUserStore();
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 
@@ -395,6 +507,8 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
             highScore           : highScore,
         }));
     }
+
+    _syncAuthUserStore(true);
 }
 
 export function updateOnMsgUserLogin(data: UserLoginResponse): void {
@@ -406,6 +520,7 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
         setSelfInfo(userSelfInfo);
     }
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
@@ -413,7 +528,7 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
 }
 export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
     setIsLoggedIn(true);
-    setSelfAccount(null);
+    _selfAccount = null;
     setSelfPassword(null);
 
     const userSelfInfo = data.getUserSelfInfo();
@@ -427,6 +542,7 @@ export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void 
         setSelfSilentLoginToken(silentToken);
     }
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
@@ -446,12 +562,13 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
 
     const account = data.getAccount();
     if (account) {
-        setSelfAccount(account);
+        _selfAccount = account;
         LocalData_Storage.setAccount(account);
     }
 
     setSelfSilentLoginToken(null);
     LocalData_Storage.clearSilentLoginToken();
+    _syncAuthUserStore();
 }
 
 export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
@@ -466,7 +583,7 @@ export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse):
 export function updateOnFailedMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userOnlineStateAccessor.updateOnRequestFailed(userId);
+        _userOnlineStateController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -476,7 +593,7 @@ export function updateOnMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): v
 export function updateOnFailedMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userPublicInfoAccessor.updateOnRequestFailed(userId);
+        _userPublicInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -486,22 +603,25 @@ export function updateOnMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): voi
 export function updateOnFailedMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
     const userId = data.getUserId();
     if (userId != null) {
-        _userBriefInfoAccessor.updateOnRequestFailed(userId);
+        _userBriefInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
     }
 }
 
 export function updateOnMsgUserSetNickname(data: UserSetNicknameResponse): void {
     setSelfNickname(Helpers_Misc.getExisted(data.getNickname()));
 
+    _syncAuthUserStore();
     _updateDocumentTitle();
 }
 export function updateOnMsgUserSetDiscordInfo(data: UserSetDiscordInfoResponse): void {
     setSelfDiscordInfo(data.getDiscordInfo());
+    _syncAuthUserStore();
 }
 export function updateOnMsgGmSetUserPrivilege(data: GmSetUserPrivilegeResponse): void {
     const userId = data.getUserId() ?? 0;
     if (userId === getSelfUserId()) {
         setSelfUserPrivilege(data.getUserPrivilege() ?? new UserPrivilege());
+        _syncAuthUserStore();
     }
 }
 export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void {
@@ -534,6 +654,8 @@ export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void 
         const opacitySettings = newSettings.getOpacitySettings();
         if (opacitySettings != null) {
             mergeSelfSettingsOpacitySettings(opacitySettings);
+        } else {
+            _syncAuthUserStore();
         }
     }
 
@@ -580,6 +702,8 @@ export function updateOnMsgUserSetMapRating(data: UserSetMapRatingResponse): voi
             rating      : rating,
         }));
     }
+
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserSetAvatarId(data: UserSetAvatarIdResponse): void {
     setSelfAvatarId(Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00));
@@ -611,6 +735,8 @@ export function updateOnMsgUserSetCoBgmSettings(data: UserSetCoBgmSettingsRespon
             }));
         }
     }
+
+    _syncAuthUserStore(true);
 }
 export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettingsResponse): void {
     const selfSettings = getSelfSettings();
@@ -632,6 +758,8 @@ export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettings
             oldSceneBgmSettings.setMapEditorBgmCode(mapEditorBgmCode);
         }
     }
+
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetRelation(data: UserSetRelationResponse): void {
     const selfInfo = getSelfInfo();
@@ -654,6 +782,8 @@ export function updateOnMsgUserSetRelation(data: UserSetRelationResponse): void 
     } else {
         Helpers_Collection.deleteElementFromList(blockingUserIdArray, userId);
     }
+
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArrayResponse): void {
     const selfInfo = getSelfInfo();
@@ -662,6 +792,7 @@ export function updateOnMsgUserSetShowMedalIdArray(data: UserSetShowMedalIdArray
     }
 
     selfInfo.createIfNotExistsUserComplexInfo().createIfNotExistsUserMedalInfo().setShowMedalIdArray(data.getShowMedalIdArray());
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavoriteReplayIdArrayResponse): void {
     const info = getSelfUserComplexInfo();
@@ -677,6 +808,7 @@ export function updateOnMsgUserModifyFavoriteReplayIdArray(data: UserModifyFavor
         replayIdSet.delete(replayId);
     }
     info.setFavoriteReplayIdArray([...replayIdSet]);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserRequestEmailVerificationCode(data: UserRequestEmailVerificationCodeResponse): void {
     const selfInfo = getSelfInfo();
@@ -684,12 +816,14 @@ export function updateOnMsgUserRequestEmailVerificationCode(data: UserRequestEma
         const complexInfo = selfInfo.createIfNotExistsUserComplexInfo();
         complexInfo.setUnverifiedEmailAddress(data.getEmailAddress());
         complexInfo.setEmailVerificationEndTimestamp(data.getEndTimestamp());
+        _syncAuthUserStore();
     }
 }
 export function updateOnMsgUserVerifyEmail(data: UserVerifyEmailResponse): void {
     const info = getSelfInfo();
     if (info) {
         info.setEmailAddress(data.getEmailAddress());
+        _syncAuthUserStore();
     }
 }
 
@@ -714,18 +848,20 @@ export function updateOnMsgCampaignGetScore(data:CampaignGetScoreResponse): void
 
 function _onNotifyNetworkDisconnected(): void {
     setIsLoggedIn(false);
+    _syncAuthUserStore();
 }
-function _onNotifyMsgUserLogout(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserLogout"]>): void {
-    const reason = ((Helpers_Misc.getExisted(e.data)).msg).getReason();
+function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {
+    const reason = (data.msg).getReason();
     if (reason === Users_Constants.LogoutTypeId.SelfRequest) {
-        FloatText.showLang(Lang_TextType.TextType.A0005);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0005);
     } else if (reason === Users_Constants.LogoutTypeId.LoginCollision) {
-        FloatText.showLang(Lang_TextType.TextType.A0006);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0006);
     } else if (reason === Users_Constants.LogoutTypeId.NetworkFailure) {
-        FloatText.showLang(Lang_TextType.TextType.A0013);
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0013);
     }
 
     setIsLoggedIn(false);
+    _syncAuthUserStore();
 }
 
 function _updateDocumentTitle(): void {

@@ -22,7 +22,7 @@ import {
     Users_Model,
     Users_Proxy,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     userId  : number;

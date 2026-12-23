@@ -6,7 +6,6 @@ import {
     Notifications_Dispatcher,
     Timer_TimerModel,
     type Chat_Constants,
-    type Egret_Egret,
 } from "../internal.ts";
 
 export function init(): void {
@@ -34,8 +33,7 @@ export function reqChatAddMessage(
         },
     });
 }
-function _onMsgChatAddMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatAddMessage"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgChatAddMessage(data: Networks_Manager.ResponseMapping["MsgChatAddMessage"]): void {
     if (!data.getErrorCode()) {
         Chat_Provider.updateOnAddMessage(Helpers_Misc.getExisted(data.getMessage()), true);
         Notifications_Dispatcher.dispatch("MsgChatAddMessage", { msg : data });
@@ -45,8 +43,7 @@ function _onMsgChatAddMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapp
 export function reqGetAllMessages(): void {
     Networks_Manager.send({ MsgChatGetAllMessages : { c : {} } });
 }
-function _onMsgChatGetAllMessages(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatGetAllMessages"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgChatGetAllMessages(data: Networks_Manager.ResponseMapping["MsgChatGetAllMessages"]): void {
     if (!data.getErrorCode()) {
         Chat_Provider.setAllMessages(data.getMessageList());
         Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg : data });
@@ -70,8 +67,7 @@ export function reqUpdateReadProgress(
         },
     });
 }
-function _onMsgChatUpdateReadProgress(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatUpdateReadProgress"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgChatUpdateReadProgress(data: Networks_Manager.ResponseMapping["MsgChatUpdateReadProgress"]): void {
     if (!data.getErrorCode()) {
         Chat_Provider.setReadProgress(Helpers_Misc.getExisted(data.getProgress()));
         Notifications_Dispatcher.dispatch("MsgChatUpdateReadProgress", { msg : data });
@@ -81,8 +77,7 @@ function _onMsgChatUpdateReadProgress(e: Egret_Egret.Event<Networks_Manager.Resp
 export function reqGetAllReadProgressList(): void {
     Networks_Manager.send({ MsgChatGetAllReadProgressList : { c : {} } });
 }
-function _onMsgChatGetAllReadProgressList(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatGetAllReadProgressList"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgChatGetAllReadProgressList(data: Networks_Manager.ResponseMapping["MsgChatGetAllReadProgressList"]): void {
     if (!data.getErrorCode()) {
         Chat_Provider.resetAllReadProgress(data.getList());
         Notifications_Dispatcher.dispatch("MsgChatGetAllReadProgressList", { msg : data });
@@ -92,8 +87,7 @@ function _onMsgChatGetAllReadProgressList(e: Egret_Egret.Event<Networks_Manager.
 export function reqChatDeleteMessage(messageId: number): void {
     Networks_Manager.send({ MsgChatDeleteMessage : { c : { messageId : messageId } } });
 }
-function _onMsgChatDeleteMessage(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgChatDeleteMessage"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgChatDeleteMessage(data: Networks_Manager.ResponseMapping["MsgChatDeleteMessage"]): void {
     if (!data.getErrorCode()) {
         Chat_Provider.updateOnDeleteMessage(Helpers_Misc.getExisted(data.getMessageId()));
         Notifications_Dispatcher.dispatch("MsgChatDeleteMessage", { msg : data });

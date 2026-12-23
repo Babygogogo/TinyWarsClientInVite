@@ -2,13 +2,10 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
-    type Egret_Egret,
-    type Notifications_Mapping,
-    Graphics_Utils,
-    Helpers_Misc,
     Keyboard_KbTypes,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
+    type Notifications_Mapping,
     Sounds_Constants,
     Sounds_SoundPlayer,
     Stages_StageManager,
@@ -21,15 +18,13 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
+    UiBridges_BoardCameraBridge,
     Units_Constants,
     Units_Unit,
     Units_UnitView,
     Units_UnitViewPool,
     Units_Utils_Serialization,
-} from "../../internal.ts";
-
-const getGridWidth      = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
-const getGridHeight     = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war         : BaseWar_Model_War.War;
@@ -67,8 +62,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyZoomableContentsMoved(): void {
         this._updatePosition();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
-        if (Helpers_Misc.getExisted(e.data).war === this.getOpenData()?.war) {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
+        if (data.war === this.getOpenData()?.war) {
             this._updatePosition();
         }
     }
@@ -169,20 +164,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const container = openData.war.getView()?.getFieldContainer();
-        if (container == null) {
+        const gridRect = UiBridges_BoardCameraBridge.gridToStageRect(openData.destination);
+        if (gridRect == null) {
             return;
         }
 
-        const gridIndex         = openData.destination;
-        const war               = openData.war;
-        const visualGridIndex   = war.getView()?.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) ?? gridIndex;
-        const stage             = Stages_StageManager.getStage();
-        const group             = this._group;
-        const point             = container.getContentsContainerLocalToGlobal({
-            x : (visualGridIndex.getX() + 1) * getGridWidth(),
-            y : (visualGridIndex.getY() + 1) * getGridHeight(),
-        });
+        const stage = Stages_StageManager.getStage();
+        const group = this._group;
+        const point = {
+            x : gridRect.x + gridRect.width,
+            y : gridRect.y + gridRect.height,
+        };
         group.setX(Math.max(0, Math.min(point.x, stage.stageWidth - 140)));
         group.setY(Math.max(40, Math.min(point.y, stage.stageHeight - group.getScaledHeight())));
     }

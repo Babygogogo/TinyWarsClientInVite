@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../../internal.ts";
+} from "../../../internalLegacy.ts";
 import { RlwCampaignCfg } from "../../../proto/schema/CommonProto/RogueLike/RlwCampaignCfg.ts";
 
 export interface OpenData {
@@ -145,13 +145,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             charRestrict : "0-9, ",
             canBeEmpty   : true,
             isAutoClose  : false,
-            callback     : panel => {
-                const rawText = panel.getInputText().trim();
+            callback     : (text, closePanel) => {
+                const rawText = text.trim();
                 const nextCfg = existingCfg?.clone() ?? new RlwCampaignCfg();
                 if (rawText.length === 0) {
                     nextCfg.setInitialShopRarityWeightMultipliers([]);
                     RogueLike_Managements_Gateway.reqRmSetCampaignCfg(rlwCampaignId, nextCfg);
-                    panel.closePanel();
+                    closePanel();
                     return;
                 }
 
@@ -163,7 +163,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
                 nextCfg.setInitialShopRarityWeightMultipliers(parsed);
                 RogueLike_Managements_Gateway.reqRmSetCampaignCfg(rlwCampaignId, nextCfg);
-                panel.closePanel();
+                closePanel();
             },
         });
     }

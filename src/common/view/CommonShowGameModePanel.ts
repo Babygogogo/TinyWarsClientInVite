@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type GameModes_Constants,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentGameModeArray    : GameModes_Constants.ModeId[];

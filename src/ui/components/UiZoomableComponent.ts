@@ -197,14 +197,17 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     }
 
     public setContentScale(scale: number, needRevise: boolean): void {
-        const container = this._getContentsContainer();
-        container.setScaleX(scale);
-        container.setScaleY(scale);
+        const prevScale = this.getContentScale();
+        this._applyContentScale(scale);
 
+        let isRevised = false;
         if (needRevise) {
             if ((this._getBoundaryHeight()) && (this._getBoundaryWidth())) {
-                this._reviseContentScaleAndPosition();
+                isRevised = this._reviseContentScaleAndPosition(prevScale);
             }
+        }
+        if ((!isRevised) && (this.getContentScale() !== prevScale)) {
+            Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
         }
     }
     public getContentScale(): number {
@@ -352,15 +355,20 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
         newScale = Math.min(newScale, this._getMaxContentScale());
 
         if (newScale !== currentScale) {
-            const contents          = this._getContentsContainer();
-            const oldGlobalPoint    = contents.localToGlobal(focusPoint.x, focusPoint.y);
-            this.setContentScale(newScale, false);
+            const contents       = this._getContentsContainer();
+            const prevX          = contents.getX();
+            const prevY          = contents.getY();
+            const oldGlobalPoint = contents.localToGlobal(focusPoint.x, focusPoint.y);
+            this._applyContentScale(newScale);
 
-            const newGlobalPoint    = contents.localToGlobal(focusPoint.x, focusPoint.y);
-            this.setContentX(this.getContentX() - newGlobalPoint.x + oldGlobalPoint.x, false);
-            this.setContentY(this.getContentY() - newGlobalPoint.y + oldGlobalPoint.y, false);
+            const newGlobalPoint = contents.localToGlobal(focusPoint.x, focusPoint.y);
+            contents.setX(prevX - newGlobalPoint.x + oldGlobalPoint.x);
+            contents.setY(prevY - newGlobalPoint.y + oldGlobalPoint.y);
 
-            this._reviseContentScaleAndPosition();
+            const isRevised = this._reviseContentScaleAndPosition(currentScale);
+            if ((!isRevised) && ((contents.getX() !== prevX) || (contents.getY() !== prevY))) {
+                Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
+            }
         }
     }
 
@@ -435,20 +443,47 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
             this._getMaxContentY(),
         );
     }
-    private _reviseContentX(): void {
-        this.setContentX(this.getRevisedContentX(this.getContentX()), false);
+    private _applyContentScale(scale: number): boolean {
+        const container = this._getContentsContainer();
+        const prevScale = container.getScaleX();
+        container.setScaleX(scale);
+        container.setScaleY(scale);
+        return scale !== prevScale;
     }
-    private _reviseContentY(): void {
-        this.setContentY(this.getRevisedContentY(this.getContentY()), false);
+
+    private _reviseContentX(): boolean {
+        const contents = this._getContentsContainer();
+        const newX     = this.getRevisedContentX(this.getContentX());
+        if (newX !== contents.getX()) {
+            contents.setX(newX);
+            return true;
+        }
+        return false;
     }
-    private _reviseContentScaleAndPosition(): void {
-        let scale = this.getContentScale();
+    private _reviseContentY(): boolean {
+        const contents = this._getContentsContainer();
+        const newY     = this.getRevisedContentY(this.getContentY());
+        if (newY !== contents.getY()) {
+            contents.setY(newY);
+            return true;
+        }
+        return false;
+    }
+    private _reviseContentScaleAndPosition(initialScale?: number): boolean {
+        const prevScale = initialScale ?? this.getContentScale();
+        let scale       = this.getContentScale();
         scale = Math.max(scale, this._getMinContentScale());
         scale = Math.min(scale, this._getMaxContentScale());
-        this.setContentScale(scale, false);
+        this._applyContentScale(scale);
 
-        this._reviseContentX();
-        this._reviseContentY();
+        const isXChanged     = this._reviseContentX();
+        const isYChanged     = this._reviseContentY();
+        const isScaleChanged = this.getContentScale() !== prevScale;
+        if (isXChanged || isYChanged || isScaleChanged) {
+            Notifications_Dispatcher.dispatch("ZoomableContentsMoved");
+            return true;
+        }
+        return false;
     }
     private _checkAndReviseContentScaleAndPosition(needRevise: boolean): boolean {
         if (needRevise) {

@@ -127,6 +127,7 @@ function createTurnManager({ units, skills, skillCfgs, fund = 100000 }) {
     getCoGridIndexListOnMap: () => [],
     getFund() { return this.fund },
     setFund(value) { this.fund = value },
+    addAndValidateFund(offset) { this.fund += offset },
   }
   const war = {
     getPlayer: () => player,
@@ -320,6 +321,8 @@ test('all generated configurations migrate selfHpRecovery into instantPeriodic.u
       65000001: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 1, timing: 0 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 1, actCostMultiplierPct: 0 } },
       65001001: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 1, timing: 0 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 1, actCostMultiplierPct: 100 } },
       68000001: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 1, timing: 1 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 2, actCostMultiplierPct: 100 } },
+      68001001: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 1, timing: 1 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 2, actCostMultiplierPct: 100 } },
+      99990027: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 0, timing: 1 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 1, actCostMultiplierPct: 100 } },
     },
     B0000000: {
       11000001: { conditions: { coSkillAreaTypeId: 0, unitCategoryId: 1, tileCategoryId: 1, unitLoadedStateId: 1, timing: 1 }, selfHp: { conNeedOwnTile: null, conUnitActionStateId: null, actOffset: 2, actCostMultiplierPct: 100 } },

@@ -7,7 +7,6 @@ import {
     Ui_Types_UiCommonEventType,
     Ui_Types_UiComponentType,
     Ui_Components_UiContainer,
-    Ui_Components_UiContainerBase,
     Ui_Components_UiImage,
     Ui_Components_UiLabel,
     Ui_Components_UiLayout,
@@ -27,8 +26,8 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Types_UiSkin,
     type Ui_Types_UiSkinAttrs,
-    Ui_Utils_UiSizerHelpers,
-} from "../../internal.ts";
+    Ui_Utils_UiSkinAttrHelpers,
+} from "../../internalLegacy.ts";
 
 const UiSkinDefaultAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs = {
     x                 : 0,
@@ -242,16 +241,9 @@ function getNestedSkin(skin: Ui_Types_UiSkin.UiSkin): Ui_Types_UiSkin.UiSkin | u
     const nestedSkinName = skin.nestedSkinName;
     return nestedSkinName == null ? skin.nestedSkin : Helpers_Misc.getExisted(ResManager.getSkin(nestedSkinName));
 }
-export function getRevisedAttrValue<K extends keyof Ui_Types_UiSkinAttrs.UiSkinAttrs>(
-    oldSkinAttrs    : Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined,
-    newSkinAttrs    : Ui_Types_UiSkinAttrs.UiSkinAttrs,
-    key             : K,
-): { needChange: boolean, value: Ui_Types_UiSkinAttrs.UiSkinAttrs[K] } {
-    const newValue = newSkinAttrs[key];
-    return (oldSkinAttrs != null) && (oldSkinAttrs[key] == newValue)
-        ? { needChange : false,  value : undefined }
-        : { needChange : true,   value : newValue };
-}
+export const getRevisedAttrValue = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue;
+export const commonLoadSkinAttrs = Ui_Utils_UiSkinAttrHelpers.commonLoadSkinAttrs;
+export const commonLoadSkinAttrsForSizer = Ui_Utils_UiSkinAttrHelpers.commonLoadSkinAttrsForSizer;
 
 export function loadSkinStateRecursively(ui: Ui_Interfaces_IUiComponent.IUiComponent, state: Ui_Types_UiSkinState.UiSkinState): void {
     const skinInfo = Helpers_Misc.getExisted(ui.getSkinInfo());
@@ -277,81 +269,6 @@ function loadSkinAttrs(ui: Ui_Interfaces_IUiComponent.IUiComponent, state: strin
     //     throw new Error("asdf");
     // }
     // debugLoadedSkinAttrSet.add(ui);
-}
-export function commonLoadSkinAttrs(
-    ui              : Ui_Interfaces_IUiComponent.IUiComponent,
-    oldSkinAttrs    : Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined,
-    newSkinAttrs    : Ui_Types_UiSkinAttrs.UiSkinAttrs,
-): void {
-    const x             = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "x");
-    const y             = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "y");
-    const scaleX        = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleX");
-    const scaleY        = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleY");
-    const pivotX        = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetX");
-    const pivotY        = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetY");
-    const alpha         = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "alpha");
-    const visible       = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "visible");
-    const rotation      = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "rotation");
-    const width         = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "width");
-    const height        = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "height");
-    const touchEnabled  = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "touchEnabled");
-    const touchChildren = getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "touchChildren");
-    // if (width == null) {
-    //     warn(`IUiSkinLoader.loadSkinForComplexUi() width is not specified: ${JSON.stringify(attrs)}`);
-    //     width = 0;    // 指定默认宽度以避免子ui错乱
-    // }
-    // if (height == null) {
-    //     warn(`IUiSkinLoader.loadSkinForComplexUi() height is not specified: ${JSON.stringify(attrs)}`);
-    //     height = 0;   // 指定默认高度以避免子ui错乱
-    // }
-
-    (x.needChange)              && (ui.setX(Helpers_Misc.getExisted(x.value)));
-    (y.needChange)              && (ui.setY(Helpers_Misc.getExisted(y.value)));
-    (scaleX.needChange)         && (ui.setScaleX(Helpers_Misc.getExisted(scaleX.value)));
-    (scaleY.needChange)         && (ui.setScaleY(Helpers_Misc.getExisted(scaleY.value)));
-    (pivotX.needChange)         && (ui.setAnchorOffsetX(Helpers_Misc.getExisted(pivotX.value)));
-    (pivotY.needChange)         && (ui.setAnchorOffsetY(Helpers_Misc.getExisted(pivotY.value)));
-    (alpha.needChange)          && (ui.setAlpha(Helpers_Misc.getExisted(alpha.value)));
-    (visible.needChange)        && (ui.setIsVisible(!!visible.value));
-    (rotation.needChange)       && (ui.setRotationInDegree(Helpers_Misc.getExisted(rotation.value)));
-    (touchEnabled.needChange)   && (ui.setIsTouchEnabled(!!touchEnabled.value));
-    (touchChildren.needChange)  && (ui instanceof Ui_Components_UiContainerBase.UiContainerBase) && (ui.setIsTouchChildrenEnabled(!!touchChildren.value));
-
-    if (width.needChange) {
-        const rawValue  = width.value;
-        // if (ui instanceof UiContainer) {
-        //     ui.setUnscaledManualWidth(rawValue);
-        // } else {
-        //     (rawValue != null) && (ui.width = rawValue * ui.getScaleX());
-        // }
-        ui.setUnscaledManualWidth(rawValue);
-    }
-    if (height.needChange) {
-        const rawValue = height.value;
-        // if (ui instanceof UiContainer) {
-        //     ui.setUnscaledManualHeight(rawValue);
-        // } else {
-        //     (rawValue != null) && (ui.height = rawValue * ui.getScaleY());
-        // }
-        ui.setUnscaledManualHeight(rawValue);
-    }
-}
-export function commonLoadSkinAttrsForSizer(ui: Ui_Interfaces_IUiComponent.IUiComponent & Ui_Interfaces_IUiComponent.IUiComponent, oldSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined, newSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
-    // if ((width == null)                                     &&
-    //     ((attrs?.left == null) || (attrs?.right == null))
-    // ) {
-    //     warn(`IUiSkinLoader.loadSkinForComplexUiSizer() width is not specified: ${JSON.stringify(attrs)}`);
-    //     width = 0;    // 指定默认宽度以避免子ui错乱
-    // }
-    // if ((height == null)                                    &&
-    //     ((attrs?.top == null) || (attrs?.bottom == null))
-    // ) {
-    //     warn(`IUiSkinLoader.loadSkinForComplexUiSizer() height is not specified: ${JSON.stringify(attrs)}`);
-    //     height = 0;   // 指定默认高度以避免子ui错乱
-    // }
-
-    commonLoadSkinAttrs(ui, oldSkinAttrs, newSkinAttrs);
-    Ui_Utils_UiSizerHelpers.loadSizerOptions(ui, newSkinAttrs);
 }
 
 function mergeSkinAttrs(src: Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined, dst: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {

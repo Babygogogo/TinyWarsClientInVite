@@ -111,8 +111,8 @@ const runtime = (async () => {
         closedPanels.push(panel)
         runningPanels.delete(panel)
       },
-      getRunningPanel(panel) {
-        return runningPanels.has(panel) ? {} : null
+      checkIsPanelOpen(panel) {
+        return runningPanels.has(panel)
       },
     },
     Lang_TextType: {
@@ -124,6 +124,11 @@ const runtime = (async () => {
     },
     Users_Model: {
       getSelfUserId: () => selfUserId,
+    },
+    Logger: {
+      warn: () => {},
+      log: () => {},
+      error: () => {},
     },
     SinglePlayerWars_ProviderForDualWars: {
       getInnerWarForOuterWar: () => null,
@@ -155,21 +160,17 @@ const runtime = (async () => {
             const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
             const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
             registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveTimestamps)?.({
-              data: {
-                getErrorCode: () => 0,
-                getWorldSaveTimestamp: () => wsTs,
-                getWarSaveTimestamp: () => warTs,
-              },
+              getErrorCode: () => 0,
+              getWorldSaveTimestamp: () => wsTs,
+              getWarSaveTimestamp: () => warTs,
             })
           })
         } else if (msg.MsgRlwGetUserSaveFullData != null) {
           queueMicrotask(() => {
             registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveFullData)?.({
-              data: {
-                getErrorCode: () => 0,
-                getWorldSave: () => serverWorldSaveForPoll,
-                getWarSave: () => serverWarSaveForPoll,
-              },
+              getErrorCode: () => 0,
+              getWorldSave: () => serverWorldSaveForPoll,
+              getWarSave: () => serverWarSaveForPoll,
             })
           })
         }
@@ -185,7 +186,7 @@ const runtime = (async () => {
         dispatched.push({ type, payload })
         for (const l of notifyListeners) {
           if (l.type === type) {
-            l.callback.call(l.thisObj, { data: payload })
+            l.callback.call(l.thisObj, payload)
           }
         }
       },
@@ -196,9 +197,14 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
+    ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
     ['RogueLike_Mains_Provider', 'rogueLike/mains/Provider'],
   ]
 
@@ -210,7 +216,7 @@ const runtime = (async () => {
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -219,6 +225,7 @@ const runtime = (async () => {
     internal[name] = context.exports
   }
 
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
   internal.RogueLike_Mains_Gateway.init()
   internal.RogueLike_Mains_Provider.init()
 
@@ -395,9 +402,9 @@ test('checkHasValidWarSave rejects mismatched or stale signatures and openRlwFlo
   assert.ok(openedPanels.some(p => p.panel === 'RlwPostBattleConfirmPanel'))
 })
 
-test('RlwCampPanel uses 1-based levelId > 0 and GameFlow triggers reconnect recovery', () => {
+test('RlwCampPanel uses 1-based levelId > 0 and AppCore triggers reconnect recovery', () => {
   const campSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampPanel.ts', import.meta.url), 'utf8')
-  const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const appCoreSrc = readFileSync(new URL('../src/appSessions/AppCore.ts', import.meta.url), 'utf8')
   const allSkinsSrc = readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8')
 
   assert.ok(campSrc.includes('levelId > 0 ? RogueLike_Mains_Provider.getLevelMapRawData'), 'RlwCampPanel must require 1-based levelId > 0')
@@ -409,7 +416,7 @@ test('RlwCampPanel uses 1-based levelId > 0 and GameFlow triggers reconnect reco
   assert.equal(campSrc.includes('MsgRlwLeaveCamp'), false)
   assert.equal(campSrc.includes('CampShop'), false)
   assert.equal(allSkinsSrc.includes('_btnLeaveCamp'), false)
-  assert.ok(gameFlowSrc.includes('RogueLike_Mains_Provider.recoverOnReconnect()'), 'GameFlow must call recoverOnReconnect on reconnect login')
+  assert.ok(appCoreSrc.includes('RogueLike_Mains_Provider.recoverOnReconnect()'), 'AppCore must call recoverOnReconnect on reconnect login')
   assert.equal(campSrc.includes('MsgRlwConfirmLevelClear'), false, 'RlwCampPanel must not subscribe to MsgRlwConfirmLevelClear')
   assert.equal(campSrc.includes('MsgRlwDiscardPendingLevelClear'), false, 'RlwCampPanel must not subscribe to MsgRlwDiscardPendingLevelClear')
   const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
@@ -487,7 +494,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     origDispatch(type, payload)
     for (const l of notifyStubs.slice()) {
       if (l.type === type) {
-        l.callback.call(l.thisObj, { data: payload })
+        l.callback.call(l.thisObj, payload)
       }
     }
   }
@@ -530,7 +537,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -546,7 +553,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     const campPanel = new RlwCampPanelMod.Panel()
     campPanel.setPanelConfig('RlwCampPanel')
     for (const key of [
-      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+      '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
       '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
       '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
       '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
@@ -609,13 +616,13 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       currentLevelId: 2,
       postBattleTalentOfferArray: [101, 102, 103],
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
-      data: MsgRlwConfirmLevelClearS.fromJson({
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
+      MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsReward.toJson(),
         isLeaderboardEligible: true,
       }),
-    })
+    )
     await new Promise(resolve => setTimeout(resolve, 0))
 
     assert.equal(
@@ -676,13 +683,13 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       lockedCoEnergyTypeId: 1,
       currentLevelId: 2,
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.({
-      data: MsgRlwConfirmLevelClearS.fromJson({
+    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
+      MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsCompleted.toJson(),
         isLeaderboardEligible: false,
       }),
-    })
+    )
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
@@ -709,6 +716,7 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
 test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPanel preserves RlwCampPanel, and RlwTalentRewardPanel intercepts Esc', () => {
   const dictSrc = readFileSync(new URL('../src/gamePanels/Dict.ts', import.meta.url), 'utf8')
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const sceneSyncSrc = readFileSync(new URL('../src/uiBridges/LegacyScenePanelSync.ts', import.meta.url), 'utf8')
   const rewardSrc = readFileSync(new URL('../src/rogueLike/views/RlwTalentRewardPanel.ts', import.meta.url), 'utf8')
 
   const rewardMatch = dictSrc.match(/RlwTalentRewardPanel\s*:\s*\{[\s\S]*?\}/)
@@ -728,25 +736,48 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
   const gotoCampMatch = gameFlowSrc.match(/export function gotoRlwCampPanel\(\): void \{[\s\S]*?\}/)
   assert.ok(gotoCampMatch, 'gotoRlwCampPanel must exist in GameFlow.ts')
   assert.ok(
-    gotoCampMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampPanel])'),
-    'gotoRlwCampPanel must pass RlwCampPanel as exception to unloadAllWarsAndOpenCommonPanels',
+    gotoCampMatch[0].includes('"RlwCamp"'),
+    'gotoRlwCampPanel must transition NavigationStore to "RlwCamp"',
+  )
+
+  const campCaseMatch = sceneSyncSrc.match(/case "RlwCamp": \{[\s\S]*?\}/)
+  assert.ok(campCaseMatch, 'case "RlwCamp" must exist in LegacyScenePanelSync.ts')
+  assert.ok(
+    campCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampPanel])'),
+    'LegacyScenePanelSync must keep RlwCampPanel as exception when closing panels',
   )
 
   assert.ok(
     rewardSrc.includes('this._enableKeyEscapeToClosePanel('),
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
+  assert.ok(
+    gameFlowSrc.includes('AppSessions_NavigationStore.resetRoute(route, { force : true })'),
+    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetRoute',
+  )
+  assert.ok(
+    gameFlowSrc.includes('AppSessions_ActiveWarStore.clearActiveWar()'),
+    '_unloadAllWars must clear AppSessions_ActiveWarStore',
+  )
 })
 
 test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles Esc/Back cleanly', () => {
   const gameFlowSrc = readFileSync(new URL('../src/helpers/GameFlow.ts', import.meta.url), 'utf8')
+  const sceneSyncSrc = readFileSync(new URL('../src/uiBridges/LegacyScenePanelSync.ts', import.meta.url), 'utf8')
   const campaignListSrc = readFileSync(new URL('../src/rogueLike/views/RlwCampaignListPanel.ts', import.meta.url), 'utf8')
 
   const gotoCampaignListMatch = gameFlowSrc.match(/export function gotoRlwCampaignListPanel\(\): void \{[\s\S]*?\}/)
   assert.ok(gotoCampaignListMatch, 'gotoRlwCampaignListPanel must exist in GameFlow.ts')
   assert.ok(
-    gotoCampaignListMatch[0].includes('unloadAllWarsAndOpenCommonPanels([GamePanels_Dict.getDict().RlwCampaignListPanel])'),
-    'gotoRlwCampaignListPanel must pass RlwCampaignListPanel as exception to unloadAllWarsAndOpenCommonPanels',
+    gotoCampaignListMatch[0].includes('"RlwCampaignList"'),
+    'gotoRlwCampaignListPanel must transition NavigationStore to "RlwCampaignList"',
+  )
+
+  const campaignListCaseMatch = sceneSyncSrc.match(/case "RlwCampaignList": \{[\s\S]*?\}/)
+  assert.ok(campaignListCaseMatch, 'case "RlwCampaignList" must exist in LegacyScenePanelSync.ts')
+  assert.ok(
+    campaignListCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampaignListPanel])'),
+    'LegacyScenePanelSync must keep RlwCampaignListPanel as exception when closing panels',
   )
 
   const onReviewMatch = campaignListSrc.match(/private _onTouchedBtnReview\(\): void \{[\s\S]*?\n    \}/)
@@ -799,7 +830,7 @@ test('RlwRunSummaryPanel acts as read-only popup using default Esc/mask/back clo
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -995,7 +1026,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1004,7 +1035,7 @@ test('RlwCampPanel only exposes configured stage difficulties and sends selected
   const campPanel = new context.exports.Panel()
   campPanel.setPanelConfig('RlwCampPanel')
   for (const key of [
-    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
     '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelCoEnergyType',
     '_labelGold', '_labelTotalScore', '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelBonusSummary',
     '_labelNoOwned', '_listOwnedTalent', '_btnToggleOwnedListMode', '_listOwnedTalentBrief',
@@ -1238,7 +1269,7 @@ test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1247,7 +1278,7 @@ test('RlwCampPanel defaults to detailed owned-talent list and toggles brief list
   const campPanel = new context.exports.Panel()
   campPanel.setPanelConfig('RlwCampPanel')
   for (const key of [
-    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp',
+    '_btnBack', '_groupNavigator', '_labelSinglePlayer', '_labelRogueLike', '_labelCamp', '_btnAllTalents',
     '_labelProgress', '_groupCo', '_imgCoHead', '_labelCoName', '_labelGold', '_labelTotalScore',
     '_btnAbandonRun', '_groupTalent', '_labelOwnedTitle', '_labelNoOwned', '_groupMain', '_labelRightTitle', '_btnToggleRightMode',
     '_groupShop', '_labelNoShopItems', '_listShopTalent', '_listUnitAltTalent', '_groupShopActions', '_btnReroll', '_btnToggleUnitAltShop', '_groupNextLevel', '_listStageLevel', '_groupLevelDetail', '_zoomMap',
@@ -1327,8 +1358,8 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
   const ownedDictMatch = dictSrc.match(/RlwOwnedTalentListPanel\s*:\s*\{[\s\S]*?\}/)
   assert.ok(ownedDictMatch, 'RlwOwnedTalentListPanel entry must exist in Dict.ts')
   assert.ok(
-    ownedDictMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud2'),
-    'RlwOwnedTalentListPanel must use DisplayLayerId.Hud2',
+    ownedDictMatch[0].includes('Graphics_Constants.DisplayLayerId.Hud0'),
+    'RlwOwnedTalentListPanel must use DisplayLayerId.Hud0',
   )
 
   const noop = () => {}
@@ -1455,7 +1486,7 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -1521,6 +1552,7 @@ test('RlwTalentRewardPanel opens RlwOwnedTalentListPanel with owned talents and 
     ownedListPanel._btnPreviousPlayer = makeTrackedBtn()
     ownedListPanel._btnNextPlayer = makeTrackedBtn()
     ownedListPanel._btnToggleOwnedListMode = makeTrackedBtn()
+    ownedListPanel._btnAllTalents = makeTrackedBtn()
     ownedListPanel._btnClose = {}
     ownedListPanel._labelNoOwned = makeTrackedLabel()
     ownedListPanel._listOwnedTalent = makeTrackedList()
@@ -1714,7 +1746,7 @@ test('RlwCampPanel enables shop before Level 1 clear, defaults to shop when init
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1833,7 +1865,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
   const mgmtCtx = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -1923,7 +1955,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const listCtx = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -1951,7 +1983,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const cfgCtx = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -1992,12 +2024,12 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     const inputCfg = openedPanels.at(-1).data
     let closedInput = false
     const countBefore = sentMessages.length
-    inputCfg.callback({ getInputText: () => '1,2', closePanel: () => { closedInput = true } })
+    inputCfg.callback('1,2', () => { closedInput = true })
     assert.equal(floatErrors.includes('A0098'), true)
     assert.equal(closedInput, false)
     assert.equal(sentMessages.length, countBefore)
 
-    inputCfg.callback({ getInputText: () => '   ', closePanel: () => { closedInput = true } })
+    inputCfg.callback('   ', () => { closedInput = true })
     assert.equal(closedInput, true)
     assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [])
   } finally {
@@ -2115,7 +2147,7 @@ test('RlwLeaderboardPanel, RlwRunSummaryPanel, and RlwPostBattleConfirmPanel for
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -2323,7 +2355,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -2382,7 +2414,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     provider.getWorldSave = async () => wsNextDraw
     resetEvents()
     panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
-      data: { msg: { getWorldSave: () => wsNextDraw } },
+      msg: { getWorldSave: () => wsNextDraw },
     })
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(panel._isClosed, false)
@@ -2415,7 +2447,7 @@ test('RlwTalentRewardPanel supports multi-draw continuation and skip gold UI', a
     })
     resetEvents()
     panel._notifyListeners.find(v => v.type === 'MsgRlwClaimTalentReward').callback.call(panel, {
-      data: { msg: { getWorldSave: () => wsDone } },
+      msg: { getWorldSave: () => wsDone },
     })
     assert.equal(panel._isClosed, true)
     assert.deepEqual(flowEvents, ['gotoRlwCampPanel'])
@@ -2502,7 +2534,7 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },
@@ -2606,22 +2638,22 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentDrawCount).callback.call(panel)
     assert.equal(openedPanels[0].panel, 'CommonInputPanel')
-    openedPanels[0].data.callback({ getInputText: () => '99', closePanel: noop })
+    openedPanels[0].data.callback('99', noop)
     assert.equal(floatTexts.at(-1), 'A0098')
     assert.equal(rule.getPostBattleTalentDrawCount() ?? null, null)
-    openedPanels[0].data.callback({ getInputText: () => '2', closePanel: noop })
+    openedPanels[0].data.callback('2', noop)
     assert.equal(rule.getPostBattleTalentDrawCount(), 2)
     assert.equal(panel._labelPostBattleTalentDrawCount.text, '2')
     assert.equal(isMapModified, true)
 
-    openedPanels[0].data.callback({ getInputText: () => '', closePanel: noop })
+    openedPanels[0].data.callback('', noop)
     assert.equal(rule.getPostBattleTalentDrawCount(), null)
     assert.equal(panel._labelPostBattleTalentDrawCount.text, 'B0543 (1)')
 
     // Edit postBattleTalentChoiceCount -> 5
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyPostBattleTalentChoiceCount).callback.call(panel)
-    openedPanels[0].data.callback({ getInputText: () => '5', closePanel: noop })
+    openedPanels[0].data.callback('5', noop)
     assert.equal(rule.getPostBattleTalentChoiceCount(), 5)
     assert.equal(panel._labelPostBattleTalentChoiceCount.text, '5')
 
@@ -2637,7 +2669,7 @@ test('MeRlwMapDataPanel displays defaults and configures postBattleTalentDrawCou
     // Edit shopTalentSlotCount -> 0
     resetEvents()
     panel._uiListeners.find(v => v.ui === panel._groupModifyShopTalentSlotCount).callback.call(panel)
-    openedPanels[0].data.callback({ getInputText: () => '0', closePanel: noop })
+    openedPanels[0].data.callback('0', noop)
     assert.equal(rule.getShopTalentSlotCount(), 0)
     assert.equal(panel._labelShopTalentSlotCount.text, '0')
     await new Promise(resolve => setImmediate(resolve))
@@ -2891,7 +2923,7 @@ test('RlwCampPanel toggles unit-alt shop section beside reroll, binds all eligib
   const context = {
     exports: {},
     require(specifier) {
-      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
       assert.match(specifier, /\/proto\//)
       return proto
     },

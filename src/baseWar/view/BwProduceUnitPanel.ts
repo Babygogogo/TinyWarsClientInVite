@@ -33,7 +33,7 @@ import {
     Units_UnitViewPool,
     Units_Utils_Common,
     Units_Utils_Serialization,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import type { UnitProductionPermissions } from "../../proto/schema/CommonProto/Config/CoSkillCfg/Persistent/SelfTileCommonAttributes/UnitProductionPermissions.ts";
 
@@ -61,7 +61,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateSet",     callback : this._onNotifyBwPlannerStateChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,       callback : this._onTouchedBtnClose },
@@ -127,10 +126,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
-    }
-
-    private _onNotifyBwPlannerStateChanged(): void {
-        this.closePanel();
     }
 
     private _onTouchedBtnClose(): void {
@@ -450,7 +445,7 @@ function handleProduce(data: DataForUnitRenderer): void {
         return;
     }
 
-    if (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().BwProduceUnitPanel)) {
+    if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().BwProduceUnitPanel)) {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
         return;
     }

@@ -28,7 +28,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type MultiFreeRoom_Model_MfrRoomCreator,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     roomCreator : MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator;

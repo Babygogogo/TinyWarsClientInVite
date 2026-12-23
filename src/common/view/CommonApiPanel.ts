@@ -19,7 +19,7 @@ import {
     type Ui_Interfaces_IUiScroller,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const ContextTypeArray = [
     ExpressionParsers_Enums.ContextType.CustomCounter,

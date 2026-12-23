@@ -24,7 +24,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { WorldSave } from "../../proto/schema/CommonProto/RogueLike/WorldSave.ts";
 
 export type OpenData = void;

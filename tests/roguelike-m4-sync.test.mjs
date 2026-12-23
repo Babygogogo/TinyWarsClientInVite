@@ -67,6 +67,11 @@ const runtime = (async () => {
     Users_Model: {
       getSelfUserId: () => selfUserId,
     },
+    Logger: {
+      warn: () => {},
+      log: () => {},
+      error: () => {},
+    },
     SinglePlayerWars_ProviderForDualWars: {
       getInnerWarForOuterWar: () => null,
     },
@@ -105,9 +110,12 @@ const runtime = (async () => {
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['LocalData_Utils', 'localData/Utils'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
+    ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['RogueLike_Mains_Provider', 'rogueLike/mains/Provider'],
   ]
 
@@ -140,9 +148,9 @@ const runtime = (async () => {
   }
 })()
 
-test('LocalData_Utils returns IndexedDB version 8 and Gateway registers all 22 MsgRlw listeners', async () => {
+test('LocalData_Utils returns IndexedDB version 9 and Gateway registers all 22 MsgRlw listeners', async () => {
   const { internal, registeredListeners } = await runtime
-  assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 8)
+  assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 9)
 
   internal.RogueLike_Mains_Gateway.init()
   const codes = internal.Networks_MessageCodes.MessageCodes
@@ -336,10 +344,8 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   const unitAltListener = registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent)
   assert.ok(unitAltListener, 'MsgRlwShopBuyUnitAltTalent listener must be registered')
   await unitAltListener({
-    data: {
-      getErrorCode: () => 0,
-      getWorldSave: () => wsAfterUnitAlt,
-    },
+    getErrorCode: () => 0,
+    getWorldSave: () => wsAfterUnitAlt,
   })
   assert.equal(provider.getCachedWorldSave()?.getGold(), 300)
   assert.equal(provider.getCachedWarSave(), null)

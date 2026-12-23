@@ -3,16 +3,18 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules, loadModules } from './helpers/load-modules.mjs'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { loadLegacyInternalModules, loadModules } from './helpers/load-modules.mjs'
 
 const sourceDirectory = fileURLToPath(new URL('../src/', import.meta.url))
-const internalFile = path.join(sourceDirectory, 'internal.ts')
+const internalLegacyFile = path.join(sourceDirectory, 'internalLegacy.ts')
 
 const runtime = (async () => {
-  const loadInternal = await loadInternalModules({
+  const loadInternal = await loadLegacyInternalModules({
     window: { URL, Number, GAME_VERSION: 'Test' },
   })
-  const internal = await loadInternal(internalFile)
+  const internal = await loadInternal(internalLegacyFile)
   const loadProto = await loadModules(path.join(sourceDirectory, 'proto/schema/CommonProto/WarSerialization/SerialPlayer.ts'))
   const proto = {}
   for (const name of [
@@ -36,32 +38,66 @@ function makeMockGcData(proto, { coMap, skillMap, talentMap }) {
   }
 }
 
-test('RlwOwnedTalentListPanel redirects to SpwPlayerTalentPanel only for SingleCustomWar and SingleFreeWar', async () => {
+test('CommonCoListPanel routes talent button to SpwPlayerTalentPanel only for SingleCustomWar and SingleFreeWar', async () => {
   const { internal } = await runtime
   const dict = internal.GamePanels_Dict.getDict()
-  const redirect = dict.RlwOwnedTalentListPanel.redirect
-  assert.equal(typeof redirect, 'function')
+  const opened = []
+  const fakeInternal = {
+    ...internal,
+    GamePanels_Manager: {
+      openPanel(config, openData) {
+        opened.push({ config, openData })
+      },
+    },
+  }
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(sourceDirectory, 'common/view/CommonCoListPanel.ts'), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return fakeInternal
+      throw new Error(`Unexpected require: ${specifier}`)
+    },
+  }
+  vm.runInNewContext(compiled, context)
+  const CommonCoListPanelCls = context.exports.Panel
 
-  const scwWar = new internal.SingleCustomWars_War.War(false)
-  const sfwWar = new internal.SingleFreeWars_War.War(false)
-  const rlwWar = new internal.RogueLike_War.War(false)
-  const cmwWar = new internal.Campaigns_Wars_War.War(false)
-  const srwWar = new internal.SingleRankedWars_War.War(false)
+  const fakeGcData = { id: 'gc' }
+  const makeWar = (Ctor) => Object.assign(new Ctor(false), { getGcData: () => fakeGcData })
+  const scwWar = makeWar(internal.SingleCustomWars_War.War)
+  const sfwWar = makeWar(internal.SingleFreeWars_War.War)
+  const rlwWar = makeWar(internal.RogueLike_War.War)
+  const cmwWar = makeWar(internal.Campaigns_Wars_War.War)
+  const srwWar = makeWar(internal.SingleRankedWars_War.War)
 
-  const scwRedirect = redirect({ gameConfig: {}, war: scwWar, initialPlayerIndex: 2 })
-  assert.equal(scwRedirect?.config, dict.SpwPlayerTalentPanel)
-  assert.equal(scwRedirect?.openData.war, scwWar)
-  assert.equal(scwRedirect?.openData.initialPlayerIndex, 2)
+  const triggerTalentBtn = (war, previewingPlayerIndex) => {
+    opened.length = 0
+    const panel = Object.create(CommonCoListPanelCls.prototype)
+    panel.getOpenData = () => ({ war })
+    panel._getPreviewingPlayerIndex = () => previewingPlayerIndex
+    panel._onTouchedBtnTalent()
+    return opened[0] ?? null
+  }
 
-  const sfwRedirect = redirect({ gameConfig: {}, war: sfwWar, initialPlayerIndex: 1 })
-  assert.equal(sfwRedirect?.config, dict.SpwPlayerTalentPanel)
-  assert.equal(sfwRedirect?.openData.war, sfwWar)
-  assert.equal(sfwRedirect?.openData.initialPlayerIndex, 1)
+  const scwOpen = triggerTalentBtn(scwWar, 2)
+  assert.equal(scwOpen?.config, dict.SpwPlayerTalentPanel)
+  assert.equal(scwOpen?.openData.war, scwWar)
+  assert.equal(scwOpen?.openData.initialPlayerIndex, 2)
 
-  assert.equal(redirect({ gameConfig: {}, war: rlwWar, initialPlayerIndex: 1 }), null)
-  assert.equal(redirect({ gameConfig: {}, war: cmwWar, initialPlayerIndex: 1 }), null)
-  assert.equal(redirect({ gameConfig: {}, war: srwWar, initialPlayerIndex: 1 }), null)
-  assert.equal(redirect({ gameConfig: {}, ownedTalentArray: [] }), null)
+  const sfwOpen = triggerTalentBtn(sfwWar, 1)
+  assert.equal(sfwOpen?.config, dict.SpwPlayerTalentPanel)
+  assert.equal(sfwOpen?.openData.war, sfwWar)
+  assert.equal(sfwOpen?.openData.initialPlayerIndex, 1)
+
+  for (const war of [rlwWar, cmwWar, srwWar]) {
+    const otherOpen = triggerTalentBtn(war, 1)
+    assert.equal(otherOpen?.config, dict.RlwOwnedTalentListPanel)
+    assert.equal(otherOpen?.openData.gameConfig, fakeGcData)
+    assert.equal(otherOpen?.openData.war, war)
+    assert.equal(otherOpen?.openData.initialPlayerIndex, 1)
+  }
 
   const { checkCanEditWarTalents } = internal.SinglePlayerWar_View_SpwPlayerTalentPanel
   assert.equal(checkCanEditWarTalents(scwWar), true)

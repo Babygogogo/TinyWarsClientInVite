@@ -1,40 +1,115 @@
 import {
     Chat_Constants,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
-    Helpers_Collection,
-    Helpers_Misc,
+    Chat_Store,
     Logger,
+    UiBridges_AppUiBridge,
     Users_Model,
 } from "../internal.ts";
-import type { ChatMessage } from "../proto/schema/CommonProto/Chat/ChatMessage.ts";
+import { ChatMessage } from "../proto/schema/CommonProto/Chat/ChatMessage.ts";
 import type { ChatReadProgress } from "../proto/schema/CommonProto/Chat/ChatReadProgress.ts";
 
 type MessageDict                    = Map<number, ChatMessage[]>;
-const _allMessageDict               = new Map<Chat_Constants.ToCategoryId, MessageDict>();
-const _allProgressDict              = new Map<Chat_Constants.ToCategoryId, Map<number, number>>();
+let _cachedMessagesRef              : Chat_Store.ChatMessagesByCategoryMap | null = null;
+let _cachedLegacyAllMessageDict     : Map<Chat_Constants.ToCategoryId, MessageDict> = new Map();
+let _cachedLegacyMessageById        : Map<number, ChatMessage> = new Map();
 let _timestampForNextSetAllMessages = 0;
 
-export function setAllMessages(msgList: ChatMessage[]): void {
-    _allMessageDict.clear();
-
-    for (const msg of msgList || []) {
-        updateOnAddMessage(msg, false);
+function _ensureLegacyMessageCache(): void {
+    const messagesByCategory = Chat_Store.getSnapshot().messagesByCategory;
+    if (_cachedMessagesRef === messagesByCategory) {
+        return;
     }
+
+    _cachedMessagesRef = messagesByCategory;
+    const nextAllDict = new Map<Chat_Constants.ToCategoryId, MessageDict>();
+    const nextById = new Map<number, ChatMessage>();
+
+    for (const [toCategory, targetMap] of messagesByCategory) {
+        const legacyTargetMap: MessageDict = new Map();
+        for (const [toTarget, snapshots] of targetMap) {
+            const msgList = snapshots.map((snap) => {
+                const msg = ChatMessage.fromJson({
+                    messageId  : snap.messageId,
+                    fromUserId : snap.fromUserId,
+                    toCategory : snap.toCategory,
+                    toTarget   : snap.toTarget,
+                    content    : snap.content,
+                    timestamp  : snap.timestamp,
+                });
+                nextById.set(snap.messageId, msg);
+                return msg;
+            });
+            legacyTargetMap.set(toTarget, msgList);
+        }
+        nextAllDict.set(toCategory, legacyTargetMap);
+    }
+
+    _cachedLegacyAllMessageDict = nextAllDict;
+    _cachedLegacyMessageById = nextById;
+}
+
+function _toMessageBucketEntry(msg: ChatMessage): (Chat_Store.ChatMessageBucketEntry & { readonly isSentBySelf: boolean }) | null {
+    const fromUserId = msg.getFromUserId();
+    if (fromUserId == null) {
+        Logger.warn(`ChatModel.updateOnAddMessage() invalid msg!`, msg);
+        return null;
+    }
+
+    const msgToCategory = msg.getToCategory() as Chat_Constants.ToCategoryId;
+    const msgToTarget   = msg.getToTarget();
+    const isSentBySelf  = Users_Model.getSelfUserId() === fromUserId;
+    let bucketTarget: number;
+
+    if (
+        (msgToCategory === Chat_Constants.ToCategoryId.PublicChannel)
+        || (msgToCategory === Chat_Constants.ToCategoryId.WarAndTeam)
+        || (msgToCategory === Chat_Constants.ToCategoryId.WarAndSelf)
+        || (msgToCategory === Chat_Constants.ToCategoryId.McrRoom)
+        || (msgToCategory === Chat_Constants.ToCategoryId.MfrRoom)
+        || (msgToCategory === Chat_Constants.ToCategoryId.CcrRoom)
+        || (msgToCategory === Chat_Constants.ToCategoryId.MapReview)
+    ) {
+        bucketTarget = msgToTarget;
+    } else if (msgToCategory === Chat_Constants.ToCategoryId.Private) {
+        bucketTarget = isSentBySelf ? msgToTarget : fromUserId;
+    } else {
+        Logger.warn(`ChatModel.updateOnAddMessage() invalid msg!`, msg);
+        return null;
+    }
+
+    return {
+        toCategory   : msgToCategory,
+        bucketTarget : bucketTarget,
+        isSentBySelf : isSentBySelf,
+        message      : {
+            messageId  : msg.getMessageId(),
+            fromUserId : fromUserId,
+            toCategory : msgToCategory,
+            toTarget   : msgToTarget,
+            content    : msg.getContent() ?? "",
+            timestamp  : msg.getTimestamp(),
+        },
+    };
+}
+
+export function setAllMessages(msgList: ChatMessage[]): void {
+    const entries: Chat_Store.ChatMessageBucketEntry[] = [];
+    for (const msg of msgList || []) {
+        const entry = _toMessageBucketEntry(msg);
+        if (entry != null) {
+            entries.push({
+                toCategory   : entry.toCategory,
+                bucketTarget : entry.bucketTarget,
+                message      : entry.message,
+            });
+        }
+    }
+    Chat_Store.setAllMessages(entries);
 }
 
 export function getMessage(messageId: number): ChatMessage | null {
-    for (const [, dict] of _allMessageDict) {
-        for (const [, messageArray] of dict) {
-            for (const message of messageArray) {
-                if (message.getMessageId() === messageId) {
-                    return message;
-                }
-            }
-        }
-    }
-    return null;
+    _ensureLegacyMessageCache();
+    return _cachedLegacyMessageById.get(messageId) ?? null;
 }
 
 export function setTimestampForNextReqAllMessages(timestamp: number): void {
@@ -45,175 +120,69 @@ export function getTimestampForNextReqAllMessages(): number {
 }
 
 export function updateOnAddMessage(msg: ChatMessage, showFloatText: boolean): void {
-    const fromUserId = msg.getFromUserId();
-    if (fromUserId == null) {
-        Logger.warn(`ChatModel.updateOnAddMessage() invalid msg!`, msg);
-    } else {
-        const msgToCategory = msg.getToCategory();
-        const msgToTarget   = msg.getToTarget();
-        const msgContent    = msg.getContent();
-        const isSentBySelf  = Users_Model.getSelfUserId() === fromUserId;
+    const entry = _toMessageBucketEntry(msg);
+    if (entry == null) {
+        return;
+    }
 
-        if (msgToCategory === Chat_Constants.ToCategoryId.PublicChannel) {
-            addMessage(Chat_Constants.ToCategoryId.PublicChannel, msg, msgToTarget);
+    Chat_Store.addMessage(entry.toCategory, entry.bucketTarget, entry.message);
 
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.WarAndTeam) {
-            addMessage(Chat_Constants.ToCategoryId.WarAndTeam, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-            }
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.WarAndSelf) {
-            addMessage(Chat_Constants.ToCategoryId.WarAndSelf, msg, msgToTarget);
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.Private) {
-            if (isSentBySelf) {
-                addMessage(Chat_Constants.ToCategoryId.Private, msg, msgToTarget);
-            } else {
-                addMessage(Chat_Constants.ToCategoryId.Private, msg, fromUserId);
-                if ((showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                    Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-                }
-            }
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.McrRoom) {
-            addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-            }
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.MfrRoom) {
-            addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-            }
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.CcrRoom) {
-            addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-            }
-
-        } else if (msgToCategory === Chat_Constants.ToCategoryId.MapReview) {
-            addMessage(msgToCategory, msg, msgToTarget);
-            if ((!isSentBySelf) && (showFloatText) && (!GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().ChatPanel))) {
-                Users_Model.getUserNickname(fromUserId).then(name => FloatText.show(`💬${name}: ${msgContent}`));
-            }
-
-        } else {
-            Logger.warn(`ChatModel.updateOnAddMessage() invalid msg!`, msg);
+    const { toCategory, isSentBySelf, message } = entry;
+    if (
+        (toCategory === Chat_Constants.ToCategoryId.WarAndTeam)
+        || (toCategory === Chat_Constants.ToCategoryId.Private)
+        || (toCategory === Chat_Constants.ToCategoryId.McrRoom)
+        || (toCategory === Chat_Constants.ToCategoryId.MfrRoom)
+        || (toCategory === Chat_Constants.ToCategoryId.CcrRoom)
+        || (toCategory === Chat_Constants.ToCategoryId.MapReview)
+    ) {
+        if ((!isSentBySelf) && showFloatText && (!UiBridges_AppUiBridge.isChatPanelOpen())) {
+            const msgContent = msg.getContent();
+            Users_Model.getUserNickname(message.fromUserId).then(name => UiBridges_AppUiBridge.showToast(`💬${name}: ${msgContent}`));
         }
     }
 }
 
 export function updateOnDeleteMessage(messageId: number): void {
-    for (const [, messageDict] of _allMessageDict) {
-        for (const [, messageArray] of messageDict) {
-            Helpers_Collection.deleteElementFromList2(messageArray, v => v.getMessageId() === messageId);
-        }
-    }
+    Chat_Store.deleteMessage(messageId);
 }
 
 export function getMessagesForCategory(toCategory: Chat_Constants.ToCategoryId): MessageDict {
-    if (!_allMessageDict.has(toCategory)) {
-        _allMessageDict.set(toCategory, new Map());
-    }
-    return Helpers_Misc.getExisted(_allMessageDict.get(toCategory));
+    _ensureLegacyMessageCache();
+    return _cachedLegacyAllMessageDict.get(toCategory) ?? new Map();
 }
 export function getLatestMessageTimestamp(toCategory: Chat_Constants.ToCategoryId, toTarget: number): number {
-    const messageList = getMessagesForCategory(toCategory).get(toTarget) || [];
-    return messageList[messageList.length - 1]?.getTimestamp() ?? 0;
+    return Chat_Store.selectLatestMessageTimestamp(Chat_Store.getSnapshot(), toCategory, toTarget);
 }
 
 export function resetAllReadProgress(list: ChatReadProgress[]): void {
-    _allProgressDict.clear();
-    for (const p of list || []) {
-        setReadProgress(p);
-    }
+    Chat_Store.resetAllReadProgress((list || []).map(p => ({
+        toCategory : p.getToCategory() as Chat_Constants.ToCategoryId,
+        toTarget   : p.getToTarget(),
+        timestamp  : p.getTimestamp(),
+    })));
 }
 export function setReadProgress(progress: ChatReadProgress): void {
-    const toCategory    = progress.getToCategory();
-    const toTarget      = progress.getToTarget();
-    const timestamp     = progress.getTimestamp();
-    const subDict       = _allProgressDict.get(toCategory);
-    if (subDict) {
-        subDict.set(toTarget, timestamp);
-    } else {
-        _allProgressDict.set(toCategory, new Map<number, number>([[toTarget, timestamp]]));
-    }
+    Chat_Store.setReadProgress({
+        toCategory : progress.getToCategory() as Chat_Constants.ToCategoryId,
+        toTarget   : progress.getToTarget(),
+        timestamp  : progress.getTimestamp(),
+    });
 }
 export function getReadProgressTimestamp(toCategory: Chat_Constants.ToCategoryId, toTarget: number): number {
-    const subDict = _allProgressDict.get(toCategory);
-    return subDict
-        ? subDict.get(toTarget) || 0
-        : 0;
+    return Chat_Store.selectReadProgressTimestamp(Chat_Store.getSnapshot(), toCategory, toTarget);
 }
 
 export function checkHasUnreadMessage(): boolean {
-    for (const [toCategory, dict] of _allMessageDict) {
-        for (const [toTarget ] of dict) {
-            if (checkHasUnreadMessageForTarget(toCategory, toTarget)) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return Chat_Store.getSnapshot().hasAnyUnread;
 }
 export function checkHasUnreadMessageForTarget(toCategory: Chat_Constants.ToCategoryId, toTarget: number): boolean {
-    const messages  = getMessagesForCategory(toCategory).get(toTarget) || [];
-    const length    = messages.length;
-    if (!length) {
-        return false;
-    } else {
-        return getReadProgressTimestamp(toCategory, toTarget) < messages[length - 1].getTimestamp();
-    }
+    return Chat_Store.selectHasUnreadForTarget(Chat_Store.getSnapshot(), toCategory, toTarget);
 }
 export function checkHasUnreadMessageForMainCategory(mainCategory: Chat_Constants.MainCategoryId): boolean {
-    if (mainCategory === Chat_Constants.MainCategoryId.PublicChannel) {
-        return checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.PublicChannel, null);
-
-    } else if (mainCategory === Chat_Constants.MainCategoryId.War) {
-        return checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.WarAndTeam, null);
-
-    } else if (mainCategory === Chat_Constants.MainCategoryId.Room) {
-        return (checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.CcrRoom, null))
-            || (checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.McrRoom, null))
-            || (checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.MfrRoom, null));
-
-    } else if (mainCategory === Chat_Constants.MainCategoryId.Following) {
-        return checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.Private, toTarget => Users_Model.checkIsFollowingUser(toTarget));
-
-    } else if (mainCategory === Chat_Constants.MainCategoryId.Stranger) {
-        return checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.Private, toTarget => !Users_Model.checkIsFollowingUser(toTarget));
-
-    } else if (mainCategory === Chat_Constants.MainCategoryId.MapReview) {
-        return checkHasUnreadMessageForChatCategory(Chat_Constants.ToCategoryId.MapReview, null);
-
-    } else {
-        throw Helpers_Misc.newError(`Invalid mainCategory: ${mainCategory}`);
-    }
-}
-function checkHasUnreadMessageForChatCategory(category: Chat_Constants.ToCategoryId, predicate: ((toTarget: number) => boolean) | null): boolean {
-    for (const [toTarget] of getMessagesForCategory(category)) {
-        if (((predicate == null) || (predicate(toTarget)))      &&
-            (checkHasUnreadMessageForTarget(category, toTarget))
-        ) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-function addMessage(toCategory: Chat_Constants.ToCategoryId, msg: ChatMessage, toTarget: number): void {
-    const dict = _allMessageDict.get(toCategory);
-    if (!dict) {
-        _allMessageDict.set(toCategory, new Map<number, ChatMessage[]>([[toTarget, [msg]]]));
-    } else {
-        if (dict.has(toTarget)) {
-            Helpers_Misc.getExisted(dict.get(toTarget)).push(msg);
-        } else {
-            dict.set(toTarget, [msg]);
-        }
-    }
+    return Chat_Store.selectHasUnreadForMainCategory(
+        Chat_Store.getSnapshot(),
+        new Set(Users_Model.getFollowingUserIdArray() ?? []),
+        mainCategory,
+    );
 }

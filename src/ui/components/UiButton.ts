@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiButton extends Ui_Components_UiContainer.UiContainer implements Ui_Interfaces_IUiButton.IUiButton {
     private readonly _labelDisplay? : Ui_Interfaces_IUiLabel.IUiLabel;

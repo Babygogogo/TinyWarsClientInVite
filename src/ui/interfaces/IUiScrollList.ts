@@ -4,7 +4,7 @@ import {
     type Ui_Interfaces_IUiScrollerBase,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiScrollList<DataForRenderer extends Ui_Types_UiListItemData.UiListItemData> extends Ui_Interfaces_IUiScrollerBase.IUiScrollerBase {
     initViewport(viewport: Ui_Interfaces_IUiList.IUiList<DataForRenderer>): void;

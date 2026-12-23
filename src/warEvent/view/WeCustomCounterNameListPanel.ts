@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { IdAndName } from "../../proto/schema/CommonProto/Structure/IdAndName.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
@@ -169,8 +169,8 @@ class CustomCounterRenderer extends Ui_Components_UiListItemRenderer.UiListItemR
             tips         : Lang_Utils.getText(Lang_TextType.TextType.A0659),
             canBeEmpty   : true,
             isMultiLine  : false,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

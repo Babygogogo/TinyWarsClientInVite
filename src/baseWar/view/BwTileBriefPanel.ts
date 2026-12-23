@@ -3,7 +3,6 @@ import {
     Destructions_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     Notifications_Dispatcher,
@@ -18,13 +17,12 @@ import {
     WarTypes_Constants,
     WarTypes_Utils,
     type BaseWar_Model_War,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const _IMAGE_SOURCE_HP      = `c04_t10_s00_f00`;
 const _IMAGE_SOURCE_CAPTURE = `c04_t10_s04_f00`;
@@ -58,7 +56,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             // { type: NotifyType.GlobalTouchBegin,            callback: this._onNotifyGlobalTouchBegin },
             // { type: NotifyType.GlobalTouchMove,             callback: this._onNotifyGlobalTouchMove },
             { type : "BwCursorGridIndexChanged",        callback : this._onNotifyBwCursorGridIndexChanged },
-            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateChanged },
+            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
             { type : "BwTileChanged",                   callback : this._onNotifyMeTileChanged },
             { type : "BwTileIsHighlightedChanged",      callback : this._onNotifyTileIsHighlightedChanged },
             { type : "BwTileBuffChanged",               callback : this._onNotifyTileBuffChanged },
@@ -106,31 +104,29 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // private _onNotifyGlobalTouchMove(e: egret.Event): void {
     //     this._adjustPositionOnTouch(e.data);
     // }
-    private _onNotifyBwCursorGridIndexChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]>): void {
+    private _onNotifyBwCursorGridIndexChanged(data: Notifications_Mapping.Mapping["BwCursorGridIndexChanged"]): void {
         const war = this.getOpenData()?.war;
         if (!war?.getIsRunning()) {
             return;
         }
 
-        const data = Helpers_Misc.getExisted(e.data);
         if (data.cursor === war.getCursor()) {
             this._updateView();
         }
     }
-    private _onNotifyActionPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
         const war = this.getOpenData()?.war;
-        if (!war?.getIsRunning()) {
+        if ((war == null) || (data.war !== war) || (!war.getIsRunning())) {
             return;
         }
 
-        const planner = war.getActionPlanner();
-        if ((planner?.getPreviousStateId() === ActionPlanners_Constants.StateId.ExecutingAction)    &&
-            (planner.getStateId() !== ActionPlanners_Constants.StateId.ExecutingAction)
+        if ((data.prevStateId === ActionPlanners_Constants.StateId.ExecutingAction) &&
+            (data.stateId !== ActionPlanners_Constants.StateId.ExecutingAction)
         ) {
             this._updateView();
         }
     }
-    private _onNotifyMeTileChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwTileChanged"]>): void {
+    private _onNotifyMeTileChanged(data: Notifications_Mapping.Mapping["BwTileChanged"]): void {
         const war = this.getOpenData()?.war;
         if (!war?.getIsRunning()) {
             return;
@@ -141,7 +137,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (Helpers_Misc.getExisted(e.data).gridIndex.checkIsEqual(gridIndex)) {
+        if (data.gridIndex.checkIsEqual(gridIndex)) {
             this._updateView();
         }
     }
@@ -153,7 +149,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateTileView();
     }
-    private _onNotifyTileBuffChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwTileBuffChanged"]>): void {
+    private _onNotifyTileBuffChanged(data: Notifications_Mapping.Mapping["BwTileBuffChanged"]): void {
         const war = this.getOpenData()?.war;
         if (!war?.getIsRunning()) {
             return;
@@ -164,7 +160,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if ((Helpers_Misc.getExisted(e.data)).tile === war.getTileMap().getTile(gridIndex)) {
+        if (data.tile === war.getTileMap().getTile(gridIndex)) {
             this._updateTileView();
         }
     }
@@ -192,9 +188,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateLabelName();
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         const war = this.getOpenData()?.war;
-        if ((!war?.getIsRunning()) || (Helpers_Misc.getExisted(e.data).war !== war)) {
+        if ((!war?.getIsRunning()) || (data.war !== war)) {
             return;
         }
 

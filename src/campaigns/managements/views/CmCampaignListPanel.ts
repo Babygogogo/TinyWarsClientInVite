@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     Campaigns_Managements_Provider,
     Campaigns_Mains_Provider,
@@ -12,14 +11,13 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../../internal.ts";
+} from "../../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -147,8 +145,8 @@ class CampaignRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgCmSetCampaignName(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCmSetCampaignName"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCmSetCampaignName(payload: Notifications_Mapping.Mapping["MsgCmSetCampaignName"]): void {
+        const data = payload.msg;
         if ((data.getCampaignId() ?? 0) === this.getOpenData()?.campaignId) {
             this._updateLabelName();
         }

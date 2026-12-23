@@ -1,15 +1,15 @@
 import {
+    AppSessions_LocalSettingsStore,
     Notifications_Dispatcher,
     Sounds_Constants,
-    Egret_Egret,
     Utils_ClientErrorCode,
     Logger,
     Sounds_Utils,
+    Helpers_AssetLoader,
     Helpers_Misc,
     LocalData_Storage,
-    Egret_Res,
     Lang_Utils,
-    FloatText,
+    UiBridges_AppUiBridge,
     CoSkills_Constants,
     Lang_Constants, Lang_TextType,
     type BaseWar_Model_War,
@@ -29,7 +29,7 @@ type OngoingLongSfxData = {
     sourceNode          : AudioBufferSourceNode | null;
     concurrentCount     : number;
     buffer              : AudioBuffer;
-    timeoutId           : number | null;
+    timeoutId           : ReturnType<typeof setTimeout> | null;
     isStarted           : boolean;
 };
 
@@ -118,7 +118,7 @@ export async function init(): Promise<void> {
         _shortSfxGain.connect(_mainGain);
         _longSfxMainGain.connect(_mainGain);
     } catch (e) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0196));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0196));
     }
 
     _initMainMute();
@@ -127,6 +127,16 @@ export async function init(): Promise<void> {
     _initBgmVolume();
     _initEffectMute();
     _initEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({
+        audio : {
+            isMainMute   : getIsMainMute(),
+            mainVolume   : getMainVolume(),
+            isBgmMute    : getIsBgmMute(),
+            bgmVolume    : getBgmVolume(),
+            isEffectMute : getIsEffectMute(),
+            effectVolume : getEffectVolume(),
+        },
+    });
 
     Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, null);
     // playBgm(GameConfig.BgmSfxCode.Lobby);
@@ -209,6 +219,7 @@ export function setIsMainMute(isMute: boolean, isForce = false): void {
 
     _mainMute = isMute;
     _updateMainVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isMainMute : _mainMute } });
 }
 export function setIsMainMuteToStore(): void {
     LocalData_Storage.setIsSoundMainMute(getIsMainMute());
@@ -228,6 +239,7 @@ export function setMainVolume(volume: number, isForce = false): void {
 
     _mainVolume = volume;
     _updateMainVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { mainVolume : _mainVolume } });
 }
 export function setMainVolumeToStore(): void {
     LocalData_Storage.setSoundMainVolume(getMainVolume());
@@ -236,7 +248,7 @@ export function getMainVolume(): number {
     return _mainVolume;
 }
 function _getRevisedMainVolume(): number {
-    return (getIsMainMute() ? 0 : getMainVolume()) * (Egret_Egret.Capabilities.isMobile ? 0.5 : 1);
+    return (getIsMainMute() ? 0 : getMainVolume()) * (Helpers_Misc.checkIsMobile() ? 0.5 : 1);
 }
 
 function _updateMainVolume(): void {
@@ -256,6 +268,7 @@ export function setIsBgmMute(isMute: boolean): void {
 
     _bgmMute = isMute;
     _updateBgmVolumeForNormal();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isBgmMute : _bgmMute } });
 }
 export function setIsBgmMuteToStore(): void {
     LocalData_Storage.setIsSoundBgmMute(getIsBgmMute());
@@ -275,6 +288,7 @@ export function setBgmVolume(volume: number): void {
 
     _bgmVolume = volume;
     _updateBgmVolumeForNormal();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { bgmVolume : _bgmVolume } });
 }
 export function setBgmVolumeToStore(): void {
     LocalData_Storage.setSoundBgmVolume(getBgmVolume());
@@ -379,6 +393,7 @@ export function setIsEffectMute(isMute: boolean): void {
     _effectMute = isMute;
     _updateShortEffectVolume();
     _updateLongEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isEffectMute : _effectMute } });
 }
 export function setIsEffectMuteToStore(): void {
     LocalData_Storage.setIsSoundEffectMute(getIsEffectMute());
@@ -399,6 +414,7 @@ export function setEffectVolume(volume: number): void {
     _effectVolume = volume;
     _updateShortEffectVolume();
     _updateLongEffectVolume();
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { effectVolume : _effectVolume } });
 }
 export function setEffectVolumeToStore(): void {
     LocalData_Storage.setSoundEffectVolume(getEffectVolume());
@@ -538,7 +554,7 @@ async function doPlayLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<vo
 
         const timeoutId = ongoingData.timeoutId;
         if (timeoutId != null) {
-            Egret_Egret.clearTimeout(timeoutId);
+            globalThis.clearTimeout(timeoutId);
             ongoingData.timeoutId = null;
         }
 
@@ -601,11 +617,11 @@ async function doFadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise
         gain.exponentialRampToValueAtTime(0.01, currentTime + _UNIT_MOVE_FADEOUT_TIME);
 
         const timeoutId = data.timeoutId;
-        if (timeoutId) {
-            Egret_Egret.clearTimeout(timeoutId);
+        if (timeoutId != null) {
+            globalThis.clearTimeout(timeoutId);
         }
 
-        data.timeoutId = Egret_Egret.setTimeout(
+        data.timeoutId = globalThis.setTimeout(
             () => {
                 const sourceNode = data.sourceNode;
                 if (data.isStarted) {
@@ -616,7 +632,6 @@ async function doFadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise
                 data.timeoutId  = null;
                 data.sourceNode = null;
             },
-            null,
             _UNIT_MOVE_FADEOUT_TIME * 1000,
         );
     }
@@ -697,14 +712,7 @@ async function loadAudioBuffer(fullName: string): Promise<AudioBuffer | null> {
         return null;
     }
 
-    const arrayBuffer: AuxiliaryTypes_AuxiliaryTypes.Undefinable<ArrayBuffer> = await Egret_Res.getResByUrl(
-        fullName,
-        () => {
-            // nothing to do.
-        },
-        null,
-        Egret_Res.ResourceItemHelper.TYPE_BIN,
-    );
+    const arrayBuffer = await Helpers_AssetLoader.fetchBinary(fullName);
     if (!arrayBuffer) {
         return null;
     }

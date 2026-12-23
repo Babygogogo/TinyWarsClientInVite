@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { loadInternalModules } from "./helpers/load-modules.mjs";
+
+const internalPath = new URL("../src/internal.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+
+function extractCssBlock(html, selectorPattern) {
+    const match = html.match(selectorPattern);
+    assert.ok(match, `Expected CSS block matching ${selectorPattern}`);
+    return match[1];
+}
+
+function extractCssVarNumber(rootBlock, varName) {
+    const match = rootBlock.match(new RegExp(`${varName}\\s*:\\s*(\\d+)\\s*;`));
+    assert.ok(match, `Expected CSS custom property ${varName} in :root`);
+    return Number(match[1]);
+}
+
+async function loadBridge() {
+    const load = await loadInternalModules();
+    const internal = await load(internalPath);
+    const bridge = internal.UiBridges_CanvasSurfaceBridge;
+    assert.ok(bridge, "Expected UiBridges_CanvasSurfaceBridge export on internal.ts");
+    bridge.resetForTest();
+    return bridge;
+}
+
+test("index.html defines fixed 5-layer DOM skeleton with strictly increasing z-index tokens and pointer-events contracts", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+
+    const rootBlock = extractCssBlock(html, /:root\s*\{([^}]*)\}/);
+    const zCanvas = extractCssVarNumber(rootBlock, "--tw-z-canvas");
+    const zLegacyInput = extractCssVarNumber(rootBlock, "--tw-z-legacy-input");
+    const zLegacyTouch = extractCssVarNumber(rootBlock, "--tw-z-legacy-touch");
+    const zUiRoot = extractCssVarNumber(rootBlock, "--tw-z-ui-root");
+    const zModalRoot = extractCssVarNumber(rootBlock, "--tw-z-modal-root");
+    const zLoading = extractCssVarNumber(rootBlock, "--tw-z-loading");
+
+    assert.equal(zCanvas, 0);
+    assert.equal(zLegacyInput, 10);
+    assert.equal(zLegacyTouch, 15);
+    assert.equal(zUiRoot, 20);
+    assert.equal(zModalRoot, 30);
+    assert.equal(zLoading, 10000);
+    assert.ok(
+        zCanvas < zLegacyInput
+        && zLegacyInput < zLegacyTouch
+        && zLegacyTouch < zUiRoot
+        && zUiRoot < zModalRoot
+        && zModalRoot < zLoading,
+        "Expected z-index tokens to be strictly monotonically increasing",
+    );
+
+    const egretRule = extractCssBlock(html, /\.egret-player\s*\{([^}]*)\}/);
+    assert.match(egretRule, /position\s*:\s*fixed\s*;/);
+    assert.match(egretRule, /inset\s*:\s*0\s*;/);
+    assert.match(egretRule, /z-index\s*:\s*var\(--tw-z-canvas\)\s*;/);
+    assert.match(egretRule, /touch-action\s*:\s*none\s*;/);
+
+    const textInputRule = extractCssBlock(html, /#TextInputContainer\s*\{([^}]*)\}/);
+    assert.match(textInputRule, /position\s*:\s*fixed\s*;/);
+    assert.match(textInputRule, /z-index\s*:\s*var\(--tw-z-legacy-input\)\s*;/);
+    assert.match(textInputRule, /pointer-events\s*:\s*none\s*;/);
+
+    const touchLayerRule = extractCssBlock(html, /#TransparentTouchLayer\s*\{([^}]*)\}/);
+    assert.match(touchLayerRule, /position\s*:\s*fixed\s*;/);
+    assert.match(touchLayerRule, /z-index\s*:\s*var\(--tw-z-legacy-touch\)\s*;/);
+    assert.match(touchLayerRule, /pointer-events\s*:\s*none\s*;/);
+
+    const sharedRootsRule = extractCssBlock(html, /#tw-ui-root,\s*#tw-modal-root\s*\{([^}]*)\}/);
+    assert.match(sharedRootsRule, /position\s*:\s*fixed\s*;/);
+    assert.match(sharedRootsRule, /inset\s*:\s*0\s*;/);
+    assert.match(sharedRootsRule, /pointer-events\s*:\s*none\s*;/);
+    assert.match(sharedRootsRule, /overflow\s*:\s*hidden\s*;/);
+
+    const uiRootRule = extractCssBlock(html, /\}\s*#tw-ui-root\s*\{([^}]*)\}/);
+    assert.match(uiRootRule, /z-index\s*:\s*var\(--tw-z-ui-root\)\s*;/);
+
+    const modalRootRule = extractCssBlock(html, /\}\s*#tw-modal-root\s*\{([^}]*)\}/);
+    assert.match(modalRootRule, /z-index\s*:\s*var\(--tw-z-modal-root\)\s*;/);
+
+    const loadingRule = extractCssBlock(html, /#outLoadingLayer\s*\{([^}]*)\}/);
+    assert.match(loadingRule, /position\s*:\s*fixed\s*;/);
+    assert.match(loadingRule, /inset\s*:\s*0\s*;/);
+    assert.match(loadingRule, /z-index\s*:\s*var\(--tw-z-loading\)\s*;/);
+
+    const bodyStart = html.indexOf("<body>");
+    assert.ok(bodyStart >= 0, "Expected <body> in index.html");
+    const bodyHtml = html.slice(bodyStart);
+
+    const markers = [
+        'class="egret-player"',
+        'id="TextInputContainer"',
+        'id="TransparentTouchLayer"',
+        'id="tw-ui-root"',
+        'id="tw-modal-root"',
+        'id="outLoadingLayer"',
+    ];
+    const positions = markers.map((marker) => {
+        const index = bodyHtml.indexOf(marker);
+        assert.ok(index >= 0, `Expected ${marker} inside <body>`);
+        return index;
+    });
+    for (let i = 1; i < positions.length; ++i) {
+        assert.ok(
+            positions[i - 1] < positions[i],
+            `Expected ${markers[i - 1]} to appear before ${markers[i]} in <body>`,
+        );
+    }
+});
+
+test("CanvasSurfaceBridge initializes with a frozen stable snapshot", async () => {
+    const bridge = await loadBridge();
+
+    const s0 = bridge.getSnapshot();
+    const s0Again = bridge.getSnapshot();
+    assert.equal(Object.is(s0, s0Again), true);
+    assert.equal(Object.isFrozen(s0), true);
+    assert.equal(Object.isFrozen(s0.activeLegacyForegroundPanelIds), true);
+    assert.deepEqual(Array.from(s0.activeLegacyForegroundPanelIds), []);
+    assert.equal(s0.isCanvasActive, false);
+    assert.equal(s0.isBoardActive, false);
+    assert.equal(s0.isMapPreviewActive, false);
+    assert.equal(s0.shouldYieldOpaquePage, false);
+    assert.equal(s0.revision, 0);
+
+    bridge.resetForTest();
+});
+
+test("shouldYieldOpaquePage ignores isBoardActive alone and tracks map preview and legacy foreground panels", async () => {
+    const bridge = await loadBridge();
+
+    const sBoard = bridge.setBoardActive(true);
+    assert.equal(sBoard.isBoardActive, true);
+    assert.equal(sBoard.shouldYieldOpaquePage, false);
+
+    const sCanvasAndBoard = bridge.setCanvasActive(true);
+    assert.equal(sCanvasAndBoard.isCanvasActive, true);
+    assert.equal(sCanvasAndBoard.isBoardActive, true);
+    assert.equal(sCanvasAndBoard.shouldYieldOpaquePage, false);
+
+    // Map preview triggers yield and clears when disabled.
+    const sPreviewOn = bridge.setMapPreviewActive(true);
+    assert.equal(sPreviewOn.isMapPreviewActive, true);
+    assert.equal(sPreviewOn.shouldYieldOpaquePage, true);
+
+    const sPreviewOff = bridge.setMapPreviewActive(false);
+    assert.equal(sPreviewOff.isMapPreviewActive, false);
+    assert.equal(sPreviewOff.shouldYieldOpaquePage, false);
+
+    // Legacy foreground panels are filtered, deduplicated, sorted, frozen, and isolated from caller mutation.
+    const callerInput = ["PanelZ", "", "PanelA", "PanelB", "PanelA"];
+    const sPanels = bridge.setActiveLegacyForegroundPanelIds(callerInput);
+    callerInput.push("PanelMutated");
+    assert.equal(Object.isFrozen(sPanels), true);
+    assert.equal(Object.isFrozen(sPanels.activeLegacyForegroundPanelIds), true);
+    assert.deepEqual(Array.from(sPanels.activeLegacyForegroundPanelIds), ["PanelA", "PanelB", "PanelZ"]);
+    assert.equal(sPanels.shouldYieldOpaquePage, true);
+
+    // Combined: disabling only one source keeps shouldYieldOpaquePage === true.
+    const sBoth = bridge.setMapPreviewActive(true);
+    assert.equal(sBoth.shouldYieldOpaquePage, true);
+    assert.equal(Object.is(sBoth.activeLegacyForegroundPanelIds, sPanels.activeLegacyForegroundPanelIds), true);
+
+    const sOnlyPreview = bridge.setActiveLegacyForegroundPanelIds([]);
+    assert.deepEqual(Array.from(sOnlyPreview.activeLegacyForegroundPanelIds), []);
+    assert.equal(sOnlyPreview.shouldYieldOpaquePage, true);
+
+    const sNeither = bridge.setMapPreviewActive(false);
+    assert.equal(sNeither.shouldYieldOpaquePage, false);
+    assert.equal(sNeither.isBoardActive, true);
+    assert.equal(sNeither.isCanvasActive, true);
+
+    bridge.resetForTest();
+});
+
+test("CanvasSurfaceBridge suppresses no-op updates, preserves array references, supports subscribe/unsubscribe and resetForTest", async () => {
+    const bridge = await loadBridge();
+    const received = [];
+    const unsubscribe = bridge.subscribe((snapshot) => {
+        received.push(snapshot);
+    });
+
+    // No-op initial setters.
+    const initial = bridge.getSnapshot();
+    assert.equal(Object.is(bridge.setCanvasActive(false), initial), true);
+    assert.equal(Object.is(bridge.setBoardActive(false), initial), true);
+    assert.equal(Object.is(bridge.setMapPreviewActive(false), initial), true);
+    assert.equal(Object.is(bridge.setActiveLegacyForegroundPanelIds(["", ""]), initial), true);
+    assert.equal(received.length, 0);
+    assert.equal(bridge.getSnapshot().revision, 0);
+
+    // First panel update notifies synchronously.
+    const s1 = bridge.setActiveLegacyForegroundPanelIds(["PanelB", "PanelA"]);
+    assert.equal(received.length, 1);
+    assert.equal(Object.is(received[0], s1), true);
+    assert.equal(s1.revision, 1);
+
+    // Semantically equivalent list reuses snapshot & array reference with zero notifications.
+    const s1Same = bridge.setActiveLegacyForegroundPanelIds(["", "PanelA", "PanelB", "PanelA"]);
+    assert.equal(Object.is(s1Same, s1), true);
+    assert.equal(Object.is(s1Same.activeLegacyForegroundPanelIds, s1.activeLegacyForegroundPanelIds), true);
+    assert.equal(s1Same.revision, 1);
+    assert.equal(received.length, 1);
+
+    // Unrelated flag toggle preserves activeLegacyForegroundPanelIds reference.
+    const s2 = bridge.setCanvasActive(true);
+    assert.equal(s2.revision, 2);
+    assert.equal(received.length, 2);
+    assert.equal(Object.is(s2.activeLegacyForegroundPanelIds, s1.activeLegacyForegroundPanelIds), true);
+
+    // Repeated boolean setter is a no-op.
+    assert.equal(Object.is(bridge.setCanvasActive(true), s2), true);
+    assert.equal(received.length, 2);
+
+    // Unsubscribe is idempotent and stops notifications.
+    unsubscribe();
+    unsubscribe();
+    const s3 = bridge.setBoardActive(true);
+    assert.equal(s3.revision, 3);
+    assert.equal(received.length, 2);
+
+    // resetForTest restores initial snapshot and clears subscribers.
+    let notifiedAfterReset = false;
+    bridge.subscribe(() => {
+        notifiedAfterReset = true;
+    });
+    bridge.resetForTest();
+    const resetSnap = bridge.getSnapshot();
+    assert.equal(resetSnap.revision, 0);
+    assert.equal(resetSnap.isCanvasActive, false);
+    assert.equal(resetSnap.isBoardActive, false);
+    assert.equal(resetSnap.isMapPreviewActive, false);
+    assert.equal(resetSnap.shouldYieldOpaquePage, false);
+    assert.deepEqual(Array.from(resetSnap.activeLegacyForegroundPanelIds), []);
+    bridge.setCanvasActive(true);
+    assert.equal(notifiedAfterReset, false);
+
+    bridge.resetForTest();
+});

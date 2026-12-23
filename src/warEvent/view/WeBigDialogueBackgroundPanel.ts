@@ -11,7 +11,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { WeaBigDialogueSimple } from "../../proto/schema/CommonProto/WarEvent/WeaBigDialogueSimple.ts";
 
 export interface OpenData {
@@ -26,7 +26,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateSet",     callback : this._onNotifyBwPlannerStateChanged },
+            { type : "ActionPlannerStateSet",     callback : this._onNotifyActionPlannerStateSet },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -51,7 +51,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyBwPlannerStateChanged(): void {
+    private _onNotifyActionPlannerStateSet(): void {
         this.closePanel();
     }
 

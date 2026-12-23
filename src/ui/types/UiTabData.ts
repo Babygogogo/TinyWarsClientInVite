@@ -1,6 +1,6 @@
 import {
     type Ui_Interfaces_IUiOpenableComponent,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface UiTabData<TabItemData, PageData> {
     callbackOnTouchedItem?  : () => boolean;

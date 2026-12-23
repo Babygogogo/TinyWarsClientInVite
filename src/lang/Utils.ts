@@ -1,4 +1,5 @@
 import {
+    AppSessions_LangStore,
     Units_Constants,
     Players_Constants,
     Wars_Constants,
@@ -16,6 +17,7 @@ import {
     GameConfigs_GameConfig,
     Sounds_Utils,
     LocalData_Storage,
+    Notifications_Dispatcher,
     Medals_Utils,
     TileDecorations_Utils,
     TileObjects_Utils,
@@ -53,6 +55,15 @@ export function getCurrentLanguageType(): Lang_Constants.LanguageType {
 }
 export function setCurrentLanguageType(language: Lang_Constants.LanguageType): void {
     _languageType = language;
+    AppSessions_LangStore.setLanguageType(language);
+}
+export function changeLanguageType(language: Lang_Constants.LanguageType): void {
+    if (getCurrentLanguageType() === language) {
+        return;
+    }
+    setCurrentLanguageType(language);
+    LocalData_Storage.setLanguageType(language);
+    Notifications_Dispatcher.dispatch("LanguageChanged");
 }
 export function getSecondaryLanguageType(t = getCurrentLanguageType()): Lang_Constants.LanguageType {
     switch (t) {

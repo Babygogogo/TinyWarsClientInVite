@@ -1,7 +1,9 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Common_Model_CommonProxy,
-    Egret_Egret,
+    Helpers_FrameScheduler,
     Helpers_ImageSource,
     Helpers_Misc,
     Helpers_Text,
@@ -25,7 +27,8 @@ const STATE_INDICATOR_INTERVAL_MS       = 720;
 const UNIT_FLASH_DIVIDER                = UNIT_ANIMATION_INTERVAL_MS * 4 * 3;   // 暂且写死待机状态4动画帧*3tick每帧，闪光只在第一帧短暂显示
 const GRID_ANIMATION_INTERVAL_MS        = 100;
 
-let _intervalIdForTileAnimation         : number | null;
+let _intervalIdForTileAnimation         : ReturnType<typeof setInterval> | null = null;
+let _unitAnimationFrameHandle           : Helpers_FrameScheduler.FrameLoopHandle | null = null;
 let _tileAnimationTickCount             = 0;
 let _isUnitAnimationTicking             = false;
 let _isUnitFlashVisible                 = false;
@@ -44,9 +47,19 @@ const _tileObjectImageSourceDict        = new Map<Graphics_Constants.TextureVers
 const _tileBuffImageSourceDict          = new Map<Graphics_Constants.TextureVersionId, Map<number, Map<boolean, string>>>();
 
 let _mrwRankArray           : DataForMrwPlayerRank[] | null = null;
-const _coStatisticsAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, CommonGetCoStatisticsResponse>({
-    reqData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
+const _coStatisticsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, CommonGetCoStatisticsResponse>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, CommonGetCoStatisticsResponse>({
+        reqData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
+    }),
 });
+
+export const CoStatisticsResource: AuxiliaryTypes_ReadResource.ReadResource<null, CommonGetCoStatisticsResponse> = _coStatisticsController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Common_Model_CommonModel.CoStatisticsResource",
+    "public",
+    _coStatisticsController,
+);
 
 export function init(): void {
     if (LocalData_Storage.getShowTileAnimation()) {
@@ -56,15 +69,15 @@ export function init(): void {
         startUnitAnimationTick();
     }
 
-    Egret_Egret.setInterval(() => {
+    globalThis.setInterval(() => {
         ++_gridAnimationTickCount;
         Notifications_Dispatcher.dispatch("GridAnimationTick");
-    }, null, GRID_ANIMATION_INTERVAL_MS);
+    }, GRID_ANIMATION_INTERVAL_MS);
 
-    Egret_Egret.setInterval(() => {
+    globalThis.setInterval(() => {
         ++_stateIndicatorTickCount;
         Notifications_Dispatcher.dispatch("StateIndicatorTick");
-    }, null, STATE_INDICATOR_INTERVAL_MS);
+    }, STATE_INDICATOR_INTERVAL_MS);
 
     updateOnUnitAndTileTextureVersionChanged();
 }
@@ -72,15 +85,15 @@ export function init(): void {
 export function startTileAnimationTick(): void {
     stopTileAnimationTick();
 
-    _intervalIdForTileAnimation = Egret_Egret.setInterval(() => {
+    _intervalIdForTileAnimation = globalThis.setInterval(() => {
         ++_tileAnimationTickCount;
         tickTileImageSources();
         Notifications_Dispatcher.dispatch("TileAnimationTick");
-    }, null, TILE_ANIMATION_INTERVAL_MS);
+    }, TILE_ANIMATION_INTERVAL_MS);
 }
 export function stopTileAnimationTick(): void {
     if (_intervalIdForTileAnimation != null) {
-        Egret_Egret.clearInterval(_intervalIdForTileAnimation);
+        globalThis.clearInterval(_intervalIdForTileAnimation);
         _intervalIdForTileAnimation = null;
     }
 }
@@ -95,15 +108,18 @@ export function startUnitAnimationTick(): void {
     stopUnitAnimationTick();
 
     setIsUnitAnimationTicking(true);
-    Egret_Egret.startTick(onEgretTickForUnitAnimation, null);
+    _unitAnimationFrameHandle = Helpers_FrameScheduler.startFrameLoop(onTickForUnitAnimation);
 }
 export function stopUnitAnimationTick(): void {
+    if (_unitAnimationFrameHandle != null) {
+        _unitAnimationFrameHandle.cancel();
+        _unitAnimationFrameHandle = null;
+    }
     if (getIsUnitAnimationTicking()) {
-        Egret_Egret.stopTick(onEgretTickForUnitAnimation, null);
         setIsUnitAnimationTicking(false);
     }
 }
-function onEgretTickForUnitAnimation(time: number): boolean {
+function onTickForUnitAnimation(time: number): void {
     const newCount = Math.floor(time / UNIT_ANIMATION_INTERVAL_MS);
     if (_unitAnimationTickCount !== newCount) {
         _unitAnimationTickCount = newCount;
@@ -113,8 +129,6 @@ function onEgretTickForUnitAnimation(time: number): boolean {
 
     setIsUnitFlashVisible((newCount % 4 === 0) && (time % UNIT_FLASH_DIVIDER <= 100));
     Notifications_Dispatcher.dispatch("UnitFlashTick");
-
-    return false;
 }
 function setIsUnitAnimationTicking(isTicking: boolean): void {
     _isUnitAnimationTicking = isTicking;
@@ -439,10 +453,10 @@ export function getMrwRankList(): DataForMrwPlayerRank[] | null {
 }
 
 export function getCoStatistics(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CommonGetCoStatisticsResponse>> {
-    return _coStatisticsAccessor.getData(null);
+    return CoStatisticsResource.load(null);
 }
 export function setCoStatistics(data: CommonGetCoStatisticsResponse): void {
-    _coStatisticsAccessor.setData(null, data);
+    _coStatisticsController.setData(null, data);
 }
 
 export function getIsTransparentTouchLayerTouched(): boolean {

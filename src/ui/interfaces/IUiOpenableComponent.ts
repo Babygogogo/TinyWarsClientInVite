@@ -1,6 +1,6 @@
 import {
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiOpenableComponent<OpenData> extends Ui_Interfaces_IUiContainer.IUiContainer {
     /**

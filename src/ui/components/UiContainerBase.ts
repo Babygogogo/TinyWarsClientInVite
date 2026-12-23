@@ -6,7 +6,7 @@ import {
     Ui_Utils_UiSizerInfo,
     Ui_Utils_UiSkinInfo,
     Ui_Utils_UiSizerHelpers,
-    Ui_Utils_UiSkinHelpers,
+    Ui_Utils_UiSkinAttrHelpers,
     Helpers_Misc,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Interfaces_IUiComponent,
@@ -41,7 +41,7 @@ export abstract class UiContainerBase extends Egret_Egret.DisplayObjectContainer
         return this._skinInfo;
     }
     public loadSkinAttrs(oldSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined, newSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
-        Ui_Utils_UiSkinHelpers.commonLoadSkinAttrsForSizer(this, oldSkinAttrs, newSkinAttrs);
+        Ui_Utils_UiSkinAttrHelpers.commonLoadSkinAttrsForSizer(this, oldSkinAttrs, newSkinAttrs);
     }
 
     public checkAndInitSizerInfo(): Ui_Utils_UiSizerInfo.UiSizerInfo {

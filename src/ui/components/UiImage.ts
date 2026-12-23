@@ -10,7 +10,7 @@ import {
     Ui_Utils_UiSizerHelpers,
     Helpers_Collection,
     Helpers_Misc,
-    Ui_Utils_UiSkinHelpers,
+    Ui_Utils_UiSkinAttrHelpers,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiEventAgent,
@@ -77,20 +77,20 @@ export class UiImage extends Egret_Egret.Bitmap implements Ui_Interfaces_IUiImag
         return this._skinInfo;
     }
     public loadSkinAttrs(oldSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined, newSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
-        const source        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "source");
-        const width         = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "width");
-        const height        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "height");
-        const x             = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "x");
-        const y             = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "y");
-        const alpha         = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "alpha");
-        const visible       = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "visible");
-        const rotation      = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "rotation");
-        const pivotX        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetX");
-        const pivotY        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetY");
-        const scale9Grid    = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scale9Grid");
-        const scaleX        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleX");
-        const scaleY        = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleY");
-        const smoothing     = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "smoothing");
+        const source        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "source");
+        const width         = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "width");
+        const height        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "height");
+        const x             = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "x");
+        const y             = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "y");
+        const alpha         = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "alpha");
+        const visible       = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "visible");
+        const rotation      = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "rotation");
+        const pivotX        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetX");
+        const pivotY        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetY");
+        const scale9Grid    = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scale9Grid");
+        const scaleX        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleX");
+        const scaleY        = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleY");
+        const smoothing     = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "smoothing");
 
         (x.needChange)          && (this.setX(Helpers_Misc.getExisted(x.value)));
         (y.needChange)          && (this.setY(Helpers_Misc.getExisted(y.value)));

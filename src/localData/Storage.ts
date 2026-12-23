@@ -1,5 +1,5 @@
 import {
-    Egret_LocalStorage,
+    AppSessions_LocalSettingsStore,
     Geometries_Constants,
     Geometries_Utils_BoardViewTransform,
     Helpers_Cookies,
@@ -10,7 +10,6 @@ import {
     LocalData_IndexedDbAccessor,
     LocalData_Utils,
     Logger,
-    Stages_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 import { CcrRoomStaticInfo } from "../proto/schema/CommonProto/CoopCustomRoom/CcrRoomStaticInfo.ts";
@@ -59,6 +58,7 @@ const KEY_SPW_BOARD_VIEW_TRANSFORM_ID           = "SpwBoardViewTransformId";
 
 const VALUE_TRUE                    = "1";
 const VALUE_FALSE                   = "0";
+const DEFAULT_STAGE_SCALE           = 100;
 
 export function init(): Promise<void> {
     return LocalData_IndexedDbAccessor.initDatabase(database => {
@@ -130,15 +130,47 @@ export function getLanguageType(): Lang_Constants.LanguageType {
     }
 }
 
+export function syncGlobalSettingsToStore(): void {
+    AppSessions_LocalSettingsStore.hydrate({
+        audio : {
+            isMainMute   : getIsSoundMainMute(),
+            mainVolume   : getSoundMainVolume(),
+            isBgmMute    : getIsSoundBgmMute(),
+            bgmVolume    : getSoundBgmVolume(),
+            isEffectMute : getIsSoundEffectMute(),
+            effectVolume : getSoundEffectVolume(),
+        },
+        graphics : {
+            showTileAnimation    : getShowTileAnimation(),
+            showUnitAnimation    : getShowUnitAnimation(),
+            showWeatherAnimation : getShowWeatherAnimation(),
+        },
+        replay : {
+            pauseTime            : getReplayPauseTime(),
+            isShowTurnStartPopup : getIsShowReplayTurnStartPopup(),
+        },
+        mapEditor : {
+            showAutoAdjustToggle    : getShowMapEditorAutoAdjustToggle(),
+            showExportMapCachePopup : getShowExportMapCachePopup(),
+        },
+        display : {
+            screenOrientation : getScreenOrientation(),
+            stageScale        : getStageScale(),
+        },
+    });
+}
+
 export function getScreenOrientation(): number {
     return getInt(KEY_SCREEN_ORIENTATION) ?? 0;
 }
 export function setScreenRotation(orientation: number): void {
     setValue(KEY_SCREEN_ORIENTATION, `${orientation}`);
+    AppSessions_LocalSettingsStore.updateSlices({ display : { screenOrientation : orientation } });
 }
 
 export function setShowTileAnimation(show: boolean): void {
     setValue(KEY_SHOW_TILE_ANIMATION, show ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ graphics : { showTileAnimation : show } });
 }
 export function getShowTileAnimation(): boolean {
     const data = getString(KEY_SHOW_TILE_ANIMATION);
@@ -147,6 +179,7 @@ export function getShowTileAnimation(): boolean {
 
 export function setShowUnitAnimation(show: boolean): void {
     setValue(KEY_SHOW_UNIT_ANIMATION, show ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ graphics : { showUnitAnimation : show } });
 }
 export function getShowUnitAnimation(): boolean {
     const data = getString(KEY_SHOW_UNIT_ANIMATION);
@@ -155,6 +188,7 @@ export function getShowUnitAnimation(): boolean {
 
 export function setShowWeatherAnimation(show: boolean): void {
     setValue(KEY_SHOW_WEATHER_ANIMATION, show ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ graphics : { showWeatherAnimation : show } });
 }
 export function getShowWeatherAnimation(): boolean {
     const data = getString(KEY_SHOW_WEATHER_ANIMATION);
@@ -163,6 +197,7 @@ export function getShowWeatherAnimation(): boolean {
 
 export function setShowMapEditorAutoAdjustToggle(show: boolean): void {
     setValue(KEY_SHOW_MAP_EDITOR_AUTO_ADJUST_TOGGLE, show ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ mapEditor : { showAutoAdjustToggle : show } });
 }
 export function getShowMapEditorAutoAdjustToggle(): boolean {
     const data = getString(KEY_SHOW_MAP_EDITOR_AUTO_ADJUST_TOGGLE);
@@ -171,6 +206,7 @@ export function getShowMapEditorAutoAdjustToggle(): boolean {
 
 export function setShowExportMapCachePopup(show: boolean): void {
     setValue(KEY_SHOW_EXPORT_MAP_CACHE_POPUP, show ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ mapEditor : { showExportMapCachePopup : show } });
 }
 export function getShowExportMapCachePopup(): boolean {
     const data = getString(KEY_SHOW_EXPORT_MAP_CACHE_POPUP);
@@ -179,6 +215,7 @@ export function getShowExportMapCachePopup(): boolean {
 
 export function setIsSoundMainMute(isMute: boolean): void {
     setValue(KEY_SOUND_MAIN_MUTE, isMute ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isMainMute : isMute } });
 }
 export function getIsSoundMainMute(): boolean {
     return getString(KEY_SOUND_MAIN_MUTE) == VALUE_TRUE;
@@ -186,6 +223,7 @@ export function getIsSoundMainMute(): boolean {
 
 export function setSoundMainVolume(volume: number): void {
     setValue(KEY_SOUND_MAIN_VOLUME, `${volume}`);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { mainVolume : volume } });
 }
 export function getSoundMainVolume(): number {
     const volume = getFloat(KEY_SOUND_MAIN_VOLUME);
@@ -194,6 +232,7 @@ export function getSoundMainVolume(): number {
 
 export function setIsSoundBgmMute(isMute: boolean): void {
     setValue(KEY_SOUND_BGM_MUTE, isMute ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isBgmMute : isMute } });
 }
 export function getIsSoundBgmMute(): boolean {
     return getString(KEY_SOUND_BGM_MUTE) == VALUE_TRUE;
@@ -201,6 +240,7 @@ export function getIsSoundBgmMute(): boolean {
 
 export function setSoundBgmVolume(volume: number): void {
     setValue(KEY_SOUND_BGM_VOLUME, `${volume}`);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { bgmVolume : volume } });
 }
 export function getSoundBgmVolume(): number {
     const volume = getFloat(KEY_SOUND_BGM_VOLUME);
@@ -209,6 +249,7 @@ export function getSoundBgmVolume(): number {
 
 export function setIsSoundEffectMute(isMute: boolean): void {
     setValue(KEY_SOUND_EFFECT_MUTE, isMute ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { isEffectMute : isMute } });
 }
 export function getIsSoundEffectMute(): boolean {
     return getString(KEY_SOUND_EFFECT_MUTE) == VALUE_TRUE;
@@ -216,6 +257,7 @@ export function getIsSoundEffectMute(): boolean {
 
 export function setSoundEffectVolume(volume: number): void {
     setValue(KEY_SOUND_EFFECT_VOLUME, `${volume}`);
+    AppSessions_LocalSettingsStore.updateSlices({ audio : { effectVolume : volume } });
 }
 export function getSoundEffectVolume(): number {
     const volume = getFloat(KEY_SOUND_EFFECT_VOLUME);
@@ -224,9 +266,10 @@ export function getSoundEffectVolume(): number {
 
 export function setStageScale(scale: number): void {
     setValue(KEY_STAGE_SCALE, `${scale}`);
+    AppSessions_LocalSettingsStore.updateSlices({ display : { stageScale : scale } });
 }
 export function getStageScale(): number {
-    return getInt(KEY_STAGE_SCALE) || Stages_Constants.Scale.MinScale;
+    return getInt(KEY_STAGE_SCALE) || DEFAULT_STAGE_SCALE;
 }
 
 export function setIsAutoTourneyNotified(tourneyId: number, isNotified: boolean): void {
@@ -239,6 +282,7 @@ export function getIsAutoTourneyNotified(tourneyId: number): boolean {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export function setReplayPauseTime(pauseTime: number): void {
     setValue(KEY_REPLAY_PAUSE_TIME, `${pauseTime}`);
+    AppSessions_LocalSettingsStore.updateSlices({ replay : { pauseTime : pauseTime } });
 }
 export function getReplayPauseTime(): number {
     return getInt(KEY_REPLAY_PAUSE_TIME) ?? 500;
@@ -249,6 +293,7 @@ export function getIsShowReplayTurnStartPopup(): boolean {
 }
 export function setIsShowReplayTurnStartPopup(isShow: boolean): void {
     setValue(KEY_SHOW_REPLAY_TURN_START_POPUP, isShow ? VALUE_TRUE : VALUE_FALSE);
+    AppSessions_LocalSettingsStore.updateSlices({ replay : { isShowTurnStartPopup : isShow } });
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -450,11 +495,24 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
     decode    : encodedData   => MpwCommonGetUnitStatisticsResponse.decode(Helpers_Gzip.decompress(encodedData)),
 });
 
+function getNativeLocalStorage(): Storage | null {
+    if ((typeof window !== "undefined") && (window.localStorage != null)) {
+        return window.localStorage;
+    }
+    if ((typeof globalThis.localStorage !== "undefined") && (globalThis.localStorage != null)) {
+        return globalThis.localStorage;
+    }
+    return null;
+}
+
 function setValue(key: string, value: string): void {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        if (!Egret_LocalStorage.setItem(key, value)) {
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
             Helpers_Cookies.setValue(key, value);
+        } else {
+            storage.setItem(key, value);
         }
     } catch {
         Helpers_Cookies.setValue(key, value);
@@ -463,7 +521,12 @@ function setValue(key: string, value: string): void {
 function deleteValue(key: string): void {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        Egret_LocalStorage.removeItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            Helpers_Cookies.removeValue(key);
+        } else {
+            storage.removeItem(key);
+        }
     } catch {
         Helpers_Cookies.removeValue(key);
     }
@@ -471,7 +534,11 @@ function deleteValue(key: string): void {
 function getInt(key: string): number | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        const value = Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getInt(key);
+        }
+        const value = storage.getItem(key);
         const i = value == null ? NaN : parseInt(value);
         return isNaN(i) ? null : i;
     } catch {
@@ -481,7 +548,11 @@ function getInt(key: string): number | null {
 function getFloat(key: string): number | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        const value = Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getFloat(key);
+        }
+        const value = storage.getItem(key);
         const f = value == null ? NaN : parseFloat(value);
         return isNaN(f) ? null : f;
     } catch {
@@ -491,7 +562,11 @@ function getFloat(key: string): number | null {
 function getString(key: string): string | null {
     key = LocalData_Utils.getKeyPrefix() + key;
     try {
-        return Egret_LocalStorage.getItem(key);
+        const storage = getNativeLocalStorage();
+        if (storage == null) {
+            return Helpers_Cookies.getString(key);
+        }
+        return storage.getItem(key);
     } catch {
         return Helpers_Cookies.getString(key);
     }

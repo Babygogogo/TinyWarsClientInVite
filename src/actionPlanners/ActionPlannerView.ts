@@ -5,14 +5,13 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     AuxiliaryTypes_GridIndex,
     Common_Model_CommonModel,
-    Geometries_Utils_BoardViewTransform,
     Geometries_Constants,
+    Geometries_Utils_BoardViewTransform,
     Graphics_Utils,
     Helpers_Collection,
     Helpers_ImageSource,
     Helpers_Misc,
     Notifications_Dispatcher,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Notifications_Types,
     ReplayWar_Model_RwWarBase,
@@ -288,9 +287,9 @@ export class ActionPlannerView implements ActionPlanners_IActionPlannerView.IAct
         }
         this._getImgForMoveDestination().loadSource(sourceForMovable);
     }
-    private _onNotifyBwBoardViewTransformChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]>): void {
+    private _onNotifyBwBoardViewTransformChanged(data: Notifications_Mapping.Mapping["BwBoardViewTransformChanged"]): void {
         const actionPlanner = this._getActionPlanner();
-        if ((actionPlanner == null) || (Helpers_Misc.getExisted(e.data).war !== actionPlanner.getWar())) {
+        if ((actionPlanner == null) || (data.war !== actionPlanner.getWar())) {
             return;
         }
 

@@ -20,7 +20,6 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -28,7 +27,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import { PlayerCoInfo } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/PlayerCoInfo.ts";
 import { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
@@ -91,11 +90,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgCampaignCreateWar(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCampaignCreateWar"]>): void {
+    private _onNotifyMsgCampaignCreateWar(payload: Notifications_Mapping.Mapping["MsgCampaignCreateWar"]): void {
         this.closePanel();
         GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
 
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+        const data = payload.msg;
         Helpers_GameFlow.gotoSinglePlayerWar({
             slotIndex     : Helpers_Misc.getExisted(data.getSlotIndex()),
             slotExtraData : Helpers_Misc.getExisted(data.getSlotExtraData()),

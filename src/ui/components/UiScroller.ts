@@ -8,7 +8,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiScroller<T extends Ui_Interfaces_IUiContainer.IUiContainer | Ui_Interfaces_IUiLayout.IUiLayout>
     extends     Ui_Components_UiScrollerBase.UiScrollerBase

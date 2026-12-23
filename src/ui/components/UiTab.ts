@@ -12,7 +12,7 @@ import {
     type Ui_Types_UiListItemData,
     type Ui_Types_UiTabData,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiTab<DataForTabItemRenderer extends Ui_Types_UiListItemData.UiListItemData, DataForPage>
     extends     Ui_Components_UiContainer.UiContainer

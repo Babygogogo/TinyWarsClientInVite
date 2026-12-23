@@ -19,7 +19,7 @@ import {
     Ui_Components_UiOpenableComponent,
     Timer_TimerModel,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const NAMES_FOR_GROUP = [
     `_group`,

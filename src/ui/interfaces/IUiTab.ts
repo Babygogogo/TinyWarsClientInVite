@@ -3,7 +3,7 @@ import {
     type Ui_Interfaces_IUiTabItemRenderer,
     type Ui_Types_UiListItemData,
     type Ui_Types_UiTabData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiTab<DataForTabItemRenderer extends Ui_Types_UiListItemData.UiListItemData, DataForPage> extends Ui_Interfaces_IUiContainer.IUiContainer {
     getSelectedIndex(): number | undefined;

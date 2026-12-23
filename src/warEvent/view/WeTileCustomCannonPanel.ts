@@ -5,7 +5,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiPromptedInput,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { TileCustomCannonData } from "../../proto/schema/CommonProto/WarSerialization/TileCustomCannonData.ts";
 
 export interface OpenData {

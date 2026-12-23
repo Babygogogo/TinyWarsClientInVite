@@ -2,7 +2,7 @@ import {
     type Ui_Interfaces_IUiLayoutBase,
     type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiList<DataForRenderer extends Ui_Types_UiListItemData.UiListItemData> extends Ui_Interfaces_IUiLayoutBase.IUiLayoutBase {
     getItemRendererClass(): (new () => Ui_Interfaces_IUiListItemRenderer.IUiListItemRenderer<DataForRenderer>) | undefined;

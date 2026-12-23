@@ -20,7 +20,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { SingleData } from "../../proto/schema/CommonProto/Leaderboard/LbRlwCampaign/SingleData.ts";
 import type { ClearedLevelRecord } from "../../proto/schema/CommonProto/RogueLike/ClearedLevelRecord.ts";
 

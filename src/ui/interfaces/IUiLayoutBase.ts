@@ -5,7 +5,7 @@ import {
     type Ui_Types_UiLayoutOrientation,
     type Ui_Types_UiPadding,
     type Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiLayoutBase extends Ui_Interfaces_IUiContainerBase.IUiContainerBase {
     setOptions(options: Ui_Types_UiLayoutOptions.UiLayoutOptions, needArrange?: boolean): void;

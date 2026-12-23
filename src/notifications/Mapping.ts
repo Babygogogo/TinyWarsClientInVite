@@ -1,4 +1,5 @@
 import {
+    type ActionPlanners_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwCursor,
@@ -370,8 +371,11 @@ export type Mapping = {
     BwFieldZoomedByTouch: { previous: AuxiliaryTypes_AuxiliaryTypes.TouchPoints, current: AuxiliaryTypes_AuxiliaryTypes.TouchPoints };
     BwFieldDragged: { previous: AuxiliaryTypes_AuxiliaryTypes.Point, current: AuxiliaryTypes_AuxiliaryTypes.Point };
 
-    ActionPlannerStateSet: undefined;
-    ActionPlannerStateChanged: undefined;
+    ActionPlannerStateSet: {
+        war         : BaseWar_Model_War.War;
+        prevStateId : ActionPlanners_Constants.StateId;
+        stateId     : ActionPlanners_Constants.StateId;
+    };
     ActionPlannerMovePathChanged: undefined;
 
     BwProduceUnitPanelOpened: undefined;
@@ -412,6 +416,7 @@ export type Mapping = {
     MeMapSimpleDialogueChanged: undefined;
     MeTaskObjectiveFullDataChanged: undefined;
     WarEventFullDataChanged: undefined;
+    WeSelectEvent: { eventId: number; needScroll: boolean };
 
     MsgCommonHeartbeat: { msg: MsgCommonHeartbeatS };
     MsgCommonLatestConfigVersion: { msg: MsgCommonLatestConfigVersionS };

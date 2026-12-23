@@ -32,12 +32,10 @@ import {
     Ui_Components_UiPanel,
     Ui_Types_UiSkinState,
     Ui_Utils_UiSkinHelpers,
-    Users_Model,
     Utils_ClientErrorCode,
     WarOperations_AutoWarOpManager,
     WarTypes_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -46,7 +44,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 
@@ -157,17 +155,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelFundAndAddFund();
     }
     private _onNotifyBwPlayerIndexInTurnChanged(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateView();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwTurnIndexChanged(): void {
         this._updateLabelTurnIndex();
@@ -177,20 +165,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwCoUsingSkillChanged(): void {
         this._updateLabelEnergy();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
-    private _onNotifyBwCoIdChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCoIdChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyBwCoIdChanged(eventData: Notifications_Mapping.Mapping["BwCoIdChanged"]): void {
         if (eventData.player === this.getOpenData()?.war.getPlayerInTurn()) {
             this._updateImgSkinAndCo();
         }
@@ -225,7 +201,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateBtnChat();
     }
 
-    private _onNotifyMsgSpmCreateSfw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmCreateSfw"]>): void {
+    private _onNotifyMsgSpmCreateSfw(payload: Notifications_Mapping.Mapping["MsgSpmCreateSfw"]): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
 
         const war = this.getOpenData()?.war;
@@ -233,7 +209,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+        const data = payload.msg;
         if (war.getSaveSlotIndex() == null) {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
             war.getView()?.saveBoardViewTransformId();
@@ -748,13 +724,12 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateLabelEnergy();
     }
 
-    private _onNotifyBwPlayerFundChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwPlayerFundChanged"]>): void {
+    private _onNotifyBwPlayerFundChanged(eventData: Notifications_Mapping.Mapping["BwPlayerFundChanged"]): void {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
 
-        const eventData = Helpers_Misc.getExisted(e.data);
         if (eventData.player === openData.war.getPlayer(openData.playerIndex)) {
             this._updateLabelFundAndAddFund();
         }
@@ -772,13 +747,12 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateLabelEnergy();
     }
 
-    private _onNotifyBwCoIdChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwCoIdChanged"]>): void {
+    private _onNotifyBwCoIdChanged(eventData: Notifications_Mapping.Mapping["BwCoIdChanged"]): void {
         const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
 
-        const eventData = Helpers_Misc.getExisted(e.data);
         if (eventData.player === openData.war.getPlayer(openData.playerIndex)) {
             this._updateImgCo();
         }

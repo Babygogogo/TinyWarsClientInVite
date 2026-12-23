@@ -32,20 +32,10 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+    type WarSettings_PageDataTypes,
+} from "../../internalLegacy.ts";
 
-export type OpenData = {
-    gameConfig              : GameConfigs_GameConfig.GameConfig;
-    playersCountUnneutral   : number;
-    enterTurnTime           : number | null;
-    roomOwnerPlayerIndex    : number | null;
-    isReplay                : boolean;
-    playerInfoArray         : AuxiliaryTypes_AuxiliaryTypes.PlayerInfo[];
-    callbackOnAddDummy      : ((playerIndex: number) => void) | null;
-    callbackOnChangeDummy   : ((playerIndex: number) => void) | null;
-    callbackOnExitRoom      : (() => void) | null;
-    callbackOnDeletePlayer  : ((playerIndex: number, forbidReentrance: boolean) => void) | null;
-} | null;
+export type OpenData = WarSettings_PageDataTypes.WarPlayerInfoPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {
     private readonly _groupInfo!    : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _listPlayer!   : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForPlayerRenderer>;

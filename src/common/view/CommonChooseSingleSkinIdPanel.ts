@@ -15,13 +15,14 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     currentSkinId           : number | null;
     availableSkinIdArray    : number[];
     getHelpText?            : () => string;
     callback                : (skinId: number) => void;
+    callbackOnCancel?       : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -32,6 +33,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelTips!        : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private readonly _list!             : Ui_Interfaces_IUiScrollList.IUiScrollList<DataForItemRenderer>;
+
+    private _activeOpenData             : OpenData | null = null;
+    private _isHandled                  = false;
+    private _openToken                  = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -49,12 +54,32 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._list.setItemRendererClass(ItemRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+        ++this._openToken;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+        ++this._openToken;
+
         await this._list.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -99,13 +124,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelTips.setLangText(Lang_TextType.TextType.B1249);
     }
 
+    private _confirmSkinId(skinId: number, token: number): void {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled) || (this._openToken !== token)) {
+            return;
+        }
+
+        this._isHandled = true;
+        this.closePanel();
+        openData.callback(skinId);
+    }
+
     private _createDataForList(): DataForItemRenderer[] {
         const openData = this.getOpenData();
         if (openData == null) {
             return [];
         }
 
-        const callback  = openData.callback;
+        const token     = this._openToken;
+        const callback  = (skinId: number) => this._confirmSkinId(skinId, token);
         const dataArray : DataForItemRenderer[] = [];
         for (const skinId of openData.availableSkinIdArray) {
             dataArray.push({
@@ -151,7 +188,6 @@ class ItemRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer<D
 
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonConfirm01);
         openData.callback(openData.skinId);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleSkinIdPanel);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////

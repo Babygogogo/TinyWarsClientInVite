@@ -1,28 +1,13 @@
 import {
-    AuxiliaryTypes_MapSize,
-    AuxiliaryTypes_ReplayFilter,
-    FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
-    Helpers_GameFlow,
-    Helpers_Misc,
-    Helpers_ProtoSchema_WarSerialization_SerialWar,
     Lang_TextType,
     Lang_Utils,
-    MapEditor_Models_MeModel,
-    MapEditor_Models_MeProxy,
-    Maps_Constants,
-    Maps_Utils_MapRawData,
-    NormalMap_Model_NormalMapModel,
     Timer_TimerModel,
     Tween_Executor,
+    UiBridges_MapPreviewActions,
     Ui_Components_UiPanel,
     Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
-    Users_Model,
-    Users_Proxy,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -31,8 +16,8 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiPanel,
     type Ui_Interfaces_IUiZoomableMap,
-} from "../../internal.ts";
-import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
+} from "../../internalLegacy.ts";
+import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
@@ -65,6 +50,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelMapName!     : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _revisedMapRawData          : MapRawData | null = null;
+    private _previewMeta                : UiBridges_MapPreviewActions.MapPreviewMeta | null = null;
+    private _applyToken                 = 0;
 
     public updateOnLoadedSkin(): void {
         this._setUiListenerArray([
@@ -96,16 +83,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         uiZoomMap.setMouseWheelListenerEnabled(true);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const token    = ++this._applyToken;
         const openData = this.getOpenData();
         if (openData == null) {
+            this._revisedMapRawData = null;
+            this._previewMeta       = null;
             return;
         }
 
-        this._revisedMapRawData = await generateRevisedMapRawData(openData);
+        const revisedMapRawData = await UiBridges_MapPreviewActions.generateRevisedMapRawData(openData);
+        if ((token !== this._applyToken) || (this.getOpenData() !== openData)) {
+            return;
+        }
 
-        this._updateView();
+        const previewMeta = await UiBridges_MapPreviewActions.buildMapPreviewMeta(openData, revisedMapRawData);
+        if ((token !== this._applyToken) || (this.getOpenData() !== openData)) {
+            return;
+        }
+
+        this._revisedMapRawData = revisedMapRawData;
+        this._previewMeta       = previewMeta;
+
+        await this._updateView();
     }
     protected async _onClosed(): Promise<void> {
+        ++this._applyToken;
+        this._revisedMapRawData = null;
+        this._previewMeta       = null;
         this._uiZoomMap.clearMap();
 
         await super._onClosed();
@@ -115,154 +119,63 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnEdit(): void {
-        const mapRawData = this._revisedMapRawData?.clone();
-        if (!mapRawData) {
-            FloatText.showLang(Lang_TextType.TextType.A0871);
-        } else {
-            for (const rule of mapRawData.getTemplateWarRuleArray()) {
-                rule.getRuleAvailability()?.setCanMrw(false);
-            }
-            mapRawData.setCampaignMapData(null);
-            mapRawData.setRogueLikeMapData(null);
-
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleMapEditorSlotPanel, {
-                currentSlotIndex     : 0,
-                needConfirmOverwrite : true,
-                needNonEmptySlot     : false,
-                getHelpText          : null,
-                getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B1454),
-                callback             : slotIndex => MapEditor_Models_MeProxy.reqMeSubmitNormalMap({
-                    slotIndex                 : slotIndex,
-                    mapRawData                : mapRawData,
-                    needReview                : false,
-                    srcNormalMapIdForAddEvent : null,
-                    gridMarkData              : null,
-                }),
-            });
-        }
+        UiBridges_MapPreviewActions.requestEditPreviewMap(this._revisedMapRawData);
     }
     private _onTouchedBtnRotate(): void {
         this._uiZoomMap.rotateBoardClockwise90();
     }
     private async _onTouchedBtnPlay(): Promise<void> {
-        const mapRawData = this._revisedMapRawData;
-        if ((mapRawData == null)                                    ||
-            (await Maps_Utils_MapRawData.getErrorCode({
-                mapRawData                       : mapRawData,
-                allowRedundantWarEvents          : false,
-                allowRedundantMapSimpleDialogues : false,
-            }))
-        ) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            return;
-        }
-
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseSingleNumberPanel, {
-            availableNumberArray : [1, 2],
-            currentNumber        : 1,
-            getTitleText         : () => Lang_Utils.getText(Lang_TextType.TextType.B0401),
-            getNumberMainText    : num => {
-                switch (num) {
-                    case 1  : return Lang_Utils.getText(Lang_TextType.TextType.B0325);
-                    case 2  : return Lang_Utils.getText(Lang_TextType.TextType.B0557);
-                    default : throw Helpers_Misc.newError(`Invalid num: ${num}`);
-                }
-            },
-            callbackOnConfirm : num => {
-                switch (num) {
-                    case 1  : return Helpers_GameFlow.checkAndCreateSimulation(mapRawData, null);
-                    case 2  : return Helpers_GameFlow.checkAndCreateMultiFreeWar(mapRawData);
-                    default : throw Helpers_Misc.newError(`Invalid num: ${num}`);
-                }
-            },
-        });
+        await UiBridges_MapPreviewActions.playPreviewMap(this._revisedMapRawData);
     }
     private _onTouchedBtnDesigner(): void {
-        const designerUserId = this._revisedMapRawData?.getDesignerUserId();
-        if (designerUserId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserPanel, { userId : designerUserId });
-        }
+        UiBridges_MapPreviewActions.openDesignerProfile(
+            this._previewMeta?.designerUserId ?? this._revisedMapRawData?.getDesignerUserId() ?? null,
+        );
     }
     private _onTouchedBtnReplay(): void {
-        const normalMapId = this._revisedMapRawData?.getNormalMapId();
-        if (normalMapId == null) {
-            return;
-        }
-
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0952),
-            callback   : () => Helpers_GameFlow.gotoRwReplayListPanel({
-                usePreviousFilter    : false,
-                usePreviousPageIndex : false,
-                filter               : new AuxiliaryTypes_ReplayFilter.ReplayFilter({
-                    normalMapId : normalMapId,
-                }),
-            }),
-        });
+        UiBridges_MapPreviewActions.openMapReplays(
+            this._previewMeta?.normalMapId ?? this._revisedMapRawData?.getNormalMapId() ?? null,
+        );
     }
     private _onTouchedBtnRating(): void {
-        const normalMapId = this._revisedMapRawData?.getNormalMapId();
-        if (normalMapId == null) {
-            return;
-        }
-
-        const minValue = Maps_Constants.Common.MinRating;
-        const maxValue = Maps_Constants.Common.MaxRating;
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonInputIntegerPanel, {
-            getTitle     : () => Lang_Utils.getText(Lang_TextType.TextType.B0363),
-            currentValue : Users_Model.getMapRating(normalMapId) || 0,
-            minValue     : minValue,
-            maxValue     : maxValue,
-            getHelpText  : () => Lang_Utils.getText(Lang_TextType.TextType.A0238),
-            callback     : value => {
-                Users_Proxy.reqUserSetMapRating(normalMapId, value);
-            },
-        });
+        UiBridges_MapPreviewActions.ratePreviewMap(
+            this._previewMeta?.normalMapId ?? this._revisedMapRawData?.getNormalMapId() ?? null,
+        );
     }
 
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
+        void this._refreshPreviewMetaAndView();
     }
-    private _onNotifyMsgMeSubmitNormalMap(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]>): void {
-        const slotIndex = ((Helpers_Misc.getExisted(e.data)).msg).getSlotIndex() ?? 0;
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-            getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0872),
-            callback   : async () => {
-                const mapEditorData             = await MapEditor_Models_MeModel.getMapEditorData(slotIndex);
-                const srcNormalMapIdForAddEvent = mapEditorData?.srcNormalMapIdForAddEvent ?? null;
-                if (srcNormalMapIdForAddEvent == null) {
-                    Helpers_GameFlow.gotoMapEditorWar({
-                        mapRawData                : mapEditorData?.mapRawData,
-                        slotIndex                 : slotIndex,
-                        isReview                  : false,
-                        srcNormalMapIdForAddEvent : srcNormalMapIdForAddEvent,
-                        gridMarkData              : mapEditorData?.gridMarkData,
-                    });
-                } else {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                        getContent : () => Lang_Utils.getText(Lang_TextType.TextType.R0015),
-                        callback   : () => {
-                            Helpers_GameFlow.gotoMapEditorWar({
-                                mapRawData                : mapEditorData?.mapRawData,
-                                slotIndex                 : slotIndex,
-                                isReview                  : false,
-                                srcNormalMapIdForAddEvent : srcNormalMapIdForAddEvent,
-                                gridMarkData              : mapEditorData?.gridMarkData,
-                            });
-                        },
-                    });
-                }
-            },
-        });
+    private _onNotifyMsgMeSubmitNormalMap(data: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
+        const slotIndex = (data.msg).getSlotIndex() ?? 0;
+        UiBridges_MapPreviewActions.confirmOpenSubmittedEditorSlot(slotIndex);
     }
     private _onNotifyMsgUserSetMapRating(): void {
-        this._updateBtnRating();
+        void this._refreshPreviewMetaAndView();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    private async _refreshPreviewMetaAndView(): Promise<void> {
+        const token             = this._applyToken;
+        const openData          = this.getOpenData();
+        const revisedMapRawData = this._revisedMapRawData;
+        if (openData == null) {
+            return;
+        }
+
+        const previewMeta = await UiBridges_MapPreviewActions.buildMapPreviewMeta(openData, revisedMapRawData);
+        if ((token !== this._applyToken) || (this.getOpenData() !== openData) || (this._revisedMapRawData !== revisedMapRawData)) {
+            return;
+        }
+
+        this._previewMeta = previewMeta;
+        this._updateBtnRating();
+        this._labelMapName.setText(openData.mapInfo ? previewMeta.title : ``);
+    }
+
     private async _updateView(): Promise<void> {
         this._updateComponentsForLanguage();
 
@@ -272,20 +185,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await this.showMap();
     }
 
-    private async _updateLayoutTopRight(): Promise<void> {
-        const mapRawData = this._revisedMapRawData;
-        const layout     = this._layoutTopRight;
+    private _updateLayoutTopRight(): void {
+        const meta   = this._previewMeta;
+        const layout = this._layoutTopRight;
         layout.removeAllItems(false);
 
-        if ((!!mapRawData) && (!await Maps_Utils_MapRawData.getErrorCode({
-            mapRawData                       : mapRawData,
-            allowRedundantWarEvents          : false,
-            allowRedundantMapSimpleDialogues : false,
-        }))) {
+        if (meta?.canPlay) {
             layout.addItem(this._btnPlay, false);
         }
 
-        if (mapRawData?.getDesignerUserId() != null) {
+        if (meta?.designerUserId != null) {
             layout.addItem(this._btnDesigner, false);
         }
 
@@ -295,19 +204,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         layout.arrangeItems();
     }
-    private async _updateBtnReplay(): Promise<void> {
-        const normalMapId = this._revisedMapRawData?.getNormalMapId();
+    private _updateBtnReplay(): void {
+        const normalMapId = this._previewMeta?.normalMapId ?? null;
         this._btnReplay.setIsVisible(normalMapId != null);
     }
-    private async _updateBtnRating(): Promise<void> {
-        const normalMapId   = this._revisedMapRawData?.getNormalMapId();
-        const btn           = this._btnRating;
+    private _updateBtnRating(): void {
+        const meta        = this._previewMeta;
+        const normalMapId = meta?.normalMapId ?? null;
+        const btn         = this._btnRating;
         if (normalMapId == null) {
             btn.setIsVisible(false);
         } else {
             btn.setIsVisible(true);
 
-            const rating = Users_Model.getMapRating(normalMapId);
+            const rating = meta?.userRating ?? null;
             btn.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0363)}:\n${rating != null ? rating : `--`}`);
         }
     }
@@ -327,25 +237,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         {
             const mapInfo = openData.mapInfo;
             if (mapInfo) {
-                const mapRawData    = mapInfo.mapRawData;
                 labelNoData.setIsVisible(false);
                 uiZoomMap.setIsVisible(true);
                 uiZoomMap.showMapByMapData({
-                    mapRawData        : mapRawData,
+                    mapRawData        : mapInfo.mapRawData,
                     gameConfig        : mapInfo.gameConfig,
                     overridingPlayers : mapInfo.overridingPlayers,
                 });
-
-                const campaignMapData  = mapRawData.getCampaignMapData();
-                const rogueLikeMapData = mapRawData.getRogueLikeMapData();
-                const mapName          = Lang_Utils.getLanguageText({ textArray : mapRawData.getMapNameArray() }) ?? `----`;
-                if (campaignMapData) {
-                    labelMapName.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1135)} #${campaignMapData.getCampaignId()}-${campaignMapData.getCampaignMapId()} ${mapName}`);
-                } else if (rogueLikeMapData) {
-                    labelMapName.setText(`${Lang_Utils.getText(Lang_TextType.TextType.RlwCampaign)} #${rogueLikeMapData.getRlwCampaignId()}-${rogueLikeMapData.getLevelId()} ${mapName}`);
-                } else {
-                    labelMapName.setText(`#${mapRawData.getNormalMapId()} ${mapName}`);
-                }
+                labelMapName.setText(this._previewMeta?.title ?? ``);
                 return;
             }
         }
@@ -385,7 +284,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         return Timer_TimerModel.wait();
     }
-    protected  _showCloseAnimation(): Promise<void> {
+    protected _showCloseAnimation(): Promise<void> {
         Tween_Executor.Executor.reset({
             obj        : this as Ui_Interfaces_IUiPanel.IUiPanel<OpenData>,
             beginProps : { customAlpha : 1 },
@@ -394,64 +293,4 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         return Timer_TimerModel.wait();
     }
-}
-
-async function generateRevisedMapRawData(openData: OpenData): Promise<MapRawData | null> {
-    {
-        const mapInfo = openData.mapInfo;
-        if (mapInfo) {
-            return mapInfo.mapRawData.clone();
-        }
-    }
-
-    {
-        const warInfo = openData.warInfo;
-        if (warInfo) {
-            const warData                   = warInfo.warData.clone();
-            const normalMapId               = Helpers_ProtoSchema_WarSerialization_SerialWar.getNormalMapId(warData);
-            const mapRawData                = normalMapId == null ? null : await NormalMap_Model_NormalMapModel.getRawData(normalMapId);
-            const instanceWarRule           = warData.getSettingsForCommon()?.getInstanceWarRule();
-            const warEventFullData          = instanceWarRule?.getWarEventFullData();
-            const mapSimpleDialogueArray    = instanceWarRule?.getMapSimpleDialogueArray();
-            const field                     = warData.getField();
-            const tileMap                   = field?.getTileMap();
-            const unitMap                   = field?.getUnitMap();
-            const mapSize                   = AuxiliaryTypes_MapSize.MapSize.createWithSerialTileMap(tileMap);
-            const timestamp                 = Timer_TimerModel.getServerTimestamp();
-
-            return MapRawData.fromJson({
-                normalMapId           : null,
-                designerName          : mapRawData?.getDesignerName(),
-                designerUserId        : mapRawData?.getDesignerUserId(),
-                mapNameArray          : mapRawData?.getMapNameArray().map(v => v.toJson()) ?? [],
-                mapWidth              : mapSize.getWidth(),
-                mapHeight             : mapSize.getHeight(),
-                playersCountUnneutral : (warData.getPlayerManager()?.getPlayers()?.length ?? 0) - 1,
-                modifiedTime          : timestamp,
-                campaignMapData       : null,
-                rogueLikeMapData      : null,
-                tileDataArray         : tileMap?.getTiles().map(v => v.toJson()) ?? [],
-                unitDataArray         : unitMap?.getUnits().map(v => v.toJson()) ?? [],
-                templateWarRuleArray  : [{
-                    warEventIdArray          : warEventFullData?.getEventArray()?.map(v => v.getEventId()) ?? [],
-                    ruleAvailability         : null,
-                    ruleId                   : 0,
-                    warRuleCommonData        : instanceWarRule?.getWarRuleCommonData()?.toJson(),
-                    ruleNameArray            : instanceWarRule?.getRuleNameArray().map(v => v.toJson()) ?? [],
-                    lastModifiedTimestamp    : timestamp,
-                    mapSimpleDialogueIdArray : mapSimpleDialogueArray?.map(v => v.getDialogueId()) ?? [],
-                    taskObjectiveIdArray     : [],
-                }],
-                warEventFullData       : warEventFullData?.toJson(),
-                taskObjectiveFullData  : instanceWarRule?.getTaskObjectiveFullData()?.toJson(),
-                mapExtraText           : mapRawData?.getMapExtraText()?.toJson(),
-                mapTagIdFlags          : mapRawData?.getMapTagIdFlags(),
-                mapSimpleDialogueArray : mapSimpleDialogueArray?.map(v => v.toJson()) ?? [],
-                tileCustomNameArray    : tileMap?.getTileCustomNameArray().map(v => v.toJson()) ?? [],
-                unitCustomNameArray    : unitMap?.getUnitCustomNameArray().map(v => v.toJson()) ?? [],
-            });
-        }
-    }
-
-    return null;
 }

@@ -5,7 +5,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiProgressBar,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiProgressBar extends Ui_Components_UiContainer.UiContainer implements Ui_Interfaces_IUiProgressBar.IUiProgressBar {
     private readonly _labelDisplay? : Ui_Interfaces_IUiLabel.IUiLabel;

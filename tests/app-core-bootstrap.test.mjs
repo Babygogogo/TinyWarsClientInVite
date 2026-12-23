@@ -1,0 +1,1736 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import { test } from 'node:test'
+import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const internalPath = new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+
+function isForbiddenHeadlessNamespace(name) {
+  return name.startsWith('Egret_')
+    || name.startsWith('Stages_')
+    || name === 'ResManager'
+    || name.startsWith('GamePanels_')
+    || name.startsWith('Ui_')
+    || name === 'FloatText'
+}
+
+function createIsolatedAppCore() {
+  const events = []
+  const compatInitCalls = []
+  let compatDisableBackCalls = 0
+  let warSessionInstallCalls = 0
+  let warSessionUninstallCalls = 0
+  let warSessionResetCalls = 0
+  let overlayCoordinatorInstallCalls = 0
+  let overlayCoordinatorUninstallCalls = 0
+  let overlayCoordinatorResetCalls = 0
+  let networkStoreResetCalls = 0
+  let langStoreResetCalls = 0
+  let authUserStoreResetCalls = 0
+  let localSettingsStoreResetCalls = 0
+  let localSettingsControllerResetCalls = 0
+  let registryDisconnectCalls = 0
+  let registryLogoutCalls = 0
+  let registryResetCalls = 0
+  let isLoggedIn = false
+  let activeMpwWar = null
+  let netListeners = []
+
+  const rawInternal = {
+    Helpers_GameFlow: {
+      gotoLogin: () => {
+        events.push('gotoLogin')
+        rawInternal.AppSessions_ActiveWarStore.clearActiveWar()
+        rawInternal.AppSessions_NavigationStore.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
+      },
+      gotoLobby: () => {
+        events.push('gotoLobby')
+        rawInternal.AppSessions_ActiveWarStore.clearActiveWar()
+        rawInternal.AppSessions_NavigationStore.resetRoute({ type: 'Lobby' }, { force: true })
+      },
+    },
+    Lang_CommonText: {
+      init: async () => { events.push('Lang_CommonText.init') },
+    },
+    Lang_TextType: {
+      TextType: { A0007: 1, A0008: 2, A0014: 3, A0020: 4, B0025: 5 },
+    },
+    Lang_Utils: {
+      init: () => { events.push('Lang_Utils.init') },
+      getText: code => `text:${code}`,
+      getErrorText: code => `err:${code}`,
+    },
+    Networks_MessageCodes: {
+      MessageCodes: { MsgCommonServerDisconnect: 999 },
+    },
+    Networks_Manager: {
+      checkAndOverrideGameVersion: () => { events.push('Networks_Manager.checkAndOverrideGameVersion') },
+      addListeners: listeners => {
+        netListeners = listeners.slice()
+        return () => { netListeners = [] }
+      },
+      setFeedbackHandler: () => { events.push('Networks_Manager.setFeedbackHandler') },
+      init: () => { events.push('Networks_Manager.init') },
+    },
+    Keyboard_KbManager: {
+      init: () => { events.push('Keyboard_KbManager.init') },
+    },
+    Helpers_Compatibility: {
+      init: options => {
+        compatInitCalls.push(options)
+        events.push('Helpers_Compatibility.init')
+      },
+      disablePreventBrowserBack: () => {
+        ++compatDisableBackCalls
+        events.push('Helpers_Compatibility.disablePreventBrowserBack')
+      },
+    },
+    LocalData_Storage: {
+      init: async () => { events.push('LocalData_Storage.init') },
+      syncGlobalSettingsToStore: () => { events.push('LocalData_Storage.syncGlobalSettingsToStore') },
+      getScreenOrientation: () => 0,
+      getAccount: () => '',
+      getPassword: () => '',
+    },
+    LocalData_DeprecatedStorage: {
+      init: async () => { events.push('LocalData_DeprecatedStorage.init') },
+    },
+    GameConfigs_Gateway: { init: () => { events.push('GameConfigs_Gateway.init') } },
+    GameConfigs_Provider: { init: () => { events.push('GameConfigs_Provider.init') } },
+    Chat_Constants: {
+      Common: { MaxErrorLength: 1000 },
+      ToCategoryId: { Private: 1 },
+    },
+    Chat_Gateway: {
+      init: () => { events.push('Chat_Gateway.init') },
+      reqChatAddMessage: () => {},
+    },
+    Users_Constants: { Common: { AdminUserId: 1 } },
+    Users_Model: {
+      init: () => { events.push('Users_Model.init') },
+      getIsLoggedIn: () => isLoggedIn,
+      getSelfAccount: () => null,
+      getSelfPassword: () => null,
+      getSelfSilentLoginToken: () => null,
+      setSelfPassword: () => {},
+      updateOnMsgUserLogout: () => {
+        isLoggedIn = false
+        events.push('Users_Model.updateOnMsgUserLogout')
+      },
+    },
+    Users_Proxy: {
+      init: () => { events.push('Users_Proxy.init') },
+      reqLogin: () => { events.push('Users_Proxy.reqLogin') },
+      reqUserSilentLogin: () => { events.push('Users_Proxy.reqUserSilentLogin') },
+    },
+    MultiPlayerWar_Model_MpwProxy: {
+      init: () => { events.push('MultiPlayerWar_Model_MpwProxy.init') },
+      reqMpwCommonSyncWar: (war, typeId) => { events.push(`reqMpwCommonSyncWar:${war.id}:${typeId}`) },
+    },
+    MultiPlayerWar_Model_MpwModel: {
+      init: () => { events.push('MultiPlayerWar_Model_MpwModel.init') },
+      getWar: () => activeMpwWar,
+    },
+    RogueLike_Mains_Provider: {
+      init: () => { events.push('RogueLike_Mains_Provider.init') },
+      recoverOnReconnect: async () => { events.push('RogueLike_Mains_Provider.recoverOnReconnect') },
+      resetUserSaveCache: () => { events.push('RogueLike_Mains_Provider.resetUserSaveCache') },
+    },
+    Wars_Constants: {
+      SyncRequestTypeId: { ReconnectionRequest: 7 },
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: {
+        ExeUserLogin_DoExecute_0004: 1004,
+        ExeUserSilentLogin_0000: 1000,
+      },
+    },
+    AppSessions_WarSessionController: {
+      install: () => {
+        ++warSessionInstallCalls
+        events.push('AppSessions_WarSessionController.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++warSessionUninstallCalls
+          events.push('AppSessions_WarSessionController.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++warSessionResetCalls
+        events.push('AppSessions_WarSessionController.resetForTest')
+      },
+    },
+    AppSessions_NavigationOverlayCoordinator: {
+      install: () => {
+        ++overlayCoordinatorInstallCalls
+        events.push('AppSessions_NavigationOverlayCoordinator.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++overlayCoordinatorUninstallCalls
+          events.push('AppSessions_NavigationOverlayCoordinator.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++overlayCoordinatorResetCalls
+        events.push('AppSessions_NavigationOverlayCoordinator.resetForTest')
+      },
+    },
+    AppSessions_NetworkStore: {
+      reset: () => {
+        ++networkStoreResetCalls
+        events.push('AppSessions_NetworkStore.reset')
+      },
+    },
+    AppSessions_LangStore: {
+      reset: () => {
+        ++langStoreResetCalls
+        events.push('AppSessions_LangStore.reset')
+      },
+    },
+    AppSessions_AuthUserStore: {
+      reset: () => {
+        ++authUserStoreResetCalls
+        events.push('AppSessions_AuthUserStore.reset')
+      },
+    },
+    AppSessions_LocalSettingsStore: {
+      reset: () => {
+        ++localSettingsStoreResetCalls
+        events.push('AppSessions_LocalSettingsStore.reset')
+      },
+    },
+    AppSessions_LocalSettingsController: {
+      resetForTest: () => {
+        ++localSettingsControllerResetCalls
+        events.push('AppSessions_LocalSettingsController.resetForTest')
+      },
+    },
+    AppSessions_DomainReadModelRegistry: {
+      handleNetworkDisconnected: () => {
+        ++registryDisconnectCalls
+        events.push('AppSessions_DomainReadModelRegistry.handleNetworkDisconnected')
+      },
+      handleUserLogout: () => {
+        ++registryLogoutCalls
+        events.push('AppSessions_DomainReadModelRegistry.handleUserLogout')
+      },
+      resetAllForTest: () => {
+        ++registryResetCalls
+        events.push('AppSessions_DomainReadModelRegistry.resetAllForTest')
+      },
+    },
+  }
+
+  for (const name of [
+    'Timer_TimerProxy',
+    'Timer_TimerModel',
+    'NormalMap_Model_NormalMapProxy',
+    'NormalMap_Model_NormalMapModel',
+    'MultiCustomRoom_Model_McrProxy',
+    'MultiRankRoom_Model_MrrProxy',
+    'MultiMatchRoom_Model_MmrProxy',
+    'MultiFreeRoom_Model_MfrProxy',
+    'CoopCustomRoom_Model_CcrProxy',
+    'WatchWar_Model_WwProxy',
+    'ReplayWar_Model_RwProxy',
+    'ReplayWar_Model_RwModel',
+    'HalfwayReplayWar_Model_HrwModel',
+    'SinglePlayerMode_Model_SpmProxy',
+    'SinglePlayerMode_Model_SpmModel',
+    'SinglePlayerWars_ProviderForUnifiedWar',
+    'SinglePlayerWars_ProviderForDualWars',
+    'MapEditor_Models_MeProxy',
+    'MapEditor_Models_MeModel',
+    'Common_Model_CommonProxy',
+    'Common_Model_CommonModel',
+    'Broadcasts_Gateway',
+    'ChangeLogs_Gateway',
+    'Mail_Model_MailProxy',
+    'Leaderboard_Model_LeaderboardProxy',
+    'AutoTourneys_Mains_Gateway',
+    'AutoTourneys_Rooms_Gateway',
+    'Campaigns_Mains_Gateway',
+    'Campaigns_Managements_Gateway',
+    'RogueLike_Mains_Gateway',
+    'RogueLike_Managements_Gateway',
+    'Gm_Model_GmProxy',
+  ]) {
+    rawInternal[name] = {
+      init: () => { events.push(`${name}.init`) },
+    }
+  }
+
+  const guardedInternal = new Proxy(rawInternal, {
+    get(target, prop) {
+      if (typeof prop === 'string' && isForbiddenHeadlessNamespace(prop)) {
+        throw new Error(`AppCore accessed forbidden namespace: ${prop}`)
+      }
+      return target[prop]
+    },
+  })
+
+  const moduleList = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['Notifications_Dispatcher', 'notifications/Dispatcher'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['AppSessions_AppCore', 'appSessions/AppCore'],
+  ]
+  for (const [name, filename] of moduleList) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      console,
+      exports: {},
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        return guardedInternal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    rawInternal[name] = ctx.exports
+  }
+
+  return {
+    events,
+    compatInitCalls,
+    getCompatDisableBackCalls() { return compatDisableBackCalls },
+    getWarSessionInstallCalls() { return warSessionInstallCalls },
+    getWarSessionUninstallCalls() { return warSessionUninstallCalls },
+    getWarSessionResetCalls() { return warSessionResetCalls },
+    getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
+    getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
+    getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
+    getNetworkStoreResetCalls() { return networkStoreResetCalls },
+    getLangStoreResetCalls() { return langStoreResetCalls },
+    getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
+    getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
+    getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
+    getRegistryDisconnectCalls() { return registryDisconnectCalls },
+    getRegistryLogoutCalls() { return registryLogoutCalls },
+    getRegistryResetCalls() { return registryResetCalls },
+    core: rawInternal.AppSessions_AppCore,
+    store: rawInternal.AppSessions_NavigationStore,
+    activeWarStore: rawInternal.AppSessions_ActiveWarStore,
+    draftStore: rawInternal.AppSessions_SessionDraftStore,
+    dispatcher: rawInternal.Notifications_Dispatcher,
+    setLoggedIn(v) { isLoggedIn = v },
+    setActiveMpwWar(war) { activeMpwWar = war },
+    getNetListenerCount() { return netListeners.length },
+  }
+}
+
+test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lobby immediately on login without setUiReady', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, activeWarStore, draftStore, dispatcher } = env
+
+  assert.equal('setRendererReady' in core, false)
+  assert.equal('getIsRendererReady' in core, false)
+
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    onBeforeFirstLoginScene: () => { events.push('onBeforeFirstLoginScene') },
+  })
+
+  assert.equal(core.getIsUiReady(), false)
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(env.getNetListenerCount(), 1)
+  assert.deepEqual(
+    env.compatInitCalls.map(c => ({ preventBrowserBack: c?.preventBrowserBack })),
+    [{ preventBrowserBack: false }],
+  )
+  assert.ok(events.includes('LocalData_Storage.init'))
+  assert.ok(events.includes('LocalData_Storage.syncGlobalSettingsToStore'))
+  assert.ok(events.includes('LocalData_DeprecatedStorage.init'))
+  assert.ok(events.indexOf('LocalData_Storage.init') < events.indexOf('LocalData_Storage.syncGlobalSettingsToStore'))
+  assert.ok(events.indexOf('LocalData_Storage.syncGlobalSettingsToStore') < events.indexOf('gotoLogin'))
+  assert.ok(events.includes('Gm_Model_GmProxy.init'))
+  assert.ok(events.includes('AppSessions_WarSessionController.install'))
+  assert.equal(env.getWarSessionInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_NavigationOverlayCoordinator.install'))
+  assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
+  assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
+  assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.ok(events.indexOf('AppSessions_NavigationOverlayCoordinator.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.equal(events.includes('Networks_Manager.init'), false)
+
+  // Login succeeds without setUiReady(true) -> immediately enters Lobby once.
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Repeated triggers must NOT enter Lobby a second time.
+  core.setUiReady(true)
+  dispatcher.dispatch('MsgCommonLatestConfigVersion')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  assert.equal(store.getCurrentRoute().type, 'Boot')
+  assert.equal(activeWarStore.getActiveWar(), null)
+  assert.equal(draftStore.getSize(), 0)
+  store.resetForTest()
+  assert.equal(env.getNetListenerCount(), 0)
+  assert.equal(env.getCompatDisableBackCalls(), 1)
+  assert.equal(env.getWarSessionUninstallCalls(), 1)
+  assert.equal(env.getWarSessionResetCalls(), 1)
+  assert.equal(env.getOverlayCoordinatorUninstallCalls(), 1)
+  assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
+  assert.equal(env.getNetworkStoreResetCalls(), 1)
+  assert.equal(env.getLangStoreResetCalls(), 1)
+  assert.equal(env.getAuthUserStoreResetCalls(), 1)
+  assert.equal(env.getLocalSettingsStoreResetCalls(), 1)
+  assert.equal(env.getLocalSettingsControllerResetCalls(), 1)
+  assert.equal(env.getRegistryResetCalls(), 1)
+
+  // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
+  await core.bootstrap({
+    preventBrowserBack: true,
+    requireUiReadyForLobby: false,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.deepEqual(
+    env.compatInitCalls.map(c => ({ preventBrowserBack: c?.preventBrowserBack })),
+    [
+      { preventBrowserBack: false },
+      { preventBrowserBack: true },
+    ],
+  )
+  core.setUiReady(false)
+  assert.equal(core.getIsUiReady(), false)
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Reconnect login syncs MPW war & recovers roguelike without re-entering Lobby.
+  events.length = 0
+  env.setActiveMpwWar({ id: 77 })
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(events.includes('gotoLobby'), false)
+  assert.ok(events.includes('reqMpwCommonSyncWar:77:7'))
+  assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
+
+  // NetworkDisconnected aborts pending domain read models via registry.
+  events.length = 0
+  dispatcher.dispatch('NetworkDisconnected')
+  assert.deepEqual(events, ['AppSessions_DomainReadModelRegistry.handleNetworkDisconnected'])
+  assert.equal(env.getRegistryDisconnectCalls(), 1)
+
+  // Logout resets to Login.
+  events.length = 0
+  dispatcher.dispatch('MsgUserLogout')
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.deepEqual(events, [
+    'Users_Model.updateOnMsgUserLogout',
+    'AppSessions_DomainReadModelRegistry.handleUserLogout',
+    'RogueLike_Mains_Provider.resetUserSaveCache',
+    'gotoLogin',
+  ])
+  assert.equal(env.getRegistryLogoutCalls(), 1)
+
+  core.resetForTest()
+  store.resetForTest()
+})
+
+test('AppCore.bootstrap() with requireUiReadyForLobby: true enforces login + uiReady gate (login first)', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, dispatcher } = env
+
+  await core.bootstrap({
+    requireUiReadyForLobby: true,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    onBeforeFirstLoginScene: () => { events.push('onBeforeFirstLoginScene') },
+  })
+
+  assert.equal(core.getIsUiReady(), false)
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(env.getNetListenerCount(), 1)
+  assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
+
+  // Login succeeds while UI is NOT ready -> must stay on Login.
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  dispatcher.dispatch('MsgCommonLatestConfigVersion')
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(events.includes('gotoLobby'), false)
+
+  // UI becomes ready -> enters Lobby exactly once.
+  core.setUiReady(true)
+  assert.equal(core.getIsUiReady(), true)
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Repeated triggers must NOT enter Lobby a second time.
+  core.setUiReady(true)
+  dispatcher.dispatch('MsgCommonLatestConfigVersion')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.resetForTest()
+  assert.equal(env.getNetListenerCount(), 0)
+})
+
+test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady arrives before silent login, and reconnect login syncs war instead of re-entering Lobby', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, dispatcher } = env
+
+  await core.bootstrap({
+    requireUiReadyForLobby: true,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+
+  // UI becomes ready before login -> must stay on Login.
+  events.length = 0
+  core.setUiReady(true)
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.equal(events.includes('gotoLobby'), false)
+
+  // Silent login arrives -> enters Lobby exactly once.
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserSilentLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  // Reconnect login with active MPW war -> syncs war & recovers roguelike, does NOT re-enter Lobby.
+  events.length = 0
+  env.setActiveMpwWar({ id: 55 })
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(events.includes('gotoLobby'), false)
+  assert.ok(events.includes('reqMpwCommonSyncWar:55:7'))
+  assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
+
+  // Logout resets to Login and clears login/cache state.
+  events.length = 0
+  dispatcher.dispatch('MsgUserLogout')
+  assert.equal(store.getCurrentRoute().type, 'Login')
+  assert.deepEqual(events, [
+    'Users_Model.updateOnMsgUserLogout',
+    'AppSessions_DomainReadModelRegistry.handleUserLogout',
+    'RogueLike_Mains_Provider.resetUserSaveCache',
+    'gotoLogin',
+  ])
+
+  // Subsequent login while UI is still ready enters Lobby once again.
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.resetForTest()
+})
+
+test('AppCore preserves pre-bootstrap setUiReady(true) and resetForTest() clears uiReady gate state', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store, dispatcher } = env
+
+  core.setUiReady(true)
+  assert.equal(core.getIsUiReady(), true)
+
+  await core.bootstrap({
+    requireUiReadyForLobby: true,
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.equal(core.getIsUiReady(), true)
+
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.resetForTest()
+  env.setLoggedIn(false)
+  assert.equal(core.getIsUiReady(), false)
+
+  // Subsequent default bootstrap must not retain requireUiReadyForLobby: true.
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  events.length = 0
+  env.setLoggedIn(true)
+  dispatcher.dispatch('MsgUserLogin')
+  assert.equal(store.getCurrentRoute().type, 'Lobby')
+  assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
+
+  core.resetForTest()
+  store.resetForTest()
+})
+
+test('AppCore.bootstrap() invokes onLangTextError and aborts before storage/model/scene init when initLangText fails', async () => {
+  const env = createIsolatedAppCore()
+  const { events, core, store } = env
+  const boom = new Error('lang fetch failed')
+  let capturedError = null
+
+  await core.bootstrap({
+    initLangText: async () => { throw boom },
+    onLangTextError: err => { capturedError = err },
+    onBeforeFirstLoginScene: () => { events.push('onBeforeFirstLoginScene') },
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+
+  assert.equal(capturedError, boom)
+  assert.deepEqual(events, [])
+  assert.equal(store.getCurrentRoute().type, 'Boot')
+  assert.equal(env.getNetListenerCount(), 0)
+
+  core.resetForTest()
+  store.resetForTest()
+})
+
+test('AppCore.bootstrap() runs against real internal.ts module graph in headless Node VM without Egret/Stage/ResManager', async () => {
+  const intervalIds = new Set()
+  const timeoutIds = new Set()
+  const pushStateCalls = []
+  const winListeners = new Map()
+  const origSetInterval = globalThis.setInterval
+  const origClearInterval = globalThis.clearInterval
+  const origSetTimeout = globalThis.setTimeout
+  const origClearTimeout = globalThis.clearTimeout
+  const storageMap = new Map([
+    ['TinyWarsStorage_Test_StageScale', '135'],
+    ['TinyWarsStorage_Test_ShowUnitAnimation', '0'],
+    ['TinyWarsStorage_Test_SoundMainVolume', '0.45'],
+  ])
+  const mockLocalStorage = {
+    getItem: key => (storageMap.has(key) ? storageMap.get(key) : null),
+    setItem: (key, value) => { storageMap.set(key, String(value)) },
+    removeItem: key => { storageMap.delete(key) },
+  }
+
+  const trackedGlobals = {
+    console: { ...console, warn: () => {} },
+    setInterval: (fn, ms, ...args) => {
+      const id = origSetInterval(fn, ms, ...args)
+      intervalIds.add(id)
+      return id
+    },
+    clearInterval: id => {
+      intervalIds.delete(id)
+      return origClearInterval(id)
+    },
+    setTimeout: (fn, ms, ...args) => {
+      const id = origSetTimeout(fn, ms, ...args)
+      timeoutIds.add(id)
+      return id
+    },
+    clearTimeout: id => {
+      timeoutIds.delete(id)
+      return origClearTimeout(id)
+    },
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'TEST',
+      localStorage: mockLocalStorage,
+      location: { href: 'https://tinywars.example/' },
+      history: {
+        pushState(state, title, url) {
+          pushStateCalls.push({ state, title, url })
+        },
+      },
+      addEventListener(type, fn) {
+        let list = winListeners.get(type)
+        if (!list) {
+          list = []
+          winListeners.set(type, list)
+        }
+        list.push(fn)
+      },
+      removeEventListener(type, fn) {
+        const list = winListeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      },
+      indexedDB: {
+        open: () => {
+          const request = {
+            result: { onclose: null },
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          }
+          queueMicrotask(() => request.onsuccess?.())
+          return request
+        },
+      },
+    },
+  }
+
+  const load = await loadInternalModules(trackedGlobals)
+  const internal = await load(internalPath)
+  const core = internal.AppSessions_AppCore
+  const store = internal.AppSessions_NavigationStore
+  const activeWarStore = internal.AppSessions_ActiveWarStore
+  const draftStore = internal.AppSessions_SessionDraftStore
+  const overlayCoordinator = internal.AppSessions_NavigationOverlayCoordinator
+  const dispatcher = internal.Notifications_Dispatcher
+  const usersModel = internal.Users_Model
+  const networkStore = internal.AppSessions_NetworkStore
+  const langStore = internal.AppSessions_LangStore
+  const authUserStore = internal.AppSessions_AuthUserStore
+  const localSettingsStore = internal.AppSessions_LocalSettingsStore
+  const domainRegistry = internal.AppSessions_DomainReadModelRegistry
+  const resManager = internal.ResManager
+  const egretHost = internal.Stages_EgretHost
+  const pubCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+  })
+  const userCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+  })
+  const unregPub = domainRegistry.registerReadResource('test.bootstrap.pub', 'public', pubCtrl)
+  const unregUser = domainRegistry.registerReadResource('test.bootstrap.user', 'user', userCtrl)
+
+  try {
+    store.resetForTest()
+    activeWarStore.reset()
+    draftStore.resetForTest()
+    overlayCoordinator.resetForTest()
+    core.resetForTest()
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
+    assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    // Default mode (requireUiReadyForLobby omitted -> false): enters Lobby immediately on login.
+    let stageScaleDuringStorageReady = null
+    let showUnitAnimationDuringStorageReady = null
+    await core.bootstrap({
+      initLangText: async () => {
+        internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
+      },
+      onStorageReady: () => {
+        const snap = localSettingsStore.getSnapshot()
+        stageScaleDuringStorageReady = snap.display.stageScale
+        showUnitAnimationDuringStorageReady = snap.graphics.showUnitAnimation
+      },
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+
+    assert.equal(stageScaleDuringStorageReady, 135)
+    assert.equal(showUnitAnimationDuringStorageReady, false)
+    assert.equal(localSettingsStore.getSnapshot().audio.mainVolume, 0.45)
+    assert.equal(localSettingsStore.getSnapshot().display.stageScale, 135)
+    assert.equal(localSettingsStore.getSnapshot().graphics.showUnitAnimation, false)
+
+    assert.equal(store.getCurrentRoute().type, 'Login')
+    assert.equal(core.getIsUiReady(), false)
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
+    assert.equal(pushStateCalls.length, 0)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
+    assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    // Verify NavigationOverlayCoordinator is installed and active after bootstrap.
+    const probeOverlayId = store.pushOverlay({ panelId: 'TestBlockingModal', blocking: true })
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), true)
+    store.closeOverlay(probeOverlayId)
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
+
+    usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
+    dispatcher.dispatch('MsgUserLogin')
+    assert.equal(store.getCurrentRoute().type, 'Lobby')
+    assert.equal(core.getIsUiReady(), false)
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
+    assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(store.getCurrentRoute().type, 'Login')
+    assert.equal(usersModel.getIsLoggedIn(), false)
+
+    // Gated mode (requireUiReadyForLobby: true): waits for setUiReady(true).
+    core.resetForTest()
+    store.resetForTest()
+
+    await core.bootstrap({
+      requireUiReadyForLobby: true,
+      preventBrowserBack: true,
+      initLangText: async () => {
+        internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['offline', 'offline', 'offline']
+      },
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+
+    assert.equal(store.getCurrentRoute().type, 'Login')
+    assert.equal(core.getIsUiReady(), false)
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), true)
+    assert.equal(pushStateCalls.length, 1)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 1)
+
+    usersModel.updateOnMsgUserLogin({ getUserSelfInfo: () => null })
+    dispatcher.dispatch('MsgUserLogin')
+    assert.equal(store.getCurrentRoute().type, 'Login')
+
+    core.setUiReady(true)
+    assert.equal(store.getCurrentRoute().type, 'Lobby')
+    assert.equal(egretHost.isBooted(), false)
+    assert.equal('installFrameDriver' in egretHost, false)
+    assert.equal('initStage' in egretHost, false)
+    assert.equal('loadMainResources' in egretHost, false)
+    assert.equal('initWebPlayer' in egretHost, false)
+    assert.equal(resManager.checkIsConfigLoaded(), false)
+    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
+    assert.equal(resManager.checkIsLoadedMainResource(), false)
+
+    dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(store.getCurrentRoute().type, 'Login')
+    assert.equal(usersModel.getIsLoggedIn(), false)
+
+    // Verify DomainReadModelRegistry lifecycle end-to-end (disconnect, logout, resetForTest).
+    pubCtrl.setData('k', 'pub-val')
+    userCtrl.setData('k', 'user-val')
+    const pubPending = pubCtrl.resource.load('k', true)
+    const userPending = userCtrl.resource.load('k', true)
+    dispatcher.dispatch('NetworkDisconnected')
+    assert.equal(await pubPending, null)
+    assert.equal(await userPending, null)
+    assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-val')
+    assert.equal(userCtrl.resource.getSnapshot('k').data, 'user-val')
+
+    dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
+    assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-val')
+    assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
+    assert.equal(userCtrl.resource.getSnapshot('k').hasData, false)
+
+    userCtrl.setData('k', 'user-val-before-reset')
+
+    // Dirty base & navigation stores and attach subscribers; resetForTest() must reset snapshots and clear listeners.
+    let networkCalled = false
+    let langCalled = false
+    let authCalled = false
+    let localSettingsCalled = false
+    let navCalled = false
+    let activeWarCalled = false
+    let draftCalled = false
+    networkStore.subscribe(() => { networkCalled = true })
+    langStore.subscribe(() => { langCalled = true })
+    authUserStore.subscribe(() => { authCalled = true })
+    localSettingsStore.subscribe(() => { localSettingsCalled = true })
+    store.subscribe(() => { navCalled = true })
+    activeWarStore.subscribe(() => { activeWarCalled = true })
+    draftStore.subscribe(() => { draftCalled = true })
+    networkStore.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
+    langStore.setLanguageType(internal.Lang_Constants.LanguageType.English)
+    langStore.setTextLoaded(true)
+    usersModel.setSelfAccount('dirty-account')
+    localSettingsStore.updateSlices({ display: { stageScale: 180 } })
+    store.pushOverlay({ panelId: 'DirtyBlockingModal', blocking: true })
+    activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: { id: 'dirty-war' } })
+    draftStore.putDraft({ dirty: true }, { prefix: 'dirty' })
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), true)
+    assert.ok(networkStore.getSnapshot().revision > 0)
+    assert.ok(langStore.getSnapshot().revision > 0)
+    assert.ok(authUserStore.getSnapshot().revision > 0)
+    assert.ok(localSettingsStore.getSnapshot().revision > 0)
+    assert.ok(store.getSnapshot().revision > 0)
+    assert.ok(activeWarStore.getSnapshot().revision > 0)
+    assert.ok(draftStore.getSnapshot().revision > 0)
+
+    networkCalled = false
+    langCalled = false
+    authCalled = false
+    localSettingsCalled = false
+    navCalled = false
+    activeWarCalled = false
+    draftCalled = false
+    core.resetForTest()
+    assert.equal(pubCtrl.resource.getSnapshot('k').status, 'idle')
+    assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
+    assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
+    assert.equal(networkStore.getSnapshot().revision, 0)
+    assert.equal(networkStore.getSnapshot().status, 'idle')
+    assert.equal(langStore.getSnapshot().revision, 0)
+    assert.equal(langStore.getSnapshot().isTextLoaded, false)
+    assert.equal(authUserStore.getSnapshot().revision, 0)
+    assert.equal(authUserStore.getSnapshot().auth.account, null)
+    assert.equal(localSettingsStore.getSnapshot().revision, 0)
+    assert.equal(localSettingsStore.getSnapshot().display.stageScale, 100)
+    assert.equal(store.getSnapshot().revision, 0)
+    assert.equal(store.getCurrentRoute().type, 'Boot')
+    assert.equal(store.getOverlayStack().length, 0)
+    assert.equal(activeWarStore.getSnapshot().revision, 0)
+    assert.equal(activeWarStore.getActiveWar(), null)
+    assert.equal(draftStore.getSnapshot().revision, 0)
+    assert.equal(draftStore.getSize(), 0)
+    assert.equal(networkCalled, false)
+    assert.equal(langCalled, false)
+    assert.equal(authCalled, false)
+    assert.equal(localSettingsCalled, false)
+    assert.equal(navCalled, false)
+    assert.equal(activeWarCalled, false)
+    assert.equal(draftCalled, false)
+    networkStore.updateState({ status: 'connecting' })
+    langStore.setTextLoaded(true)
+    authUserStore.applyProjection({ ...authUserStore.getSnapshot(), forceBumpRevision: true })
+    localSettingsStore.updateSlices({ display: { stageScale: 120 } })
+    store.pushRoute({ type: 'Lobby' })
+    activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: { id: 'post-reset' } })
+    draftStore.putDraft({ postReset: true })
+    assert.equal(networkCalled, false)
+    assert.equal(langCalled, false)
+    assert.equal(authCalled, false)
+    assert.equal(localSettingsCalled, false)
+    assert.equal(navCalled, false)
+    assert.equal(activeWarCalled, false)
+    assert.equal(draftCalled, false)
+  } finally {
+    unregPub()
+    unregUser()
+    core.resetForTest()
+    assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
+    internal.Helpers_Compatibility.resetForTest()
+    overlayCoordinator.resetForTest()
+    store.resetForTest()
+    activeWarStore.reset()
+    draftStore.resetForTest()
+    for (const id of intervalIds) origClearInterval(id)
+    for (const id of timeoutIds) origClearTimeout(id)
+  }
+})
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createLegacyShellHarness(overrides = {}) {
+  const calls = []
+  const consoleErrors = []
+  const loggerWarnings = []
+  const createdButtons = []
+  let reloadCount = 0
+  let outLoadingRemoved = false
+
+  const loadingText = {
+    id: 'loadingTxt',
+    children: [],
+    replaceChildren(...items) {
+      this.children = items
+      calls.push({ type: 'loadingTxt.replaceChildren', items })
+    },
+    getRetryButton() {
+      return this.children.find(item => item && typeof item === 'object' && item.tagName === 'BUTTON') ?? null
+    },
+    getText() {
+      return this.children
+        .map(item => (typeof item === 'string' ? item : item?.textContent ?? ''))
+        .join('')
+    },
+  }
+
+  const body = {
+    removeChild(node) {
+      if (node === outLoadingLayer) {
+        outLoadingRemoved = true
+        node.parentNode = null
+        calls.push('removeLoadingDom')
+      }
+    },
+  }
+
+  const outLoadingLayer = {
+    id: 'outLoadingLayer',
+    parentNode: body,
+  }
+
+  const documentObj = {
+    body,
+    getElementById(id) {
+      if (id === 'loadingTxt') return loadingText
+      if (id === 'outLoadingLayer') return outLoadingRemoved ? null : outLoadingLayer
+      return null
+    },
+    createElement(tag) {
+      const el = {
+        tagName: tag.toUpperCase(),
+        textContent: '',
+        disabled: false,
+        onclick: null,
+      }
+      if (tag === 'button') createdButtons.push(el)
+      return el
+    },
+  }
+
+  const windowObj = {
+    document: documentObj,
+    location: {
+      reload() {
+        ++reloadCount
+        calls.push('window.location.reload')
+      },
+    },
+  }
+
+  const internal = {}
+  const appUiBridgeCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/uiBridges/AppUiBridge.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const bridgeCtx = {
+    exports: {},
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return internal
+    },
+  }
+  vm.runInNewContext(appUiBridgeCompiled, bridgeCtx)
+
+  const domHostUnsubscribeCount = []
+  const leaseReleaseCount = []
+  const sceneSyncUnsubscribeCount = []
+  const boardHostUnsubscribeCount = []
+  const mapPreviewHostUnsubscribeCount = []
+  const exemptPanelIdHistory = []
+  let registeredStageScaleApplier = null
+  const stageScaleApplierHistory = []
+  let isBooted = false
+
+  const domHostDeps = {
+    Stages_EgretHost: {
+      getSnapshot: () => ({
+        isBooted,
+        isConfigLoaded: false,
+        isLegacySkinsLoaded: false,
+        isLegacyMainLoaded: false,
+        activeRenderLeaseCount: 0,
+        isRenderLoopAttached: false,
+        revision: 0,
+      }),
+      subscribe: () => () => {},
+    },
+    UiBridges_MapPreviewBridge: {
+      getSnapshot: () => ({
+        isOpen: false,
+        isReady: false,
+        transformId: 0,
+        safeAreaStage: { left: 0, right: 0, top: 0, bottom: 0 },
+        backdropEnabled: false,
+        revision: 0,
+      }),
+      subscribe: () => () => {},
+    },
+    UiBridges_CanvasSurfaceBridge: {
+      setCanvasActive: () => {},
+      setMapPreviewActive: () => {},
+    },
+  }
+  const domHostCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/stages/DomHost.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const domHostCtx = {
+    exports: {},
+    document: documentObj,
+    window: windowObj,
+    Object,
+    Boolean,
+    Promise,
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return domHostDeps
+    },
+  }
+  vm.runInNewContext(domHostCompiled, domHostCtx)
+  const domHost = domHostCtx.exports
+
+  Object.assign(internal, {
+    UiBridges_AppUiBridge: bridgeCtx.exports,
+    GamePanels_Manager: {
+      setYieldExemptPanelIds: panelIds => {
+        const copy = Array.from(panelIds)
+        exemptPanelIdHistory.push(copy)
+        calls.push({ type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: copy })
+      },
+      clearLegacyForegroundPanelReport: () => {
+        calls.push('GamePanels_Manager.clearLegacyForegroundPanelReport')
+      },
+    },
+    Stages_DomHost: {
+      ...domHost,
+      install: () => {
+        calls.push('Stages_DomHost.install')
+        const idx = domHostUnsubscribeCount.length
+        domHostUnsubscribeCount.push(0)
+        const unsub = domHost.install()
+        return () => {
+          ++domHostUnsubscribeCount[idx]
+          calls.push('Stages_DomHost.unsubscribe')
+          unsub()
+        }
+      },
+    },
+    UiBridges_LegacyUiBridgeAdapter: {
+      install: () => calls.push('LegacyUiBridgeAdapter.install'),
+    },
+    UiBridges_LegacyScenePanelSync: {
+      install: () => {
+        calls.push('LegacyScenePanelSync.install')
+        const idx = sceneSyncUnsubscribeCount.length
+        sceneSyncUnsubscribeCount.push(0)
+        return () => {
+          ++sceneSyncUnsubscribeCount[idx]
+          calls.push('LegacyScenePanelSync.unsubscribe')
+        }
+      },
+    },
+    Stages_BoardHost: {
+      install: () => {
+        calls.push('Stages_BoardHost.install')
+        const idx = boardHostUnsubscribeCount.length
+        boardHostUnsubscribeCount.push(0)
+        return () => {
+          ++boardHostUnsubscribeCount[idx]
+          calls.push('Stages_BoardHost.unsubscribe')
+        }
+      },
+    },
+    Stages_MapPreviewHost: {
+      install: () => {
+        calls.push('Stages_MapPreviewHost.install')
+        const idx = mapPreviewHostUnsubscribeCount.length
+        mapPreviewHostUnsubscribeCount.push(0)
+        return () => {
+          ++mapPreviewHostUnsubscribeCount[idx]
+          calls.push('Stages_MapPreviewHost.unsubscribe')
+        }
+      },
+    },
+    AppSessions_LocalSettingsController: {
+      setStageScaleApplier: applier => {
+        registeredStageScaleApplier = applier
+        stageScaleApplierHistory.push(applier)
+        calls.push(applier ? 'LocalSettingsController.setStageScaleApplier:fn' : 'LocalSettingsController.setStageScaleApplier:null')
+      },
+    },
+    BaseWar_View_BwWarHudCoordinator: {
+      init: () => calls.push('BwWarHudCoordinator.init'),
+    },
+    Ui_Utils_UiSizerHelpers: {
+      init: () => calls.push('UiSizerHelpers.init'),
+    },
+    Stages_EgretHost: {
+      acquireRenderLease: owner => {
+        calls.push(`Stages_EgretHost.acquireRenderLease:${owner}`)
+        const idx = leaseReleaseCount.length
+        leaseReleaseCount.push(0)
+        return () => {
+          ++leaseReleaseCount[idx]
+          calls.push(`Stages_EgretHost.releaseRenderLease:${owner}`)
+        }
+      },
+      isBooted: () => (overrides.isBooted ? overrides.isBooted() : isBooted),
+      boot: async () => {
+        calls.push('Stages_EgretHost.boot')
+        const stage = overrides.boot ? await overrides.boot() : {}
+        isBooted = true
+        return stage
+      },
+      ensureLegacyUiReady: () => {
+        calls.push('Stages_EgretHost.ensureLegacyUiReady')
+        return overrides.ensureLegacyUiReady ? overrides.ensureLegacyUiReady() : Promise.resolve({})
+      },
+      ensureLegacyMainResourcesReady: async () => {
+        calls.push('Stages_EgretHost.ensureLegacyMainResourcesReady')
+        return overrides.ensureLegacyMainResourcesReady ? overrides.ensureLegacyMainResourcesReady() : undefined
+      },
+      applyStageScale: scale => {
+        calls.push(`Stages_EgretHost.applyStageScale:${scale}`)
+        overrides.applyStageScale?.(scale)
+      },
+    },
+    LocalData_Storage: {
+      getStageScale: () => overrides.stageScale ?? 1.5,
+    },
+    Logger: {
+      warn: (...args) => loggerWarnings.push(args),
+      error: (...args) => consoleErrors.push(args),
+    },
+    AppSessions_AppCore: {
+      bootstrap: async options => {
+        calls.push({
+          type: 'AppCore.bootstrap',
+          requireUiReadyForLobby: options.requireUiReadyForLobby,
+          preventBrowserBack: options.preventBrowserBack,
+        })
+        if (overrides.bootstrap) {
+          return overrides.bootstrap(options, calls)
+        }
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        calls.push('gotoLogin')
+      },
+      setUiReady: isReady => {
+        calls.push(`AppCore.setUiReady:${isReady}`)
+        overrides.setUiReady?.(isReady)
+      },
+    },
+  })
+
+  const shellCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/uiBridges/LegacyUiShell.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const shellCtx = {
+    exports: {},
+    document: documentObj,
+    window: windowObj,
+    console: {
+      ...console,
+      error: (...args) => consoleErrors.push(args),
+      warn: (...args) => loggerWarnings.push(args),
+    },
+    require(specifier) {
+      assert.match(specifier, /\/internalLegacy(?:\.ts)?$/)
+      return internal
+    },
+  }
+  vm.runInNewContext(shellCompiled, shellCtx)
+
+  return {
+    shell: shellCtx.exports,
+    appUiBridge: bridgeCtx.exports,
+    calls,
+    consoleErrors,
+    loggerWarnings,
+    loadingText,
+    createdButtons,
+    domHostUnsubscribeCount,
+    leaseReleaseCount,
+    sceneSyncUnsubscribeCount,
+    boardHostUnsubscribeCount,
+    mapPreviewHostUnsubscribeCount,
+    exemptPanelIdHistory,
+    getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
+    stageScaleApplierHistory,
+    isOutLoadingRemoved: () => outLoadingRemoved,
+    getReloadCount: () => reloadCount,
+  }
+}
+
+test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell render lease in order, is idempotent, and uninstallForTest releases cleanly', () => {
+  const h = createLegacyShellHarness()
+
+  h.shell.install()
+  h.shell.install()
+
+  assert.deepEqual(h.calls, [
+    'Stages_DomHost.install',
+    { type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: ['BroadcastPanel'] },
+    'LegacyUiBridgeAdapter.install',
+    'LegacyScenePanelSync.install',
+    'Stages_BoardHost.install',
+    'Stages_MapPreviewHost.install',
+    'LocalSettingsController.setStageScaleApplier:fn',
+    'BwWarHudCoordinator.init',
+    'UiSizerHelpers.init',
+    'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
+  ])
+  assert.deepEqual(h.domHostUnsubscribeCount, [0])
+  assert.deepEqual(h.leaseReleaseCount, [0])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [0])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [0])
+  assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
+
+  h.getRegisteredStageScaleApplier()(175)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:175'), true)
+
+  h.shell.uninstallForTest()
+  h.shell.uninstallForTest()
+  assert.deepEqual(h.domHostUnsubscribeCount, [1])
+  assert.deepEqual(h.leaseReleaseCount, [1])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [1])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1])
+  assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
+  assert.equal(h.getRegisteredStageScaleApplier(), null)
+  assert.equal(h.stageScaleApplierHistory.length, 2)
+  assert.ok(h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport') >= 0)
+  assert.ok(h.calls.indexOf('Stages_DomHost.unsubscribe') > h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
+  const clearExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setYieldExemptPanelIds' && c.panelIds.length === 0)
+  assert.ok(clearExemptIdx >= 0 && clearExemptIdx < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
+
+  h.shell.install()
+  assert.deepEqual(h.domHostUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.leaseReleaseCount, [1, 0])
+  assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1, 0])
+  assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
+})
+
+test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 download after gotoLogin', async () => {
+  const mainDeferred = createDeferred()
+  const h = createLegacyShellHarness({
+    stageScale: 1.25,
+    ensureLegacyMainResourcesReady: () => mainDeferred.promise,
+  })
+
+  const startPromise = h.shell.startLegacyApp()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(h.isOutLoadingRemoved(), true)
+  const installIdx = h.calls.indexOf('Stages_EgretHost.acquireRenderLease:legacy-ui-shell')
+  const uiReadyIdx = h.calls.indexOf('Stages_EgretHost.ensureLegacyUiReady')
+  const bootstrapIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'AppCore.bootstrap')
+  const bootIdx = h.calls.indexOf('Stages_EgretHost.boot')
+  const scaleIdx = h.calls.indexOf('Stages_EgretHost.applyStageScale:1.25')
+  const removeDomIdx = h.calls.indexOf('removeLoadingDom')
+  const gotoLoginIdx = h.calls.indexOf('gotoLogin')
+  const mainLoadIdx = h.calls.indexOf('Stages_EgretHost.ensureLegacyMainResourcesReady')
+
+  assert.ok(installIdx >= 0 && installIdx < uiReadyIdx)
+  assert.ok(installIdx < bootstrapIdx)
+  assert.equal(h.calls[bootstrapIdx].requireUiReadyForLobby, true)
+  assert.equal(h.calls[bootstrapIdx].preventBrowserBack, true)
+  assert.ok(bootIdx < scaleIdx)
+  assert.ok(removeDomIdx < gotoLoginIdx)
+  assert.ok(gotoLoginIdx < mainLoadIdx)
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), false)
+
+  mainDeferred.resolve()
+  await startPromise
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  assert.equal(h.getReloadCount(), 0)
+})
+
+test('LegacyUiShell.startLegacyApp() retries ensureLegacyUiReady() in-place after boot/ui failures without page reload', async () => {
+  let bootAttempts = 0
+  let uiAttempts = 0
+  const h = createLegacyShellHarness({
+    stageScale: 2,
+    boot: async () => {
+      ++bootAttempts
+      if (bootAttempts === 1) throw new Error('boot failed once')
+      return {}
+    },
+    ensureLegacyUiReady: async () => {
+      ++uiAttempts
+      if (uiAttempts === 1) throw new Error('boot failed once')
+      if (uiAttempts === 2) throw new Error('skins failed twice')
+      return {}
+    },
+  })
+
+  const startPromise = h.shell.startLegacyApp()
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(uiAttempts, 1)
+  assert.equal(h.isOutLoadingRemoved(), false)
+  assert.equal(h.calls.includes('gotoLogin'), false)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:2'), false)
+  const retry1 = h.loadingText.getRetryButton()
+  assert.ok(retry1)
+  assert.match(h.loadingText.getText(), /Failed to load UI resources/)
+
+  retry1.onclick()
+  assert.equal(retry1.disabled, true)
+  assert.match(h.loadingText.getText(), /Retrying/)
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(uiAttempts, 2)
+  assert.equal(h.isOutLoadingRemoved(), false)
+  assert.equal(h.calls.includes('gotoLogin'), false)
+  const retry2 = h.loadingText.getRetryButton()
+  assert.ok(retry2)
+  assert.notEqual(retry2, retry1)
+
+  retry2.onclick()
+  await startPromise
+
+  assert.equal(uiAttempts, 3)
+  assert.equal(h.getReloadCount(), 0)
+  assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:2'), true)
+  assert.equal(h.isOutLoadingRemoved(), true)
+  assert.equal(h.calls.includes('gotoLogin'), true)
+  assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+})
+
+test('LegacyUiShell.startLegacyApp() skips redundant boot in onStorageReady when initial ensureLegacyUiReady fails before boot, and still applies scale if already booted', async () => {
+  // Case 1: initial ensureLegacyUiReady() fails while not booted -> onStorageReady skips duplicate boot
+  {
+    let uiAttempts = 0
+    let booted = false
+    let bootCalls = 0
+    const h = createLegacyShellHarness({
+      stageScale: 1.75,
+      isBooted: () => booted,
+      boot: async () => {
+        ++bootCalls
+        booted = true
+        return {}
+      },
+      ensureLegacyUiReady: async () => {
+        ++uiAttempts
+        if (uiAttempts === 1) {
+          throw new Error('initial boot failure')
+        }
+        booted = true
+        return {}
+      },
+      bootstrap: async options => {
+        await Promise.resolve()
+        await Promise.resolve()
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        h.calls.push('gotoLogin')
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(uiAttempts, 1)
+    assert.equal(bootCalls, 0)
+    assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:1.75'), false)
+    assert.equal(h.isOutLoadingRemoved(), false)
+
+    const retryBtn = h.loadingText.getRetryButton()
+    assert.ok(retryBtn)
+    retryBtn.onclick()
+    await startPromise
+
+    assert.equal(uiAttempts, 2)
+    assert.equal(bootCalls, 0)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.75').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), true)
+    assert.equal(h.calls.includes('gotoLogin'), true)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  }
+
+  // Case 2: boot already succeeded, skins/config failed before onStorageReady -> onStorageReady still applies scale once
+  {
+    let uiAttempts = 0
+    let booted = true
+    let bootCalls = 0
+    const h = createLegacyShellHarness({
+      stageScale: 1.5,
+      isBooted: () => booted,
+      boot: async () => {
+        ++bootCalls
+        booted = true
+        return {}
+      },
+      ensureLegacyUiReady: async () => {
+        ++uiAttempts
+        if (uiAttempts === 1) {
+          throw new Error('skins failure after boot')
+        }
+        return {}
+      },
+      bootstrap: async options => {
+        await Promise.resolve()
+        await Promise.resolve()
+        await options.onStorageReady?.()
+        await options.onBeforeFirstLoginScene?.()
+        h.calls.push('gotoLogin')
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    await new Promise(resolve => setImmediate(resolve))
+
+    assert.equal(uiAttempts, 1)
+    assert.equal(bootCalls, 1)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.5').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), false)
+
+    const retryBtn = h.loadingText.getRetryButton()
+    assert.ok(retryBtn)
+    retryBtn.onclick()
+    await startPromise
+
+    assert.equal(uiAttempts, 2)
+    assert.equal(bootCalls, 1)
+    assert.equal(h.calls.filter(c => c === 'Stages_EgretHost.applyStageScale:1.5').length, 1)
+    assert.equal(h.isOutLoadingRemoved(), true)
+    assert.equal(h.calls.includes('gotoLogin'), true)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), true)
+  }
+})
+
+test('LegacyUiShell.startLegacyApp() prevents unhandledrejection when CommonText fails concurrently with ensureLegacyUiReady rejection', async () => {
+  const uiDeferred = createDeferred()
+  const unhandled = []
+  const onUnhandled = reason => unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+
+  try {
+    const h = createLegacyShellHarness({
+      ensureLegacyUiReady: () => uiDeferred.promise,
+      bootstrap: async options => {
+        options.onLangTextError?.(new Error('lang failed'))
+      },
+    })
+
+    const startPromise = h.shell.startLegacyApp()
+    uiDeferred.reject(new Error('concurrent legacy ui failure'))
+    await startPromise
+    await new Promise(resolve => setTimeout(resolve, 20))
+
+    assert.deepEqual(unhandled, [])
+    assert.equal(h.calls.includes('Stages_EgretHost.ensureLegacyMainResourcesReady'), false)
+    assert.equal(h.calls.includes('AppCore.setUiReady:true'), false)
+    assert.match(h.loadingText.getText(), /Failed to load language resources/)
+    const langRetryBtn = h.loadingText.getRetryButton()
+    assert.ok(langRetryBtn)
+    langRetryBtn.onclick()
+    assert.equal(h.getReloadCount(), 1)
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})
+
+test('LegacyUiShell.loadLegacyMainResourcesWithRetry() prompts via AppUiBridge confirmAsync on failure and recovers or cancels cleanly', async () => {
+  // Case 1: fail once -> confirm retry -> succeed -> setUiReady(true)
+  {
+    let attempts = 0
+    let confirmCalls = 0
+    let enteredLobby = false
+    const h = createLegacyShellHarness({
+      ensureLegacyMainResourcesReady: async () => {
+        ++attempts
+        if (attempts === 1) throw new Error('bg_002 network error')
+      },
+      setUiReady: isReady => {
+        if (isReady) enteredLobby = true
+      },
+    })
+    h.appUiBridge.setHandler({
+      showConfirm: options => {
+        ++confirmCalls
+        assert.match(options.getContent(), /Failed to load main resources/)
+        assert.equal(options.getTextForConfirm(), 'Retry')
+        options.callback()
+      },
+    })
+
+    const result = await h.shell.loadLegacyMainResourcesWithRetry()
+    assert.equal(result, true)
+    assert.equal(attempts, 2)
+    assert.equal(confirmCalls, 1)
+    assert.equal(enteredLobby, true)
+    assert.equal(h.loggerWarnings.length, 1)
+  }
+
+  // Case 2: fail -> user cancels -> returns false without setUiReady(true)
+  {
+    let attempts = 0
+    let uiReadySet = false
+    const h = createLegacyShellHarness({
+      ensureLegacyMainResourcesReady: async () => {
+        ++attempts
+        throw new Error('bg_002 offline')
+      },
+      setUiReady: () => {
+        uiReadySet = true
+      },
+    })
+    h.appUiBridge.setHandler({
+      showConfirm: options => {
+        options.callbackOnCancel?.()
+      },
+    })
+
+    const result = await h.shell.loadLegacyMainResourcesWithRetry()
+    assert.equal(result, false)
+    assert.equal(attempts, 1)
+    assert.equal(uiReadySet, false)
+    assert.equal(h.loggerWarnings.length, 2)
+  }
+})
+
+test('Main.ts is decoupled from Egret DisplayObjectContainer/runEgret and removed EgretHost wrappers', () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  for (const forbidden of [
+    'DisplayObjectContainer',
+    'runEgret',
+    'installFrameDriver',
+    'initStage',
+    'loadMainResources',
+    'initWebPlayer',
+  ]) {
+    assert.equal(mainSource.includes(forbidden), false, `Main.ts must not reference ${forbidden}`)
+  }
+  assert.equal(mainSource.includes('UiBridges_LegacyUiShell.startLegacyApp()'), true)
+})
+
+test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, and renders a working Retry button on load failure', async () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('Main.ts', mainSource, ts.ScriptTarget.Latest, true)
+  for (const stmt of ast.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      assert.equal(
+        stmt.moduleSpecifier.text.includes('internalLegacy'),
+        false,
+        `Main.ts must not statically import ${stmt.moduleSpecifier.text}`,
+      )
+    }
+  }
+
+  const transpiled = ts.transpileModule(mainSource, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText
+
+  const logoStyle = {}
+  const loadingChildrenHistory = []
+  let latestRetryButton = null
+  const consoleErrors = []
+  let importAttempts = 0
+  let startCalls = 0
+
+  const loadingText = {
+    replaceChildren(...items) {
+      loadingChildrenHistory.push(items)
+    },
+  }
+  const doc = {
+    getElementById(id) {
+      if (id === 'logoCon') return { style: logoStyle }
+      if (id === 'loadingTxt') return loadingText
+      return null
+    },
+    createElement(tag) {
+      assert.equal(tag, 'button')
+      const btn = { textContent: '', disabled: false, onclick: null }
+      latestRetryButton = btn
+      return btn
+    },
+  }
+  const context = vm.createContext({
+    document: doc,
+    console: {
+      ...console,
+      error: (...args) => consoleErrors.push(args),
+    },
+  })
+
+  const iconModule = new vm.SyntheticModule(['default'], function () {
+    this.setExport('default', 'mock://loading-icon.png')
+  }, { context, identifier: 'loadingIcon.png' })
+
+  const legacyModule = new vm.SyntheticModule(['UiBridges_LegacyUiShell'], function () {
+    this.setExport('UiBridges_LegacyUiShell', {
+      startLegacyApp: async () => {
+        ++startCalls
+      },
+    })
+  }, { context, identifier: './internalLegacy.ts' })
+
+  const mainModule = new vm.SourceTextModule(transpiled, {
+    context,
+    identifier: 'Main.ts',
+    importModuleDynamically: async specifier => {
+      assert.equal(specifier, './internalLegacy.ts')
+      ++importAttempts
+      if (importAttempts === 1) {
+        throw new Error('chunk 404')
+      }
+      if (legacyModule.status === 'unlinked') {
+        await legacyModule.link(() => {
+          throw new Error('Unexpected link inside mock legacyModule')
+        })
+      }
+      if (legacyModule.status === 'linked') {
+        await legacyModule.evaluate()
+      }
+      return legacyModule
+    },
+  })
+
+  await mainModule.link(specifier => {
+    if (specifier.includes('loadingIcon.png')) return iconModule
+    throw new Error(`Unexpected static import from Main.ts: ${specifier}`)
+  })
+  await mainModule.evaluate()
+
+  // Logo background is set synchronously before dynamic import settles.
+  assert.equal(logoStyle.backgroundImage, 'url(mock://loading-icon.png)')
+
+  // Wait for first failed dynamic import handling.
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(importAttempts, 1)
+  assert.equal(startCalls, 0)
+  assert.equal(consoleErrors.length, 1)
+  assert.ok(latestRetryButton)
+  assert.equal(latestRetryButton.textContent, 'Retry')
+  assert.match(String(loadingChildrenHistory[0][0]), /Failed to load application/)
+  assert.equal(loadingChildrenHistory[0][1], latestRetryButton)
+
+  // Click Retry -> button disabled, "Retrying..." shown, second attempt succeeds and starts legacy app.
+  latestRetryButton.onclick()
+  assert.equal(latestRetryButton.disabled, true)
+  assert.deepEqual(loadingChildrenHistory[1], ['Retrying...'])
+
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(importAttempts, 2)
+  assert.equal(startCalls, 1)
+})

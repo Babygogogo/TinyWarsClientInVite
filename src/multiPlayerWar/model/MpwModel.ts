@@ -1,43 +1,40 @@
 import {
-    type AuxiliaryTypes_AuxiliaryTypes,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
-    type Egret_Egret,
     type Notifications_Mapping,
-    type Notifications_Types,
-    AutoTourneys_Wars_War,
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
-    BootTimers_Constants,
+    AuxiliaryTypes_ReadResource,
     CoopCustomWar_Model_CcwWar,
-    FloatText,
+    BootTimers_Constants,
     GameConfigs_Provider,
-    GameModes_Utils,
-    GamePanels_Dict,
-    GamePanels_Manager,
-    HalfwayReplayWar_Model_HrwModel,
-    Helpers_GameFlow,
-    Helpers_Misc,
-    Lang_Constants, Lang_TextType,
-    Lang_Utils,
-    LocalData_Storage,
-    Logger,
     MultiCustomWar_Model_McwWar,
     MultiFreeWar_Model_MfwWar,
     MultiMatchWar_Model_MmwWar,
-    MultiPlayerWar_Model_MpwModel,
-    MultiPlayerWar_Model_MpwProxy,
-    MultiPlayerWar_Model_MpwWar,
     MultiRankWar_Model_MrwWar,
-    NormalMap_Model_NormalMapModel,
+    AutoTourneys_Wars_War,
+    type WarSettings_PageDataTypes,
+    type AuxiliaryTypes_AuxiliaryTypes,
     Notifications_Dispatcher,
     Players_Constants,
-    Users_Model,
-    WarOperations_Executors_Executor,
-    WarRules_Utils_CommonData,
     Wars_Constants,
+    WarOperations_Executors_Executor,
+    Helpers_Misc,
+    HalfwayReplayWar_Model_HrwModel,
+    Lang_Utils,
+    GameModes_Utils,
+    NormalMap_Model_NormalMapModel,
+    WarRules_Utils_CommonData,
+    Users_Model,
     WarSettings_Utils_MpwWarSettings,
+    Helpers_GameFlow,
+    MultiPlayerWar_Model_MpwModel,
+    MultiPlayerWar_Model_MpwProxy,
+    LocalData_Storage,
+    Lang_Constants, Lang_TextType,
+    Logger,
+    UiBridges_AppUiBridge,
     WarTypes_Constants,
+    type MultiPlayerWar_Model_MpwWar,
+    type Notifications_Types,
 } from "../../internal.ts";
 
 import type { MpwWarProgressInfo } from "../../proto/schema/CommonProto/MultiPlayerWar/MpwWarProgressInfo.ts";
@@ -70,25 +67,120 @@ const _NOTIFY_LISTENERS     : Notifications_Types.Listener[] = [
     { type : "MsgMpwWatchGetOutgoingInfo",      callback : _onNotifyMsgMpwWatchGetOutgoingInfo },
 ];
 
-const _joinedMpwIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetJoinedMpwIdArray(),
+const _joinedMpwIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetJoinedMpwIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
-const _warTimestampAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-    reqData        : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestamp(warId),
-    dataExpireTime : 30,
+const _warTimestampController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
+        reqData        : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestamp(warId),
+        dataExpireTime : 30,
+    }),
 });
-const _warProgressInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarProgressInfo>({
-    reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfo(warId),
+const _warProgressInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarProgressInfo, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarProgressInfo>({
+        reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfo(warId),
+    }),
+    getVersion        : (warId: number) => getWarTimestamp(warId),
+    isLocalFresh      : (localData, timestamp) => (localData.getModifiedTime() ?? 0) >= timestamp,
+    readLocal         : (warId: number) => LocalData_Storage.StoreMpwWarProgressInfo.getData(warId),
+    writeLocal        : (warId: number, data) => LocalData_Storage.StoreMpwWarProgressInfo.setData(warId, data),
+    hydrateStaleLocal : true,
 });
-const _ongoingWarDataAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-    reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonContinueWar(warId),
+const _ongoingWarDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
+        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonContinueWar(warId),
+    }),
+    getVersion   : (warId: number) => getWarTimestamp(warId),
+    isLocalFresh : (localData, timestamp) => localData.getModifiedTime() >= timestamp,
+    readLocal    : (warId: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreMpwOngoingWarData.getData(userId, warId);
+    },
+    writeLocal : async (warId: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreMpwOngoingWarData.setData(userId, warId, data);
+        }
+    },
+    hydrateStaleLocal : false,
 });
-const _halfwayReplayDataAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-    reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetHalfwayReplayData(warId),
+const _halfwayReplayDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
+        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetHalfwayReplayData(warId),
+    }),
+    getVersion   : (warId: number) => getWarTimestamp(warId),
+    isLocalFresh : (localData, timestamp) => localData.getModifiedTime() >= timestamp,
+    readLocal    : (warId: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreMpwHalfwayReplayData.getData(userId, warId);
+    },
+    writeLocal : async (warId: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreMpwHalfwayReplayData.setData(userId, warId, data);
+        }
+    },
+    hydrateStaleLocal : false,
 });
-const _unitStatisticsAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwCommonGetUnitStatisticsResponse>({
-    reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetUnitStatistics(warId),
+const _unitStatisticsController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwCommonGetUnitStatisticsResponse, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwCommonGetUnitStatisticsResponse>({
+        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetUnitStatistics(warId),
+    }),
+    getVersion   : (warId: number) => getWarTimestamp(warId),
+    isLocalFresh : (localData, timestamp) => (localData.getTimestamp() ?? 0) >= timestamp,
+    readLocal    : (warId: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreMpwUnitStatistics.getData(userId, warId);
+    },
+    writeLocal : async (warId: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreMpwUnitStatistics.setData(userId, warId, data);
+        }
+    },
+    hydrateStaleLocal : true,
 });
+
+export const JoinedMpwIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinedMpwIdArrayController.resource;
+export const WarTimestampResource: AuxiliaryTypes_ReadResource.ReadResource<number, number> = _warTimestampController.resource;
+export const WarProgressInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, MpwWarProgressInfo> = _warProgressInfoController.resource;
+export const OngoingWarDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, SerialWar> = _ongoingWarDataController.resource;
+export const HalfwayReplayDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, SerialWar> = _halfwayReplayDataController.resource;
+export const UnitStatisticsResource: AuxiliaryTypes_ReadResource.ReadResource<number, MpwCommonGetUnitStatisticsResponse> = _unitStatisticsController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource",
+    "user",
+    _joinedMpwIdArrayController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.WarTimestampResource",
+    "public",
+    _warTimestampController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.WarProgressInfoResource",
+    "public",
+    _warProgressInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.OngoingWarDataResource",
+    "user",
+    _ongoingWarDataController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.HalfwayReplayDataResource",
+    "user",
+    _halfwayReplayDataController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.UnitStatisticsResource",
+    "user",
+    _unitStatisticsController,
+);
 
 const _cachedActions        : WoContainer[] = [];
 let _war                    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_Model_MpwWar.MpwWar>;
@@ -98,123 +190,47 @@ export function init(): void {
     Notifications_Dispatcher.addEventListeners(_NOTIFY_LISTENERS, MultiPlayerWar_Model_MpwModel);
 }
 
-export function getJoinedMpwIdArray(forceNew = false): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinedMpwIdArrayAccessor.getData(null, forceNew);
+export async function getJoinedMpwIdArray(forceNew = false): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinedMpwIdArrayResource.load(null, forceNew);
+    return data == null ? null : [...data];
 }
 function setJoinedMpwIdArray(mpwIdArray: number[]): void {
-    _joinedMpwIdArrayAccessor.setData(null, mpwIdArray);
+    _joinedMpwIdArrayController.setData(null, mpwIdArray);
 }
 
 export function getWarTimestamp(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>> {
-    return _warTimestampAccessor.getData(warId);
+    return WarTimestampResource.load(warId);
 }
 function setWarTimestamp(warId: number, timestamp: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
-    _warTimestampAccessor.setData(warId, timestamp);
+    _warTimestampController.setData(warId, timestamp);
 }
 
-export async function getWarProgressInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarProgressInfo>> {
-    const timestamp = await getWarTimestamp(warId);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const cachedData = await LocalData_Storage.StoreMpwWarProgressInfo.getData(warId);
-    if (cachedData != null) {
-        if ((cachedData.getModifiedTime() ?? 0) >= timestamp) {
-            return cachedData;
-        }
-        return _warProgressInfoAccessor.getData(warId, true);
-    }
-
-    return _warProgressInfoAccessor.getData(warId);
+export function getWarProgressInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarProgressInfo>> {
+    return WarProgressInfoResource.load(warId);
 }
 function setWarProgressInfo(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarProgressInfo>): Promise<void> {
-    _warProgressInfoAccessor.setData(warId, data);
-    return LocalData_Storage.StoreMpwWarProgressInfo.setData(warId, data);
+    return Helpers_Misc.getExisted(_warProgressInfoController.setDataAndPersist)(warId, data);
 }
 
-export async function getOngoingWarData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
-    const timestamp = await getWarTimestamp(warId);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreMpwOngoingWarData.getData(userId, warId);
-        if (cachedData != null) {
-            if ((cachedData.getModifiedTime()) >= timestamp) {
-                return cachedData;
-            }
-            return _ongoingWarDataAccessor.getData(warId, true);
-        }
-    }
-
-    return _ongoingWarDataAccessor.getData(warId);
+export function getOngoingWarData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
+    return OngoingWarDataResource.load(warId);
 }
-async function setOngoingWarData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
-    _ongoingWarDataAccessor.setData(warId, data);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreMpwOngoingWarData.setData(userId, warId, data);
-    }
+function setOngoingWarData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
+    return Helpers_Misc.getExisted(_ongoingWarDataController.setDataAndPersist)(warId, data);
 }
 
-export async function getHalfwayReplayData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
-    const timestamp = await getWarTimestamp(warId);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreMpwHalfwayReplayData.getData(userId, warId);
-        if (cachedData != null) {
-            if ((cachedData.getModifiedTime()) >= timestamp) {
-                return cachedData;
-            }
-            return _halfwayReplayDataAccessor.getData(warId, true);
-        }
-    }
-
-    return _halfwayReplayDataAccessor.getData(warId);
+export function getHalfwayReplayData(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
+    return HalfwayReplayDataResource.load(warId);
 }
-async function setHalfwayReplayData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
-    _halfwayReplayDataAccessor.setData(warId, data);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreMpwHalfwayReplayData.setData(userId, warId, data);
-    }
+function setHalfwayReplayData(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>): Promise<void> {
+    return Helpers_Misc.getExisted(_halfwayReplayDataController.setDataAndPersist)(warId, data);
 }
 
-export async function getUnitStatistics(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwCommonGetUnitStatisticsResponse>> {
-    const timestamp = await getWarTimestamp(warId);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreMpwUnitStatistics.getData(userId, warId);
-        if (cachedData != null) {
-            if ((cachedData.getTimestamp() ?? 0) >= timestamp) {
-                return cachedData;
-            }
-            return _unitStatisticsAccessor.getData(warId, true);
-        }
-    }
-
-    return _unitStatisticsAccessor.getData(warId);
+export function getUnitStatistics(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwCommonGetUnitStatisticsResponse>> {
+    return UnitStatisticsResource.load(warId);
 }
-async function setUnitStatistics(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwCommonGetUnitStatisticsResponse>): Promise<void> {
-    _unitStatisticsAccessor.setData(warId, data);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreMpwUnitStatistics.setData(userId, warId, data);
-    }
+function setUnitStatistics(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwCommonGetUnitStatisticsResponse>): Promise<void> {
+    return Helpers_Misc.getExisted(_unitStatisticsController.setDataAndPersist)(warId, data);
 }
 
 export function updateOnMsgMpwCommonGetJoinedMpwIdArray(data: MpwCommonGetJoinedMpwIdArrayResponse): void {
@@ -227,7 +243,7 @@ export function updateOnMsgMpwCommonGetWarTimestamp(data: MpwCommonGetWarTimesta
 export function updateOnFailedMsgMpwCommonGetWarTimestamp(data: MpwCommonGetWarTimestampResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _warTimestampAccessor.updateOnRequestFailed(warId);
+        _warTimestampController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -237,7 +253,7 @@ export function updateOnMsgMpwCommonGetWarProgressInfo(data: MpwCommonGetWarProg
 export function updateOnFailedMsgMpwCommonGetWarProgressInfo(data: MpwCommonGetWarProgressInfoResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _warProgressInfoAccessor.updateOnRequestFailed(warId);
+        _warProgressInfoController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -247,7 +263,7 @@ export function updateOnMsgMpwCommonContinueWar(data: MpwCommonContinueWarRespon
 export function updateOnFailedMsgMpwCommonContinueWar(data: MpwCommonContinueWarResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _ongoingWarDataAccessor.updateOnRequestFailed(warId);
+        _ongoingWarDataController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -261,7 +277,7 @@ export function updateOnMsgMpwCommonGetHalfwayReplayData(data: MpwCommonGetHalfw
 export function updateOnFailedMsgMpwCommonGetHalfwayReplayData(data: MpwCommonGetHalfwayReplayDataResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _halfwayReplayDataAccessor.updateOnRequestFailed(warId);
+        _halfwayReplayDataController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -271,7 +287,7 @@ export function updateOnMsgMpwCommonGetUnitStatistics(data: MpwCommonGetUnitStat
 export function updateOnFailedMsgMpwCommonGetUnitStatistics(data: MpwCommonGetUnitStatisticsResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _halfwayReplayDataAccessor.updateOnRequestFailed(warId);
+        _unitStatisticsController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -302,11 +318,11 @@ export function updateOnMsgMpwCommonSetGridMarkList(data: MpwCommonSetGridMarkLi
 
 export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroadcastGameStartResponse): Promise<void> {
     const desc = await getGameStartDesc(data);
-    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+    UiBridges_AppUiBridge.showConfirm({
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0392),
         getContent : () => desc,
         callback   : async () => {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            UiBridges_AppUiBridge.openBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
             });
@@ -315,10 +331,10 @@ export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroa
             if (warData) {
                 Helpers_GameFlow.gotoMultiPlayerWar(warData);
             } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             }
 
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
+            UiBridges_AppUiBridge.closeBlock();
         },
     });
 }
@@ -385,16 +401,27 @@ async function checkIsRedForMyWars(warIdArray: AuxiliaryTypes_AuxiliaryTypes.Und
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for war settings.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-const _warSettingsAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarSettings>({
-    reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettings(warId),
+const _warSettingsController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarSettings>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarSettings>({
+        reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettings(warId),
+    }),
+    readLocal  : (warId: number) => LocalData_Storage.StoreMpwWarSettings.getData(warId),
+    writeLocal : (warId: number, data) => LocalData_Storage.StoreMpwWarSettings.setData(warId, data),
 });
 
-export async function getWarSettings(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarSettings>> {
-    return (await LocalData_Storage.StoreMpwWarSettings.getData(warId)) ?? (_warSettingsAccessor.getData(warId));
+export const WarSettingsResource: AuxiliaryTypes_ReadResource.ReadResource<number, MpwWarSettings> = _warSettingsController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiPlayerWar_Model_MpwModel.WarSettingsResource",
+    "public",
+    _warSettingsController,
+);
+
+export function getWarSettings(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarSettings>> {
+    return WarSettingsResource.load(warId);
 }
 function setWarSettings(warId: number, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarSettings>): Promise<void> {
-    _warSettingsAccessor.setData(warId, data);
-    return LocalData_Storage.StoreMpwWarSettings.setData(warId, data);
+    return Helpers_Misc.getExisted(_warSettingsController.setDataAndPersist)(warId, data);
 }
 
 export async function getWarType(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<WarTypes_Constants.WarTypeId>> {
@@ -410,12 +437,12 @@ export function updateOnMsgMpwCommonGetWarSettings(data: MpwCommonGetWarSettings
 export function updateOnFailedMsgMpwCommonGetWarSettings(data: MpwCommonGetWarSettingsResponse): void {
     const warId = data.getWarId();
     if (warId != null) {
-        _warSettingsAccessor.updateOnRequestFailed(warId);
+        _warSettingsController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
     }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export async function createDataForCommonWarBasicSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+export async function createDataForCommonWarBasicSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const warInfo = warId == null ? null : await getWarSettings(warId);
     if (warInfo == null) {
         return null;
@@ -449,12 +476,12 @@ async function createDataForCommonWarBasicSettingsPageForMcw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMcw      : SettingsForMcw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForMcw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMcw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -576,12 +603,12 @@ async function createDataForCommonWarBasicSettingsPageForCcw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForCcw      : SettingsForCcw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForCcw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForCcw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -703,7 +730,7 @@ async function createDataForCommonWarBasicSettingsPageForMrw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMrw      : SettingsForMrw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams = settingsForMrw.getBootTimerParams().concat();
     if (!bootTimerParams.length) {
         bootTimerParams.push(...BootTimers_Constants.DefaultParams);
@@ -712,7 +739,7 @@ async function createDataForCommonWarBasicSettingsPageForMrw(
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMrw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -808,7 +835,7 @@ async function createDataForCommonWarBasicSettingsPageForMmw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMmw      : SettingsForMmw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams = settingsForMmw.getBootTimerParams().concat();
     if (!bootTimerParams.length) {
         bootTimerParams.push(...BootTimers_Constants.DefaultParams);
@@ -817,7 +844,7 @@ async function createDataForCommonWarBasicSettingsPageForMmw(
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForMmw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -915,12 +942,12 @@ async function createDataForCommonWarBasicSettingsPageForAtw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForAtw      : SettingsForAtw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = BootTimers_Constants.DefaultParams.concat();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(settingsForAtw.getNormalMapId()))?.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -1016,12 +1043,12 @@ async function createDataForCommonWarBasicSettingsPageForMfw(
     instanceWarRule     : InstanceWarRule,
     settingsForCommon   : SettingsForCommon,
     settingsForMfw      : SettingsForMfw,
-): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const bootTimerParams   = settingsForMfw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
     const gameConfig        = (await GameConfigs_Provider.getGameConfig(Helpers_Misc.getExisted(settingsForCommon.getConfigVersion())));
     const warEventFullData  = instanceWarRule.getWarEventFullData();
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.WarName,
@@ -1130,7 +1157,7 @@ async function createDataForCommonWarBasicSettingsPageForMfw(
     return openData;
 }
 
-export async function createDataForCommonWarAdvancedSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarAdvancedSettingsPage.OpenData> {
+export async function createDataForCommonWarAdvancedSettingsPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarAdvancedSettingsPageData> {
     const mpwWarSettings = warId == null ? null : await getWarSettings(warId);
     if (mpwWarSettings == null) {
         return null;
@@ -1145,7 +1172,7 @@ export async function createDataForCommonWarAdvancedSettingsPage(warId: Auxiliar
     };
 }
 
-export async function createDataForCommonWarPlayerInfoPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarPlayerInfoPage.OpenData> {
+export async function createDataForCommonWarPlayerInfoPage(warId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarPlayerInfoPageData> {
     const warSettings = warId == null ? null : await getWarSettings(warId);
     if (warSettings == null) {
         return null;
@@ -1225,8 +1252,8 @@ function _setWar(war: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerWar_M
     _war = war;
 }
 
-function _onNotifyMsgMpwWatchGetIncomingInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwWatchGetIncomingInfo"]>): void {
-    const data  = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgMpwWatchGetIncomingInfo(payload: Notifications_Mapping.Mapping["MsgMpwWatchGetIncomingInfo"]): void {
+    const data  = payload.msg;
     const war   = getWar();
     if (war?.getWarId() !== Helpers_Misc.getExisted(data.getWarId())) {
         return;
@@ -1241,8 +1268,8 @@ function _onNotifyMsgMpwWatchGetIncomingInfo(e: Egret_Egret.Event<Notifications_
     player.setWatchOngoingSrcUserIds(info?.getOngoingSrcUserIdArray() ?? []);
     player.setWatchRequestSrcUserIds(info?.getRequestSrcUserIdArray() ?? []);
 }
-function _onNotifyMsgMpwWatchGetOutgoingInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMpwWatchGetOutgoingInfo"]>): void {
-    const data  = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgMpwWatchGetOutgoingInfo(payload: Notifications_Mapping.Mapping["MsgMpwWatchGetOutgoingInfo"]): void {
+    const data  = payload.msg;
     const war   = getWar();
     if (war?.getWarId() !== Helpers_Misc.getExisted(data.getWarId())) {
         return;
@@ -1323,7 +1350,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         const warData   = syncWarData.getWar();
         if (status === Wars_Constants.SyncStatusId.EndedOrNotExists) {
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                 callback   : () => {
@@ -1334,7 +1361,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
 
         } else if (status === Wars_Constants.SyncStatusId.NotJoined) {
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => {
@@ -1351,7 +1378,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                     throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 1.`);
                 } else {
                     await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                    FloatText.showLang(Lang_TextType.TextType.A0038);
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
                 }
                 return;
 
@@ -1362,13 +1389,13 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                         throw Helpers_Misc.newError(`MpwModel.updateOnPlayerSyncWar() empty warData 2.`);
                     } else {
                         await Helpers_GameFlow.gotoMultiPlayerWar(warData);
-                        FloatText.showLang(Lang_TextType.TextType.A0036);
+                        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0036);
                     }
                     return;
 
                 } else {
                     if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                        FloatText.showLang(Lang_TextType.TextType.A0038);
+                        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
                     } else {
                         // Nothing to do.
                     }
@@ -1379,7 +1406,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         } else if (status === Wars_Constants.SyncStatusId.Synchronized) {
             const requestType = syncWarData.getRequestType() as Wars_Constants.SyncRequestTypeId;
             if (requestType === Wars_Constants.SyncRequestTypeId.PlayerRequest) {
-                FloatText.showLang(Lang_TextType.TextType.A0038);
+                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0038);
             } else {
                 // Nothing to do.
             }
@@ -1388,7 +1415,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         } else {
             // Something wrong!!
             war.setIsEnded(true);
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
+            UiBridges_AppUiBridge.showAlert({
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0037),
                 callback   : () => Helpers_GameFlow.gotoLobby(),
@@ -1412,7 +1439,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
         const callbackForGoBack = () => Helpers_GameFlow.gotoMyWarListPanel(war.getWarType());
         const callbackForReplay = () => Helpers_GameFlow.gotoRwReplayListPanel();
         if (war.getDrawVoteManager().checkIsDraw()) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            UiBridges_AppUiBridge.showConfirm({
                 getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0030),
                 getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
@@ -1424,7 +1451,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
             const selfUserId = Helpers_Misc.getExisted(Users_Model.getSelfUserId());
             const selfPlayer = war.getPlayerManager().getPlayerByUserId(selfUserId);
             if (selfPlayer == null) {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0035),
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),
@@ -1433,7 +1460,7 @@ async function checkAndSyncWarOrRunCachedAction(war: MultiPlayerWar_Model_MpwWar
                     callbackOnCancel  : callbackForReplay,
                 });
             } else {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+                UiBridges_AppUiBridge.showConfirm({
                     getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     getContent        : () => selfPlayer.getAliveState() === Players_Constants.AliveStateId.Dead ? Lang_Utils.getText(Lang_TextType.TextType.A0023) : Lang_Utils.getText(Lang_TextType.TextType.A0022),
                     getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0588),

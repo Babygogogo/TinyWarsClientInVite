@@ -28,7 +28,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
@@ -518,8 +518,8 @@ class DialogueRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, Dialogues_Constants.Common.MaxTextLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }
@@ -581,8 +581,8 @@ class DialogueRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, Dialogues_Constants.Common.MaxTextLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

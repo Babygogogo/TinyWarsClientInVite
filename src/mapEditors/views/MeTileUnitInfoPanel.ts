@@ -22,7 +22,7 @@ import {
     type Ui_Interfaces_IUiScroller,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war     : MapEditor_Models_MeWar.MeWar;

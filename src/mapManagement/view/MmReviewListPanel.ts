@@ -24,7 +24,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { MapEditorData } from "../../proto/schema/CommonProto/Map/MapEditorData.ts";
 import { MapRawData as ProtoMapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 

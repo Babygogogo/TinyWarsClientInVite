@@ -1,5 +1,6 @@
 import {
     ActionPlanners_States_Idle,
+    AppSessions_WarSessionController,
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
     Common_Model_CommonModel,
@@ -11,7 +12,6 @@ import {
     GamePanels_Manager,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_ImageSource,
-    Keyboard_KbTypes,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -20,7 +20,6 @@ import {
     Sounds_Constants,
     Sounds_SoundPlayer,
     Stages_StageManager,
-    Timer_TimerModel,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Units_Constants,
@@ -32,7 +31,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war : HalfwayReplayWar_Model_HrwWar.HrwWar;
@@ -121,11 +120,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnInfo,            callback : this._onTouchedBtnInfo },
             { ui : this._btnMenu,            callback : this._onTouchedBtnMenu },
         ]);
-        this._setKeyboardListener({
-            callback   : this._onKeyboard,
-            thisObject : this,
-            priority   : 1,
-        });
         this._listPlayer.setItemRendererClass(PlayerRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -146,17 +140,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwPlayerIndexInTurnChanged(): void {
         this._updateView();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwOverridingSkinIdChanged(): void {
         this._updateGroupCo();
@@ -165,23 +148,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelAction();
         this._updateLabelTurn();
         this._updateBtnWeather();
+        this._updateGroupCo();
+        this._updateBtnPlay();
+        this._updateBtnPause();
     }
     private _onNotifyBwCoEnergyChanged(): void {
         this._updateGroupCo();
     }
     private _onNotifyBwCoUsingSkillChanged(): void {
         this._updateGroupCo();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyReplayAutoReplayChanged(): void {
         this._updateView();
@@ -327,20 +302,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-            await war.loadPreviousAction();
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayRewindAction(war)) {
             this._updateView();
         }
     }
@@ -349,20 +312,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-            await war.loadPreviousCheckpoint();
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayRewindTurn(war)) {
             this._updateView();
         }
     }
@@ -371,20 +322,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInBeginning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0042));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-            await war.loadCheckpoint(0);
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayRewindBegin(war)) {
             this._updateView();
         }
     }
@@ -393,20 +332,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-            await war.loadNextAction();
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayForwardAction(war)) {
             this._updateView();
         }
     }
@@ -415,20 +342,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-            await war.loadNextCheckpoint();
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayForwardTurn(war)) {
             this._updateView();
         }
     }
@@ -437,27 +352,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if (war == null) {
             return;
         }
-        war.setIsAutoReplay(false);
 
-        if (!war.getIsRunning()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0040));
-        } else if (war.getIsExecutingAction()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0044));
-        } else if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0043));
-        } else if (war.getIsTickingReplay()) {
-            FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-        } else {
-            await Timer_TimerModel.checkAndCallLater();
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
-                title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
-                content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
-            });
-            await war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1);
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-
-            await Timer_TimerModel.checkAndCallLater();
+        if (await AppSessions_WarSessionController.replayForwardEnd(war)) {
             this._updateView();
         }
     }
@@ -467,14 +363,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0041));
-        } else {
-            war.setIsAutoReplay(true);
-        }
+        AppSessions_WarSessionController.replayPlay(war);
     }
     private _onTouchedBtnPause(): void {
-        this.getOpenData()?.war.setIsAutoReplay(false);
+        const war = this.getOpenData()?.war;
+        if (war == null) {
+            return;
+        }
+
+        AppSessions_WarSessionController.replayPause(war);
     }
     private _onTouchedBtnPlayAction(): void {
         const war = this.getOpenData()?.war;
@@ -482,12 +379,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        if (war.checkIsInEnd()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0041));
-        } else {
-            war.setIsAutoReplay(true);
-            war.setIsAutoReplay(false);
-        }
+        AppSessions_WarSessionController.replayPlaySingleAction(war);
     }
     private _onTouchedBtnMenu(): void {
         const war = this.getOpenData()?.war;
@@ -501,63 +393,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().HrwWarMenuPanel, { war : war });
-    }
-
-    private _onKeyboard(data: Keyboard_KbTypes.EventData): void {
-        if (this._getIsShowingCloseAnimation()) {
-            return;
-        }
-
-        if (data.isHandled) {
-            return;
-        }
-
-        const newKeys   = data.newKeys;
-        const hasKeyAlt = data.allKeys.has(Keyboard_KbTypes.KeyCode.Alt);
-        if (newKeys.has(Keyboard_KbTypes.KeyCode.Num3)) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            data.isHandled = true;
-
-            if (hasKeyAlt) {
-                this._onTouchedBtnRewindBegin();
-            } else {
-                this._onTouchedBtnForwardEnd();
-            }
-
-        } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Num2)) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            data.isHandled = true;
-
-            if (hasKeyAlt) {
-                this._onTouchedBtnRewindTurn();
-            } else {
-                this._onTouchedBtnForwardTurn();
-            }
-
-        } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Num1)) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            data.isHandled = true;
-
-            if (hasKeyAlt) {
-                this._onTouchedBtnRewindAction();
-            } else {
-                this._onTouchedBtnForwardAction();
-            }
-
-        } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Whitespace)) {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-            data.isHandled = true;
-
-            if (data.allKeys.has(Keyboard_KbTypes.KeyCode.Shift)) {
-                this._onTouchedBtnPlayAction();
-            } else {
-                if (this._btnPlay.getIsVisible()) {
-                    this._onTouchedBtnPlay();
-                } else {
-                    this._onTouchedBtnPause();
-                }
-            }
-        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////

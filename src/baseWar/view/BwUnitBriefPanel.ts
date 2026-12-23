@@ -7,7 +7,7 @@ import {
     Helpers_Misc,
     Helpers_PointerInput,
     Helpers_Text,
-    Lang_Constants, Lang_TextType,
+    Lang_Constants,
     Lang_Utils,
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
@@ -30,7 +30,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Units_Unit,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const _CELL_WIDTH   = 70;
 
@@ -89,14 +89,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwCursorGridIndexChanged(): void {
         this._updateView();
     }
-    private _onNotifyActionPlannerStateSet(): void {
-        const planner = this.getOpenData()?.war.getActionPlanner();
-        if (planner == null) {
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if (data.war !== this.getOpenData()?.war) {
             return;
         }
 
-        if ((planner.getPreviousStateId() === ActionPlanners_Constants.StateId.ExecutingAction) &&
-            (planner.getStateId() !== ActionPlanners_Constants.StateId.ExecutingAction)
+        if ((data.prevStateId === ActionPlanners_Constants.StateId.ExecutingAction) &&
+            (data.stateId !== ActionPlanners_Constants.StateId.ExecutingAction)
         ) {
             this._updateView();
         }
@@ -107,13 +106,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwProduceUnitPanelClosed(): void {
         this._updateView();
     }
-    private _onNotifyBwUnitChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwUnitChanged"]>): void {
+    private _onNotifyBwUnitChanged(data: Notifications_Mapping.Mapping["BwUnitChanged"]): void {
         const gridIndex = this.getOpenData()?.war.getCursor()?.getGridIndex();
         if (gridIndex == null) {
             return;
         }
 
-        const data = Helpers_Misc.getExisted(e.data);
         if (data.gridIndex.checkIsEqual(gridIndex)) {
             this._updateView();
         }

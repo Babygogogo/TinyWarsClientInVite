@@ -13,7 +13,9 @@
 - **Git & docs hygiene**: Inspect touched worktrees before editing and preserve unrelated staged/unstaged changes. Never edit root `README.md` or stage/commit unless explicitly requested. Keep temporary scripts, snapshots, and harnesses outside all repos and delete task-created temp files after validation. Update `AGENTS.md` or `.agents/skills/` when architecture or pipelines change.
 
 ## Client Conventions
-- Application implementation imports must go through `src/internal.ts` (export order is significant: eager dependencies precede consumers).
+- Application implementation imports use the dual barrels (export order is significant in both: eager dependencies precede consumers), enforced by `tests/internal-modules.test.mjs`:
+  - Core and board modules import only from `src/internal.ts` (never `src/internalLegacy.ts`, including `import type`).
+  - Legacy UI panels, widgets, and shell modules import only from `src/internalLegacy.ts` (which starts with `export * from "./internal.ts";`). Never add new legacy panels or widgets back into `src/internal.ts`.
 - Never hand-edit `src/assets/resource/AllSkins.json`. To modify a client UI skin, locate the target `.exml` path via `src/gamePanels/Dict.ts` (or `Ui_Utils_UiSkinHelpers.loadSkinByPath` for non-panel pages/renderers), edit the corresponding file under `../TinyWarsExternals/utils/UiSkinGenerator/resource/skins/`, and run `../TinyWarsExternals/utils/UiSkinGenerator/publish.bat` to regenerate `src/assets/resource/AllSkins.json`.
 - Verify changes with `npm run check` (`tsc --noEmit`) and focused tests (`node --experimental-vm-modules --test tests/<file>.test.mjs`).
 

@@ -22,7 +22,6 @@ import {
     Ui_Types_UiVerticalAlign,
     Utils_ServerErrorCode,
     WarRules_Utils_CommonData,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -33,7 +32,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { RogueLikeTalentCfg } from "../../proto/schema/CommonProto/Config/RogueLikeTalentCfg.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { OwnedTalentData } from "../../proto/schema/CommonProto/RogueLike/OwnedTalentData.ts";
@@ -146,7 +145,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgRlwAbandonRun",            callback : this._onNotifyMsgRlwAbandonRun },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
-            if ((GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) != null)
+            if ((GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwTalentRewardPanel))
                 || (this._worldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward)
             ) {
                 return;
@@ -441,8 +440,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._renderAll();
     }
 
-    private _onNotifyMsgRlwStartLevel(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwStartLevel"]>): void {
-        const msg     = e.data?.msg;
+    private _onNotifyMsgRlwStartLevel(data: Notifications_Mapping.Mapping["MsgRlwStartLevel"]): void {
+        const msg     = data?.msg;
         const warData = msg?.getWarData();
         if (warData == null) {
             return;
@@ -454,15 +453,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
 
-    private _onNotifyMsgRlwStartLevelFailed(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwStartLevelFailed"]>): void {
-        const errorCode = (e.data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
+    private _onNotifyMsgRlwStartLevelFailed(data: Notifications_Mapping.Mapping["MsgRlwStartLevelFailed"]): void {
+        const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
         if ((errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0040) ||
             (errorCode === Utils_ServerErrorCode.ServerErrorCode.GrainUser_Rlw_0051)
         ) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, {
                 getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A1037),
-                callback   : () => { void this._refreshAll(true); },
+                callback   : () => {
+                    void this._refreshAll(true);
+                },
             });
         }
     }
@@ -573,11 +574,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const cachedWorldSave = RogueLike_Mains_Provider.getCachedWorldSave();
         if (cachedWorldSave?.getPendingLevelClear() != null) {
-            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel) == null) {
+            if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwPostBattleConfirmPanel, void 0);
             }
         } else if (cachedWorldSave?.getPhase() === RogueLike_Constants.RunPhase.PostBattleReward) {
-            if (GamePanels_Manager.getRunningPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel) == null) {
+            if (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().RlwTalentRewardPanel)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwTalentRewardPanel, void 0);
             }
         }
@@ -589,6 +590,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 || (worldSave.getPhase() === RogueLike_Constants.RunPhase.InWar));
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private _checkHasShop(_worldSave: WorldSave): boolean {
         return true;
     }

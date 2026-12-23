@@ -1,10 +1,12 @@
 import {
     Egret_Egret,
-    Egret_Web,
+    type Egret_Web,
     Geometries_Utils_Common,
     Helpers_Compatibility,
+    Helpers_InputGate,
     Helpers_Misc,
     Notifications_Dispatcher,
+    Stages_EgretHost,
     Stages_StageManager,
     Ui_Utils_UiHelpers,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -47,6 +49,16 @@ export const enum MouseStyleType {
     Text,
 }
 
+export interface PointerInputRuntimeAdapter {
+    getStage      : () => Egret_Egret.Stage;
+    getWebPlayer  : () => Stages_EgretHost.WebPlayer;
+    getWindow     : () => Window | undefined;
+    isPc          : () => boolean;
+    hitTestTarget : (stage: Egret_Egret.Stage, stageX: number, stageY: number) => Egret_Egret.DisplayObject | undefined;
+    startTick     : (callback: Egret_Egret.TickCallback, thisObject: unknown) => void;
+    stopTick      : (callback: Egret_Egret.TickCallback, thisObject: unknown) => void;
+}
+
 type MouseExpectedStyle = {
     displayObject   : WeakRef<Egret_Egret.DisplayObject>;
     expectedStyle   : MouseStyleType;
@@ -59,24 +71,36 @@ type PointerPressStatus = {
 
 const LIMIT_MOVE_EVENT_FREQUENCY    = false;
 
+const _defaultRuntimeAdapter: PointerInputRuntimeAdapter = {
+    getStage      : () => Stages_StageManager.getStage(),
+    getWebPlayer  : () => Helpers_Misc.getExisted(Stages_EgretHost.getWebPlayer()),
+    getWindow     : () => (typeof window !== "undefined") ? window : undefined,
+    isPc          : () => Helpers_Compatibility.isPc,
+    hitTestTarget : (stage, stageX, stageY) => Ui_Utils_UiHelpers.hitTestTarget(stage, stageX, stageY).mostInnerObject,
+    startTick     : (callback, thisObject) => Egret_Egret.startTick(callback, thisObject),
+    stopTick      : (callback, thisObject) => Egret_Egret.stopTick(callback, thisObject),
+};
+
 // const MouseWheelMultiplier      = (egret.Capabilities.os === `Unknown` || navigator?.userAgent?.toLocaleLowerCase()?.includes(`firefox`)) ? 40 : 1;
 const MouseExpectedStyleArray   : MouseExpectedStyle[] = [];
 const PointerHoverObjectDict    = new Map<number, WeakRef<Egret_Egret.DisplayObject>>();
 const PointerPressObjectDict    = new Map<number, WeakRef<Egret_Egret.DisplayObject>>();
 const PointerPressStatusDict    = new Map<number, PointerPressStatus>();
 const PointerMoveTimeDict       = new Map<number, number>();
+const _capturedPointerIdSet     = new Set<number>();
+const _cleanupCallbacks         : Array<() => void> = [];
 
-let _stage                      : Egret_Egret.Stage;
-let _webPlayer                  : Helpers_Compatibility.WebPlayer;
-let _webTouchHandler            : Egret_Web.WebTouchHandler;
-let _canvas                     : HTMLCanvasElement;
+let _runtimeAdapter             : PointerInputRuntimeAdapter = _defaultRuntimeAdapter;
+let _stage                      : Egret_Egret.Stage | undefined;
+let _webTouchHandler            : Egret_Web.WebTouchHandler | undefined;
+let _canvas                     : HTMLCanvasElement | undefined;
 
 let _isEnabled                  = false;
 // let _currentTarget              : egret.DisplayObject | null = null;
 let _mouseX                     : number | undefined;
 let _mouseY                     : number | undefined;
 let _frames                     = 0;
-let _tempPointerMoveEventData   : PointerUnifiedEventData;
+let _tempPointerMoveEventData   : PointerUnifiedEventData | undefined;
 
 export type PointerUnifiedEventData = {
     pointerId       : number;   // wheel事件为-1
@@ -87,7 +111,7 @@ export type PointerUnifiedEventData = {
     currentHover    : Egret_Egret.DisplayObject | undefined;
     lastPress       : Egret_Egret.DisplayObject | undefined;
     currentPress    : Egret_Egret.DisplayObject | undefined;
-    rawEvent        : PointerEvent | WheelEvent;
+    rawEvent        : PointerEvent | WheelEvent | undefined;
     dispatcher      : Egret_Egret.DisplayObject | undefined;
 };
 
@@ -104,25 +128,60 @@ export const enum PointerEventType {
     Wheel       = "PointerWheel",
 }
 
+export function setRuntimeAdapterForTest(adapter: Partial<PointerInputRuntimeAdapter> | null): void {
+    _runtimeAdapter = adapter ? { ..._defaultRuntimeAdapter, ...adapter } : _defaultRuntimeAdapter;
+}
+
 export function enable(): void {
-    {
-        if (_isEnabled) {
-            return;
-        }
-        _isEnabled = true;
+    if (_isEnabled) {
+        return;
     }
 
-    _stage              = Stages_StageManager.getStage();
-    _webPlayer          = Helpers_Misc.getExisted(Helpers_Compatibility.getWebPlayer());
-    _webTouchHandler    = _webPlayer.webTouchHandler;
-    _canvas             = _webPlayer.canvas;
-    _canvas.style.touchAction = "none";
-    _canvas.addEventListener("touchend", e => {
+    const adapter       = _runtimeAdapter;
+    const stage         = adapter.getStage();
+    const webPlayer     = adapter.getWebPlayer();
+    const webTouch      = webPlayer.webTouchHandler;
+    const canvas        = webPlayer.canvas;
+    const win           = adapter.getWindow();
+
+    _isEnabled          = true;
+    _stage              = stage;
+    _webTouchHandler    = webTouch;
+    _canvas             = canvas;
+
+    canvas.style.touchAction = "none";
+    if (Helpers_InputGate.isPointerBlocked()) {
+        _resetCanvasCursor();
+    }
+
+    const onCanvasTouchEnd = (e: TouchEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
         if (e.cancelable) {
             e.preventDefault();
         }
-    }, { passive : false });
-    _canvas.addEventListener("wheel", e => {
+    };
+    canvas.addEventListener("touchend", onCanvasTouchEnd, { passive : false });
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("touchend", onCanvasTouchEnd);
+    });
+
+    const onCanvasContextMenu = (e: MouseEvent): void => {
+        if (e.button >= 0) {
+            e.preventDefault();
+        }
+    };
+    canvas.addEventListener("contextmenu", onCanvasContextMenu);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("contextmenu", onCanvasContextMenu);
+    });
+
+    const onCanvasWheel = (e: WheelEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
+
         // Notify.Dispatcher.dispatch(Notify.NotifyType.MouseWheel, -(e.deltaX || e.deltaY) * MouseWheelMultiplier);
         const value = e.deltaX + e.deltaY;
         if (value === 0) {
@@ -152,14 +211,22 @@ export function enable(): void {
                 } as PointerUnifiedEventData,
             );
         }
-    }, false);
+    };
+    canvas.addEventListener("wheel", onCanvasWheel, false);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("wheel", onCanvasWheel, false);
+    });
 
     // pointercancel    done
     // pointerdown      done
     // pointermove
     // pointerup
 
-    _canvas.addEventListener("pointercancel", e => {
+    const onCanvasPointerCancel = (e: PointerEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
+
         // console.log("pointercancel", e, e.button, e.buttons);
         if (e.button === 2) {
             return;
@@ -172,6 +239,7 @@ export function enable(): void {
         const lastPressObject   = getPointerPressObject(pointerId);
         setPointerPressObject(pointerId, undefined);
         setPointerPressStatus(pointerId, undefined);
+        _tryReleasePointerCapture(pointerId);
 
         if (lastPressObject) {
             const hoverObject = getPointerHoverObject(pointerId);
@@ -192,9 +260,17 @@ export function enable(): void {
                 } as PointerUnifiedEventData,
             );
         }
+    };
+    canvas.addEventListener("pointercancel", onCanvasPointerCancel);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("pointercancel", onCanvasPointerCancel);
     });
 
-    _canvas.addEventListener("pointerdown", e => {
+    const onCanvasPointerDown = (e: PointerEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
+
         // console.log("pointerdown", e, e.button, e.buttons);
         if (e.button === 2) {
             Notifications_Dispatcher.dispatch("MouseRightButtonClicked", e);
@@ -216,6 +292,11 @@ export function enable(): void {
             originY  : stageY,
             hasMoved : false,
         });
+        if (targetObject != null) {
+            _tryCapturePointer(pointerId);
+        } else {
+            _tryReleasePointerCapture(pointerId);
+        }
 
         if ((lastPressObject != null) || (targetObject != null)) {
             const hoverObject = getPointerHoverObject(pointerId);
@@ -252,9 +333,17 @@ export function enable(): void {
                 } as PointerUnifiedEventData,
             );
         }
+    };
+    canvas.addEventListener("pointerdown", onCanvasPointerDown);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("pointerdown", onCanvasPointerDown);
     });
 
-    _canvas.addEventListener("pointerup", e => {
+    const onCanvasPointerUp = (e: PointerEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
+
         // console.log("pointerup", e, e.button, e.buttons);
         if (e.button === 2) {
             return;
@@ -268,6 +357,7 @@ export function enable(): void {
         const pressStatus       = getPointerPressStatus(pointerId);
         setPointerPressObject(pointerId, undefined);
         setPointerPressStatus(pointerId, undefined);
+        _tryReleasePointerCapture(pointerId);
 
         if (lastPressObject != null) {
             const hoverObject   = getPointerHoverObject(pointerId);
@@ -294,9 +384,17 @@ export function enable(): void {
                 }
             }
         }
+    };
+    canvas.addEventListener("pointerup", onCanvasPointerUp);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("pointerup", onCanvasPointerUp);
     });
 
-    _canvas.addEventListener("pointermove", e => {
+    const onCanvasPointerMove = (e: PointerEvent): void => {
+        if (Helpers_InputGate.isPointerBlocked()) {
+            return;
+        }
+
         // console.log("pointermove", e, e.button, e.buttons);
         if (e.button === 2) {
             return;
@@ -392,105 +490,281 @@ export function enable(): void {
                 } as PointerUnifiedEventData,
             );
         }
+    };
+    canvas.addEventListener("pointermove", onCanvasPointerMove);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("pointermove", onCanvasPointerMove);
     });
 
-    {
-        // _mouseMoveEnabled目前用不上，所以先屏蔽掉相关逻辑
-        // {
-        //     const webTouchHandlerPrototype = (egret.web as any).WebTouchHandler.prototype as CompatibilityHelpers.WebTouchHandler;
-        //     {
-        //         const getLocation = webTouchHandlerPrototype.getLocation;
-        //         webTouchHandlerPrototype.getLocation = function (e) {
-        //             if (e.buttons == 0) {
-        //                 isMove = true;
-        //             }
-        //             return getLocation.call(this, e);
-        //         };
-        //     }
-        // }
+    const onCanvasPointerLeave = (e: PointerEvent): void => {
+        const pointerId         = e.pointerId;
+        const lastHoverObject   = getPointerHoverObject(pointerId);
+        setPointerHoverObject(pointerId, undefined);
 
-        // 不再需要egret自带的点击监听，因此全部屏蔽
-        // {
-        //     {
-        //         const onTouchBegin = _webTouchHandler.onTouchBegin;
-        //         _webTouchHandler.onTouchBegin = function (e: Event) {
-        //             if ((e instanceof MouseEvent) && (e.buttons & 2)) {
-        //                 Notify.Dispatcher.dispatch(Notify.NotifyType.MouseRightButtonClicked, e);
-        //                 return;
-        //             }
-        //             return onTouchBegin.call(_webTouchHandler, e);
-        //         };
+        const point = lastHoverObject != null ? getSafeStagePoint(e) : undefined;
+        _mouseX     = undefined;
+        _mouseY     = undefined;
+        _resetCanvasCursor();
 
-        //         // 抵消egret.web.js第2827行
-        //         if (!egret.Capabilities.isMobile) {
-        //             _canvas.removeEventListener("mousedown", onTouchBegin);
-        //             _canvas.addEventListener("mousedown", _webTouchHandler.onTouchBegin);
-        //         }
-        //     }
-        //     {
-        //         const onMouseMove = _webTouchHandler.onMouseMove;
-        //         _webTouchHandler.onMouseMove = function (e: Event) {
-        //             if ((e instanceof MouseEvent) && (e.buttons & 2)) {
-        //                 Notify.Dispatcher.dispatch(Notify.NotifyType.MouseRightButtonClicked, e);
-        //                 return;
-        //             }
-        //             return onMouseMove.call(_webTouchHandler, e);
-        //         };
+        if ((lastHoverObject != null) && (point != null)) {
+            const lastPressObject = getPointerPressObject(pointerId);
+            lastHoverObject.dispatchEventWith(
+                PointerEventType.HoverOut,
+                true,
+                {
+                    pointerId    : pointerId,
+                    stageX       : point.x,
+                    stageY       : point.y,
+                    wheelValue   : undefined,
+                    lastHover    : lastHoverObject,
+                    currentHover : undefined,
+                    lastPress    : lastPressObject,
+                    currentPress : lastPressObject,
+                    rawEvent     : e,
+                    dispatcher   : lastHoverObject,
+                } as PointerUnifiedEventData,
+            );
+        }
+    };
+    canvas.addEventListener("pointerleave", onCanvasPointerLeave);
+    _cleanupCallbacks.push(() => {
+        canvas.removeEventListener("pointerleave", onCanvasPointerLeave);
+    });
 
-        //         // 抵消egret.web.js第2827行
-        //         if (!egret.Capabilities.isMobile) {
-        //             _canvas.removeEventListener("mousemove", onMouseMove);
-        //             _canvas.addEventListener("mousemove", _webTouchHandler.onMouseMove);
-        //         }
-        //     }
-        //     {
-        //         const onToucheMove = _webTouchHandler.onTouchMove;
-        //         _webTouchHandler.onTouchMove = function (e: Event) {
-        //             if ((e instanceof MouseEvent) && (e.buttons & 2)) {
-        //                 Notify.Dispatcher.dispatch(Notify.NotifyType.MouseRightButtonClicked, e);
-        //                 return;
-        //             }
-        //             return onToucheMove.call(_webTouchHandler, e);
-        //         };
-        //     }
-        //     {
-        //         const onTouchEnd = _webTouchHandler.onTouchEnd;
-        //         _webTouchHandler.onTouchEnd = function (e: Event) {
-        //             if ((e instanceof MouseEvent) && (e.buttons & 2)) {
-        //                 Notify.Dispatcher.dispatch(Notify.NotifyType.MouseRightButtonClicked, e);
-        //                 return;
-        //             }
-        //             return onTouchEnd.call(_webTouchHandler, e);
-        //         };
-
-        //         // 抵消egret.web.js第2827行
-        //         if (!egret.Capabilities.isMobile) {
-        //             _canvas.removeEventListener("mouseup", onTouchEnd);
-        //             _canvas.addEventListener("mouseup", _webTouchHandler.onTouchEnd);
-        //         }
-        //     }
-        // }
-
-        // {
-        //     // 不再需要egret自带的点击监听，因此全部屏蔽，egret.web.js第2827行
-        //     _canvas.removeEventListener("mousedown", _webTouchHandler.onTouchBegin);
-        //     _canvas.removeEventListener("mousemove", _webTouchHandler.onMouseMove);
-        //     _canvas.removeEventListener("mouseup", _webTouchHandler.onTouchEnd);
-        //     _webTouchHandler.onTouchBegin   = () => { /* nothing to do  */ };
-        //     _webTouchHandler.onMouseMove    = () => { /* nothing to do  */ };
-        //     _webTouchHandler.onTouchEnd     = () => { /* nothing to do  */ };
-        // }
-    }
-
-    {
-        Egret_Egret.startTick(() => {
-            ++_frames;
-            if (_frames % 2 === 0) {
-                updateMouseStyle();
+    if ((win != null) && (typeof win.addEventListener === "function")) {
+        const onWindowPointerEnd = (e: PointerEvent): void => {
+            if ((e.button === 2) || (e.target === canvas)) {
+                return;
             }
-            return false;
-        }, undefined);
+
+            const pointerId = e.pointerId;
+            if (!PointerPressObjectDict.has(pointerId)) {
+                _tryReleasePointerCapture(pointerId);
+                return;
+            }
+
+            const lastPressObject = getPointerPressObject(pointerId);
+            setPointerPressObject(pointerId, undefined);
+            setPointerPressStatus(pointerId, undefined);
+            _tryReleasePointerCapture(pointerId);
+
+            if (lastPressObject != null) {
+                const point         = getSafeStagePoint(e);
+                const hoverObject   = getPointerHoverObject(pointerId);
+                lastPressObject.dispatchEventWith(
+                    PointerEventType.ReleaseOut,
+                    true,
+                    {
+                        pointerId    : pointerId,
+                        stageX       : point.x,
+                        stageY       : point.y,
+                        wheelValue   : undefined,
+                        lastHover    : hoverObject,
+                        currentHover : hoverObject,
+                        lastPress    : lastPressObject,
+                        currentPress : undefined,
+                        rawEvent     : e,
+                        dispatcher   : lastPressObject,
+                    } as PointerUnifiedEventData,
+                );
+            }
+        };
+        const onWindowBlur = (): void => {
+            cancelAllActivePointers();
+        };
+
+        win.addEventListener("pointerup", onWindowPointerEnd);
+        _cleanupCallbacks.push(() => {
+            win.removeEventListener("pointerup", onWindowPointerEnd);
+        });
+        win.addEventListener("pointercancel", onWindowPointerEnd);
+        _cleanupCallbacks.push(() => {
+            win.removeEventListener("pointercancel", onWindowPointerEnd);
+        });
+        win.addEventListener("blur", onWindowBlur);
+        _cleanupCallbacks.push(() => {
+            win.removeEventListener("blur", onWindowBlur);
+        });
     }
+
+    const unsubscribeGameHidden = Notifications_Dispatcher.addEventListener("GameHidden", cancelAllActivePointers);
+    _cleanupCallbacks.push(unsubscribeGameHidden);
+
+    const unsubscribeInputGate = Helpers_InputGate.subscribePointerBlocked(isBlocked => {
+        if (isBlocked) {
+            cancelAllActivePointers();
+        }
+    });
+    _cleanupCallbacks.push(unsubscribeInputGate);
+
+    adapter.startTick(_onCursorTick, undefined);
+    _cleanupCallbacks.push(() => {
+        adapter.stopTick(_onCursorTick, undefined);
+    });
+}
+
+export function disable(): void {
+    if (!_isEnabled) {
+        return;
+    }
+    _isEnabled = false;
+
+    while (_cleanupCallbacks.length > 0) {
+        _cleanupCallbacks.pop()?.();
+    }
+
+    _releaseAllPointerCaptures();
+    _resetCanvasCursor();
+    _stage              = undefined;
+    _webTouchHandler    = undefined;
+    _canvas             = undefined;
+
+    cancelAllActivePointers();
+}
+
+export function cancelAllActivePointers(): void {
+    _releaseAllPointerCaptures();
+    const stageX = _mouseX ?? 0;
+    const stageY = _mouseY ?? 0;
+
+    const pressEntries: Array<{
+        pointerId   : number;
+        pressObject : Egret_Egret.DisplayObject;
+        hoverObject : Egret_Egret.DisplayObject | undefined;
+    }> = [];
+    for (const [pointerId, pressRef] of PointerPressObjectDict) {
+        const pressObject = pressRef.deref();
+        if (pressObject != null) {
+            pressEntries.push({
+                pointerId   : pointerId,
+                pressObject : pressObject,
+                hoverObject : getPointerHoverObject(pointerId),
+            });
+        }
+    }
+
+    const hoverEntries: Array<{
+        pointerId   : number;
+        hoverObject : Egret_Egret.DisplayObject;
+    }> = [];
+    for (const [pointerId, hoverRef] of PointerHoverObjectDict) {
+        const hoverObject = hoverRef.deref();
+        if (hoverObject != null) {
+            hoverEntries.push({
+                pointerId   : pointerId,
+                hoverObject : hoverObject,
+            });
+        }
+    }
+
+    PointerPressObjectDict.clear();
+    PointerPressStatusDict.clear();
+    PointerHoverObjectDict.clear();
+    _mouseX = undefined;
+    _mouseY = undefined;
+    _resetCanvasCursor();
+
+    for (const entry of pressEntries) {
+        entry.pressObject.dispatchEventWith(
+            PointerEventType.ReleaseOut,
+            true,
+            {
+                pointerId    : entry.pointerId,
+                stageX       : stageX,
+                stageY       : stageY,
+                wheelValue   : undefined,
+                lastHover    : entry.hoverObject,
+                currentHover : undefined,
+                lastPress    : entry.pressObject,
+                currentPress : undefined,
+                rawEvent     : undefined,
+                dispatcher   : entry.pressObject,
+            } as PointerUnifiedEventData,
+        );
+    }
+
+    for (const entry of hoverEntries) {
+        entry.hoverObject.dispatchEventWith(
+            PointerEventType.HoverOut,
+            true,
+            {
+                pointerId    : entry.pointerId,
+                stageX       : stageX,
+                stageY       : stageY,
+                wheelValue   : undefined,
+                lastHover    : entry.hoverObject,
+                currentHover : undefined,
+                lastPress    : undefined,
+                currentPress : undefined,
+                rawEvent     : undefined,
+                dispatcher   : entry.hoverObject,
+            } as PointerUnifiedEventData,
+        );
+    }
+}
+
+export function resetForTest(): void {
+    disable();
+    _capturedPointerIdSet.clear();
+    PointerHoverObjectDict.clear();
+    PointerPressObjectDict.clear();
+    PointerPressStatusDict.clear();
+    PointerMoveTimeDict.clear();
+    MouseExpectedStyleArray.length = 0;
+    _mouseX                     = undefined;
+    _mouseY                     = undefined;
+    _frames                     = 0;
+    _tempPointerMoveEventData   = undefined;
+    _runtimeAdapter             = _defaultRuntimeAdapter;
+}
+
+function _onCursorTick(): boolean {
+    ++_frames;
+    if (_frames % 2 === 0) {
+        updateMouseStyle();
+    }
+    return false;
+}
+
+function _resetCanvasCursor(): void {
+    if (_canvas?.style != null) {
+        _canvas.style.cursor = getStyleString(MouseStyleType.Auto);
+    }
+}
+
+function _tryCapturePointer(pointerId: number): void {
+    const canvas = _canvas;
+    if ((canvas == null) || (typeof canvas.setPointerCapture !== "function")) {
+        return;
+    }
+    try {
+        canvas.setPointerCapture(pointerId);
+        _capturedPointerIdSet.add(pointerId);
+    } catch {
+        // Synthetic events or detached canvases may reject pointer capture.
+    }
+}
+
+function _tryReleasePointerCapture(pointerId: number): void {
+    const wasCaptured = _capturedPointerIdSet.delete(pointerId);
+    const canvas      = _canvas;
+    if ((!wasCaptured) || (canvas == null) || (typeof canvas.releasePointerCapture !== "function")) {
+        return;
+    }
+    try {
+        if ((typeof canvas.hasPointerCapture !== "function") || canvas.hasPointerCapture(pointerId)) {
+            canvas.releasePointerCapture(pointerId);
+        }
+    } catch {
+        // Browser may have already implicitly released the pointer capture.
+    }
+}
+
+function _releaseAllPointerCaptures(): void {
+    for (const pointerId of Array.from(_capturedPointerIdSet)) {
+        _tryReleasePointerCapture(pointerId);
+    }
+    _capturedPointerIdSet.clear();
 }
 
 function getMouseExpectedStyle(obj: Egret_Egret.DisplayObject): MouseExpectedStyle | undefined {
@@ -518,7 +792,7 @@ export function getMouseY(): number | undefined {
     return _mouseY;
 }
 function checkAndUpdateMousePos(point: AuxiliaryTypes_AuxiliaryTypes.Point): void {
-    if (Helpers_Compatibility.isPc) {
+    if (_runtimeAdapter.isPc()) {
         _mouseX = point.x;
         _mouseY = point.y;
     }
@@ -556,9 +830,12 @@ function setPointerPressStatus(pointerId: number, status: PointerPressStatus | u
 }
 
 function updateMouseStyle(): void {
-    if ((!Helpers_Compatibility.isPc)    ||
-        (_mouseX == null)               ||
-        (_mouseY == null)
+    if (Helpers_InputGate.isPointerBlocked()    ||
+        (!_runtimeAdapter.isPc())               ||
+        (_mouseX == null)                       ||
+        (_mouseY == null)                       ||
+        (_stage == null)                        ||
+        (_canvas == null)
     ) {
         return;
     }
@@ -615,6 +892,10 @@ function updateMouseStyle(): void {
 }
 
 function getDisplayIndexArray(obj: Egret_Egret.DisplayObject): number[] {
+    if (_stage == null) {
+        return [];
+    }
+
     const arr: number[] = [];
     while (obj !== _stage) {
         if (!obj.visible) {
@@ -646,22 +927,30 @@ function checkIsSameOrAncestor(container: Egret_Egret.DisplayObject, obj: Egret_
             && (container instanceof Egret_Egret.DisplayObjectContainer)
             && (container.contains(obj));
     }
-
-    // while (obj != null) {
-    //     if (obj === container) {
-    //         return true;
-    //     }
-    //     obj = obj.parent;
-    // }
-    // return false;
 }
 function getPointerTargetObject(stagePoint: AuxiliaryTypes_AuxiliaryTypes.Point): Egret_Egret.DisplayObject | undefined {
-    // return _stage.$hitTest(stagePoint.x, stagePoint.y);
-    return Ui_Utils_UiHelpers.hitTestTarget(_stage, stagePoint.x, stagePoint.y).mostInnerObject;
+    if (_stage == null) {
+        return undefined;
+    }
+    return _runtimeAdapter.hitTestTarget(_stage, stagePoint.x, stagePoint.y);
 }
 function getStagePoint(e: PointerEvent | WheelEvent): AuxiliaryTypes_AuxiliaryTypes.Point {
-    const p = _webTouchHandler.getLocation(e);
+    const p = Helpers_Misc.getExisted(_webTouchHandler).getLocation(e);
     return { x : p.x, y : p.y };
+}
+function getSafeStagePoint(e: PointerEvent | WheelEvent): AuxiliaryTypes_AuxiliaryTypes.Point {
+    try {
+        const point = getStagePoint(e);
+        if (Number.isFinite(point.x) && Number.isFinite(point.y)) {
+            return point;
+        }
+    } catch {
+        // Fallback to the last tracked mouse coordinates below.
+    }
+    return {
+        x : _mouseX ?? 0,
+        y : _mouseY ?? 0,
+    };
 }
 
 function getStyleString(style: MouseStyleType): string {

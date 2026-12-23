@@ -1,0 +1,503 @@
+import {
+    Helpers_AssetLoader,
+    Logger,
+} from "../internal.ts";
+
+export interface SpriteSheetFrameDescriptor {
+    readonly kind      : "sheetFrame";
+    readonly key       : string;
+    readonly sheetName : string;
+    readonly sheetUrl  : string;
+    readonly imageUrl  : string;
+    readonly x         : number;
+    readonly y         : number;
+    readonly w         : number;
+    readonly h         : number;
+    readonly offX      : number;
+    readonly offY      : number;
+    readonly sourceW   : number;
+    readonly sourceH   : number;
+}
+
+export interface StandaloneImageDescriptor {
+    readonly kind     : "standaloneImage";
+    readonly key      : string;
+    readonly imageUrl : string;
+}
+
+export type SpriteDescriptor = SpriteSheetFrameDescriptor | StandaloneImageDescriptor;
+
+export interface SpriteAssetTransport {
+    resolveAssetUrl : (virtualPath: string) => string;
+    fetchJson       : <T>(url: string) => Promise<T | null>;
+}
+
+interface DefaultResEntry {
+    name     : string;
+    type     : string;
+    url      : string;
+    subkeys? : string;
+}
+
+interface DefaultResConfig {
+    resources : DefaultResEntry[];
+}
+
+interface RawSheetFrame {
+    x        : number;
+    y        : number;
+    w        : number;
+    h        : number;
+    offX?    : number;
+    offY?    : number;
+    sourceW? : number;
+    sourceH? : number;
+}
+
+interface RawSheetConfig {
+    file   : string;
+    frames : Record<string, RawSheetFrame>;
+}
+
+const DEFAULT_RES_VIRTUAL_PATH = "resource/default.res.json";
+const RES_ROOT_PREFIX          = "resource/";
+const DIRECT_IMAGE_PATH_REGEX  = /\.(png|webp|jpg)$/i;
+
+const _defaultTransport: SpriteAssetTransport = {
+    resolveAssetUrl : (virtualPath: string): string => {
+        return Helpers_AssetLoader.getAssetUrl(virtualPath);
+    },
+    fetchJson : async <T>(url: string): Promise<T | null> => {
+        try {
+            const response = await globalThis.fetch(url);
+            if (!response.ok) {
+                Logger.warn(`VisualAssets_SpriteManifest: failed to fetch ${url}: HTTP ${response.status}`);
+                return null;
+            }
+            return (await response.json()) as T;
+        } catch (err) {
+            Logger.warn(`VisualAssets_SpriteManifest: error fetching JSON from ${url}:`, err);
+            return null;
+        }
+    },
+};
+
+let _transport: SpriteAssetTransport           = _defaultTransport;
+let _stateGeneration                           = 0;
+let _isInitialized                             = false;
+let _initPromise: Promise<boolean> | null      = null;
+
+const _sheetNameByKey           = new Map<string, string>();
+const _sheetVirtualPathByKey    = new Map<string, string>();
+const _sheetVirtualPathsByName  = new Map<string, string[]>();
+const _imageVirtualPathByName   = new Map<string, string>();
+const _loadedSheetPaths         = new Set<string>();
+const _sheetInFlightByPath      = new Map<string, Promise<boolean>>();
+const _frameByKey               = new Map<string, SpriteSheetFrameDescriptor>();
+const _standaloneByKey          = new Map<string, StandaloneImageDescriptor>();
+
+function _resetState(): void {
+    ++_stateGeneration;
+    _isInitialized = false;
+    _initPromise   = null;
+    _sheetNameByKey.clear();
+    _sheetVirtualPathByKey.clear();
+    _sheetVirtualPathsByName.clear();
+    _imageVirtualPathByName.clear();
+    _loadedSheetPaths.clear();
+    _sheetInFlightByPath.clear();
+    _frameByKey.clear();
+    _standaloneByKey.clear();
+}
+
+function _toResourceVirtualPath(relativeUrl: string): string {
+    const trimmed = relativeUrl.replace(/^\/+/, "");
+    return trimmed.startsWith(RES_ROOT_PREFIX)
+        ? trimmed
+        : `${RES_ROOT_PREFIX}${trimmed}`;
+}
+
+function _getDirectoryPrefix(virtualPath: string): string {
+    const lastSlash = virtualPath.lastIndexOf("/");
+    return lastSlash >= 0 ? virtualPath.slice(0, lastSlash + 1) : "";
+}
+
+function _isDirectImagePath(key: string): boolean {
+    return key.includes("/") || DIRECT_IMAGE_PATH_REGEX.test(key);
+}
+
+function _resolveStandaloneImage(
+    key           : string,
+    virtualPath   : string,
+    warnOnMissing : boolean,
+): StandaloneImageDescriptor | null {
+    const cached = _standaloneByKey.get(key);
+    if (cached != null) {
+        return cached;
+    }
+
+    const imageUrl = _transport.resolveAssetUrl(virtualPath);
+    if (!imageUrl) {
+        if (warnOnMissing) {
+            Logger.warn(`VisualAssets_SpriteManifest: missing image URL for key "${key}" (${virtualPath})`);
+        }
+        return null;
+    }
+
+    const descriptor = Object.freeze<StandaloneImageDescriptor>({
+        kind     : "standaloneImage",
+        key      : key,
+        imageUrl : imageUrl,
+    });
+    _standaloneByKey.set(key, descriptor);
+    return descriptor;
+}
+
+function _isValidDefaultResConfig(data: unknown): data is DefaultResConfig {
+    return (data != null) && (typeof data === "object") && Array.isArray((data as DefaultResConfig).resources);
+}
+
+function _isValidRawSheetConfig(data: unknown): data is RawSheetConfig {
+    if ((data == null) || (typeof data !== "object")) {
+        return false;
+    }
+    const candidate = data as Partial<RawSheetConfig>;
+    return (typeof candidate.file === "string")
+        && (candidate.file.length > 0)
+        && (candidate.frames != null)
+        && (typeof candidate.frames === "object")
+        && !Array.isArray(candidate.frames);
+}
+
+function _isValidFrameNumber(value: unknown): value is number {
+    return (typeof value === "number") && Number.isFinite(value);
+}
+
+function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<boolean> {
+    if (_loadedSheetPaths.has(sheetVirtualPath)) {
+        return Promise.resolve(true);
+    }
+
+    const existing = _sheetInFlightByPath.get(sheetVirtualPath);
+    if (existing != null) {
+        return existing;
+    }
+
+    if (!sheetVirtualPath) {
+        Logger.warn(`VisualAssets_SpriteManifest: unknown sheet "${sheetName}"`);
+        return Promise.resolve(false);
+    }
+
+    const sheetUrl = _transport.resolveAssetUrl(sheetVirtualPath);
+    if (!sheetUrl) {
+        Logger.warn(`VisualAssets_SpriteManifest: missing URL for sheet "${sheetName}" (${sheetVirtualPath})`);
+        return Promise.resolve(false);
+    }
+
+    const generation = _stateGeneration;
+    const transport  = _transport;
+    const dirPrefix  = _getDirectoryPrefix(sheetVirtualPath);
+
+    let task: Promise<boolean> | null = null;
+    task = (async (): Promise<boolean> => {
+        let rawSheet: RawSheetConfig | null;
+        try {
+            rawSheet = await transport.fetchJson<RawSheetConfig>(sheetUrl);
+        } catch (err) {
+            if (generation === _stateGeneration) {
+                Logger.warn(`VisualAssets_SpriteManifest: error loading sheet "${sheetName}" (${sheetUrl}):`, err);
+            }
+            return false;
+        }
+
+        if (generation !== _stateGeneration) {
+            return false;
+        }
+
+        if (!_isValidRawSheetConfig(rawSheet)) {
+            Logger.warn(`VisualAssets_SpriteManifest: invalid sheet JSON for "${sheetName}" (${sheetUrl})`);
+            return false;
+        }
+
+        const imageVirtualPath = `${dirPrefix}${rawSheet.file.replace(/^\/+/, "")}`;
+        const imageUrl         = transport.resolveAssetUrl(imageVirtualPath);
+        if (!imageUrl) {
+            Logger.warn(`VisualAssets_SpriteManifest: missing texture URL for sheet "${sheetName}" (${imageVirtualPath})`);
+            return false;
+        }
+
+        for (const [frameKey, frame] of Object.entries(rawSheet.frames)) {
+            if (
+                (frame == null)
+                || (typeof frame !== "object")
+                || !_isValidFrameNumber(frame.x)
+                || !_isValidFrameNumber(frame.y)
+                || !_isValidFrameNumber(frame.w)
+                || !_isValidFrameNumber(frame.h)
+            ) {
+                Logger.warn(`VisualAssets_SpriteManifest: malformed frame "${frameKey}" in sheet "${sheetName}"`);
+                continue;
+            }
+
+            const offX    = _isValidFrameNumber(frame.offX) ? frame.offX : 0;
+            const offY    = _isValidFrameNumber(frame.offY) ? frame.offY : 0;
+            const sourceW = _isValidFrameNumber(frame.sourceW) ? frame.sourceW : frame.w;
+            const sourceH = _isValidFrameNumber(frame.sourceH) ? frame.sourceH : frame.h;
+
+            const descriptor = Object.freeze<SpriteSheetFrameDescriptor>({
+                kind      : "sheetFrame",
+                key       : frameKey,
+                sheetName : sheetName,
+                sheetUrl  : sheetUrl,
+                imageUrl  : imageUrl,
+                x         : frame.x,
+                y         : frame.y,
+                w         : frame.w,
+                h         : frame.h,
+                offX      : offX,
+                offY      : offY,
+                sourceW   : sourceW,
+                sourceH   : sourceH,
+            });
+            _frameByKey.set(frameKey, descriptor);
+        }
+
+        _loadedSheetPaths.add(sheetVirtualPath);
+        return true;
+    })().finally(() => {
+        if ((generation === _stateGeneration) && (_sheetInFlightByPath.get(sheetVirtualPath) === task)) {
+            _sheetInFlightByPath.delete(sheetVirtualPath);
+        }
+    });
+
+    _sheetInFlightByPath.set(sheetVirtualPath, task);
+    return task;
+}
+
+export function setAssetTransport(transport: SpriteAssetTransport | null): void {
+    _transport = transport ?? _defaultTransport;
+    _resetState();
+}
+
+export function resetForTest(): void {
+    _transport = _defaultTransport;
+    _resetState();
+}
+
+export function ensureInitialized(): Promise<boolean> {
+    if (_isInitialized) {
+        return Promise.resolve(true);
+    }
+
+    if (_initPromise != null) {
+        return _initPromise;
+    }
+
+    const resUrl = _transport.resolveAssetUrl(DEFAULT_RES_VIRTUAL_PATH);
+    if (!resUrl) {
+        Logger.warn(`VisualAssets_SpriteManifest: missing URL for ${DEFAULT_RES_VIRTUAL_PATH}`);
+        return Promise.resolve(false);
+    }
+
+    const generation = _stateGeneration;
+    const transport  = _transport;
+
+    let task: Promise<boolean> | null = null;
+    task = (async (): Promise<boolean> => {
+        let resConfig: DefaultResConfig | null;
+        try {
+            resConfig = await transport.fetchJson<DefaultResConfig>(resUrl);
+        } catch (err) {
+            if (generation === _stateGeneration) {
+                Logger.warn(`VisualAssets_SpriteManifest: error fetching ${DEFAULT_RES_VIRTUAL_PATH}:`, err);
+            }
+            return false;
+        }
+
+        if (generation !== _stateGeneration) {
+            return false;
+        }
+
+        if (!_isValidDefaultResConfig(resConfig)) {
+            Logger.warn(`VisualAssets_SpriteManifest: invalid config in ${DEFAULT_RES_VIRTUAL_PATH}`);
+            return false;
+        }
+
+        for (const entry of resConfig.resources) {
+            if ((entry == null) || (typeof entry.name !== "string") || (typeof entry.url !== "string")) {
+                continue;
+            }
+            const fullVirtualPath = _toResourceVirtualPath(entry.url);
+            if (entry.type === "sheet") {
+                let paths = _sheetVirtualPathsByName.get(entry.name);
+                if (paths == null) {
+                    paths = [];
+                    _sheetVirtualPathsByName.set(entry.name, paths);
+                }
+                if (!paths.includes(fullVirtualPath)) {
+                    paths.push(fullVirtualPath);
+                }
+                if (typeof entry.subkeys === "string") {
+                    for (const rawKey of entry.subkeys.split(",")) {
+                        const subkey = rawKey.trim();
+                        if (subkey.length > 0) {
+                            _sheetNameByKey.set(subkey, entry.name);
+                            _sheetVirtualPathByKey.set(subkey, fullVirtualPath);
+                        }
+                    }
+                }
+            } else if (entry.type === "image") {
+                _imageVirtualPathByName.set(entry.name, fullVirtualPath);
+            }
+        }
+
+        _isInitialized = true;
+        return true;
+    })().finally(() => {
+        if ((generation === _stateGeneration) && (_initPromise === task)) {
+            _initPromise = null;
+        }
+    });
+
+    _initPromise = task;
+    return task;
+}
+
+export function isInitialized(): boolean {
+    return _isInitialized;
+}
+
+export function hasKey(key: string): boolean {
+    if (!key) {
+        return false;
+    }
+    if (_sheetNameByKey.has(key) || _imageVirtualPathByName.has(key)) {
+        return true;
+    }
+    if (_isDirectImagePath(key)) {
+        return _transport.resolveAssetUrl(key) !== "";
+    }
+    return false;
+}
+
+export function getSheetNameForKey(key: string): string | null {
+    if (!key) {
+        return null;
+    }
+    return _sheetNameByKey.get(key) ?? null;
+}
+
+export function getLoadedSprite(key: string): SpriteDescriptor | null {
+    if (!key) {
+        return null;
+    }
+
+    const frame = _frameByKey.get(key);
+    if (frame != null) {
+        return frame;
+    }
+
+    const imageVirtualPath = _imageVirtualPathByName.get(key);
+    if (imageVirtualPath != null) {
+        return _resolveStandaloneImage(key, imageVirtualPath, false);
+    }
+
+    if (_isDirectImagePath(key)) {
+        return _resolveStandaloneImage(key, key, false);
+    }
+
+    return null;
+}
+
+export async function resolveSpriteAsync(key: string): Promise<SpriteDescriptor | null> {
+    if (!key) {
+        return null;
+    }
+
+    const ok = await ensureInitialized();
+    if (!ok) {
+        return null;
+    }
+
+    const imageVirtualPath = _imageVirtualPathByName.get(key);
+    if (imageVirtualPath != null) {
+        return _resolveStandaloneImage(key, imageVirtualPath, true);
+    }
+
+    const sheetName        = _sheetNameByKey.get(key);
+    const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
+    if ((sheetName != null) && (sheetVirtualPath != null)) {
+        const loaded = await _loadSheetByPath(sheetName, sheetVirtualPath);
+        if (!loaded) {
+            return null;
+        }
+        const frame = _frameByKey.get(key) ?? null;
+        if (frame == null) {
+            Logger.warn(`VisualAssets_SpriteManifest: key "${key}" missing from loaded sheet "${sheetName}" (${sheetVirtualPath})`);
+        }
+        return frame;
+    }
+
+    if (_isDirectImagePath(key)) {
+        return _resolveStandaloneImage(key, key, true);
+    }
+
+    Logger.warn(`VisualAssets_SpriteManifest: unknown sprite key "${key}"`);
+    return null;
+}
+
+export async function preloadSheets(sheetNames: readonly string[]): Promise<void> {
+    const ok = await ensureInitialized();
+    if (!ok) {
+        return;
+    }
+
+    const pathToName = new Map<string, string>();
+    for (const sheetName of sheetNames) {
+        if (!sheetName) {
+            continue;
+        }
+        const paths = _sheetVirtualPathsByName.get(sheetName);
+        if (paths == null) {
+            continue;
+        }
+        for (const sheetVirtualPath of paths) {
+            if (!pathToName.has(sheetVirtualPath)) {
+                pathToName.set(sheetVirtualPath, sheetName);
+            }
+        }
+    }
+
+    const tasks: Promise<boolean>[] = [];
+    for (const [sheetVirtualPath, sheetName] of pathToName) {
+        tasks.push(_loadSheetByPath(sheetName, sheetVirtualPath));
+    }
+    await Promise.all(tasks);
+}
+
+export async function preloadSpriteKeys(keys: readonly string[]): Promise<void> {
+    const ok = await ensureInitialized();
+    if (!ok) {
+        return;
+    }
+
+    const pathToName = new Map<string, string>();
+    for (const key of keys) {
+        if (!key) {
+            continue;
+        }
+        const sheetName        = _sheetNameByKey.get(key);
+        const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
+        if ((sheetName != null) && (sheetVirtualPath != null) && !pathToName.has(sheetVirtualPath)) {
+            pathToName.set(sheetVirtualPath, sheetName);
+        }
+    }
+
+    const tasks: Promise<boolean>[] = [];
+    for (const [sheetVirtualPath, sheetName] of pathToName) {
+        tasks.push(_loadSheetByPath(sheetName, sheetVirtualPath));
+    }
+    if (tasks.length > 0) {
+        await Promise.all(tasks);
+    }
+}

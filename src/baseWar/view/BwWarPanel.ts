@@ -4,11 +4,12 @@ import {
     Timer_TimerModel,
     type BaseWar_Model_War,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war: BaseWar_Model_War.War;
 }
+// Deprecated: WarView mounting is now owned by Stages_BoardHost (retained temporarily to avoid skin/dict churn).
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupAll! : Ui_Interfaces_IUiContainer.IUiContainer;
 

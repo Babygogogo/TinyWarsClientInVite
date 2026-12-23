@@ -25,7 +25,7 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { ValueAndComparator } from "../../proto/schema/CommonProto/Structure/ValueAndComparator.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
@@ -461,8 +461,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             maxChars     : 64,
             charRestrict : `0-9, `,
             isAutoClose  : false,
-            callback     : panel => {
-                const parsed = _parseRarityWeights(panel.getInputText());
+            callback     : (text, closePanel) => {
+                const parsed = _parseRarityWeights(text);
                 if (parsed == null) {
                     FloatText.showLang(Lang_TextType.TextType.InvalidRarityWeightsTip);
                     return;
@@ -470,7 +470,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
                 action.setActRarityWeightMultipliers(parsed);
                 Notifications_Dispatcher.dispatch("WarEventFullDataChanged");
-                panel.closePanel();
+                closePanel();
             },
         });
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);

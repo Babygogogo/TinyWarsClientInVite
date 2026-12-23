@@ -17,6 +17,7 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     type MapEditor_Models_MeWar,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -24,7 +25,7 @@ import {
     type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 let _isShowDetail           = false;
 let _prevWarEventId         : number | null = null;
@@ -63,6 +64,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",            callback : this._onNotifyLanguageChanged },
             { type : "WarEventFullDataChanged",    callback : this._onNotifyMeWarEventFullDataChanged },
+            { type : "WeSelectEvent",              callback : this._onNotifyWeSelectEvent },
         ]);
         this._setIsTouchMaskEnabled();
         this._setIsCloseOnTouchedMask();
@@ -106,6 +108,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onNotifyMeWarEventFullDataChanged(): Promise<void> {
         await this._resetListWarEventId(this._listWarEventId.getFirstSelectedData()?.eventId ?? null);
         await this._updateListWarEventDetailAndLabelNoEvent();
+    }
+
+    private async _onNotifyWeSelectEvent(data: Notifications_Mapping.Mapping["WeSelectEvent"]): Promise<void> {
+        await this.setAndReviseSelectedEventId(data.eventId, data.needScroll);
     }
 
     private _onTouchedBtnDeleteRedundancy(): void {

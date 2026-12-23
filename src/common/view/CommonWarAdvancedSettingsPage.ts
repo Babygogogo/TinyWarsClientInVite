@@ -1,6 +1,5 @@
 import {
     Ui_Components_UiPlayerRuleRenderer,
-    type GameConfigs_GameConfig,
     GamePanels_Dict,
     Helpers_Misc,
     Lang_Utils,
@@ -21,15 +20,10 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiOpenableComponent,
     Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
-import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
+    type WarSettings_PageDataTypes,
+} from "../../internalLegacy.ts";
 
-export type OpenData = {
-    canModify       : boolean;
-    instanceWarRule : InstanceWarRule;
-    gameModeId      : GameModes_Constants.ModeId;
-    gcData          : GameConfigs_GameConfig.GameConfig;
-} | null;
+export type OpenData = WarSettings_PageDataTypes.WarAdvancedSettingsPageData;
 export class Page extends Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData> {
     private readonly _scroller!     : Ui_Interfaces_IUiScroller.IUiScroller<Ui_Interfaces_IUiContainer.IUiContainer>;
     private readonly _btnBatch!     : Ui_Interfaces_IUiButton.IUiButton;

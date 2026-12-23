@@ -1,0 +1,1746 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import { test } from 'node:test'
+import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+function loadTranspiledModule(relPath, internalMock, extraGlobals = {}) {
+  const source = readFileSync(new URL(`../src/${relPath}.ts`, import.meta.url), 'utf8')
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const ctx = {
+    exports: {},
+    Set,
+    Map,
+    Array,
+    Math,
+    Object,
+    Promise,
+    Error,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    console,
+    require(specifier) {
+      if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) {
+        return internalMock
+      }
+      if (/\/LanguageText\.ts$/.test(specifier)) {
+        return {
+          LanguageText: {
+            fromJson: json => ({
+              ...json,
+              getText: () => json.text,
+            }),
+          },
+        }
+      }
+      throw new Error(`Unexpected require: ${specifier}`)
+    },
+    ...extraGlobals,
+  }
+  vm.runInNewContext(compiled, ctx)
+  return ctx.exports
+}
+
+function createPanelHarness(relPath, overrides = {}) {
+  const events = []
+  const openedPanels = []
+  const floatMessages = []
+
+  class FakeUiPanel {
+    constructor() {
+      this._openData = undefined
+    }
+    getOpenData() {
+      return this._openData
+    }
+    setOpenData(data) {
+      this._openData = data
+    }
+    closePanel() {
+      events.push('closePanel')
+    }
+    async _onClosed() {
+      events.push('super._onClosed')
+    }
+    _getIsShowingCloseAnimation() {
+      return false
+    }
+    _setNotifyListenerArray() {}
+    _setUiListenerArray() {}
+    _setInputListenerArray() {}
+    _setKeyboardListener() {}
+    _setIsTouchMaskEnabled() {}
+    _setIsCloseOnTouchedMask() {}
+    _enableKeyEscapeToClosePanel() {}
+    _enableDefaultOpenAndCloseAnimation() {}
+  }
+
+  class FakeUiListItemRenderer {
+    constructor() {
+      this._openData = undefined
+    }
+    getOpenData() {
+      return this._openData
+    }
+    setOpenData(data) {
+      this._openData = data
+    }
+    _setUiListenerArray() {}
+    _setNotifyListenerArray() {}
+    _applySettingsForWholeTouch() {}
+  }
+
+  class FakeUiContainer {
+    setIsTouchEnabled() {}
+    setIsTouchChildrenEnabled() {}
+    setMouseStyle() {}
+    getEventAgent() {
+      return { addPointerEventListener() {} }
+    }
+  }
+
+  const noopObj = new Proxy({}, { get: () => () => {} })
+  const textTypeProxy = new Proxy({}, { get: (_t, key) => String(key) })
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    AuxiliaryTypes_AuxiliaryTypes: {},
+    Cos_Constants: { CoId: { Empty: 0 }, DisplayCategoryArray: [], ForceArray: [] },
+    FloatText: {
+      show: msg => floatMessages.push(msg),
+      showLang: code => floatMessages.push(code),
+    },
+    ForceSkins_Constants: { SkinId: { First: 1 } },
+    ForceSkins_Utils: { getDefaultSkinId: () => 1 },
+    GameConfigs_Provider: { getLatestGameConfig: async () => ({}) },
+    GamePanels_Dict: { getDict: () => panelDict },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => openedPanels.push({ panel, data }),
+      closePanel: panel => events.push(`manager.closePanel:${panel}`),
+    },
+    Helpers_Collection: {
+      createRange: (start, end) => Array.from({ length: end - start }, (_, i) => start + i),
+      getNonNullElements: arr => arr.filter(v => v != null),
+    },
+    Helpers_ImageSource: {
+      getCoEye: () => '',
+      getCoEyeBackgroundByCoId: () => '',
+      getSkinCircle: () => '',
+    },
+    Helpers_Misc: {
+      getExisted: v => {
+        if (v == null) throw new Error('Expected value')
+        return v
+      },
+      newError: msg => new Error(msg),
+    },
+    Helpers_PointerInput: { MouseStyleType: { Pointer: 'pointer' }, PointerEventType: { Tap: 'tap' } },
+    Helpers_ProtoSchema_WarSerialization_SerialWar: { getWarTypeId: () => 0 },
+    Helpers_Text: { format: (_fmt, v) => String(v) },
+    Keyboard_KbTypes: {
+      KeyCode: {
+        J: 'J',
+        K: 'K',
+        Enter: 'Enter',
+        Escape: 'Escape',
+        Control: 'Control',
+        C: 'C',
+        V: 'V',
+        Backspace: 'Backspace',
+        Add: 'Add',
+        Sub: 'Sub',
+        Num0: 'Num0',
+        Num1: 'Num1',
+        Num2: 'Num2',
+        Num3: 'Num3',
+        Num4: 'Num4',
+        Num5: 'Num5',
+        Num6: 'Num6',
+        Num7: 'Num7',
+        Num8: 'Num8',
+        Num9: 'Num9',
+      },
+    },
+    Lang_Constants: { UndefinedError: 'ERR' },
+    Lang_TextType: { TextType: textTypeProxy },
+    Lang_Utils: {
+      getText: code => String(code),
+      getFormattedText: (code, arg) => `${String(code)}:${String(arg)}`,
+      getLanguageText: () => '',
+      getLanguageTypeName: () => 'EN',
+      getCurrentLanguageType: () => 1,
+      getSecondaryLanguageType: () => 2,
+      getTimeDurationText2: v => `${v}s`,
+      getTimestampShortText: v => String(v),
+      getWarTypeName: () => 'WAR',
+      getMapReviewStatusText: () => 'OK',
+      getUnitName: () => 'UNIT',
+    },
+    MapEditor_Models_MeModel: {
+      getMapEditorData: async () => ({ mapRawData: {} }),
+      getMaxSlotsCount: () => 2,
+    },
+    Maps_Constants: {
+      ReviewStatus: { None: 0, Reviewing: 1, Rejected: 2, Accepted: 3 },
+      SortType: { MapName: 0 },
+    },
+    Maps_Utils_MapRawData: { getErrorCode: async () => 0 },
+    NormalMap_Model_NormalMapModel: {
+      checkIsMeetFilter: async () => true,
+      sortMapArray: async arr => arr,
+      getRawData: async () => null,
+      getBriefData: async () => null,
+    },
+    Numbers_Utils: {
+      getValueInRange: ({ rawValue, minValue, maxValue }) => Math.min(maxValue, Math.max(minValue, rawValue)),
+    },
+    Players_Constants: { PlayerIndex: { First: 1 } },
+    SinglePlayerMode_Model_SpmModel: {
+      getSlotFullData: async () => null,
+      getSlotName: async () => 'Slot',
+    },
+    SinglePlayerWars_Constants: { Common: { MaxSaveSlotCount: 2, MaxSaveSlotCommentLength: 20 } },
+    Sounds_Constants: { ShortSfxCode: { ButtonCancel01: 1, ButtonConfirm01: 2, ButtonForbidden01: 3, ButtonNeutral01: 4 } },
+    Sounds_SoundPlayer: { playShortSfx: () => {} },
+    Stages_Constants: { Dimension: { DesignMinHeight: 600 } },
+    Tween_Executor: { Executor: { removeTweens() {}, get: () => ({ to() { return this } }) } },
+    Ui_Components_UiContainer: { UiContainer: FakeUiContainer },
+    Ui_Components_UiImage: { UiImage: class {} },
+    Ui_Components_UiLayout: { UiLayout: class {} },
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: FakeUiListItemRenderer },
+    Ui_Components_UiPanel: { UiPanel: FakeUiPanel },
+    Ui_Utils_UiSkinHelpers: { loadSkin() {} },
+    Units_UnitViewPool: { UnitViewPool: { getInstance: () => ({ acquire: () => noopObj, release() {} }) } },
+    WarTypes_Utils: { getItemRendererBackground: () => '' },
+    ...overrides,
+  }
+
+  const mod = loadTranspiledModule(relPath, internal)
+  const panel = new mod.Panel()
+
+  const uiStub = () => ({
+    setText() {},
+    setLangText() {},
+    setTextColor() {},
+    setIsVisible() {},
+    setUnscaledManualWidth() {},
+    setUnscaledManualHeight() {},
+    getScaledHeight: () => 50,
+    getIsVisible: () => true,
+    scrollTop() {},
+    arrangeItems() {},
+    loadSource() {},
+    setInputText(v) { this._val = v },
+    trimInputText() { return (this._val ?? '').trim() },
+    setInputMaxLength() {},
+    setInputMultiline() {},
+    setItemRendererClass() {},
+    bindData: async arr => { uiStub._lastBound = arr },
+    getBoundDataArray: () => [],
+    getSelectedDataArray: () => [],
+    getSelectedItemIndexes: () => [],
+    getFirstSelectedData: () => null,
+    setSelectedItemIndex() {},
+    setSelectedItemIndexes() {},
+    updateSingleData() {},
+    scrollToItem() {},
+    removeAllItems: async () => { events.push('removeAllItems') },
+    clearMap: () => { events.push('clearMap') },
+    showMapByMapData() {},
+    showMapByWarData: async () => {},
+    updateOnItemsChanged() {},
+    setOpenData() {},
+    applyOpenData: async () => {},
+    open: async () => {},
+    close: async () => { events.push('uiCoInfo.close') },
+  })
+
+  for (const name of [
+    '_imgMask', '_group', '_labelTitle', '_scrContent', '_labelContent',
+    '_btnConfirm', '_btnConfirm1', '_btnConfirm2', '_btnCancel', '_btnClose',
+    '_btnSettings', '_btnHelp', '_btnSwitch', '_btnClear', '_btnEmpty', '_btnMin',
+    '_btnMax', '_btnDelete1', '_btnDelete2', '_btnSetNull', '_btnCo', '_btnColor',
+    '_btnSearch', '_btnSort', '_btnPrevPage', '_btnNextPage',
+    '_labelTips', '_labelNoData', '_labelKeyboardTips', '_labelValue', '_labelValueInDay',
+    '_label1', '_label2', '_labelSelectAll', '_labelSelectedTitle', '_labelSelected',
+    '_labelPageTitle', '_labelPage',
+    '_layoutValue', '_layoutCo', '_layoutColor', '_layoutSelected', '_layoutPage',
+    '_groupValue', '_groupNumber', '_groupOperator', '_groupBtn2', '_groupSelectAll',
+    '_groupSelected', '_groupCoNames', '_groupDetail', '_groupZoomMap',
+    '_imgSelectAll', '_imgCo', '_imgColor',
+    '_scrollCoNames', '_uiCoInfo', '_zoomMap',
+    '_input1', '_input2',
+    '_list', '_listSlot', '_listUnitType', '_listMap', '_srlSaveSlot',
+  ]) {
+    panel[name] = uiStub()
+  }
+
+  return { mod, panel, events, openedPanels, floatMessages, internal }
+}
+
+test('AppUiBridge headless defaults are safe no-ops for all 31 base methods and isChatPanelOpen returns false', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+
+  bridge.resetHandler()
+  assert.doesNotThrow(() => bridge.showToast('hello'))
+  assert.doesNotThrow(() => bridge.showToastLang(0))
+  assert.doesNotThrow(() => bridge.showAlert({ getTitle: () => 't', getContent: () => 'c' }))
+  assert.doesNotThrow(() => bridge.showConfirm({ getContent: () => 'c', callback: () => {} }))
+  assert.doesNotThrow(() => bridge.showError('err'))
+  assert.doesNotThrow(() => bridge.openBlock({ title: 't', content: 'c' }))
+  assert.doesNotThrow(() => bridge.closeBlock())
+  assert.doesNotThrow(() => bridge.showHelp({ getContent: () => 'help' }))
+  assert.doesNotThrow(() => bridge.inputText({
+    title: 't',
+    currentValue: '',
+    tips: null,
+    maxChars: 10,
+    charRestrict: null,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.inputInteger({
+    getTitle: () => 't',
+    currentValue: 1,
+    minValue: 0,
+    maxValue: 10,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.inputNullableInteger({
+    getTitle: () => 't',
+    currentValue: null,
+    minValue: 0,
+    maxValue: 10,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.inputShortLangText({
+    currentTextArray: [],
+    maxTextLength: 10,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.inputLanguageText({
+    maxLength: 10,
+    currentTextArray: null,
+    getTitle: () => 't',
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.inputDuration({
+    title: 't',
+    currentValue: 60,
+    minValue: 0,
+    maxValue: 3600,
+    tips: null,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleNumber({
+    currentNumber: 0,
+    availableNumberArray: [0],
+    getTitleText: () => 't',
+    getNumberMainText: () => 'm',
+    callbackOnConfirm: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseMultiNumber({
+    currentNumberArray: [],
+    availableNumberArray: [1, 2],
+    getTitleText: () => 't',
+    getNumberMainText: () => 'm',
+    callbackOnConfirm: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseMultiInteger({
+    currentIntegerArray: [],
+    availableIntegerArray: [1, 2],
+    getTitleText: () => 't',
+    callbackOnConfirm: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseCoAndColor({
+    gcData: {},
+    availableCoIdArray: [0],
+    availableSkinIdArray: [1],
+    currentCoId: 0,
+    currentSkinId: 1,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleMapEditorSlot({
+    currentSlotIndex: 0,
+    needConfirmOverwrite: false,
+    needNonEmptySlot: false,
+    getHelpText: null,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleSkinId({
+    currentSkinId: 1,
+    availableSkinIdArray: [1],
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleCoId({
+    currentCoId: 0,
+    availableCoIdArray: [0],
+    gameConfig: {},
+    isBan: false,
+    callbackOnConfirm: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseMultiUnitType({
+    gameConfig: {},
+    currentUnitTypeArray: [],
+    availableUnitTypeArray: [1],
+    callbackOnConfirm: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleNormalMapId({
+    availableNormalMapIdArray: [1],
+    getTitleText: () => 't',
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.chooseSingleSpmSaveSlot({
+    currentSlotIndex: 0,
+    needComment: false,
+    needConfirmOverwrite: false,
+    callback: () => {},
+  }))
+  assert.doesNotThrow(() => bridge.showMap({}))
+  assert.doesNotThrow(() => bridge.showCoInfo({ gameConfig: {}, coId: 0 }))
+  assert.doesNotThrow(() => bridge.showUserInfo(123))
+  assert.equal(bridge.isChatPanelOpen(), false)
+  assert.doesNotThrow(() => bridge.openRlwPostBattleConfirm())
+  assert.doesNotThrow(() => bridge.openRlwTalentReward())
+  assert.doesNotThrow(() => bridge.openRlwRunSummary({ isLeaderboardEligible: true }))
+})
+
+const normalize = value => (value != null && typeof value === 'object') ? JSON.parse(JSON.stringify(value)) : value
+
+test('AppUiBridge all 19 *Async methods resolve immediately to default values in headless mode', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+
+  bridge.resetHandler()
+  assert.equal(await bridge.alertAsync({ getTitle: () => 't', getContent: () => 'c' }), undefined)
+  assert.equal(await bridge.confirmAsync({ getContent: () => 'c' }), false)
+  assert.equal(await bridge.confirmChoiceAsync({ getContent: () => 'c' }), 'dismiss')
+  assert.equal(await bridge.inputTextAsync({ title: 't', currentValue: '', tips: null, maxChars: 10, charRestrict: null }), null)
+  assert.equal(await bridge.inputIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 10 }), null)
+  assert.deepEqual(normalize(await bridge.inputNullableIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 10 })), { confirmed: false })
+  assert.equal(await bridge.inputShortLangTextAsync({ currentTextArray: [], maxTextLength: 10 }), null)
+  assert.equal(await bridge.inputLanguageTextAsync({ maxLength: 10, currentTextArray: null, getTitle: () => 't' }), null)
+  assert.equal(await bridge.inputDurationAsync({ title: 't', currentValue: 60, minValue: 0, maxValue: 3600, tips: null }), null)
+  assert.equal(await bridge.chooseSingleNumberAsync({ currentNumber: 0, availableNumberArray: [0], getTitleText: () => 't', getNumberMainText: () => 'm' }), null)
+  assert.equal(await bridge.chooseMultiNumberAsync({ currentNumberArray: [], availableNumberArray: [1], getTitleText: () => 't', getNumberMainText: () => 'm' }), null)
+  assert.equal(await bridge.chooseMultiIntegerAsync({ currentIntegerArray: [], availableIntegerArray: [1], getTitleText: () => 't' }), null)
+  assert.equal(await bridge.chooseCoAndColorAsync({ gcData: {}, availableCoIdArray: [0], availableSkinIdArray: [1], currentCoId: 0, currentSkinId: 1 }), null)
+  assert.equal(await bridge.chooseSingleMapEditorSlotAsync({ currentSlotIndex: 0, needConfirmOverwrite: false, needNonEmptySlot: false, getHelpText: null }), null)
+  assert.equal(await bridge.chooseSingleSkinIdAsync({ currentSkinId: 1, availableSkinIdArray: [1] }), null)
+  assert.deepEqual(normalize(await bridge.chooseSingleCoIdAsync({ currentCoId: 0, availableCoIdArray: [0], gameConfig: {}, isBan: false })), { type: 'cancelled' })
+  assert.equal(await bridge.chooseMultiUnitTypeAsync({ gameConfig: {}, currentUnitTypeArray: [], availableUnitTypeArray: [1] }), null)
+  assert.equal(await bridge.chooseSingleNormalMapIdAsync({ availableNormalMapIdArray: [1], getTitleText: () => 't' }), null)
+  assert.equal(await bridge.chooseSingleSpmSaveSlotAsync({ currentSlotIndex: 0, needComment: false, needConfirmOverwrite: false }), null)
+})
+
+test('AppUiBridge setHandler supports partial override, full replacement, null, and resetHandler', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+
+  const toasts = []
+  bridge.setHandler({
+    showToast: text => toasts.push(text),
+    isChatPanelOpen: () => true,
+  })
+  bridge.showToast('msg-1')
+  assert.deepEqual(toasts, ['msg-1'])
+  assert.equal(bridge.isChatPanelOpen(), true)
+  assert.doesNotThrow(() => bridge.showError('ignored'))
+
+  // Full replacement resets previously overridden fields back to headless defaults.
+  const alerts = []
+  bridge.setHandler({
+    showAlert: opts => alerts.push(opts.getTitle()),
+  })
+  bridge.showToast('should-not-record')
+  bridge.showAlert({ getTitle: () => 'alert-1', getContent: () => 'body' })
+  assert.deepEqual(toasts, ['msg-1'])
+  assert.equal(bridge.isChatPanelOpen(), false)
+  assert.deepEqual(alerts, ['alert-1'])
+
+  bridge.setHandler(null)
+  bridge.showAlert({ getTitle: () => 'alert-2', getContent: () => 'body' })
+  assert.deepEqual(alerts, ['alert-1'])
+
+  bridge.setHandler({ isChatPanelOpen: () => true })
+  assert.equal(bridge.isChatPanelOpen(), true)
+  bridge.resetHandler()
+  assert.equal(bridge.isChatPanelOpen(), false)
+})
+
+test('AppUiBridge patchHandler supports stacking, out-of-order/idempotent revoke, snapshot safety, setHandler clear, and *Async toggling', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  const log = []
+
+  bridge.setHandler({
+    showToast: text => log.push(['base', text]),
+    isChatPanelOpen: () => false,
+  })
+
+  const patchObj1 = {
+    showToast: text => log.push(['p1', text]),
+    isChatPanelOpen: () => true,
+  }
+  const revoke1 = bridge.patchHandler(patchObj1)
+  // Mutating the original patch object after registration must have no effect.
+  patchObj1.showToast = text => log.push(['mutated', text])
+
+  const revoke2 = bridge.patchHandler({
+    showToast: text => log.push(['p2', text]),
+  })
+
+  bridge.showToast('a')
+  assert.equal(bridge.isChatPanelOpen(), true)
+
+  // Out-of-order revoke of lower patch keeps upper patch active, removes lower patch's other keys.
+  revoke1()
+  revoke1() // idempotent
+  bridge.showToast('b')
+  assert.equal(bridge.isChatPanelOpen(), false)
+
+  // Revoking upper patch falls back to base handler.
+  revoke2()
+  bridge.showToast('c')
+  assert.deepEqual(log, [
+    ['p2', 'a'],
+    ['p2', 'b'],
+    ['base', 'c'],
+  ])
+
+  // Stacking again: revoking top falls back to lower patch.
+  const rA = bridge.patchHandler({ showToast: text => log.push(['A', text]) })
+  const rB = bridge.patchHandler({ showToast: text => log.push(['B', text]) })
+  rB()
+  bridge.showToast('d')
+  assert.deepEqual(log.at(-1), ['A', 'd'])
+
+  // setHandler clears entire patch stack.
+  bridge.setHandler({ showToast: text => log.push(['newBase', text]) })
+  bridge.showToast('e')
+  rA()
+  bridge.showToast('f')
+  assert.deepEqual(log.slice(-2), [['newBase', 'e'], ['newBase', 'f']])
+
+  // patchHandler toggles *Async between custom handler and headless default.
+  bridge.resetHandler()
+  assert.equal(await bridge.confirmAsync({ getContent: () => 'c' }), false)
+  const revokeConfirm = bridge.patchHandler({
+    showConfirm: opts => opts.callback(),
+  })
+  assert.equal(await bridge.confirmAsync({ getContent: () => 'c' }), true)
+  revokeConfirm()
+  assert.equal(await bridge.confirmAsync({ getContent: () => 'c' }), false)
+})
+
+test('AppUiBridge all 19 *Async methods settle accurately and ignore duplicate invocations', async () => {
+  const bridge = loadTranspiledModule('uiBridges/AppUiBridge', {})
+  let captured = null
+  const capture = key => opts => { captured = { key, opts } }
+
+  bridge.setHandler({
+    showAlert: capture('showAlert'),
+    showConfirm: capture('showConfirm'),
+    inputText: capture('inputText'),
+    inputInteger: capture('inputInteger'),
+    inputNullableInteger: capture('inputNullableInteger'),
+    inputShortLangText: capture('inputShortLangText'),
+    inputLanguageText: capture('inputLanguageText'),
+    inputDuration: capture('inputDuration'),
+    chooseSingleNumber: capture('chooseSingleNumber'),
+    chooseMultiNumber: capture('chooseMultiNumber'),
+    chooseMultiInteger: capture('chooseMultiInteger'),
+    chooseCoAndColor: capture('chooseCoAndColor'),
+    chooseSingleMapEditorSlot: capture('chooseSingleMapEditorSlot'),
+    chooseSingleSkinId: capture('chooseSingleSkinId'),
+    chooseSingleCoId: capture('chooseSingleCoId'),
+    chooseMultiUnitType: capture('chooseMultiUnitType'),
+    chooseSingleNormalMapId: capture('chooseSingleNormalMapId'),
+    chooseSingleSpmSaveSlot: capture('chooseSingleSpmSaveSlot'),
+  })
+
+  // alertAsync (callback & callbackOnClose)
+  let p = bridge.alertAsync({ getTitle: () => 't', getContent: () => 'c' })
+  captured.opts.callback()
+  captured.opts.callbackOnClose()
+  assert.equal(await p, undefined)
+  p = bridge.alertAsync({ getTitle: () => 't', getContent: () => 'c' })
+  captured.opts.callbackOnClose()
+  assert.equal(await p, undefined)
+
+  // confirmAsync (confirm / cancel / close)
+  p = bridge.confirmAsync({ getContent: () => 'c' })
+  captured.opts.callback()
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, true)
+
+  p = bridge.confirmAsync({ getContent: () => 'c' })
+  captured.opts.callbackOnCancel()
+  captured.opts.callback()
+  assert.equal(await p, false)
+
+  p = bridge.confirmAsync({ getContent: () => 'c' })
+  captured.opts.callbackOnClose()
+  assert.equal(await p, false)
+
+  // confirmChoiceAsync (confirm / cancel / dismiss)
+  p = bridge.confirmChoiceAsync({ getContent: () => 'c' })
+  captured.opts.callback()
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 'confirm')
+
+  p = bridge.confirmChoiceAsync({ getContent: () => 'c' })
+  captured.opts.callbackOnCancel()
+  captured.opts.callbackOnClose()
+  assert.equal(await p, 'cancel')
+
+  p = bridge.confirmChoiceAsync({ getContent: () => 'c' })
+  captured.opts.callbackOnClose()
+  captured.opts.callback()
+  assert.equal(await p, 'dismiss')
+
+  // inputTextAsync forces isAutoClose: true
+  p = bridge.inputTextAsync({ title: 't', currentValue: '', tips: null, maxChars: 10, charRestrict: null })
+  assert.equal(captured.opts.isAutoClose, true)
+  captured.opts.callback('hello', () => {})
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 'hello')
+  p = bridge.inputTextAsync({ title: 't', currentValue: '', tips: null, maxChars: 10, charRestrict: null })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // inputIntegerAsync
+  p = bridge.inputIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 10 })
+  captured.opts.callback(7)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 7)
+  p = bridge.inputIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 10 })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // inputNullableIntegerAsync distinguishes value, null, undefined, and cancel
+  p = bridge.inputNullableIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 100 })
+  captured.opts.callback(42)
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { confirmed: true, value: 42 })
+
+  p = bridge.inputNullableIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 100 })
+  captured.opts.callback(null)
+  assert.deepEqual(normalize(await p), { confirmed: true, value: null })
+
+  p = bridge.inputNullableIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 100 })
+  captured.opts.callback(undefined)
+  assert.deepEqual(normalize(await p), { confirmed: true, value: null })
+
+  p = bridge.inputNullableIntegerAsync({ getTitle: () => 't', currentValue: 1, minValue: 0, maxValue: 100 })
+  captured.opts.callbackOnCancel()
+  captured.opts.callback(9)
+  assert.deepEqual(normalize(await p), { confirmed: false })
+
+  // inputShortLangTextAsync
+  const langArr = [{ languageType: 1, text: 'hi' }]
+  p = bridge.inputShortLangTextAsync({ currentTextArray: [], maxTextLength: 10 })
+  captured.opts.callback(langArr)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, langArr)
+  p = bridge.inputShortLangTextAsync({ currentTextArray: [], maxTextLength: 10 })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // inputLanguageTextAsync
+  p = bridge.inputLanguageTextAsync({ maxLength: 10, currentTextArray: null, getTitle: () => 't' })
+  captured.opts.callback(langArr)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, langArr)
+  p = bridge.inputLanguageTextAsync({ maxLength: 10, currentTextArray: null, getTitle: () => 't' })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // inputDurationAsync
+  p = bridge.inputDurationAsync({ title: 't', currentValue: 60, minValue: 0, maxValue: 3600, tips: null })
+  captured.opts.callback(120)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 120)
+  p = bridge.inputDurationAsync({ title: 't', currentValue: 60, minValue: 0, maxValue: 3600, tips: null })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleNumberAsync
+  p = bridge.chooseSingleNumberAsync({ currentNumber: 0, availableNumberArray: [0, 1], getTitleText: () => 't', getNumberMainText: () => 'm' })
+  captured.opts.callbackOnConfirm(1)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 1)
+  p = bridge.chooseSingleNumberAsync({ currentNumber: 0, availableNumberArray: [0, 1], getTitleText: () => 't', getNumberMainText: () => 'm' })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseMultiNumberAsync
+  p = bridge.chooseMultiNumberAsync({ currentNumberArray: [], availableNumberArray: [1, 2], getTitleText: () => 't', getNumberMainText: () => 'm' })
+  captured.opts.callbackOnConfirm([1, 2])
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(await p, [1, 2])
+  p = bridge.chooseMultiNumberAsync({ currentNumberArray: [], availableNumberArray: [1, 2], getTitleText: () => 't', getNumberMainText: () => 'm' })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseMultiIntegerAsync
+  p = bridge.chooseMultiIntegerAsync({ currentIntegerArray: [], availableIntegerArray: [3, 4], getTitleText: () => 't' })
+  captured.opts.callbackOnConfirm([3, 4])
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(await p, [3, 4])
+  p = bridge.chooseMultiIntegerAsync({ currentIntegerArray: [], availableIntegerArray: [3, 4], getTitleText: () => 't' })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseCoAndColorAsync
+  p = bridge.chooseCoAndColorAsync({ gcData: {}, availableCoIdArray: [1], availableSkinIdArray: [2], currentCoId: 1, currentSkinId: 2 })
+  captured.opts.callback(5, 3)
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { coId: 5, unitAndTileSkinId: 3 })
+  p = bridge.chooseCoAndColorAsync({ gcData: {}, availableCoIdArray: [1], availableSkinIdArray: [2], currentCoId: 1, currentSkinId: 2 })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleMapEditorSlotAsync
+  p = bridge.chooseSingleMapEditorSlotAsync({ currentSlotIndex: 0, needConfirmOverwrite: false, needNonEmptySlot: false, getHelpText: null })
+  captured.opts.callback(4)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 4)
+  p = bridge.chooseSingleMapEditorSlotAsync({ currentSlotIndex: 0, needConfirmOverwrite: false, needNonEmptySlot: false, getHelpText: null })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleSkinIdAsync
+  p = bridge.chooseSingleSkinIdAsync({ currentSkinId: 1, availableSkinIdArray: [1, 2] })
+  captured.opts.callback(2)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 2)
+  p = bridge.chooseSingleSkinIdAsync({ currentSkinId: 1, availableSkinIdArray: [1, 2] })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleCoIdAsync distinguishes selected / setNull / cancelled, forces keepOpenOnConfirm: false, respects allowSetNull: false
+  p = bridge.chooseSingleCoIdAsync({ currentCoId: 0, availableCoIdArray: [0, 9], gameConfig: {}, isBan: false })
+  assert.equal(captured.opts.keepOpenOnConfirm, false)
+  assert.equal(typeof captured.opts.callbackOnSetNull, 'function')
+  captured.opts.callbackOnConfirm(9)
+  captured.opts.callbackOnSetNull()
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { type: 'selected', coId: 9 })
+
+  p = bridge.chooseSingleCoIdAsync({ currentCoId: 0, availableCoIdArray: [0, 9], gameConfig: {}, isBan: false })
+  captured.opts.callbackOnSetNull()
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { type: 'setNull' })
+
+  p = bridge.chooseSingleCoIdAsync({ currentCoId: 0, availableCoIdArray: [0, 9], gameConfig: {}, isBan: false, allowSetNull: false })
+  assert.equal(captured.opts.keepOpenOnConfirm, false)
+  assert.equal(captured.opts.callbackOnSetNull, undefined)
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { type: 'cancelled' })
+
+  // chooseMultiUnitTypeAsync
+  p = bridge.chooseMultiUnitTypeAsync({ gameConfig: {}, currentUnitTypeArray: [], availableUnitTypeArray: [1, 2] })
+  captured.opts.callbackOnConfirm([2])
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), [2])
+  p = bridge.chooseMultiUnitTypeAsync({ gameConfig: {}, currentUnitTypeArray: [], availableUnitTypeArray: [1, 2] })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleNormalMapIdAsync forces isAutoClose: true
+  p = bridge.chooseSingleNormalMapIdAsync({ availableNormalMapIdArray: [10], getTitleText: () => 't' })
+  assert.equal(captured.opts.isAutoClose, true)
+  captured.opts.callback(10)
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, 10)
+  p = bridge.chooseSingleNormalMapIdAsync({ availableNormalMapIdArray: [10], getTitleText: () => 't' })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+
+  // chooseSingleSpmSaveSlotAsync
+  p = bridge.chooseSingleSpmSaveSlotAsync({ currentSlotIndex: 0, needComment: true, needConfirmOverwrite: false })
+  captured.opts.callback(2, 'note')
+  captured.opts.callbackOnCancel()
+  assert.deepEqual(normalize(await p), { slotIndex: 2, comment: 'note' })
+  p = bridge.chooseSingleSpmSaveSlotAsync({ currentSlotIndex: 0, needComment: false, needConfirmOverwrite: false })
+  captured.opts.callbackOnCancel()
+  assert.equal(await p, null)
+})
+
+test('WarUiBridge headless defaults resolve immediately and support handler override and reset', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_WarUiBridge
+
+  bridge.resetHandler()
+  await Promise.all([
+    bridge.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 }),
+    bridge.showCaptureProgress({ maxValue: 20, currentValue: 10, newValue: 20 }),
+    bridge.showBigDialogue({ war: {}, actionData: {} }),
+    bridge.showSmallDialogue({ war: {}, actionData: {} }),
+  ])
+
+  let finishBeginTurn = null
+  const events = []
+  bridge.setHandler({
+    showBeginTurn: opts => new Promise(resolve => {
+      events.push(['beginTurn', opts.nickname])
+      finishBeginTurn = resolve
+    }),
+  })
+
+  let settled = false
+  const p = bridge.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'Alice', coId: 0, unitAndTileSkinId: 1 })
+    .then(() => { settled = true })
+  assert.deepEqual(events, [['beginTurn', 'Alice']])
+  assert.equal(settled, false)
+  // Unoverridden methods still resolve immediately.
+  await bridge.showCaptureProgress({ maxValue: 20, currentValue: 0, newValue: 10 })
+  finishBeginTurn()
+  await p
+  assert.equal(settled, true)
+
+  bridge.setHandler(null)
+  await bridge.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'Bob', coId: 0, unitAndTileSkinId: 1 })
+  assert.deepEqual(events, [['beginTurn', 'Alice']])
+
+  bridge.setHandler({ showSmallDialogue: async () => { events.push(['small']) } })
+  bridge.resetHandler()
+  await bridge.showSmallDialogue({ war: {}, actionData: {} })
+  assert.deepEqual(events, [['beginTurn', 'Alice']])
+})
+
+test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4 WarUiBridge methods', async () => {
+  const calls = []
+  let isChatOpen = false
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: {
+      show: text => calls.push(['toast', text]),
+      showLang: textType => calls.push(['toastLang', textType]),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => calls.push(['open', panel, data]),
+      closePanel: panel => calls.push(['close', panel]),
+      checkIsPanelOpen: panel => (panel === 'ChatPanel' && isChatOpen),
+    },
+  }
+
+  for (const [name, filename] of [
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
+  ]) {
+    internal[name] = loadTranspiledModule(filename, internal)
+  }
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+
+  const app = internal.UiBridges_AppUiBridge
+  const war = internal.UiBridges_WarUiBridge
+
+  app.showToast('hi')
+  app.showToastLang(42)
+  assert.equal(app.isChatPanelOpen(), false)
+  isChatOpen = true
+  assert.equal(app.isChatPanelOpen(), true)
+
+  const opts = { marker: true }
+  app.showAlert(opts)
+  app.showConfirm(opts)
+  app.showError('boom')
+  app.openBlock(opts)
+  app.closeBlock()
+  app.showHelp(opts)
+  app.inputText(opts)
+  app.inputInteger(opts)
+  app.inputNullableInteger(opts)
+  app.inputShortLangText(opts)
+  app.inputLanguageText(opts)
+  app.inputDuration(opts)
+  app.chooseSingleNumber(opts)
+  app.chooseMultiNumber(opts)
+  app.chooseMultiInteger(opts)
+  app.chooseCoAndColor(opts)
+  app.chooseSingleMapEditorSlot(opts)
+  app.chooseSingleSkinId(opts)
+  app.chooseSingleCoId(opts)
+  app.chooseMultiUnitType(opts)
+  app.chooseSingleNormalMapId(opts)
+  app.chooseSingleSpmSaveSlot(opts)
+  app.showMap(opts)
+  app.showCoInfo(opts)
+  app.showUserInfo(77)
+  app.openRlwPostBattleConfirm()
+  app.openRlwTalentReward()
+  app.openRlwRunSummary({ isLeaderboardEligible: false })
+
+  assert.deepEqual(calls.map(entry => entry.slice(0, 2)), [
+    ['toast', 'hi'],
+    ['toastLang', 42],
+    ['open', 'CommonAlertPanel'],
+    ['open', 'CommonConfirmPanel'],
+    ['open', 'CommonErrorPanel'],
+    ['open', 'CommonBlockPanel'],
+    ['close', 'CommonBlockPanel'],
+    ['open', 'CommonHelpPanel'],
+    ['open', 'CommonInputPanel'],
+    ['open', 'CommonInputIntegerPanel'],
+    ['open', 'CommonInputNullableIntegerPanel'],
+    ['open', 'CommonInputShortLangTextPanel'],
+    ['open', 'CommonInputLanguageTextPanel'],
+    ['open', 'CommonInputDurationPanel'],
+    ['open', 'CommonChooseSingleNumberPanel'],
+    ['open', 'CommonChooseMultiNumberPanel'],
+    ['open', 'CommonChooseMultiIntegerPanel'],
+    ['open', 'CommonChooseCoAndColorPanel'],
+    ['open', 'CommonChooseSingleMapEditorSlotPanel'],
+    ['open', 'CommonChooseSingleSkinIdPanel'],
+    ['open', 'CommonChooseSingleCoIdPanel'],
+    ['open', 'CommonChooseMultiUnitTypePanel'],
+    ['open', 'CommonChooseSingleNormalMapIdPanel'],
+    ['open', 'CommonChooseSingleSpmSaveSlotPanel'],
+    ['open', 'CommonShowMapPanel'],
+    ['open', 'CommonCoInfoPanel'],
+    ['open', 'UserPanel'],
+    ['open', 'RlwPostBattleConfirmPanel'],
+    ['open', 'RlwTalentRewardPanel'],
+    ['open', 'RlwRunSummaryPanel'],
+  ])
+  assert.equal(calls[4][2].content, 'boom')
+  assert.deepEqual(normalize(calls[26][2]), { userId: 77 })
+  assert.equal(calls[27][2], undefined)
+  assert.equal(calls[28][2], undefined)
+  assert.equal(calls[29][2].isLeaderboardEligible, false)
+
+  const verifyAsync = async (invoke, expectedPanel, cbKey) => {
+    const before = calls.length
+    let resolved = false
+    const promise = invoke().then(() => { resolved = true })
+    assert.equal(calls.length, before + 1)
+    assert.equal(calls[before][0], 'open')
+    assert.equal(calls[before][1], expectedPanel)
+    assert.equal(resolved, false)
+    calls[before][2][cbKey]()
+    await promise
+    assert.equal(resolved, true)
+  }
+
+  await Promise.all([
+    verifyAsync(() => war.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 }), 'BwBeginTurnPanel', 'callbackOnFinish'),
+    verifyAsync(() => war.showCaptureProgress({ maxValue: 20, currentValue: 5, newValue: 15 }), 'BwCaptureProgressPanel', 'callbackOnFinish'),
+    verifyAsync(() => war.showBigDialogue({ war: {}, actionData: {} }), 'BwBigDialoguePanel', 'callbackOnClose'),
+    verifyAsync(() => war.showSmallDialogue({ war: {}, actionData: {} }), 'BwSmallDialoguePanel', 'callbackOnClose'),
+  ])
+})
+
+test('CommonAlertPanel settlement latch handles confirm, forced close, and openViaRunningPanel replacement', async () => {
+  const { panel, events } = createPanelHarness('common/view/CommonAlertPanel')
+  let ok = 0
+  let close = 0
+
+  // Confirm suppresses callbackOnClose and is idempotent.
+  panel.setOpenData({ getTitle: () => 'T', getContent: () => 'C', callback: () => ok++, callbackOnClose: () => close++ })
+  await panel._doApplyOpenData()
+  panel._onTouchedBtnClose()
+  panel._onTouchedBtnClose()
+  await panel._onClosed()
+  assert.equal(ok, 1)
+  assert.equal(close, 0)
+  assert.equal(events.filter(e => e === 'closePanel').length, 1)
+
+  // Forced close fires callbackOnClose once.
+  ok = 0; close = 0
+  panel.setOpenData({ getTitle: () => 'T', getContent: () => 'C', callback: () => ok++, callbackOnClose: () => close++ })
+  await panel._doApplyOpenData()
+  await panel._onClosed()
+  assert.equal(ok, 0)
+  assert.equal(close, 1)
+
+  // openViaRunningPanel settles previous session's callbackOnClose once.
+  let close1 = 0
+  let close2 = 0
+  panel.setOpenData({ getTitle: () => '1', getContent: () => '1', callbackOnClose: () => close1++ })
+  await panel._doApplyOpenData()
+  panel.setOpenData({ getTitle: () => '2', getContent: () => '2', callbackOnClose: () => close2++ })
+  await panel._doApplyOpenData()
+  assert.equal(close1, 1)
+  assert.equal(close2, 0)
+  await panel._onClosed()
+  assert.equal(close1, 1)
+  assert.equal(close2, 1)
+})
+
+test('CommonConfirmPanel separates callback, callbackOnCancel, and callbackOnClose across buttons, keyboard, close, and replacement', async () => {
+  const { panel } = createPanelHarness('common/view/CommonConfirmPanel')
+
+  const makeData = counters => ({
+    getContent: () => 'C',
+    showButtonClose: true,
+    callback: () => counters.confirm++,
+    callbackOnCancel: () => counters.cancel++,
+    callbackOnClose: () => counters.close++,
+  })
+
+  // Confirm button (idempotent)
+  let c = { confirm: 0, cancel: 0, close: 0 }
+  panel.setOpenData(makeData(c))
+  await panel._doApplyOpenData()
+  panel._onTouchedBtnConfirm()
+  panel._onTouchedBtnCancel()
+  await panel._onClosed()
+  assert.deepEqual(c, { confirm: 1, cancel: 0, close: 0 })
+
+  // Cancel button
+  c = { confirm: 0, cancel: 0, close: 0 }
+  panel.setOpenData(makeData(c))
+  await panel._doApplyOpenData()
+  panel._onTouchedBtnCancel()
+  panel._onTouchedBtnConfirm()
+  await panel._onClosed()
+  assert.deepEqual(c, { confirm: 0, cancel: 1, close: 0 })
+
+  // Keyboard K -> callbackOnCancel
+  c = { confirm: 0, cancel: 0, close: 0 }
+  panel.setOpenData(makeData(c))
+  await panel._doApplyOpenData()
+  panel._onKeyboard({ isHandled: false, newKeys: new Set(['K']) })
+  await panel._onClosed()
+  assert.deepEqual(c, { confirm: 0, cancel: 1, close: 0 })
+
+  // Keyboard Escape (showButtonClose: true) -> callbackOnClose ONLY
+  c = { confirm: 0, cancel: 0, close: 0 }
+  panel.setOpenData(makeData(c))
+  await panel._doApplyOpenData()
+  panel._onKeyboard({ isHandled: false, newKeys: new Set(['Escape']) })
+  await panel._onClosed()
+  assert.deepEqual(c, { confirm: 0, cancel: 0, close: 1 })
+
+  // openViaRunningPanel replacement -> callbackOnClose ONLY
+  const c1 = { confirm: 0, cancel: 0, close: 0 }
+  const c2 = { confirm: 0, cancel: 0, close: 0 }
+  panel.setOpenData(makeData(c1))
+  await panel._doApplyOpenData()
+  panel.setOpenData(makeData(c2))
+  await panel._doApplyOpenData()
+  assert.deepEqual(c1, { confirm: 0, cancel: 0, close: 1 })
+  assert.deepEqual(c2, { confirm: 0, cancel: 0, close: 0 })
+  await panel._onClosed()
+  assert.deepEqual(c2, { confirm: 0, cancel: 0, close: 1 })
+})
+
+test('CommonChooseSingleCoIdPanel handles confirm, keepOpenOnConfirm, setNull, and replacement', async () => {
+  const { panel, events } = createPanelHarness('common/view/CommonChooseSingleCoIdPanel')
+  const makeRenderer = coId => ({ getCoId: () => coId, getIsSelected: () => true })
+
+  // Default confirm closes and suppresses callbackOnCancel
+  let confirmed = 0, setNull = 0, cancelled = 0
+  panel.setOpenData({
+    currentCoId: 5,
+    availableCoIdArray: [],
+    gameConfig: {},
+    isBan: false,
+    callbackOnConfirm: () => confirmed++,
+    callbackOnSetNull: () => setNull++,
+    callbackOnCancel: () => cancelled++,
+  })
+  await panel._doApplyOpenData()
+  panel.updateOnTouchedCoRenderer(makeRenderer(5))
+  panel.updateOnTouchedCoRenderer(makeRenderer(5))
+  await panel._onClosed()
+  assert.equal(confirmed, 1)
+  assert.equal(setNull, 0)
+  assert.equal(cancelled, 0)
+  assert.equal(events.filter(e => e === 'closePanel').length, 1)
+
+  // keepOpenOnConfirm: true does not close and still triggers callbackOnCancel on _onClosed
+  confirmed = 0; cancelled = 0; events.length = 0
+  panel.setOpenData({
+    currentCoId: 5,
+    availableCoIdArray: [],
+    gameConfig: {},
+    isBan: false,
+    keepOpenOnConfirm: true,
+    callbackOnConfirm: () => confirmed++,
+    callbackOnCancel: () => cancelled++,
+  })
+  await panel._doApplyOpenData()
+  panel.updateOnTouchedCoRenderer(makeRenderer(5))
+  assert.equal(confirmed, 1)
+  assert.equal(events.filter(e => e === 'closePanel').length, 0)
+  await panel._onClosed()
+  assert.equal(cancelled, 1)
+
+  // setNull suppresses callbackOnCancel
+  setNull = 0; cancelled = 0
+  panel.setOpenData({
+    currentCoId: 5,
+    availableCoIdArray: [],
+    gameConfig: {},
+    isBan: false,
+    callbackOnConfirm: () => {},
+    callbackOnSetNull: () => setNull++,
+    callbackOnCancel: () => cancelled++,
+  })
+  await panel._doApplyOpenData()
+  panel._onTouchedBtnSetNull()
+  panel._onTouchedBtnSetNull()
+  await panel._onClosed()
+  assert.equal(setNull, 1)
+  assert.equal(cancelled, 0)
+
+  // openViaRunningPanel replacement settles previous callbackOnCancel
+  let c1 = 0, c2 = 0
+  panel.setOpenData({ currentCoId: 1, availableCoIdArray: [], gameConfig: {}, isBan: false, callbackOnConfirm: () => {}, callbackOnCancel: () => c1++ })
+  await panel._doApplyOpenData()
+  panel.setOpenData({ currentCoId: 2, availableCoIdArray: [], gameConfig: {}, isBan: false, callbackOnConfirm: () => {}, callbackOnCancel: () => c2++ })
+  await panel._doApplyOpenData()
+  assert.equal(c1, 1)
+  await panel._onClosed()
+  assert.equal(c2, 1)
+})
+
+test('CommonChooseSingleNormalMapIdPanel handles isAutoClose, replacement, and stale item callback invalidation', async () => {
+  const boundDataHistory = []
+  const { panel, events } = createPanelHarness('common/view/CommonChooseSingleNormalMapIdPanel')
+  panel._listMap.bindData = async arr => { boundDataHistory.push(arr) }
+
+  // Default auto-close
+  const picked = []
+  let cancel1 = 0
+  panel.setOpenData({
+    availableNormalMapIdArray: [101],
+    getTitleText: () => 'Maps',
+    callback: id => picked.push(id),
+    callbackOnCancel: () => cancel1++,
+  })
+  await panel._doApplyOpenData()
+  await new Promise(r => setImmediate(r))
+  const staleCallback1 = boundDataHistory.at(-1)[0].callback
+  staleCallback1(101)
+  staleCallback1(101)
+  await panel._onClosed()
+  assert.deepEqual(picked, [101])
+  assert.equal(cancel1, 0)
+  assert.equal(events.filter(e => e === 'closePanel').length, 1)
+
+  // isAutoClose: false preserves callbackOnCancel
+  const picked2 = []
+  let cancel2 = 0
+  events.length = 0
+  panel.setOpenData({
+    availableNormalMapIdArray: [102],
+    getTitleText: () => 'Maps',
+    isAutoClose: false,
+    callback: id => picked2.push(id),
+    callbackOnCancel: () => cancel2++,
+  })
+  await panel._doApplyOpenData()
+  await new Promise(r => setImmediate(r))
+  boundDataHistory.at(-1)[0].callback(102)
+  assert.deepEqual(picked2, [102])
+  assert.equal(events.filter(e => e === 'closePanel').length, 0)
+  await panel._onClosed()
+  assert.equal(cancel2, 1)
+
+  // openViaRunningPanel settles previous cancel and ignores stale callback
+  let cA = 0, cB = 0
+  const pickedB = []
+  panel.setOpenData({
+    availableNormalMapIdArray: [201],
+    getTitleText: () => 'A',
+    callback: () => { throw new Error('stale session A callback must not fire') },
+    callbackOnCancel: () => cA++,
+  })
+  await panel._doApplyOpenData()
+  await new Promise(r => setImmediate(r))
+  const staleCbA = boundDataHistory.at(-1)[0].callback
+
+  panel.setOpenData({
+    availableNormalMapIdArray: [202],
+    getTitleText: () => 'B',
+    callback: id => pickedB.push(id),
+    callbackOnCancel: () => cB++,
+  })
+  await panel._doApplyOpenData()
+  await new Promise(r => setImmediate(r))
+  assert.equal(cA, 1)
+  staleCbA(201)
+  boundDataHistory.at(-1)[0].callback(202)
+  await panel._onClosed()
+  assert.deepEqual(pickedB, [202])
+  assert.equal(cB, 0)
+})
+
+test('CommonInputIntegerPanel and CommonInputNullableIntegerPanel keep cancel on validation error and support null confirm', async () => {
+  // CommonInputIntegerPanel
+  const intH = createPanelHarness('common/view/CommonInputIntegerPanel')
+  let intVal = null, intCancel = 0
+  intH.panel.setOpenData({
+    getTitle: () => 'Int',
+    currentValue: 99,
+    minValue: 0,
+    maxValue: 10,
+    callback: v => { intVal = v },
+    callbackOnCancel: () => intCancel++,
+  })
+  await intH.panel._doApplyOpenData()
+  intH.panel._onTouchedBtnConfirm() // out of range
+  assert.equal(intVal, null)
+  assert.equal(intH.floatMessages.length, 1)
+  await intH.panel._onClosed()
+  assert.equal(intCancel, 1)
+
+  // Replacement settles previous
+  let c1 = 0, c2 = 0
+  intH.panel.setOpenData({ getTitle: () => '1', currentValue: 1, minValue: 0, maxValue: 10, callback: () => {}, callbackOnCancel: () => c1++ })
+  await intH.panel._doApplyOpenData()
+  intH.panel.setOpenData({ getTitle: () => '2', currentValue: 2, minValue: 0, maxValue: 10, callback: () => {}, callbackOnCancel: () => c2++ })
+  await intH.panel._doApplyOpenData()
+  assert.equal(c1, 1)
+  await intH.panel._onClosed()
+  assert.equal(c2, 1)
+
+  // CommonInputNullableIntegerPanel
+  const nullH = createPanelHarness('common/view/CommonInputNullableIntegerPanel')
+  const received = []
+  let nullCancel = 0
+  nullH.panel.setOpenData({
+    getTitle: () => 'NInt',
+    currentValue: null,
+    minValue: 0,
+    maxValue: 10,
+    callback: v => received.push(v),
+    callbackOnCancel: () => nullCancel++,
+  })
+  await nullH.panel._doApplyOpenData()
+  nullH.panel._onTouchedBtnConfirm()
+  nullH.panel._onTouchedBtnConfirm()
+  await nullH.panel._onClosed()
+  assert.deepEqual(received, [null])
+  assert.equal(nullCancel, 0)
+
+  nullCancel = 0
+  nullH.panel.setOpenData({
+    getTitle: () => 'NInt',
+    currentValue: 99,
+    minValue: 0,
+    maxValue: 10,
+    callback: v => received.push(v),
+    callbackOnCancel: () => nullCancel++,
+  })
+  await nullH.panel._doApplyOpenData()
+  nullH.panel._onTouchedBtnConfirm()
+  await nullH.panel._onClosed()
+  assert.equal(nullCancel, 1)
+})
+
+test('Remaining 11 Common*Panel implementations enforce confirm/cancel/replacement settlement and token guards', async () => {
+  // 1. CommonChooseSingleNumberPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonChooseSingleNumberPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ currentNumber: 3, availableNumberArray: [3], getTitleText: () => 't', getNumberMainText: () => 'm', callbackOnConfirm: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel.updateOnSelectNumber(3)
+    panel.updateOnSelectNumber(3)
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ currentNumber: 1, availableNumberArray: [1], getTitleText: () => 't', getNumberMainText: () => 'm', callbackOnConfirm: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ currentNumber: 2, availableNumberArray: [2], getTitleText: () => 't', getNumberMainText: () => 'm', callbackOnConfirm: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 2. CommonChooseCoAndColorPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonChooseCoAndColorPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ gcData: {}, availableCoIdArray: [1], availableSkinIdArray: [1], currentCoId: 1, currentSkinId: 1, callback: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ gcData: {}, availableCoIdArray: [1], availableSkinIdArray: [1], currentCoId: 1, currentSkinId: 1, callback: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ gcData: {}, availableCoIdArray: [2], availableSkinIdArray: [2], currentCoId: 2, currentSkinId: 2, callback: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 3. CommonChooseSingleMapEditorSlotPanel (async guard + overwrite confirm + token)
+  {
+    const resolvers = []
+    const flushResolvers = value => {
+      while (resolvers.length > 0) {
+        resolvers.shift()(value)
+      }
+    }
+    const { panel, events, openedPanels } = createPanelHarness('common/view/CommonChooseSingleMapEditorSlotPanel', {
+      MapEditor_Models_MeModel: {
+        getMapEditorData: () => new Promise(r => { resolvers.push(r) }),
+        getMaxSlotsCount: () => 2,
+      },
+    })
+    let c1 = 0, c2 = 0, picked = 0
+    panel.setOpenData({ currentSlotIndex: 0, needConfirmOverwrite: false, needNonEmptySlot: false, getHelpText: null, callback: () => { throw new Error('stale slot') }, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    const pendingSelect = panel.updateOnSelectedData(0)
+    panel.setOpenData({ currentSlotIndex: 1, needConfirmOverwrite: true, needNonEmptySlot: false, getHelpText: null, callback: () => picked++, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    flushResolvers({ mapRawData: {} })
+    await pendingSelect
+    assert.equal(c1, 1)
+    assert.equal(openedPanels.length, 0)
+
+    const p2 = panel.updateOnSelectedData(1)
+    flushResolvers({ mapRawData: {} })
+    await p2
+    assert.equal(openedPanels.length, 1)
+    openedPanels[0].data.callback()
+    openedPanels[0].data.callback()
+    await panel._onClosed()
+    assert.equal(picked, 1)
+    assert.equal(c2, 0)
+    assert.equal(events.filter(e => e === 'closePanel').length, 1)
+  }
+
+  // 4. CommonInputShortLangTextPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonInputShortLangTextPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ currentTextArray: [], maxTextLength: 10, allowEmpty: true, callback: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._input1.setInputText('')
+    panel._input2.setInputText('')
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ currentTextArray: [], maxTextLength: 10, callback: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ currentTextArray: [], maxTextLength: 10, callback: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 5. CommonInputLanguageTextPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonInputLanguageTextPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ maxLength: 10, currentTextArray: null, getTitle: () => 't', callback: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._input1.setInputText('hello')
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ maxLength: 10, currentTextArray: null, getTitle: () => 't', callback: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ maxLength: 10, currentTextArray: null, getTitle: () => 't', callback: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 6. CommonInputDurationPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonInputDurationPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ title: 't', currentValue: 10, minValue: 0, maxValue: 60, tips: null, callback: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ title: 't', currentValue: 10, minValue: 0, maxValue: 60, tips: null, callback: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    await assert.rejects(() => {
+      panel.setOpenData({ title: 'bad', currentValue: 0, minValue: -1, maxValue: 60, tips: null, callback: () => {}, callbackOnCancel: () => c2++ })
+      return panel._doApplyOpenData()
+    })
+    assert.equal(c1, 1)
+    await panel._onClosed()
+    assert.equal(c2, 1)
+  }
+
+  // 7. CommonChooseMultiNumberPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonChooseMultiNumberPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ currentNumberArray: [1], availableNumberArray: [1, 2], getTitleText: () => 't', getNumberMainText: () => 'm', minChooseCount: 2, callbackOnConfirm: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm() // fails minChooseCount validation
+    assert.equal(confirmed, 0)
+    await panel._onClosed()
+    assert.equal(cancelled, 1)
+
+    confirmed = 0; cancelled = 0
+    panel.setOpenData({ currentNumberArray: [1, 2], availableNumberArray: [1, 2], getTitleText: () => 't', getNumberMainText: () => 'm', callbackOnConfirm: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+  }
+
+  // 8. CommonChooseMultiIntegerPanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonChooseMultiIntegerPanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ currentIntegerArray: [], availableIntegerArray: [1], getTitleText: () => 't', callbackOnConfirm: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ currentIntegerArray: [], availableIntegerArray: [1], getTitleText: () => 't', callbackOnConfirm: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ currentIntegerArray: [], availableIntegerArray: [2], getTitleText: () => 't', callbackOnConfirm: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 9. CommonChooseSingleSkinIdPanel (token guard)
+  {
+    const { panel, events } = createPanelHarness('common/view/CommonChooseSingleSkinIdPanel')
+    let c1 = 0, c2 = 0
+    const picked = []
+    panel.setOpenData({ currentSkinId: 1, availableSkinIdArray: [1], callback: () => { throw new Error('stale skin callback') }, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    const staleCb = panel._createDataForList()[0].callback
+
+    panel.setOpenData({ currentSkinId: 2, availableSkinIdArray: [2], callback: id => picked.push(id), callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    assert.equal(c1, 1)
+    staleCb(1)
+    const activeCb = panel._createDataForList()[0].callback
+    activeCb(2)
+    activeCb(2)
+    await panel._onClosed()
+    assert.deepEqual(picked, [2])
+    assert.equal(c2, 0)
+    assert.equal(events.filter(e => e === 'closePanel').length, 1)
+  }
+
+  // 10. CommonChooseMultiUnitTypePanel
+  {
+    const { panel } = createPanelHarness('common/view/CommonChooseMultiUnitTypePanel')
+    let confirmed = 0, cancelled = 0
+    panel.setOpenData({ gameConfig: {}, currentUnitTypeArray: [1], availableUnitTypeArray: [1], callbackOnConfirm: () => confirmed++, callbackOnCancel: () => cancelled++ })
+    await panel._doApplyOpenData()
+    panel._onTouchedBtnConfirm()
+    panel._onTouchedBtnConfirm()
+    await panel._onClosed()
+    assert.deepEqual([confirmed, cancelled], [1, 0])
+
+    let c1 = 0, c2 = 0
+    panel.setOpenData({ gameConfig: {}, currentUnitTypeArray: [], availableUnitTypeArray: [1], callbackOnConfirm: () => {}, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    panel.setOpenData({ gameConfig: {}, currentUnitTypeArray: [], availableUnitTypeArray: [2], callbackOnConfirm: () => {}, callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    await panel._onClosed()
+    assert.deepEqual([c1, c2], [1, 1])
+  }
+
+  // 11. CommonChooseSingleSpmSaveSlotPanel (token guard)
+  {
+    const { panel, events } = createPanelHarness('common/view/CommonChooseSingleSpmSaveSlotPanel')
+    let c1 = 0, c2 = 0
+    const picked = []
+    panel.setOpenData({ currentSlotIndex: 0, needComment: false, needConfirmOverwrite: false, callback: () => { throw new Error('stale spm callback') }, callbackOnCancel: () => c1++ })
+    await panel._doApplyOpenData()
+    const staleCb = panel._createDataForList()[0].callback
+
+    panel.setOpenData({ currentSlotIndex: 1, needComment: false, needConfirmOverwrite: false, callback: (idx, comment) => picked.push([idx, comment]), callbackOnCancel: () => c2++ })
+    await panel._doApplyOpenData()
+    assert.equal(c1, 1)
+    staleCb(0, null)
+    const activeCb = panel._createDataForList()[1].callback
+    activeCb(1, 'ok')
+    activeCb(1, 'ok')
+    await panel._onClosed()
+    assert.deepEqual(picked, [[1, 'ok']])
+    assert.equal(c2, 0)
+    assert.equal(events.filter(e => e === 'closePanel').length, 1)
+  }
+})
+
+test('FloatText facade forwards through AppUiBridge and supports patchHandler interception', () => {
+  const internal = {}
+  internal.UiBridges_AppUiBridge = loadTranspiledModule('uiBridges/AppUiBridge', internal)
+  internal.FloatText = loadTranspiledModule('FloatText', internal)
+
+  const bridge = internal.UiBridges_AppUiBridge
+  const floatText = internal.FloatText
+
+  // Headless default: safe no-ops
+  bridge.resetHandler()
+  assert.doesNotThrow(() => floatText.show('headless'))
+  assert.doesNotThrow(() => floatText.showLang(1))
+
+  // Base handler receives forwarded calls
+  const log = []
+  bridge.setHandler({
+    showToast: text => log.push(['baseToast', text]),
+    showToastLang: textType => log.push(['baseToastLang', textType]),
+  })
+  floatText.show('hello')
+  floatText.showLang(12)
+  assert.deepEqual(log, [
+    ['baseToast', 'hello'],
+    ['baseToastLang', 12],
+  ])
+
+  // patchHandler intercepts and restores cleanly on revoke
+  const revoke = bridge.patchHandler({
+    showToast: text => log.push(['patchedToast', text]),
+    showToastLang: textType => log.push(['patchedToastLang', textType]),
+  })
+  floatText.show('intercepted')
+  floatText.showLang(99)
+  revoke()
+  revoke() // idempotent
+  floatText.show('restored')
+  floatText.showLang(7)
+  assert.deepEqual(log, [
+    ['baseToast', 'hello'],
+    ['baseToastLang', 12],
+    ['patchedToast', 'intercepted'],
+    ['patchedToastLang', 99],
+    ['baseToast', 'restored'],
+    ['baseToastLang', 7],
+  ])
+})
+
+test('FloatText -> AppUiBridge -> LegacyUiBridgeAdapter -> LegacyFloatText has zero recursion', () => {
+  const legacyCalls = []
+  const patchCalls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    GamePanels_Dict: { getDict: () => panelDict },
+    GamePanels_Manager: {
+      openPanel: () => {},
+      closePanel: () => {},
+      checkIsPanelOpen: () => false,
+    },
+    UiBridges_LegacyFloatText: {
+      show: text => legacyCalls.push(['show', text]),
+      showLang: textType => legacyCalls.push(['showLang', textType]),
+    },
+  }
+  internal.UiBridges_AppUiBridge = loadTranspiledModule('uiBridges/AppUiBridge', internal)
+  internal.UiBridges_WarUiBridge = loadTranspiledModule('uiBridges/WarUiBridge', internal)
+  internal.FloatText = loadTranspiledModule('FloatText', internal)
+  internal.UiBridges_LegacyUiBridgeAdapter = loadTranspiledModule('uiBridges/LegacyUiBridgeAdapter', internal)
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+
+  internal.FloatText.show('hello')
+  internal.FloatText.showLang(42)
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+  ])
+
+  const revoke = internal.UiBridges_AppUiBridge.patchHandler({
+    showToast: text => patchCalls.push(['show', text]),
+    showToastLang: textType => patchCalls.push(['showLang', textType]),
+  })
+  internal.FloatText.show('override')
+  internal.FloatText.showLang(7)
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+  ])
+  assert.deepEqual(patchCalls, [
+    ['show', 'override'],
+    ['showLang', 7],
+  ])
+
+  revoke()
+  internal.FloatText.show('back-to-legacy')
+  assert.deepEqual(legacyCalls, [
+    ['show', 'hello'],
+    ['showLang', 42],
+    ['show', 'back-to-legacy'],
+  ])
+})
+
+test('LegacyFloatText lazily resolves layer, stacks existing items, handles showLang, and resetForTest clears cached layer', () => {
+  const layerRequests = []
+  const layers = []
+  const tweenLog = []
+
+  function makeLayer(id) {
+    const children = []
+    return {
+      id,
+      children,
+      getUiChildren: () => children,
+      getUiChildAt: i => children[i],
+      addUiChild: child => {
+        child._parent = {
+          removeChild: target => {
+            const idx = children.indexOf(target)
+            if (idx >= 0) children.splice(idx, 1)
+          },
+        }
+        children.push(child)
+      },
+    }
+  }
+
+  class FakeUiContainer {
+    constructor() {
+      this._children = []
+      this.y = 0
+      this._alpha = 1
+      this._parent = null
+    }
+    addUiChild(child) { this._children.push(child) }
+    getParent() { return this._parent }
+    setAlpha(v) { this._alpha = v }
+    setY(v) { this.y = v }
+    checkAndInitSizerInfo() {
+      return { setSizerOptions: opts => { this._sizerOptions = opts } }
+    }
+    setIsTouchChildrenEnabled(v) { this._touchChildrenEnabled = v }
+    setUnscaledManualWidth(v) { this._manualWidth = v }
+    setUnscaledManualHeight(v) { this._manualHeight = v }
+    setAnchorOffsetY(v) { this._anchorOffsetY = v }
+  }
+
+  class FakeUiLabel {
+    setTextColor(v) { this._color = v }
+    setStrokeWidth(v) { this._strokeWidth = v }
+    setFontSize(v) { this._fontSize = v }
+    setText(v) { this._text = v }
+    setAutoShrinkWidth(v) { this._autoShrinkWidth = v }
+    getScaledWidth() { return 120 }
+    getScaledHeight() { return 24 }
+  }
+
+  function makeTweenChain(target) {
+    const chain = {
+      wait: ms => { tweenLog.push(['wait', ms]); return chain },
+      set: props => { tweenLog.push(['set', props]); return chain },
+      to: (props, ms) => { tweenLog.push(['to', props, ms]); return chain },
+      call: fn => { tweenLog.push(['call', target]); chain._onCall = fn; return chain },
+    }
+    return chain
+  }
+
+  const internal = {
+    Stages_Constants: { Dimension: { DesignWidth: 960 } },
+    Graphics_Constants: { DisplayLayerId: { FloatText: 'FloatTextLayer' } },
+    Stages_StageManager: {
+      getLayer: layerId => {
+        layerRequests.push(layerId)
+        const layer = makeLayer(layers.length + 1)
+        layers.push(layer)
+        return layer
+      },
+    },
+    Lang_Utils: { getText: code => `LANG:${String(code)}` },
+    Ui_Components_UiContainer: { UiContainer: FakeUiContainer },
+    Ui_Components_UiLabel: { UiLabel: FakeUiLabel },
+    Ui_Types_UiHorizontalAlign: { UiHorizontalAlign: { Center: 'center' } },
+    Tween_Executor: { Executor: { get: target => makeTweenChain(target) } },
+  }
+
+  const legacyFloatText = loadTranspiledModule('uiBridges/LegacyFloatText', internal)
+
+  // Lazy: layer must NOT be fetched at module load time
+  assert.deepEqual(layerRequests, [])
+
+  legacyFloatText.show('first')
+  assert.deepEqual(layerRequests, ['FloatTextLayer'])
+  assert.equal(layers[0].children.length, 1)
+  assert.equal(layers[0].children[0].y, 100)
+  assert.equal(layers[0].children[0]._children[0]._text, 'first')
+
+  // Second show reuses cached layer and stacks first item
+  legacyFloatText.showLang('A0001')
+  assert.deepEqual(layerRequests, ['FloatTextLayer'])
+  assert.equal(layers[0].children.length, 2)
+  assert.equal(layers[0].children[0]._alpha, Math.pow(0.7, 1))
+  assert.equal(layers[0].children[0].y, 100 - 24 * 1)
+  assert.equal(layers[0].children[1].y, 100)
+  assert.equal(layers[0].children[1]._children[0]._text, 'LANG:A0001')
+
+  // Third show stacks both previous items
+  legacyFloatText.show('third')
+  assert.equal(layers[0].children.length, 3)
+  assert.equal(layers[0].children[0]._alpha, Math.pow(0.7, 2))
+  assert.equal(layers[0].children[0].y, 100 - 24 * 2)
+  assert.equal(layers[0].children[1]._alpha, Math.pow(0.7, 1))
+  assert.equal(layers[0].children[1].y, 100 - 24 * 1)
+  assert.equal(layers[0].children[2].y, 100)
+
+  // resetForTest clears cached layer so next show fetches a fresh layer
+  legacyFloatText.resetForTest()
+  legacyFloatText.show('after-reset')
+  assert.deepEqual(layerRequests, ['FloatTextLayer', 'FloatTextLayer'])
+  assert.equal(layers[0].children.length, 3)
+  assert.equal(layers[1].children.length, 1)
+  assert.equal(layers[1].children[0]._children[0]._text, 'after-reset')
+})
+
+test('src/FloatText.ts contains zero Egret_*/Stages_*/Ui_*/Tween_* and zero UiBridges_LegacyFloatText references', () => {
+  const filePath = new URL('../src/FloatText.ts', import.meta.url)
+  const source = readFileSync(filePath, 'utf8')
+  const sourceFile = ts.createSourceFile('src/FloatText.ts', source, ts.ScriptTarget.ESNext, true)
+  const violations = []
+
+  function scan(node) {
+    if (ts.isIdentifier(node)) {
+      const name = node.text
+      if (
+        name.startsWith('Egret_')
+        || name.startsWith('Stages_')
+        || name.startsWith('Ui_')
+        || name.startsWith('Tween_')
+        || name === 'UiBridges_LegacyFloatText'
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`src/FloatText.ts:${line + 1} -> ${name}`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  assert.deepEqual(violations, [], `Unexpected forbidden references in src/FloatText.ts:\n${violations.join('\n')}`)
+})

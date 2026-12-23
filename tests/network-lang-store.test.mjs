@@ -1,0 +1,556 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
+
+function createMockWebSocketClass(options = {}) {
+  const instances = []
+  class MockWebSocket {
+    static CONNECTING = 0
+    static OPEN = 1
+    static CLOSING = 2
+    static CLOSED = 3
+
+    constructor(url) {
+      if (options.throwOnConstruct?.(url, instances.length)) {
+        throw new Error('WebSocket construct failed')
+      }
+      this.url = url
+      this.binaryType = ''
+      this.readyState = MockWebSocket.CONNECTING
+      this.sent = []
+      this.closeCalls = 0
+      this.listeners = new Map()
+      instances.push(this)
+    }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(listener)
+    }
+    removeEventListener(type, listener) {
+      this.listeners.get(type)?.delete(listener)
+    }
+    send(data) {
+      this.sent.push(data)
+    }
+    close() {
+      ++this.closeCalls
+      this.readyState = MockWebSocket.CLOSED
+    }
+    emit(type, event = {}) {
+      for (const listener of [...(this.listeners.get(type) ?? [])]) {
+        listener(event)
+      }
+    }
+  }
+  return { MockWebSocket, instances }
+}
+
+function createMemoryStorage() {
+  const map = new Map()
+  return {
+    map,
+    storage: {
+      getItem: key => (map.has(key) ? map.get(key) : null),
+      setItem: (key, value) => { map.set(key, String(value)) },
+      removeItem: key => { map.delete(key) },
+    },
+  }
+}
+
+test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, clears nullable fields, and resets cleanly', async () => {
+  const load = await loadInternalModules()
+  const store = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+
+  store.reset()
+  const s0 = store.getSnapshot()
+  assert.equal(Object.isFrozen(s0), true)
+  assert.deepEqual(
+    {
+      status: s0.status,
+      isConnected: s0.isConnected,
+      canAutoReconnect: s0.canAutoReconnect,
+      reconnectAttemptCount: s0.reconnectAttemptCount,
+      nextRetryDelayMs: s0.nextRetryDelayMs,
+      hasEverConnected: s0.hasEverConnected,
+      revision: s0.revision,
+    },
+    {
+      status: 'idle',
+      isConnected: false,
+      canAutoReconnect: true,
+      reconnectAttemptCount: 0,
+      nextRetryDelayMs: null,
+      hasEverConnected: false,
+      revision: 0,
+    },
+  )
+  assert.equal(store.getSnapshot(), s0)
+
+  const seen = []
+  const unsub = store.subscribe(snap => seen.push(snap))
+
+  // No-op patch (including explicit null matching existing null) must not bump revision or notify.
+  const same0 = store.updateState({})
+  const same1 = store.updateState({ status: 'idle', nextRetryDelayMs: null })
+  assert.equal(same0, s0)
+  assert.equal(same1, s0)
+  assert.equal(seen.length, 0)
+
+  const s1 = store.updateState({
+    status: 'reconnecting',
+    reconnectAttemptCount: 2,
+    nextRetryDelayMs: 2000,
+  })
+  assert.equal(Object.isFrozen(s1), true)
+  assert.equal(s1.revision, 1)
+  assert.equal(s1.nextRetryDelayMs, 2000)
+  assert.equal(s1.reconnectAttemptCount, 2)
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0], s1)
+
+  // Same values again -> no notification.
+  const same2 = store.updateState({
+    status: 'reconnecting',
+    reconnectAttemptCount: 2,
+    nextRetryDelayMs: 2000,
+  })
+  assert.equal(same2, s1)
+  assert.equal(seen.length, 1)
+
+  // Explicit null must overwrite numeric nextRetryDelayMs (not treated as undefined/??).
+  const s2 = store.updateState({ nextRetryDelayMs: null })
+  assert.equal(s2.revision, 2)
+  assert.equal(s2.nextRetryDelayMs, null)
+  assert.equal(s2.status, 'reconnecting')
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1], s2)
+
+  // Idempotent unsubscribe.
+  unsub()
+  unsub()
+  const s3 = store.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
+  assert.equal(s3.revision, 3)
+  assert.equal(seen.length, 2)
+
+  // reset() restores initial snapshot and clears listeners.
+  let calledAfterReset = false
+  store.subscribe(() => { calledAfterReset = true })
+  const resetSnap = store.reset()
+  assert.equal(resetSnap, s0)
+  assert.equal(store.getSnapshot(), s0)
+  store.updateState({ status: 'connecting' })
+  assert.equal(calledAfterReset, false)
+  store.reset()
+})
+
+test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential backoff) -> connected -> disconnected into NetworkStore', async () => {
+  const { MockWebSocket, instances } = createMockWebSocketClass()
+  let nextTimerId = 0
+  const scheduled = new Map()
+  const load = await loadInternalModules({
+    WebSocket: MockWebSocket,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    window: { URL, Number, GAME_VERSION: 'Test' },
+    setTimeout: (fn, delay) => {
+      const id = ++nextTimerId
+      scheduled.set(id, { fn, delay })
+      return id
+    },
+    clearTimeout: id => {
+      scheduled.delete(id)
+    },
+  })
+
+  const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
+  const networkStore = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+  const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
+  const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
+
+  const history = []
+  const unsubStore = networkStore.subscribe(snap => {
+    history.push({
+      status: snap.status,
+      isConnected: snap.isConnected,
+      canAutoReconnect: snap.canAutoReconnect,
+      reconnectAttemptCount: snap.reconnectAttemptCount,
+      nextRetryDelayMs: snap.nextRetryDelayMs,
+      hasEverConnected: snap.hasEverConnected,
+      revision: snap.revision,
+    })
+  })
+
+  const connectedSnapshots = []
+  const disconnectedSnapshots = []
+  const onConnected = () => connectedSnapshots.push(networkStore.getSnapshot())
+  const onDisconnected = () => disconnectedSnapshots.push(networkStore.getSnapshot())
+  dispatcher.addEventListener('NetworkConnected', onConnected)
+  dispatcher.addEventListener('NetworkDisconnected', onDisconnected)
+
+  try {
+    assert.equal(networkStore.getSnapshot().status, 'idle')
+    assert.equal(networkStore.getSnapshot().revision, 0)
+
+    manager.init()
+    const sConnecting = networkStore.getSnapshot()
+    assert.equal(sConnecting.status, 'connecting')
+    assert.equal(sConnecting.isConnected, false)
+    assert.equal(sConnecting.canAutoReconnect, true)
+    assert.equal(sConnecting.reconnectAttemptCount, 0)
+    assert.equal(sConnecting.nextRetryDelayMs, null)
+    assert.equal(sConnecting.hasEverConnected, false)
+    assert.equal(sConnecting.revision, 1)
+
+    // Repeated initial errors trigger exponential backoff 1000, 2000, 4000, 8000, 8000.
+    const expectedDelays = [1000, 2000, 4000, 8000, 8000]
+    for (let i = 0; i < expectedDelays.length; ++i) {
+      const ws = instances[instances.length - 1]
+      ws.emit('error')
+
+      const waitingSnap = networkStore.getSnapshot()
+      assert.equal(waitingSnap.status, 'reconnecting')
+      assert.equal(waitingSnap.isConnected, false)
+      assert.equal(waitingSnap.canAutoReconnect, true)
+      assert.equal(waitingSnap.reconnectAttemptCount, i + 1)
+      assert.equal(waitingSnap.nextRetryDelayMs, expectedDelays[i])
+      assert.equal(waitingSnap.hasEverConnected, false)
+
+      assert.equal(scheduled.size, 1)
+      const [id, entry] = [...scheduled.entries()][0]
+      assert.equal(entry.delay, expectedDelays[i])
+      scheduled.delete(id)
+      entry.fn()
+
+      const retryingSnap = networkStore.getSnapshot()
+      assert.equal(retryingSnap.status, 'reconnecting')
+      assert.equal(retryingSnap.isConnected, false)
+      assert.equal(retryingSnap.reconnectAttemptCount, i + 1)
+      assert.equal(retryingSnap.nextRetryDelayMs, null)
+    }
+
+    // Opening connection resets attempt count and marks hasEverConnected.
+    const openWs = instances[instances.length - 1]
+    openWs.readyState = MockWebSocket.OPEN
+    openWs.emit('open')
+
+    const sConnected = networkStore.getSnapshot()
+    assert.equal(sConnected.status, 'connected')
+    assert.equal(sConnected.isConnected, true)
+    assert.equal(sConnected.canAutoReconnect, true)
+    assert.equal(sConnected.reconnectAttemptCount, 0)
+    assert.equal(sConnected.nextRetryDelayMs, null)
+    assert.equal(sConnected.hasEverConnected, true)
+    assert.equal(connectedSnapshots.length, 1)
+    assert.equal(connectedSnapshots[0].isConnected, true)
+
+    // Unexpected close while canAutoReconnect is true transitions directly to reconnecting before NetworkDisconnected.
+    openWs.emit('close')
+    const sReconnectingAfterClose = networkStore.getSnapshot()
+    assert.equal(sReconnectingAfterClose.status, 'reconnecting')
+    assert.equal(sReconnectingAfterClose.isConnected, false)
+    assert.equal(sReconnectingAfterClose.canAutoReconnect, true)
+    assert.equal(sReconnectingAfterClose.reconnectAttemptCount, 1)
+    assert.equal(sReconnectingAfterClose.nextRetryDelayMs, 1000)
+    assert.equal(sReconnectingAfterClose.hasEverConnected, true)
+    assert.equal(disconnectedSnapshots.length, 1)
+    assert.equal(disconnectedSnapshots[0].isConnected, false)
+    assert.equal(disconnectedSnapshots[0].status, 'reconnecting')
+
+    // Trigger retry timer and connect again.
+    const [retryId, retryEntry] = [...scheduled.entries()][0]
+    scheduled.delete(retryId)
+    retryEntry.fn()
+    const reconnectWs = instances[instances.length - 1]
+    assert.equal(networkStore.getSnapshot().status, 'reconnecting')
+    assert.equal(networkStore.getSnapshot().nextRetryDelayMs, null)
+
+    reconnectWs.readyState = MockWebSocket.OPEN
+    reconnectWs.emit('open')
+    assert.equal(networkStore.getSnapshot().status, 'connected')
+
+    // MsgCommonServerDisconnect disables auto-reconnect while connection is still open.
+    const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
+    reconnectWs.emit('message', {
+      data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength),
+    })
+    const sServerDisconnect = networkStore.getSnapshot()
+    assert.equal(sServerDisconnect.status, 'connected')
+    assert.equal(sServerDisconnect.isConnected, true)
+    assert.equal(sServerDisconnect.canAutoReconnect, false)
+    assert.equal(sServerDisconnect.nextRetryDelayMs, null)
+
+    // Subsequent close transitions to terminal disconnected without scheduling reconnect.
+    reconnectWs.emit('close')
+    const sDisconnected = networkStore.getSnapshot()
+    assert.equal(sDisconnected.status, 'disconnected')
+    assert.equal(sDisconnected.isConnected, false)
+    assert.equal(sDisconnected.canAutoReconnect, false)
+    assert.equal(sDisconnected.nextRetryDelayMs, null)
+    assert.equal(sDisconnected.hasEverConnected, true)
+    assert.equal(scheduled.size, 0)
+    assert.equal(disconnectedSnapshots.length, 2)
+    assert.equal(disconnectedSnapshots[1].status, 'disconnected')
+    assert.equal(disconnectedSnapshots[1].isConnected, false)
+
+    // Verify revisions are strictly monotonic across all emitted snapshots.
+    assert.ok(history.length > 0)
+    for (let i = 1; i < history.length; ++i) {
+      assert.equal(history[i].revision, history[i - 1].revision + 1)
+    }
+  } finally {
+    unsubStore()
+    dispatcher.removeEventListener('NetworkConnected', onConnected)
+    dispatcher.removeEventListener('NetworkDisconnected', onDisconnected)
+  }
+})
+
+test('Networks_Manager transitions to disconnected on error when auto-reconnect is disabled and handles synchronous WebSocket construct throw', async () => {
+  // Case A: error after MsgCommonServerDisconnect transitions to disconnected.
+  {
+    const { MockWebSocket, instances } = createMockWebSocketClass()
+    const load = await loadInternalModules({
+      WebSocket: MockWebSocket,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      window: { URL, Number, GAME_VERSION: 'Test' },
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    })
+    const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
+    const networkStore = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+    const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
+
+    manager.init()
+    const ws = instances[0]
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+
+    const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
+    ws.emit('message', {
+      data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength),
+    })
+    assert.equal(networkStore.getSnapshot().canAutoReconnect, false)
+
+    ws.emit('error')
+    const snap = networkStore.getSnapshot()
+    assert.equal(snap.status, 'disconnected')
+    assert.equal(snap.isConnected, false)
+    assert.equal(snap.canAutoReconnect, false)
+    assert.equal(snap.nextRetryDelayMs, null)
+  }
+
+  // Case B: synchronous throw in new WebSocket() transitions connecting -> reconnecting (not overwritten back to connecting).
+  {
+    const { MockWebSocket } = createMockWebSocketClass({
+      throwOnConstruct: () => true,
+    })
+    const scheduled = []
+    const load = await loadInternalModules({
+      WebSocket: MockWebSocket,
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      window: { URL, Number, GAME_VERSION: 'Test' },
+      setTimeout: (fn, delay) => {
+        scheduled.push({ fn, delay })
+        return scheduled.length
+      },
+      clearTimeout: () => {},
+    })
+    const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
+    const networkStore = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+
+    const states = []
+    const unsub = networkStore.subscribe(snap => states.push(snap.status))
+    try {
+      manager.init()
+      assert.deepEqual(states, ['connecting', 'reconnecting'])
+      const snap = networkStore.getSnapshot()
+      assert.equal(snap.status, 'reconnecting')
+      assert.equal(snap.isConnected, false)
+      assert.equal(snap.reconnectAttemptCount, 1)
+      assert.equal(snap.nextRetryDelayMs, 1000)
+      assert.equal(scheduled.length, 1)
+      assert.equal(scheduled[0].delay, 1000)
+    } finally {
+      unsub()
+    }
+  }
+})
+
+test('AppSessions_LangStore maintains frozen snapshots, skips no-op writes, and resets cleanly', async () => {
+  const load = await loadInternalModules()
+  const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
+  const langConstants = await load(path.join(srcDir, 'lang', 'Constants.ts'))
+
+  langStore.reset()
+  const s0 = langStore.getSnapshot()
+  assert.equal(Object.isFrozen(s0), true)
+  assert.equal(s0.languageType, langConstants.LanguageType.Chinese)
+  assert.equal(s0.isTextLoaded, false)
+  assert.equal(s0.revision, 0)
+
+  const seen = []
+  const unsub = langStore.subscribe(snap => seen.push(snap))
+
+  assert.equal(langStore.setLanguageType(langConstants.LanguageType.Chinese), s0)
+  assert.equal(langStore.setTextLoaded(false), s0)
+  assert.equal(seen.length, 0)
+
+  const s1 = langStore.setLanguageType(langConstants.LanguageType.English)
+  assert.equal(Object.isFrozen(s1), true)
+  assert.equal(s1.languageType, langConstants.LanguageType.English)
+  assert.equal(s1.isTextLoaded, false)
+  assert.equal(s1.revision, 1)
+  assert.equal(seen.length, 1)
+
+  assert.equal(langStore.setLanguageType(langConstants.LanguageType.English), s1)
+  assert.equal(seen.length, 1)
+
+  const s2 = langStore.setTextLoaded(true)
+  assert.equal(s2.languageType, langConstants.LanguageType.English)
+  assert.equal(s2.isTextLoaded, true)
+  assert.equal(s2.revision, 2)
+  assert.equal(seen.length, 2)
+
+  assert.equal(langStore.setTextLoaded(true), s2)
+  assert.equal(seen.length, 2)
+
+  unsub()
+  unsub()
+  const s3 = langStore.setLanguageType(langConstants.LanguageType.Spanish)
+  assert.equal(s3.revision, 3)
+  assert.equal(seen.length, 2)
+
+  let calledAfterReset = false
+  langStore.subscribe(() => { calledAfterReset = true })
+  const resetSnap = langStore.reset()
+  assert.equal(resetSnap, s0)
+  langStore.setTextLoaded(true)
+  assert.equal(calledAfterReset, false)
+  langStore.reset()
+})
+
+test('Lang_CommonText.init() sets LangStore.isTextLoaded only after successful fetch and allows retry on failure', async () => {
+  let shouldFail = true
+  const load = await loadInternalModules({
+    fetch: async () => {
+      if (shouldFail) {
+        return { ok: false, status: 500, json: async () => ({}) }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          0: ['中文', 'English', 'Español'],
+        }),
+      }
+    },
+  })
+
+  const langCommonText = await load(path.join(srcDir, 'lang', 'CommonText.ts'))
+  const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
+
+  const seen = []
+  const unsub = langStore.subscribe(snap => seen.push(snap.isTextLoaded))
+
+  try {
+    await assert.rejects(() => langCommonText.init(), /HTTP 500/)
+    assert.equal(langStore.getSnapshot().isTextLoaded, false)
+    assert.equal(langStore.getSnapshot().revision, 0)
+    assert.deepEqual(seen, [])
+
+    shouldFail = false
+    await langCommonText.init()
+    assert.equal(langStore.getSnapshot().isTextLoaded, true)
+    assert.equal(langStore.getSnapshot().revision, 1)
+    assert.deepEqual(langCommonText.CommonText[0], ['中文', 'English', 'Español'])
+    assert.deepEqual(seen, [true])
+
+    // Cached _initPromise does not re-trigger notification.
+    await langCommonText.init()
+    assert.equal(langStore.getSnapshot().revision, 1)
+    assert.deepEqual(seen, [true])
+  } finally {
+    unsub()
+  }
+})
+
+test('Lang_Utils.init(), setCurrentLanguageType(), and changeLanguageType() synchronize LangStore, storage, and LanguageChanged event', async () => {
+  const { map, storage } = createMemoryStorage()
+  const load = await loadInternalModules({
+    window: { URL, Number, GAME_VERSION: 'Test', localStorage: storage },
+    localStorage: undefined,
+  })
+
+  const langUtils = await load(path.join(srcDir, 'lang', 'Utils.ts'))
+  const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
+  const langConstants = await load(path.join(srcDir, 'lang', 'Constants.ts'))
+  const localStorageModule = await load(path.join(srcDir, 'localData', 'Storage.ts'))
+  const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
+
+  // Seed persisted language before Lang_Utils.init().
+  localStorageModule.setLanguageType(langConstants.LanguageType.Spanish)
+  langUtils.init()
+  assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.Spanish)
+  assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.Spanish)
+  assert.equal(langStore.getSnapshot().revision, 1)
+
+  const storeEvents = []
+  const notifySnapshots = []
+  const unsubStore = langStore.subscribe(snap => storeEvents.push(snap))
+  const onLanguageChanged = () => notifySnapshots.push(langStore.getSnapshot())
+  dispatcher.addEventListener('LanguageChanged', onLanguageChanged)
+
+  try {
+    // setCurrentLanguageType updates LangStore directly.
+    langUtils.setCurrentLanguageType(langConstants.LanguageType.Chinese)
+    assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.Chinese)
+    assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.Chinese)
+    assert.equal(langStore.getSnapshot().revision, 2)
+    assert.equal(storeEvents.length, 1)
+    assert.equal(notifySnapshots.length, 0)
+
+    // changeLanguageType with same language short-circuits (no store bump, no storage write, no dispatch).
+    const storageBefore = map.get('TinyWarsStorage_Test_LanguageType')
+    langUtils.changeLanguageType(langConstants.LanguageType.Chinese)
+    assert.equal(langStore.getSnapshot().revision, 2)
+    assert.equal(map.get('TinyWarsStorage_Test_LanguageType'), storageBefore)
+    assert.equal(storeEvents.length, 1)
+    assert.equal(notifySnapshots.length, 0)
+
+    // changeLanguageType with different language updates memory, LangStore, storage, and dispatches once.
+    langUtils.changeLanguageType(langConstants.LanguageType.English)
+    assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.English)
+    assert.equal(localStorageModule.getLanguageType(), langConstants.LanguageType.English)
+    assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.English)
+    assert.equal(langStore.getSnapshot().revision, 3)
+    assert.equal(storeEvents.length, 2)
+    assert.equal(notifySnapshots.length, 1)
+    assert.equal(notifySnapshots[0].languageType, langConstants.LanguageType.English)
+    assert.equal(notifySnapshots[0].revision, 3)
+  } finally {
+    unsubStore()
+    dispatcher.removeEventListener('LanguageChanged', onLanguageChanged)
+  }
+})
+
+test('UserLoginBackgroundPanel and UserMiscSettingsPanel delegate language changes to Lang_Utils.changeLanguageType', () => {
+  const loginBgPanel = readFileSync(path.join(srcDir, 'users', 'views', 'UserLoginBackgroundPanel.ts'), 'utf8')
+  const miscSettingsPanel = readFileSync(path.join(srcDir, 'users', 'views', 'UserMiscSettingsPanel.ts'), 'utf8')
+
+  for (const [name, source] of [
+    ['UserLoginBackgroundPanel.ts', loginBgPanel],
+    ['UserMiscSettingsPanel.ts', miscSettingsPanel],
+  ]) {
+    assert.match(source, /Lang_Utils\.changeLanguageType\(/, `${name} should call Lang_Utils.changeLanguageType`)
+    assert.doesNotMatch(source, /Lang_Utils\.setCurrentLanguageType\(/, `${name} should not call setCurrentLanguageType directly`)
+    assert.doesNotMatch(source, /LocalData_Storage\.setLanguageType\(/, `${name} should not call LocalData_Storage.setLanguageType directly`)
+    assert.doesNotMatch(source, /Notifications_Dispatcher\.dispatch\("LanguageChanged"\)/, `${name} should not dispatch LanguageChanged directly`)
+  }
+})

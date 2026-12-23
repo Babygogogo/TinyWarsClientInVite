@@ -1,6 +1,6 @@
 import {
     type Ui_Types_UiOrientation,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 /**
  * @param options

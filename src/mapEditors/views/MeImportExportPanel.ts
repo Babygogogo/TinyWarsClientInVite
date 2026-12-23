@@ -18,7 +18,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 
 export interface OpenData {

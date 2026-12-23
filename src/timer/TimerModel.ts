@@ -1,14 +1,14 @@
 import {
-    Notifications_Dispatcher,
-    Egret_Egret,
-    Networks_Manager,
-    Helpers_Misc,
-    Lang_Utils,
-    Timer_TimerProxy,
-    FloatText,
-    Lang_Constants, Lang_TextType,
-    Timer_TimerModel,
     Graphics_Constants,
+    Helpers_FrameScheduler,
+    Helpers_Misc,
+    Lang_TextType,
+    Lang_Utils,
+    Networks_Manager,
+    Notifications_Dispatcher,
+    Timer_TimerModel,
+    Timer_TimerProxy,
+    UiBridges_AppUiBridge,
 } from "../internal.ts";
 import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 
@@ -16,7 +16,7 @@ const HEARTBEAT_INTERVAL_MS = 10 * 1000;
 
 let _isHeartbeatAnswered    : boolean;
 let _heartbeatCounter       : number;
-let _heartbeatIntervalId    : number;
+let _heartbeatIntervalId    : ReturnType<typeof setInterval> | null = null;
 let _serverTimestamp        = 0;
 
 export function init(): void {
@@ -25,12 +25,12 @@ export function init(): void {
         { type : "NetworkDisconnected",    callback : _onNotifyNetworkDisconnected },
     ], Timer_TimerModel);
 
-    Egret_Egret.setInterval(() => {
+    globalThis.setInterval(() => {
         if (_serverTimestamp) {
             (++_serverTimestamp);
             Notifications_Dispatcher.dispatch("TimeTick");
         }
-    }, null, 1000);
+    }, 1000);
 }
 
 export function getServerTimestamp(): number {
@@ -46,48 +46,77 @@ let _frameBeginTime = 0;
 export async function checkAndCallLater(maxDuration = 13): Promise<void> {  // DONE
     if (Date.now() - _frameBeginTime > maxDuration) {
         await new Promise<void>((resolve) => {
-            Egret_Egret.callLater(() => {
+            Helpers_FrameScheduler.scheduleNextFrame(() => {
                 _frameBeginTime = Date.now();
                 resolve();
-            }, null);
+            }, 0);
         });
     }
 }
 export function wait(timeMs: number = Graphics_Constants.Tween.DefaultDuration): Promise<void> {
     return new Promise<void>(resolve => {
-        Egret_Egret.setTimeout(resolve, null, timeMs);
+        globalThis.setTimeout(resolve, timeMs);
     });
 }
 
-const _tickCallbackArray    : { callback: (timestamp: number) => void; priority: number }[] = [];
-let _isMainTickInitialized  = false;
-export function addTickCallback(callback: (timestamp: number) => void, priority = 0): void {
-    if (!_isMainTickInitialized) {
-        Egret_Egret.startTick(mainTick, undefined);
-        _isMainTickInitialized = true;
-    }
+type TickCallbackEntry = {
+    callback  : (timestamp: number) => void;
+    priority  : number;
+    isRemoved : boolean;
+};
 
+const _tickCallbackArray    : TickCallbackEntry[] = [];
+let _mainTickHandle         : Helpers_FrameScheduler.FrameLoopHandle | null = null;
+export function addTickCallback(callback: (timestamp: number) => void, priority = 0): void {
     {
         const index = _tickCallbackArray.findIndex(v => v.callback === callback);
         if (index >= 0) {
+            _tickCallbackArray[index].isRemoved = true;
             _tickCallbackArray.splice(index, 1);
         }
     }
 
-    _tickCallbackArray.push({ callback, priority });
+    _tickCallbackArray.push({
+        callback  : callback,
+        priority  : priority,
+        isRemoved : false,
+    });
     _tickCallbackArray.sort((v1, v2) => v2.priority - v1.priority);
-}
-function mainTick(timestamp: number): boolean {
-    for (const data of _tickCallbackArray) {
-        data.callback(timestamp);
-    }
 
-    return false;
+    if (_mainTickHandle == null) {
+        _mainTickHandle = Helpers_FrameScheduler.startFrameLoop(mainTick, { phase : "preRender" });
+    }
+}
+export function removeTickCallback(callback: (timestamp: number) => void): void {
+    const index = _tickCallbackArray.findIndex(v => v.callback === callback);
+    if (index >= 0) {
+        _tickCallbackArray[index].isRemoved = true;
+        _tickCallbackArray.splice(index, 1);
+    }
+    if ((_tickCallbackArray.length === 0) && (_mainTickHandle != null)) {
+        _mainTickHandle.cancel();
+        _mainTickHandle = null;
+    }
+}
+function mainTick(timestamp: number): void {
+    const snapshot = _tickCallbackArray.slice();
+    for (const data of snapshot) {
+        if (data.isRemoved) {
+            continue;
+        }
+        try {
+            data.callback(timestamp);
+        } catch (error) {
+            console.error("[TimerModel] Error in tick callback:", error);
+        }
+    }
 }
 
 function _onNotifyNetworkConnected(): void {
-    (_heartbeatIntervalId != null) && (Egret_Egret.clearInterval(_heartbeatIntervalId));
-    _heartbeatIntervalId = Egret_Egret.setInterval(heartbeat, null, HEARTBEAT_INTERVAL_MS);
+    if (_heartbeatIntervalId != null) {
+        globalThis.clearInterval(_heartbeatIntervalId);
+    }
+    _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
 
     _isHeartbeatAnswered = true;
     _heartbeatCounter    = 0;
@@ -95,7 +124,10 @@ function _onNotifyNetworkConnected(): void {
 }
 
 function _onNotifyNetworkDisconnected(): void {
-    (_heartbeatIntervalId != null) && (Egret_Egret.clearInterval(_heartbeatIntervalId));
+    if (_heartbeatIntervalId != null) {
+        globalThis.clearInterval(_heartbeatIntervalId);
+        _heartbeatIntervalId = null;
+    }
 }
 
 export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void {
@@ -110,9 +142,9 @@ export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void 
 function heartbeat(): void {
     if (!_isHeartbeatAnswered) {
         if (!Networks_Manager.checkCanAutoReconnect()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0013));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0013));
         } else {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0008));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008));
             Networks_Manager.init();
         }
     }

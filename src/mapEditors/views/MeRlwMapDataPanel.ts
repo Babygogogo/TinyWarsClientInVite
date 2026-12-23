@@ -18,7 +18,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { RlwDifficultyRuleData } from "../../proto/schema/CommonProto/Map/RlwDifficultyRuleData.ts";
 import type { RogueLikeMapData } from "../../proto/schema/CommonProto/Map/RogueLikeMapData.ts";
 
@@ -528,15 +528,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             charRestrict : "0-9, ",
             canBeEmpty   : false,
             isAutoClose  : false,
-            callback     : panel => {
-                const parsed = RogueLike_Utils.parseRarityWeightMultipliers(panel.getInputText());
+            callback     : (text, closePanel) => {
+                const parsed = RogueLike_Utils.parseRarityWeightMultipliers(text);
                 if (parsed == null) {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                     return;
                 }
                 setter(rule, parsed);
                 war.setIsMapModified(true);
-                panel.closePanel();
+                closePanel();
                 this._updateView();
             },
         });
@@ -571,15 +571,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             charRestrict : `0-9`,
             canBeEmpty   : true,
             isAutoClose  : false,
-            callback     : panel => {
-                const parsed = RogueLike_Utils.parseOptionalIntegerInRange(panel.getInputText(), minValue, maxValue);
+            callback     : (text, closePanel) => {
+                const parsed = RogueLike_Utils.parseOptionalIntegerInRange(text, minValue, maxValue);
                 if (!parsed.isValid) {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                     return;
                 }
                 setter(rule, parsed.value);
                 war.setIsMapModified(true);
-                panel.closePanel();
+                closePanel();
                 this._updateView();
             },
         });

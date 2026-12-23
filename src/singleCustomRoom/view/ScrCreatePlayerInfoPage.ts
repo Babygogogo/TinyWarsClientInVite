@@ -18,7 +18,6 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiOpenableComponent,
     Ui_Types_UiVerticalAlign,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -28,7 +27,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type SingleCustomRoom_Model_ScrWarCreator,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     warCreator: SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator;
@@ -219,8 +218,7 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyScrCreatePlayerInfoChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["WarCreator_PlayerInfoChanged"]>): void {
-        const eventData = Helpers_Misc.getExisted(e.data);
+    private _onNotifyScrCreatePlayerInfoChanged(eventData: Notifications_Mapping.Mapping["WarCreator_PlayerInfoChanged"]): void {
         if (eventData.playerIndex === this.getOpenData()?.playerIndex) {
             this._updateComponentsForSettings();
         }

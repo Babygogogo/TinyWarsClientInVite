@@ -15,7 +15,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScroller,
-} from "../../../internal.ts";
+} from "../../../internalLegacy.ts";
 
 export type OpenData = {
     rlwCampaignId : number;
@@ -169,11 +169,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             isMultiLine  : false,
             canBeEmpty   : true,
             isAutoClose  : false,
-            callback     : panel => {
-                const link = panel.getInputText();
+            callback     : (text, closePanel) => {
+                const link = text;
                 if ((link == "") || (RogueLike_Utils.checkIsValidExtraLink(link))) {
                     RogueLike_Managements_Gateway.reqRmSetExtraLink(rlwCampaignId, link);
-                    panel.closePanel();
+                    closePanel();
                 } else {
                     FloatText.showLang(Lang_TextType.TextType.A0098);
                 }

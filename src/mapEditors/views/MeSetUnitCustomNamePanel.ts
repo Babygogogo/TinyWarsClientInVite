@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { UnitFilter } from "../../proto/schema/CommonProto/Structure/UnitFilter.ts";
 
 export interface OpenData {

@@ -3,7 +3,7 @@ import {
     type Ui_Interfaces_IUiPromptedInput,
     type Ui_Interfaces_IUiTextInput,
     type Ui_Types_UiInputEventType,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type UiInputEventListener<T extends Ui_Types_UiInputEventType.UiInputEventType = Ui_Types_UiInputEventType.UiInputEventType> = {
     [K in T]: {

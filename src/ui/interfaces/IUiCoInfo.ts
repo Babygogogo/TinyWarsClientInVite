@@ -2,7 +2,7 @@ import {
     type Ui_Interfaces_IUiOpenableComponent,
     type Ui_Types_UiCoData,
     type Ui_Types_UiCoInfoType,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiCoInfo extends Ui_Interfaces_IUiOpenableComponent.IUiOpenableComponent<Ui_Types_UiCoData.UiCoData> {
     updateOnSelectedInfoType(): void;

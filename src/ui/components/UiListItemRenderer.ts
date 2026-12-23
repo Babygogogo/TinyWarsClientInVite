@@ -5,7 +5,7 @@ import {
     type Ui_Interfaces_IUiListItemRenderer,
     type Ui_Types_UiItemTapEventData,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export abstract class UiListItemRenderer<OpenData extends Ui_Types_UiListItemData.UiListItemData>
     extends     Ui_Components_UiOpenableComponent.UiOpenableComponent<OpenData>

@@ -26,13 +26,14 @@ import {
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
+    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { TaskObjective } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjective.ts";
 import type { TaskObjectiveState } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjectiveState.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
@@ -67,12 +68,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
-            { type : "MouseRightButtonClicked",         callback : this._onNotifyMouseRightButtonClicked },
             { type : "BwTurnPhaseCodeChanged",          callback : this._onNotifyBwTurnPhaseCodeChanged },
             { type : "BwPlayerIndexInTurnChanged",      callback : this._onNotifyBwPlayerIndexInTurnChanged },
             { type : "BwCoEnergyChanged",               callback : this._onNotifyBwCoEnergyChanged },
             { type : "BwCoUsingSkillTypeChanged",       callback : this._onNotifyBwCoUsingSkillChanged },
-            { type : "ActionPlannerStateChanged",       callback : this._onNotifyActionPlannerStateChanged },
+            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
             { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
             { type : "SpwRetractStateLoaded",           callback : this._onNotifySpwRetractStateLoaded },
             { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
@@ -108,36 +108,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMouseRightButtonClicked(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        const planner = war.getActionPlanner();
-        if (planner == null) {
-            return;
-        }
-
-        if ((!war.getIsExecutingAction()) && (!planner.checkIsStateRequesting())) {
-            ActionPlanners_States_Idle.Idle.getInstance().apply(planner);
-        }
-    }
     private _onNotifyBwTurnPhaseCodeChanged(): void {
         this._updateDynamicButtons();
     }
     private _onNotifyBwPlayerIndexInTurnChanged(): void {
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
         this._updateDynamicButtons();
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
     private _onNotifyBwCoEnergyChanged(): void {
         this._updateBtnCop();
@@ -146,20 +121,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwCoUsingSkillChanged(): void {
         this._updateBtnCop();
         this._updateBtnScop();
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        Sounds_SoundPlayer.playCoBgmWithWar({
-            war                            : war,
-            force                          : false,
-            coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-        });
     }
-    private _onNotifyActionPlannerStateChanged(): void {
-        this._updateDynamicButtons();
+    private _onNotifyActionPlannerStateSet(data: Notifications_Mapping.Mapping["ActionPlannerStateSet"]): void {
+        if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
+            this._updateDynamicButtons();
+        }
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateComponentsForTaskObjective();
@@ -260,11 +226,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else {
             war.fastLoadState(SerialWar.decode(retractState));
             retractManager.setNextRetractId(retractId + 1);
-            Sounds_SoundPlayer.playCoBgmWithWar({
-                war                            : war,
-                force                          : false,
-                coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-            });
 
             Notifications_Dispatcher.dispatch("SpwRetractStateLoaded");
         }
@@ -292,11 +253,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else {
             war.fastLoadState(SerialWar.decode(retractState));
             retractManager.setNextRetractId(retractId + 1);
-            Sounds_SoundPlayer.playCoBgmWithWar({
-                war                            : war,
-                force                          : false,
-                coBgmCodeArrayFromUserSettings : Users_Model.getSelfSettingsCoBgmCodeArray(war.getPlayerInTurn().getCoCategoryId()),
-            });
 
             Notifications_Dispatcher.dispatch("SpwRetractStateLoaded");
         }

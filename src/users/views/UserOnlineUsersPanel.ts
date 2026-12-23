@@ -10,7 +10,6 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type GameConfigs_GameConfig,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -21,7 +20,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { S as UserGetOnlineUserIdArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineUserIdArray/S.ts";
 
 export type OpenData = void;
@@ -76,8 +75,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifySUserGetOnlineUsers(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserGetOnlineUserIdArray"]>): void {
-        const data = e.data;
+    private _onNotifySUserGetOnlineUsers(data: Notifications_Mapping.Mapping["MsgUserGetOnlineUserIdArray"]): void {
         if (typeof data !== "object" || data == null || !("msg" in data) || !(data.msg instanceof UserGetOnlineUserIdArrayResponse)) {
             throw Helpers_Misc.newError("Invalid online user list notification.");
         }

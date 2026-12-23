@@ -7,7 +7,7 @@ import {
     Timer_TimerModel,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {

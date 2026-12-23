@@ -30,7 +30,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     type Ui_Types_UiMapInfoData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import type { SerialTile } from "../../proto/schema/CommonProto/WarSerialization/SerialTile.ts";
 
 export class UiMapInfo extends Ui_Components_UiOpenableComponent.UiOpenableComponent<Ui_Types_UiMapInfoData.UiMapInfoData> implements Ui_Interfaces_IUiMapInfo.IUiMapInfo {

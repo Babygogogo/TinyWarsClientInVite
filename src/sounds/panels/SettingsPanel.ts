@@ -1,23 +1,24 @@
 import {
-    Helpers_Misc,
-    Lang_Utils,
-    Sounds_SoundPlayer,
-    GamePanels_Dict,
+    AppSessions_LocalSettingsController,
     GameConfigs_Provider,
-    Helpers_GameFlow,
-    Users_Model,
+    GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
+    Helpers_Misc,
     Helpers_PointerInput,
+    Lang_TextType,
+    Lang_Utils,
     Sounds_Constants,
-    Lang_Constants, Lang_TextType,
+    Sounds_SoundPlayer,
     Ui_Components_UiPanel,
+    Users_Model,
     type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -68,17 +69,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setUiListenerArray([
             { ui : this._btnClose,               callback : this.closePanel },
 
-            { ui : this._groupMainVolume,        callback : this._onTouchedGroupMainVolume },
+            { ui : this._groupMainVolume,        callback : this._onTouchedGroupMainVolume,              eventType : Helpers_PointerInput.PointerEventType.Press },
             { ui : this._groupMainVolume,        callback : this._onTouchMoveGroupMainVolume,             eventType : Helpers_PointerInput.PointerEventType.PressMove },
             { ui : this._groupMainVolume,        callback : this._onTouchEndGroupMainVolume,              eventType : Helpers_PointerInput.PointerEventType.ReleaseIn },
             { ui : this._groupMainVolume,        callback : this._onTouchReleaseOutsideGroupMainVolume,   eventType : Helpers_PointerInput.PointerEventType.ReleaseOut },
             { ui : this._imgMainMute,            callback : this._onTouchedGroupMainMute },
 
-            { ui : this._groupBgmVolume,         callback : this._onTouchedGroupBgmVolume },
+            { ui : this._groupBgmVolume,         callback : this._onTouchedGroupBgmVolume,               eventType : Helpers_PointerInput.PointerEventType.Press },
             { ui : this._groupBgmVolume,         callback : this._onTouchMoveGroupBgmVolume,              eventType : Helpers_PointerInput.PointerEventType.PressMove },
+            { ui : this._groupBgmVolume,         callback : this._onTouchEndGroupBgmVolume,               eventType : Helpers_PointerInput.PointerEventType.ReleaseIn },
+            { ui : this._groupBgmVolume,         callback : this._onTouchReleaseOutsideGroupBgmVolume,    eventType : Helpers_PointerInput.PointerEventType.ReleaseOut },
             { ui : this._imgBgmMute,             callback : this._onTouchedGroupBgmMute },
 
-            { ui : this._groupEffectVolume,      callback : this._onTouchedGroupEffectVolume },
+            { ui : this._groupEffectVolume,      callback : this._onTouchedGroupEffectVolume,            eventType : Helpers_PointerInput.PointerEventType.Press },
             { ui : this._groupEffectVolume,      callback : this._onTouchMoveGroupEffectVolume,           eventType : Helpers_PointerInput.PointerEventType.PressMove },
             { ui : this._groupEffectVolume,      callback : this._onTouchEndGroupEffectVolume,            eventType : Helpers_PointerInput.PointerEventType.ReleaseIn },
             { ui : this._groupEffectVolume,      callback : this._onTouchReleaseOutsideGroupEffectVolume, eventType : Helpers_PointerInput.PointerEventType.ReleaseOut },
@@ -101,6 +104,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     protected override async _doApplyOpenData(): Promise<void> {
         this._updateView();
     }
+    protected override async _onClosed(): Promise<void> {
+        AppSessions_LocalSettingsController.persistAudioSettings();
+        await super._onClosed();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // callbacks
@@ -116,27 +123,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const width = this._groupMainVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupMainVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setMainVolume(Math.max(0, Math.min(point.x, width)) / width);
+        AppSessions_LocalSettingsController.setMainVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupMainVolume();
     }
     private _onTouchMoveGroupMainVolume(e: Egret_Egret.Event<Helpers_PointerInput.PointerUnifiedEventData>): void {
         const width = this._groupMainVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupMainVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setMainVolume(Math.max(0, Math.min(point.x, width)) / width);
-        Sounds_SoundPlayer.setMainVolumeToStore();
+        AppSessions_LocalSettingsController.setMainVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupMainVolume();
     }
     private _onTouchEndGroupMainVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchReleaseOutsideGroupMainVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchedGroupMainMute(): void {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        Sounds_SoundPlayer.setIsMainMute(!Sounds_SoundPlayer.getIsMainMute());
-        Sounds_SoundPlayer.setIsMainMuteToStore();
+        AppSessions_LocalSettingsController.setIsMainMute(!Sounds_SoundPlayer.getIsMainMute());
         this._updateGroupMainMute();
     }
 
@@ -144,21 +151,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const width = this._groupBgmVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupBgmVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setBgmVolume(Math.max(0, Math.min(point.x, width)) / width);
+        AppSessions_LocalSettingsController.setBgmVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupBgmVolume();
     }
     private _onTouchMoveGroupBgmVolume(e: Egret_Egret.Event<Helpers_PointerInput.PointerUnifiedEventData>): void {
         const width = this._groupBgmVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupBgmVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setBgmVolume(Math.max(0, Math.min(point.x, width)) / width);
-        Sounds_SoundPlayer.setBgmVolumeToStore();
+        AppSessions_LocalSettingsController.setBgmVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupBgmVolume();
+    }
+    private _onTouchEndGroupBgmVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
+    }
+    private _onTouchReleaseOutsideGroupBgmVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
     }
     private _onTouchedGroupBgmMute(): void {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        Sounds_SoundPlayer.setIsBgmMute(!Sounds_SoundPlayer.getIsBgmMute());
-        Sounds_SoundPlayer.setIsBgmMuteToStore();
+        AppSessions_LocalSettingsController.setIsBgmMute(!Sounds_SoundPlayer.getIsBgmMute());
         this._updateGroupBgmMute();
     }
 
@@ -166,27 +177,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const width = this._groupEffectVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupEffectVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setEffectVolume(Math.max(0, Math.min(point.x, width)) / width);
+        AppSessions_LocalSettingsController.setEffectVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupEffectVolume();
     }
     private _onTouchMoveGroupEffectVolume(e: Egret_Egret.Event<Helpers_PointerInput.PointerUnifiedEventData>): void {
         const width = this._groupEffectVolume.getScaledWidth();
         const data  = Helpers_Misc.getExisted(e.data);
         const point = this._groupEffectVolume.globalToLocal(data.stageX, data.stageY);
-        Sounds_SoundPlayer.setEffectVolume(Math.max(0, Math.min(point.x, width)) / width);
-        Sounds_SoundPlayer.setEffectVolumeToStore();
+        AppSessions_LocalSettingsController.setEffectVolume(Math.max(0, Math.min(point.x, width)) / width, { persist : false });
         this._updateGroupEffectVolume();
     }
     private _onTouchEndGroupEffectVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchReleaseOutsideGroupEffectVolume(): void {
+        AppSessions_LocalSettingsController.persistAudioSettings();
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
     }
     private _onTouchedGroupEffectMute(): void {
         Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
-        Sounds_SoundPlayer.setIsEffectMute(!Sounds_SoundPlayer.getIsEffectMute());
-        Sounds_SoundPlayer.setIsEffectMuteToStore();
+        AppSessions_LocalSettingsController.setIsEffectMute(!Sounds_SoundPlayer.getIsEffectMute());
         this._updateGroupEffectMute();
     }
 

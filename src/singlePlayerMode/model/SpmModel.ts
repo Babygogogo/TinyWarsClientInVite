@@ -1,7 +1,9 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     type Notifications_Mapping,
     Notifications_Dispatcher,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     WarRules_Utils_Instance,
     Helpers_Gzip,
     FogMaps_Constants,
@@ -14,13 +16,12 @@ import {
     Turns_Constants,
     Players_Constants,
     SinglePlayerMode_Model_SpmProxy,
-    FloatText,
     SinglePlayerWars_Constants,
+    UiBridges_AppUiBridge,
     LocalData_Storage,
     Lang_Constants, Lang_TextType,
     SingleRankedWars_Constants,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { S as CampaignCreateWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/S.ts";
 import type { S as CampaignSaveWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignSaveWar/S.ts";
@@ -42,16 +43,53 @@ import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/Seria
 // 多人模式战局当前数据（需要把后端warID改为数据库自增，下同）
 // 多人模式半路回放
 
-const _allSlotTimestampsAccessor    = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, Map<number, number>>({
-    reqData : () => SinglePlayerMode_Model_SpmProxy.reqSpmGetAllWarSaveSlotTimestamps(),
+const _allSlotTimestampsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlyMap<number, number>>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlyMap<number, number>>({
+        reqData : () => SinglePlayerMode_Model_SpmProxy.reqSpmGetAllWarSaveSlotTimestamps(),
+    }),
+    normalizeData : data => data == null ? null : new Map(data),
 });
 /** 只用于保证收到过消息 */
-const _dataArrayAccessor            = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
+const _dataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
     reqData : () => { /** nothing to do */},
 });
-const _slotFullDataAccessor         = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>({
-    reqData : (slotIndex) => SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullData(slotIndex),
+const _slotFullDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData, number>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>({
+        reqData : (slotIndex) => SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullData(slotIndex),
+    }),
+    getVersion   : async (slotIndex: number) => (await AllSlotTimestampsResource.load(null))?.get(slotIndex) ?? null,
+    isLocalFresh : (localData, timestamp) => (localData.extraData.getTimestamp() ?? 0) === timestamp,
+    readLocal    : (slotIndex: number) => {
+        const userId = Users_Model.getSelfUserId();
+        return userId == null ? Promise.resolve(null) : LocalData_Storage.StoreSpmWarSaveSlotFullData.getData(userId, slotIndex);
+    },
+    writeLocal : async (slotIndex: number, data) => {
+        const userId = Users_Model.getSelfUserId();
+        if (userId != null) {
+            await LocalData_Storage.StoreSpmWarSaveSlotFullData.setData(userId, slotIndex, data);
+        }
+    },
+    hydrateStaleLocal : false,
 });
+
+export const AllSlotTimestampsResource: AuxiliaryTypes_ReadResource.ReadResource<null, ReadonlyMap<number, number>> = _allSlotTimestampsController.resource;
+export const WarSaveSlotFullDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData> = _slotFullDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "SinglePlayerMode_Model_SpmModel.AllSlotTimestampsResource",
+    "user",
+    _allSlotTimestampsController,
+);
+AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
+    "SinglePlayerMode_Model_SpmModel._dataArrayAccessor",
+    "user",
+    _dataArrayAccessor,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "SinglePlayerMode_Model_SpmModel.WarSaveSlotFullDataResource",
+    "user",
+    _slotFullDataController,
+);
 
 export function init(): void {
     Notifications_Dispatcher.addEventListeners([
@@ -59,61 +97,47 @@ export function init(): void {
     ], null);
 }
 
-function _onNotifyMsgSpmValidateSrw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmValidateSrw"]>): void {
-    const data      = (Helpers_Misc.getExisted(e.data)).msg;
+function _onNotifyMsgSpmValidateSrw(payload: Notifications_Mapping.Mapping["MsgSpmValidateSrw"]): void {
+    const data      = payload.msg;
     const status    = data.getStatus();
     if (status === SingleRankedWars_Constants.ValidateStatusId.ConfigVersionNotLatest) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0278));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0278));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreNotHighest) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0279));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0279));
     } else if (status === SingleRankedWars_Constants.ValidateStatusId.ScoreTooLow) {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0281));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0281));
     } else {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0280));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0280));
     }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for save slots.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-export function getAllSlotTimestamps(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, number>>> {
-    return _allSlotTimestampsAccessor.getData(null);
+export async function getAllSlotTimestamps(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, number>>> {
+    const data = await AllSlotTimestampsResource.load(null);
+    return data == null ? null : new Map(data);
 }
 function setAllSlotTimestamps(dict: Map<number, number>): void {
-    _allSlotTimestampsAccessor.setData(null, dict);
+    _allSlotTimestampsController.setData(null, dict);
 }
 
-export async function getSlotFullData(slotIndex: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>> {
-    const timestamp = (await getAllSlotTimestamps())?.get(slotIndex);
-    if (timestamp == null) {
-        return null;
-    }
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        const cachedData = await LocalData_Storage.StoreSpmWarSaveSlotFullData.getData(userId, slotIndex);
-        if (cachedData != null) {
-            if ((cachedData.extraData.getTimestamp() ?? 0) === timestamp) {
-                return cachedData;
-            }
-            return _slotFullDataAccessor.getData(slotIndex, true);
-        }
-    }
-
-    return _slotFullDataAccessor.getData(slotIndex);
+export function getSlotFullData(slotIndex: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>> {
+    return WarSaveSlotFullDataResource.load(slotIndex);
 }
-async function setSlotFullData(slotIndex: number, fullData: AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData | null): Promise<void> {
-    _slotFullDataAccessor.setData(slotIndex, fullData);
-
-    const userId = Users_Model.getSelfUserId();
-    if (userId != null) {
-        await LocalData_Storage.StoreSpmWarSaveSlotFullData.setData(userId, slotIndex, fullData);
-    }
+function setSlotFullData(slotIndex: number, fullData: AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData | null): Promise<void> {
+    return Helpers_Misc.getExisted(_slotFullDataController.setDataAndPersist)(slotIndex, fullData);
 }
 
 export async function updateOnMsgSpmGetAllWarSaveSlotTimestamps(data: SpmGetAllWarSaveSlotTimestampsResponse): Promise<void> {
     const selfUserId            = Users_Model.getSelfUserId();
-    const existingDataDict      = selfUserId == null ? null : await LocalData_Storage.StoreSpmWarSaveSlotFullData.getAllDataDictForKey1(selfUserId);
+    if (selfUserId == null) {
+        return;
+    }
+    const existingDataDict      = await LocalData_Storage.StoreSpmWarSaveSlotFullData.getAllDataDictForKey1(selfUserId);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
     const infoArray             = data.getInfoArray();
     const neededSlotIndexSet    = new Set<number>();
     const resultDict            = new Map<number, number>();
@@ -122,26 +146,40 @@ export async function updateOnMsgSpmGetAllWarSaveSlotTimestamps(data: SpmGetAllW
         const timestamp = info.getTimestamp() ?? 0;
         resultDict.set(slotIndex, timestamp);
 
-        if (existingDataDict != null) {
-            if ((!existingDataDict.has(slotIndex))                                          ||
-                ((existingDataDict.get(slotIndex)?.extraData.getTimestamp() ?? 0) !== timestamp)
-            ) {
-                neededSlotIndexSet.add(slotIndex);
+        const existingData = existingDataDict.get(slotIndex);
+        if ((existingData == null)                                          ||
+            ((existingData.extraData.getTimestamp() ?? 0) !== timestamp)
+        ) {
+            neededSlotIndexSet.add(slotIndex);
+        } else {
+            const snap = WarSaveSlotFullDataResource.getSnapshot(slotIndex);
+            if ((!_slotFullDataController.hasKey(slotIndex)) || snap.isStale || snap.isFetching || ((snap.data?.extraData.getTimestamp() ?? 0) !== timestamp)) {
+                _slotFullDataController.setData(slotIndex, existingData, { persist : false });
             }
         }
     }
 
+    _dataArrayAccessor.invalidate(null, { clearData : true });
     SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullDataArray([...neededSlotIndexSet]);
-    await _dataArrayAccessor.getData(null);
+    if (!(await _dataArrayAccessor.getData(null))) {
+        return;
+    }
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
 
     setAllSlotTimestamps(resultDict);
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps(data: SpmGetAllWarSaveSlotTimestampsResponse): void {
-    _allSlotTimestampsAccessor.updateOnRequestFailed(null);
+    _allSlotTimestampsController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export async function updateOnMsgSpmGetWarSaveSlotFullDataArray(data: SpmGetWarSaveSlotFullDataArrayResponse): Promise<void> {
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
     const promiseArray: Promise<void>[] = [];
     for (const d of data.getSlotDataArray()) {
         const slotIndex = d.getSlotIndex() ?? 0;
@@ -152,11 +190,18 @@ export async function updateOnMsgSpmGetWarSaveSlotFullDataArray(data: SpmGetWarS
         }));
     }
     await Promise.all(promiseArray);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
 
     _dataArrayAccessor.setData(null, true);
 }
 
 export function updateOnMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSlotFullDataResponse): Promise<void> {
+    if (Users_Model.getSelfUserId() == null) {
+        return Promise.resolve();
+    }
+
     const slotIndex = data.getSlotIndex() ?? 0;
     const slotData  = data.getSlotData();
     if (slotData == null) {
@@ -173,7 +218,7 @@ export function updateOnMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSlotFull
 export function updateOnFailedMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSlotFullDataResponse): void {
     const slotIndex = data.getSlotIndex();
     if (slotIndex != null) {
-        _slotFullDataAccessor.updateOnRequestFailed(slotIndex);
+        _slotFullDataController.updateOnRequestFailed(slotIndex, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -237,7 +282,20 @@ export function updateOnMsgCampaignSaveWar(data: CampaignSaveWarResponse): Promi
     );
 }
 export async function updateOnMsgSpmDeleteWarSaveSlot(slotIndex: number): Promise<void> {
-    (await getAllSlotTimestamps())?.delete(slotIndex);
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
+    const prevDict = await AllSlotTimestampsResource.load(null);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
+    if ((prevDict != null) && (prevDict.has(slotIndex))) {
+        const nextDict = new Map(prevDict);
+        nextDict.delete(slotIndex);
+        setAllSlotTimestamps(nextDict);
+    }
     await setSlotFullData(slotIndex, null);
     clearSpwBoardViewTransformId(slotIndex);
 }
@@ -250,7 +308,20 @@ function clearSpwBoardViewTransformId(slotIndex: number): void {
 }
 
 async function updateTimestampAndSlotFullData(slotIndex: number, slotExtraData: SpmWarSaveSlotExtraData, warData: SerialWar): Promise<void> {
-    (await getAllSlotTimestamps())?.set(slotIndex, slotExtraData.getTimestamp() ?? 0);
+    const selfUserId = Users_Model.getSelfUserId();
+    if (selfUserId == null) {
+        return;
+    }
+
+    const prevDict = await AllSlotTimestampsResource.load(null);
+    if (Users_Model.getSelfUserId() !== selfUserId) {
+        return;
+    }
+    if (prevDict != null) {
+        const nextDict = new Map(prevDict);
+        nextDict.set(slotIndex, slotExtraData.getTimestamp() ?? 0);
+        setAllSlotTimestamps(nextDict);
+    }
     await setSlotFullData(slotIndex, {
         slotIndex : slotIndex,
         extraData : slotExtraData,
@@ -317,16 +388,28 @@ export async function getSlotName(slotIndex: number): Promise<string> {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for rank list.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-const _rankDataGetter = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SpmRankInfoForRule[]>({
-    reqData : (normalMapId: number) => SinglePlayerMode_Model_SpmProxy.reqSpmGetRankList(normalMapId),
+const _rankDataController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, readonly SpmRankInfoForRule[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, readonly SpmRankInfoForRule[]>({
+        reqData : (normalMapId: number) => SinglePlayerMode_Model_SpmProxy.reqSpmGetRankList(normalMapId),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 
-export function getRankData(normalMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SpmRankInfoForRule[]>> {
-    return _rankDataGetter.getData(normalMapId);
+export const RankDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, readonly SpmRankInfoForRule[]> = _rankDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "SinglePlayerMode_Model_SpmModel.RankDataResource",
+    "public",
+    _rankDataController,
+);
+
+export async function getRankData(normalMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SpmRankInfoForRule[]>> {
+    const data = await RankDataResource.load(normalMapId);
+    return data == null ? null : [...data];
 }
 
 export function updateOnMsgSpmGetRankList(data: SpmGetRankListResponse): void {
-    _rankDataGetter.setData(Helpers_Misc.getExisted(data.getNormalMapId()), data.getInfoArray());
+    _rankDataController.setData(Helpers_Misc.getExisted(data.getNormalMapId()), data.getInfoArray());
 }
 
 export async function getRankIndex(normalMapId: number, ruleId: number, score: number): Promise<number | null> {
@@ -342,16 +425,27 @@ export async function getRankIndex(normalMapId: number, ruleId: number, score: n
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Functions for replay data.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-const _replayDataAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-    reqData : (rankId: number) => SinglePlayerMode_Model_SpmProxy.reqSpmGetReplayData(rankId),
+const _replayDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
+        reqData : (rankId: number) => SinglePlayerMode_Model_SpmProxy.reqSpmGetReplayData(rankId),
+    }),
+    readLocal  : (rankId: number) => LocalData_Storage.StoreSpmReplayData.getData(rankId),
+    writeLocal : (rankId: number, data) => LocalData_Storage.StoreSpmReplayData.setData(rankId, data),
 });
 
-export async function getReplayData(rankId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
-    return (await LocalData_Storage.StoreSpmReplayData.getData(rankId)) ?? _replayDataAccessor.getData(rankId);
+export const ReplayDataResource: AuxiliaryTypes_ReadResource.ReadResource<number, SerialWar> = _replayDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "SinglePlayerMode_Model_SpmModel.ReplayDataResource",
+    "public",
+    _replayDataController,
+);
+
+export function getReplayData(rankId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialWar>> {
+    return ReplayDataResource.load(rankId);
 }
 function setReplayData(rankId: number, data: SerialWar | null): Promise<void> {
-    _replayDataAccessor.setData(rankId, data);
-    return LocalData_Storage.StoreSpmReplayData.setData(rankId, data);
+    return Helpers_Misc.getExisted(_replayDataController.setDataAndPersist)(rankId, data);
 }
 async function decodeAndReviseReplayData(encodedWar: AuxiliaryTypes_AuxiliaryTypes.Undefinable<Uint8Array>): Promise<SerialWar | null> {
     if (encodedWar == null) {
@@ -425,6 +519,6 @@ export async function updateOnMsgSpmGetReplayData(data: SpmGetReplayDataResponse
 export function updateOnFailedMsgSpmGetReplayData(data: SpmGetReplayDataResponse): void {
     const rankId = data.getRankId();
     if (rankId != null) {
-        _replayDataAccessor.updateOnRequestFailed(rankId);
+        _replayDataController.updateOnRequestFailed(rankId, data.getErrorCode() ?? undefined);
     }
 }

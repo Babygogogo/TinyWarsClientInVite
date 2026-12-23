@@ -1,7 +1,9 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     Wars_Constants,
     MultiRankedWars_Constants,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Helpers_Misc,
     Utils_ClientErrorCode,
     GameConfigs_Provider,
@@ -13,9 +15,7 @@ import {
     MultiPlayerRooms_SelfSettings,
     BootTimers_Constants,
     Logger,
-    type Common_View_CommonWarAdvancedSettingsPage,
-    type Common_View_CommonWarBasicSettingsPage,
-    type Common_View_CommonWarPlayerInfoPage,
+    type WarSettings_PageDataTypes,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { MrrRoomInfo } from "../../proto/schema/CommonProto/MultiRankRoom/MrrRoomInfo.ts";
@@ -39,11 +39,52 @@ let _bannedNormalMapIdArrayForFog           : number[] = [];
 let _bootTimerDaysRangeForStd               = [MultiRankedWars_Constants.BootTimer.DefaultDays, MultiRankedWars_Constants.BootTimer.DefaultDays];
 let _bootTimerDaysRangeForFog               = [MultiRankedWars_Constants.BootTimer.DefaultDays, MultiRankedWars_Constants.BootTimer.DefaultDays];
 const _selfSettingsDict                     = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
-const _roomInfoAccessor                     = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MrrRoomInfo>({
-    reqData : (roomId: number) => MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfo(roomId),
+const _roomInfoController                   = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MrrRoomInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MrrRoomInfo>({
+        reqData : (roomId: number) => MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfo(roomId),
+    }),
 });
-const _joinedRoomIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => MultiRankRoom_Model_MrrProxy.reqMrrGetJoinedRoomIdArray(),
+const _joinedRoomIdArrayController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => MultiRankRoom_Model_MrrProxy.reqMrrGetJoinedRoomIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
+});
+
+export const RoomInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, MrrRoomInfo> = _roomInfoController.resource;
+export const JoinedRoomIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _joinedRoomIdArrayController.resource;
+
+function _resetUserLocalState(): void {
+    _selfSettingsDict.clear();
+    _maxConcurrentCountForStd             = 0;
+    _maxConcurrentCountForFog             = 0;
+    _additionalMaxDifferenceInScoreForStd = 0;
+    _additionalMaxDifferenceInScoreForFog = 0;
+    _bannedNormalMapIdArrayForStd         = [];
+    _bannedNormalMapIdArrayForFog         = [];
+    _bootTimerDaysRangeForStd             = [MultiRankedWars_Constants.BootTimer.DefaultDays, MultiRankedWars_Constants.BootTimer.DefaultDays];
+    _bootTimerDaysRangeForFog             = [MultiRankedWars_Constants.BootTimer.DefaultDays, MultiRankedWars_Constants.BootTimer.DefaultDays];
+}
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "MultiRankRoom_Model_MrrModel.RoomInfoResource",
+    "public",
+    _roomInfoController,
+);
+AppSessions_DomainReadModelRegistry.register({
+    id                    : "MultiRankRoom_Model_MrrModel.JoinedRoomIdArrayResource",
+    scope                 : "user",
+    onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onUserLogout          : () => {
+        _joinedRoomIdArrayController.abortPending();
+        _joinedRoomIdArrayController.clearMemory();
+        _resetUserLocalState();
+    },
+    onResetForTest : () => {
+        _joinedRoomIdArrayController.abortPending();
+        _joinedRoomIdArrayController.clearMemory();
+        _resetUserLocalState();
+    },
 });
 
 export function setMaxConcurrentCount(hasFog: boolean, count: number): void {
@@ -77,17 +118,18 @@ export function getBootTimerDaysRange(hasFog: boolean): number[] {
 }
 
 function setRoomInfo(roomId: number, roomInfo: MrrRoomInfo | null): void {
-    _roomInfoAccessor.setData(roomId, roomInfo);
+    _roomInfoController.setData(roomId, roomInfo);
 }
 export function getRoomInfo(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MrrRoomInfo>> {
-    return _roomInfoAccessor.getData(roomId);
+    return RoomInfoResource.load(roomId);
 }
 
 export function setJoinedRoomIdArray(roomIdArray: number[]): void {
-    _joinedRoomIdArrayAccessor.setData(null, roomIdArray);
+    _joinedRoomIdArrayController.setData(null, roomIdArray);
 }
-export function getJoinedRoomIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _joinedRoomIdArrayAccessor.getData(null);
+export async function getJoinedRoomIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await JoinedRoomIdArrayResource.load(null);
+    return data == null ? null : [...data];
 }
 
 export async function getSelfSettings(roomId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MultiPlayerRooms_SelfSettings.SelfSettings>> {
@@ -167,7 +209,7 @@ export async function updateOnMsgMrrGetRoomPublicInfo(data: MrrGetRoomPublicInfo
 export function updateOnFailedMsgMrrGetRoomPublicInfo(data: MrrGetRoomPublicInfoResponse): void {
     const roomId = data.getRoomId();
     if (roomId != null) {
-        _roomInfoAccessor.updateOnRequestFailed(roomId);
+        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -178,7 +220,8 @@ export async function updateOnMsgMrrSetBannedCoIdArray(data: MrrSetBannedCoIdArr
         return;
     }
 
-    const settingsForMrw    = Helpers_Misc.getExisted(roomInfo.getSettingsForMrw());
+    const nextRoomInfo      = roomInfo.clone();
+    const settingsForMrw    = Helpers_Misc.getExisted(nextRoomInfo.getSettingsForMrw());
     const srcPlayerIndex    = data.getPlayerIndex();
     const bannedCoIdArray   = data.getBannedCoIdArray();
     const dataArray         = settingsForMrw.getDataArrayForBanCo();
@@ -191,17 +234,20 @@ export async function updateOnMsgMrrSetBannedCoIdArray(data: MrrSetBannedCoIdArr
             bannedCoIdArray : bannedCoIdArray,
         }));
     }
+    setRoomInfo(roomId, nextRoomInfo);
 }
 export async function updateOnMsgMrrSetSelfSettings(data: MrrSetSelfSettingsResponse): Promise<void> {
-    const roomInfo = await getRoomInfo(Helpers_Misc.getExisted(data.getRoomId()));
+    const roomId   = Helpers_Misc.getExisted(data.getRoomId());
+    const roomInfo = await getRoomInfo(roomId);
     if (!roomInfo) {
         return;
     }
 
+    const nextRoomInfo      = roomInfo.clone();
     const playerIndex       = data.getPlayerIndex();
     const coId              = data.getCoId();
     const unitAndTileSkinId = data.getUnitAndTileSkinId();
-    const dataArray         = roomInfo.getPlayerDataList();
+    const dataArray         = nextRoomInfo.getPlayerDataList();
     const playerData        = dataArray.find(v => v.getPlayerIndex() === playerIndex);
     if (playerData) {
         playerData.setCoId(coId);
@@ -217,9 +263,12 @@ export async function updateOnMsgMrrSetSelfSettings(data: MrrSetSelfSettingsResp
             isReady           : true,
         }));
     }
+    setRoomInfo(roomId, nextRoomInfo);
 }
 export function updateOnMsgMrrDeleteRoomByServer(data: MrrDeleteRoomByServerResponse): void {
-    setRoomInfo(Helpers_Misc.getExisted(data.getRoomId()), null);
+    const roomId = Helpers_Misc.getExisted(data.getRoomId());
+    _selfSettingsDict.delete(roomId);
+    setRoomInfo(roomId, null);
 }
 
 export async function checkIsRed(): Promise<boolean> {
@@ -253,7 +302,7 @@ export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     return false;
 }
 
-export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarPlayerInfoPage.OpenData> {
+export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarPlayerInfoPageData> {
     const roomInfo = roomId == null ? null : await getRoomInfo(roomId);
     if (roomInfo == null) {
         return null;
@@ -293,7 +342,7 @@ export async function createDataForCommonWarPlayerInfoPage(roomId: AuxiliaryType
     };
 }
 
-export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarBasicSettingsPage.OpenData> {
+export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarBasicSettingsPageData> {
     const roomInfo = roomId == null ? null : await getRoomInfo(roomId);
     if (roomInfo == null) {
         return { dataArrayForListSettings : [] };
@@ -307,7 +356,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     const warEventFullData  = (await NormalMap_Model_NormalMapModel.getRawData(normalMapId))?.getWarEventFullData() ?? null;
     const bootTimerParams   = settingsForMrw.getBootTimerParams();
     const timerType         = bootTimerParams[0] as BootTimers_Constants.TimerTypeId;
-    const openData          : Common_View_CommonWarBasicSettingsPage.OpenData = {
+    const openData          : WarSettings_PageDataTypes.WarBasicSettingsPageData = {
         dataArrayForListSettings : [
             {
                 settingsType     : Wars_Constants.BasicSettingsTypeId.NormalMapId,
@@ -402,7 +451,7 @@ export async function createDataForCommonWarBasicSettingsPage(roomId: AuxiliaryT
     return openData;
 }
 
-export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Common_View_CommonWarAdvancedSettingsPage.OpenData> {
+export async function createDataForCommonWarAdvancedSettingsPage(roomId: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<WarSettings_PageDataTypes.WarAdvancedSettingsPageData> {
     const roomInfo = roomId == null ? null : await getRoomInfo(roomId);
     if (roomInfo == null) {
         return null;

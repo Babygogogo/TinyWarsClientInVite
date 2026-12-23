@@ -14,7 +14,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = {
     mapFilter           : AuxiliaryTypes_MapFilter.MapFilter | null;
@@ -142,8 +142,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             canBeEmpty   : true,
             charRestrict : null,
             tips         : null,
-            callback     : panel => {
-                filter.mapName = panel.getInputText();
+            callback     : text => {
+                filter.mapName = text;
                 this._updateLabelMapName();
             },
         });
@@ -162,8 +162,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             canBeEmpty   : true,
             charRestrict : null,
             tips         : null,
-            callback     : panel => {
-                filter.mapDesigner = panel.getInputText();
+            callback     : text => {
+                filter.mapDesigner = text;
                 this._updateLabelMapDesigner();
             },
         });

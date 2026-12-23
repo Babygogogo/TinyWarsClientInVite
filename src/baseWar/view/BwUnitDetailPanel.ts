@@ -8,7 +8,6 @@ import {
     Common_Model_CommonModel,
     Common_View_CommonDamageCalculatorPanel,
     CoSkills_Constants,
-    type Egret_Egret,
     FloatText,
     ForceSkins_Constants,
     ForceSkins_Utils,
@@ -50,7 +49,7 @@ import {
     Users_Model,
     WarTypes_Constants,
     WarTypes_Utils,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import { WeightedGridIndex } from "../../proto/schema/CommonProto/Structure/WeightedGridIndex.ts";
 
@@ -129,7 +128,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",             callback : this._onNotifyLanguageChanged },
-            { type : "ActionPlannerStateSet",       callback : this._onNotifyBwPlannerStateChanged },
             { type : "BwUnitBuffChanged",           callback : this._onNotifyBwUnitBuffChanged },
             { type : "BwUnitCustomNameIdChanged",   callback : this._onNotifyUnitCustomNameIdChanged },
         ]);
@@ -190,12 +188,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyBwPlannerStateChanged(): void {
-        // this.close();
-    }
-
-    private _onNotifyBwUnitBuffChanged(e: Egret_Egret.Event<Notifications_Mapping.Mapping["BwUnitBuffChanged"]>): void {
-        if ((Helpers_Misc.getExisted(e.data)).unit === this.getOpenData()?.unit) {
+    private _onNotifyBwUnitBuffChanged(data: Notifications_Mapping.Mapping["BwUnitBuffChanged"]): void {
+        if (data.unit === this.getOpenData()?.unit) {
             this.updateUnitView();
             this._updateListInfo();
         }

@@ -1,7 +1,6 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
     AuxiliaryTypes_GridIndex,
-    Egret_Egret,
     ExpressionParsers_Contexts_War,
     ExpressionParsers_Parser,
     ExpressionParsers_Results_NullableUnit,
@@ -183,7 +182,7 @@ export async function doApply({ gridIndexArray, isNeedFocusEffect, isOneByOne, i
             if (isNeedFocusEffect) {
                 visualEffect?.showEffectAiming(gridIndex, interval);
                 await new Promise<void>(resolve => {
-                    Egret_Egret.setTimeout(() => resolve(), null, interval);
+                    globalThis.setTimeout(() => resolve(), interval);
                 });
             }
         }
@@ -197,7 +196,7 @@ export async function doApply({ gridIndexArray, isNeedFocusEffect, isOneByOne, i
                 visualEffect?.showEffectAiming(gridIndex, interval);
             }
             await new Promise<void>(resolve => {
-                Egret_Egret.setTimeout(() => resolve(), null, interval);
+                globalThis.setTimeout(() => resolve(), interval);
             });
         }
     }

@@ -1,4 +1,5 @@
 import {
+    type Egret_Egret,
     type Notifications_Mapping,
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
@@ -9,7 +10,7 @@ import {
     FloatText,
     type AuxiliaryTypes_AuxiliaryTypes,
     Users_Model,
-    type Egret_Egret,
+    Keyboard_KbManager,
     Keyboard_KbTypes,
     Lang_Utils,
     GamePanels_Dict,
@@ -34,10 +35,11 @@ import {
     Sounds_SoundPlayer,
     Sounds_Constants,
     type Ui_Types_UiListItemData,
+    Ui_Types_UiInputEventType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     WarTypes_Constants,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 import type { ChatMessage } from "../../proto/schema/CommonProto/Chat/ChatMessage.ts";
 
@@ -82,6 +84,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnHelp,        callback : this._onTouchedBtnHelp },
             { ui : this._btnRefresh,     callback : this._onTouchedBtnRefresh },
             { ui : this._btnSend,        callback : this._onTouchedBtnSend },
+        ]);
+        this._setInputListenerArray([
+            { ui : this._inputMessage,  callback : this._onKeyDownInputMessage, eventType : Ui_Types_UiInputEventType.UiInputEventType.KeyDown },
         ]);
         this._setKeyboardListener({
             callback   : this._onKeyboard,
@@ -178,8 +183,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private async _onNotifyMsgChatAddMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatAddMessage"]>): Promise<void> {
-        const message       = Helpers_Misc.getExisted(((Helpers_Misc.getExisted(e.data)).msg).getMessage());
+    private async _onNotifyMsgChatAddMessage(data: Notifications_Mapping.Mapping["MsgChatAddMessage"]): Promise<void> {
+        const message       = Helpers_Misc.getExisted((data.msg).getMessage());
         const msgFromUserId = message.getFromUserId();
         const selfUserId    = Helpers_Misc.getExisted(Users_Model.getSelfUserId());
         if (msgFromUserId === selfUserId) {
@@ -208,8 +213,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private async _onNotifyMsgChatDeleteMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatDeleteMessage"]>): Promise<void> {
-        const messageId = ((Helpers_Misc.getExisted(e.data)).msg).getMessageId();
+    private async _onNotifyMsgChatDeleteMessage(data: Notifications_Mapping.Mapping["MsgChatDeleteMessage"]): Promise<void> {
+        const messageId = (data.msg).getMessageId();
         if (this._listMessage.getBoundDataArray()?.some(v => v?.message.getMessageId() === messageId)) {
             this._updateComponentsForMessage(false);
         }
@@ -257,6 +262,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
+    private _onKeyDownInputMessage(e: Egret_Egret.Event<KeyboardEvent>): void {
+        if ((this._getIsShowingCloseAnimation()) || (Keyboard_KbManager.isBlocked())) {
+            return;
+        }
+
+        const keyEvent = e.data;
+        if ((keyEvent == null)              ||
+            (keyEvent.defaultPrevented)     ||
+            (keyEvent.isComposing)          ||
+            (keyEvent.keyCode === 229)      ||
+            (keyEvent.key === "Process")    ||
+            (keyEvent.repeat)
+        ) {
+            return;
+        }
+
+        if ((keyEvent.key === "Enter")
+            && (!keyEvent.shiftKey)
+            && (!keyEvent.ctrlKey)
+            && (!keyEvent.altKey)
+            && (!keyEvent.metaKey)
+        ) {
+            keyEvent.preventDefault();
+            this._onTouchedBtnSend();
+        }
+    }
+
     private _onKeyboard(data: Keyboard_KbTypes.EventData): void {
         if (this._getIsShowingCloseAnimation()) {
             return;
@@ -269,7 +301,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const newKeys = data.newKeys;
         const allKeys = data.allKeys;
-        if ((newKeys.has(Keyboard_KbTypes.KeyCode.Enter)) && (!allKeys.has(Keyboard_KbTypes.KeyCode.Shift))) {
+        if ((newKeys.has(Keyboard_KbTypes.KeyCode.Enter))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Shift))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Control))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Alt))
+        ) {
             this._onTouchedBtnSend();
 
         } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Escape)) {
@@ -730,13 +766,13 @@ class MainCategoryRenderer
     private _onMsgChatGetAllMessages(): void {
         this._updateImgRed();
     }
-    private _onMsgChatAddMessage(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatAddMessage"]>): void {
+    private _onMsgChatAddMessage(payload: Notifications_Mapping.Mapping["MsgChatAddMessage"]): void {
         const mainCategory = this.getOpenData()?.mainCategory;
         if (mainCategory == null) {
             return;
         }
 
-        const data          = (Helpers_Misc.getExisted(e.data)).msg;
+        const data          = payload.msg;
         const message       = Helpers_Misc.getExisted(data.getMessage());
         const toCategory    = message.getToCategory() as Chat_Constants.ToCategoryId;
         if (mainCategory === Chat_Constants.MainCategoryId.PublicChannel) {
@@ -774,13 +810,13 @@ class MainCategoryRenderer
     private _onMsgChatGetAllReadProgressList(): void {
         this._updateImgRed();
     }
-    private _onMsgChatUpdateReadProgress(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgChatUpdateReadProgress"]>): void {
+    private _onMsgChatUpdateReadProgress(payload: Notifications_Mapping.Mapping["MsgChatUpdateReadProgress"]): void {
         const mainCategory = this.getOpenData()?.mainCategory;
         if (mainCategory == null) {
             return;
         }
 
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+        const data      = payload.msg;
         const progress  = Helpers_Misc.getExisted(data.getProgress());
         if (checkIsMessageInMainCategory({
             mainCategory : mainCategory,

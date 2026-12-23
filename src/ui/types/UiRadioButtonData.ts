@@ -1,7 +1,7 @@
 import {
     type Lang_Constants,
     type Lang_TextType,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface UiRadioButtonData {
     titleTextType           : Lang_TextType.TextType;

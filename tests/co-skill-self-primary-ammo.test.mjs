@@ -31,13 +31,13 @@ test('manual primary ammo uses shared conditions and keeps the two percentage ba
   const { CoSkillCfg } = await (await loadModules(schema))(schema)
   const conditions = { coSkillAreaTypeId: 2, unitCategoryId: 1, tileCategoryId: 2, weatherCategoryId: 3, unitLoadedStateId: 2 }
 
-  function createUnit({ owner = 1, inArea = true, tile = 2, loaded = false, maxAmmo = 8 } = {}) {
+  function createUnit({ owner = 1, inArea = true, tile = 2, loaded = false, maxAmmo = 8, isCoOnboard = false } = {}) {
     return {
       offsets: [],
       getPlayerIndex: () => owner,
       getUnitTypeId: () => 1,
       getGridIndex: () => ({ tile, checkIsInsideCoSkillArea: () => inArea }),
-      getIsCoOnboard: () => true,
+      getIsCoOnboard: () => isCoOnboard,
       checkIsMeetLoadedState: state => state === 2 && !loaded,
       getPrimaryWeaponMaxAmmo: () => maxAmmo,
       getPrimaryWeaponCurrentAmmo: () => 4,

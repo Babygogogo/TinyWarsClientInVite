@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     MapEditors_Constants,
     GamePanels_Dict,
@@ -12,13 +11,12 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     WarTypes_Constants,
-    type Egret_Egret,
     type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war     : MapEditor_Models_MeWar.MeWar;
@@ -97,8 +95,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
-    private _onNotifyMsgUserSetMapEditorAutoSaveTime(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSetMapEditorAutoSaveTime"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserSetMapEditorAutoSaveTime(payload: Notifications_Mapping.Mapping["MsgUserSetMapEditorAutoSaveTime"]): void {
+        const data = payload.msg;
         FloatText.show(Lang_Utils.getText(data.getTime() == null ? Lang_TextType.TextType.A0248 : Lang_TextType.TextType.A0247));
     }
 

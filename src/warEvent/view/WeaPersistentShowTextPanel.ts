@@ -17,7 +17,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScroller,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 import type { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
@@ -110,8 +110,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, WarEvents_Actions_Constants_PersistentShowText.Common.MaxLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }
@@ -151,8 +151,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0020, WarEvents_Actions_Constants_PersistentShowText.Common.MaxLength),
             canBeEmpty   : true,
             isMultiLine  : true,
-            callback     : panel => {
-                const text = (panel.getInputText() || ``).trim();
+            callback     : rawText => {
+                const text = (rawText || ``).trim();
                 if (text === currentText) {
                     return;
                 }

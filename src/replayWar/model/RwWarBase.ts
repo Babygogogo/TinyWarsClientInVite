@@ -2,8 +2,6 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     BaseWar_Model_War,
     BootTimers_Constants,
-    Egret_Egret,
-    FloatText,
     type GameConfigs_GameConfig,
     HalfwayReplayWar_Model_HrwWar,
     Helpers_Misc,
@@ -14,6 +12,7 @@ import {
     Notifications_Dispatcher,
     Sounds_SoundPlayer,
     Timer_TimerModel,
+    UiBridges_AppUiBridge,
     Users_Model,
     Utils_ClientErrorCode,
     WarEvents_Manager,
@@ -413,7 +412,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
 
         if (floatText) {
             const lastOperationId = this._getLastOperationId();
-            FloatText.show(`${Lang_Utils.getText(Lang_TextType.TextType.A0045)} (${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_TextType.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`);
+            UiBridges_AppUiBridge.showToast(`${Lang_Utils.getText(Lang_TextType.TextType.A0045)} (${this.getNextOperationId()} / ${lastOperationId == null ? `??` : lastOperationId + 1} ${Lang_Utils.getText(Lang_TextType.TextType.B0191)}: ${this.getTurnManager().getTurnIndex()})`);
         }
     }
 
@@ -484,7 +483,7 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
             (this.checkIsInEnd())        ||
             (this.getIsExecutingAction())
         ) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0110));
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.B0110));
         } else {
             await this._doExecuteAction(action, isFastExecute);
         }
@@ -520,11 +519,11 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
         }
 
         if ((!isInEnd) && (this.getIsAutoReplay()) && (!this.getIsExecutingAction()) && (this.getIsRunning())) {
-            Egret_Egret.setTimeout(() => {
+            globalThis.setTimeout(() => {
                 if ((!this.checkIsInEnd()) && (this.getIsAutoReplay()) && (!this.getIsExecutingAction()) && (this.getIsRunning())) {
                     this._doExecuteAction(Helpers_Misc.getExisted(this.getNextAction()), isFastExecute);
                 }
-            }, null, LocalData_Storage.getReplayPauseTime());
+            }, LocalData_Storage.getReplayPauseTime());
         }
     }
     private _getTurnAndPlayerIndexByCheckpointId(checkpointId: number): TurnIndexAndPlayerIndex {

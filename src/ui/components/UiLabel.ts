@@ -6,7 +6,7 @@ import {
     Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
     Ui_Utils_UiSizerHelpers,
-    Ui_Utils_UiSkinHelpers,
+    Ui_Utils_UiSkinAttrHelpers,
     type Lang_Constants,
     type Lang_TextType,
     type Ui_Interfaces_IUiLabel,
@@ -56,28 +56,28 @@ export class UiLabel extends Ui_Components_UiContainerBase.UiContainerBase imple
     }
 
     public loadSkinAttrs(oldSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs | undefined, newSkinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
-        const width             = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "width");
-        const height            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "height");
-        const x                 = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "x");
-        const y                 = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "y");
-        const alpha             = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "alpha");
-        const visible           = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "visible");
-        const rotation          = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "rotation");
-        const size              = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "size");
-        const bold              = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "bold");
-        const italic            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "italic");
-        const horizontalAlign   = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "horizontalAlign");
-        const verticalAlign     = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "verticalAlign");
-        const stroke            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "stroke");
-        const strokeColor       = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "strokeColor");
-        const text              = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "text");
-        const textColor         = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "textColor");
-        const scaleX            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleX");
-        const scaleY            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleY");
-        const pivotX            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetX");
-        const pivotY            = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetY");
-        const lineSpacing       = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "lineSpacing");
-        const autoShrinkWidth   = Ui_Utils_UiSkinHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "autoShrinkWidth");
+        const width             = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "width");
+        const height            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "height");
+        const x                 = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "x");
+        const y                 = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "y");
+        const alpha             = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "alpha");
+        const visible           = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "visible");
+        const rotation          = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "rotation");
+        const size              = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "size");
+        const bold              = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "bold");
+        const italic            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "italic");
+        const horizontalAlign   = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "horizontalAlign");
+        const verticalAlign     = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "verticalAlign");
+        const stroke            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "stroke");
+        const strokeColor       = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "strokeColor");
+        const text              = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "text");
+        const textColor         = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "textColor");
+        const scaleX            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleX");
+        const scaleY            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "scaleY");
+        const pivotX            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetX");
+        const pivotY            = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "anchorOffsetY");
+        const lineSpacing       = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "lineSpacing");
+        const autoShrinkWidth   = Ui_Utils_UiSkinAttrHelpers.getRevisedAttrValue(oldSkinAttrs, newSkinAttrs, "autoShrinkWidth");
         // const wordWrap          : number | undefined = attrs?.wordWrap;
 
         (x.needChange)                  && (this.setX(Helpers_Misc.getExisted(x.value)));

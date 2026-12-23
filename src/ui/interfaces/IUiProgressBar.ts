@@ -1,6 +1,6 @@
 import {
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface IUiProgressBar extends Ui_Interfaces_IUiContainer.IUiContainer {
     getStartValue(): number;

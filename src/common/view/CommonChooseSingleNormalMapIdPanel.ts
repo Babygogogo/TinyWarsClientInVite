@@ -25,7 +25,7 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Interfaces_IUiZoomableMap,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const MapsPerPage   = 50;
 
@@ -34,6 +34,7 @@ export interface OpenData {
     getTitleText                : () => string;
     isAutoClose?                : boolean;                          // 留空=true
     callback                    : (normalMapId: number) => void;
+    callbackOnCancel?           : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -64,6 +65,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         sortType    : Maps_Constants.SortType.MapName,
         isAscending : true,
     };
+    private _activeOpenData             : OpenData | null = null;
+    private _isHandled                  = false;
+    private _openToken                  = 0;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -85,16 +89,36 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listMap.setItemRendererClass(MapRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = this.getOpenData() ?? null;
+        this._isHandled      = false;
+        ++this._openToken;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._selectedNormalMapId   = -1;
         this._pageIndex             = 0;
 
         this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+        ++this._openToken;
+
         this._zoomMap.clearMap();
         await this._listMap.removeAllItems();
 
         await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////
@@ -212,11 +236,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        const token         = this._openToken;
         const callback      = (normalMapId: number) => {
-            openData.callback(normalMapId);
+            if ((this._openToken !== token) || (this._isHandled) || (this._activeOpenData !== openData)) {
+                return;
+            }
 
             if (openData.isAutoClose !== false) {
+                this._isHandled = true;
                 this.closePanel();
+                openData.callback(normalMapId);
+            } else {
+                openData.callback(normalMapId);
             }
         };
         const mapFilter     = this._mapFilter;

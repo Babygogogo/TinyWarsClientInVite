@@ -1,6 +1,6 @@
 import {
     Ui_Utils_UiScrollSpring,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface SlidingNumberOptions {
     constrain?: boolean;

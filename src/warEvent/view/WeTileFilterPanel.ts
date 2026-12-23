@@ -27,7 +27,7 @@ import {
     type Ui_Interfaces_IUiScroller,
     type AuxiliaryTypes_MapSize,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { TileFilter } from "../../proto/schema/CommonProto/Structure/TileFilter.ts";
 import { ValueAndComparator } from "../../proto/schema/CommonProto/Structure/ValueAndComparator.ts";
 

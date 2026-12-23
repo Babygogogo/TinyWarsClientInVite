@@ -11,7 +11,7 @@ import {
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiPromptedInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 
 export interface OpenData {
@@ -21,6 +21,7 @@ export interface OpenData {
     getTitleText?       : () => string;
     getHelpText?        : () => string;
     callback            : (textArray: LanguageText[]) => void;
+    callbackOnCancel?   : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!          : Ui_Interfaces_IUiImage.IUiImage;
@@ -39,6 +40,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnConfirm!       : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnClose!         : Ui_Interfaces_IUiButton.IUiButton;
 
+    private _activeOpenData             : OpenData | null = null;
+    private _isHandled                  = false;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",    callback : this._onNotifyLanguageChanged },
@@ -55,11 +59,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        const maxLength = this.getOpenData()?.maxTextLength;
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
+        const maxLength = openData?.maxTextLength;
         this._input1.setInputMaxLength(maxLength);
         this._input2.setInputMaxLength(maxLength);
 
         this._updateView();
+    }
+
+    protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
+        await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -82,8 +109,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._input2.setInputText(``);
     }
     private _onTouchedBtnConfirm(): void {
-        const openData = this.getOpenData();
-        if (openData == null) {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
             return;
         }
 
@@ -93,8 +120,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             if (!openData.allowEmpty) {
                 FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0156));
             } else {
-                openData.callback([]);
+                this._isHandled = true;
                 this.closePanel();
+                openData.callback([]);
             }
             return;
         }
@@ -113,8 +141,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         } else if (textArray.some(v => Helpers_Misc.getExisted(v.getText()).length > maxLength)) {
             FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0034, maxLength));
         } else {
-            openData.callback(textArray);
+            this._isHandled = true;
             this.closePanel();
+            openData.callback(textArray);
         }
     }
 

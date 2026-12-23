@@ -1,11 +1,11 @@
 import {
     AuxiliaryTypes_ChangedThingsForWarOperation,
-    FloatText,
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
     RogueLike_Utils,
     SinglePlayerWars_War,
+    UiBridges_AppUiBridge,
     Utils_ClientErrorCode,
     WarOperations_Executors_Types,
     WarOperations_Executors_Utils_Common,
@@ -14,14 +14,14 @@ import {
 import { WoContainer } from "../../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 import type { WoPlayerClaimTalentDraw } from "../../../proto/schema/CommonProto/WarOperation/WoPlayerClaimTalentDraw.ts";
 
-function showClaimFloatText(war: BaseWar_Model_War.War, playerIndex: number, talentId: number): void {
+function showClaimToast(war: BaseWar_Model_War.War, playerIndex: number, talentId: number): void {
     if (talentId > 0) {
         const gcData = war.getGcData();
         const cfg    = gcData.getRogueLikeTalentCfg(talentId);
         const name   = cfg ? RogueLike_Utils.getTalentName(gcData, cfg) : `#${talentId}`;
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerGainedTalent, playerIndex, name));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerGainedTalent, playerIndex, name));
     } else {
-        FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerSkippedTalentDraw, playerIndex));
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getFormattedText(Lang_TextType.TextType.FormatPlayerSkippedTalentDraw, playerIndex));
     }
 }
 
@@ -33,13 +33,13 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoPl
     const commonExtraData = Helpers_Misc.getExisted(actionExtraData.getCommonExtraData(), Utils_ClientErrorCode.ClientErrorCode.WarOperationExecutor_PlayerClaimTalentDraw_01);
 
     WarOperations_Executors_Utils_Common.handleCommonExtraData({
-        war,
-        commonExtraData,
-        isFastExecute : isFast,
+        war             : war,
+        commonExtraData : commonExtraData,
+        isFastExecute   : isFast,
     });
 
     if (!isFast) {
-        showClaimFloatText(war, playerInTurn.getPlayerIndex(), talentId);
+        showClaimToast(war, playerInTurn.getPlayerIndex(), talentId);
         const playerIndexInTurn = playerInTurn.getPlayerIndex();
         for (const unit of war.getUnitMap().getAllUnitsOnMap()) {
             if (unit.getPlayerIndex() === playerIndexInTurn) {
@@ -69,9 +69,9 @@ export function executeAsInnerWar(war: SinglePlayerWars_War.War, operation: WoPl
     changedThings.addPlayer(playerInTurn);
 
     return (extraChangedThings, operationId) => WarOperations_Executors_Utils_Common.postProcessInnerWarOperation({
-        war,
-        allTileAppearanceInfosBeforeAction,
-        visibleThingsForEachTeamBeforeAction,
+        war                                  : war,
+        allTileAppearanceInfosBeforeAction   : allTileAppearanceInfosBeforeAction,
+        visibleThingsForEachTeamBeforeAction : visibleThingsForEachTeamBeforeAction,
         visibilityArrayFromPathsBeforeAction : undefined,
         changedThings                        : changedThings.mergeFrom(extraChangedThings),
         thingsForMovePath                    : undefined,
@@ -105,7 +105,7 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
     }
 
     if (!isFast) {
-        showClaimFloatText(war, playerInTurn.getPlayerIndex(), talentId);
+        showClaimToast(war, playerInTurn.getPlayerIndex(), talentId);
     }
 
     war.updateTilesAndUnitsOnVisibilityChanged(isFast);

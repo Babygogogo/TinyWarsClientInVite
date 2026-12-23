@@ -4,6 +4,7 @@ import {
     Helpers_Misc,
     MultiPlayerWar_Model_MpwModel,
     Lobby_Model_LobbyModel,
+    Lobby_View_LobbyModePanelHelpers,
     MultiCustomRoom_Model_McrModel,
     MultiFreeRoom_Model_MfrModel,
     MultiMatchRoom_Model_MmrModel,
@@ -23,7 +24,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -162,7 +163,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         });
     }
     private _onTouchedBtnMode(): void {
-        Lobby_Model_LobbyModel.openMultiPlayerModePanel(GameModes_Constants.ModeId.Versus);
+        Lobby_View_LobbyModePanelHelpers.openMultiPlayerModePanel(GameModes_Constants.ModeId.Versus);
     }
 
     private _onNotifyMsgUserLogout(): void {

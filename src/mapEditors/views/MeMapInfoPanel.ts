@@ -1,5 +1,4 @@
 import {
-    type Egret_Egret,
     type MapEditor_Models_MeWar,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -29,7 +28,7 @@ import {
     Sounds_SoundPlayer,
     Ui_Components_UiPanel,
     Ui_Interfaces_IUiLayout,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     war     : MapEditor_Models_MeWar.MeWar;
@@ -154,8 +153,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    private _onNotifyMsgUserSetMapEditorAutoSaveTime(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserSetMapEditorAutoSaveTime"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgUserSetMapEditorAutoSaveTime(payload: Notifications_Mapping.Mapping["MsgUserSetMapEditorAutoSaveTime"]): void {
+        const data = payload.msg;
         FloatText.show(Lang_Utils.getText(data.getTime() == null ? Lang_TextType.TextType.A0248 : Lang_TextType.TextType.A0247));
     }
     private _onNotifyMsgCmSetCampaignMapName(): void {
@@ -578,8 +577,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 currentValue : war.getMapDesignerName(),
                 maxChars     : Maps_Constants.Common.MaxDesignerLength,
                 charRestrict : null,
-                callback     : (panel) => {
-                    war.setMapDesignerName(panel.getInputText());
+                callback     : text => {
+                    war.setMapDesignerName(text);
                     this._updateLabelMapDesigner();
                 },
             });

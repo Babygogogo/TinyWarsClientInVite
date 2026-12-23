@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     type Notifications_Mapping,
     Users_Utils,
     Users_Constants,
@@ -11,14 +10,13 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Types_UiInputEventType,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiPromptedInput,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 let _lastRequestTimestamp = 0;
 
@@ -82,10 +80,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateInputAccount();
     }
 
-    private _onNotifyMsgUserRequestPasswordVerificationCode(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgUserRequestPasswordVerificationCode"]>): void {
+    private _onNotifyMsgUserRequestPasswordVerificationCode(data: Notifications_Mapping.Mapping["MsgUserRequestPasswordVerificationCode"]): void {
         FloatText.showLang(Lang_TextType.TextType.A0863);
 
-        _lastRequestTimestamp = (((Helpers_Misc.getExisted(e.data)).msg).getEndTimestamp() ?? 0) - Emails_Constants.Common.VerificationCodeExpiration;
+        _lastRequestTimestamp = ((data.msg).getEndTimestamp() ?? 0) - Emails_Constants.Common.VerificationCodeExpiration;
     }
     private _onNotifyMsgUserRequestPasswordVerificationCodeFailed(): void {
         // nothing to do

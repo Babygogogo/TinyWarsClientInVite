@@ -15,15 +15,16 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     getTitle        : () => string;
     currentValue    : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
     maxValue        : number;
     minValue        : number;
-    getHelpText?    : (() => string);
-    callback        : (value: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>) => any;
+    getHelpText?      : (() => string);
+    callback          : (value: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>) => unknown;
+    callbackOnCancel? : () => unknown;
 }
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _imgMask!              : Ui_Interfaces_IUiImage.IUiImage;
@@ -73,7 +74,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnSign!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnBackspace!         : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _value: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    private _value          : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
+    private _activeOpenData : OpenData | null = null;
+    private _isHandled      = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -149,9 +152,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnBackspace.setText(`<=`);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        const openData       = this.getOpenData() ?? null;
+        this._activeOpenData = openData;
+        this._isHandled      = false;
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
+
         this._updateComponentsForLanguage();
 
-        const openData = this.getOpenData();
         if (openData == null) {
             return;
         }
@@ -164,6 +176,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._value = openData.currentValue;
         this._updateLabelValue();
+    }
+
+    protected override async _onClosed(): Promise<void> {
+        const prevOpenData   = this._activeOpenData;
+        const prevHandled    = this._isHandled;
+        this._activeOpenData = null;
+        this._isHandled      = true;
+
+        await super._onClosed();
+
+        if ((prevOpenData != null) && (!prevHandled)) {
+            prevOpenData.callbackOnCancel?.();
+        }
     }
 
     private _onKeyboard(data: Keyboard_KbTypes.EventData): void {
@@ -254,8 +279,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnConfirm(): void {
-        const openData = this.getOpenData();
-        if (openData == null) {
+        const openData = this._activeOpenData;
+        if ((openData == null) || (this._isHandled)) {
             return;
         }
 
@@ -267,6 +292,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
+        this._isHandled = true;
         this.closePanel();
         openData.callback(value);
     }

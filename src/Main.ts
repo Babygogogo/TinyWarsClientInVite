@@ -1,49 +1,30 @@
-import loadingIcon from './assets/resource/assets/texture/index/loadingIcon.png';
-import {
-    Egret_Egret,
-    Helpers_GameFlow,
-} from "./internal.ts";
+import loadingIcon from "./assets/resource/assets/texture/index/loadingIcon.png";
 
-class Main extends Egret_Egret.DisplayObjectContainer {
-    public constructor() {
-        super();
+const logoCon = document.getElementById("logoCon");
+if (logoCon) {
+    logoCon.style.backgroundImage = "url(" + loadingIcon + ")";
+}
 
-        this.once(Egret_Egret.Event.ADDED_TO_STAGE, this._onAddedToStage, this);
-    }
+async function bootstrapLegacy(): Promise<void> {
+    try {
+        const { UiBridges_LegacyUiShell } = await import("./internalLegacy.ts");
+        await UiBridges_LegacyUiShell.startLegacyApp();
+    } catch (error) {
+        console.error("Failed to load legacy application.", error);
+        const loadingText = document.getElementById("loadingTxt");
+        if (!loadingText) {
+            return;
+        }
 
-    private _onAddedToStage(): void {
-        // lifecycle.addLifecycleListener((context) => {
-        //     // custom lifecycle plugin
-        //     context.onUpdate = () => {
-        //         // nothing to do
-        //     };
-        // });
-        // lifecycle.onPause = () => {
-        //     // egret.ticker.pause();
-        // };
-        // lifecycle.onResume = () => {
-        //     // egret.ticker.resume();
-        // };
-
-        Helpers_GameFlow.startGame(this.stage!);
+        const retryButton = document.createElement("button");
+        retryButton.textContent = "Retry";
+        retryButton.onclick = () => {
+            retryButton.disabled = true;
+            loadingText.replaceChildren("Retrying...");
+            void bootstrapLegacy();
+        };
+        loadingText.replaceChildren("Failed to load application. Please retry. ", retryButton);
     }
 }
 
-document.getElementById("logoCon")!.style.backgroundImage = "url(" + loadingIcon + ")";
-
-Egret_Egret.runEgret({
-    renderMode                 : "webgl",
-    audioType                  : 0,
-    entryClass                 : Main,
-    calculateCanvasScaleFactor : (context: any) => {
-        const backingStore =
-            context.backingStorePixelRatio ||
-            context.webkitBackingStorePixelRatio ||
-            context.mozBackingStorePixelRatio ||
-            context.msBackingStorePixelRatio ||
-            context.oBackingStorePixelRatio ||
-            context.backingStorePixelRatio || 1;
-
-        return (window.devicePixelRatio || 1) / backingStore;
-    },
-});
+void bootstrapLegacy();

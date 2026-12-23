@@ -9,13 +9,12 @@ import {
     RogueLike_Mains_Provider,
     RogueLike_Utils,
     Ui_Components_UiPanel,
-    type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiLabel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -60,8 +59,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateView();
     }
 
-    private _onNotifyMsgRlwConfirmLevelClear(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgRlwConfirmLevelClear"]>): void {
-        const msg = e.data?.msg;
+    private _onNotifyMsgRlwConfirmLevelClear(data: Notifications_Mapping.Mapping["MsgRlwConfirmLevelClear"]): void {
+        const msg = data?.msg;
         this.closePanel();
         RogueLike_Mains_Provider.openRlwFlowForWorldSave(msg?.getWorldSave() ?? null, msg?.getIsLeaderboardEligible() ?? undefined);
     }

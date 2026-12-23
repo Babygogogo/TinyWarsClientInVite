@@ -1,8 +1,6 @@
 import {
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_ThingsForMovePath,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
@@ -12,6 +10,7 @@ import {
     ReplayWar_Model_RwWarBase,
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
+    UiBridges_WarUiBridge,
     Units_Constants,
     Users_Model,
     Utils_ClientErrorCode,
@@ -54,15 +53,12 @@ export async function executeAsOuterWar(war: BaseWar_Model_War.War, action: WoUn
                     );
                     const rawNewBuildPoint = tileDataAfterAction.getCurrentBuildPoint();
 
-                    await new Promise<void>(resolve => {
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCaptureProgressPanel, {
-                            maxValue     : maxBuildPoint,
-                            currentValue : currentBuildPoint,
-                            newValue     : rawNewBuildPoint > currentBuildPoint
-                                ? rawNewBuildPoint
-                                : Math.max(rawNewBuildPoint, maxBuildPoint),
-                            callbackOnFinish : () => resolve(),
-                        });
+                    await UiBridges_WarUiBridge.showCaptureProgress({
+                        maxValue     : maxBuildPoint,
+                        currentValue : currentBuildPoint,
+                        newValue     : rawNewBuildPoint > currentBuildPoint
+                            ? rawNewBuildPoint
+                            : Math.max(rawNewBuildPoint, maxBuildPoint),
                     });
                 }
             },
@@ -197,13 +193,10 @@ export async function executeAsUnifiedWar(war: BaseWar_Model_War.War, action: Wo
                 updateViewAfterMove : false,
             });
             if (isSelfInTurn) {
-                await new Promise<void>(resolve => {
-                    GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwCaptureProgressPanel, {
-                        maxValue         : maxBuildPoint,
-                        newValue         : newBuildPoint,
-                        currentValue     : currentBuildPoint,
-                        callbackOnFinish : () => resolve(),
-                    });
+                await UiBridges_WarUiBridge.showCaptureProgress({
+                    maxValue     : maxBuildPoint,
+                    newValue     : newBuildPoint,
+                    currentValue : currentBuildPoint,
                 });
             }
             focusUnit.flushDataToView();

@@ -11,7 +11,7 @@ import {
     type Ui_Types_UiScrollerOptions,
     Egret_Egret,
     Ui_Utils_UiTrackPad,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export abstract class UiScrollerBase extends Ui_Components_UiContainerBase.UiContainerBase implements Ui_Interfaces_IUiScrollerBase.IUiScrollerBase {
     private readonly _borderMask    = new Egret_Egret.Rectangle();

@@ -1,6 +1,9 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     Helpers_Collection,
+    Helpers_Misc,
     Users_Model,
     Campaigns_Mains_Gateway,
     LocalData_Storage,
@@ -30,84 +33,162 @@ import type { S as CmSetCampaignNameResponse } from "../../proto/schema/CommonPr
 import type { S as CmSetExtraLinkResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCmSetExtraLink/S.ts";
 import type { S as CmUpdateCampaignDesignersResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCmUpdateCampaignDesigners/S.ts";
 
-const _campaignInfoAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CampaignInfo>({
-    reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetCampaignInfo(campaignId),
+export type CampaignMapKey = Readonly<{
+    campaignId    : number;
+    campaignMapId : number;
+}>;
+
+function _normalizeCampaignMapKey(key: CampaignMapKey): string {
+    return `${key.campaignId}:${key.campaignMapId}`;
+}
+
+function _parseCampaignMapKey(cacheKey: string): CampaignMapKey {
+    const sepIndex = cacheKey.indexOf(":");
+    return {
+        campaignId    : Number(cacheKey.slice(0, sepIndex)),
+        campaignMapId : Number(cacheKey.slice(sepIndex + 1)),
+    };
+}
+
+const _campaignInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, CampaignInfo>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CampaignInfo>({
+        reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetCampaignInfo(campaignId),
+    }),
 });
-const _enabledCampaignIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => Campaigns_Mains_Gateway.reqCampaignGetEnabledCampaignIdArray(),
+const _enabledCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => Campaigns_Mains_Gateway.reqCampaignGetEnabledCampaignIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data].sort((v1, v2) => v1 - v2)),
 });
-const _campaignLeaderboardAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, LeaderboardLbCampaignSingleData[]>({
-    reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetCampaignLeaderboard(campaignId),
+const _campaignLeaderboardController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, readonly LeaderboardLbCampaignSingleData[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, readonly LeaderboardLbCampaignSingleData[]>({
+        reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetCampaignLeaderboard(campaignId),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
-const _campaignMapLeaderboardAccessorArray = [
-    createCampaignMapLeaderboardAccessor(0),
-];
-const _campaignMapTimestampDictAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
-    reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetAllMapTimestampArray(campaignId),
+const _campaignMapLeaderboardController = AuxiliaryTypes_ReadResource.createMemoryReadResource<CampaignMapKey, readonly LeaderboardLbCampaignMapSingleData[], string>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, readonly LeaderboardLbCampaignMapSingleData[]>({
+        reqData : (cacheKey: string) => {
+            const { campaignId, campaignMapId } = _parseCampaignMapKey(cacheKey);
+            Campaigns_Mains_Gateway.reqCampaignGetCampaignMapLeaderboard(campaignId, campaignMapId);
+        },
+    }),
+    normalizeKey  : _normalizeCampaignMapKey,
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
+});
+const _campaignMapTimestampDictController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>({
+        reqData : (campaignId: number) => Campaigns_Mains_Gateway.reqCampaignGetAllMapTimestampArray(campaignId),
+    }),
+    normalizeData : data => data == null ? null : new Map(data),
 });
 /** 只用于保证收到过消息 */
-const _campaignMapRawDataArrayAccessor  = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, boolean>({
+const _campaignMapRawDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, boolean>({
     reqData : () => { /** nothing to do */},
 });
-const _campaignMapRawDataAccessorArray = [
-    createCampaignMapRawDataAccessor(0),
-];
+const _campaignMapRawDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<CampaignMapKey, MapRawData, number, string>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, MapRawData>({
+        reqData : (cacheKey: string) => {
+            const { campaignId, campaignMapId } = _parseCampaignMapKey(cacheKey);
+            Campaigns_Mains_Gateway.reqCampaignGetMapRawData(campaignId, campaignMapId);
+        },
+    }),
+    normalizeKey      : _normalizeCampaignMapKey,
+    getVersion        : async (key: CampaignMapKey) => (await CampaignMapTimestampDictResource.load(key.campaignId))?.get(key.campaignMapId) ?? null,
+    isLocalFresh      : (localData, timestamp) => (localData.getModifiedTime() ?? 0) === timestamp,
+    readLocal         : (key: CampaignMapKey) => LocalData_Storage.StoreCampaignMapRawData.getData(key.campaignId, key.campaignMapId),
+    writeLocal        : (key: CampaignMapKey, data) => LocalData_Storage.StoreCampaignMapRawData.setData(key.campaignId, key.campaignMapId, data),
+    hydrateStaleLocal : true,
+});
+
+export const CampaignInfoResource: AuxiliaryTypes_ReadResource.ReadResource<number, CampaignInfo> = _campaignInfoController.resource;
+export const EnabledCampaignIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _enabledCampaignIdArrayController.resource;
+export const CampaignLeaderboardResource: AuxiliaryTypes_ReadResource.ReadResource<number, readonly LeaderboardLbCampaignSingleData[]> = _campaignLeaderboardController.resource;
+export const CampaignMapLeaderboardResource: AuxiliaryTypes_ReadResource.ReadResource<CampaignMapKey, readonly LeaderboardLbCampaignMapSingleData[]> = _campaignMapLeaderboardController.resource;
+export const CampaignMapTimestampDictResource: AuxiliaryTypes_ReadResource.ReadResource<number, ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>> = _campaignMapTimestampDictController.resource;
+export const CampaignMapRawDataResource: AuxiliaryTypes_ReadResource.ReadResource<CampaignMapKey, MapRawData> = _campaignMapRawDataController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.CampaignInfoResource",
+    "public",
+    _campaignInfoController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.EnabledCampaignIdArrayResource",
+    "public",
+    _enabledCampaignIdArrayController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.CampaignLeaderboardResource",
+    "public",
+    _campaignLeaderboardController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.CampaignMapLeaderboardResource",
+    "public",
+    _campaignMapLeaderboardController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.CampaignMapTimestampDictResource",
+    "public",
+    _campaignMapTimestampDictController,
+);
+AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
+    "Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor",
+    "public",
+    _campaignMapRawDataArrayAccessor,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "Campaigns_Mains_Provider.CampaignMapRawDataResource",
+    "public",
+    _campaignMapRawDataController,
+);
 
 function setCampaignInfo(campaignId: number, campaignInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<CampaignInfo>): void {
-    _campaignInfoAccessor.setData(campaignId, campaignInfo);
+    _campaignInfoController.setData(campaignId, campaignInfo);
 }
 export function getCampaignInfo(campaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<CampaignInfo>> {
-    return _campaignInfoAccessor.getData(campaignId);
+    return CampaignInfoResource.load(campaignId);
 }
 
-function setEnabledCampaignIdArray(campaignIdArray: number[]): void {
-    _enabledCampaignIdArrayAccessor.setData(null, campaignIdArray.concat().sort((v1, v2) => v1 - v2));
+function setEnabledCampaignIdArray(campaignIdArray: readonly number[]): void {
+    _enabledCampaignIdArrayController.setData(null, campaignIdArray);
 }
-export function getEnabledCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _enabledCampaignIdArrayAccessor.getData(null);
-}
-
-function setCampaignLeaderboard(campaignId: number, dataArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<LeaderboardLbCampaignSingleData[]>): void {
-    _campaignLeaderboardAccessor.setData(campaignId, dataArray);
-}
-export function getCampaignLeaderboard(campaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LeaderboardLbCampaignSingleData[]>> {
-    return _campaignLeaderboardAccessor.getData(campaignId);
+export async function getEnabledCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await EnabledCampaignIdArrayResource.load(null);
+    return data == null ? null : [...data];
 }
 
-export function getCampaignMapLeaderboard(campaignId: number, campaignMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LeaderboardLbCampaignMapSingleData[]>> {
-    return getCampaignMapLeaderboardAccessor(campaignId).getData(campaignMapId);
+function setCampaignLeaderboard(campaignId: number, dataArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<readonly LeaderboardLbCampaignSingleData[]>): void {
+    _campaignLeaderboardController.setData(campaignId, dataArray);
 }
-function setCampaignMapLeaderboard(campaignId: number, campaignMapId: number, dataArray: LeaderboardLbCampaignMapSingleData[]): void {
-    getCampaignMapLeaderboardAccessor(campaignId).setData(campaignMapId, dataArray);
-}
-
-export function getAllMapTimestampDict(campaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
-    return _campaignMapTimestampDictAccessor.getData(campaignId);
-}
-function setAllMapTimestampDict(campaignId: number, dict: Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>): void {
-    _campaignMapTimestampDictAccessor.setData(campaignId, dict);
+export async function getCampaignLeaderboard(campaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LeaderboardLbCampaignSingleData[]>> {
+    const data = await CampaignLeaderboardResource.load(campaignId);
+    return data == null ? null : [...data];
 }
 
-export async function getCampaignMapRawData(campaignId: number, campaignMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapRawData>> {
-    const timestamp = (await getAllMapTimestampDict(campaignId))?.get(campaignMapId);
-    if (timestamp == null) {
-        return null;
-    }
+export async function getCampaignMapLeaderboard(campaignId: number, campaignMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LeaderboardLbCampaignMapSingleData[]>> {
+    const data = await CampaignMapLeaderboardResource.load({ campaignId : campaignId, campaignMapId : campaignMapId });
+    return data == null ? null : [...data];
+}
+function setCampaignMapLeaderboard(campaignId: number, campaignMapId: number, dataArray: readonly LeaderboardLbCampaignMapSingleData[]): void {
+    _campaignMapLeaderboardController.setData({ campaignId : campaignId, campaignMapId : campaignMapId }, dataArray);
+}
 
-    const cachedData = await LocalData_Storage.StoreCampaignMapRawData.getData(campaignId, campaignMapId);
-    if (cachedData != null) {
-        if ((cachedData.getModifiedTime()) === timestamp) {
-            return cachedData;
-        }
-        return getCampaignMapRawDataAccessor(campaignId).getData(campaignMapId, true);
-    }
+export async function getAllMapTimestampDict(campaignId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
+    const data = await CampaignMapTimestampDictResource.load(campaignId);
+    return data == null ? null : new Map(data);
+}
+function setAllMapTimestampDict(campaignId: number, dict: ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>): void {
+    _campaignMapTimestampDictController.setData(campaignId, dict);
+}
 
-    return getCampaignMapRawDataAccessor(campaignId).getData(campaignMapId);
+export function getCampaignMapRawData(campaignId: number, campaignMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MapRawData>> {
+    return CampaignMapRawDataResource.load({ campaignId : campaignId, campaignMapId : campaignMapId });
 }
 function setCampaignMapRawData(campaignId: number, campaignMapId: number, mapRawData: MapRawData): Promise<void> {
-    getCampaignMapRawDataAccessor(campaignId).setData(campaignMapId, mapRawData);
-
-    return LocalData_Storage.StoreCampaignMapRawData.setData(campaignId, campaignMapId, mapRawData);
+    return Helpers_Misc.getExisted(_campaignMapRawDataController.setDataAndPersist)({ campaignId : campaignId, campaignMapId : campaignMapId }, mapRawData);
 }
 
 export async function checkIsSelfDesigner(campaignId: number): Promise<boolean> {
@@ -131,23 +212,33 @@ export async function updateOnMsgCampaignGetAllMapTimestampArray(data: CampaignG
         resultDict.set(campaignMapId, timestamp);
 
         if (existingDataDict != null) {
-            if ((!existingDataDict.has(campaignMapId))                                      ||
-                ((existingDataDict.get(campaignMapId)?.getModifiedTime() ?? 0) !== timestamp)
+            const existingData = existingDataDict.get(campaignMapId);
+            if ((existingData == null) ||
+                ((existingData.getModifiedTime() ?? 0) !== timestamp)
             ) {
                 neededSlotIndexSet.add(campaignMapId);
+            } else {
+                const key = { campaignId : campaignId, campaignMapId : campaignMapId };
+                const snap = CampaignMapRawDataResource.getSnapshot(key);
+                if ((!_campaignMapRawDataController.hasKey(key)) || snap.isStale || snap.isFetching || ((snap.data?.getModifiedTime() ?? 0) !== timestamp)) {
+                    _campaignMapRawDataController.setData(key, existingData, { persist : false });
+                }
             }
         }
     }
 
+    _campaignMapRawDataArrayAccessor.invalidate(campaignId, { clearData : true });
     Campaigns_Mains_Gateway.reqCampaignGetMapRawDataArray(campaignId, [...neededSlotIndexSet]);
-    await _campaignMapRawDataArrayAccessor.getData(campaignId);
+    if (!(await _campaignMapRawDataArrayAccessor.getData(campaignId))) {
+        return;
+    }
 
     setAllMapTimestampDict(campaignId, resultDict);
 }
 export function updateOnFailedMsgCampaignGetAllMapTimestampArray(data: CampaignGetAllMapTimestampArrayResponse): void {
     const campaignId = data.getCampaignId();
     if (campaignId != null) {
-        _campaignMapRawDataArrayAccessor.updateOnRequestFailed(campaignId);
+        _campaignMapTimestampDictController.updateOnRequestFailed(campaignId, data.getErrorCode() ?? undefined);
     }
 }
 
@@ -163,19 +254,28 @@ export async function updateOnMsgCampaignGetMapRawDataArray(data: CampaignGetMap
 }
 
 export async function updateOnMsgCampaignGetMapTimestamp(data: CampaignGetMapTimestampResponse): Promise<void> {
-    (await getAllMapTimestampDict(data.getCampaignId() ?? 0))?.set(data.getCampaignMapId() ?? 0, data.getTimestamp() ?? null);
+    const campaignId = data.getCampaignId() ?? 0;
+    const prevDict   = await CampaignMapTimestampDictResource.load(campaignId);
+    if (prevDict != null) {
+        const nextDict = new Map(prevDict);
+        nextDict.set(data.getCampaignMapId() ?? 0, data.getTimestamp() ?? null);
+        setAllMapTimestampDict(campaignId, nextDict);
+    }
 }
 
 export async function updateOnMsgCmCreateCampaignMap(data: CmCreateCampaignMapResponse): Promise<void> {
-    const campaignInfo = await getCampaignInfo(data.getCampaignId() ?? 0);
+    const campaignId   = data.getCampaignId() ?? 0;
+    const campaignInfo = await getCampaignInfo(campaignId);
     if (campaignInfo) {
+        const nextCampaignInfo      = campaignInfo.clone();
         const campaignMapId         = data.getCampaignMapId() ?? 0;
-        const allCampaignMapIdArray = campaignInfo.getAllCampaignMapIdArray();
+        const allCampaignMapIdArray = nextCampaignInfo.getAllCampaignMapIdArray();
         if (allCampaignMapIdArray.indexOf(campaignMapId) < 0) {
             allCampaignMapIdArray.push(campaignMapId);
         }
 
-        campaignInfo.setNextCampaignMapId(Math.max(campaignInfo.getNextCampaignMapId(), campaignMapId + 1));
+        nextCampaignInfo.setNextCampaignMapId(Math.max(nextCampaignInfo.getNextCampaignMapId(), campaignMapId + 1));
+        setCampaignInfo(campaignId, nextCampaignInfo);
     }
 }
 
@@ -183,42 +283,56 @@ export function updateOnMsgCampaignGetCampaignInfo(data: CampaignGetCampaignInfo
     setCampaignInfo(data.getCampaignId() ?? 0, data.getCampaignInfo() ?? null);
 }
 export function updateOnFailedMsgCampaignGetCampaignInfo(data: CampaignGetCampaignInfoResponse): void {
-    _campaignInfoAccessor.updateOnRequestFailed(data.getCampaignId() ?? 0);
+    _campaignInfoController.updateOnRequestFailed(data.getCampaignId() ?? 0, data.getErrorCode() ?? undefined);
 }
 
 export function updateOnMsgCampaignGetMapRawData(data: CampaignGetMapRawDataResponse): Promise<void> {
     return setCampaignMapRawData(data.getCampaignId() ?? 0, data.getCampaignMapId() ?? 0, data.getMapRawData() ?? new MapRawData());
 }
 export function updateOnFailedMsgCampaignGetMapRawData(data: CampaignGetMapRawDataResponse): void {
-    getCampaignMapRawDataAccessor(data.getCampaignId() ?? 0).updateOnRequestFailed(data.getCampaignMapId() ?? 0);
+    _campaignMapRawDataController.updateOnRequestFailed(
+        {
+            campaignId    : data.getCampaignId() ?? 0,
+            campaignMapId : data.getCampaignMapId() ?? 0,
+        },
+        data.getErrorCode() ?? undefined,
+    );
 }
 
 export function updateOnMsgCampaignGetCampaignLeaderboard(data: CampaignGetCampaignLeaderboardResponse): void {
     setCampaignLeaderboard(data.getCampaignId() ?? 0, data.getDataArray());
 }
 export function updateOnFailedMsgCampaignGetCampaignLeaderboard(data: CampaignGetCampaignLeaderboardResponse): void {
-    _campaignLeaderboardAccessor.updateOnRequestFailed(data.getCampaignId() ?? 0);
+    _campaignLeaderboardController.updateOnRequestFailed(data.getCampaignId() ?? 0, data.getErrorCode() ?? undefined);
 }
 
 export function updateOnMsgCampaignGetCampaignMapLeaderboard(data: CampaignGetCampaignMapLeaderboardResponse): void {
     setCampaignMapLeaderboard(data.getCampaignId() ?? 0, data.getCampaignMapId() ?? 0, data.getDataArray());
 }
 export function updateOnFailedMsgCampaignGetCampaignMapLeaderboard(data: CampaignGetCampaignMapLeaderboardResponse): void {
-    getCampaignMapLeaderboardAccessor(data.getCampaignId() ?? 0).updateOnRequestFailed(data.getCampaignMapId() ?? 0);
+    _campaignMapLeaderboardController.updateOnRequestFailed(
+        {
+            campaignId    : data.getCampaignId() ?? 0,
+            campaignMapId : data.getCampaignMapId() ?? 0,
+        },
+        data.getErrorCode() ?? undefined,
+    );
 }
 
 export function updateOnMsgCampaignGetEnabledCampaignIdArray(data: CampaignGetEnabledCampaignIdArrayResponse): void {
     setEnabledCampaignIdArray(data.getCampaignIdArray());
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function updateOnFailedMsgCampaignGetEnabledCampaignIdArray(data: CampaignGetEnabledCampaignIdArrayResponse): void {
-    _enabledCampaignIdArrayAccessor.updateOnRequestFailed(null);
+    _enabledCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export async function updateOnMsgCmSetCampaignDesc(data: CmSetCampaignDescResponse): Promise<void> {
-    const info = await getCampaignInfo(data.getCampaignId() ?? 0);
+    const campaignId = data.getCampaignId() ?? 0;
+    const info       = await getCampaignInfo(campaignId);
     if (info) {
-        info.setDescArray(data.getDescArray().concat());
+        const nextInfo = info.clone();
+        nextInfo.setDescArray(data.getDescArray().map(v => v.clone()));
+        setCampaignInfo(campaignId, nextInfo);
     }
 }
 
@@ -227,31 +341,32 @@ export async function updateOnMsgCmSetCampaignEnabled(data: CmSetCampaignEnabled
     const isEnabled     = !!data.getIsEnabled();
     const campaignInfo  = await getCampaignInfo(campaignId);
     if (campaignInfo) {
-        campaignInfo.setIsEnabled(isEnabled);
+        const nextCampaignInfo = campaignInfo.clone();
+        nextCampaignInfo.setIsEnabled(isEnabled);
+        setCampaignInfo(campaignId, nextCampaignInfo);
     }
 
-    const campaignIdArray = await getEnabledCampaignIdArray();
-    if (campaignIdArray == null) {
+    const prevArray = await EnabledCampaignIdArrayResource.load(null);
+    if (prevArray == null) {
         if (isEnabled) {
             setEnabledCampaignIdArray([campaignId]);
         }
-    } else {
-        if (isEnabled) {
-            if (campaignIdArray.indexOf(campaignId) < 0) {
-                campaignIdArray.push(campaignId);
-                campaignIdArray.sort((v1, v2) => v1 - v2);
-            }
-        } else {
-            Helpers_Collection.deleteElementFromList(campaignIdArray, campaignId);
+    } else if (isEnabled) {
+        if (!prevArray.includes(campaignId)) {
+            setEnabledCampaignIdArray([...prevArray, campaignId]);
         }
+    } else if (prevArray.includes(campaignId)) {
+        setEnabledCampaignIdArray(prevArray.filter(id => id !== campaignId));
     }
 }
 
 export async function updateOnMsgCmSetCampaignMapEnabled(data: CmSetCampaignMapEnabledResponse): Promise<void> {
-    const campaignInfo = await getCampaignInfo(data.getCampaignId() ?? 0);
+    const campaignId   = data.getCampaignId() ?? 0;
+    const campaignInfo = await getCampaignInfo(campaignId);
     if (campaignInfo) {
+        const nextCampaignInfo          = campaignInfo.clone();
         const campaignMapId             = data.getCampaignMapId() ?? 0;
-        const enabledCampaignMapIdArray = campaignInfo.getEnabledCampaignMapIdArray();
+        const enabledCampaignMapIdArray = nextCampaignInfo.getEnabledCampaignMapIdArray();
         if (data.getIsEnabled()) {
             if (enabledCampaignMapIdArray.indexOf(campaignMapId) < 0) {
                 enabledCampaignMapIdArray.push(campaignMapId);
@@ -259,6 +374,7 @@ export async function updateOnMsgCmSetCampaignMapEnabled(data: CmSetCampaignMapE
         } else {
             Helpers_Collection.deleteElementFromList(enabledCampaignMapIdArray, campaignMapId);
         }
+        setCampaignInfo(campaignId, nextCampaignInfo);
     }
 }
 
@@ -273,23 +389,33 @@ export async function updateOnMsgCmSetCampaignMapRawData(data: CmSetCampaignMapR
     const campaignMapId     = campaignMapData?.getCampaignMapId() ?? 0;
     const campaignInfo      = await getCampaignInfo(campaignId);
     if (campaignInfo) {
-        Helpers_Collection.deleteElementFromList(campaignInfo.getEnabledCampaignMapIdArray(), campaignMapId);
+        const nextCampaignInfo = campaignInfo.clone();
+        Helpers_Collection.deleteElementFromList(nextCampaignInfo.getEnabledCampaignMapIdArray(), campaignMapId);
+        setCampaignInfo(campaignId, nextCampaignInfo);
     }
 
     await setCampaignMapRawData(campaignId, campaignMapId, mapRawData);
 }
 
 export async function updateOnMsgCmSetCampaignMapExtraText(data: CmSetCampaignMapExtraTextResponse): Promise<void> {
-    const mapRawData = await getCampaignMapRawData(data.getCampaignId() ?? 0, data.getCampaignMapId() ?? 0);
+    const campaignId    = data.getCampaignId() ?? 0;
+    const campaignMapId = data.getCampaignMapId() ?? 0;
+    const mapRawData    = await getCampaignMapRawData(campaignId, campaignMapId);
     if (mapRawData) {
-        mapRawData.setMapExtraText(data.getMapExtraText());
+        const nextMapRawData = mapRawData.clone();
+        nextMapRawData.setMapExtraText(data.getMapExtraText()?.clone() ?? null);
+        _campaignMapRawDataController.setData({ campaignId : campaignId, campaignMapId : campaignMapId }, nextMapRawData, { persist : false });
     }
 }
 
 export async function updateOnMsgCmSetCampaignMapName(data: CmSetCampaignMapNameResponse): Promise<void> {
-    const mapRawData = await getCampaignMapRawData(data.getCampaignId() ?? 0, data.getCampaignMapId() ?? 0);
+    const campaignId    = data.getCampaignId() ?? 0;
+    const campaignMapId = data.getCampaignMapId() ?? 0;
+    const mapRawData    = await getCampaignMapRawData(campaignId, campaignMapId);
     if (mapRawData) {
-        mapRawData.setMapNameArray(data.getNameArray());
+        const nextMapRawData = mapRawData.clone();
+        nextMapRawData.setMapNameArray(data.getNameArray().map(v => v.clone()));
+        _campaignMapRawDataController.setData({ campaignId : campaignId, campaignMapId : campaignMapId }, nextMapRawData, { persist : false });
     }
 }
 
@@ -299,58 +425,56 @@ export async function updateOnMsgCmSetCampaignMapWarEventAction(data: CmSetCampa
         return;
     }
 
-    const mapRawData = await getCampaignMapRawData(data.getCampaignId() ?? 0, data.getCampaignMapId() ?? 0);
+    const campaignId    = data.getCampaignId() ?? 0;
+    const campaignMapId = data.getCampaignMapId() ?? 0;
+    const mapRawData    = await getCampaignMapRawData(campaignId, campaignMapId);
     if (mapRawData) {
-        const actionArray   = mapRawData.createIfNotExistsWarEventFullData().getActionArray();
-        const actionId      = action?.getWeaCommonData()?.getActionId() ?? 0;
-        const index         = actionArray.findIndex(v => (v.getWeaCommonData()?.getActionId() ?? 0) == actionId);
+        const nextMapRawData = mapRawData.clone();
+        const actionArray    = nextMapRawData.createIfNotExistsWarEventFullData().getActionArray();
+        const actionId       = action?.getWeaCommonData()?.getActionId() ?? 0;
+        const index          = actionArray.findIndex(v => (v.getWeaCommonData()?.getActionId() ?? 0) == actionId);
         if (index >= 0) {
             actionArray[index] = action;
         } else {
             actionArray.push(action);
         }
+        _campaignMapRawDataController.setData({ campaignId : campaignId, campaignMapId : campaignMapId }, nextMapRawData, { persist : false });
     }
 }
 
 export async function updateOnMsgCmSetCampaignName(data: CmSetCampaignNameResponse): Promise<void> {
-    const info = await getCampaignInfo(data.getCampaignId() ?? 0);
+    const campaignId = data.getCampaignId() ?? 0;
+    const info       = await getCampaignInfo(campaignId);
     if (info) {
-        info.setNameArray(data.getNameArray().concat());
+        const nextInfo = info.clone();
+        nextInfo.setNameArray(data.getNameArray().map(v => v.clone()));
+        setCampaignInfo(campaignId, nextInfo);
     }
 }
 
 export async function updateOnMsgCmUpdateCampaignDesigners(data: CmUpdateCampaignDesignersResponse): Promise<void> {
-    const campaignInfo = await getCampaignInfo(data.getCampaignId() ?? 0);
+    const campaignId   = data.getCampaignId() ?? 0;
+    const campaignInfo = await getCampaignInfo(campaignId);
     if (campaignInfo != null) {
-        const userIdSet = new Set(campaignInfo.getDesignerUserIdArray());
+        const nextCampaignInfo = campaignInfo.clone();
+        const userIdSet        = new Set(nextCampaignInfo.getDesignerUserIdArray());
         for (const userId of data.getAddUserIdArray()) {
             userIdSet.add(userId);
         }
         for (const userId of data.getDeleteUserIdArray()) {
             userIdSet.delete(userId);
         }
-        campaignInfo.setDesignerUserIdArray([...userIdSet]);
+        nextCampaignInfo.setDesignerUserIdArray([...userIdSet]);
+        setCampaignInfo(campaignId, nextCampaignInfo);
     }
 }
 
 export async function updateOnMsgCmSetExtraLink(data: CmSetExtraLinkResponse): Promise<void> {
-    (await getCampaignInfo(data.getCampaignId() ?? 0))?.setExtraLink(data.getExtraLink());
-}
-
-function createCampaignMapLeaderboardAccessor(campaignId: number) {
-    return new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, LeaderboardLbCampaignMapSingleData[]>({
-        reqData : campaignMapId => Campaigns_Mains_Gateway.reqCampaignGetCampaignMapLeaderboard(campaignId, campaignMapId),
-    });
-}
-function getCampaignMapLeaderboardAccessor(campaignId: number) {
-    return _campaignMapLeaderboardAccessorArray[campaignId] ??= createCampaignMapLeaderboardAccessor(campaignId);
-}
-
-function createCampaignMapRawDataAccessor(campaignId: number) {
-    return new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MapRawData>({
-        reqData : campaignMapId => Campaigns_Mains_Gateway.reqCampaignGetMapRawData(campaignId, campaignMapId),
-    });
-}
-function getCampaignMapRawDataAccessor(campaignId: number) {
-    return _campaignMapRawDataAccessorArray[campaignId] ??= createCampaignMapRawDataAccessor(campaignId);
+    const campaignId   = data.getCampaignId() ?? 0;
+    const campaignInfo = await getCampaignInfo(campaignId);
+    if (campaignInfo != null) {
+        const nextCampaignInfo = campaignInfo.clone();
+        nextCampaignInfo.setExtraLink(data.getExtraLink());
+        setCampaignInfo(campaignId, nextCampaignInfo);
+    }
 }

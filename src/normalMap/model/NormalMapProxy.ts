@@ -4,7 +4,6 @@ import {
     Helpers_Misc,
     Networks_MessageCodes,
     NormalMap_Model_NormalMapModel,
-    type Egret_Egret,
 } from "../../internal.ts";
 import type { MapSimpleDialogue } from "../../proto/schema/CommonProto/Map/MapSimpleDialogue.ts";
 import type { MapTagSingleData } from "../../proto/schema/CommonProto/Map/MapTag/MapTagSingleData.ts";
@@ -48,8 +47,7 @@ export function reqMapGetMapTag(): void {
         },
     });
 }
-function _onMsgMapGetMapTag(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMapGetMapTag"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMapGetMapTag(data: Networks_Manager.ResponseMapping["MsgMapGetMapTag"]): void {
     if (!data.getErrorCode()) {
         NormalMap_Model_NormalMapModel.setMapTag(Helpers_Misc.getExisted(data.getMapTag()));
         Notifications_Dispatcher.dispatch("MsgMapGetMapTag", { msg: data });
@@ -64,8 +62,7 @@ export function reqNormalMapGetAllEnabledBriefDataVersions(): void {
         }, 
     });
 }
-async function _onMsgNormalMapGetAllEnabledBriefDataVersions(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgNormalMapGetAllEnabledBriefDataVersions"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgNormalMapGetAllEnabledBriefDataVersions(data: Networks_Manager.ResponseMapping["MsgNormalMapGetAllEnabledBriefDataVersions"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data);
         Notifications_Dispatcher.dispatch("MsgNormalMapGetAllEnabledBriefDataVersions", { msg: data });
@@ -81,8 +78,7 @@ export function reqNormalMapGetBriefData(normalMapId: number): void {
         }, 
     });
 }
-async function _onMsgNormalMapGetBriefData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefData"]>): Promise<void> {
-    const data  = Helpers_Misc.getExisted(e.data);
+async function _onMsgNormalMapGetBriefData(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefData"]): Promise<void> {
     if (data.getErrorCode()) {
         NormalMap_Model_NormalMapModel.updateOnFailedMsgNormalMapGetBriefData(data);
     } else {
@@ -100,8 +96,7 @@ export function reqNormalMapGetBriefDataArray(normalMapIdArray: number[]): void 
         }, 
     });
 }
-async function _onMsgNormalMapGetBriefDataArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]>): Promise<void> {
-    const data  = Helpers_Misc.getExisted(e.data);
+async function _onMsgNormalMapGetBriefDataArray(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray(data);
         Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataArray", { msg: data });
@@ -117,8 +112,7 @@ export function reqNormalMapGetBriefDataVersion(normalMapId: number): void {
         }, 
     });
 }
-async function _onMsgNormalMapGetBriefDataVersion(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]>): Promise<void> {
-    const data  = Helpers_Misc.getExisted(e.data);
+async function _onMsgNormalMapGetBriefDataVersion(data: Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]): Promise<void> {
     if (data.getErrorCode()) {
         NormalMap_Model_NormalMapModel.updateOnFailedMsgNormalMapGetBriefDataVersion(data);
     } else {
@@ -136,8 +130,7 @@ export function reqGetMapRawData(normalMapId: number): void {
         }, 
     });
 }
-async function _onMsgMapGetRawData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMapGetRawData"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMapGetRawData(data: Networks_Manager.ResponseMapping["MsgMapGetRawData"]): Promise<void> {
     if (data.getErrorCode()) {
         NormalMap_Model_NormalMapModel.updateOnFailedMsgMapGetRawData(data);
     } else {
@@ -157,8 +150,7 @@ export function reqMmAddIgnoredReviewingMap(designerUserId: number, slotIndex: n
         },
     });
 }
-function _onMsgMmAddIgnoredReviewingMap(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmAddIgnoredReviewingMap"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmAddIgnoredReviewingMap(data: Networks_Manager.ResponseMapping["MsgMmAddIgnoredReviewingMap"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmAddIgnoredReviewingMap", { msg: data });
     }
@@ -179,8 +171,7 @@ export function reqMmSetWarRuleAvailability({ normalMapId, ruleId, availability 
         },
     });
 }
-async function _onMsgMmSetWarRuleAvailability(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetWarRuleAvailability"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmSetWarRuleAvailability(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleAvailability"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleAvailability(data);
         Notifications_Dispatcher.dispatch("MsgMmSetWarRuleAvailability", { msg: data });
@@ -197,8 +188,7 @@ export function reqMmSetMapEnabled(normalMapId: number, isEnabled: boolean): voi
         },
     });
 }
-function _onMsgMmSetMapEnabled(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetMapEnabled"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmSetMapEnabled(data: Networks_Manager.ResponseMapping["MsgMmSetMapEnabled"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmSetMapEnabled", { msg: data });
     }
@@ -209,8 +199,7 @@ export function reqMmGetReviewingMaps(): void {
         MsgMmGetReviewingMaps : { c : {} },
     });
 }
-function _onMsgMmGetReviewingMaps(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmGetReviewingMaps(data: Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]): void {
     if (!data.getErrorCode()) {
         NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps(data.getMaps());
         Notifications_Dispatcher.dispatch("MsgMmGetReviewingMaps", { msg: data });
@@ -236,8 +225,7 @@ export function reqMmReviewMap({ designerUserId, slotIndex, modifiedTime, isAcce
         },
     });
 }
-function _onMsgMmReviewMap(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmReviewMap"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmReviewMap(data: Networks_Manager.ResponseMapping["MsgMmReviewMap"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmReviewMap", { msg: data });
     }
@@ -253,8 +241,7 @@ export function reqMmSetMapTagIdFlags(normalMapId: number, mapTagIdFlags: number
         }, 
     });
 }
-async function _onMsgMmSetMapTagIdFlags(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetMapTagIdFlags"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmSetMapTagIdFlags(data: Networks_Manager.ResponseMapping["MsgMmSetMapTagIdFlags"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapTagIdFlags(data);
         Notifications_Dispatcher.dispatch("MsgMmSetMapTagIdFlags", { msg: data });
@@ -271,8 +258,7 @@ export function reqMmSetMapName(normalMapId: number, mapNameArray: LanguageText[
         }, 
     });
 }
-async function _onMsgMmSetMapName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetMapName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmSetMapName(data: Networks_Manager.ResponseMapping["MsgMmSetMapName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmSetMapName(data);
         Notifications_Dispatcher.dispatch("MsgMmSetMapName", { msg: data });
@@ -289,8 +275,7 @@ export function reqMmAddWarRule(normalMapId: number, templateWarRule: TemplateWa
         },
     });
 }
-async function _onMsgMmAddWarRule(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmAddWarRule"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmAddWarRule(data: Networks_Manager.ResponseMapping["MsgMmAddWarRule"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmAddWarRule(data);
         Notifications_Dispatcher.dispatch("MsgMmAddWarRule", { msg: data });
@@ -307,8 +292,7 @@ export function reqMmAddWarEvent(normalMapId: number, incrementalWarEventFullDat
         },
     });
 }
-async function _onMsgMmAddWarEvent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmAddWarEvent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmAddWarEvent(data: Networks_Manager.ResponseMapping["MsgMmAddWarEvent"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmAddWarEvent", { msg: data });
     }
@@ -329,8 +313,7 @@ export function reqMmSubmitMapSimpleDialogue(
         },
     });
 }
-function _onMsgMmSubmitMapSimpleDialogue(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSubmitMapSimpleDialogue"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmSubmitMapSimpleDialogue(data: Networks_Manager.ResponseMapping["MsgMmSubmitMapSimpleDialogue"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmSubmitMapSimpleDialogue", { msg: data });
     }
@@ -345,8 +328,7 @@ export function reqMmDeleteRedundantWarEvent(normalMapId: number): void {
         },
     });
 }
-async function _onMsgMmDeleteRedundantWarEvent(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmDeleteRedundantWarEvent"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmDeleteRedundantWarEvent(data: Networks_Manager.ResponseMapping["MsgMmDeleteRedundantWarEvent"]): Promise<void> {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmDeleteRedundantWarEvent", { msg: data });
     }
@@ -362,8 +344,7 @@ export function reqMmDeleteWarRule(normalMapId: number, ruleId: number): void {
         },
     });
 }
-async function _onMsgMmDeleteWarRule(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmDeleteWarRule"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmDeleteWarRule(data: Networks_Manager.ResponseMapping["MsgMmDeleteWarRule"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmDeleteWarRule(data);
         Notifications_Dispatcher.dispatch("MsgMmDeleteWarRule", { msg: data });
@@ -381,8 +362,7 @@ export function reqMmSetWarRuleName(normalMapId: number, ruleId: number, ruleNam
         },
     });
 }
-async function _onMsgMmSetWarRuleName(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetWarRuleName"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmSetWarRuleName(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleName"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleName(data);
         Notifications_Dispatcher.dispatch("MsgMmSetWarRuleName", { msg: data });
@@ -400,8 +380,7 @@ export function reqMmSetWarRuleFixedTileTheme(normalMapId: number, ruleId: numbe
         },
     });
 }
-async function _onMsgMmSetWarRuleFixedTileTheme(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetWarRuleFixedTileTheme"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgMmSetWarRuleFixedTileTheme(data: Networks_Manager.ResponseMapping["MsgMmSetWarRuleFixedTileTheme"]): Promise<void> {
     if (!data.getErrorCode()) {
         await NormalMap_Model_NormalMapModel.updateOnMsgMmSetWarRuleFixedTileTheme(data);
         Notifications_Dispatcher.dispatch("MsgMmSetWarRuleFixedTileTheme", { msg: data });
@@ -417,8 +396,7 @@ export function reqMmSetMapTagSingleData(data: MapTagSingleData): void {
         },
     });
 }
-function _onMsgMmSetMapTagSingleData(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgMmSetMapTagSingleData"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgMmSetMapTagSingleData(data: Networks_Manager.ResponseMapping["MsgMmSetMapTagSingleData"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgMmSetMapTagSingleData", { msg: data });
     }

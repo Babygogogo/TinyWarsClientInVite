@@ -135,7 +135,7 @@ const runtime = (async () => {
     GamePanels_Manager: {
       openPanel(panel, data) { openedPanels.push({ panel, data }) },
       closePanel(panel) { closedPanels.push(panel) },
-      getRunningPanel: () => null,
+      checkIsPanelOpen: () => false,
     },
     Lang_Constants: { UndefinedError: 'ERR' },
     Lang_TextType: { TextType: new Proxy({}, { get: (_t, key) => String(key) }) },
@@ -155,6 +155,7 @@ const runtime = (async () => {
     Ui_Components_UiListItemRenderer: { UiListItemRenderer: MockUiListItemRenderer },
     Ui_Types_UiVerticalAlign: { UiVerticalAlign: { Top: 0, Middle: 1, Bottom: 2 } },
     Users_Model: { getSelfUserId: () => 2000101 },
+    Logger: { warn: () => {}, log: () => {}, error: () => {} },
     SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: () => null },
     LocalData_Storage: {
       StoreRlwMapRawData: {
@@ -181,7 +182,7 @@ const runtime = (async () => {
       dispatch(type, payload) {
         dispatched.push({ type, payload })
         for (const l of notifyListeners) {
-          if (l.type === type) l.callback.call(l.thisObj, { data: payload })
+          if (l.type === type) l.callback.call(l.thisObj, payload)
         }
       },
     },
@@ -200,9 +201,14 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
+    ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],
     ['RogueLike_Utils', 'rogueLike/Utils'],
     ['RogueLike_Mains_Gateway', 'rogueLike/mains/Gateway'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
     ['RogueLike_Mains_Provider', 'rogueLike/mains/Provider'],
     ['RogueLike_Managements_Gateway', 'rogueLike/managements/Gateway'],
     ['RogueLike_Managements_Provider', 'rogueLike/managements/Provider'],
@@ -217,7 +223,7 @@ const runtime = (async () => {
     const context = {
       exports: {},
       require(specifier) {
-        if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+        if (/\/internal(?:Legacy)?(?:\.ts)?$/.test(specifier)) return internal
         assert.match(specifier, /\/proto\//)
         return proto
       },
@@ -226,6 +232,7 @@ const runtime = (async () => {
     internal[name] = context.exports
   }
 
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
   internal.RogueLike_Mains_Gateway.init()
   internal.RogueLike_Mains_Provider.init()
   internal.RogueLike_Managements_Gateway.init()
@@ -396,23 +403,23 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
       { levelId: 2, stageIndex: 1 },
     ],
   })
-  registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo)({
-    data: proto.MsgRlwGetCampaignInfoS.fromJson({
+  registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo)(
+    proto.MsgRlwGetCampaignInfoS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       campaignInfo: campaignInfo.toJson(),
     }),
-  })
+  )
 
   // MsgRmCreateLevel updates levelStageArray with stageIndex
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmCreateLevel)({
-    data: proto.MsgRmCreateLevelS.fromJson({
+  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmCreateLevel)(
+    proto.MsgRmCreateLevelS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 2,
     }),
-  })
+  )
   const cachedAfterCreate = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterCreate, 3), 2)
 
@@ -420,14 +427,14 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
   internal.RogueLike_Managements_Gateway.reqRmSetLevelStageIndex(9, 3, 5)
   assert.equal(sentMessages.at(-1).MsgRmSetLevelStageIndex.c.stageIndex, 5)
 
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex)({
-    data: proto.MsgRmSetLevelStageIndexS.fromJson({
+  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex)(
+    proto.MsgRmSetLevelStageIndexS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 5,
     }),
-  })
+  )
   const cachedAfterSet = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterSet, 3), 5)
   assert.ok(dispatched.some(e => e.type === 'MsgRmSetLevelStageIndex'))

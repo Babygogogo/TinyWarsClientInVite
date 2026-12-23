@@ -25,6 +25,7 @@ const runtime = (async () => {
     Users_Model: { getSelfUserId: () => 42 },
     Notifications_Dispatcher: { dispatch() {} },
     Helpers_Collection: {
+      checkIsSameList: (a, b) => a.length === b.length && a.every((v, i) => v == b[i]),
       checkIsSameSet: (a, b) => a.size === b.size && [...a].every(v => b.has(v)),
       pickRandomElement: arr => arr[0],
     },

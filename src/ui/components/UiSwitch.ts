@@ -8,7 +8,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
     type Ui_Interfaces_IUiSwitch,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const TweenTime = 100;
 

@@ -4,7 +4,6 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
-    Graphics_Utils,
     Helpers_Compatibility,
     Helpers_Gzip,
     Helpers_PointerInput,
@@ -12,8 +11,8 @@ import {
     Lang_Utils,
     LocalData_DeprecatedStorage,
     LocalData_Storage,
-    Notifications_Dispatcher,
     Sounds_SoundPlayer,
+    Stages_EgretHost,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -25,7 +24,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 import { MapEditorData } from "../../proto/schema/CommonProto/Map/MapEditorData.ts";
 
 export type OpenData = void;
@@ -74,7 +73,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         this._updateComponentsForLanguage();
         this._initListLanguage();
-        this._labelWebGl.setIsVisible(!Graphics_Utils.checkIsWebGl());
+        this._labelWebGl.setIsVisible(!Stages_EgretHost.checkIsWebGl());
 
         // if (Config.ConfigManager.getLatestConfigVersion()) {
         //     this._initGroupUnits();
@@ -336,11 +335,7 @@ class LanguageRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        if (Lang_Utils.getCurrentLanguageType() !== languageType) {
-            Lang_Utils.setCurrentLanguageType(languageType);
-            LocalData_Storage.setLanguageType(languageType);
-            Notifications_Dispatcher.dispatch("LanguageChanged");
-        }
+        Lang_Utils.changeLanguageType(languageType);
     }
 
     private _updateCurrentState(): void {

@@ -31,7 +31,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 const CONFIRM_INTERVAL_MS = 5000;
 
@@ -135,8 +135,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyMsgSpmCreateScw(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgSpmCreateScw"]>): void {
-        const data = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgSpmCreateScw(payload: Notifications_Mapping.Mapping["MsgSpmCreateScw"]): void {
+        const data = payload.msg;
         Helpers_GameFlow.gotoSinglePlayerWar({
             warData       : Helpers_Misc.getExisted(data.getWarData()),
             slotExtraData : Helpers_Misc.getExisted(data.getExtraData()),

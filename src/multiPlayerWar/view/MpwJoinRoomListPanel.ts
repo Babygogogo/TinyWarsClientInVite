@@ -37,7 +37,7 @@ import {
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
     Timer_TimerModel,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export interface OpenData {
     preferredRoomType   : MultiPlayerRooms_Constants.MultiPlayerRoomType;
@@ -145,54 +145,54 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onNotifyMsgMcrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMcrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         this.closePanel();
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrRoomInfoPanel, { roomId });
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
-    private _onNotifyMsgMcrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrGetRoomStaticInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgMcrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgMcrGetRoomStaticInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr, (data.msg).getRoomId() ?? 0);
     }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMcrGetRoomPlayerInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgMcrGetRoomPlayerInfo(data: Notifications_Mapping.Mapping["MsgMcrGetRoomPlayerInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr, (data.msg).getRoomId() ?? 0);
     }
     private _onNotifyMsgMcrGetJoinableRoomIdArray(): void {
         this._hasReceivedMcrData = true;
         this._updateGroupRoomList();
     }
 
-    private _onNotifyMsgCcrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgCcrJoinRoom(payload: Notifications_Mapping.Mapping["MsgCcrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         this.closePanel();
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrRoomInfoPanel, { roomId });
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
-    private _onNotifyMsgCcrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgCcrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgCcrGetRoomStaticInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr, (data.msg).getRoomId() ?? 0);
     }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgCcrGetRoomPlayerInfo(data: Notifications_Mapping.Mapping["MsgCcrGetRoomPlayerInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr, (data.msg).getRoomId() ?? 0);
     }
     private _onNotifyMsgCcrGetJoinableRoomIdArray(): void {
         this._hasReceivedCcrData = true;
         this._updateGroupRoomList();
     }
 
-    private _onNotifyMsgMfrJoinRoom(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrJoinRoom"]>): void {
-        const data      = (Helpers_Misc.getExisted(e.data)).msg;
+    private _onNotifyMsgMfrJoinRoom(payload: Notifications_Mapping.Mapping["MsgMfrJoinRoom"]): void {
+        const data      = payload.msg;
         const roomId    = Helpers_Misc.getExisted(data.getRoomId());
         this.closePanel();
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrRoomInfoPanel, { roomId });
         FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0069, roomId));
     }
-    private _onNotifyMsgMfrGetRoomStaticInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrGetRoomStaticInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgMfrGetRoomStaticInfo(data: Notifications_Mapping.Mapping["MsgMfrGetRoomStaticInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr, (data.msg).getRoomId() ?? 0);
     }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(e: Egret_Egret.Event<Notifications_Mapping.Mapping["MsgMfrGetRoomPlayerInfo"]>): void {
-        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr, ((Helpers_Misc.getExisted(e.data)).msg).getRoomId() ?? 0);
+    private _onNotifyMsgMfrGetRoomPlayerInfo(data: Notifications_Mapping.Mapping["MsgMfrGetRoomPlayerInfo"]): void {
+        this._checkAndUpdateComponentsForTargetRoomInfo(MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr, (data.msg).getRoomId() ?? 0);
     }
     private _onNotifyMsgMfrGetJoinableRoomIdArray(): void {
         this._hasReceivedMfrData = true;
@@ -240,12 +240,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 MultiCustomRoom_Model_McrProxy.reqMcrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });
@@ -270,12 +270,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 CoopCustomRoom_Model_CcrProxy.reqCcrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });
@@ -300,12 +300,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                         charRestrict : `0-9`,
                         maxChars     : Wars_Constants.Misc.MaxPasswordLength,
                         isAutoClose  : false,
-                        callback     : panel => {
-                            if (panel.getInputText() !== password) {
+                        callback     : (text, closePanel) => {
+                            if (text !== password) {
                                 FloatText.showLang(Lang_TextType.TextType.A0017);
                             } else {
                                 MultiFreeRoom_Model_MfrProxy.reqMfrJoinRoom(roomId);
-                                panel.closePanel();
+                                closePanel();
                             }
                         },
                     });

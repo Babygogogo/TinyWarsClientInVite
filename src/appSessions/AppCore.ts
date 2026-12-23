@@ -1,0 +1,441 @@
+import {
+    AppSessions_ActiveWarStore,
+    AppSessions_AuthUserStore,
+    AppSessions_DomainReadModelRegistry,
+    AppSessions_LangStore,
+    AppSessions_LocalSettingsController,
+    AppSessions_LocalSettingsStore,
+    AppSessions_NavigationOverlayCoordinator,
+    AppSessions_NavigationStore,
+    AppSessions_NetworkStore,
+    AppSessions_SessionDraftStore,
+    AppSessions_WarSessionController,
+    AutoTourneys_Mains_Gateway,
+    AutoTourneys_Rooms_Gateway,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    Broadcasts_Gateway,
+    Campaigns_Mains_Gateway,
+    Campaigns_Managements_Gateway,
+    ChangeLogs_Gateway,
+    Chat_Constants,
+    Chat_Gateway,
+    Common_Model_CommonModel,
+    Common_Model_CommonProxy,
+    CoopCustomRoom_Model_CcrProxy,
+    GameConfigs_Gateway,
+    GameConfigs_Provider,
+    Gm_Model_GmProxy,
+    HalfwayReplayWar_Model_HrwModel,
+    Helpers_Compatibility,
+    Helpers_GameFlow,
+    Keyboard_KbManager,
+    Lang_CommonText,
+    Lang_TextType,
+    Lang_Utils,
+    Leaderboard_Model_LeaderboardProxy,
+    LocalData_DeprecatedStorage,
+    LocalData_Storage,
+    Mail_Model_MailProxy,
+    MapEditor_Models_MeModel,
+    MapEditor_Models_MeProxy,
+    MultiCustomRoom_Model_McrProxy,
+    MultiFreeRoom_Model_MfrProxy,
+    MultiMatchRoom_Model_MmrProxy,
+    MultiPlayerWar_Model_MpwModel,
+    MultiPlayerWar_Model_MpwProxy,
+    MultiRankRoom_Model_MrrProxy,
+    Networks_Manager,
+    Networks_MessageCodes,
+    NormalMap_Model_NormalMapModel,
+    NormalMap_Model_NormalMapProxy,
+    Notifications_Dispatcher,
+    type Notifications_Mapping,
+    type Notifications_Types,
+    ReplayWar_Model_RwModel,
+    ReplayWar_Model_RwProxy,
+    RogueLike_Mains_Gateway,
+    RogueLike_Mains_Provider,
+    RogueLike_Managements_Gateway,
+    SinglePlayerMode_Model_SpmModel,
+    SinglePlayerMode_Model_SpmProxy,
+    SinglePlayerWars_ProviderForDualWars,
+    SinglePlayerWars_ProviderForUnifiedWar,
+    Timer_TimerModel,
+    Timer_TimerProxy,
+    UiBridges_AppUiBridge,
+    Users_Constants,
+    Users_Model,
+    Users_Proxy,
+    Utils_ServerErrorCode,
+    Wars_Constants,
+    WatchWar_Model_WwProxy,
+} from "../internal.ts";
+
+export interface AppCoreBootstrapOptions {
+    initLangText?               : () => Promise<void>;
+    onLangTextError?            : (error: unknown) => void;
+    onStorageReady?             : () => Promise<void> | void;
+    onBeforeFirstLoginScene?    : () => Promise<void> | void;
+    installGlobalErrorHandlers? : boolean;
+    autoConnectNetwork?         : boolean;
+    applyScreenOrientation?     : boolean;
+    /**
+     * 为 true 时，首次 Login -> Lobby 跳转必须等待外部调用 setUiReady(true)。
+     * 默认为 false（不阻塞，适用于未来 React-First 壳）。
+     */
+    requireUiReadyForLobby?     : boolean;
+    /**
+     * 为 true 时启用浏览器返回拦截提示（preventBrowserBack）。
+     * 默认为 false（适用于未来带 URL 路由的 React-First 壳）。
+     */
+    preventBrowserBack?         : boolean;
+}
+
+const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
+    { type : "NetworkConnected",             callback : _onNotifyNetworkConnected },
+    { type : "NetworkDisconnected",          callback : _onNotifyNetworkDisconnected },
+    { type : "MsgUserLogin",                 callback : _onMsgUserLogin },
+    { type : "MsgUserLoginFailed",           callback : _onMsgUserLoginFailed },
+    { type : "MsgUserSilentLogin",           callback : _onMsgUserSilentLogin },
+    { type : "MsgUserSilentLoginFailed",     callback : _onMsgUserSilentLoginFailed },
+    { type : "MsgUserLogout",                callback : _onMsgUserLogout },
+    { type : "MsgCommonLatestConfigVersion", callback : _onMsgCommonLatestConfigVersion },
+];
+
+let _requireUiReadyForLobby                                           = false;
+let _isUiReady                                                        = false;
+let _hasOnceWentToLobby                                               = false;
+let _removeNetListeners: (() => void) | null                          = null;
+let _removeNotifyListeners: (() => void) | null                       = null;
+let _unhandledRejectionHandler: ((err: PromiseRejectionEvent) => void) | null = null;
+let _didInstallWindowOnError                                          = false;
+let _didSetFeedbackHandler                                            = false;
+let _uninstallWarSessionController: (() => void) | null               = null;
+let _uninstallOverlayCoordinator: (() => void) | null                 = null;
+
+function _getNetEvents(): Networks_Manager.MsgListener[] {
+    return [
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCommonServerDisconnect, callback : _onMsgCommonServerDisconnect },
+    ];
+}
+
+export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
+    _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
+    const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
+    try {
+        await initLangText();
+    } catch (error) {
+        if (options.onLangTextError) {
+            options.onLangTextError(error);
+            return;
+        }
+        throw error;
+    }
+
+    if (options.installGlobalErrorHandlers !== false) {
+        _initListenerForWindowOnError();
+    }
+
+    Networks_Manager.checkAndOverrideGameVersion();
+    Keyboard_KbManager.init();
+    Helpers_Compatibility.init({
+        preventBrowserBack : options.preventBrowserBack === true,
+    });
+    _removeNetListeners?.();
+    _removeNetListeners = Networks_Manager.addListeners(_getNetEvents());
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, null);
+
+    await Promise.all([
+        LocalData_Storage.init(),
+        LocalData_DeprecatedStorage.init(),
+    ]);
+    LocalData_Storage.syncGlobalSettingsToStore();
+
+    await options.onStorageReady?.();
+
+    if (options.applyScreenOrientation !== false) {
+        try {
+            if (typeof window !== "undefined") {
+                window.TW_APK_INJECT?.setScreenOrientation(LocalData_Storage.getScreenOrientation());
+            }
+        } catch {
+            // nothing to do
+        }
+    }
+
+    Lang_Utils.init();
+    GameConfigs_Gateway.init();
+    GameConfigs_Provider.init();
+    _didSetFeedbackHandler = true;
+    Networks_Manager.setFeedbackHandler({
+        onSendWhileDisconnected : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0014)),
+        onConnected             : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0007)),
+        onReconnecting          : () => UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008)),
+        onServerError           : errorCode => UiBridges_AppUiBridge.showToast(Lang_Utils.getErrorText(errorCode)),
+    });
+    if (options.autoConnectNetwork !== false) {
+        Networks_Manager.init();
+    }
+
+    MultiPlayerWar_Model_MpwProxy.init();
+    MultiPlayerWar_Model_MpwModel.init();
+    Timer_TimerProxy.init();
+    Timer_TimerModel.init();
+    Users_Proxy.init();
+    Users_Model.init();
+    NormalMap_Model_NormalMapProxy.init();
+    NormalMap_Model_NormalMapModel.init();
+    MultiCustomRoom_Model_McrProxy.init();
+    MultiRankRoom_Model_MrrProxy.init();
+    MultiMatchRoom_Model_MmrProxy.init();
+    MultiFreeRoom_Model_MfrProxy.init();
+    CoopCustomRoom_Model_CcrProxy.init();
+    WatchWar_Model_WwProxy.init();
+    ReplayWar_Model_RwProxy.init();
+    ReplayWar_Model_RwModel.init();
+    HalfwayReplayWar_Model_HrwModel.init();
+    SinglePlayerMode_Model_SpmProxy.init();
+    SinglePlayerMode_Model_SpmModel.init();
+    SinglePlayerWars_ProviderForUnifiedWar.init();
+    SinglePlayerWars_ProviderForDualWars.init();
+    MapEditor_Models_MeProxy.init();
+    MapEditor_Models_MeModel.init();
+    Chat_Gateway.init();
+    Common_Model_CommonProxy.init();
+    Common_Model_CommonModel.init();
+    Broadcasts_Gateway.init();
+    ChangeLogs_Gateway.init();
+    Mail_Model_MailProxy.init();
+    Leaderboard_Model_LeaderboardProxy.init();
+    AutoTourneys_Mains_Gateway.init();
+    AutoTourneys_Rooms_Gateway.init();
+    Campaigns_Mains_Gateway.init();
+    Campaigns_Managements_Gateway.init();
+    RogueLike_Mains_Gateway.init();
+    RogueLike_Mains_Provider.init();
+    RogueLike_Managements_Gateway.init();
+    Gm_Model_GmProxy.init();
+
+    _uninstallWarSessionController?.();
+    _uninstallWarSessionController = AppSessions_WarSessionController.install();
+
+    _uninstallOverlayCoordinator?.();
+    _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
+
+    await options.onBeforeFirstLoginScene?.();
+    Helpers_GameFlow.gotoLogin();
+}
+
+export function setUiReady(isReady: boolean): void {
+    _isUiReady = isReady;
+    if (_isUiReady) {
+        _tryFirstGoToLobby();
+    }
+}
+
+export function getIsUiReady(): boolean {
+    return _isUiReady;
+}
+
+export function markEnteredLobby(): void {
+    _hasOnceWentToLobby = true;
+}
+
+export function resetForTest(): void {
+    _requireUiReadyForLobby = false;
+    _isUiReady = false;
+    _hasOnceWentToLobby = false;
+
+    _removeNetListeners?.();
+    _removeNetListeners = null;
+
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = null;
+
+    _uninstallWarSessionController?.();
+    _uninstallWarSessionController = null;
+    AppSessions_WarSessionController.resetForTest();
+
+    _uninstallOverlayCoordinator?.();
+    _uninstallOverlayCoordinator = null;
+    AppSessions_NavigationOverlayCoordinator.resetForTest();
+
+    Helpers_Compatibility.disablePreventBrowserBack();
+
+    if (typeof window !== "undefined") {
+        if ((_unhandledRejectionHandler != null) && (typeof window.removeEventListener === "function")) {
+            window.removeEventListener("unhandledrejection", _unhandledRejectionHandler);
+        }
+        if (_didInstallWindowOnError) {
+            window.onerror = null;
+        }
+    }
+    _unhandledRejectionHandler = null;
+    _didInstallWindowOnError = false;
+
+    if (_didSetFeedbackHandler) {
+        Networks_Manager.setFeedbackHandler(null);
+        _didSetFeedbackHandler = false;
+    }
+
+    AppSessions_NetworkStore.reset();
+    AppSessions_LangStore.reset();
+    AppSessions_AuthUserStore.reset();
+    AppSessions_LocalSettingsStore.reset();
+    AppSessions_LocalSettingsController.resetForTest();
+    AppSessions_SessionDraftStore.resetForTest();
+    AppSessions_NavigationStore.resetForTest();
+    AppSessions_ActiveWarStore.reset();
+    AppSessions_DomainReadModelRegistry.resetAllForTest();
+}
+
+function _checkCanFirstGoToLobby(): boolean {
+    return (!_hasOnceWentToLobby)
+        && (Users_Model.getIsLoggedIn())
+        && ((!_requireUiReadyForLobby) || (_isUiReady));
+}
+
+function _tryFirstGoToLobby(): boolean {
+    if (!_checkCanFirstGoToLobby()) {
+        return false;
+    }
+
+    _hasOnceWentToLobby = true;
+    Helpers_GameFlow.gotoLobby();
+    return true;
+}
+
+function _onNotifyNetworkConnected(): void {
+    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        const account = Users_Model.getSelfAccount();
+        if ((account != null) && (account.length > 0)) {
+            const password = Users_Model.getSelfPassword()
+                ?? (LocalData_Storage.getAccount() === account ? (LocalData_Storage.getPassword() || null) : null);
+            if ((password != null) && (password.length > 0)) {
+                Users_Model.setSelfPassword(password);
+                Users_Proxy.reqLogin(account, password, true);
+                return;
+            }
+        } else {
+            const silentToken = Users_Model.getSelfSilentLoginToken();
+            if (silentToken != null) {
+                Users_Proxy.reqUserSilentLogin(silentToken, true);
+                return;
+            }
+        }
+
+        _resetToLogin();
+    }
+}
+
+function _onNotifyNetworkDisconnected(): void {
+    AppSessions_DomainReadModelRegistry.handleNetworkDisconnected();
+}
+
+function _onMsgCommonServerDisconnect(): void {
+    // _hasOnceWentToLobby = false;
+    // UserModel.clearLoginInfo();
+    // gotoLogin();
+
+    UiBridges_AppUiBridge.showAlert({
+        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+        getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0020),
+    });
+}
+
+function _onMsgUserLogin(): void {
+    if (!_tryFirstGoToLobby()) {
+        const mcwWar = MultiPlayerWar_Model_MpwModel.getWar();
+        if (mcwWar) {
+            MultiPlayerWar_Model_MpwProxy.reqMpwCommonSyncWar(mcwWar, Wars_Constants.SyncRequestTypeId.ReconnectionRequest);
+        }
+        void RogueLike_Mains_Provider.recoverOnReconnect();
+    }
+}
+
+function _onMsgUserSilentLogin(): void {
+    _onMsgUserLogin();
+}
+
+function _onMsgUserLoginFailed(data: Notifications_Mapping.Mapping["MsgUserLoginFailed"]): void {
+    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        const errorCode = data?.msg.getErrorCode();
+        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004) {
+            _resetToLogin();
+        }
+    }
+}
+
+function _onMsgUserSilentLoginFailed(data: Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]): void {
+    if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        const errorCode = data?.msg.getErrorCode();
+        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000) {
+            _resetToLogin();
+        }
+    }
+}
+
+function _onMsgUserLogout(): void {
+    _resetToLogin();
+}
+
+function _resetToLogin(): void {
+    _hasOnceWentToLobby = false;
+    Users_Model.updateOnMsgUserLogout();
+    AppSessions_DomainReadModelRegistry.handleUserLogout();
+    RogueLike_Mains_Provider.resetUserSaveCache();
+    Helpers_GameFlow.gotoLogin();
+}
+
+function _onMsgCommonLatestConfigVersion(): void {
+    _tryFirstGoToLobby();
+}
+
+function _initListenerForWindowOnError(): void {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    _didInstallWindowOnError = true;
+    window.onerror = (message, filename, row, col, err) => {
+        if (err) {
+            _showErrorText(`ErrorCode: ${(err as AuxiliaryTypes_AuxiliaryTypes.CustomError).errorCode ?? `--`} \n${message} \n${err.stack ?? "No available call stack."}`);
+        } else {
+            _showErrorText(`Unknown error.`);
+        }
+    };
+
+    if (typeof window.addEventListener === "function") {
+        if ((_unhandledRejectionHandler != null) && (typeof window.removeEventListener === "function")) {
+            window.removeEventListener("unhandledrejection", _unhandledRejectionHandler);
+        }
+        _unhandledRejectionHandler = (err) => {
+            const reason = err.reason;
+            if (reason instanceof Error) {
+                _showErrorText(`ErrorCode: ${(reason as AuxiliaryTypes_AuxiliaryTypes.CustomError).errorCode ?? `--`} \nname: ${reason.name} \nmessage: ${reason.message} \nstack: ${reason.stack ?? "No available call stack."}`);
+            } else if ((typeof reason === `object`) && (reason !== null)) {
+                let errorText: string;
+                try {
+                    errorText = JSON.stringify(reason);
+                } catch {
+                    errorText = Object.prototype.toString.call(reason);
+                }
+                _showErrorText(`Unhandled rejection, reason object: \n${errorText}`);
+            } else {
+                _showErrorText(`Unhandled rejection. \ntype: ${typeof reason} \nreason: ${reason}`);
+            }
+        };
+        window.addEventListener("unhandledrejection", _unhandledRejectionHandler);
+    }
+}
+
+function _showErrorText(text: string): void {
+    console.warn(text);
+    UiBridges_AppUiBridge.showError(text);
+    Chat_Gateway.reqChatAddMessage(
+        text.substring(0, Chat_Constants.Common.MaxErrorLength),
+        Chat_Constants.ToCategoryId.Private,
+        Users_Constants.Common.AdminUserId,
+    );
+}

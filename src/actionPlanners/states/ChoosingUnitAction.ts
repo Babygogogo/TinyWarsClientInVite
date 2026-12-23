@@ -1,7 +1,5 @@
 import {
     ActionPlanners_Constants,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Misc,
     Sounds_Constants,
     Sounds_SoundPlayer,
@@ -129,8 +127,6 @@ export class ChoosingUnitAction implements ActionPlanners_States_IState.IState {
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     public cancel(actionPlanner: ActionPlanners_IActionPlanner.IActionPlanner): void {
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().BwUnitActionsPanel);
-
         if (actionPlanner.getChosenUnitsForDrop().length) {
             const data = actionPlanner.popBackChosenUnitForDrop();
             actionPlanner.setChoosingUnitForDrop(data.unit);

@@ -22,7 +22,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
-} from "../../../internal.ts";
+} from "../../../internalLegacy.ts";
 import { SimpleMapInfo } from "../../../proto/schema/CommonProto/NetMessage/MsgAtSetMapPool/SimpleMapInfo.ts";
 import type { InstanceWarRule } from "../../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
 

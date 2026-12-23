@@ -1,5 +1,4 @@
 import {
-    Helpers_Misc,
     Helpers_Sha1Generator,
     LocalData_Storage,
     Networks_Manager,
@@ -8,7 +7,6 @@ import {
     Users_Model,
     Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
-    type Egret_Egret,
 } from "../internal.ts";
 import type { UserDiscordInfoJson } from "../proto/schema/CommonProto/User/UserDiscordInfo.ts";
 import type { UserSettingsJson } from "../proto/schema/CommonProto/User/UserSettings.ts";
@@ -68,8 +66,7 @@ export function reqRawLogin(account: string, password: string): void {
         },
     });
 }
-function _onMsgUserLogin(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserLogin"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserLogin(data: Networks_Manager.ResponseMapping["MsgUserLogin"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserLogin(data);
         Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : data });
@@ -88,8 +85,7 @@ export function reqUserSilentLogin(silentToken: string | null, isAutoRelogin: bo
         },
     });
 }
-function _onMsgUserSilentLogin(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSilentLogin"]>): void {
-    const data      = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSilentLogin(data: Networks_Manager.ResponseMapping["MsgUserSilentLogin"]): void {
     const errorCode = data.getErrorCode();
     if (!errorCode) {
         Users_Model.updateOnMsgUserSilentLogin(data);
@@ -120,8 +116,7 @@ export function reqUserCompleteAccount(account: string, rawPassword: string, nic
         },
     });
 }
-function _onMsgUserCompleteAccount(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserCompleteAccount(data);
         Notifications_Dispatcher.dispatch("MsgUserCompleteAccount", { msg : data });
@@ -139,8 +134,7 @@ export function reqUserRegister(account: string, rawPassword: string, nickname: 
         },
     });
 }
-function _onMsgUserRegister(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserRegister"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserRegister(data: Networks_Manager.ResponseMapping["MsgUserRegister"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserRegister", { msg : data });
     }
@@ -154,8 +148,7 @@ export function reqLogout(): void {
         },
     });
 }
-function _onMsgUserLogout(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserLogout"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserLogout(data: Networks_Manager.ResponseMapping["MsgUserLogout"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserLogout", { msg : data });
     }
@@ -170,8 +163,7 @@ export function reqUserGetPublicInfo(userId: number): void {
         },
     });
 }
-function _onMsgUserGetPublicInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]): void {
     if (data.getErrorCode()) {
         Users_Model.updateOnFailedMsgUserGetPublicInfo(data);
     } else {
@@ -189,8 +181,7 @@ export function reqUserGetPublicInfoArray(userIdArray: number[]): void {
         },
     });
 }
-function _onMsgUserGetPublicInfoArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetPublicInfoArray(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserGetPublicInfoArray", { msg : data });
     }
@@ -205,8 +196,7 @@ export function reqUserGetBriefInfo(userId: number): void {
         },
     });
 }
-function _onMsgUserGetBriefInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetBriefInfo(data: Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]): void {
     if (data.getErrorCode()) {
         Users_Model.updateOnFailedMsgUserGetBriefInfo(data);
     } else {
@@ -224,8 +214,7 @@ export function reqUserGetOnlineState(userId: number): void {
         },
     });
 }
-function _onMsgUserGetOnlineState(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetOnlineState(data: Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]): void {
     if (data.getErrorCode()) {
         Users_Model.updateOnFailedMsgUserGetOnlineState(data);
     } else {
@@ -244,8 +233,7 @@ export function reqUserGetUsersByNickname(nickname: string, isFollowing: boolean
         },
     });
 }
-function _onMsgUserGetUsersByNickname(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetUsersByNickname(data: Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserGetUsersByNickname", { msg : data });
     }
@@ -260,8 +248,7 @@ export function reqSetNickname(nickname: string): void {
         },
     });
 }
-async function _onMsgUserSetNickname(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetNickname"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgUserSetNickname(data: Networks_Manager.ResponseMapping["MsgUserSetNickname"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserSetNicknameFailed", { msg : data });
     } else {
@@ -279,8 +266,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
         },
     });
 }
-async function _onMsgUserSetDiscordInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgUserSetDiscordInfo(data: Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfoFailed", { msg : data });
     } else {
@@ -294,8 +280,7 @@ export function reqUserGetOnlineUserIdArray(): void {
         MsgUserGetOnlineUserIdArray : { c : {} },
     });
 }
-function _onMsgUserGetOnlineUserIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserGetOnlineUserIdArray(data: Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserGetOnlineUserIdArray", { msg : data });
     }
@@ -311,8 +296,7 @@ export function reqUserSetPassword(oldRawPassword: string, newRawPassword: strin
         },
     });
 }
-function _onMsgUserSetPassword(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetPassword"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetPassword(data: Networks_Manager.ResponseMapping["MsgUserSetPassword"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserSetPassword", { msg : data });
     }
@@ -327,8 +311,7 @@ export function reqUserSetSettings(userSettings: UserSettingsJson): void {
         },
     });
 }
-function _onMsgUserSetSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetSettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSettings"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetSettings(data);
         Notifications_Dispatcher.dispatch("MsgUserSetSettings", { msg : data });
@@ -345,8 +328,7 @@ export function reqUserSetMapRating(normalMapId: number, rating: number): void {
         },
     });
 }
-function _onMsgUserSetMapRating(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetMapRating"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetMapRating(data: Networks_Manager.ResponseMapping["MsgUserSetMapRating"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetMapRating(data);
         Notifications_Dispatcher.dispatch("MsgUserSetMapRating", { msg : data });
@@ -364,8 +346,7 @@ export function reqUserSetRelation(targetUserId: number, isFollow: boolean, isBl
         },
     });
 }
-function _onMsgUserSetRelation(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetRelation"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetRelation(data: Networks_Manager.ResponseMapping["MsgUserSetRelation"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetRelation(data);
         Notifications_Dispatcher.dispatch("MsgUserSetRelation", { msg : data });
@@ -382,8 +363,7 @@ export function reqUserModifyFavoriteReplayIdArray(addIdArray: number[], deleteI
         },
     });
 }
-function _onMsgUserModifyFavoriteReplayIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserModifyFavoriteReplayIdArray(data: Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserModifyFavoriteReplayIdArray(data);
         Notifications_Dispatcher.dispatch("MsgUserModifyFavoriteReplayIdArray", { msg : data });
@@ -399,8 +379,7 @@ export function reqSetAvatarId(avatarId: number): void {
         },
     });
 }
-async function _onMsgUserSetAvatarId(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgUserSetAvatarId(data: Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]): Promise<void> {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserSetAvatarIdFailed", { msg : data });
     } else {
@@ -418,8 +397,7 @@ export function reqSetMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.
         },
     });
 }
-function _onMsgUserSetMapEditorAutoSaveTime(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetMapEditorAutoSaveTime(data: Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]): void {
     if (data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserSetMapEditorAutoSaveTimeFailed", { msg : data });
     } else {
@@ -438,8 +416,7 @@ export function reqUserSetCoBgmSettings(coCategoryId: number, bgmCodeArray: numb
         },
     });
 }
-function _onMsgUserSetCoBgmSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetCoBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetCoBgmSettings(data);
         Notifications_Dispatcher.dispatch("MsgUserSetCoBgmSettings", { msg : data });
@@ -455,8 +432,7 @@ export function reqUserSetSceneBgmSettings(settings: SceneBgmSettingsJson): void
         },
     });
 }
-function _onMsgUserSetSceneBgmSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetSceneBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetSceneBgmSettings(data);
         Notifications_Dispatcher.dispatch("MsgUserSetSceneBgmSettings", { msg : data });
@@ -472,8 +448,7 @@ export function reqUserSetShowMedalIdArray(showMedalIdArray: number[]): void {
         },
     });
 }
-function _onMsgUserSetShowMedalIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserSetShowMedalIdArray(data: Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserSetShowMedalIdArray(data);
         Notifications_Dispatcher.dispatch("MsgUserSetShowMedalIdArray", { msg : data });
@@ -489,8 +464,7 @@ export function reqUserRequestEmailVerificationCode(address: string): void {
         },
     });
 }
-function _onMsgUserRequestEmailVerificationCode(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserRequestEmailVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserRequestEmailVerificationCode(data);
         Notifications_Dispatcher.dispatch("MsgUserRequestEmailVerificationCode", { msg : data });
@@ -508,8 +482,7 @@ export function reqUserVerifyEmail(code: string): void {
         },
     });
 }
-function _onMsgUserVerifyEmail(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserVerifyEmail(data: Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgUserVerifyEmail(data);
         Notifications_Dispatcher.dispatch("MsgUserVerifyEmail", { msg : data });
@@ -525,8 +498,7 @@ export function reqUserRequestPasswordVerificationCode(account: string): void {
         },
     });
 }
-function _onMsgUserRequestPasswordVerificationCode(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserRequestPasswordVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCode", { msg : data });
     } else {
@@ -545,8 +517,7 @@ export function reqUserResetPasswordWithEmail(code: string, account: string, new
         },
     });
 }
-function _onMsgUserResetPasswordWithEmail(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgUserResetPasswordWithEmail(data: Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]): void {
     if (!data.getErrorCode()) {
         Notifications_Dispatcher.dispatch("MsgUserResetPasswordWithEmail", { msg : data });
     }

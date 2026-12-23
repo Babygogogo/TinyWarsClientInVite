@@ -1,5 +1,7 @@
 import {
+    AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ReadResource,
     RogueLike_Managements_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
@@ -7,47 +9,67 @@ import type { S as RmCreateCampaignResponse } from "../../proto/schema/CommonPro
 import type { S as RmGetAllCampaignIdArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmGetAllCampaignIdArray/S.ts";
 import type { S as RmGetDesigningCampaignIdArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgRmGetDesigningCampaignIdArray/S.ts";
 
-const _allCampaignIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => RogueLike_Managements_Gateway.reqRmGetAllCampaignIdArray(),
+const _allCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => RogueLike_Managements_Gateway.reqRmGetAllCampaignIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
-const _designingCampaignIdArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, number[]>({
-    reqData : () => RogueLike_Managements_Gateway.reqRmGetDesigningCampaignIdArray(),
+const _designingCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
+    accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
+        reqData : () => RogueLike_Managements_Gateway.reqRmGetDesigningCampaignIdArray(),
+    }),
+    normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 
-export function getAllCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _allCampaignIdArrayAccessor.getData(null);
+export const AllCampaignIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _allCampaignIdArrayController.resource;
+export const DesigningCampaignIdArrayResource: AuxiliaryTypes_ReadResource.ReadResource<null, readonly number[]> = _designingCampaignIdArrayController.resource;
+
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "RogueLike_Managements_Provider.AllCampaignIdArrayResource",
+    "public",
+    _allCampaignIdArrayController,
+);
+AppSessions_DomainReadModelRegistry.registerReadResource(
+    "RogueLike_Managements_Provider.DesigningCampaignIdArrayResource",
+    "user",
+    _designingCampaignIdArrayController,
+);
+
+export async function getAllCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await AllCampaignIdArrayResource.load(null);
+    return data == null ? null : [...data];
 }
-function setAllCampaignIdArray(rlwCampaignIdArray: number[]): void {
-    _allCampaignIdArrayAccessor.setData(null, rlwCampaignIdArray.concat());
+function setAllCampaignIdArray(rlwCampaignIdArray: readonly number[]): void {
+    _allCampaignIdArrayController.setData(null, rlwCampaignIdArray);
 }
 
-export function getDesigningCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
-    return _designingCampaignIdArrayAccessor.getData(null);
+export async function getDesigningCampaignIdArray(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>> {
+    const data = await DesigningCampaignIdArrayResource.load(null);
+    return data == null ? null : [...data];
 }
-function setDesigningCampaignIdArray(rlwCampaignIdArray: number[]): void {
-    _designingCampaignIdArrayAccessor.setData(null, rlwCampaignIdArray.concat());
+function setDesigningCampaignIdArray(rlwCampaignIdArray: readonly number[]): void {
+    _designingCampaignIdArrayController.setData(null, rlwCampaignIdArray);
 }
 
 export async function updateOnMsgRmCreateCampaign(data: RmCreateCampaignResponse): Promise<void> {
-    const rlwCampaignId      = data.getRlwCampaignId() ?? 0;
-    const rlwCampaignIdArray = await getAllCampaignIdArray();
-    if ((rlwCampaignIdArray) && (rlwCampaignIdArray.indexOf(rlwCampaignId) < 0)) {
-        rlwCampaignIdArray.push(rlwCampaignId);
+    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
+    const prevArray     = await AllCampaignIdArrayResource.load(null);
+    if ((prevArray != null) && (!prevArray.includes(rlwCampaignId))) {
+        setAllCampaignIdArray([...prevArray, rlwCampaignId]);
     }
 }
 
 export function updateOnMsgRmGetAllCampaignIdArray(data: RmGetAllCampaignIdArrayResponse): void {
     setAllCampaignIdArray(data.getRlwCampaignIdArray());
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function updateOnFailedMsgRmGetAllCampaignIdArray(data: RmGetAllCampaignIdArrayResponse): void {
-    _allCampaignIdArrayAccessor.updateOnRequestFailed(null);
+    _allCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }
 
 export function updateOnMsgRmGetDesigningCampaignIdArray(data: RmGetDesigningCampaignIdArrayResponse): void {
     setDesigningCampaignIdArray(data.getRlwCampaignIdArray());
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function updateOnFailedMsgRmGetDesigningCampaignIdArray(data: RmGetDesigningCampaignIdArrayResponse): void {
-    _designingCampaignIdArrayAccessor.updateOnRequestFailed(null);
+    _designingCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }

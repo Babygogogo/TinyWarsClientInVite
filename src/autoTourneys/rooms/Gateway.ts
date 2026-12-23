@@ -1,10 +1,8 @@
 import {
-    Helpers_Misc,
     Networks_Manager,
     Notifications_Dispatcher,
     Networks_MessageCodes,
     AutoTourneys_Rooms_Provider,
-    type Egret_Egret,
 } from "../../internal.ts";
 
 export function init(): void {
@@ -26,8 +24,7 @@ export function reqAtrGetRoomPublicInfo(roomId: number): void {
         }, 
     });
 }
-async function _onMsgAtrGetRoomPublicInfo(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgAtrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]): Promise<void> {
     if (data.getErrorCode()) {
         AutoTourneys_Rooms_Provider.updateOnFailedMsgAtrGetRoomPublicInfo(data);
     } else {
@@ -44,8 +41,7 @@ export function reqAtrGetJoinedRoomIdArray(): void {
         }, 
     });
 }
-function _onMsgAtrGetJoinedRoomIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]): void {
     AutoTourneys_Rooms_Provider.setJoinedRoomIdArray(data.getRoomIdArray());
     Notifications_Dispatcher.dispatch("MsgAtrGetJoinedRoomIdArray", { msg: data });
 }
@@ -60,8 +56,7 @@ export function reqAtrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number
         }, 
     });
 }
-async function _onMsgAtrSetBannedCoIdArray(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgAtrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]): Promise<void> {
     if (!data.getErrorCode()) {
         await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetBannedCoIdArray(data);
         Notifications_Dispatcher.dispatch("MsgAtrSetBannedCoIdArray", { msg: data });
@@ -79,16 +74,14 @@ export function reqAtrSetSelfSettings(roomId: number, coId: number, unitAndTileS
         }, 
     });
 }
-async function _onMsgAtrSetSelfSettings(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]>): Promise<void> {
-    const data = Helpers_Misc.getExisted(e.data);
+async function _onMsgAtrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]): Promise<void> {
     if (!data.getErrorCode()) {
         await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetSelfSettings(data);
         Notifications_Dispatcher.dispatch("MsgAtrSetSelfSettings", { msg: data });
     }
 }
 
-function _onMsgAtrDeleteRoomByServer(e: Egret_Egret.Event<Networks_Manager.ResponseMapping["MsgAtrDeleteRoomByServer"]>): void {
-    const data = Helpers_Misc.getExisted(e.data);
+function _onMsgAtrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgAtrDeleteRoomByServer"]): void {
     AutoTourneys_Rooms_Provider.updateOnMsgAtrDeleteRoomByServer(data);
     Notifications_Dispatcher.dispatch("MsgAtrDeleteRoomByServer", { msg: data });
 }

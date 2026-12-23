@@ -6,7 +6,7 @@ import {
     type Ui_Interfaces_IUiPromptedInput,
     type Ui_Interfaces_IUiTextInput,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalLegacy.ts";
 
 export class UiPromptedInput extends Ui_Components_UiContainer.UiContainer implements Ui_Interfaces_IUiPromptedInput.IUiPromptedInput {
     private readonly _textInput?    : Ui_Interfaces_IUiTextInput.IUiTextInput;
