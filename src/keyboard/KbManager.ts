@@ -127,6 +127,10 @@ function _onKeyDown(e: KeyboardEvent): void {
         return;
     }
 
+    if ((e.repeat) && (!_allKeys.has(keyCode))) {
+        return;
+    }
+
     if (!_allKeys.has(keyCode)) {
         _newKeys.add(keyCode);
         _allKeys.add(keyCode);

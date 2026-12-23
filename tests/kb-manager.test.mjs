@@ -42,6 +42,7 @@ function createDomMock() {
         ctrlKey: false,
         altKey: false,
         isComposing: false,
+        repeat: false,
         target: null,
         preventDefault() { defaultPrevented = true },
         ...overrides,
@@ -233,4 +234,50 @@ test('KbManager.addListener returns an unsubscribe function while deleteListener
   kb.deleteListener(onKeyB, ownerB)
   dom.emitKeyDown({ key: 'c' })
   assert.equal(callsB.length, 2)
+})
+
+test('KbManager ignores repeat keydown when key is not held, but dispatches repeat when already held', async () => {
+  const { kb, KeyCode, dom } = await setupKbManagerWithDom()
+  const snapshots = []
+  kb.addListener(data => snapshots.push(data), null)
+
+  // Repeat for a key never pressed down here (e.g. after editable target skipped initial press, blur, or blocker release)
+  dom.emitKeyDown({ key: 'Enter', repeat: true })
+  assert.equal(snapshots.length, 0)
+
+  // Initial press while editable target is focused, then repeat after focus leaves
+  dom.emitKeyDown({ key: 'Enter', target: { tagName: 'INPUT' } })
+  dom.emitKeyDown({ key: 'Enter', repeat: true })
+  assert.equal(snapshots.length, 0)
+
+  // Repeat after window.blur clears held keys
+  dom.emitKeyDown({ key: 'w', repeat: false })
+  assert.equal(snapshots.length, 1)
+  assert.equal(snapshots[0].newKeys.has(KeyCode.W), true)
+  assert.equal(snapshots[0].allKeys.has(KeyCode.W), true)
+
+  // While W is still held, repeat continues dispatching with empty newKeys
+  dom.emitKeyDown({ key: 'w', repeat: true })
+  assert.equal(snapshots.length, 2)
+  assert.equal(snapshots[1].newKeys.size, 0)
+  assert.equal(snapshots[1].allKeys.has(KeyCode.W), true)
+
+  // After blur clears _allKeys, subsequent repeat is ignored
+  dom.emitBlur()
+  dom.emitKeyDown({ key: 'w', repeat: true })
+  assert.equal(snapshots.length, 2)
+
+  // After blocker release clears nothing new, repeat for an unrecorded key is ignored
+  const release = kb.pushBlocker()
+  dom.emitKeyDown({ key: 'Enter', repeat: false })
+  release()
+  dom.emitKeyDown({ key: 'Enter', repeat: true })
+  assert.equal(snapshots.length, 2)
+
+  // Fresh non-repeat press still dispatches normally
+  dom.emitKeyDown({ key: 'Enter', repeat: false })
+  assert.equal(snapshots.length, 3)
+  assert.equal(snapshots[2].newKeys.has(KeyCode.Enter), true)
+  assert.equal(snapshots[2].allKeys.has(KeyCode.Enter), true)
+  assert.equal(snapshots[2].allKeys.has(KeyCode.W), false)
 })

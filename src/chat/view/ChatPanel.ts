@@ -1,4 +1,5 @@
 import {
+    type Egret_Egret,
     type Notifications_Mapping,
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
@@ -9,6 +10,7 @@ import {
     FloatText,
     type AuxiliaryTypes_AuxiliaryTypes,
     Users_Model,
+    Keyboard_KbManager,
     Keyboard_KbTypes,
     Lang_Utils,
     GamePanels_Dict,
@@ -33,6 +35,7 @@ import {
     Sounds_SoundPlayer,
     Sounds_Constants,
     type Ui_Types_UiListItemData,
+    Ui_Types_UiInputEventType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     WarTypes_Constants,
@@ -81,6 +84,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnHelp,        callback : this._onTouchedBtnHelp },
             { ui : this._btnRefresh,     callback : this._onTouchedBtnRefresh },
             { ui : this._btnSend,        callback : this._onTouchedBtnSend },
+        ]);
+        this._setInputListenerArray([
+            { ui : this._inputMessage,  callback : this._onKeyDownInputMessage, eventType : Ui_Types_UiInputEventType.UiInputEventType.KeyDown },
         ]);
         this._setKeyboardListener({
             callback   : this._onKeyboard,
@@ -256,6 +262,33 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
 
+    private _onKeyDownInputMessage(e: Egret_Egret.Event<KeyboardEvent>): void {
+        if ((this._getIsShowingCloseAnimation()) || (Keyboard_KbManager.isBlocked())) {
+            return;
+        }
+
+        const keyEvent = e.data;
+        if ((keyEvent == null)              ||
+            (keyEvent.defaultPrevented)     ||
+            (keyEvent.isComposing)          ||
+            (keyEvent.keyCode === 229)      ||
+            (keyEvent.key === "Process")    ||
+            (keyEvent.repeat)
+        ) {
+            return;
+        }
+
+        if ((keyEvent.key === "Enter")
+            && (!keyEvent.shiftKey)
+            && (!keyEvent.ctrlKey)
+            && (!keyEvent.altKey)
+            && (!keyEvent.metaKey)
+        ) {
+            keyEvent.preventDefault();
+            this._onTouchedBtnSend();
+        }
+    }
+
     private _onKeyboard(data: Keyboard_KbTypes.EventData): void {
         if (this._getIsShowingCloseAnimation()) {
             return;
@@ -268,7 +301,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const newKeys = data.newKeys;
         const allKeys = data.allKeys;
-        if ((newKeys.has(Keyboard_KbTypes.KeyCode.Enter)) && (!allKeys.has(Keyboard_KbTypes.KeyCode.Shift))) {
+        if ((newKeys.has(Keyboard_KbTypes.KeyCode.Enter))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Shift))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Control))
+            && (!allKeys.has(Keyboard_KbTypes.KeyCode.Alt))
+        ) {
             this._onTouchedBtnSend();
 
         } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Escape)) {
