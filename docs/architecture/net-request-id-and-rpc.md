@@ -104,7 +104,7 @@ flowchart LR
    ```
    - `uint32` 避开 JS `64-bit` 整数经 `Number(...)` 转换的精度/类型隐忧。
    - 默认值 `0`：纯推送包不编码该字段（0 字节开销）；有值时 tag `(8 << 3) | 0 = 0x40` + 1–5 字节 varint。
-2. **`NetMessage.MsgUserGetPublicInfoArray.S`（约 L4691–4694）**：保留原字段号，新增字段 `3`：
+2. **`NetMessage.MsgUserGetPublicInfoArray.S`（约 L4686–4689）**：保留原字段号，新增字段 `3`：
    ```protobuf
    message MsgUserGetPublicInfoArray {
        message C {
@@ -119,12 +119,12 @@ flowchart LR
        S s = 2;
    }
    ```
-   > 若 `UserPublicInfo` 在 `NetMessage` 作用域内需要完整限定名（例如 `.CommonProto.User.UserPublicInfo`），以 `protoc` / `pbjs` 实测解析结果为准。
+   > 同文件 L4674 的 `MsgUserGetPublicInfo.S` 已直接使用 `User.UserPublicInfo`，可沿用该写法。
 
 ### 3.2 `ProtoGenerator/index.ts` 改动（必改，否则编译与运行时均会出错）
 文件：`../TinyWarsExternals/utils/ProtoGenerator/index.ts`
 
-1. **`generateFilesForNetMessageCodes()`（L7–L26）**：
+1. **`generateFilesForNetMessageCodes()`（L8–L27）**：
    - 现状遍历 `MessageContainer.fields` 全部字段，会把 `requestId = 8` 混入 `MessageCodes` 枚举。
    - 改为仅保留消息体字段（例如过滤 `fields[k].type` 不在原始类型集合中，或排除 `k === "requestId"`；建议按 `fields[k].type` 判断非原始类型且字段名为 `Msg*`，同时校验排除 `requestId`）。
 2. **`ViteClientSchemaGenerator.generateFieldsClassMethodGetMessageData()`（L673–L703）**：
@@ -134,10 +134,10 @@ flowchart LR
      2. 运行时 `getMessageData()` 直接返回 `requestId` 数字而不是消息体！
    - 必须将 `getMessageData()` 的候选字段过滤为非原始类型消息字段（排除 `requestId`）。
 3. **验证 `ServerSchemaGenerator`**：
-   - 确认 `Twgs.Common/src/proto/accessors/NsCommonProto/NsNetMessage/MessageContainerAccessor.cs` 正常生成 `checkHasRequestId()` / `getRequestId()` / `setRequestId(uint?)`，且不破坏原有 `Msg*` accessor。
+   - 确认 `Twgs.Common/src/proto/accessors/nsCommonProto/nsNetMessage/MessageContainerAccessor.cs`（文件内 C# `namespace` 为 `NsCommonProto.NsNetMessage`）正常生成 `checkHasRequestId()` / `getRequestId()` / `setRequestId(uint?)`，且不破坏原有 `Msg*` accessor。
 4. **重新编译与发布顺序**：
    - `publish.bat` **不会**自动编译 `index.ts`！修改后必须先在 `../TinyWarsExternals/utils/ProtoGenerator/` 执行 `tsc`（或确认 `index.js` 已更新），再执行 `& $env:ComSpec /c publish.bat`。
-   - `publish.bat` 中间步骤失败仍可能退出码 `0`，必须人工核对完整日志与生成文件 diff（`MessageCodes.ts`、`src/proto/schema/`、`Twgs.Common/src/proto/accessors/`、`CommonProto.dll`）。
+   - `publish.bat` 中间步骤失败仍可能退出码 `0`，必须人工核对完整日志与生成文件 diff（`MessageCodes.ts`、`src/proto/schema/`、`Twgs.Common/src/proto/accessors/`、`CommonProto.dll`）。另注：被 `.gitignore` 忽略的 `protoDist/CommonProto.json` 可能残留历史实验输出，跑 `publish.bat` 时会被覆盖，施工前核对时勿被误导。
 
 ### 3.3 `ErrorCodeGenerator` 新增错误码
 文件：`../TinyWarsExternals/utils/ErrorCodeGenerator/src/SrcServerErrorCode.ts`（**追加到文件末尾**，避免既有枚举整数漂移），然后运行 `../TinyWarsExternals/utils/ErrorCodeGenerator/` 下的 `& $env:ComSpec /c publish.bat`：
@@ -270,6 +270,8 @@ public readonly record struct ReplyTarget(
    - `IGrainMrrManager` (3)：`exeMrrGetMaxConcurrentCount`、`exeMrrGetBannedNormalMapIdArray`、`exeMrrGetBootTimerDaysRange`
    - `IGrainUser` (2)：`exeUserGetPublicInfo`、`exeUserGetBriefInfo`
    > 说明：`GrainUser.cs` 登录成功后 fire-and-forget 触发的那 9 个附带推送调用（L695–704 / L769–778），最终必须全部显式传 `new ReplyTarget(replyTarget.ConnectionId, 0)`（**绝不能透传登录请求的 `requestId`**），保证全部作为 `requestId = 0` Push 下发。**分里程碑适配**：M2 中仅 `IGrainNormalMapManager.exeMmGetReviewingMaps` 升级了 `ReplyTarget?`，因此 M2 仅将 `exeMmGetReviewingMaps` 改为 `new ReplyTarget(replyTarget.ConnectionId, 0)`、其余 8 处暂传 `replyTarget.ConnectionId`；M3 升级 2 处（`exeMailGetAllMailArray`、`exeGetAllMessageIdArray`）；M5 升级其余 6 处（`IGrainMrrManager` × 3、`IGrainMmrManager` × 3）。
+   >
+   > 另有 **4 个私有双用途辅助方法**也使用了 3 参数 `send(connectionId, userId, ...)`，须在对应里程碑同步升级为 `ReplyTarget?`：`GrainCampaignManager._exeCmGetDesigningCampaignIdArray`（L85，M7；L38 传 `null`，过渡期须强转 `(ReplyTarget?)null` 防 `CS0121`）、`GrainRlwCampaignManager._exeRmGetDesigningCampaignIdArray`（L90，M8；L41 传 `null`，过渡期须强转 `(ReplyTarget?)null`）、`GrainMpwWar.sendWatchOutgoingInfo`（L1616，M6）与 `GrainMpwWar.sendWatchIncomingInfo`（L1642，M6）。
 3. **13 个 Grain / 20 处缓存 `NetPacket` 字段/字典（全部原样保留，经 `withRequestId` 复用）**：
    - `GrainAutoTourney` (3)：`_encodedMsgAtGetTourneyInfo`、`_encodedMsgAtGetFullMapInfo`、`_encodedMsgAtGetFullBracketInfo`
    - `GrainAutoTourneyManager` (1)：`_encodedMsgAtGetPhaseInfo`
@@ -287,10 +289,10 @@ public readonly record struct ReplyTarget(
 4. **多人战局操作执行链（`Twgs.Common`）**：
    - 实际代码现状：`Common.postProcessMpwWarOperation`（`Twgs.Common/src/warOperations/executors/utils/Common.cs:49-58`）及全部 **34 个操作执行器**（`Twgs.Common/src/warOperations/executors/utils/{Player,System,Unit}*.cs`：`Player*` 8 + `System*` 7 + `Unit*` 19）的 `executeAndRespond` 方法目前均**没有** `connectionId` 参数（仅 `Executor.executeAndRespond` 的错误分支使用 `connectionId`）。
    - M6 改动：`Executor.executeAndRespond` 将 `string? connectionId` 升级为 `ReplyTarget? replyTarget`（真人操作 `exeMpwExecuteWarOperation` 传入 `replyTarget`；`checkAndHandleAutoActionRecursively` 触发的 AI/系统自动操作传 `null`），并将 `int? requesterUserId` 与 `ReplyTarget? replyTarget` 一并通过全部 34 个操作执行器返回的委托签名（`Func<ChangedThingsForWarOperation, int, int?, ReplyTarget?, Dictionary<int, WoContainer>?>`）透传进 `Common.postProcessMpwWarOperation`（同步为 `postProcessMpwWarOperation` 增加 `int? requesterUserId` 与 `ReplyTarget? replyTarget` 参数），在 **L78（复用缓存包）与 L100（新生成包）两处**均传给 `netService.send(userId, encodedMessage, userId == requesterUserId ? replyTarget : null)`。
-   - **顺手修复既有双发错包 Bug**：`GrainMpwWar.exeMpwExecuteWarOperation`（L843–L853）在 `Executor.executeAndRespond` 已回错返回 `null` 后，又发了第二次 `MsgMpwExecuteWarOperation` 错误包，M6 一并移除重复发送。
+   - **顺手修复既有双发错包 Bug**：`GrainMpwWar.exeMpwExecuteWarOperation`（L843–L853）在 `Executor.executeAndRespond` 已回错返回 `null` 后，又发了第二次 `MsgMpwExecuteWarOperation` 错误包，M6 一并移除重复发送，同时在 `Executor.sendResponseForError` 中补充设置 `responseData.WarId`（取 `war.getWarId()`）以保持错误包字段一致。
 5. **`NmhUserGetPublicInfoArray` 直返数组改造**：
    - 移除原有“先回空 ACK 再 fire-and-forget 推 N 个 `MsgUserGetPublicInfo.S`”模式。
-   - 在 `IGrainUser` 提供只读方法 `Task<byte[]?> getEncodedUserPublicInfo()`（复用已有公开信息构建/缓存），在 `NmhUserGetPublicInfoArray` 中并发查出存在的用户 `UserPublicInfo` 后解析/填入 `responseData.UserPublicInfoArray`，一次性通过 `netService.send(replyTarget, response.createNetPacket())` 返回。
+   - 在 `IGrainUser` 提供只读方法 `Task<byte[]?> getEncodedUserPublicInfo()`。**注意**：`GrainUser._encodedMsgUserGetPublicInfo`（L1614–1637）缓存的是外层 `MessageContainer`（包裹 `MsgUserGetPublicInfo.S`）的 `NetPacket`，不是裸 `UserPublicInfo` 字节，因此**不能**直接返回 `_encodedMsgUserGetPublicInfo.bytes`；应抽取共用 `_generateUserPublicInfo()` 辅助方法，或单独维护 `byte[]? _encodedUserPublicInfo` 并在现有全部 14 处 `_encodedMsgUserGetPublicInfo = null` 同步置空。在 `NmhUserGetPublicInfoArray` 中并发查出存在的用户 `UserPublicInfo` 后解析/填入 `responseData.UserPublicInfoArray`，一次性通过 `netService.send(replyTarget, response.createNetPacket())` 返回。
 6. **后端延迟发包、0~N 回包与必须用 `requestId = 0` 的内部附带推送清单（全量实测核查）**：
    - **`GrainChatMapReview.exeChatAddMessage`（L64–L79，M3 必改）**：地图委员会成员（`requesterUserId != toTarget`）发言时，目前对发起者的发包在未 await 的 `_ = Task.WhenAll(taskList)` 异步任务中，必触发 `Missing reply (0002)`。必须将对发起者的 `send(requesterUserId, encodedResponse, replyTarget)` 提到同步路径，并在异步委员广播循环中排除 `requesterUserId`。
    - **`NmhGmUpdateReplayInfo`（L53–L64，M3 必改）**：目前在 `for` 循环中每命中一条发一次 `MsgGmUpdateReplayInfo.S`（0 条命中触发 `0002`，多条命中后续包被客户端丢弃且易超 15s）。改为校验通过并置 `isGenerating = true` 后**立即回单次 ACK（带 `replyTarget`）**，再在后台任务中执行循环并用 `try/finally` 重置 `isGenerating = false`（或改为单次汇总回包）。
@@ -300,7 +302,7 @@ public readonly record struct ReplyTarget(
      - 全部 **8** 处 `exeChatAddMessage*` 之后的 `MsgChatUpdateReadProgress`（3 个 Chat Grain + 3 个 Room Grain + `GrainMpwWar` 2 个方法）；
      - `GrainAutoTourney` **7** 处（L494 / L536 / L718 / L736 / L737 / L745 / L751）与 `GrainAutoTourneyManager` **5** 处（L173 / L174 / L204 / L205 / L246，其中 L173 与 L204 为 `exeAtCreateTourney` / `exeAtDeleteLastTourney` 内调用的 `this._exeAtGetPhaseInfo`；仅 L250 `exeAtGetPhaseInfo` 自身入口透传 `replyTarget`）内部附带调用 `exeAtGet*`；
      - `GrainCampaign.exeCmCreateCampaignMap`（L216）附带调 `exeCampaignGetMapTimestamp`，`GrainRlwCampaign.exeRmCreateLevel`（L272）附带调 `exeRlwGetMapTimestamp`；
-     - `NmhGmSetUserPrivilege`（L124）附带调 `targetUser.exeUserGetPublicInfo`；
+     - `NmhGmSetUserPrivilege`（L126；L124 为 `netService.send(targetUserId, encodedResponse)`）附带调 `targetUser.exeUserGetPublicInfo`；
      - `Grain{Mcr,Mfr,Ccr}Room` 各错误分支调用的 `sendRoomPlayerInfo(connectionId)` 以及 `exeDeletePlayer` 推给被踢玩家的 `Msg*ExitRoom`；
      - `Grain{Mrr,Mmr,Atr}Room.exe*SetBannedCoIdArray` 附带推 `Msg*GetRoomPublicInfo`；
      - `GrainMpwManager.create{Mcw,Ccw,Mfw}AndBroadcast` 附带推 `MsgMpwCommonBroadcastGameStart`。
@@ -367,6 +369,7 @@ export function request<K extends keyof RequestMapping>(
      - 取出并删除 `_pendingRequests.get(requestId)`；若未命中（超时/已取消/迟到包）**直接丢弃并返回**（绝不落入 Push 监听器）。
      - 清理超时定时器与 `abort` 监听。
      - 若 `msgData instanceof MsgCommonError`：提取 `errorCode`；非 `suppressErrorToast` 且 `errorCode` 存在且不为 `Common_RequestTooFrequent_0001` 时调 `onServerError(errorCode)`；`reject(NetworkRequestError("server_error", { errorCode, response: sData, ... }))`。
+     - **响应消息名守卫**：若 `msgName !== entry.msgName`（防止后端某处误将附带推送包带上外层 `requestId` 后被当作 `ResponseMapping[K]` resolve），打 `Logger.error(...)` 并 `reject(NetworkRequestError("server_error", { msgName: entry.msgName, requestId, response: sData }))`。
      - 若 `sData == null`：`reject(NetworkRequestError("server_error", { response: null, ... }))`。
      - 提取 `errorCode = (sData.toJson() as { errorCode?: number })?.errorCode`：
        - 若非 0：非 `suppressErrorToast` 且非 `MsgMpwCommonHandleBoot` 且不为 `Common_RequestTooFrequent_0001` 时调 `onServerError(errorCode)`；`reject(NetworkRequestError("server_error", { errorCode, response: sData, ... }))`。
@@ -383,7 +386,7 @@ export function request<K extends keyof RequestMapping>(
 | **登录附带推送（`GrainUser.cs`）** | `MsgMailGetAllMailArray`、`MsgMrrGetMaxConcurrentCount`、`MsgMrrGetBannedNormalMapIdArray`、`MsgMrrGetBootTimerDaysRange`、`MsgMmrGetMaxConcurrentCount`、`MsgMmrGetBannedNormalMapIdArray`、`MsgMmrGetBootTimerDaysRange`、`MsgBroadcastGetAllMessageIdArray`、`MsgMmGetReviewingMaps` |
 | **多端/多标签页状态同步** | `MsgUserCompleteAccount`、`MsgUserSetNickname`、`MsgUserSetDiscordInfo`、`MsgUserSetSettings`、`MsgUserSetRelation`、`MsgUserSetAvatarId`、`MsgUserSetMapEditorAutoSaveTime`、`MsgUserSetCoBgmSettings`、`MsgUserSetSceneBgmSettings`、`MsgUserSetShowMedalIdArray`、`MsgUserModifyFavoriteReplayIdArray`、`MsgUserRequestEmailVerificationCode`、`MsgUserVerifyEmail`、`MsgUserSetMapRating`、`MsgUserGetPublicInfo`、`MsgUserGetBriefInfo`、`MsgGmSetUserPrivilege`、`MsgUserLogout`（顶号/踢出）、`MsgMailDeleteMail`、`MsgMailSetIsNew`、`MsgReplaySetSelfRating`、`MsgCampaignValidateWar`、`MsgAtRegister`、`Msg{Mrr,Mmr}SetMaxConcurrentCount`（其中 `MsgMrrSetMaxConcurrentCount` 也会在 MRW 超时踢出时由 `GrainMrrManager.resetConcurrentCounts` 主动推送）、`Msg{Mrr,Mmr}SetBannedNormalMapIdArray`、`Msg{Mrr,Mmr}SetBootTimerDaysRange` |
 | **聊天/广播/公共目录/排行榜/管理** | `MsgChatAddMessage`、`MsgChatDeleteMessage`、`MsgChatUpdateReadProgress`、`MsgBroadcastGetAllMessageIdArray`、`MsgMapGetMapTag`、`MsgNormalMapGetBriefDataVersion`（`GrainNormalMapManager.cs:292` 全服广播）、`MsgReplayGetInfoVersion`（`GrainReplayManager.cs:335` 全服广播）、`MsgCmGetDesigningCampaignIdArray`（`GrainCampaignManager.cs:38` 主动推送）、`MsgRmGetDesigningCampaignIdArray`（`GrainRlwCampaignManager.cs:41` 主动推送）、`MsgAtGetPhaseInfo`、`MsgAtGetTourneyInfo`、`MsgAtGetGlobalSettings`、`MsgAtGetFullBracketInfo`、`MsgAtGetFullMapInfo`、`MsgAtGetUserArray`、`MsgAtGetRegistrationInfo` |
-| **房间与战局/时间戳实时同步** | `Msg{Mcr,Mfr,Ccr}GetJoinedRoomIdArray`、`Msg{Mcr,Mfr,Ccr}GetRoomStaticInfo`、`Msg{Mcr,Mfr,Ccr}GetRoomPlayerInfo`、`Msg{Mcr,Mfr,Ccr}ExitRoom`、`Msg{Mcr,Mfr,Ccr}DeleteRoom`、`Msg{Mrr,Mmr,Atr}GetJoinedRoomIdArray`、`Msg{Mrr,Mmr,Atr}GetRoomPublicInfo`、`Msg{Mrr,Mmr,Atr}SetBannedCoIdArray`、`Msg{Mrr,Mmr,Atr}SetSelfSettings` 及上述 6 类房间其余状态/玩家变更与删除通知；`MsgMpwExecuteWarOperation`、`MsgMpwCommonMarkGrid`、`MsgMpwCommonSetGridMarkList`、`MsgMpwCommonSetHiddenGridMarkTypeIdList`、`MsgMpwCommonGetWarTimestamp`、`MsgMpwWatchGetIncomingInfo`、`MsgMpwWatchGetOutgoingInfo`、`MsgMpwWatch*`、`MsgMeGetMapDataTimestamp`、`MsgCampaignGetMapTimestamp`、`MsgRlwGetMapTimestamp` |
+| **房间与战局/时间戳实时同步** | `Msg{Mcr,Mfr,Ccr}GetJoinedRoomIdArray`、`Msg{Mcr,Mfr,Ccr}GetRoomStaticInfo`、`Msg{Mcr,Mfr,Ccr}GetRoomPlayerInfo`、`Msg{Mcr,Mfr,Ccr}ExitRoom`、`Msg{Mcr,Mfr,Ccr}DeleteRoom`、`Msg{Mrr,Mmr,Atr}GetJoinedRoomIdArray`、`Msg{Mrr,Mmr,Atr}GetRoomPublicInfo`、`Msg{Mrr,Mmr,Atr}SetBannedCoIdArray`、`Msg{Mrr,Mmr,Atr}SetSelfSettings` 及上述 6 类房间其余状态/玩家变更与删除通知；`MsgMpwExecuteWarOperation`、`MsgMpwCommonMarkGrid`、`MsgMpwCommonSetGridMarkList`、`MsgMpwCommonSetHiddenGridMarkTypeIdList`、`MsgMpwCommonGetWarTimestamp`、`MsgMpwWatchGetIncomingInfo`、`MsgMpwWatchGetOutgoingInfo`、`MsgMeGetMapDataTimestamp`、`MsgCampaignGetMapTimestamp`、`MsgRlwGetMapTimestamp` |
 
 > **非 Push 核查说明**：以下 5 条消息服务端均为纯 1:1 `send(connectionId, ...)` 回复，**从不主动推送**（无需为它们保留 Push 监听）：`MsgMmReviewMap`（推给设计师的是 `MsgMeGetMapDataTimestamp`）、`MsgNormalMapGetAllEnabledBriefDataVersions`（主动广播的是单条 `MsgNormalMapGetBriefDataVersion`）、`MsgReplayGetAllInfoVersions`（主动广播的是单条 `MsgReplayGetInfoVersion`）、`MsgCampaignGetAllMapTimestampArray`（主动推送的是单条 `MsgCampaignGetMapTimestamp`）、`MsgRlwGetAllMapTimestampArray`（主动推送的是单条 `MsgRlwGetMapTimestamp`）。
 >
@@ -425,7 +428,7 @@ export function request<K extends keyof RequestMapping>(
    - 其他确定性业务错误、`not_connected`、`disconnected`、`aborted` 立即进入终态 `status: "error"`（`aborted` 按既有语义走 `idle`/`ready`）且 resolve `null`，绝不再连发 6 次请求。
 6. **过渡与测试影响**：
    - M1–M8 期间保留旧 `reqData` + `updateOnRequestFailed` 过渡分支以保障未迁移 Model 编译通过；**M9** 删除 `CachedDataAccessor` 旧分支、`ReadResourceController.updateOnRequestFailed` 与 `DomainReadModelRegistry.registerBarrierAccessor`。
-   - **生命周期与 ReadModel 测试同步演进**：`tests/domain-read-models-lifecycle.test.mjs` 目前强断言 `79 ReadResources + 7 BARRIER_MANIFEST + 4 list stores = 90` 及 `totalAccessors === 86`，且在 `autoConnectNetwork: false`（无连接）下调用 `load(key, true)` 断言 `isFetching === true`。迁到 `request()` 后无连接会立即 reject `"not_connected"`，因此 **M2** 须为该测试注入已连接的 mock WebSocket（使请求保持在途直至触发 `NetworkDisconnected`），并逐里程碑递减 `BARRIER_MANIFEST`（7 → M2: 6 → M6: 5 → M7: 2 → M8/M9: 0；`CachedDataAccessor` 86 → 79），同时同步改写该文件 `MsgUserLogout` 用例中直接调用的旧 Barrier 双步注水（`NormalMapModel` 在 M2、`RwModel` 在 M6、`SpmModel`/`MeModel` 在 M7）；`tests/domain-read-models-m3.test.mjs`、`m4.test.mjs`、`m5.test.mjs` 目前均以同步 void `req*` mock Proxy 并手动调用 `model.updateOnMsg*`，须在各自涉及的里程碑中改为返回 Promise 的新 Gateway mock。
+   - **生命周期与 ReadModel 测试同步演进**：`tests/domain-read-models-lifecycle.test.mjs` 目前强断言 `79 ReadResources + 7 BARRIER_MANIFEST + 4 list stores = 90`、`publicCount === 62`、`userCount === 28` 及 `totalAccessors === 86`，且在 `autoConnectNetwork: false`（无连接）下调用 `load(key, true)` 断言 `isFetching === true`，并在 L866–L889 有独立的 `Campaigns` / `RogueLike` Barrier 断线 abort 用例。迁到 `request()` 后无连接会立即 reject `"not_connected"`，因此 **M2** 须为该测试注入已连接的 mock WebSocket（使请求保持在途直至触发 `NetworkDisconnected`），并逐里程碑递减 `BARRIER_MANIFEST`（7 → M2: 6 → M6: 5 → M7: 2 → M8/M9: 0；`entries.length` 90 → 89 → 88 → 85 → 83；`publicCount` 62 → 61 → 60 → 59 → 58；`userCount` 28 → 28 → 28 → 26 → 25；`CachedDataAccessor` 86 → 79），同时同步改写该文件 `MsgUserLogout` 用例中直接调用的旧 Barrier 双步注水（`NormalMapModel` 在 M2、`RwModel` 在 M6、`SpmModel`/`MeModel` 在 M7）并随 M7/M8 拆除 L866–L889 的对应 Barrier 断线用例。以下直接调用 `updateOnFailedMsg*` 或 mock Proxy 的单测也须在对应里程碑同步改写：`tests/auth-user-store.test.mjs`（M2）、`tests/broadcast-changelog-store.test.mjs`（M3）、`tests/domain-read-models-m3.test.mjs`（M2/M6）、`tests/domain-read-models-m4.test.mjs`（M4/M5）、`tests/domain-read-models-m5.test.mjs`（M3/M7）。
 
 ### 5.4 Gateway 方法分层与过渡模板
 Gateway 方法按是否服务 `ReadResource` 分为两类：
@@ -542,7 +545,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 | **M9** | 最终收口：拆过渡开关、删 `send()`/`reqData`/Barrier API、强校验 `requestId > 0`、全量验收 | 0 | 0 | 0 | 0 | `[ ]` |
 | **合计** | **全仓覆盖核对** | **280** | **280** | **79 + 删 7 Barrier = 原 86** | **17** | — |
 
-> 说明：后端 `gameMaster/`（10）的全部 10 个 handler 均已接入 `NmhPublics.cs`，其中后端多出 2 个前端未调用的 handler（`NmhGmGenerateReplayStatistics`、`NmhGmSetUserPassword`）；前端 `GmProxy.ts`（9）则多出 1 个后端无 handler 的孤儿请求 `MsgGmDeleteSpmAllScoreAndReplay`（客户端 `src/`/`tests/` 零调用方），因此 `10 - 2 + 1 = 9`（M3 清理该孤儿请求）。前端 `Users`（28）多出的 1 个因 `reqLogin` 与 `reqRawLogin` 共用 `MsgUserLogin`；后端 `misc`（5）对应前端 `gameConfigs`（1）+ `Timer`（1）+ `Common`（3）；后端 `multiPlayerWar`（23）对应前端 `Mpw`（13）+ `Ww`（10）；后端 `normalMap`（6）+ `mapManagement`（15）对应前端 `NormalMap`（21）。
+> 说明：后端 `gameMaster/`（10）的全部 10 个 handler 均已接入 `NmhPublics.cs`，其中后端多出 2 个前端未调用的 handler（`NmhGmGenerateReplayStatistics`、`NmhGmSetUserPassword`）；前端 `GmProxy.ts`（9）则多出 1 个后端无 handler 的孤儿请求 `MsgGmDeleteSpmAllScoreAndReplay`（`src/users/views/UserGameManagementPanel.ts` L74 的 `_btnDeleteAllSpmRank` 仍在调用 `Gm_Model_GmProxy.reqGmDeleteSpmAllScoreAndReplay()`，M3 从该面板 `_updateGroupButtons()` / `_setUiListenerArray()` 移除该无效按钮展示与点击回调——无需修改 `.exml`——后一并清理该孤儿请求），因此 `10 - 2 + 1 = 9`。前端 `Users`（28）多出的 1 个因 `reqLogin` 与 `reqRawLogin` 共用 `MsgUserLogin`；后端 `misc`（5）对应前端 `gameConfigs`（1）+ `Timer`（1）+ `Common`（3）；后端 `multiPlayerWar`（23）对应前端 `Mpw`（13）+ `Ww`（10）；后端 `normalMap`（6）+ `mapManagement`（15）对应前端 `NormalMap`（21）。
 
 ---
 
@@ -563,6 +566,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
   - `TinyWarsClientInVite`：
     - 修改 `src/networks/Manager.ts`：`NetworkRequestError`、`RequestOptions`、`RequestMapping`、`request()`、`requestId` 自增与回绕、断线 fail-fast、RPC/Push 分流；保留 `@deprecated send()`。
     - 修改 `src/auxiliaryTypes/CachedDataAccessor.ts` 与 `src/auxiliaryTypes/ReadResource.ts`：新增 `fetchData` + 每 key `AbortController` + 默认瞬态重试 + 代际/ABA 保护 + 提交钩子集成（`LayeredReadResource` 须校验 `_clearEpoch` 与 `_keyByCacheKey` 后执行 `writeLocal`，确保 `fetchData` 路径下 `normalizeData` 与 `LayeredReadResource.writeLocal` 仅执行一次）；在 `fetchData` 模式下移除旧的 `> 10s` 陈旧请求重发补丁；暂留旧 `reqData` / `updateOnRequestFailed` 过渡分支。
+    - （可选）`src/lang/ErrorText.ts`：可按需补充 `NetService_OnWebSocketReceived_0000/0001/0002` 的友好文案映射（未补充时回退默认错误码提示）。
 - **验证命令与通过标准**：
   - 人工核对 `ProtoGenerator\publish.bat` / `ErrorCodeGenerator\publish.bat` 完整输出及 `MessageCodes.ts`、`MessageContainer.ts`、`MessageContainerAccessor.cs`、`ServerErrorCode.*` diff（确认 `MessageCodes` 与 `getMessageData()` 不含 `requestId`）。
   - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`；运行外部临时 .NET 单测验证 `withRequestId`（`0`/1 字节/5 字节 varint）与 `TryReadRequestIdFromRawFrame`（含畸形帧/越界帧/重复 tag）经 `MessageContainer.Parser.ParseFrom` 字节级完全合规。
@@ -572,7 +576,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 - **目标与边界**：完整跑通最有代表性的两类样板域——`Users`（登录/重连/多端同步/附带 9 推送/`MsgUserGetPublicInfoArray` 直返数组）与 `NormalMap`（缓存 `NetPacket`/`LayeredReadResource`/设计师推送）+ 基础 `Misc`（`Timer` 心跳超时 `8_000 ms`、`Common`、`GameConfigs`），**完成后停下来交用户验收 API 手感与代码风格，确认后再推进 M3–M8**。
 - **三仓改动清单**：
   - `TinyWarsGameServerCs`：
-    - `IGrainUser`（17 exe，含 `exeUserGetPublicInfo`/`exeUserGetBriefInfo` 升级 `ReplyTarget?` 及新增 `getEncodedUserPublicInfo()`）、`GrainUser`（登录附带 9 推送在 M2 中仅 `exeMmGetReviewingMaps` 改为 `new ReplyTarget(replyTarget.ConnectionId, 0)`，其余 8 处暂传 `replyTarget.ConnectionId`，待 M3 迁 2 处、M5 迁 6 处；多端同步用 `send(this._userId, pkt, replyTarget)`）。
+    - `IGrainUser`（17 exe，含 `exeUserGetPublicInfo`/`exeUserGetBriefInfo` 升级 `ReplyTarget?` 及新增 `getEncodedUserPublicInfo()`——注意不能直接复用缓存 `MessageContainer` 的 `_encodedMsgUserGetPublicInfo.bytes`，须抽共用 `_generateUserPublicInfo()` 或独立维护 `byte[]? _encodedUserPublicInfo` 并在全部 14 处同步失效）、`GrainUser`（登录附带 9 推送在 M2 中仅 `exeMmGetReviewingMaps` 改为 `new ReplyTarget(replyTarget.ConnectionId, 0)`，其余 8 处暂传 `replyTarget.ConnectionId`，待 M3 迁 2 处、M5 迁 6 处；多端同步用 `send(this._userId, pkt, replyTarget)`）。
     - `IGrainNormalMap`（13 exe）、`IGrainNormalMapManager`（5 exe，`exeMmGetReviewingMaps` 升级 `ReplyTarget?`，非 `exe` 方法 `sendAllEnabledBriefDataVersions` 升级 `ReplyTarget`）；保留 4 处缓存 `NetPacket`。
     - **前置依赖同步升级（消除跨里程碑编译/漏回包阻塞）**：
       - `IGrainLbMrwRank.exeCommonGetRankList`（供 `misc/NmhCommonGetRankList` 调用，原计划错标 M3，且这是 `IGrainLbMrwRank` 唯一 `exe*` 方法；保留 `_encodedRankList` 缓存）；
@@ -582,12 +586,12 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`Users_Proxy -> Users_Gateway`、`NormalMap_Model_NormalMapProxy -> NormalMap_Model_NormalMapGateway`、`Timer_TimerProxy -> Timer_TimerGateway`、`Common_Model_CommonProxy -> Common_Model_CommonGateway` 并更新全仓与测试引用（同步更新 `tests/app-core-bootstrap.test.mjs`、`tests/auth-user-store.test.mjs`、`tests/domain-read-models-m3.test.mjs`；注：`tests/board-view-transform-storage.test.mjs` 与 `tests/single-player-dual-wars.test.mjs` 仅引用 M7 的 `SpmProxy`，不在 M2 修改）。
     - `src/users/Gateway.ts`（`silentLogin` 须在 `catch` 中保留 5 个错误码 `ExeUserSilentLogin_0001/0002/0003`、`GrainUser_ExeUserSilentLogin_0000/0002` 清理 `SilentLoginToken` 后再 rethrow）+ `src/users/Model.ts`（3 CDA）+ `src/appSessions/AppCore.ts`（登录/静默登录/自动重连改 `async`/`await` + 防重入，移除 `MsgUserLoginFailed`、`MsgUserSilentLoginFailed` 全局监听；重连 `catch` 仅在 `server_error` 且非 `ExeUserLogin_DoExecute_0004` / `ExeUserSilentLogin_0000` 时 `_resetToLogin()`，遇到 `disconnected`/`timeout` 不清登录态）+ `src/autoTourneys/mains/views/AtSetInitialBracketsPanel.ts`（适配 `MsgUserGetPublicInfoArray` 直返数组）。
-    - `src/normalMap/model/NormalMapGateway.ts` + `NormalMapModel.ts`（6 CDA 升级 + **拆除 `_briefDataArrayAccessor` Barrier**，直接 `await` `getBriefDataArray`；保留 `MsgMapGetMapTag` 与 `MsgNormalMapGetBriefDataVersion` Push；无需为 `MsgNormalMapGetAllEnabledBriefDataVersions` 或 `MsgMmReviewMap` 保留 Push）。
-    - `src/timer/TimerGateway.ts` + `TimerModel.ts`（心跳 `timeoutMs: 8_000`）。
+    - `src/normalMap/model/NormalMapGateway.ts` + `NormalMapModel.ts`（6 CDA 升级 + **拆除 `_briefDataArrayAccessor` Barrier**，直接 `await` `getBriefDataArray`，当 `neededNormalMapIdSet.size === 0` 时可跳过请求；保留 `MsgMapGetMapTag` 与 `MsgNormalMapGetBriefDataVersion` Push；无需为 `MsgNormalMapGetAllEnabledBriefDataVersions` 或 `MsgMmReviewMap` 保留 Push）。
+    - `src/timer/TimerGateway.ts` + `TimerModel.ts`（心跳 `timeoutMs: 8_000`；**注意**：现行 `heartbeat()` 从未将 `_isHeartbeatAnswered` 置为 `false`，迁到 `request()` 后须捕获 rejection 避免 `unhandledrejection`，并明确超时是否触发重连，保持 `HEARTBEAT_INTERVAL_MS = 10_000` < 服务端 `_KeepAliveSecs = 20`）。
     - `src/common/model/CommonGateway.ts` + `CommonModel.ts`（1 CDA）。
     - `src/gameConfigs/Gateway.ts` + `Provider.ts`（2 CDA：`LatestVersionResource` 走网络 `request` + `suppressErrorToast: true`；`_gameConfigController` 走 HTTP `Helpers_AssetLoader.fetchBinary`，迁为 `fetchData` 且不传 `suppressErrorToast`）。
-    - 更新 `tests/domain-read-models-lifecycle.test.mjs`：为断线 abort 测试挂载已连接 mock WebSocket（避免 `autoConnectNetwork: false` 下立即 reject `"not_connected"`），改写 `MsgUserLogout` 用例中 `NormalMapModel` 的旧 Barrier 双步注水，`BARRIER_MANIFEST` 计数 `7 -> 6`、`totalAccessors` `86 -> 85`。
-    - 更新 `tests/domain-read-models-m3.test.mjs` 中 `Common_Model_CommonProxy` / `NormalMap_Model_NormalMapProxy` 的 mock（改为返回 Promise 的新 Gateway mock）。
+    - 更新 `tests/domain-read-models-lifecycle.test.mjs`：为断线 abort 测试挂载已连接 mock WebSocket（避免 `autoConnectNetwork: false` 下立即 reject `"not_connected"`），改写 `MsgUserLogout` 用例中 `NormalMapModel` 的旧 Barrier 双步注水，`BARRIER_MANIFEST` 计数 `7 -> 6`、`entries.length` `90 -> 89`、`publicCount` `62 -> 61`、`totalAccessors` `86 -> 85`。
+    - 更新 `tests/auth-user-store.test.mjs`（L920–L922 `updateOnFailedMsgUserGet*`）与 `tests/domain-read-models-m3.test.mjs`（L539 `updateOnFailedMsgNormalMapGetBriefDataVersion` 及 `Common_Model_CommonProxy` / `NormalMap_Model_NormalMapProxy` mock，改为返回 Promise 的新 Gateway mock）。
     - 删除死 `Msg*Failed`（5）：`MsgUserLoginFailed`、`MsgUserSilentLoginFailed`、`MsgUserSetNicknameFailed`、`MsgUserSetAvatarIdFailed`、`MsgUserSetMapEditorAutoSaveTimeFailed`。
     - 保留过渡 `Msg*Failed`（3）：`MsgUserSetDiscordInfoFailed`、`MsgUserRequestEmailVerificationCodeFailed`、`MsgUserRequestPasswordVerificationCodeFailed`。
 - **验证命令与通过标准**：
@@ -605,12 +609,13 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
       - `IGrain{Mcr,Mfr,Ccr}Room.exeChatAddMessage` 与 `IGrainMpwWar.exeChatAddMessageToWarAndTeam` / `exeChatAddMessageToWarAndSelf`（供 `chat/NmhChatAddMessage` 分发；各自附带的 `MsgChatUpdateReadProgress` 均走 `0` 推送）；
       - `IGrain{Mcr,Mfr,Ccr,Mmr,Mrr}Room.exeGmDelete*Room`（供 `gameMaster/NmhGmDelete*Room` 调用）。
     - `IGrainBroadcastManager`（5 exe，`exeGetAllMessageIdArray` 升级 `ReplyTarget?`）、`IGrainChangeLogManager`（3 exe）、`IGrainMailManager`（3 exe，`exeMailGetAllMailArray` 升级 `ReplyTarget?`）、`IGrainLbSpmOverall`（2 exe，保留 `_encodedMsgDictForLbSpmOverallGetTopDataArray` 缓存）；`IGrainLbMrwRank` 已在 M2 升级（`GrainCampaignLeaderboard` 归属 M7，不在 M3）。
-    - `Nmh` 目录：`chat/`（5，`NmhChatDeleteMessage` 广播传 `replyTarget`）、`broadcast/`（5）、`changeLog/`（3）、`mail/`（2）、`leaderboard/`（3）、`gameMaster/`（10；将 `NmhGmAddUserMedal`、`NmhGmSetUserPrivilege` 的 M2 临时 `ReplyTarget(..., 0)` 升级为真实 `replyTarget`，其中 `NmhGmSetUserPrivilege.cs:124` 附带推 `exeUserGetPublicInfo` **保持 `0`**；**改造 `NmhGmUpdateReplayInfo.cs`（L53–L64）**：校验通过并置 `isGenerating = true` 后立即回单次 ACK，再于后台执行循环并用 `try/finally` 重置 `isGenerating = false`）。
+    - `Nmh` 目录：`chat/`（5，`NmhChatDeleteMessage` 广播传 `replyTarget`）、`broadcast/`（5）、`changeLog/`（3）、`mail/`（2）、`leaderboard/`（3）、`gameMaster/`（10；将 `NmhGmAddUserMedal`、`NmhGmSetUserPrivilege` 的 M2 临时 `ReplyTarget(..., 0)` 升级为真实 `replyTarget`，其中 `NmhGmSetUserPrivilege.cs:126` 附带推 `exeUserGetPublicInfo` **保持 `0`**；**改造 `NmhGmUpdateReplayInfo.cs`（L53–L64）**：校验通过并置 `isGenerating = true` 后立即回单次 ACK，再于后台执行循环并用 `try/finally` 重置 `isGenerating = false`）。
     - **跨里程碑过渡适配**：`mapEditor/NmhMeSubmitNormalMap.cs:157` 调 `actionForAddChatMessage.handle(...)` 在 M3 须立即改为传 `new ReplyTarget(connectionId, 0)` 以保障编译通过（M7 再换为 `new ReplyTarget(replyTarget.ConnectionId, 0)`）。
     - `GrainUser` 登录附带 2 处推送（`exeMailGetAllMailArray`、`exeGetAllMessageIdArray`）由 M2 暂传的 `replyTarget.ConnectionId` 切换为 `new ReplyTarget(replyTarget.ConnectionId, 0)`。
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`Mail_Model_MailProxy -> Mail_Model_MailGateway`、`Leaderboard_Model_LeaderboardProxy -> Leaderboard_Model_LeaderboardGateway`、`Gm_Model_GmProxy -> Gm_Model_GmGateway`（同步更新 `tests/app-core-bootstrap.test.mjs` 与 `tests/domain-read-models-m5.test.mjs`）。
-    - 迁移 `src/chat/Gateway.ts`、`src/broadcasts/Gateway.ts` + `Provider.ts`（1 CDA）、`src/changeLogs/Gateway.ts`、`src/mail/model/MailGateway.ts`（保留 `MsgMailDeleteMail`、`MsgMailSetIsNew` 多标签页 Push）、`src/leaderboard/model/LeaderboardGateway.ts` + `LeaderboardModel.ts`（4 CDA）、`src/gm/model/GmGateway.ts`（**删除无后端 handler 且零调用方的孤儿请求 `MsgGmDeleteSpmAllScoreAndReplay`、对应 listener 与 `Mapping.ts` 映射**）。
+    - 迁移 `src/chat/Gateway.ts`、`src/broadcasts/Gateway.ts` + `Provider.ts`（1 CDA）、`src/changeLogs/Gateway.ts`、`src/mail/model/MailGateway.ts`（保留 `MsgMailDeleteMail`、`MsgMailSetIsNew` 多标签页 Push）、`src/leaderboard/model/LeaderboardGateway.ts` + `LeaderboardModel.ts`（4 CDA）、`src/gm/model/GmGateway.ts`（同步在 `src/users/views/UserGameManagementPanel.ts` 的 `_updateGroupButtons()` / `_setUiListenerArray()` 移除 `_btnDeleteAllSpmRank` 按钮展示与 L74 点击回调——无需修改 `.exml`——后删除无后端 handler 的孤儿请求 `MsgGmDeleteSpmAllScoreAndReplay`、对应 listener 与 `Mapping.ts` 映射）。
+    - 更新 `tests/broadcast-changelog-store.test.mjs`（L125–L145 `updateOnFailedMsgBroadcastGetMessageData`）与 `tests/domain-read-models-m5.test.mjs`（L1008 `updateOnFailedMsgLbSpmOverallGetRankInfo`）。
 - **验证命令**：服务端 `dotnet build`；客户端 `npm run check` + `tests/internal-modules.test.mjs` + `tests/chat-store.test.mjs` + `tests/mail-store.test.mjs` + `tests/broadcast-changelog-store.test.mjs` + `tests/domain-read-models-*.test.mjs`。
 
 #### M4 · 自定义/自由/协作房间域：`Mcr` + `Mfr` + `Ccr`（45 Nmh / 45 send / 12 CDA / 3 重命名）
@@ -624,7 +629,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
     - 所有 `send(userIdSet, pkt, replyTarget)` 确保发起连接打标、同房其他玩家收 Push。
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`MultiCustomRoom_Model_McrProxy -> MultiCustomRoom_Model_McrGateway`、`MultiFreeRoom_Model_MfrProxy -> MultiFreeRoom_Model_MfrGateway`、`CoopCustomRoom_Model_CcrProxy -> CoopCustomRoom_Model_CcrGateway`（同步更新 `tests/app-core-bootstrap.test.mjs` 与 `tests/domain-read-models-m4.test.mjs`）。
-    - 迁移 3 个 `*Gateway.ts` 与 `McrModel.ts`（4 CDA）、`MfrModel.ts`（4 CDA）、`CcrModel.ts`（4 CDA）；抽取共享 `applyMsg*` 供 RPC 与 Push 复用（保留 `Msg*GetJoinedRoomIdArray`、`Msg*GetRoomStaticInfo`、`Msg*GetRoomPlayerInfo`、`Msg*ExitRoom`、`Msg*DeleteRoom` Push）。
+    - 迁移 3 个 `*Gateway.ts` 与 `McrModel.ts`（4 CDA）、`MfrModel.ts`（4 CDA）、`CcrModel.ts`（4 CDA）；抽取共享 `applyMsg*` 供 RPC 与 Push 复用（保留 `Msg*GetJoinedRoomIdArray`、`Msg*GetRoomStaticInfo`、`Msg*GetRoomPlayerInfo`、`Msg*ExitRoom`、`Msg*DeleteRoom` Push）；更新 `tests/domain-read-models-m4.test.mjs` 中 MCR/MFR/CCR 对应的 `updateOnFailedMsg*` 断言（L227–L257）。
     - 删除死 `Msg*Failed`（3）：`MsgMcrCreateRoomFailed`、`MsgMcrGetRoomStaticInfoFailed`、`MsgMcrGetRoomPlayerInfoFailed`。
 - **验证命令**：服务端 `dotnet build`；客户端 `npm run check` + `tests/internal-modules.test.mjs` + `tests/domain-read-models-*.test.mjs`。
 
@@ -639,7 +644,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
     - `Nmh` 目录：`multiRankRoom/`（10）、`multiMatchRoom/`（10）、`autoTourney/`（18）、`autoTourneyRoom/`（4）。
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`MultiRankRoom_Model_MrrProxy -> MultiRankRoom_Model_MrrGateway`、`MultiMatchRoom_Model_MmrProxy -> MultiMatchRoom_Model_MmrGateway`（同步更新 `tests/app-core-bootstrap.test.mjs` 与 `tests/domain-read-models-m4.test.mjs`）。
-    - 迁移 `MrrGateway.ts` + `MrrModel.ts`（2 CDA）、`MmrGateway.ts` + `MmrModel.ts`（2 CDA）、`autoTourneys/mains/Gateway.ts` + `Provider.ts`（7 CDA）、`autoTourneys/rooms/Gateway.ts` + `Provider.ts`（2 CDA）。
+    - 迁移 `MrrGateway.ts` + `MrrModel.ts`（2 CDA）、`MmrGateway.ts` + `MmrModel.ts`（2 CDA）、`autoTourneys/mains/Gateway.ts` + `Provider.ts`（7 CDA）、`autoTourneys/rooms/Gateway.ts` + `Provider.ts`（2 CDA）；更新 `tests/domain-read-models-m4.test.mjs` 中 MMR/MRR/ATR 对应的 `updateOnFailedMsg*` 断言（L395–L429）。
     - 保留 `MsgMrr/Mmr/AtrDeleteRoomByServer`、`Msg{Mrr,Mmr,Atr}GetJoinedRoomIdArray`、`Msg{Mrr,Mmr,Atr}GetRoomPublicInfo`、`Msg{Mrr,Mmr,Atr}SetBannedCoIdArray`、`Msg{Mrr,Mmr,Atr}SetSelfSettings`、`Msg{Mrr,Mmr}Set*`（含 `MsgMrrSetMaxConcurrentCount` 在 MRW 超时踢出时的主动推送）、`MsgAtRegister`、`MsgAtGetPhaseInfo/TourneyInfo/GlobalSettings/FullBracketInfo/FullMapInfo/UserArray/RegistrationInfo` 及登录附带 6 个 `Mrr/Mmr` Push。
 - **验证命令**：服务端 `dotnet build`；客户端 `npm run check` + `tests/internal-modules.test.mjs` + `tests/domain-read-models-*.test.mjs`。
 
@@ -648,12 +653,12 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 - **三仓改动清单**：
   - `TinyWarsGameServerCs`：
     - `Twgs.Common/src/warOperations/executors/Executor.cs`、全部 **34 个操作执行器**（`utils/{Player,System,Unit}*.cs`：`Player*` 8 + `System*` 7 + `Unit*` 19）的 `executeAndRespond` 返回委托签名与 `Common.postProcessMpwWarOperation`（同步新增 `int? requesterUserId` 与 `ReplyTarget? replyTarget` 参数；L78 复用缓存包与 L100 新生成包两处）透传 `requesterUserId` 与 `replyTarget`（真人 `exeMpwExecuteWarOperation` 传入 `replyTarget`；`checkAndHandleAutoActionRecursively` 自动回合传 `null`，严防误沾染旧 `requestId`；按 `userId == requesterUserId ? replyTarget : null` 安全打标）。
-    - **修复 `GrainMpwWar.exeMpwExecuteWarOperation`（L843–L853）**：移除 `Executor.executeAndRespond` 已回错后的第二次重复错包发送。
-    - `IGrainMpwManager`（2；`create{Mcw,Ccw,Mfw}AndBroadcast` 已在 M4 升级）、`IGrainMpwWar`（20；`exeMpwCommonMarkGrid` 已有 `string connectionId` 直接升级 `ReplyTarget`；`exeChatAddMessage*` 已在 M3 升级）、`IGrainReplayManager`（2 剩余：`sendAllInfoVersions`、`exeReplaySetSelfRating`；`exeCommonGetCoStatistics` 已在 M2 升级；`exeGmUpdateReplayInfo` 无需 `ReplyTarget`；保留 `_encodedMsgReplayGetAllInfoVersions` 缓存）。
+    - **修复 `GrainMpwWar.exeMpwExecuteWarOperation`（L843–L853）**：移除 `Executor.executeAndRespond` 已回错后的第二次重复错包发送，并在 `Executor.sendResponseForError` 中补充设置 `responseData.WarId`（取 `war.getWarId()`）。
+    - `IGrainMpwManager`（2；`create{Mcw,Ccw,Mfw}AndBroadcast` 已在 M4 升级）、`IGrainMpwWar`（20；`exeMpwCommonMarkGrid` 已有 `string connectionId` 直接升级 `ReplyTarget`；`exeChatAddMessage*` 已在 M3 升级；私有 `sendWatchOutgoingInfo` L1616 / `sendWatchIncomingInfo` L1642 同步升级为 `ReplyTarget?`）、`IGrainReplayManager`（2 剩余：`sendAllInfoVersions`、`exeReplaySetSelfRating`；`exeCommonGetCoStatistics` 已在 M2 升级；`exeGmUpdateReplayInfo` 无需 `ReplyTarget`；保留 `_encodedMsgReplayGetAllInfoVersions` 缓存）。
     - `Nmh` 目录：`multiPlayerWar/`（23，含将 `NmhMpwWatchGetOngoingWarIdArray` 的 M2 临时 `ReplyTarget(..., 0)` 升级为真实 `replyTarget`）、`replay/`（7）。
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`MultiPlayerWar_Model_MpwProxy -> MultiPlayerWar_Model_MpwGateway`、`WatchWar_Model_WwProxy -> WatchWar_Model_WwGateway`、`ReplayWar_Model_RwProxy -> ReplayWar_Model_RwGateway`（同步更新 `tests/app-core-bootstrap.test.mjs`、`tests/auth-user-store.test.mjs`、`tests/war-session-controller.test.mjs`、`tests/domain-read-models-m3.test.mjs`）。
-    - 迁移 `MpwGateway.ts` + `MpwModel.ts`（7 CDA，保持 `MsgMpwCommonHandleBoot` Toast 豁免）、`WwGateway.ts` + `WwModel.ts`（3 CDA）、`RwGateway.ts` + `RwModel.ts`（5 CDA 升级 + **拆除 `_replayInfoArrayAccessor` Barrier**；同步更新 `tests/domain-read-models-lifecycle.test.mjs`，改写 `RwModel` 的 `MsgUserLogout` 注水，`BARRIER_MANIFEST` `6 -> 5`、`totalAccessors` `85 -> 84`）。
+    - 迁移 `MpwGateway.ts` + `MpwModel.ts`（7 CDA，保持 `MsgMpwCommonHandleBoot` Toast 豁免）、`WwGateway.ts` + `WwModel.ts`（3 CDA）、`RwGateway.ts` + `RwModel.ts`（5 CDA 升级 + **拆除 `_replayInfoArrayAccessor` Barrier**；同步更新 `tests/domain-read-models-m3.test.mjs` L685–L690 `updateOnFailedMsgMpwCommonGetUnitStatistics` 与 `tests/domain-read-models-lifecycle.test.mjs`，改写 `RwModel` 的 `MsgUserLogout` 注水，`BARRIER_MANIFEST` `6 -> 5`、`entries.length` `89 -> 88`、`publicCount` `61 -> 60`、`totalAccessors` `85 -> 84`）。
     - 保留 `MsgMpwCommonBroadcastGameStart`、`MsgMpwExecuteWarOperation`、`MsgMpwCommonMarkGrid`、`MsgMpwCommonSetGridMarkList`、`MsgMpwCommonSetHiddenGridMarkTypeIdList`、`MsgMpwCommonGetWarTimestamp`、`MsgMpwWatchGetIncomingInfo`、`MsgMpwWatchGetOutgoingInfo`、`MsgReplayGetInfoVersion`、`MsgReplaySetSelfRating` Push（无需为 `MsgReplayGetAllInfoVersions` 保留 Push）。
     - 删除死 `Msg*Failed`（3）：`MsgMpwCommonContinueWarFailed`、`MsgMpwGetHalfwayReplayDataFailed`、`MsgMpwCommonGetUnitStatisticsFailed`。
 - **验证命令**：服务端 `dotnet build`；客户端 `npm run check` + `tests/internal-modules.test.mjs` + `tests/active-war-store.test.mjs` + `tests/war-session-controller.test.mjs` + `tests/domain-read-models-*.test.mjs` + 相关战局单测。
@@ -662,12 +667,12 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 - **目标与边界**：迁移单人模式、地图编辑器、战役玩法与管理域（注意大包保存/上传接口如 `SaveScw/Sfw/Srw`、`SubmitNormalMap`、`SetCampaignMapRawData` 可按需设 `timeoutMs: 30_000–60_000`）。
 - **三仓改动清单**：
   - `TinyWarsGameServerCs`：
-    - `IGrainCampaignManager`（4）、`IGrainCampaign`（16；`exeCmCreateCampaignMap` L216 附带调 `exeCampaignGetMapTimestamp` 必须传 `new ReplyTarget(replyTarget.ConnectionId, 0)`）、`IGrainCampaignLeaderboard`（2，保留 2 缓存包）。
+    - `IGrainCampaignManager`（4；私有 `_exeCmGetDesigningCampaignIdArray` L85 同步升级为 `ReplyTarget?`，L38 传 `(ReplyTarget?)null`）、`IGrainCampaign`（16；`exeCmCreateCampaignMap` L216 附带调 `exeCampaignGetMapTimestamp` 必须传 `new ReplyTarget(replyTarget.ConnectionId, 0)`）、`IGrainCampaignLeaderboard`（2，保留 2 缓存包）。
     - `NmhMeSubmitNormalMap`（L157）：将 M3 过渡适配的 `new ReplyTarget(connectionId, 0)` 更新为 `new ReplyTarget(replyTarget.ConnectionId, 0)`（严禁透传 `MsgMeSubmitNormalMap` 的 `RequestId`）；`sendMsgMeGetMapDataTimestamp` 保持 `0`。
     - `Nmh` 目录：`singlePlayerMode/`（13）、`mapEditor/`（6）、`campaign/`（11，含将 `NmhCampaignValidateWar` 的 M2 临时 `ReplyTarget(..., 0)` 升级为真实 `replyTarget`）、`campaignManagement/`（14）。
   - `TinyWarsClientInVite`：
     - `src/internal.ts` 原位重命名：`SinglePlayerMode_Model_SpmProxy -> SinglePlayerMode_Model_SpmGateway`、`MapEditor_Models_MeProxy -> MapEditor_Models_MeGateway`（同步更新 `tests/app-core-bootstrap.test.mjs`、`tests/board-view-transform-storage.test.mjs`、`tests/single-player-dual-wars.test.mjs`、`tests/war-session-controller.test.mjs`、`tests/domain-read-models-m4.test.mjs`）。
-    - 迁移 `SpmGateway.ts` + `SpmModel.ts`（4 CDA 升级 + **拆除 `_dataArrayAccessor` Barrier**）、`MeGateway.ts` + `MeModel.ts`（2 CDA 升级 + **拆除 `_dataArrayAccessor` Barrier**）、`campaigns/mains/Gateway.ts` + `Provider.ts`（6 CDA 升级 + **拆除 `_campaignMapRawDataArrayAccessor` Barrier**）、`campaigns/managements/Gateway.ts` + `Provider.ts`（2 CDA）；同步更新 `tests/domain-read-models-lifecycle.test.mjs`（改写 `SpmModel`/`MeModel` 的 `MsgUserLogout` 注水，`BARRIER_MANIFEST` `5 -> 2`、`totalAccessors` `84 -> 81`）。
+    - 迁移 `SpmGateway.ts` + `SpmModel.ts`（4 CDA 升级 + **拆除 `_dataArrayAccessor` Barrier**）、`MeGateway.ts` + `MeModel.ts`（2 CDA 升级 + **拆除 `_dataArrayAccessor` Barrier**）、`campaigns/mains/Gateway.ts` + `Provider.ts`（6 CDA 升级 + **拆除 `_campaignMapRawDataArrayAccessor` Barrier**）、`campaigns/managements/Gateway.ts` + `Provider.ts`（2 CDA）；同步更新 `tests/domain-read-models-m5.test.mjs`（L563–L566 `updateOnFailedMsgCampaignGetAllMapTimestampArray`）与 `tests/domain-read-models-lifecycle.test.mjs`（改写 `SpmModel`/`MeModel` 的 `MsgUserLogout` 注水，移除 L866–L889 的 Campaign Barrier 断线用例，`BARRIER_MANIFEST` `5 -> 2`、`entries.length` `88 -> 85`、`publicCount` `60 -> 59`、`userCount` `28 -> 26`、`totalAccessors` `84 -> 81`）。
     - 保留纯推送 `MsgCampaignGetScore` 及 `MsgMeGetMapDataTimestamp`、`MsgCampaignGetMapTimestamp`、`MsgCampaignValidateWar`、`MsgCmGetDesigningCampaignIdArray` Push（无需为 `MsgCampaignGetAllMapTimestampArray` 保留 Push）。
     - 保留过渡 `Msg*Failed`（1）：`MsgCampaignCreateWarFailed`（`CampaignCreateQuickSettingsPanel.ts` 仍在听）。
 - **验证命令**：服务端 `dotnet build`；客户端 `npm run check` + `tests/internal-modules.test.mjs` + `tests/single-player-dual-wars.test.mjs` + `tests/domain-read-models-*.test.mjs`。
@@ -676,10 +681,10 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 - **目标与边界**：迁移最后 1 个业务域，注意两阶段过关确认语义（`submitLevelClear` 仅代表入队成功，结果仍走 `MsgRlwLevelClearValidated` 纯推送）以及大包 `saveWar` / `submitLevelClear` / `setLevelMapRawData` 的超时放宽。
 - **三仓改动清单**：
   - `TinyWarsGameServerCs`：
-    - `IGrainRlwCampaignManager`（4）、`IGrainRlwCampaign`（18；`exeRmCreateLevel` L272 附带调 `exeRlwGetMapTimestamp` 必须传 `new ReplyTarget(replyTarget.ConnectionId, 0)`）、`IGrainRlwLeaderboard`（1，保留 1 缓存包）、`IGrainRlwUser`（14）。
+    - `IGrainRlwCampaignManager`（4；私有 `_exeRmGetDesigningCampaignIdArray` L90 同步升级为 `ReplyTarget?`，L41 传 `(ReplyTarget?)null`）、`IGrainRlwCampaign`（18；`exeRmCreateLevel` L272 附带调 `exeRlwGetMapTimestamp` 必须传 `new ReplyTarget(replyTarget.ConnectionId, 0)`）、`IGrainRlwLeaderboard`（1，保留 1 缓存包）、`IGrainRlwUser`（14）。
     - `Nmh` 目录：`rogueLike/`（22）、`rlwManagement/`（16）。
   - `TinyWarsClientInVite`：
-    - 迁移 `src/rogueLike/mains/Gateway.ts` + `Provider.ts`（6 CDA 升级 + **拆除 `_levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor` 2 处 Barrier**，重连恢复 `recoverOnReconnect` 与存档/提交流程直接 `await` + `try/catch`）及 `src/rogueLike/managements/Gateway.ts` + `Provider.ts`（2 CDA）；同步更新 `tests/domain-read-models-lifecycle.test.mjs`（`BARRIER_MANIFEST` `2 -> 0`、`totalAccessors` `81 -> 79`）。
+    - 迁移 `src/rogueLike/mains/Gateway.ts` + `Provider.ts`（6 CDA 升级 + **拆除 `_levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor` 2 处 Barrier**，重连恢复 `recoverOnReconnect` 与存档/提交流程直接 `await` + `try/catch`）及 `src/rogueLike/managements/Gateway.ts` + `Provider.ts`（2 CDA）；同步更新 `tests/domain-read-models-lifecycle.test.mjs`（移除 L866–L889 剩余的 RogueLike Barrier 断线用例，`BARRIER_MANIFEST` `2 -> 0`、`entries.length` `85 -> 83`、`publicCount` `59 -> 58`、`userCount` `26 -> 25`、`totalAccessors` `81 -> 79`）。
     - **迁移存档/通关提交失败恢复链（避免丢失 `closeBlock()` 与 `A1036` 弹窗）**：将真实调用方 `SpwTopPanel.ts:326`、`SpwWarMenuPanel.ts:175`（`saveWar`）与 `AutoWarOpManager.ts:175`（`submitLevelClear`）改为调用 `RogueLike_Mains_Provider` 编排的 `async` 方法（或在 `Gateway.saveWar` / `submitLevelClear` 的 `catch` 中直接调用 `Provider` 的 `clearPendingSaveWarPayload()` / `closeBlock()` / `_isAwaitingValidation = false` / `A1036` 弹窗恢复逻辑），并同步更新 `tests/roguelike-m6-regression.test.mjs` 与 `tests/single-player-dual-wars.test.mjs`。
     - 保留纯推送 `MsgRlwLevelClearValidated`（含 `MsgRlwLevelClearValidatedFailed`）与 `MsgRlwGetMapTimestamp`、`MsgRmGetDesigningCampaignIdArray` Push（无需为 `MsgRlwGetAllMapTimestampArray` 保留 Push）。
     - 保留过渡 `Msg*Failed`（1）：`MsgRlwStartLevelFailed`（`RlwCampPanel.ts` 仍在听）。
@@ -698,13 +703,13 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
      - `src/auxiliaryTypes/CachedDataAccessor.ts` **彻底删除旧 `reqData` / `updateOnRequestFailed` 兼容分支**与旧 `> 10s` 陈旧重发补丁（全仓搜索 `reqData\s*:` 与 `updateOnFailedMsg` 归零）。
      - `src/auxiliaryTypes/ReadResource.ts` **彻底删除 `ReadResourceController.updateOnRequestFailed`**。
      - `src/appSessions/DomainReadModelRegistry.ts` **彻底删除 `registerBarrierAccessor`**。
-     - 同步更新 `tests/domain-read-model-registry.test.mjs`、`tests/domain-read-models-lifecycle.test.mjs`（最终断言：79 `CachedDataAccessor` / 0 Barrier）、`tests/board-view-transform-storage.test.mjs`、`tests/single-player-dual-wars.test.mjs` 等引用旧 API 或 `*Proxy` 的单测。
+     - 同步更新 `tests/domain-read-model-registry.test.mjs`、`tests/domain-read-models-lifecycle.test.mjs`（最终断言：83 项注册 / 58 public / 25 user / 79 `CachedDataAccessor` / 0 Barrier，同步移除 L370 `'updateOnRequestFailed'` 断言）、`tests/app-core-bootstrap.test.mjs`（L710–L713 `reqData`）、`tests/infra-batch1.test.mjs`（L151–L185 `manager.send`）、`tests/board-view-transform-storage.test.mjs`（L426–L468 `registerBarrierAccessor` / `updateOnRequestFailed`）、`tests/cached-data-accessor.test.mjs`、`tests/read-resource.test.mjs`、`tests/single-player-dual-wars.test.mjs` 等引用旧 API 或 `*Proxy` 的单测。
      - 全仓搜索确认 `*Proxy.ts` 文件数归零，仅余 **28** 个 `*Gateway.ts`（**27** 个网络 Gateway + **1** 个本地单人 `src/singlePlayerWars/LocalGateway.ts`）。
      - 全仓搜索确认 `Msg*Failed` 仅余已盘点的 6 个（5 个旧 Egret 面板过渡 + 1 个纯推送 `MsgRlwLevelClearValidatedFailed`）。
   3. **文档与技能同步**：按需更新 `TinyWarsClientInVite/AGENTS.md`（如有新增约定）及 `.agents/skills/` 相关说明；更新本文档 Section 7.1 勾选状态。
 - **全量验证门禁**：
   - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（区分既有 NuGet 警告与新错误）+ 外部临时 .NET 单测验证 `NetPacket` / `TryReadRequestIdFromRawFrame` / `requestId == 0` 拒收。
-  - 客户端：`npm run check`、`npm run build`、运行全部 110+ 个单测 `node --experimental-vm-modules --test tests/*.test.mjs`。
+  - 客户端：`npm run check`、`npm run build`、运行全部 110 个单测 `node --experimental-vm-modules --test tests/*.test.mjs`。
   - 关键联调回归清单：普通 1:1 RPC、缓存 `NetPacket`（地图原图/简报/用户信息/排行榜/房间静态信息）、全局限流与单接口限流返回带 `requestId` 的错误、登录附带 9 推送（`requestId = 0`）、`MsgUserGetPublicInfoArray` 直返数组、公聊/评图聊天广播 + `MsgChatUpdateReadProgress` 推送分离（含评图委员发言）、多人战局 `MsgMpwExecuteWarOperation`（迷雾多视角隔离 + AI 自动回合隔离）、同账号双开标签页同步、断线 fail-fast + 自动重连恢复、服务端零“Missing reply”Error 日志。
 
 ---
@@ -730,7 +735,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 > 请阅读 `docs/architecture/net-request-id-and-rpc.md` 并结合根目录 `AGENTS.md` 及 `.agents/skills/`，严格按照规格执行里程碑 **M1**（只做本里程碑范围，完成后运行本里程碑验证命令并更新文档进度表）。
 
 ### 7.3 关键避坑清单（Pitfalls）
-1. **`ProtoGenerator` 构建陷阱**：`publish.bat` 不运行 `tsc`，修改 `ProtoGenerator/index.ts` 后必须先编译更新 `index.js` 再执行 `& $env:ComSpec /c publish.bat`；且 `publish.bat` 中间步骤失败仍可能退出码 `0`，务必人工检查完整终端输出和生成文件 diff。
+1. **`ProtoGenerator` 构建陷阱**：`publish.bat` 不运行 `tsc`，修改 `ProtoGenerator/index.ts` 后必须先编译更新 `index.js` 再执行 `& $env:ComSpec /c publish.bat`；且 `publish.bat` 中间步骤失败仍可能退出码 `0`，务必人工检查完整终端输出和生成文件 diff。另注：被 `.gitignore` 忽略的 `protoDist/CommonProto.json` 可能保留历史运行的旧产物，直到被 `publish.bat` 覆盖。
 2. **`CommonProto.proto` edition `2024`**：严禁整文件读取；`reserved` 只允许数字（禁止引号字段名）。
 3. **禁止手改生成文件**：`src/proto/schema/`、`src/networks/MessageCodes.ts`、`src/utils/ServerErrorCode.ts`、`src/utils/ClientErrorCode.ts`、`Twgs.Common/src/proto/accessors/`、`Twgs.Common/src/Helpers/ServerErrorCode.cs`、`CommonProto.dll`。
 4. **双 Barrel 与导出顺序**：`src/internal.ts` 导出顺序严格敏感（eager 依赖须在消费方之前），重命名 `*Proxy -> *Gateway` 时必须原地替换；核心/棋盘模块仅 import `src/internal.ts`（含 `import type`），旧 UI 面板仅 import `src/internalLegacy.ts`；每次重命名必跑 `tests/internal-modules.test.mjs`。
