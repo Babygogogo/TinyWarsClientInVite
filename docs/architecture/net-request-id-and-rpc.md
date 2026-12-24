@@ -1,20 +1,20 @@
 # TinyWars WebSocket 8 字节帧头与全链路 RPC 改造规格与里程碑蓝图
 
-> **文档定位**：TinyWars 跨三仓实施 **8 字节对齐二进制帧头 + 后端 Kestrel/精简 Orleans 边界/正交 `INetService`/`NetHandlerRegistry` + 前端同步提交 `Networks_Rpc`/独立 `ReadResource`/Legacy Bridge** 的唯一权威规格与里程碑蓝图（**M0–M9**，含 `M1a`/`M1b` 底座切片与 `M2–M8` 全栈垂直切片）。
+> **文档定位**：TinyWars 跨三仓实施 **8 字节对齐二进制帧头 + 后端 Kestrel/精简零拷贝 Orleans 边界（`Immutable<T>` + `TypedReply<TS>`）/正交 `INetService`/`NetHandlerRegistry`（M1a Roslyn 一次性收口） + 前端 `@tanstack/query-core` L1/正交 L2/同步提交 `Networks_Rpc`/Legacy Bridge** 的唯一权威规格与里程碑蓝图（**M0–M9**，含 `M1a`/`M1b` 底座切片与 `M2–M8` 全栈垂直切片）。
 > **背景与约束**：远期将接入 **React + Tailwind** 渲染非棋盘 UI（不做 URL 路由），Egret 仅保留战局棋盘与地图预览；施工期间不并行开发其他功能、不中途上线，完工后统一上线。**公开大 Blob（地图/录像）静态文件与 CDN 卸载已移出本蓝图主线**，作为独立后续外围轨道处理。每里程碑独立可编译、可测、可运行；新会话结合根目录 `AGENTS.md` 与 `.agents/skills/`（`tinywars-proto-config-pipeline`、`tinywars-local-dev`）即可按章执行。
-> **涉及仓库（同级于 `d:\Project\TinyWars\`）**：`TinyWarsExternals`（`CommonProto.proto`、`ProtoGenerator`、`ErrorCodeGenerator`）、`TinyWarsGameServerCs`（.NET 10 + Orleans 9.1.2 单进程 co-hosted Silo）、`TinyWarsClientInVite`（Vite 8 + TypeScript 6 ESM）。
+> **涉及仓库（同级于 `d:\Project\TinyWars\`）**：`TinyWarsExternals`（`CommonProto.proto`、`ProtoGenerator`、`ErrorCodeGenerator`）、`TinyWarsGameServerCs`（.NET 10 + Orleans 9.1.2 单进程 co-hosted Silo）、`TinyWarsClientInVite`（Vite 8 + TypeScript 6 ESM + `@tanstack/query-core` v5）。
 
 ---
 
 ## 1. 核心架构不变量（Non-Negotiable Invariants）
 
 1. **8 字节对齐帧头与纯注册表 Schema**：所有 WS 二进制帧统一为 `[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][uint8 flags (1B)][uint8 reserved (1B)][raw C / S protobuf]`；`MessageContainer` 仅作 `msgCode` 字段号注册表（不动结构、不包 `oneof`），彻底退出线缆与服务端运行时（见 3.1–3.2）。
-2. **`ProtoGenerator` 纯 Schema + 启动期 `NetHandlerRegistry`**：`ProtoGenerator` 只生成纯 Schema（跳过前端 293 个死外壳与服务端 `MessageContainerAccessor.cs`，输出含 `EMPTY_REQUEST_MSG_SET` / `isEmptyRequestMsg` 与零分配 `getResponseErrorCode` 提取器的 `NetProtocolMap.ts` 与返回**非泛型 `NetPacket`** 的 `NetPacket.Generated.cs`）；服务端零新 `.csproj`、零 Roslyn 生成器，改由 `NetHandlerRegistry.cs` 启动期反射扫描 `Nmh*` 方法与 `[AllowAnonymous]`/`[ForbidGuest]`/`[RateLimit]`（语义化 `RateLimitTier` + 数值重载）特性，构建单一 `O(1)` `IHandlerInvoker?[maxMsgCode + 1]` 数组（热路径零反射、零装箱），同时支持强类型返回值型（~75%）、预编码 `NetPacket` 透传型（13 个缓存 Grain）、显式有序回包型（~20% Mode C，返回普通 `Task`）以及 M1a–M8 过渡期 `LegacyHandlerInvoker<TC>`（见 3.2、4.3）。
-3. **精简 Orleans 边界 + 单一 `RpcContext` + 三类 `Nmh` 契约**：`Twgs.Grains.Interfaces` 保持 **0 开放泛型序列化器**（通过官方 `Microsoft.Orleans.Serialization.Protobuf 9.1.2` 注册单一非泛型 `IMessage` Codec/Copier，`Twgs.Grains.Interfaces.csproj` 既已引用 `CommonProto.dll`）；跨 Grain 仅新增 **2 个非泛型** `[Immutable] [GenerateSerializer]` 值类型——`NetPacket(ushort MsgCode, ReadOnlyMemory<byte> Payload)` 与 `RpcReplyTarget(string ConnectionId, uint RequestId, ushort ExpectedMsgCode)`（彻底移除 `ReplyReceipt`、`InternalsVisibleTo`、`RpcReply<T>` 与泛型 `RpcContext<T>`）。约 75% 普通读写 `Nmh` 直接返回 `Task<MsgXxx.Types.S>`（普通 Grain 直返 `Task<MsgXxx.Types.S>` 或领域 Protobuf DTO，真编译期类型与消息号安全）；13 个预编码缓存纯读 Grain 透传 `Task<NetPacket>`（零拷贝零重编码）；仅约 20% 需要 turn 内先回包再 Push 的写 Grain（Mode C）及登录 9 推/`replyAndPushOtherTabs` 返回普通 `Task` + `RpcReplyTarget`，由 `INetService.reply`（返回 `bool`）与步骤 10 `connection.hasReplied(requestId)` + `0002` 兜底守卫（见 4.1–4.2）。
-4. **入口 10 步守卫与单调时钟双桶限流**：入站反序列化前依次执行停服静默丢弃、帧长守卫、前置合并 `0003`/`0005`（`requestId = 0` 拒收重复 ID，防误杀与白耗 CPU）、`FrameFlags` 校验、单次查表原子双桶限流（强制 `maxBurst >= 1`、`LimiterState` 值类型 + C# 13 `Lock`，使用**单调时钟 `Environment.TickCount64`** 规避墙钟 NTP 回拨）、鉴权与 `[ForbidGuest]` 游客拦截、以及 `[OneWay]` 15s 节流活跃更新（M1a–M8 过渡期未迁 `LegacyHandlerInvoker<TC>` 跳过步骤 6/7 新限流、鉴权与游客拦截，防重复扣桶）（见 4.3、4.5）。
-5. **Kestrel 原生 WS、有界停机排空与 Blob 卸载解耦**：M0 仅将 TouchSocket 迁至 Kestrel 原生 `WebSocket`（`ListenAnyIP(port)`、`KeepAliveInterval = 20s`/`KeepAliveTimeout = 15s`、严格单队列 FIFO `BoundedChannel`、`IHostedLifecycleService.StoppingAsync` 先**有界排空在途 `handleWithGuardAsync` 写请求**再收敛 `_activeConnectionTasks`，并以 `.NET PeriodicTimer` 替代无退订且非线程安全的全局静态 `Timer.AddTickListener`）。**公开大 Blob（地图、录像）HTTP/CDN 卸载移出 M0–M9 主线**，作为独立后续轨道处理（见 4.3–4.4）。
-6. **前端传输层纯净、零 `toJson()` 与错误/取消严格分离**：`Networks_Manager` 对 `LegacyEventSink` 零依赖；通过 `NetProtocolMap` 零分配提取 `errorCode`（移除 `sData.toJson()`）；严格区分 `system_error`（顶层 `retryAfterMs`）与 `business_error`（强类型 `MsgXxx.S`）；**移除 `Common_RequestTooFrequent_0001` 的全局 Toast 硬编码豁免**（统一由后台重试/读模型传 `suppressErrorToast: true` 静音，防止前台写操作遇 `0001` 静默失效）；提供显式 `forceReconnect()`（遵守 `checkCanAutoReconnect()`）；`request`/`call` 严格区分 `EmptyRequestMsgName` 与 `NonEmptyRequestMsgName`；`AbortSignal` 仅用于只读查询；`Networks_Retry` 遇 `retryAfterMs > maxAutoRetryWaitMs`（默认 `10_000 ms`）立即 fail-fast（见 5.1）。
-7. **独立纯净 `ReadResource`、同步增量更新、串行 Write-Behind 与分块隔离微批**：旧 `{ accessor }` 实现隔离至 `LegacyReadResource.ts`（M9 删除）；纯净 `ReadResource.ts` 支持 `loadOrThrow`、纯读 `getSnapshot` 的可选 LRU、`coalesce`/`restart`、断线/取消回滚、`afterCommit`、同步不可变增量更新 **`updateIfPresent` / `updateOrInvalidate`**（收敛 40+ 个 `async updateOnMsg*` 并消灭原地 mutate），以及 **per-`cacheKey` 合并串行 write-behind 槽**（`user` 域强制在同步写入期捕获 `userId`，防 IDB 乱序覆盖与跨号串写）；`Networks_RpcReadResource` 将 `backgroundRequestLimiter` 置于 `createBatchLoader`（`queueMicrotask`、`<= 100`、空洞写 `null`、引用计数 abort、**按块独立 settle** 不因某块失败阻塞已成功块）之下（见 5.3）。
+2. **`ProtoGenerator` 纯 Schema + 启动期 `NetHandlerRegistry` + M1a Roslyn 一次性收口**：`ProtoGenerator` 只生成纯 Schema（跳过前端 293 个死外壳与服务端 `MessageContainerAccessor.cs`，输出含 `EMPTY_REQUEST_MSG_SET` / `isEmptyRequestMsg` 与零分配 `getResponseErrorCode` 提取器的 `NetProtocolMap.ts`，以及返回**非泛型 `NetPacket`** 并为进程内 `TypedReply<TS>` 注册静态 `NetResponseMeta<TS>.MsgCode` 的 `NetPacket.Generated.cs`）；服务端零新 `.csproj`、零 Roslyn 运行时生成器，改由 `NetHandlerRegistry.cs` 启动期反射扫描 `Nmh*`（或可选按域收敛的 `[NetHandler]` `*Handlers.cs`）与 `[AllowAnonymous]`/`[ForbidGuest]`/`[SyncOtherTabs]`/`[RateLimit]`（语义化 `RateLimitTier` + 数值重载）特性，构建单一 `O(1)` `IHandlerInvoker?[maxMsgCode + 1]` 数组（热路径零反射、零装箱），同时支持强类型返回值型（~85%，含 `[SyncOtherTabs]`）、预编码 `NetPacket` 透传型（~5–7%，13 个缓存 Grain）、显式有序回包型（~10–12% 真 Mode C + 登录 9 推，返回普通 `Task`）以及 M1a–M8 仅用于转发未迁签名的 `LegacyHandlerInvoker<TC>`。**M1a 用仓库外一次性 Roslyn AST 脚本同步剥离 280 个 `Nmh` 的 995 段横切样板、自动标注特性并当场删除 `NetRequestLimiter.cs` 与旧 1 参数 `checkAndUpdateLimiter`**（见 3.2、4.3）。
+3. **精简零拷贝 Orleans 边界（`Immutable<T>`）+ 进程内 `TypedReply<TS>` + 单一 `RpcContext`**：`Twgs.Grains.Interfaces` 保持 **0 开放泛型序列化器**（通过官方 `Microsoft.Orleans.Serialization.Protobuf 9.1.2` 注册单一非泛型 `IMessage` Codec/Copier，`Twgs.Grains.Interfaces.csproj` 既已引用 `CommonProto.dll`）；**因单进程本地 Silo 仍会对非 `[Immutable]` 参数/返回值执行 `IDeepCopier`（`ProtobufCodec` 调 `IMessage.Clone()` 整树深拷贝）**，所有新构造的大响应（`SerialWar`、`SpmSave`、`MeMapData`、`RlwSave`、`UserSelfInfo` 等）与只读大入参（`WoContainer`、`MsgMcrCreateRoom.C` 等）强制包装为 Orleans 内置 **`Orleans.Concurrency.Immutable<T>`**（零拷贝直通、零开放泛型膨胀）或直转 `[Immutable] NetPacket`。跨 Grain 仅新增 **2 个非泛型** `[Immutable] [GenerateSerializer]` 值类型——`NetPacket(ushort MsgCode, ReadOnlyMemory<byte> Payload)` 与 `RpcReplyTarget(string ConnectionId, uint RequestId, ushort ExpectedMsgCode)`（无 `ReplyReceipt`、`InternalsVisibleTo`、`RpcReply<T>` 与泛型 `RpcContext<T>`）；**仅进程内、不跨 Orleans** 新增栈上零分配 `TypedReply<TS>`（`target.bind<TS>(netService)`），恢复真 Mode C 内部全部错误/成功分支的编译期消息号安全。~85% `Nmh`（含 `[SyncOtherTabs]` 多标签页同步写）返回 `Task<MsgXxx.Types.S>` 或 `Task<Immutable<MsgXxx.Types.S>>`；~5–7%（13 个预编码缓存纯读 Grain）透传 `Task<NetPacket>`；仅 ~10–12% 真 Mode C 与登录 9 推返回普通 `Task`（见 4.1–4.2）。
+4. **入口 10 步统一守卫、无锁双检排空门控与单调时钟双桶限流**：入站反序列化前依次执行**无锁双检停机门控**（先 `Interlocked.Increment(ref _inFlightHandlerCount)` 再读 `_isStopping`，规避极窄停机竞态）、帧长守卫、前置合并 `0003`/`0005`（`requestId = 0` 拒收重复 ID，防误杀与白耗 CPU）、`FrameFlags` 校验、单次查表原子双桶限流（强制 `maxBurst >= 1`、`LimiterState` 值类型 + C# 13 `Lock`，使用**单调时钟 `Environment.TickCount64`** 规避墙钟 NTP 回拨）、鉴权与 `[ForbidGuest]` 游客拦截、以及 `[OneWay]` 15s 节流活跃更新。**因 M1a Roslyn 脚本已一次性收口全部横切特性并删除 `NetRequestLimiter.cs`，自 M1a 起全部 280 个 handler（含未迁 `LegacyHandlerInvoker<TC>`）统一经过步骤 1–7，零跳过旁路**（见 4.3、4.5）。
+5. **Kestrel 原生 WS、双检有界停机排空与 Blob 卸载解耦**：M0 仅将 TouchSocket 迁至 Kestrel 原生 `WebSocket`（`ListenAnyIP(port)`、`KeepAliveInterval = 20s`/`KeepAliveTimeout = 15s`、严格单队列 FIFO `BoundedChannel`、`IHostedLifecycleService.StoppingAsync` 先**有界排空由无锁双检门控保护的在途 handler 写请求**再收敛 `_activeConnectionTasks`，并以 `.NET PeriodicTimer` 替代无退订且非线程安全的全局静态 `Timer.AddTickListener`）。**公开大 Blob（地图、录像）HTTP/CDN 卸载移出 M0–M9 主线**，作为独立后续轨道处理（见 4.3–4.4）。
+6. **前端传输层纯净、迟到写回包追平、零 `toJson()` 与 DEV 可观测性**：`Networks_Manager` 对 `LegacyEventSink` 与任何业务消息名（**移除 `MsgMpwCommonHandleBoot` 硬编码豁免**）零依赖；Toast 仅由 `pending.suppressErrorToast === true` 控制（**同时移除 `0001` 全局硬编码豁免**）；通过 `NetProtocolMap` 零分配提取 `errorCode`（移除 `sData.toJson()`）；严格区分 `system_error`（顶层 `retryAfterMs`）与 `business_error`（强类型 `MsgXxx.S`）；**带 `onResponseCommit` 的写请求超时后转入短 TTL `_lateCommitters`（60s，断线清空），防止弱网迟到成功回包被零解码丢弃导致状态永久撕裂**；提供显式 `forceReconnect()`（遵守 `checkCanAutoReconnect()`）；`request`/`call` 严格区分 `EmptyRequestMsgName` 与 `NonEmptyRequestMsgName`；`AbortSignal` 仅用于只读查询；`Networks_Retry` 遇 `retryAfterMs > maxAutoRetryWaitMs`（默认 `10_000 ms`）立即 fail-fast；DEV 分支内置 `window.__TW_NET_INSPECTOR__` 环形缓冲区（最近 200 条二进制 RPC）（见 5.1）。
+7. **`@tanstack/query-core` L1 引擎 + 薄 `ReadResource` 适配器 + 正交 L2/微批原语**：旧 `{ accessor }` 实现隔离至 `LegacyReadResource.ts`（M9 删除）；M2 引入框架无关的 **`@tanstack/query-core`（v5）**（单实例 `QueryClient` 导出自 `src/internal.ts`，强制 `networkMode: "always"`、`structuralSharing: false`、关自动 refetch、`staleTime: Infinity` 默认、重置时 `queryClient.clear()`），`ReadResource.ts` 仅作 ~80–120 行薄适配器（`?? null` 归一化、`isCancelledError` 跨 realm 回滚、`maxEntries` LRU 严禁在 `getSnapshot` 重排、`loadOrThrow`、同步不可变 `updateIfPresent`/`updateOrInvalidate`）。L2 与微批正交拆出为独立可测原语：**`KeyedWriteBehindQueue`**（~30 行 per-`cacheKey` 合并串行 write-behind，`user` 域同步捕获 `userId`）、**`createVersionedIdbFetcher`**（~70 行）与 `Networks_RpcReadResource` **`createBatchLoader`**（~60 行，`queueMicrotask`、`backgroundRequestLimiter` 在批之下、`<= 100`、空洞写 `null`、引用计数 abort、**按块独立 settle**、批量查询对 `QueryClient` 设 `retry: false` 避免双重重试）（见 5.3）。
 8. **严格同步提交 + 零全局异步尾链 + 统一 `options` 签名与异常隔离**：全面废除全局异步提交尾链队列；`Networks_Rpc.call` 将 `apply` 统一收进 `options` 对象（按 `isEmptyRequestMsg` 确定性分流，无位置参数漂移），利用 TS 条件类型约束 `SyncApply<K, R>`（`[R] extends [PromiseLike<unknown>] ? never : unknown`）与 ESLint `no-misused-promises` **双重在编译期封死 `async apply`**，通过 `Networks_Manager.request` 的 `onResponseCommit` 钩子在 `resolve` 之前同步执行 `apply`（与 `onPushCommit` 一样在 `onmessage` 内同步落入内存——**0 死锁、0 跨领域队头阻塞、更强因果序**）；`LegacyEventSink.emitCommitted` 使用独立 `try/catch` 隔离旧 Egret 面板回调异常（绝不把服务端已成功且已落内存的 RPC 翻成 `reject`）；40+ 个增量更新 `async updateOnMsg*` 经 `updateIfPresent` 转为同步，真正需要额外拉取的反应（如弹窗昵称/地图名）剥离为独立异步副作用。仅含领域逻辑或状态更新的命令在 `*Model.ts`/`*Commands.ts` 封装；**~79 个纯无状态透传命令不强制双包**（旧 `*Proxy` 与未来 React 直调强类型 `Networks_Rpc.call`）。`LegacyCommandBridge.ts` 经 `internalLegacy.ts` 重导出并内置 7 项 `LEGACY_EVENT_NAME_OVERRIDES`，保 123 个旧面板零改动（见 5.4–5.6）。
 
 ---
@@ -31,10 +31,10 @@ flowchart LR
         Model["Domain *Model / *Provider + *Commands.ts\n(only stateful / domain-logic commands;\npure pass-through calls Networks_Rpc.call;\nsync in-memory applyMsgXxx;\ndecoupled async side effects)"]
         Rpc["Networks_Rpc\n(strict Empty/NonEmpty payload;\noptions.apply + TS NonPromiseApply;\nno global async queue, 0 deadlock)"]
         EventSink["Networks_LegacyEventSink\n(internal.ts; typed single onCommitted;\ntry/catch isolated from RPC)"]
-        RpcRes["Networks_RpcReadResource\n(createBatchLoader above limiter;\nper-chunk independent settle;\n5-panel MsgUserGetPublicInfo emit)"]
-        ReadRes["Standalone ReadResource.ts (79)\n(isolated from LegacyReadResource.ts;\nupdateIfPresent; per-key write-behind;\nloadOrThrow; LRU pure getSnapshot)"]
-        Retry["Networks_Retry\n(0000/0001/0005; fail-fast if\nretryAfterMs > maxAutoRetryWaitMs;\nper-attempt limiter)"]
-        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection\n(pure transport; zero toJson errorCode;\nonResponseCommit; forceReconnect;\nno 0001 global toast exemption)"]
+        RpcRes["Networks_RpcReadResource\n(createBatchLoader above limiter;\nper-chunk independent settle;\nretry: false on batched queries;\n5-panel MsgUserGetPublicInfo emit)"]
+        ReadRes["@tanstack/query-core (QueryClient)\n+ Thin ReadResource.ts (79)\n(structuralSharing: false; ?? null;\nupdateIfPresent; LRU pure getSnapshot;\nKeyedWriteBehindQueue + VersionedIdbFetcher)"]
+        Retry["Networks_Retry\n(shared 0000/0001/0005 policy;\nmaxAutoRetryWaitMs fail-fast;\nper-attempt limiter = 16)"]
+        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection\n(pure transport; zero toJson/business;\n_lateCommitters 60s; onResponseCommit;\nforceReconnect; DEV __TW_NET_INSPECTOR__)"]
         ReactOrApp --> Model
         ReactOrApp -->|"pass-through"| Rpc
         LegacyPanel -->|"reqXxx() unchanged"| LegacyBridge
@@ -55,17 +55,17 @@ flowchart LR
     subgraph Server["TinyWarsGameServerCs (.NET 10 + Orleans 9 + Kestrel)"]
         direction TB
         Health["Kestrel HTTP\n(M0: GET /health only)"]
-        WS["NetService.HandleWebSocketAsync\n(1. Stopping -> drop  2. len < 8\n3. Parse 8B LE  4. Dup 0003 & MaxInFlight 0005\n5. Flags & reqId==0  6. LimiterState atomic\n7. Auth / ForbidGuest / OneWay 15s  8. Parse C\n9. Commit in-flight  10. Dispatch & drain gate)"]
-        Registry["NetHandlerRegistry (startup reflection)\nSingle O(1) IHandlerInvoker?[maxMsgCode + 1]\n(Task of TS / Task of NetPacket /\nTask (Mode C) + M1a-M8 Legacy;\n[AllowAnonymous] / [ForbidGuest] / RateLimitTier)"]
-        Grains["280 Nmh (~75% Task of TS; 13 cached Task of NetPacket;\n~20% Mode C Task)\nAddProtobufSerializer (0 open-generic bloat);\nNetPacket / RpcReplyTarget / single RpcContext;\n34 War Executors (M6); 0 MessageContainer"]
+        WS["NetService.HandleWebSocketAsync\n(1. Lock-free double-check drain gate  2. len < 8\n3. Parse 8B LE  4. Dup 0003 & MaxInFlight 0005\n5. Flags & reqId==0  6. LimiterState atomic\n7. Auth / ForbidGuest / OneWay 15s  8. Parse C\n9. Commit in-flight  10. Dispatch uniformly)"]
+        Registry["NetHandlerRegistry (startup reflection)\nSingle O(1) IHandlerInvoker?[maxMsgCode + 1]\n(Task of TS/Immutable / Task of NetPacket /\nTask Mode C + M1a-M8 Legacy sig only;\nAllowAnonymous/ForbidGuest/SyncOtherTabs/RateLimitTier)"]
+        Grains["280 Nmh (~85% TS/Immutable; 13 cached NetPacket;\n~10-12% Mode C Task; optional *Handlers.cs)\nImmutable(T) (0 Clone) + AddProtobufSerializer;\nNetPacket / RpcReplyTarget / in-process TypedReply(TS);\n34 War Executors (M6); 0 NetRequestLimiter (M1a)"]
         Reply["INetService.reply / replyAndPushOtherTabs\n(O(1) MsgCode check; Response before Push;\nreturns bool; StoppingAsync drains in-flight)"]
         Push["INetService Push-only\n(push / pushBroadcast / pushAsync;\nexcludeConnectionId; reqId=0 + Push)"]
         Pump["NetClientConnection\n(native WebSocket; _closeState 4-state;\n4KB fast path + PooledBufferWriter;\nTickCount64 LimiterState + Lock;\nPeriodicTimer; FIFO BoundedChannel)"]
         Cache[("13 Grains / 20 S-Payload\nNon-generic NetPacket? Caches\n(s.toNetPacket; 0-alloc)")]
         WS --> Registry --> Grains
-        Grains -->|"~80% return value -> Invoker encodes"| Reply
-        Grains -->|"~20% Mode C -> reply first"| Reply --> Pump
-        Grains -->|"subsequent push / other tabs"| Push --> Pump
+        Grains -->|"~90% return value -> Invoker encodes & syncs"| Reply
+        Grains -->|"~10-12% Mode C -> TypedReply first"| Reply --> Pump
+        Grains -->|"subsequent push / SyncOtherTabs"| Push --> Pump
         WS -->|"SystemError / guard fallback"| Pump
         Cache --> Grains
         Cache --> Push
@@ -106,7 +106,7 @@ flowchart LR
 
 **保持 `NetMessage.MessageContainer` 原样不动**（不新增 `requestId`，不改为 `oneof`），仅作 `msgCode` 字段号注册表。`CommonProto.proto` 仅 **4 处精准改动**：
 1. **`NetMessage.MsgUserGetPublicInfoArray.S`（约 L4686–4689）**：新增 `repeated User.UserPublicInfo userPublicInfoArray = 3;`，消除“ACK + 异步推 N 单包”特例。
-2. **退役死协议 `MsgGmDeleteSpmAllScoreAndReplay`（L4302、L7739–7749）**：`MessageContainer` 中 `487` 改为 `reserved 487;` 并删除对应 message 定义；同步在 M1a 移除 `NetRequestLimiter.cs` 中对应 `NrlGmDeleteSpmAllScoreAndReplay` 死项（避免编译报错）以及前端 `UserGameManagementPanel._btnDeleteAllSpmRank`（L74）、`GmProxy` 与 `Mapping.ts` 对应项。
+2. **退役死协议 `MsgGmDeleteSpmAllScoreAndReplay`（L4302、L7739–7749）**：`MessageContainer` 中 `487` 改为 `reserved 487;` 并删除对应 message 定义；M1a Roslyn 脚本同步**整文件删除 `NetRequestLimiter.cs`**（含 `NrlGmDeleteSpmAllScoreAndReplay` 死项），前端删除 `UserGameManagementPanel._btnDeleteAllSpmRank`（L74）、`GmProxy` 与 `Mapping.ts` 对应项。
 3. **`Map.NormalMapBriefData`（约 L860–875）**：新增无 `[default = false]` 的 `bool hasMrwFogRule = 12;` 与 `bool hasMrwNonFogRule = 13;`（借 edition `2024` 显式存在性识别旧 IDB 缓存，消除冷缓存排位筛选 `RawData` 拉取风暴）。
 4. **`NetMessage.MsgCommonError.S`（约 L4409–4415）**：新增无默认值的 `uint32 retryAfterMs = 2;`（限流拒收时返回精确恢复毫秒数）。
 
@@ -119,7 +119,7 @@ flowchart LR
      - `encodeRequestPayload` 同时支持 `C` 实例（`instanceof ProtoSchemaBase`）与 `CJson`，返回 `{ msgCode, payload }`；`decodeResponsePayload(msgCode, body)` 直接 `RESPONSE_CODEC_MAP[msgCode].decode(body)`；
      - **零分配 `getResponseErrorCode(msgCode, sData)`**（或 `getErrorCode(sData)`）：依据 Schema 是否含 `errorCode` 字段直接调用 `sData.getErrorCode?.() ?? 0`，彻底淘汰既有 `Manager.ts` 每收一包就调用 `sData.toJson()` 整树深拷贝的做法。
 2. **服务端跳过并清理 `MessageContainerAccessor.cs`**（删除 3,788 行死代码）。
-3. **服务端 `generateFilesForServerNetPacket()`** -> `../../../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs`：仅生成 292 个强类型扩展方法 `s.toNetPacket()`，返回**非泛型 `NetPacket`**（`new NetPacket(msgCode, s.encode())`），纯 Schema 零鉴权/限流硬编码，不生成服务端派发或策略代码。
+3. **服务端 `generateFilesForServerNetPacket()`** -> `../../../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs`：生成 292 个强类型扩展方法 `s.toNetPacket()`（返回**非泛型 `NetPacket`**，`new NetPacket(msgCode, s.encode())`）及启动期静态注册方法 **`registerResponseMeta()`**（填充 `NetResponseMeta<TS>.MsgCode`，零运行时反射供进程内 `TypedReply<TS>` 使用）；纯 Schema 零鉴权/限流硬编码，不生成服务端派发或策略代码。
 
 > **生成校验**：`publish.bat` 中间步骤失败仍可能返回退出码 `0`，务必核查完整日志与生成 diff（确认无 `requestId` 混入 `MessageContainer`/`MessageCodes.ts`、293 个前端外壳与 `MessageContainerAccessor.cs` 已清理、`NetPacket.Generated.cs` 返回非泛型 `NetPacket` 且保持纯 Schema，并将新增生成文件列入 `AGENTS.md` 禁手改清单）。
 
@@ -139,12 +139,13 @@ flowchart LR
 
 ## 4. 后端架构与实现规范（`TinyWarsGameServerCs`）
 
-**推进方式**：在 **M0 + M1a** 搭建后端 Kestrel 传输与精简 RPC 底座（保留过渡期 `LegacyHandlerInvoker<TC>`、`NetRequestLimiter.cs` 与旧 `INetService.send` 兼容重载），随后在 **M2–M8** 随各前端域**成对垂直切片迁移**（每迁完一个域即刻以真实 `requestId > 0` 全链路端到端验收）；**M9** 统一删除 `LegacyHandlerInvoker<TC>`、`NetRequestLimiter.cs`、旧 `INetService.send`、旧 1 参数 `checkAndUpdateLimiter` 并切 `StrictRequireRequestId = true`。全仓共 280 个 `Nmh`、37 个 Grain 类文件（235 处 `connectionId` 接口引用，0 个 `[Reentrant]` Grain，167 处重复 `checkIsGuestUserId` 游客拦截）。
+**推进方式**：在 **M0 + M1a** 搭建后端 Kestrel 传输与精简零拷贝 RPC 底座——**M1a 的仓库外 Roslyn AST 脚本一次性收口全部 280 个 `Nmh` 横切样板、自动标注 `[AllowAnonymous]`/`[ForbidGuest]`/`[RateLimit]` 并当场删除 `NetRequestLimiter.cs` 与旧 1 参数 `checkAndUpdateLimiter`**（仅保留 `LegacyHandlerInvoker<TC>` 适配未迁方法签名与旧 `INetService.send` 兼容重载）；随后在 **M2–M8** 随各前端域**成对垂直切片迁移**（每迁完一个域即刻以真实 `requestId > 0` 全链路端到端验收）；**M9** 仅需切 `StrictRequireRequestId = true` 并删除 `LegacyHandlerInvoker<TC>` 与旧 `INetService.send`。全仓共 280 个 `Nmh`、37 个 Grain 类文件（235 处 `connectionId` 接口引用，0 个 `[Reentrant]` Grain，源码匹配 171 处 `checkIsGuestUserId`——含 4 处已注释，有效约 167 处且混用 `Utils.checkIsGuestUserId` 与 `GhGuest.checkIsGuestUserId`）。
 
-### 4.1 精简 Orleans 边界、单一 `RpcContext` 与正交 `INetService`
+### 4.1 精简零拷贝 Orleans 边界、进程内 `TypedReply<TS>` 与正交 `INetService`
 
-1. **`Twgs.Common/src/Net/NetPacket.cs`**（`Twgs.Common.csproj` 已引用 `Microsoft.Orleans.Sdk 9.1.2`）：仅定义 **2 个非泛型** `[Immutable] [GenerateSerializer]` 值类型（**彻底砍掉 `ReplyReceipt` 与 `InternalsVisibleTo`**，防遗漏回包仅依赖运行期 `connection.hasReplied(requestId)` + `0002` 兜底，消除 60+ Mode C 方法的回执返回样板）：
+1. **`Twgs.Common/src/Net/NetPacket.cs`（跨 Orleans 非泛型契约 + 进程内栈上 `TypedReply<TS>`）**：`Twgs.Common.csproj` 已引用 `Microsoft.Orleans.Sdk 9.1.2`。跨 Grain 边界仅定义 **2 个非泛型** `[Immutable] [GenerateSerializer]` 值类型（无 `ReplyReceipt` 与 `InternalsVisibleTo`）；同时定义**严禁跨 Orleans、不标 `[GenerateSerializer]`** 的纯进程内栈上值类型 `TypedReply<TS>`，在不增加任何开放泛型序列化器的前提下恢复 Mode C 编译期消息号安全：
    ```csharp
+   using Google.Protobuf;
    using Orleans;
 
    namespace Twgs.Common.Net;
@@ -159,7 +160,7 @@ flowchart LR
        public bool isEmpty => this.MsgCode == 0;
    }
 
-   /// <summary>非泛型显式 RPC 回包目标（携带期望消息号，供 INetService.reply 做 O(1) 匹配校验）。</summary>
+   /// <summary>非泛型显式 RPC 回包目标（跨 Grain 传输，携带期望消息号供 bind/reply 做 O(1) 校验）。</summary>
    [Immutable]
    [GenerateSerializer]
    public readonly record struct RpcReplyTarget(
@@ -167,51 +168,91 @@ flowchart LR
        [property: Id(1)] uint   RequestId,
        [property: Id(2)] ushort ExpectedMsgCode
    );
+
+   /// <summary>由 NetPacket.Generated.cs 启动期一次性填充的静态消息号映射（零运行时反射）。</summary>
+   public static class NetResponseMeta<TS> where TS : IMessage<TS> {
+       public static ushort MsgCode { get; internal set; }
+   }
+
+   /// <summary>纯进程内栈上强类型回包句柄（不跨 Orleans，零堆分配，编译期锁定 Mode C 响应类型）。</summary>
+   public readonly struct TypedReply<TS> where TS : IMessage<TS> {
+       private readonly INetService    _netService;
+       private readonly RpcReplyTarget _target;
+
+       internal TypedReply(INetService netService, in RpcReplyTarget target) {
+           var expected = NetResponseMeta<TS>.MsgCode;
+           if ((expected == 0) || (target.ExpectedMsgCode != expected)) {
+               throw new InvalidOperationException($"RpcReplyTarget MsgCode mismatch: expected={expected}, actual={target.ExpectedMsgCode}");
+           }
+           this._netService = netService;
+           this._target     = target;
+       }
+
+       public bool send(TS response) =>
+           this._netService.reply(this._target, new NetPacket(NetResponseMeta<TS>.MsgCode, response.encode()));
+
+       public bool sendAndPushOtherTabs(int userId, TS response) =>
+           this._netService.replyAndPushOtherTabs(this._target, userId, new NetPacket(NetResponseMeta<TS>.MsgCode, response.encode()));
+   }
+
+   public static class RpcReplyTargetExtensions {
+       public static TypedReply<TS> bind<TS>(this in RpcReplyTarget target, INetService netService) where TS : IMessage<TS> =>
+           new(netService, target);
+   }
    ```
-   - **单进程 Silo 的 Orleans 9 `IMessage` 序列化方案**：`Twgs.Grains.Interfaces.csproj` 既已引用 `CommonProto.dll`，且全服为单进程 co-hosted Silo（`UseLocalhostClustering`）。引入官方 **`Microsoft.Orleans.Serialization.Protobuf 9.1.2`**（与 `Microsoft.Orleans.Sdk 9.1.2` 对齐），在 `Program.cs` 中注册 `builder.Services.AddSerializer(sb => sb.AddProtobufSerializer())`——提供单一**非泛型**泛化 `Google.Protobuf.IMessage` Codec/Copier（**0 开放泛型序列化器膨胀、进程内调用零线缆编解码**）。普通读写 Grain 可直接返回强类型 `Task<MsgXxx.Types.S>` 或领域 Protobuf DTO（如 `User.Types.UserPublicInfo`、`UserSelfInfo`），仅 13 个预编码缓存纯读 Grain 继续返回 `Task<NetPacket>`。M1a 用真实 Orleans Silo 集成测试验证 `NetPacket`、`RpcReplyTarget` 与 `IMessage` DTO 的传递与深拷贝语义。
+   - **单进程 Silo 的 Orleans 9 `IMessage` 序列化与 `Immutable<T>` 零拷贝防回退规范**：`Twgs.Grains.Interfaces.csproj` 既已引用 `CommonProto.dll`，且全服为单进程 co-hosted Silo（`UseLocalhostClustering`）。引入官方 **`Microsoft.Orleans.Serialization.Protobuf 9.1.2`**（与 `Microsoft.Orleans.Sdk 9.1.2` 对齐），在 `Program.cs` 中注册 `builder.Services.AddSerializer(sb => sb.AddProtobufSerializer())`（单一非泛型 `IMessage` Codec/Copier，0 开放泛型序列化器膨胀）。
+     - **关键性能陷阱**：虽然单进程本地 Silo 不走线缆序列化，Orleans 默认仍会对所有非 `[Immutable]` 参数和返回值调用 `IDeepCopier`——而 **`ProtobufCodec` 的深拷贝实现是 `IMessage.Clone()` 整树递归复制**。对 `SerialWar`（`ContinueWar`/`SyncWar`/`WatchContinueWar`）、`SpmSave`、`MeMapData`、`RlwSave`、`UserSelfInfo` 等大包，若 Grain 刚 `new` 出一棵对象树直接返回 `Task<MsgXxx.Types.S>`，跨 Grain 边界会被强制 `Clone()` 一遍再编码丢弃，造成 **2x 分配与 GC 回退**（只读入参 `WoContainer`、`MsgMcrCreateRoom.C` 等同理）。
+     - **强制规则**：所有新构造的一次性大 Protobuf 响应与只读入参一律用 Orleans 内置 **`Orleans.Concurrency.Immutable<T>`**（`response.AsImmutable()` / `Task<Immutable<MsgXxx.Types.S>>`，走内置 `ImmutableCopier<T>` 零拷贝直通且**不产生用户侧开放泛型序列化器膨胀**）或直接返回 `[Immutable] NetPacket`（`s.toNetPacket()`）；仅小对象或 Grain 内部长期持有的可变字段依赖 `ProtobufCodec` 深拷贝。M1a 真实 Orleans Silo 集成测试必须同时验证 `NetPacket`、`RpcReplyTarget`、**`Immutable<TS>` 引用透传（零 `Clone()`）** 以及裸 `IMessage` 深拷贝语义。
 2. **`Twgs.MainServer/src/Net/RpcContext.cs`（单一非泛型 `RpcContext`，彻底删除 `RpcReply<T>` 与 `RpcContext<T>`）**：
    - 统一封装 `INetService`、`IClusterClient`、`RpcReplyTarget Target`、`ConnectionId`、`RequestId` 与可空 `int? RequesterUserId`，提供 `getRequiredUserId()`、`reply(NetPacket pkt)`（返回 `bool`）、`replyAndPushOtherTabs(int userId, NetPacket pkt)`（返回 `bool`）。
-3. **`Twgs.Common/src/Proto/NetPacket.Generated.cs`**：`ProtoGenerator` 生成 292 个 `s.toNetPacket()` 返回**非泛型 `NetPacket`**；M1a 用仓库外一次性 Roslyn 语法改写脚本将全仓 **814 处** `createNetPacket()`（94% 为模板代码）改为 `responseData.toNetPacket()`，并删除 `Twgs.Common/src/Proto/Utils.cs` 中的 `createNetPacket()` 与 `MessageContainerAccessor.cs`。
+3. **`Twgs.Common/src/Proto/NetPacket.Generated.cs`**：`ProtoGenerator` 生成 292 个 `s.toNetPacket()`（非泛型 `NetPacket`）与 `registerResponseMeta()`（`Program.cs` 启动期调用）；M1a Roslyn 一次性脚本将全仓 **814 处** `createNetPacket()`（94% 为模板代码）改为 `responseData.toNetPacket()`，并删除 `Twgs.Common/src/Proto/Utils.cs` 中的 `createNetPacket()` 与 `MessageContainerAccessor.cs`。
 4. **正交 `INetService`（M1a 引入，M1a–M8 暂留旧 `send(...)` 兼容未迁域，M9 删除）**：
    - **Push-only 通道**（恒发 `requestId = 0, FrameKind.Push`）：`push(in ConnectionIdType, NetPacket)`、`push(int userId, NetPacket, excludeConnectionId?)`、`push(in IEnumerable<int>, NetPacket, excludeConnectionId?)`、`pushBroadcast(NetPacket, bool usersOnly, excludeConnectionId?)`，外加 `pushAsync(..., Task<NetPacket>, ILogger)` 扩展方法用于少数跨 Grain / 自触发旁路推送。
    - **显式有序 Reply 通道**：`bool reply(in RpcReplyTarget target, NetPacket packet)` 与 `bool replyAndPushOtherTabs(in RpcReplyTarget target, int userId, NetPacket packet)`。内部先做 O(1) 校验 `packet.MsgCode == target.ExpectedMsgCode`（不匹配记 `Error` 并返回 `false` 交由入口按需兜底 `0002`），再原子调用 `connection.tryMarkReplied(target.RequestId)` 后立即入队 `_sendChannel`；连接已关静默返回 `false`（否则 `true`）；`replyAndPushOtherTabs` 严格先 `reply` 再 `push(..., excludeConnectionId: target.ConnectionId)`。
 
-### 4.2 三类 `Nmh` 契约、收窄 Mode C 与 34 个战局执行器（M2–M8 垂直切片）
+### 4.2 三类 `Nmh` 契约、`[SyncOtherTabs]` 收窄 Mode C 与 34 个战局执行器（M2–M8 垂直切片）
 
-全部 280 个 `Nmh` 使用单一非泛型 `RpcContext`，收口为**三类清晰签名**（消除 ~80% handler 的命令式 `ctx.reply(...)` 样板，并拿到普通响应的真正编译期安全）：
+全部 280 个 `Nmh` 使用单一非泛型 `RpcContext`，通过 `[SyncOtherTabs]` 把约 25 个仅需同步其他标签页的写接口收回强类型返回值型，收口为**三类清晰签名**：
 
-- **第一类 · 强类型返回值型（约 75% / ~205 个 `Nmh`）**：
-  - 签名：`Task<MsgXxx.Types.S> handle(this MsgXxx.Types.C msg, RpcContext ctx)`。
-  - 经 `AddProtobufSerializer()` 后，普通读写 Grain 可直接返回强类型 `Task<MsgXxx.Types.S>` 或领域 Protobuf DTO（避免手动 `byte[]` 反复编解码与临时元组）。
-  - **无需手调 `ctx.reply`**，由 `TypedReturnInvoker<TC, TS>` 统一编码为 `NetPacket` 并发送——**编译期 100% 根除遗漏回包与错配消息号**（如 Bug #5 `NmhAtSetBootTimer`）。
-- **第二类 · 预编码包透传型（13 个缓存 Grain / ~15–20 个 `Nmh`）**：
+- **第一类 · 强类型返回值型（约 85% / ~230 个 `Nmh`，含 `[SyncOtherTabs]`）**：
+  - 签名：`Task<MsgXxx.Types.S> handle(this MsgXxx.Types.C msg, RpcContext ctx)` 或大包零拷贝 **`Task<Immutable<MsgXxx.Types.S>> handle(...)`**。
+  - 普通小对象直返 `Task<MsgXxx.Types.S>`；新构造的大响应（`ContinueWar`、`SyncWar`、`WatchContinueWar`、`SpmSave`、`MeMapData`、`RlwSave` 等）与只读大入参强制走 `Immutable<T>`（避免 `IMessage.Clone()` 2x 分配）。
+  - **`[SyncOtherTabs]`**：原 `NmhUserSetAvatarId` 等 ~25 个“成功时把同一份响应推给该用户其余标签页”的写接口不再落入 Mode C——仅标 `[SyncOtherTabs]`，`TypedReturnInvoker<TC, TS>` 统一解包 `Immutable<TS>`（如是）、编码一次 `NetPacket`、先 `reply`，若 `errorCode == 0` 且 `ctx.RequesterUserId is int uid`，自动 `push(uid, pkt, excludeConnectionId: target.ConnectionId)`。
+  - **无需手调 `ctx.reply`**，编译期 100% 根除遗漏回包与错配消息号（如 Bug #5 `NmhAtSetBootTimer`）。
+- **第二类 · 预编码包透传型（~5–7% / 13 个缓存 Grain / ~15–20 个 `Nmh`）**：
   - 签名：`Task<NetPacket> handle(this MsgXxx.Types.C msg, RpcContext ctx)`。
   - 专供纯读预编码缓存 Grain（如 `IGrainUser.getPublicInfoPacket()`、`IGrainNormalMap.getBriefDataPacket()`）零拷贝、零重编码透传；`PacketReturnInvoker<TC>` 内部做 O(1) `MsgCode` 断言后经 `netService.reply(target, pkt)` 发送（不合法记 `Error` 并兜底 `0002`）。
-- **第三类 · 显式有序回包型（Mode C + 登录 9 推 + `replyAndPushOtherTabs`，约 20%）**：
+- **第三类 · 显式有序回包型（真 Mode C + 登录 9 推，约 10–12% / ~30–35 个）**：
   - 签名：`Task handle(this MsgXxx.Types.C msg, RpcContext ctx)`（普通 `Task`，不再返回 `ReplyReceipt`）。
-  - **登录例外（不扩散 `RpcReplyTarget`）**：`GrainUser.exeUserLogin` / `exeUserSilentLogin` 不引入 `RpcReplyTarget`，直接返回含强类型 `UserSelfInfo?`（借助 `AddProtobufSerializer()` 零手动 `byte[]` 编解码）、`SilentToken`/`isAutoRelogin`/`isMapCommittee` 与错误码的结果对象，由 `NmhUserLogin` / `NmhUserSilentLogin` **先** `ctx.reply(...)` **再**触发 9 条登录初始化推送。
-  - **Mode C（真正需要 turn 内 Response-before-Push 的写 Grain）**：严格收束至房间写操作及其校验失败分支（`sendRoomPlayerInfo` / 开战广播）、聊天 + `MsgChatUpdateReadProgress`、`GrainAutoTourney.exeAtSet*` 与 `GrainMpwWar.exeMpwExecuteWarOperation` / `ContinueWar` 等。接口仅将 `string connectionId` 替换为**非泛型** `RpcReplyTarget target` 并保持返回 `Task`，在持久化/校验后**先** `reply()` / `replyAndPushOtherTabs()` **再**触发后续 Push 或自动行动，杜绝释放 Orleans turn 时抢跑。
-  - *备选说明*：若后续仍觉 Mode C 跨 Grain 透传参数繁琐，可考虑改用 Orleans `RequestContext` 隐式传递源信息；本规格刻意采用显式非泛型 `RpcReplyTarget`，以杜绝 fire-and-forget 调用链泄漏上下文并保持单元测试纯净。
+  - **登录例外（不扩散 `RpcReplyTarget`）**：`GrainUser.exeUserLogin` / `exeUserSilentLogin` 不引入 `RpcReplyTarget`，直接返回含 `UserSelfInfo?`（建议 `Immutable<UserSelfInfo>` 或随结果对象整体按需评估）、`SilentToken`/`isAutoRelogin`/`isMapCommittee` 与错误码的结果对象，由 `NmhUserLogin` / `NmhUserSilentLogin` **先** `ctx.reply(...)` **再**触发 9 条登录初始化推送。
+  - **真 Mode C（真正需要 turn 内 Response-before-Push 的写 Grain）**：严格收束至房间写操作及其校验失败分支（`sendRoomPlayerInfo` / 开战广播）、聊天 + `MsgChatUpdateReadProgress`、`GrainAutoTourney.exeAtSet*` 与 `GrainMpwWar.exeMpwExecuteWarOperation` / `ContinueWar` 等。跨 Grain 接口仅将 `string connectionId` 替换为**非泛型** `RpcReplyTarget target` 并保持返回 `Task`；**Grain 方法入口一行绑定进程内 `var reply = target.bind<MsgXxx.Types.S>(this._netService);`**，其后所有 6–8 个错误早退分支与成功分支全部调用编译期强类型 `reply.send(new MsgXxx.Types.S { ... })` / `reply.sendAndPushOtherTabs(userId, response)`，再触发后续 Push 或自动行动——**0 开放泛型序列化器、0 `ReplyReceipt` 样板、杜绝释放 Orleans turn 时抢跑且编译期根除错配消息号**。
+  - *备选说明*：本规格刻意采用显式非泛型 `RpcReplyTarget`（而非 Orleans `RequestContext` 隐式传参），以杜绝 fire-and-forget 调用链泄漏上下文并保持单元测试纯净。
 
 **34 个战局操作执行器（`Common.postProcessMpwWarOperation`，M6）**：
-- `MessageCreator` 返回类型改为 `NetMessage.Types.MsgMpwExecuteWarOperation.Types.S`；删除 `Executor.sendResponseForError`（错误直接返带 `WarId` 的错误非泛型 `NetPacket`，顺带修复 Bug #4）。
-- `postProcessMpwWarOperation` 不再落库前直调 `netService.push`，新增 `int? requesterUserId, string? excludeConnectionId` 并返回 `(HalfwayActions, RequesterReply, PlayerPushes)`（`RequesterReply` 与推送均为非泛型 `NetPacket`）；即使发起者离线也生成对应迷雾视角 `requesterReply`，同时追加 `(userId, excludeConnectionId, packet)` 供推其余标签页。
-- `GrainMpwWar.exeMpwExecuteWarOperation`（返回 `Task`）严格按 4 步执行：1. MySQL 落库 → 2. `this._netService.reply(target, requesterReply);`（Op N 先入队） → 3. 遍历 `playerPushes` 推送其余标签页与玩家 → 4. `_ = this.AsReference<IGrainMpwWar>().checkAndHandleAutoActionRecursively();`（`requesterUserId: null`，Op N+1 绝不抢跑）。
+- `MessageCreator` 返回类型改为 `NetMessage.Types.MsgMpwExecuteWarOperation.Types.S`；删除 `Executor.sendResponseForError`（错误直接返带 `WarId` 的错误 `MsgMpwExecuteWarOperation.Types.S` / 非泛型 `NetPacket`，顺带修复 Bug #4）。
+- `GrainMpwWar.exeMpwExecuteWarOperation` 只读入参改为 `Immutable<WoContainer>`（消除入参 `Clone()`）；`postProcessMpwWarOperation` 不再落库前直调 `netService.push`，新增 `int? requesterUserId, string? excludeConnectionId` 并返回 `(HalfwayActions, RequesterReply, PlayerPushes)`（`RequesterReply` 与推送均为非泛型 `NetPacket`）；即使发起者离线也生成对应迷雾视角 `requesterReply`，同时追加 `(userId, excludeConnectionId, packet)` 供推其余标签页。
+- `GrainMpwWar.exeMpwExecuteWarOperation`（返回 `Task`，入口绑定 `TypedReply<MsgMpwExecuteWarOperation.Types.S>`）严格按 4 步执行：1. MySQL 落库 → 2. `this._netService.reply(target, requesterReply);`（Op N 先入队，或错误分支 `reply.send(...)`） → 3. 遍历 `playerPushes` 推送其余标签页与玩家 → 4. `_ = this.AsReference<IGrainMpwWar>().checkAndHandleAutoActionRecursively();`（`requesterUserId: null`，Op N+1 绝不抢跑）。
 
-### 4.3 `NetHandlerRegistry`（启动期反射）与 Kestrel `NetClientConnection`
+### 4.3 `NetHandlerRegistry`（启动期反射）、M1a Roslyn 一次性收口与 Kestrel `NetClientConnection`
 
-1. **`Twgs.MainServer/src/Net/NetHandlerRegistry.cs`（替代 Roslyn 生成器与 644 行 `NetRequestLimiter.cs`）**：
+1. **`Twgs.MainServer/src/Net/NetHandlerRegistry.cs`（替代 Roslyn 运行时生成器与 644 行 `NetRequestLimiter.cs`）**：
    - 工程内**不新增** `.csproj` / Roslyn 依赖。原 `NetRequestLimiter.cs` 含 283 条手工编号（其中 236 条为默认 `(2, 1)`），直接诱发了 `62/63` 颠倒与 `122/487` 死项。
-   - **就近特性标注**（以 `ushort msgCode` 为限流桶键，`0` 固定为全局桶 `(50, 25)`；默认 `RequiresAuth = true`、`ForbidGuest = false`、`RateLimit = RateLimitTier.Default`）：
+   - **M1a 仓库外一次性 Roslyn AST 脚本（同步处理 814 处 `createNetPacket()` + 280 个 `Nmh*.cs`）**：既已明确施工期不中途上线，不再把 995 段机械样板分散到 M2–M8 手工删除与手抄。M1a 脚本直接解析 `NetRequestLimiter.cs` 与全部 280 个 `Nmh*.cs` 语法树：
+     1. 自动标注 `[AllowAnonymous]`（无 `getUserId` 的精确 8 处）、`[ForbidGuest]`（约 167 处**有效**拦截，兼容 `Utils.checkIsGuestUserId` 与 `GhGuest.checkIsGuestUserId` 两种写法，AST 自动忽略 4 处已注释死代码）与 `[RateLimit(...)]`（从 `NetRequestLimiter.cs` 精确翻译为 `RateLimitTier` 或数值重载并断言 `maxBurst >= 1`）；
+     2. 一次性剥离全部 ~995 段横切样板（280 处 `checkAndUpdateLimiter`、272 处 `getUserId` 守卫、272 处 `updateLastActivityTimestamp()`、~167 处有效 `checkIsGuestUserId`），已登录 handler 改为直接读非空 `userId`；
+     3. **在 M1a 当场删除 `NetRequestLimiter.cs`（644 行）与旧 1 参数 `checkAndUpdateLimiter`**（无需拖到 M9）。
+     - *过渡期权衡*：M1a–M8 期间未迁域若在本地联调刻意触发单消息限流 `0000`，旧 `CachedDataAccessor` 收到无 key 的 `MsgCommonError` 会等 10s 重试（与现网全局 `0001` 一致）；因不中途上线，无生产影响，却能省去 M2–M8 约 30%–40% 机械工作与转录出错风险。
+   - **就近特性标注**（以 `ushort msgCode` 为限流桶键，`0` 固定为全局桶 `(50, 25)`；默认 `RequiresAuth = true`、`ForbidGuest = false`、`SyncOtherTabs = false`、`RateLimit = RateLimitTier.Default`）：
      - **`[AllowAnonymous]`**：仅标注 8 个免登录例外——`MsgCommonHeartbeat`、`MsgCommonLatestConfigVersion`、`MsgUserLogin`、`MsgUserLogout`、`MsgUserRegister`、`MsgUserRequestPasswordVerificationCode`、`MsgUserResetPasswordWithEmail`、`MsgUserSilentLogin`；
-     - **`[ForbidGuest]`**：统一收口全仓 **167 处**重复的 `Utils.checkIsGuestUserId(requesterUserId)` 拦截（启动校验断言与 `[AllowAnonymous]` **互斥**；经核查保留的 5 个 `Msg*Failed` 旧面板均不依赖 `UserGuestPrivilege_0000` 走 `business_error`）；
-     - **`RateLimitTier` 语义化枚举 + `[RateLimit]` 数值重载**：原 283 条限流规则高度聚类为 5 档（`2, 1` 占 236 条、`20, 10` 占 30 条、`1/100, 1/200` 占 8 条、`1/2, 1/4` 3 条、`1/30, 1/30` 3 条），因此定义 `RateLimitTier`（如 `Default = (2, 1)`、`HighFreqRead = (20, 10)`、`BatchRead = (20, 10)`、`SlowWrite = (1, 1/4)`、`Cooldown30s = (1, 1/30)`、`Cooldown200s = (1, 1/200)`），同时保留 `[RateLimit(maxBurst, recoveryPerSec)]` 数值重载供心跳等特例使用；**强制校验 `maxBurst >= 1`**（退役数学上与 `1` 等价的历史怪写法 `1/5`、`1/100`）；**M2** 将 `MsgUserGetPublicInfoArray` 标为 `BatchRead`（单批 `<= 100`）并同步放宽 `MsgNormalMapGetBriefDataArray`（匹配冷缓存分块），**M6** 放宽 `MsgReplayGetReplayInfoArray`（原为 `1/100`、`1/200` 即 200s 1 次）。
+     - **`[ForbidGuest]`**：收口全仓 ~167 处有效游客拦截（启动断言与 `[AllowAnonymous]` **互斥**；保留的 5 个 `Msg*Failed` 旧面板均不依赖 `UserGuestPrivilege_0000` 走 `business_error`）；
+     - **`[SyncOtherTabs]`**：标注约 25 个成功时需同步其余标签页的写接口（启动断言与 `[AllowAnonymous]` **互斥**），由 `TypedReturnInvoker<TC, TS>` 编码一次后自动 `push(userId, pkt, excludeConnectionId: target.ConnectionId)`；
+     - **`RateLimitTier` 语义化枚举 + `[RateLimit]` 数值重载**：`Default = (2, 1)`、`HighFreqRead = (20, 10)`、`BatchRead = (20, 10)`、`SlowWrite = (1, 1/4)`、`Cooldown30s = (1, 1/30)`、`Cooldown200s = (1, 1/200)`，保留 `[RateLimit(maxBurst, recoveryPerSec)]` 供心跳等特例使用；强制 `maxBurst >= 1`（退役 `1/5`、`1/100`）；**M2** 将 `MsgUserGetPublicInfoArray` 标为 `BatchRead`（单批 `<= 100`）并同步放宽 `MsgNormalMapGetBriefDataArray`，**M6** 放宽 `MsgReplayGetReplayInfoArray`（原 `1/100, 1/200`）。
    - **启动期构建逻辑**：
      1. 遍历 `CommonProto.NetMessage.Types.MessageContainer.Descriptor.Fields.InFieldNumberOrder()` 读取完整 `msgCode ↔ MsgXxx ↔ C/S` 元数据；
-     2. 扫描 `Nmh*` 静态 `handle` 方法与类特性，用 `Delegate.CreateDelegate` 按签名绑定为 3 种已迁移适配器之一：`TypedReturnInvoker<TC, TS>`（`Task<TS>`）、`PacketReturnInvoker<TC>`（`Task<NetPacket>`）、`ExplicitReplyInvoker<TC>`（`Task`），写入**同一张**定长数组 `IHandlerInvoker?[maxMsgCode + 1]`（当前最大 `584`）；
-     3. **M1a–M8 过渡期**对尚未迁移的旧 `Task` 方法自动绑定约 15 行的 `LegacyHandlerInvoker<TC>`（标记 `IsLegacy = true`，由其沿用旧 `NetRequestLimiter.cs` 与自身鉴权/游客逻辑），**M9** 与 `NetRequestLimiter.cs` 一并删除；
-     4. 启动期 fail-fast 校验 + 1 秒单测断言：所有含 `C` 字段的消息 100% 匹配唯一合法 handler、签名准确、无重复、`[AllowAnonymous]` 与 `[ForbidGuest]` 互斥、`maxBurst >= 1`。
-     5. 运行时热路径：仅**单次** `O(1)` 数组查表（合并原策略查表 + 280 路 `switch`），**零反射、零装箱**。
+     2. 扫描 `Nmh*` 静态 `handle` 方法与类特性（**同时支持扫描可选按域收敛的 `[NetHandler]` `*Handlers.cs` 类**，因去样板后 200+ 个 handler 只剩 3–8 行，若不强求文件级 `git blame` 可按域合并为 ~20 个端点组），用 `Delegate.CreateDelegate` 按签名绑定为 `TypedReturnInvoker<TC, TS>`（同时支持 `Task<TS>` 与 `Task<Immutable<TS>>` 及 `[SyncOtherTabs]`）、`PacketReturnInvoker<TC>`（`Task<NetPacket>`）、`ExplicitReplyInvoker<TC>`（`Task`），写入单一 `IHandlerInvoker?[maxMsgCode + 1]` 数组（当前最大 `584`）；
+     3. **M1a–M8 过渡期**对尚未迁移签名的旧 `Task(netService, clusterClient, connectionId)` 方法仅绑定约 15 行的 `LegacyHandlerInvoker<TC>` 做方法签名转发（**不再跳过步骤 6/7，零 `IsLegacy` 旁路**），**M9** 删除；
+     4. 启动期 fail-fast 校验 + 1 秒单测断言：所有含 `C` 字段的消息 100% 匹配唯一合法 handler、签名准确、无重复、`[AllowAnonymous]` 与 `[ForbidGuest]` 互斥、`[AllowAnonymous]` 与 `[SyncOtherTabs]` 互斥、`maxBurst >= 1`。
+     5. 运行时热路径：仅**单次** `O(1)` 数组查表，**零反射、零装箱**。
 
 2. **`NetClientConnection`（`Twgs.MainServer/src/Net/NetClientConnection.cs`，原生 `WebSocket`）**：
    - 构造直持 `WebSocket`、`connectionId`（`Guid.NewGuid().ToString("N")`）、`ipAddress`（`context.Connection.RemoteIpAddress?.ToString() ?? string.Empty`）。
@@ -269,7 +310,7 @@ flowchart LR
          }
      }
      ```
-     （M9 删除旧 1 参数 `checkAndUpdateLimiter` 过渡重载。）
+     （旧 1 参数 `checkAndUpdateLimiter` 重载已于 M1a 随 `NetRequestLimiter.cs` 一并删除。）
    - **在途请求表 `_inFlightRequestIds`**：`ConcurrentDictionary<uint, byte>`（`0 = Pending, 1 = Replied`）+ `Interlocked _inFlightCount` + `MaxInFlightRequests = 64`（或 `128`），提供 `tryCheckInFlightForReceive`（前置判重 `0003` 与超并发 `0005`）、`tryEnterInFlightRequest`、`tryMarkReplied`、**`hasReplied(uint requestId)`**（供步骤 10 显式回包守卫校验）、`leaveInFlightRequest`、`clearInFlightRequests`。
    - **活跃时间节流槽**：`private long _lastReportedUserActivitySec;`（`Interlocked.CompareExchange` 保证间隔 `>= 15s` 才触发 `[OneWay]` `IGrainUser.setLastActivityTimestamp`）。
    - **单线程分片接收循环 `RunReceiveLoopAsync`**：绑定专用 `_receiveCts.Token`；每连接常驻 `byte[4096]` 单帧快路径（`EndOfMessage == true` 零拷贝传 `AsSpan(0, result.Count)`）；仅分片或 `> 4 KB` 时使用带 `using` 的自定义 **~40 行 `PooledBufferWriter : IDisposable`**（封装 `ArrayPool<byte>.Shared` 并在 `Dispose` 确定性归还；或 `Microsoft.IO.RecyclableMemoryStream`；上限 `16 MB`）；停服态静默丢业务帧，非 `Binary` 直接关连。
@@ -289,37 +330,37 @@ flowchart LR
      - `app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(15) });`；`app.MapGet("/health", () => Results.Ok("ok"));`；拦截 `context.WebSockets.IsWebSocketRequest` 转交 `netService.HandleWebSocketAsync(context)`。
 2. **`NetService` 实现 `IHostedLifecycleService`、在途请求排空与 `PeriodicTimer`（消除停机竞态）**：
    - 在 `NetService` 内用 **`ConcurrentDictionary<string, Task> _activeConnectionTasks`** 登记每条 `HandleWebSocketAsync` 完整生命周期任务，各连接在其自身 **`finally`** 块内执行 `await IGrainUser.updateOnLogout(...)` 并注销任务。
-   - **轻量级全局在途 handler 排空门控**（零堆分配）：`private int _inFlightHandlerCount;` + `private volatile TaskCompletionSource _handlersDrainedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);`（`StoppingAsync` 期间置 `_isStopping = true` 后，若计数 `> 0` 则创建/等待该 TCS 归零），确保已受理但正在写 MySQL 的异步 `handleWithGuardAsync`（如 `exeMpwExecuteWarOperation`、房间创建、存档落库）不被 Orleans Silo 停机拦腰截断。
+   - **无锁双检全局在途 handler 排空门控**（零堆分配，杜绝极窄停机竞态）：`private int _inFlightHandlerCount;` + `private volatile TaskCompletionSource _handlersDrainedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);`。每帧入站**先** `Interlocked.Increment(ref _inFlightHandlerCount)` **再**读 `Volatile.Read(ref _isStopping)`（若已停机或步骤 2–9 任意早退，立即 `Decrement` 并在归零且 `_isStopping` 时触发 `_handlersDrainedTcs.TrySetResult()`）；仅在步骤 10 将该计数所有权移交 `handleWithGuardAsync`。确保已过停机检查但正在写 MySQL 的异步 handler（如 `exeMpwExecuteWarOperation`、房间创建、存档落库）绝不被 Orleans Silo 停机拦腰截断。
    - **替代静态 `Timer.AddTickListener`**：原 `Timer.cs` 的监听列表非线程安全且无退订接口。M0 改为在 `NetService` 内部维护独立 **`.NET PeriodicTimer`（1s 或按需间隔）后台循环**，绑定在 `StoppingAsync` 中立即取消的 `_timerCts`，负责每日 `deleteExpiredMessages` 及可选宽松空闲兜底（如 `>= 300s`）。
    - `StoppingAsync(CancellationToken ct)`（早于 Kestrel 与 Orleans 停机）：`_isStopping = true`（拒收新帧）→ 取消 `_timerCts` 并等待定时任务退出 → `pushBroadcast(MsgCommonServerDisconnect, usersOnly: false)` → **有界等待所有已受理的在途 `handleWithGuardAsync` 落库完成（`WaitAsync(TimeSpan.FromSeconds(3), ct)`）** → 对所有连接调 `closeGracefully()` → **`Task.WhenAll(_activeConnectionTasks.Values).WaitAsync(TimeSpan.FromSeconds(4), ct)`**（超时/取消补调 `AbortRemainingConnections()`），总时长严格落在 `10s` `ShutdownTimeout` 内，无快照竞态且兼顾在途写与在线时长落库。
 3. **传输层保活**：Kestrel 原生 RFC 6455 Ping/Pong（`20s`/`15s`）负责死连接检测（兼容浏览器后台标签页 JS 定时器节流）；**移除**原 20s 仅认上行 Binary 帧的激进踢人逻辑。
 4. **独立后续轨道：公开大 Blob 卸载备忘（不归属 M0–M9 主线）**：
    - 因 3.2 #3 的 `hasMrwFogRule` / `hasMrwNonFogRule` 摘要标志位已彻底消除冷缓存排位筛选 `RawData` 风暴，且 `MapRawData` 与 `ReplayData` 均已按需拉取并拥有版本化 IndexedDB 缓存，**M0–M9 主线期间继续走 WS RPC**，不扩大本改造的安全与运维变更面。
-   - `ReadResource` 已将 `fetcher` 抽象隔离；未来若需将公开大 Blob 卸载出单进程 Orleans，只需替换对应 `ReadResource` 的 `fetcher`：
+   - `createVersionedIdbFetcher` / `ReadResource` 已将 `fetcher` 抽象隔离；未来若需将公开大 Blob 卸载出单进程 Orleans，只需替换对应 `ReadResource` 的 `fetcher`：
      - **首选方案**：**静态文件 / 对象存储（如 R2/OSS）+ Nginx/CDN**（普通地图在 `MapHelpers.cs` 本已落盘文件，录像生成后完全不可变）。
      - **若由 Kestrel 提供 HTTP 端点**（`GET /api/maps/{mapId:int}/raw?v={version}`、`GET /api/replays/{replayId:int}`），届时必须全部补齐以下 6 项守卫：1. `AddRateLimiter`（防 `StoreForReplay.getReplayData` 无缓存直打 `60` 连接池）；2. `AddResponseCompression`（Brotli/Gzip）；3. 多源 CORS（`tinywars.online`、`tiny-wars.com`、`localhost`、`TW_APK_INJECT`，不带 credentials）；4. 地图端点先 `IGrainNormalMapManager.checkHasMap(mapId)` 并**强校验 `v == currentModifiedTime`** 后才返 `immutable`；5. 录像端点加 bounded 缓存 + single-flight 防击穿；6. Cloudflare `/api/*` 显式配置 Cache Rule。
    - 私密/可变大包（`SpmSave`、`MeMapData`、`MpwContinueWar`）继续走鉴权 WS。
 
-### 4.5 入站 10 步守卫与 `NetHandlerRegistry` 派发（M1a 启用；M2–M8 按域激活）
+### 4.5 入站 10 步统一守卫与 `NetHandlerRegistry` 派发（M1a 全量启用）
 
-`NetService.HandleWebSocketAsync` 单连接接收循环对每条完整消息在**无中间 `await` 的同步路径**内执行步骤 1–9（M1a–M8 过渡期若步骤 6 命中未迁 `LegacyHandlerInvoker<TC>`，则跳过步骤 6/7 的新限流与鉴权，避免与旧 `Nmh` 内 `checkAndUpdateLimiter` 重复扣桶）：
-1. **停服静默丢弃**：`if (_isStopping) return;`。
+`NetService.HandleWebSocketAsync` 单连接接收循环对每条完整消息在**无中间 `await` 的同步路径**内执行步骤 1–9（M1a Roslyn 脚本已剥离全部旧样板并删 `NetRequestLimiter.cs`，故步骤 1–7 对所有 280 个 handler 统一生效，**零 `IsLegacy` 旁路**）：
+1. **无锁双检停服门控**：先 `Interlocked.Increment(ref _inFlightHandlerCount)`，再检查 `if (Volatile.Read(ref _isStopping))`——已停机则立即调用 `_releaseInFlightHandlerSlot()`（递减并在归零且 `_isStopping` 时触发 `_handlersDrainedTcs.TrySetResult()`）并 `return`；步骤 2–9 任意早退分支均在 `finally`/辅助路径执行 `_releaseInFlightHandlerSlot()`，防止计数器泄漏。
 2. **帧长守卫**：`span.Length < 8` 直接丢弃。
 3. **解析 8B LE 帧头**：读 `requestId`、`msgCode`、`flags`、`reserved`，切片 `cSpan = span[8..]`。
 4. **合并前置在途检查（`0003`/`0005`）**：若 `requestId > 0`，调用 `connection.tryCheckInFlightForReceive(requestId)`——`DuplicateRequestId` 记 `Warning` 并**强制以 `requestId = 0` 回 `SystemError(0003)`**；`TooManyInFlight` 回 `SystemError(requestId, 0005)`（不白耗限流/解码 CPU，且不误杀合法在途请求）。
 5. **`FrameFlags` 与 `requestId == 0` 校验**：含 `Compressed` 位或非法 `FrameKind` 回 `SystemError(requestId, 0004)`；`StrictRequireRequestId == true`（M9）且 `requestId == 0` 回 `SystemError(0, 0000)`。
-6. **单次 `O(1)` 查表 + 单调时钟原子双桶限流**：`NetHandlerRegistry.tryGetInvoker(msgCode, out var invoker)`；未命中（未知/纯推送）回 `SystemError(requestId, 0004)`；对已迁 handler 执行 `checkAndUpdateLimiters(...)`，拒收时回 `SystemError(requestId, rejectedCode, retryAfterMs)`（`invoker.IsLegacy` 时跳过）。
-7. **鉴权 + `[ForbidGuest]` 游客拦截 + `[OneWay]` 15s 节流活跃更新**（`invoker.IsLegacy` 时跳过）：`invoker.Policy.RequiresAuth` 为真时取 `requesterUserId = getUserId(connectionId)`（未登录回 `Common_UserNotLoggedIn_0000`）；若 `invoker.Policy.ForbidGuest` 且 `Utils.checkIsGuestUserId(requesterUserId)`，直接回 `SystemError(requestId, UserGuestPrivilege_0000)`；已登录且 `tryClaimActivityReport(nowSec, 15)` 为真时调用标有 **`[OneWay]`** 的 `IGrainUser.setLastActivityTimestamp(nowSec)`（实码仅写内存字段，消除 272 处 `await IGrainUser` 排队）。
+6. **单次 `O(1)` 查表 + 单调时钟原子双桶限流**：`NetHandlerRegistry.tryGetInvoker(msgCode, out var invoker)`；未命中（未知/纯推送）回 `SystemError(requestId, 0004)`；统一执行 `checkAndUpdateLimiters(...)`，拒收时回 `SystemError(requestId, rejectedCode, retryAfterMs)`。
+7. **鉴权 + `[ForbidGuest]` 游客拦截 + `[OneWay]` 15s 节流活跃更新**：`invoker.Policy.RequiresAuth` 为真时取 `requesterUserId = getUserId(connectionId)`（未登录回 `Common_UserNotLoggedIn_0000`）；若 `invoker.Policy.ForbidGuest` 且 `Utils.checkIsGuestUserId(requesterUserId)`，直接回 `SystemError(requestId, UserGuestPrivilege_0000)`；已登录且 `tryClaimActivityReport(nowSec, 15)` 为真时调用标有 **`[OneWay]`** 的 `IGrainUser.setLastActivityTimestamp(nowSec)`（实码仅写内存字段，消除 272 处 `await IGrainUser` 排队）。
 8. **同步解析 `C` 载荷**：调用 `invoker.tryParse(cSpan, ...)`（`Parser.ParseFrom(cSpan)`，不跨 `await` 捕获 `ReadOnlySpan<byte>`）；抛 `InvalidProtocolBufferException` 回 `SystemError(requestId, 0004)`。
 9. **登记在途槽位**（`requestId > 0`）：`connection.tryEnterInFlightRequest(requestId)` 并发双检兜底（`0003` 用 `requestId = 0`，`0005` 用原 `requestId`）。
-10. **统一托管执行 `handleWithGuardAsync`（接入全局在途排空门控）**：
-    - 入口 `Interlocked.Increment(ref _inFlightHandlerCount)`，`finally` 内 `leaveInFlightRequest(requestId)` 并在归零且 `_isStopping` 时触发 `_handlersDrainedTcs.TrySetResult()`；
-    - 强类型返回值型（`Task<TS>`）：由 `TypedReturnInvoker<TC, TS>` 编码为 `NetPacket` 并经 `netService.reply(target, pkt)` 发送；
+10. **统一托管执行 `handleWithGuardAsync`（接管全局在途排空计数所有权）**：
+    - `finally` 内执行 `leaveInFlightRequest(requestId)` 与 `_releaseInFlightHandlerSlot()`；
+    - 强类型返回值型（`Task<TS>` / `Task<Immutable<TS>>`）：由 `TypedReturnInvoker<TC, TS>` 解包（若为 `Immutable<TS>`）并编码为 `NetPacket`、调用 `netService.reply(target, pkt)`；若 `invoker.Policy.SyncOtherTabs && errorCode == 0 && requesterUserId is int uid`，自动 `push(uid, pkt, excludeConnectionId: target.ConnectionId)`；
     - 预编码包透传型（`Task<NetPacket>`）：由 `PacketReturnInvoker<TC>` 校验 `MsgCode` 后经 `netService.reply(target, pkt)` 发送；
     - 显式回包型（`Task`）：`await` 结束后检查 **`connection.hasReplied(requestId)`**；仅当**未发送且连接仍处于 `Open` 态**时兜底回 `SystemError(requestId, 0002)`（若连接已进入 `GracefulDraining`/`Aborted`/`TransportClosed`，静默跳过且不刷 `0002` `Error` 日志）；
     - `catch (Exception)` 若连接仍为 `Open` 回 `SystemError(requestId, 0001)`。
 
-> 每迁完一个域的 `Nmh`，同步删除该域各自重复的 `getUserId` / `checkIsGuestUserId` / `checkAndUpdateLimiter` / `await updateLastActivityTimestamp()` 样板代码（需鉴权 handler 内直接 `ctx.getRequiredUserId()`；`[AllowAnonymous]` handler 中 `RequesterUserId` 允许为 `null`）。
+> 全部 280 个 `Nmh` 的横切样板已在 M1a 由 Roslyn 脚本一次性清除；M2–M8 仅聚焦将各域方法签名升级为强类型返回值（含 `[SyncOtherTabs]` + `Immutable<T>`）/ `Task<NetPacket>` / Mode C `TypedReply<TS>`（需鉴权 handler 内直接 `ctx.getRequiredUserId()`；`[AllowAnonymous]` handler 中 `RequesterUserId` 允许为 `null`）。
 
 ### 4.6 6 处既有后端 Bug（随垂直切片修复）、摘要标志位与 20 处预编码缓存
 
@@ -352,19 +393,21 @@ flowchart LR
 
 ### 5.1 `Logger`、`WebsocketConnection`、`Manager`、`Retry`、`TimerModel` 与 ESLint
 
-1. **`src/Logger.ts` & `src/networks/WebsocketConnection.ts`**：`Logger` 新增 `checkIsLogEnabled(): boolean`。发送分配 `8 + payload.byteLength` 小端写头；接收校验 `byteLength >= 8`、拒收置位 `Compressed`、`requestId !== 0 && !shouldDecodeRequestId(requestId)` 时零解码丢弃、`try/catch` 包裹 `decodeResponsePayload`、仅在 `checkIsLogEnabled()` 时调 `toJson()`。
-2. **`src/networks/Manager.ts`**（移除 `MessageContainer` 与 `MsgMpwCommonHandleBoot`，**零 `LegacyEventSink` 依赖**）：
+1. **`src/Logger.ts` & `src/networks/WebsocketConnection.ts`**：`Logger` 新增 `checkIsLogEnabled(): boolean`。发送分配 `8 + payload.byteLength` 小端写头；接收校验 `byteLength >= 8`、拒收置位 `Compressed`、**仅当 `requestId !== 0` 且同时不在 `_pendingRequests` 与 `_lateCommitters` 中**（如已 `aborted` 的只读查询）时零解码丢弃、`try/catch` 包裹 `decodeResponsePayload`、仅在 `checkIsLogEnabled()` 时调 `toJson()`。
+2. **`src/networks/Manager.ts`**（移除 `MessageContainer` 与 `MsgMpwCommonHandleBoot` 导入及业务硬编码豁免，**零 `LegacyEventSink` 依赖、零业务消息名硬编码**）：
    - **零分配读取 `errorCode`**：使用 `Networks_NetProtocolMap.getResponseErrorCode(msgCode, sData)` 直接读字段，彻底消除既有 `sData.toJson()` 整树克隆开销。
    - `NetworkRequestErrorKind = "system_error" | "business_error" | "not_connected" | "disconnected" | "timeout" | "aborted"`：`system_error` 携带顶层 `errorCode` 与 `retryAfterMs?: number`（绝不作业务 `response` 传给旧 `Msg*Failed`）；`business_error` 携带强类型 `MsgXxx.S`。
    - `request(...)` 使用基于 `EmptyRequestMsgName` / `NonEmptyRequestMsgName` 的严格双重载（默认超时 `15_000 ms`，支持 `suppressErrorToast`、`signal` 与内部同步提交钩子 `onResponseCommit?: (data: S) => void`）：收到 `FrameKind.Response` 且 `errorCode == 0` 时，在 `resolve(data)` **之前同步执行** `onResponseCommit(data)`（仅当领域 `apply` 同步抛错时改为 `reject`；`LegacyEventSink.emitCommitted` 在其自身内部 `try/catch` 隔离，绝不因旧面板异常污染 RPC 结果）。**`AbortSignal` 只读铁律**：写命令严禁透传 UI `signal`，防卸载丢弃已提交回包与状态更新；领域写命令末尾接收可选 `options?: RequestOptions` 供 React 传 `suppressErrorToast: true`。
-   - `onPush<K>(msgName, cb)` 仅订阅 `FrameKind.Push`（返回退订函数）；`dispatchDecoded` 按 `frameKind` 严格分流（`Response`/`SystemError` 命中 `_pendingRequests` 后绝不转发 Push）；断线/销毁立即 reject 全部在途为 `"disconnected"`。
-   - **Toast 策略（移除 `0001` 全局硬编码豁免）**：`system_error`/`business_error` 默认自动弹 Toast——**仅豁免 `MsgMpwCommonHandleBoot` 与显式传入 `suppressErrorToast: true` 的请求**（后台读模型与 `requestWithRetry` 非末次重试自动置 `suppressErrorToast: true`），确保前台用户写操作撞上 `Common_RequestTooFrequent_0001` 最终失败时能看到提示而非静默失效；`not_connected` 弹 A0014；`timeout`/`aborted`/`disconnected` 不弹。
+   - **迟到写回包追平（`_lateCommitters`）**：带 `onResponseCommit` 的写请求若在 WS 未断开时触发本地超时（`timeoutMs`），绝不直接扔掉 `requestId`——将其 `{ msgName, onResponseCommit, expireAt }` 迁入有界 TTL **`_lateCommitters`**（默认 **`60_000 ms`**，断线/销毁立即清空）。若服务端已提交成功的迟到 `FrameKind.Response`（`errorCode === 0`）随后到达，仍正常同步执行 `onResponseCommit(data)` 落内存并通知旧面板，防止发起端与服务端/他人永久撕裂（`MsgMpwExecuteWarOperation` 超时也可叠加触发 `SyncWar` 兜底对齐）。
+   - `onPush<K>(msgName, cb)` 仅订阅 `FrameKind.Push`（返回退订函数）；`dispatchDecoded` 按 `frameKind` 严格分流（`Response`/`SystemError` 命中 `_pendingRequests` 或 `_lateCommitters` 后绝不转发 Push）；断线/销毁立即 reject 全部在途为 `"disconnected"` 并清空 `_lateCommitters`。
+   - **Toast 策略（同时移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局硬编码豁免）**：`system_error`/`business_error` 默认自动弹 Toast——**仅豁免显式传入 `suppressErrorToast: true` 的请求**（后台读模型、`requestWithRetry` 非末次重试、以及 M6 `Mpw` 发起 `MsgMpwCommonHandleBoot` 时统一传 `suppressErrorToast: true`，修复 `SystemError(msgCode = 2)` 无法按响应消息号豁免的隐患，同时确保前台写操作撞上 `0001` 最终失败能看到提示）；`not_connected` 弹 A0014；`timeout`/`aborted`/`disconnected` 不弹。
    - **显式 `forceReconnect()`**：遵守 `checkCanAutoReconnect()`（防止收到维护断开 `MsgCommonServerDisconnect` 后误重连），供 `TimerModel` 心跳超时重连调用，取代重载调 `init()`。
+   - **DEV 二进制 WS RPC 可观测性**：DEV 分支内置 ~40 行环形缓冲区 **`window.__TW_NET_INSPECTOR__`**（记录最近 200 条 `{ reqId, msgName, kind, rttMs, reqBytes, resBytes, errorCode }` + 可选分组控制台过滤方法），解决 8B 裸二进制帧在浏览器 DevTools Network 面板不可直读的联调痛点。
    - M1a–M8 保留 `@deprecated send()`（`requestId = 0, FrameKind.Push`），M9 删除 `send()` 与 `getMessageName()`。
-3. **`src/networks/Retry.ts`（`Networks_Retry`）**：
-   - `createConcurrencyLimiter(maxConcurrent)` + `backgroundRequestLimiter`（默认 `16`），仅包裹单次 `Networks_Manager.request()` 尝试（`withRetry` 在外层，睡眠释放槽位；微批场景下**置于 `createBatchLoader` 之下**）。
-   - `withRetry`（默认 `maxRetryCount = 5`、`baseDelayMs = 1_000`、`max = 8_000`）与 `requestWithRetry`（非末次自动 `suppressErrorToast: true`）；重试 `0000`/`0001`/`0005`（不对 15s `timeout` 默认重试）。
-   - **长冷却 fail-fast**：新增 **`maxAutoRetryWaitMs`（默认 `10_000 ms`）**。若 `error.retryAfterMs != null && error.retryAfterMs > maxAutoRetryWaitMs`（如 200s 冷却桶），**立即停止自动重试并 fail-fast 抛出**，绝不裁剪至 10s 空转 5 次浪费全局桶；仅当 `error.retryAfterMs <= maxAutoRetryWaitMs` 时按 `max(100, retryAfterMs) * (0.9..1.1)` 退避，无 `retryAfterMs` 时指数退避 + 抖动。
+3. **`src/networks/Retry.ts`（`Networks_Retry`，与 `@tanstack/query-core` 明确分工）**：
+   - `createConcurrencyLimiter(maxConcurrent)` + `backgroundRequestLimiter`（默认 `16`），仅包裹单次 `Networks_Manager.request()` 尝试（睡眠退避释放槽位；微批场景下**置于 `createBatchLoader` 之下**）。
+   - 导出共享策略辅助函数 **`shouldRetryNetworkError(error, failureCount)`**（重试 `0000`/`0001`/`0005`，默认上限 `5`，不对 15s `timeout` 默认重试，且**遇 `retryAfterMs != null && retryAfterMs > maxAutoRetryWaitMs`（默认 `10_000 ms`）立即 fail-fast**）与 **`computeRetryDelayMs(failureCount, error)`**（`retryAfterMs <= maxAutoRetryWaitMs` 时取 `max(100, retryAfterMs) * (0.9..1.1)`，否则指数退避 `base = 1_000, max = 8_000` + 抖动），外加命令式/批量用的 `withRetry` 与 `requestWithRetry`（非末次自动 `suppressErrorToast: true`）。
+   - **与 `@tanstack/query-core` 的职责边界**：单 key `ReadResource` 查询直接将 `shouldRetryNetworkError` / `computeRetryDelayMs` 接到 TanStack Query 原生 `retry` + `retryDelay`（`queryFn` 内仅用 `backgroundRequestLimiter` 裹单次尝试）；微批聚合资源（如 `UserPublicInfoResource`）在 `QueryClient` 该查询上显式设 **`retry: false`**，只由 `createBatchLoader` 分块 RPC 内跑一次 `requestWithRetry`（**零双重重试**）。
 4. **Visibility-Aware + `online` 事件心跳（`src/timer/TimerModel.ts`，M2）**：
    - 切为单连接 `AbortController` + 串行 `abortableSleep` RTT 时钟同步循环，同时监听 `document.visibilitychange` 与 `window.addEventListener("online", ...)`：
      - `visibilityState === "hidden"` 时暂停应用层心跳（依赖浏览器原生 RFC 6455 Pong 保活，避免后台节流误判重连）；
@@ -384,26 +427,33 @@ flowchart LR
 
 > **非 Push 核查**：`MsgMmReviewMap`、`MsgNormalMapGetAllEnabledBriefDataVersions`、`MsgReplayGetAllInfoVersions`、`MsgCampaignGetAllMapTimestampArray`、`MsgRlwGetAllMapTimestampArray` 均为纯 1:1 回复，无需 Push 监听。
 
-### 5.3 独立纯净 `ReadResource`、`Networks_RpcReadResource` 与微批聚合（M2 起）
+### 5.3 `@tanstack/query-core` L1 引擎、薄 `ReadResource` 适配器与正交 L2/微批原语（M2 起）
 
-1. **隔离旧工厂并新建 `src/auxiliaryTypes/ReadResource.ts`**（零网络/错误码/通知依赖）：
+1. **隔离旧工厂、引入 `@tanstack/query-core`（v5）与薄适配器 `src/auxiliaryTypes/ReadResource.ts`**（零网络/错误码/通知依赖，不再手写 1,000 行全能缓存状态机）：
    - 将既有 `{ accessor }` 实现原样移至 `src/auxiliaryTypes/LegacyReadResource.ts`（M9 删除）。
-   - 纯净内核 `createReadResource`（接收可选 `local?`、`maxEntries?`）统一提供快照表、代际 + `_clearEpoch` ABA 防护、每 key 唯一 `AbortController`、强类型 `KeyType` 直传与 `normalizeData → 写入/notify → afterCommit → local?.writeLocal` 提交链；`createMemoryReadResource` / `createLayeredReadResource` 为薄包装。
-   - 关键接口：`getCacheKey`、`load(key, boolean | { force: "coalesce" | "restart" })`（失败返回 `null`）、**`loadOrThrow`**（失败直接抛错，区分“不存在 `null`”与“请求失败”）、可选 **`maxEntries` LRU**（仅在 `load`/`setData` 更新热度，**严禁在 `getSnapshot` 重排 `Map`**）、断线/取消回滚不污染 `status: "error"`、`ctx.afterCommit(fn)`。
-   - **同步增量更新原语 `updateIfPresent` / `updateOrInvalidate`**：在 `ReadResourceController` 内置 `updateIfPresent(key, (prev: DataType) => DataType, options?)`（及冷缓存/无法原地推导时的 `updateOrInvalidate`）——仅当内存已有 `ready` 快照时同步执行不可变转换 → `setData`（正确 bump `revision` 通知未来 React `useSyncExternalStore`，并后台写回 IDB）；冷缓存时直接跳过或标 stale，**彻底避免收到 Push 却反向发网络拉全量**，同时把现网 40+ 个 `await getXxx()` 增量更新 `async updateOnMsg*` 一次性合法收敛为严格同步。
-   - **per-`cacheKey` 合并串行 write-behind 槽 + 同步捕获 `userId`**：layered `ReadResource` 内部为每个 `cacheKey` 维护最多 **1 个在途 `writeLocal` + 1 个 `pendingLatest` 槽位**（~15 行；连续更新直接覆盖中间态，前一次落盘结束后自动冲刷最新值，彻底消除并发 IDB 事务旧写覆盖新写/删槽复活）。凡 `user` 域资源（如 [MeModel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/mapEditors/models/MeModel.ts#L45-L54)）**严禁在异步 `writeLocal` 回调内动态读 `Users_Model.getSelfUserId()`**，必须在同步 `setData`/`updateIfPresent` 期捕获 `userId`（或将 `userId` 纳入 `KeyType`），防止快速登出/切号导致跨账号串写。
-2. **外置 `src/networks/RpcReadResource.ts`**（零 `Notifications_Dispatcher` 导入，走 `LegacyEventSink`）：
-   - `createMemory`/`createLayered` 封装 `backgroundRequestLimiter` + `requestWithRetry(..., { signal, suppressErrorToast: true })` + 可选 `legacyEventMsgName`。
-   - **微批聚合 `createBatchLoader`**：`queueMicrotask`（0ms）合并同微任务并发单条 `load(id)`；**`backgroundRequestLimiter` 置于 `createBatchLoader` 之下**（仅限制批量 RPC）；`maxBatchSize <= 100`；**超过 `100` 个 ID 拆分多块时必须按块独立 settle**（严禁用跨块 `Promise.all` 导致一块失败阻塞其余已成功块）；空洞 ID 显式写 `null`；引用计数 `AbortController`（单 key abort 不取消整批）。
+   - M2 在 `package.json` 引入框架无关的 **`@tanstack/query-core`（v5，~13KB gzip）**，由 `src/internal.ts` 导出单一共享实例 `getQueryClient()`（未来 React 直接挂载 `<QueryClientProvider client={getQueryClient()}>`，零双份缓存）。**强制默认配置**：
+     - `networkMode: "always"`（WebSocket 自行管理连通性，严禁因 `navigator.onLine` 挂起）；
+     - **`structuralSharing: false`**（**关键**：TinyWars 存放含私有字段的 Protobuf 类实例与 `ReadonlySet`，而非纯 JSON）；
+     - `refetchOnWindowFocus: false`、`refetchOnReconnect: false`、`refetchOnMount: false`；
+     - `staleTime: Infinity` 默认（TTL 缓存如 5s/60s 按资源覆盖）；
+     - `gcTime` 生产环境按需配置；**在 `DomainReadModelRegistry.resetAllForTest()` / `AppCore.resetForTest()` 中调用 `queryClient.clear()`**，防止 host-realm GC 定时器泄漏卡住 `node --test`。
+   - **`ReadResource.ts` 薄适配器（~80–120 行）**：完整保留既有 `ReadResource<KeyType, DataType>` 与 `ReadResourceController` 契约——`getSnapshot` 返回引用稳定的冻结 `ReadResourceSnapshot`（兼容 React `useSyncExternalStore`）、`subscribe`/`subscribeAll`、`load(key, boolean | { force: "coalesce" | "restart" })`（失败返 `null`）、**`loadOrThrow`**（区分“不存在 `null`”与“请求失败”）、`ensureLoaded`、`invalidate`/`invalidateAll`、`setData`、**`updateIfPresent` / `updateOrInvalidate`**（底层调 `queryClient.setQueryData(key, prev => ...)` 同步不可变更新并正确 bump `revision`；冷缓存跳过或标 stale，收敛 40+ 个 `async updateOnMsg*` 并消灭原地 mutate）、`abortPending`、`clearMemory`、`hasKey`。
+     - **关键适配细节**：所有 `fetcher` / `setData` 返回值强制 **`?? null`**（TanStack Query v5 禁止 `undefined`）；断线/取消回滚识别 **`isCancelledError(err)`**（来自 `@tanstack/query-core`，避免 Node VM 测试跨 realm `instanceof Error` 失效）及 `NetworkRequestError("disconnected" | "aborted")` 以恢复 `isFetching: false` 而不污染 `status: "error"`；可选 **`maxEntries` LRU**（~20 行，仅在 `load`/`setData` 更新热度，**严禁在 `getSnapshot` 重排**，淘汰调 `queryClient.removeQueries({ queryKey, exact: true })`）。
+2. **正交 L2 持久化原语（不塞入 `ReadResource` 状态机内核）**：
+   - **`KeyedWriteBehindQueue`（~30 行，独立可单测）**：为每个 `cacheKey` 维护最多 **1 个在途 `writeLocal` + 1 个 `pendingLatest` 合并槽位**（连续更新覆盖中间态，前一次落盘完毕自动冲刷最新值，彻底消除并发 IDB 事务旧写覆盖新写/删槽复活）。凡 `user` 域资源（如 [MeModel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/mapEditors/models/MeModel.ts#L45-L54)）**严禁在异步 `writeLocal` 回调内动态读 `Users_Model.getSelfUserId()`**，必须在同步 `setData`/`updateIfPresent` 期捕获 `userId`（或将 `userId` 纳入 `KeyType`），防止切号跨账号串写。
+   - **`createVersionedIdbFetcher`（~70 行，独立可单测）**：作为普通 `fetcher` 与 `afterCommit` 组合入 `ReadResource`，线性串联 `getVersion` → `readLocal` → `isLocalFresh` → 可选 `hydrateStaleLocal` → 远端拉取 → `KeyedWriteBehindQueue.enqueue`。
+3. **外置 `src/networks/RpcReadResource.ts`**（零 `Notifications_Dispatcher` 导入，走 `LegacyEventSink`）：
+   - `createMemory`/`createLayered` 组合 `createVersionedIdbFetcher` + `backgroundRequestLimiter`（单 key 查询用 TanStack Query 原生 `retry`/`retryDelay` 接 `Networks_Retry` 共享策略）+ `suppressErrorToast: true` + 可选 `legacyEventMsgName`。
+   - **微批聚合 `createBatchLoader`（~60 行）**：`queueMicrotask`（0ms）合并同微任务并发单条 `load(id)`；**`backgroundRequestLimiter` 置于 `createBatchLoader` 之下**（仅限制批量 RPC）；**微批查询在 `QueryClient` 上设 `retry: false`**，由批内 `requestWithRetry` 独占重试（零双重重试）；`maxBatchSize <= 100`；**超过 `100` 个 ID 拆分多块时必须按块独立 settle**（严禁用跨块 `Promise.all` 导致一块失败阻塞其余已成功块）；空洞 ID 显式写 `null`；引用计数 `AbortController`（单 key abort 不取消整批）。
    - **统一微批调用面**：`Users_Model.UserPublicInfoResource` 接入 `createBatchLoader` 后，原批量查用户处（如 `AtSetInitialBracketsPanel`）直接 `Promise.all(ids.map(id => Users_Model.getUserPublicInfo(id)))`，命中缓存直返、缺失项自动合并单批；拆包 `afterCommit` 为每个命中 `userId` 补派 `"MsgUserGetPublicInfo"` 兼容 5 个旧面板（`UserPanel`、`UserProfileSettingsPanel`、`UserSettingsPanel`、`UserMpwStatisticsPanel`、`UserWarHistoryPanel`）。
    - **冷缓存大批量接口（M2/M6）**：配合 M2/M6 放宽后的 `MsgNormalMapGetBriefDataArray` / `MsgReplayGetReplayInfoArray` 限流，前端在 `NormalMapModel`（M2）与 `RwModel`（M6）拆掉 Barrier 后按 `<= 100` 分块请求（或显式提高 `timeoutMs`），按块独立落库与更新内存。
-3. **7 处空 Barrier 拆除与计数演进**（`tests/domain-read-models-lifecycle.test.mjs`）：
+4. **7 处空 Barrier 拆除与计数演进**（`tests/domain-read-models-lifecycle.test.mjs`）：
    - **M2**：`NormalMapModel._briefDataArrayAccessor`；**M6**：`RwModel._replayInfoArrayAccessor`；**M7**：`SpmModel._dataArrayAccessor`、`MeModel._dataArrayAccessor`、`Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor`；**M8**：`RogueLike_Mains_Provider._levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor`。
    - 计数演进：`BARRIER_MANIFEST` `7 → M2:6 → M6:5 → M7:2 → M8/M9:0`；`entries.length` `90 → 89 → 88 → 85 → 83`；`publicCount` `62 → 61 → 60 → 59 → 58`；`userCount` `28 → M7:26 → M8/M9:25`；`CachedDataAccessor` `86 → 85 → 84 → 81 → 79 → M9` 退役后验 `ReadResource = 79`。
 
 ### 5.4 纯净核心层、同步提交 `Networks_Rpc`（零全局异步队列）、按需 `Commands.ts` 与 Legacy Bridge
 
-- **严格同步提交规范（消除死锁、原地 mutate 与队头阻塞）**：全仓 `src/` 实有 **75 个** `export async function updateOnMsg*`，除绑定 `setDataAndPersist` 外，其中 **40+ 个**是因为增量补丁写了 `await getXxx()`（如 `NormalMapModel.ts` 7 个 `updateOnMsgMm*` 甚至直接原地 mutate 缓存对象而未 bump `revision`，另有 `Mmr`/`Mrr`/`Atr` 9、`AutoTourneys` 2、`Campaigns` 11 `Cm*`、`RogueLike` 13+ `Rm*`/`Rlw*`、`MeModel`、`SpmModel`）。新版 `ReadResource` 拆开同步内存写入与串行 write-behind，并提供 `updateIfPresent` 后，这些增量更新全部转为严格同步不可变提交。`Networks_Rpc` 将 `apply` 严格收紧为**非 `Promise` 同步回调**（TS 条件类型 + ESLint `no-misused-promises` 双重拦截），在 WS `onmessage` 回调里按线缆到达顺序同步执行 `apply(data)`，再经独立 `try/catch` 隔离调用 `emitCommitted(msgName, data)`——**0 死锁、0 跨领域队头阻塞、更强因果序，且旧面板异常绝不把已提交 RPC 翻成 `reject`**。
+- **严格同步提交规范（消除死锁、原地 mutate 与队头阻塞）**：全仓 `src/` 实有 **75 个** `export async function updateOnMsg*`，除绑定 `setDataAndPersist` 外，其中 **40+ 个**是因为增量补丁写了 `await getXxx()`（如 `NormalMapModel.ts` 7 个 `updateOnMsgMm*` 甚至直接原地 mutate 缓存对象而未 bump `revision`，另有 `Mmr`/`Mrr`/`Atr` 9、`AutoTourneys` 2、`Campaigns` 11 `Cm*`、`RogueLike` 13+ `Rm*`/`Rlw*`、`MeModel`、`SpmModel`）。`@tanstack/query-core` + `ReadResource` 薄适配器拆开同步内存写入与正交 `KeyedWriteBehindQueue`，并提供 `updateIfPresent` 后，这些增量更新全部转为严格同步不可变提交。`Networks_Rpc` 将 `apply` 严格收紧为**非 `Promise` 同步回调**（TS 条件类型 + ESLint `no-misused-promises` 双重拦截），在 WS `onmessage` 回调里按线缆到达顺序同步执行 `apply(data)`（且在写超时时由 `Manager._lateCommitters` 接管迟到成功回包追平），再经独立 `try/catch` 隔离调用 `emitCommitted(msgName, data)`——**0 死锁、0 跨领域队头阻塞、更强因果序，且旧面板异常绝不把已提交 RPC 翻成 `reject`**。
 - **异步副作用剥离**：凡是需要额外 `await` 网络/读模型的反应（例如 `MpwModel.updateOnMsgMpwCommonBroadcastGameStart` 异步拉取昵称与地图名后弹窗、`NormalMapModel.updateOnMsgNormalMapGetBriefDataVersion` 缺省时异步拉取集合），均**不进入同步 `apply` 临界区**，而是拆为独立的异步 `onPush` 副作用监听；`NormalMapModel` 7 个 `updateOnMsgMm*` 统一改用 `updateIfPresent`（克隆不可变更新并 bump `revision`）。
 - **按需领域命令封装（消除 ~79 个纯透传双层包装）**：**仅在存在领域逻辑或状态更新**（如 SHA-1、Gzip、`innerWar` 预处理、同步 `apply`）时，才在 `*Model.ts` / `*Commands.ts`（`Users`、`NormalMap`、`Mpw` 等大域按需拆分）封装领域命令；约 79 个纯无状态透传命令（如 `GmProxy` 除 `reqGmSetUserPrivilege` 外的大多数接口）**不强制在 `Commands.ts` 重复包装**——旧 `*Proxy` 薄壳直接 `legacyModelCommand(Networks_Rpc.call("MsgXxx", payload))`，未来 React 也直接调用强类型 `Networks_Rpc.call`。
 
@@ -592,91 +642,91 @@ export function legacyModelCommand(
 
 ### 6.1 里程碑总览
 
-> 采用**底座先行（M0–M1b）+ 域级全栈垂直切片（M2–M8）**：保留 `LegacyHandlerInvoker<TC>`、`NetRequestLimiter.cs` 与旧 `send()` 至 M9，确保从 **M2 ⭐** 起每迁完一个域即刻以真实 `requestId > 0` 全链路端到端验证。
+> 采用**底座先行（M0–M1b）+ 域级全栈垂直切片（M2–M8）**：M1a 用 Roslyn AST 脚本一次性收口全部 280 个 `Nmh` 横切样板并当场删 `NetRequestLimiter.cs` 与旧 1 参数 `checkAndUpdateLimiter`；仅保留无旁路的签名适配器 `LegacyHandlerInvoker<TC>` 与旧 `send()` 至 M9，确保从 **M2 ⭐** 起每迁完一个域即刻以真实 `requestId > 0` 全链路端到端验证。
 
 | 里程碑 | 主题 | 后端垂直切片 | 前端 `send` | `ReadResource`（升级 / 删 Barrier） | 旧壳（删 / 迁） |
 | :---: | :--- | :--- | :---: | :---: | :---: |
-| **M0** | 服务端传输现代化（沿用旧协议，无 HTTP Blob） | TouchSocket → Kestrel WS + `ListenAnyIP` + `/health` + 在途排空门控 + `_activeConnectionTasks` + `PeriodicTimer` | 0 | 0 | 0 |
-| **M1a** | 协议/纯 Schema + 精简 Orleans 底座 + 8B 帧头切流 | 4 处 Proto + `AddProtobufSerializer` + `NetPacket`/`RpcReplyTarget` + 单一 `RpcContext` + Silo 验证 + 814 处 `toNetPacket()` + 正交 `INetService` + 单调时钟双桶 + `NetHandlerRegistry`（`[ForbidGuest]`/`RateLimitTier`/含 `LegacyHandlerInvoker`）+ 10 步入口 | 0 | 0 | 0 |
+| **M0** | 服务端传输现代化（沿用旧协议，无 HTTP Blob） | TouchSocket → Kestrel WS + `ListenAnyIP` + `/health` + 无锁双检排空门控 + `_activeConnectionTasks` + `PeriodicTimer` | 0 | 0 | 0 |
+| **M1a** | 协议/纯 Schema + 精简零拷贝 Orleans + Roslyn 一次性收口 + 8B 帧头切流 | 4 处 Proto + `NetResponseMeta<TS>` + `AddProtobufSerializer` + `Immutable<T>` + `NetPacket`/`RpcReplyTarget`/`TypedReply<TS>` + 单一 `RpcContext` + Silo 验证 + Roslyn 迁 814 `toNetPacket()` & 995 样板 + 删 `NetRequestLimiter.cs` + 正交 `INetService` + 单调时钟双桶 + `NetHandlerRegistry`（含 `[SyncOtherTabs]`）+ 无锁双检 10 步统一入口 | 0 | 0 | 0 |
 | **M1b** | 前端同步 RPC 底座、桥接层与作用域 ESLint | 无 | 0 | 0 | 0 |
-| **M2 ⭐** | 独立 `ReadResource` + 微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点】 | `Misc`/`User`/`NormalMap`/`Mm` 全部 `Nmh`（`Login` 9 推）+ 纯读 `NetPacket` + `PhMapNormalMapBriefData` 标志位 + Bug #1（含 `<= 100` & `MaxDegreeOfParallelism = 16`） | 54 | 12 / 删 1 | 2 / 3 |
-| **M3** | 全栈基础域：`Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GM` | 6 域 `Nmh`/Grain（`GrainChat*` Mode C）+ Bug #2、#3 | 26 | 5 / 0 | 0 / 6 |
-| **M4** | 全栈房间域：`Mcr` + `Mfr` + `Ccr` | 3 域 `Nmh`/房间 Mode C + Bug #6 | 45 | 12 / 0 | 0 / 3 |
-| **M5** | 全栈排位/匹配/锦标赛域：`Mrr` + `Mmr` + `At` + `Atr` | 4 域 `Nmh`/Grain（`GrainAutoTourney` Mode C）+ Bug #5 | 42 | 13 / 0 | 0 / 4 |
-| **M6** | 全栈战局/观战/录像域：`Mpw` + `Ww` + `Replay` | 3 域 `Nmh` + `GrainMpwWar` + 34 Executors Mode C + Bug #4 | 30 | 15 / 删 1 | 0 / 3 |
-| **M7** | 全栈单人/编辑/战役域：`Spm` + `Me` + `Campaign` + `Cm` | 4 域 `Nmh`/Grain | 44 | 14 / 删 3 | 0 / 4 |
-| **M8** | 全栈 RogueLike 域：`RogueLike` + `Rm` | 2 域 `Nmh`/Grain | 38 | 8 / 删 2 | 0 / 2 |
-| **M9** | 最终收口：开 `StrictRequireRequestId`、退场全部过渡层 | 切 1 行开关 + 删 `LegacyHandlerInvoker`、`NetRequestLimiter.cs`、旧 `INetService.send`、旧 1 参数 `checkAndUpdateLimiter` | 0 | 0 | 0 |
+| **M2 ⭐** | `@tanstack/query-core` L1 + 正交 L2/微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点】 | `Misc`/`User`/`NormalMap`/`Mm` 全部 `Nmh`（`[SyncOtherTabs]`、`Login` 9 推）+ 纯读 `NetPacket` + `PhMapNormalMapBriefData` 标志位 + Bug #1（含 `<= 100` & `MaxDegreeOfParallelism = 16`） | 54 | 12 / 删 1 | 2 / 3 |
+| **M3** | 全栈基础域：`Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GM` | 6 域 `Nmh`/Grain（`[SyncOtherTabs]` + `GrainChat*` Mode C `TypedReply<TS>`）+ Bug #2、#3 | 26 | 5 / 0 | 0 / 6 |
+| **M4** | 全栈房间域：`Mcr` + `Mfr` + `Ccr` | 3 域 `Nmh`/房间 Mode C `TypedReply<TS>` + Bug #6 | 45 | 12 / 0 | 0 / 3 |
+| **M5** | 全栈排位/匹配/锦标赛域：`Mrr` + `Mmr` + `At` + `Atr` | 4 域 `Nmh`/Grain（`[SyncOtherTabs]` + `GrainAutoTourney` Mode C `TypedReply<TS>`）+ Bug #5 | 42 | 13 / 0 | 0 / 4 |
+| **M6** | 全栈战局/观战/录像域：`Mpw` + `Ww` + `Replay` | 3 域 `Nmh` + `GrainMpwWar`（`Immutable<T>`）+ 34 Executors Mode C `TypedReply<TS>` + Bug #4 | 30 | 15 / 删 1 | 0 / 3 |
+| **M7** | 全栈单人/编辑/战役域：`Spm` + `Me` + `Campaign` + `Cm` | 4 域 `Nmh`/Grain（大包 `Immutable<T>`） | 44 | 14 / 删 3 | 0 / 4 |
+| **M8** | 全栈 RogueLike 域：`RogueLike` + `Rm` | 2 域 `Nmh`/Grain（大包 `Immutable<T>`） | 38 | 8 / 删 2 | 0 / 2 |
+| **M9** | 最终收口：开 `StrictRequireRequestId`、退场全部过渡层 | 切 1 行开关 + 删 `LegacyHandlerInvoker` 与旧 `INetService.send` | 0 | 0 | 0 |
 | **合计** | **全仓覆盖** | **M0–M1a 底座 + M2–M8 闭环 + M9 收口** | **279 + 删 1 = 280** | **79 + 删 7 = 原 86** | **2 + 25 = 27** |
 
 ### 6.2 逐里程碑施工卡片
 
 #### M0 · 纯服务端传输现代化（沿用旧协议，零 HTTP Blob / 零前端改动）
 - `Twgs.MainServer.csproj` 移除 `TouchSocket`、`TouchSocket.Http`；`Program.cs` 切为 `WebApplication.CreateBuilder(args)` + `builder.Host.UseOrleans(...)` + **`kestrel.ListenAnyIP(port, ...)`**（解析 `wss://0.0.0.0:4001` 端口并条件挂载 PFX，评估反代 `UseForwardedHeaders`）+ `ShutdownTimeout = 10s` + `UseWebSockets(20s / 15s)` + `GET /health` + WS 中间件 + `await app.RunAsync()`。
-- `NetClientConnection.cs` & `NetService.cs`：实现 `IHostedLifecycleService`（`_activeConnectionTasks` 追踪全连接任务，`finally` 内 `await updateOnLogout`；增配全局在途 handler 排空门控 `_inFlightHandlerCount` + `_handlersDrainedTcs` 供停机阶段先排空在途 DB 写；用 **`.NET PeriodicTimer`** 替代静态 `Timer.AddTickListener` 并随 `_timerCts` 取消；`StoppingAsync` 停定时器 → 广播维护通知 → **有界排空在途 handler（`<= 3s`）** → `closeGracefully()` → `WaitAsync(4s, ct)`）；移除激进 20s 业务帧踢人；`byte[4096]` 快路径 + `using PooledBufferWriter`（~40 行，`ArrayPool<byte>.Shared`，上限 `16 MB`）；严格 FIFO `BoundedChannel`（`<= 64KB` / `> 64KB`）+ 四态 `_closeState` + `CloseOutputAsync` 后 `_receiveCts.CancelAfter(500ms)`。
-- **验收**：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`；旧客户端零改动连入验证登录/战局/心跳；临时外部 .NET 单测验证分片重组、超限保护、`PooledBufferWriter` 异常归还、FIFO 与分层发送、排空态不误 `abort()`、`StoppingAsync` 收敛（含在途写排空、不回 Close 帧的挂起连接、`PeriodicTimer` 取消与 `updateOnLogout`）、`GET /health == 200`。
+- `NetClientConnection.cs` & `NetService.cs`：实现 `IHostedLifecycleService`（`_activeConnectionTasks` 追踪全连接任务，`finally` 内 `await updateOnLogout`；增配**无锁双检**全局在途 handler 排空门控：入站先 `Interlocked.Increment(ref _inFlightHandlerCount)` 再读 `_isStopping`，早退/停机立即递减并触发 `_handlersDrainedTcs`；用 **`.NET PeriodicTimer`** 替代静态 `Timer.AddTickListener` 并随 `_timerCts` 取消；`StoppingAsync` 停定时器 → 广播维护通知 → **有界排空在途 handler（`<= 3s`）** → `closeGracefully()` → `WaitAsync(4s, ct)`）；移除激进 20s 业务帧踢人；`byte[4096]` 快路径 + `using PooledBufferWriter`（~40 行，`ArrayPool<byte>.Shared`，上限 `16 MB`）；严格 FIFO `BoundedChannel`（`<= 64KB` / `> 64KB`）+ 四态 `_closeState` + `CloseOutputAsync` 后 `_receiveCts.CancelAfter(500ms)`。
+- **验收**：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`；旧客户端零改动连入验证登录/战局/心跳；临时外部 .NET 单测验证分片重组、超限保护、`PooledBufferWriter` 异常归还、FIFO 与分层发送、排空态不误 `abort()`、**无锁双检门控并发停机无截断**、`StoppingAsync` 收敛（含在途写排空、不回 Close 帧的挂起连接、`PeriodicTimer` 取消与 `updateOnLogout`）、`GET /health == 200`。
 
-#### M1a · 协议/纯 Schema + 精简 Orleans 底座 + 8B 帧头切流
-- `TinyWarsExternals`：完成 3.2 的 4 处 `CommonProto.proto` 改动与 `ProtoGenerator/index.ts` 扩展（生成含 `EmptyRequestMsgName` / `NonEmptyRequestMsgName`、`EMPTY_REQUEST_MSG_SET` / `isEmptyRequestMsg` 与零分配 `getResponseErrorCode` 的 `NetProtocolMap.ts`，以及返回**非泛型 `NetPacket`** 的纯 Schema `NetPacket.Generated.cs`；清理 293 个前端外壳与 `MessageContainerAccessor.cs`），重编 `index.js` 跑 `publish.bat`；完成 3.3 错误码 `0000–0005` 跑 `publish.bat`。
+#### M1a · 协议/纯 Schema + 精简零拷贝 Orleans + Roslyn 一次性收口 + 8B 帧头切流
+- `TinyWarsExternals`：完成 3.2 的 4 处 `CommonProto.proto` 改动与 `ProtoGenerator/index.ts` 扩展（生成含 `EmptyRequestMsgName` / `NonEmptyRequestMsgName`、`EMPTY_REQUEST_MSG_SET` / `isEmptyRequestMsg` 与零分配 `getResponseErrorCode` 的 `NetProtocolMap.ts`，以及返回**非泛型 `NetPacket`** 并生成 **`registerResponseMeta()`** 填充 `NetResponseMeta<TS>.MsgCode` 的纯 Schema `NetPacket.Generated.cs`；清理 293 个前端外壳与 `MessageContainerAccessor.cs`），重编 `index.js` 跑 `publish.bat`；完成 3.3 错误码 `0000–0005` 跑 `publish.bat`。
 - `TinyWarsGameServerCs`：
-  - 引入 **`Microsoft.Orleans.Serialization.Protobuf 9.1.2`** 并在 `Program.cs` 注册 `AddProtobufSerializer()`；落地 4.1 两个非泛型 Orleans 值类型（`NetPacket`、`RpcReplyTarget`，无 `ReplyReceipt` 与 `InternalsVisibleTo`）；在 `Twgs.MainServer` 落地单一非泛型 `RpcContext`（无 `RpcReply<T>` 与 `RpcContext<T>`）；
-  - 启用正交 `INetService`（`reply` / `replyAndPushOtherTabs` 返回 `bool`，暂留旧 `send(...)` 兼容未迁域）、**单调时钟 `Environment.TickCount64`** 原子双桶限流（暂留旧 1 参数重载）、`tryCheckInFlightForReceive` / `tryMarkReplied` / `hasReplied`、15s `[OneWay]` 活跃节流槽；
-  - 新建 `NetHandlerRegistry.cs`（支持 `Task<TS>`、`Task<NetPacket>`、`Task` Mode C + 过渡期 `LegacyHandlerInvoker<TC>`，含 `[AllowAnonymous]`、`[ForbidGuest]` 与 `RateLimitTier`；暂留 `NetRequestLimiter.cs` 至 M9，本步仅删死项 `NrlGmDeleteSpmAllScoreAndReplay`）并接入 4.5 完整 10 步入站管道（步骤 10 接入在途排空门控，非 `Open` 连接跳过 `0002` `Error` 日志）；
-  - 用仓库外一次性 Roslyn 改写脚本消除全仓 **814 处** `createNetPacket()` 并删 `MessageContainerAccessor.cs`；切换 8B LE 收发头（过渡期兼容 `requestId == 0`）。
-- `TinyWarsClientInVite`：清理 `UserGameManagementPanel._btnDeleteAllSpmRank`、`GmProxy` 487 项与 `Mapping.ts`；实现 `Logger.checkIsLogEnabled()`、`WebsocketConnection.ts`（8B 头 + `try/catch` 解码）、纯净 `Manager.ts`（8B 头 + 零 `toJson()` `errorCode` + `Empty`/`NonEmpty` 双重载 + `onResponseCommit` + `system_error`/`business_error` 分离 + **移除 `0001` 全局 Toast 豁免** + `forceReconnect()` + `@deprecated send` + 零 `LegacyEventSink`）。
-- **验收**：核查两份 `publish.bat` 全量日志与生成 diff；`dotnet build` 通过且零 `createNetPacket()` 残留；**运行真实 Orleans Silo 集成测试验证 `NetPacket`、`RpcReplyTarget` 与 `IMessage` DTO 序列化与零开放泛型膨胀**；外部 .NET 单测验证 `NetHandlerRegistry` 100% 覆盖、`[AllowAnonymous]`/`[ForbidGuest]` 互斥与 `maxBurst >= 1`、单调时钟双桶不白扣全局桶、`LegacyHandlerInvoker` 不双扣桶、前置 `0003`（`requestId = 0`）/`0005`、`[ForbidGuest]` 拦截、`[OneWay]` 15s 节流、非 `Open` 连接跳过 `0002` 日志与 `StoppingAsync` 排空在途写；客户端 `npm run check`、适配 3 个引用 `MessageContainer.ts` 的测试（`infra-batch1`、`network-lang-store`、`notifications-dispatcher` L705），并完成 8B 帧头直连冒烟联调。
+  - 引入 **`Microsoft.Orleans.Serialization.Protobuf 9.1.2`** 并在 `Program.cs` 注册 `AddProtobufSerializer()` 与 `registerResponseMeta()`；明确 **`Orleans.Concurrency.Immutable<T>`** 零拷贝规范；落地 4.1 两个跨 Grain 非泛型值类型（`NetPacket`、`RpcReplyTarget`，无 `ReplyReceipt` 与 `InternalsVisibleTo`）、**纯进程内栈上 `TypedReply<TS>`**（`target.bind<TS>(netService)`）以及 `Twgs.MainServer` 单一非泛型 `RpcContext`；
+  - 启用正交 `INetService`（`reply` / `replyAndPushOtherTabs` 返回 `bool`，暂留旧 `send(...)` 兼容未迁域）、**单调时钟 `Environment.TickCount64`** 原子双桶限流（**直接删除旧 1 参数重载**）、`tryCheckInFlightForReceive` / `tryMarkReplied` / `hasReplied`、15s `[OneWay]` 活跃节流槽；
+  - 新建 `NetHandlerRegistry.cs`（`TypedReturnInvoker<TC, TS>` 同时支持 `Task<TS>` / `Task<Immutable<TS>>` 与 **`[SyncOtherTabs]`**、`PacketReturnInvoker<TC>`、`ExplicitReplyInvoker<TC>` + 仅转发未迁签名的 `LegacyHandlerInvoker<TC>`；同时支持扫描 `Nmh*` 与可选按域 `[NetHandler]` `*Handlers.cs`）并接入 4.5 **无锁双检 10 步统一入站管道（零 `IsLegacy` 步骤 6/7 旁路）**；
+  - 用仓库外一次性 **Roslyn AST 脚本**同步完成：① 全仓 **814 处** `createNetPacket()` → `responseData.toNetPacket()` 并删 `MessageContainerAccessor.cs`；② 读 `NetRequestLimiter.cs` 与 280 个 `Nmh*.cs`，自动标注 `[AllowAnonymous]`（8）、`[ForbidGuest]`（~167 有效，兼容 `Utils.`/`GhGuest.` 且忽略 4 处注释）、`[RateLimit(...)]`（校验 `maxBurst >= 1`），一次性剥离 ~995 段样板并**当场删除 `NetRequestLimiter.cs`**；切换 8B LE 收发头（过渡期兼容 `requestId == 0`）。
+- `TinyWarsClientInVite`：清理 `UserGameManagementPanel._btnDeleteAllSpmRank`、`GmProxy` 487 项与 `Mapping.ts`；实现 `Logger.checkIsLogEnabled()`、`WebsocketConnection.ts`（8B 头 + 仅在同时不在 `_pendingRequests` 与 `_lateCommitters` 时零解码丢弃 + `try/catch` 解码）、纯净 `Manager.ts`（8B 头 + 零 `toJson()` `errorCode` + `Empty`/`NonEmpty` 双重载 + `onResponseCommit` + **`_lateCommitters` 60s 迟到写回包追平** + `system_error`/`business_error` 分离 + **移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局 Toast 硬编码豁免** + `forceReconnect()` + **DEV `window.__TW_NET_INSPECTOR__`** + `@deprecated send` + 零 `LegacyEventSink`/业务依赖）。
+- **验收**：核查两份 `publish.bat` 全量日志与生成 diff；`dotnet build` 通过且零 `createNetPacket()` / 零 `NetRequestLimiter` 残留；**运行真实 Orleans Silo 集成测试验证 `NetPacket`、`RpcReplyTarget`、`Immutable<TS>` 零拷贝引用透传（零 `Clone()`）与裸 `IMessage` 深拷贝**；外部 .NET 单测验证 `NetHandlerRegistry` 100% 覆盖、`[AllowAnonymous]` 与 `[ForbidGuest]`/`[SyncOtherTabs]` 互斥、`maxBurst >= 1`、`TypedReply<TS>` 消息号错配抛错、单调时钟双桶不白扣全局桶、**全部 280 个 handler 统一走步骤 1–7（无跳过旁路）**、前置 `0003`（`requestId = 0`）/`0005`、`[ForbidGuest]` 拦截、`[OneWay]` 15s 节流、非 `Open` 连接跳过 `0002` 日志与无锁双检 `StoppingAsync` 排空在途写；客户端 `npm run check`、适配 3 个引用 `MessageContainer.ts` 的测试（`infra-batch1`、`network-lang-store`、`notifications-dispatcher` L705），并完成 8B 帧头直连冒烟联调。
 
 #### M1b · 前端同步 RPC 底座、桥接层与作用域 ESLint
-- 实现 `Retry.ts`（单次尝试级 `backgroundRequestLimiter = 16` + `maxAutoRetryWaitMs = 10_000` fail-fast）、强类型单钩子 `LegacyEventSink.ts`（`emitCommitted` 独立 `try/catch` 隔离）、`Rpc.ts`（统一 `options.apply` 签名 + `isEmptyRequestMsg` 确定性分流 + **TS `SyncApply<K, R>` 静态禁 `Promise` 经 `onResponseCommit` 提交，零全局异步队列**）、`LegacyCommandBridge.ts`（`internalLegacy.ts` 重导出，含 7 项 `LEGACY_EVENT_NAME_OVERRIDES` 与 `legacyModelCommand`，`LegacyUiShell` 注入 sink）。
+- 实现 `Retry.ts`（导出 `createConcurrencyLimiter` / `backgroundRequestLimiter = 16`、共享策略 `shouldRetryNetworkError` / `computeRetryDelayMs`（`maxAutoRetryWaitMs = 10_000` fail-fast）、以及 `withRetry` / `requestWithRetry`）、强类型单钩子 `LegacyEventSink.ts`（`emitCommitted` 独立 `try/catch` 隔离）、`Rpc.ts`（统一 `options.apply` 签名 + `isEmptyRequestMsg` 确定性分流 + **TS `SyncApply<K, R>` 静态禁 `Promise` 经 `onResponseCommit` 提交，零全局异步队列**）、`LegacyCommandBridge.ts`（`internalLegacy.ts` 重导出，含 7 项 `LEGACY_EVENT_NAME_OVERRIDES` 与 `legacyModelCommand`，`LegacyUiShell` 注入 sink）。
 - 更新 `AppCore.ts`（`unhandledrejection` 豁免 `NetworkRequestError` + 私聊上报静默）；配置 `eslint.config.ts` `projectService` 开启 **`@typescript-eslint/no-floating-promises` + `@typescript-eslint/no-misused-promises`** 覆盖 `src/networks/**` 与 `src/appSessions/AppCore.ts`；更新 `src/internal.ts` 与 `AGENTS.md` 禁手改清单。
-- **验收**：`npm run check` + 作用域 ESLint；单测覆盖 `onResponseCommit` 在 `resolve` 前同步执行、**`LegacyEventSink` 抛错绝不 `reject` RPC Promise**、TS 类型断言拒绝 `async apply`、Push 与 Response 同步因果序、`maxAutoRetryWaitMs` fail-fast、`0001` 仅在 `suppressErrorToast: true` 时静音、`forceReconnect()` 尊重 `checkCanAutoReconnect()`、`LEGACY_EVENT_NAME_OVERRIDES` 7 项、`system_error` 不误派 `Msg*Failed`，以及 `internal-modules`、`app-core-bootstrap`。
+- **验收**：`npm run check` + 作用域 ESLint；单测覆盖 `onResponseCommit` 在 `resolve` 前同步执行、**`_lateCommitters` 超时后迟到成功写回包仍同步 commit（断线清空）**、**`LegacyEventSink` 抛错绝不 `reject` RPC Promise**、TS 类型断言拒绝 `async apply`、Push 与 Response 同步因果序、`maxAutoRetryWaitMs` fail-fast、`0001` 仅在 `suppressErrorToast: true` 时静音（确认无 `MsgMpwCommonHandleBoot` 硬编码）、`forceReconnect()` 尊重 `checkCanAutoReconnect()`、DEV `window.__TW_NET_INSPECTOR__` 环形缓冲（200 上限）、`LEGACY_EVENT_NAME_OVERRIDES` 7 项、`system_error` 不误派 `Msg*Failed`，以及 `internal-modules`、`app-core-bootstrap`。
 
-#### M2 · ⭐ 独立 `ReadResource` + 微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点】
-- **后端切片**：迁移 `Misc`、`User`（纯读 `getPublicInfoPacket()` 返 `NetPacket` + `getPublicInfo()` 返强类型 `UserPublicInfo` + `_invalidatePublicInfoCache()`；`GrainUser.exeUserLogin` / `exeUserSilentLogin` 直返含 `UserSelfInfo?` 的登录结果由 `NmhUserLogin` 先 `ctx.reply` 再发 9 推，不扩散 `RpcReplyTarget`）、`NormalMap`/`Mm`（纯读 `getBriefDataPacket()` / `getRawDataPacket()`）与 `PhMapNormalMapBriefData` 标志位；标 `[AllowAnonymous]`（8 处）、`[ForbidGuest]` 与 `RateLimitTier`（`MsgUserGetPublicInfoArray` 标 `BatchRead` 且 `<= 100`、`MsgNormalMapGetBriefDataArray` 同步放宽）；完成 **Bug #1**（`NmhUserGetPublicInfoArray` 单次 SQL `IN (...)` + `Task.WhenAll`；`NmhNormalMapGetBriefDataArray` 单批 `<= 100` + `Parallel.ForEachAsync(..., MaxDegreeOfParallelism = 16)`）。
+#### M2 · ⭐ `@tanstack/query-core` L1 + 正交 L2/微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点】
+- **后端切片**：迁移 `Misc`、`User`（纯读 `getPublicInfoPacket()` 返 `NetPacket` + `getPublicInfo()` 返 `UserPublicInfo` + `_invalidatePublicInfoCache()`；`UserSet*` 等多标签页同步写标 **`[SyncOtherTabs]`** 归入第一类强类型返回值；`GrainUser.exeUserLogin` / `exeUserSilentLogin` 直返含 `Immutable<UserSelfInfo>?` / 登录状态的结果对象，由 `NmhUserLogin` 先 `ctx.reply` 再发 9 推，不扩散 `RpcReplyTarget`）、`NormalMap`/`Mm`（纯读 `getBriefDataPacket()` / `getRawDataPacket()`）与 `PhMapNormalMapBriefData` 标志位；按需调整 **`MsgUserGetPublicInfoArray`（`BatchRead` 且 `<= 100`）** 与 **`MsgNormalMapGetBriefDataArray`** 限流（其余特性标注已由 M1a 脚本完成）；完成 **Bug #1**（`NmhUserGetPublicInfoArray` 单次 SQL `IN (...)` + `Task.WhenAll`；`NmhNormalMapGetBriefDataArray` 单批 `<= 100` + `Parallel.ForEachAsync(..., MaxDegreeOfParallelism = 16)`）。
 - **前端切片**：
-  - 隔离旧实现至 `LegacyReadResource.ts`，新建纯净 `ReadResource.ts`（`loadOrThrow`、`coalesce`/`restart`、纯读 `getSnapshot` 的 `maxEntries` LRU、断线/取消回滚、`afterCommit`、**同步不可变 `updateIfPresent`/`updateOrInvalidate`、per-`cacheKey` 合并串行 write-behind 槽与同步捕获 `userId`**）；实现 `Networks_RpcReadResource` 与 `createBatchLoader`（`queueMicrotask`、limiter 在批之下、`<= 100`、**按块独立 settle**、空洞写 `null`、引用计数 abort）。
+  - 安装 **`@tanstack/query-core`（v5）** 并从 `src/internal.ts` 导出共享 `getQueryClient()`（强制 `networkMode: "always"`、**`structuralSharing: false`**、关自动 refetch、`staleTime: Infinity` 默认、重置时 `queryClient.clear()`）；隔离旧实现至 `LegacyReadResource.ts`，新建 ~80–120 行薄适配器 **`ReadResource.ts`**（`?? null`、`isCancelledError` 跨 realm 回滚、`loadOrThrow`、`coalesce`/`restart`、纯读 `getSnapshot` 的 `maxEntries` LRU、**同步不可变 `updateIfPresent`/`updateOrInvalidate`**）；正交拆分 **`KeyedWriteBehindQueue`**（~30 行，per-`cacheKey` 合并串行 + 同步捕获 `userId`）、**`createVersionedIdbFetcher`**（~70 行）与 `Networks_RpcReadResource` **`createBatchLoader`**（~60 行，`queueMicrotask`、limiter 在批之下、批查询设 `retry: false`、`<= 100`、**按块独立 settle**、空洞写 `null`、引用计数 abort）。
   - 删 `TimerProxy.ts`、`gameConfigs/Gateway.ts`；迁 `AppCore.ts`、`MapPreviewActions.ts`，将 `Users_Proxy`、`NormalMapProxy`、`CommonProxy` 入 `internalLegacy.ts`；有领域逻辑命令按需拆 `Commands.ts` 留 `src/internal.ts` 并全走 `Networks_Rpc.call`（`apply` 纯同步写内存，`NormalMapModel` 7 个 `updateOnMsgMm*` 全改 `updateIfPresent` 修复原地 mutate；`updateOnMsgNormalMapGetBriefDataVersion` 异步加载剥离为独立副作用；纯透传命令不双包）。
   - 12 处 `ReadResource` 接入 `RpcReadResource`（`MapRawDataResource` **继续走 WS RPC**，不做 HTTP Blob 卸载）；`UserPublicInfoResource` 接 `createBatchLoader`（`afterCommit` 补派 `"MsgUserGetPublicInfo"` 兼容 5 旧面板）；`AtSetInitialBracketsPanel` 等直接 `Promise.all(ids.map(id => Users_Model.getUserPublicInfo(id)))`；拆 `_briefDataArrayAccessor`，冷缓存批量按 `<= 100` 分块或扩超时；校验 `(hasMrwFogRule != null) && (hasMrwNonFogRule != null)` 回填老 IDB，消除 `RawData` 风暴。
   - `TimerModel.ts` 改 **Visibility-aware + `window` `"online"` 心跳**（后台暂停、前台超时调 `forceReconnect()`、切回前台/恢复联网立即 5s 短超时探活）；`AppCore.ts` 登录/静默登录/重连改 `async`/`await`；删 5 个死 `Msg*Failed`，留 3 个；扩围 ESLint。
-  - 更新 `domain-read-models-lifecycle`（Barrier `7→6`、`90→89`、`62→61`、`86→85`）、`auth-user-store`、`domain-read-models-m3`、`app-core-bootstrap`、`read-resource` 测试（覆盖 `updateIfPresent` 同步不可变 bump `revision` 与 per-key write-behind 合并串行/防跨号串写）。
-- **验证与停靠**：`dotnet build` + 外部 .NET 单测（`NmhUserLogin` Response-before-9-pushes、`NmhUserGetPublicInfoArray` 真并发与单次 SQL、`NmhNormalMapGetBriefDataArray` 并发度上限 `16`）；前端 `npm run check` + ESLint + 上述测试 + **真实 `requestId > 0` 全链路联调**（登录 9 推、双开、前台半开断线 `forceReconnect()`、后台切回/`online` 立即探活、同帧 30 次单查合单批且 5 旧面板刷新、分块失败隔离、空洞 `null`、0 `RawData` 风暴）；**停下待用户验收后推进 M3–M8**。
+  - 更新 `domain-read-models-lifecycle`（Barrier `7→6`、`90→89`、`62→61`、`86→85`）、`auth-user-store`、`domain-read-models-m3`、`app-core-bootstrap`、`read-resource` 测试（覆盖 **`@tanstack/query-core` 在 `tests/helpers/load-modules.mjs` Node VM `SyntheticModule` 下正常解析、`resetAllForTest()` 后零残留 GC 定时器**、`updateIfPresent` 同步不可变 bump `revision` 与 `KeyedWriteBehindQueue` 合并串行/防跨号串写）。
+- **验证与停靠**：`dotnet build` + 外部 .NET 单测（`NmhUserLogin` Response-before-9-pushes、`[SyncOtherTabs]` 编码一次推其他标签页、`NmhUserGetPublicInfoArray` 真并发与单次 SQL、`NmhNormalMapGetBriefDataArray` 并发度上限 `16`）；前端 `npm run check` + ESLint + 上述测试 + **真实 `requestId > 0` 全链路联调**（登录 9 推、双开、前台半开断线 `forceReconnect()`、后台切回/`online` 立即探活、同帧 30 次单查合单批且 5 旧面板刷新、分块失败隔离、空洞 `null`、0 `RawData` 风暴）；**停下待用户验收后推进 M3–M8**。
 
 #### M3 · 全栈基础域：`Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GM`
-- **后端切片**：迁移 6 域全部 `Nmh` 与 Grain（含 `GrainChat*` Mode C 先 `reply` 再推 `MsgChatUpdateReadProgress`；修复 **Bug #2** `GrainChatMapReview.exeChatAddMessage`、**Bug #3** `NmhGmUpdateReplayInfo`）；标注本域 `[ForbidGuest]` 与 `RateLimitTier`。
+- **后端切片**：迁移 6 域全部 `Nmh` 与 Grain（多标签页同步写标 `[SyncOtherTabs]` 归入第一类强类型返回值；`GrainChat*` 真 Mode C 入口绑定 `TypedReply<TS>` 先 `reply` 再推 `MsgChatUpdateReadProgress`；修复 **Bug #2** `GrainChatMapReview.exeChatAddMessage`、**Bug #3** `NmhGmUpdateReplayInfo`）。
 - **前端切片**：迁移 6 域与 5 个 `ReadResource`（Push 迁各 `init()`，`MsgGmSetUserPrivilege` 迁 `Users_Model.init()`；纯透传命令不双包）；6 旧壳入 `internalLegacy.ts`；扩围 ESLint；更新 `broadcast-changelog-store`、`domain-read-models-m5` 测试。
 - **验证**：`dotnet build` + 本域 .NET 单测；前端 `npm run check` + ESLint + `internal-modules` + `chat-store` + `mail-store` + `broadcast-changelog-store` + `domain-read-models-*` + 端到端冒烟。
 
 #### M4 · 全栈房间域：`Mcr` + `Mfr` + `Ccr`
-- **后端切片**：迁移 3 域全部 `Nmh` 与房间 Mode C（全部房间写操作及校验失败分支先 `reply` 再 `sendRoomPlayerInfo`/开战广播；修复 **Bug #6** 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`）；标注本域 `[ForbidGuest]` 与 `RateLimitTier`。
+- **后端切片**：迁移 3 域全部 `Nmh` 与房间 Mode C（全部房间写操作入口绑定 `TypedReply<TS>`，编译期锁定全部 6–8 个错误早退与成功分支消息号，先 `reply` 再 `sendRoomPlayerInfo`/开战广播；修复 **Bug #6** 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`）。
 - **前端切片**：迁移 3 域与 12 个 `ReadResource`，抽取同步 `applyMsg*`；3 旧壳入 `internalLegacy.ts`；删 3 个死 `MsgMcr*Failed`；扩围 ESLint；更新 `domain-read-models-m4`。
 - **验证**：`dotnet build` + 房间 Mode C 顺序与 Bug #6 单测；前端 `npm run check` + ESLint + `internal-modules` + `domain-read-models-*` + 端到端冒烟。
 
 #### M5 · 全栈排位/匹配/锦标赛域：`Mrr` + `Mmr` + `At` + `Atr`
-- **后端切片**：迁移 4 域全部 `Nmh` 与 Grain（`GrainAutoTourney` `exeAtSet*` Mode C 先 `reply` 再广播；修复 **Bug #5** `NmhAtSetBootTimer.cs:64`）；标注本域 `[ForbidGuest]` 与 `RateLimitTier`。
+- **后端切片**：迁移 4 域全部 `Nmh` 与 Grain（`Mrr`/`Mmr` 多标签页同步写标 `[SyncOtherTabs]`；`GrainAutoTourney` `exeAtSet*` Mode C 绑定 `TypedReply<TS>` 先 `reply` 再广播；修复 **Bug #5** `NmhAtSetBootTimer.cs:64`）。
 - **前端切片**：迁移 4 域与 13 个 `ReadResource`（`Mrr`/`Mmr`/`Atr`/`At` 增量 `async updateOnMsg*` 统一改同步 `updateIfPresent`）；4 旧壳入 `internalLegacy.ts`；扩围 ESLint；更新 `domain-read-models-m4`。
 - **验证**：`dotnet build` + `exeAtSet*` 顺序单测；前端 `npm run check` + ESLint + `internal-modules` + `domain-read-models-*` + 端到端冒烟。
 
 #### M6 · 全栈战局/观战/录像域：`Mpw` + `Ww` + `Replay`
-- **后端切片**：迁移 3 域全部 `Nmh` + `GrainMpwWar` + `Common.postProcessMpwWarOperation`（34 Executors 落库后先 `reply` Op N → 推其余标签页/玩家 → `checkAndHandleAutoActionRecursively()`；修复 **Bug #4** 补 `WarId`）；放宽 `MsgReplayGetReplayInfoArray` 限流。
-- **前端切片**：迁移 3 域与 15 个 `ReadResource`（`Mpw` 大域按需拆 `Commands.ts`，`executeWarOperation` 直传 `WoContainer` 且禁传 `AbortSignal`；`updateOnMsgMpwCommonBroadcastGameStart` 异步拉昵称/地图名拆为独立异步副作用；`ReplayDataResource` **继续走 WS RPC**，不做 HTTP Blob 卸载）；拆 `RwModel._replayInfoArrayAccessor`，冷缓存按 `<= 100` 分块或扩超时；验证 `MpwProxy` 3 项 + `WwProxy` 2 项映射；先迁 25 个 `Requesting*.ts`、`WarSessionController.ts`（及 `Users_Model` 对 `WwProxy` 引用）再迁 3 旧壳；删 3 个死 `MsgMpw*Failed`；扩围 ESLint。
+- **后端切片**：迁移 3 域全部 `Nmh` + `GrainMpwWar` + `Common.postProcessMpwWarOperation`（`ContinueWar`/`SyncWar`/`WatchContinueWar` 大 `SerialWar` 响应返 `Immutable<MsgXxx.Types.S>` 或 `[Immutable] NetPacket`，`WoContainer` 入参用 `Immutable<WoContainer>` 避免整树 `Clone()`；34 Executors Mode C 绑定 `TypedReply<MsgMpwExecuteWarOperation.Types.S>`，落库后先 `reply` Op N → 推其余标签页/玩家 → `checkAndHandleAutoActionRecursively()`；修复 **Bug #4** 补 `WarId`）；放宽 `MsgReplayGetReplayInfoArray` 限流。
+- **前端切片**：迁移 3 域与 15 个 `ReadResource`（`Mpw` 大域按需拆 `Commands.ts`，`executeWarOperation` 直传 `WoContainer` 且禁传 `AbortSignal`，超时可叠加触发 `SyncWar` 对齐；**`MsgMpwCommonHandleBoot` 调用点显式传 `{ suppressErrorToast: true }`**；`updateOnMsgMpwCommonBroadcastGameStart` 异步拉昵称/地图名拆为独立异步副作用；`ReplayDataResource` **继续走 WS RPC**，不做 HTTP Blob 卸载）；拆 `RwModel._replayInfoArrayAccessor`，冷缓存按 `<= 100` 分块或扩超时；验证 `MpwProxy` 3 项 + `WwProxy` 2 项映射；先迁 25 个 `Requesting*.ts`、`WarSessionController.ts`（及 `Users_Model` 对 `WwProxy` 引用）再迁 3 旧壳；删 3 个死 `MsgMpw*Failed`；扩围 ESLint。
 - 更新 `domain-read-models-m3`、`domain-read-models-lifecycle`（Barrier `6→5`、`89→88`、`61→60`、`85→84`）。
-- **验证**：`dotnet build` + .NET 单测（迷雾视角与 `excludeConnectionId`、Op N 先于 Op N+1、Bug #4）；前端 `npm run check` + ESLint + `internal-modules` + `active-war-store` + `war-session-controller` + `domain-read-models-*` + 端到端联调。
+- **验证**：`dotnet build` + .NET 单测（`Immutable<T>` 零 `Clone()`、迷雾视角与 `excludeConnectionId`、Op N 先于 Op N+1、Bug #4）；前端 `npm run check` + ESLint + `internal-modules` + `active-war-store` + `war-session-controller` + `domain-read-models-*` + 端到端联调。
 
 #### M7 · 全栈单人/编辑/战役域：`Spm` + `Me` + `Campaign` + `Cm`
-- **后端切片**：迁移 4 域全部 `Nmh` 与 Grain；标注本域 `[ForbidGuest]` 与 `RateLimitTier`。
-- **前端切片**：迁移 4 域与 14 个 `ReadResource`（大包 `timeoutMs: 30_000–60_000` 并直传 `C` 实例，Gzip/`innerWar` 留 `internal.ts`；`Cm`/`Me`/`Spm` 增量 `async updateOnMsg*` 改同步 `updateIfPresent`，`MeModel`/`SpmModel` 同步捕获 `userId` 供 write-behind 使用）；拆 3 个 Barrier（`_dataArrayAccessor` x2、`_campaignMapRawDataArrayAccessor`）；验证 `SpmProxy` 2 项映射；先迁 `BwCursorView.ts`、`WarSessionController.ts`、`MapPreviewActions.ts` 再迁 4 旧壳；保留 `MsgCampaignCreateWarFailed`；扩围 ESLint。
+- **后端切片**：迁移 4 域全部 `Nmh` 与 Grain（`SpmSave`/`MeMapData` 等大包入参及新构造大响应一律用 **`Immutable<T>`** 零拷贝直通）。
+- **前端切片**：迁移 4 域与 14 个 `ReadResource`（大包 `timeoutMs: 30_000–60_000` 并直传 `C` 实例，Gzip/`innerWar` 留 `internal.ts`；`Cm`/`Me`/`Spm` 增量 `async updateOnMsg*` 改同步 `updateIfPresent`，`MeModel`/`SpmModel` 同步捕获 `userId` 供 `KeyedWriteBehindQueue` 使用）；拆 3 个 Barrier（`_dataArrayAccessor` x2、`_campaignMapRawDataArrayAccessor`）；验证 `SpmProxy` 2 项映射；先迁 `BwCursorView.ts`、`WarSessionController.ts`、`MapPreviewActions.ts` 再迁 4 旧壳；保留 `MsgCampaignCreateWarFailed`；扩围 ESLint。
 - 更新 `domain-read-models-m5`、`domain-read-models-lifecycle`（Barrier `5→2`、`88→85`、`60→59`、`28→26`、`84→81`）。
 - **验证**：`dotnet build` + 本域单测；前端 `npm run check` + ESLint + `internal-modules` + `single-player-dual-wars` + `domain-read-models-*`。
 
 #### M8 · 全栈 RogueLike 域：`RogueLike` + `Rm`
-- **后端切片**：迁移 2 域全部 `Nmh` 与 Grain；标注本域 `[ForbidGuest]` 与 `RateLimitTier`。
-- **前端切片**：迁移 2 域与 8 个 `ReadResource`（保持两阶段过关与 Gzip `saveWar`；`Rm`/`Rlw` 增量 `async updateOnMsg*` 改同步 `updateIfPresent`，并同步捕获 `userId` 供 write-behind 使用）；拆 2 个 Barrier（`_levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor`）；迁移 `SpwTopPanel.ts:326`、`SpwWarMenuPanel.ts:175`、`AutoWarOpManager.ts:175` 失败恢复链；2 旧壳入 `internalLegacy.ts`；删 4 个死 `MsgRlw*Failed`，留 `MsgRlwStartLevelFailed` 与纯推送 `MsgRlwLevelClearValidatedFailed`；扩围 ESLint。
+- **后端切片**：迁移 2 域全部 `Nmh` 与 Grain（`RlwSave` 等大包入参及新构造大响应一律用 **`Immutable<T>`** 零拷贝直通）。
+- **前端切片**：迁移 2 域与 8 个 `ReadResource`（保持两阶段过关与 Gzip `saveWar`；`Rm`/`Rlw` 增量 `async updateOnMsg*` 改同步 `updateIfPresent`，并同步捕获 `userId` 供 `KeyedWriteBehindQueue` 使用）；拆 2 个 Barrier（`_levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor`）；迁移 `SpwTopPanel.ts:326`、`SpwWarMenuPanel.ts:175`、`AutoWarOpManager.ts:175` 失败恢复链；2 旧壳入 `internalLegacy.ts`；删 4 个死 `MsgRlw*Failed`，留 `MsgRlwStartLevelFailed` 与纯推送 `MsgRlwLevelClearValidatedFailed`；扩围 ESLint。
 - 更新 `roguelike-m6-regression`、`single-player-dual-wars`、`domain-read-models-lifecycle`（Barrier `2→0`、`85→83`、`59→58`、`26→25`、`81→79`）。
 - **验证**：`dotnet build` + 本域单测；前端 `npm run check` + ESLint + `internal-modules` + `roguelike-*` + `domain-read-models-*`。
 
 #### M9 · 最终收口与全量验收
-- **服务端**：切 `StrictRequireRequestId = true`（1 行开关）；彻底删除 `LegacyHandlerInvoker<TC>`、`NetRequestLimiter.cs`、旧 `INetService.send(...)` 重载与旧 1 参数 `checkAndUpdateLimiter`；启动校验断言全仓 280 个 `Nmh` 零 Legacy、100% 覆盖、`[AllowAnonymous]`/`[ForbidGuest]` 互斥、`maxBurst >= 1`、0 开放泛型序列化器。
-- **客户端**：删 `Networks_Manager.send()`/`getMessageName()`、`LegacyReadResource.ts`、`CachedDataAccessor.ts`、`DomainReadModelRegistry.registerBarrierAccessor`；确认 `internal.ts` 零网络 `*Proxy`/`*Gateway`、零 `Notifications_Dispatcher` `Msg*` 写通知、`Networks_Manager` 零 `LegacyEventSink`、`Msg*Failed` 仅余 6 个；`no-floating-promises` + `no-misused-promises` 覆盖全部非 legacy 核心模块；`cached-data-accessor.test.mjs` 并入 `read-resource.test.mjs` 后删除；更新 `domain-read-model-registry`、`domain-read-models-lifecycle`（83/58/25/79/0）、`app-core-bootstrap`、`infra-batch1`、`board-view-transform-storage` 测试。
+- **服务端**：切 `StrictRequireRequestId = true`（1 行开关）；彻底删除 `LegacyHandlerInvoker<TC>` 与旧 `INetService.send(...)` 重载（`NetRequestLimiter.cs` 与旧 1 参数 `checkAndUpdateLimiter` 已于 M1a 删除）；启动校验断言全仓 280 个 `Nmh`（或对应 `*Handlers.cs`）零 Legacy、100% 覆盖、`[AllowAnonymous]` 与 `[ForbidGuest]`/`[SyncOtherTabs]` 互斥、`maxBurst >= 1`、0 开放泛型序列化器。
+- **客户端**：删 `Networks_Manager.send()`/`getMessageName()`、`LegacyReadResource.ts`、`CachedDataAccessor.ts`、`DomainReadModelRegistry.registerBarrierAccessor`；确认 `internal.ts` 零网络 `*Proxy`/`*Gateway`、零 `Notifications_Dispatcher` `Msg*` 写通知、`Networks_Manager` 零 `LegacyEventSink`/零业务硬编码、`Msg*Failed` 仅余 6 个、`resetAllForTest()` 正确调用 `queryClient.clear()`；`no-floating-promises` + `no-misused-promises` 覆盖全部非 legacy 核心模块；`cached-data-accessor.test.mjs` 并入 `read-resource.test.mjs` 后删除；更新 `domain-read-model-registry`、`domain-read-models-lifecycle`（83/58/25/79/0）、`app-core-bootstrap`、`infra-batch1`、`board-view-transform-storage` 测试。
 - **全量门禁**：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` + 全量外部 .NET 单测；客户端 `npm run check`、`npx eslint`、`npm run build`、全量 `node --experimental-vm-modules --test tests/*.test.mjs`；更新进度表、`AGENTS.md` 及相关 `.agents/skills/`。
 
 ---
@@ -687,17 +737,17 @@ export function legacyModelCommand(
 
 | 里程碑 | 状态 | 备注 / 提交记录 |
 | :---: | :---: | :--- |
-| M0 · 服务端传输现代化（Kestrel WS + `ListenAnyIP` + 在途排空 + `_activeConnectionTasks` + `PeriodicTimer`） | `[ ]` | 旧客户端零改动直连；不含 HTTP Blob |
-| M1a · 协议/纯 Schema + 精简 Orleans 底座 + 8B 头 + `NetHandlerRegistry`（含过渡适配器） | `[ ]` | `AddProtobufSerializer`、`[ForbidGuest]`、`RateLimitTier`、Silo 验证 |
+| M0 · 服务端传输现代化（Kestrel WS + `ListenAnyIP` + 无锁双检排空 + `_activeConnectionTasks` + `PeriodicTimer`） | `[ ]` | 旧客户端零改动直连；不含 HTTP Blob |
+| M1a · 协议/纯 Schema + 精简零拷贝 Orleans + Roslyn 一次性收口 + 8B 头 | `[ ]` | `Immutable<T>`、`TypedReply<TS>`、`[SyncOtherTabs]`、删 `NetRequestLimiter.cs`、`_lateCommitters`、DEV Inspector |
 | M1b · 前端同步 RPC 底座、桥接层与作用域 ESLint | `[ ]` | `options.apply` + TS `NonPromise`；`emitCommitted` 异常隔离 |
-| M2 ⭐ · 独立 `ReadResource` + 微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`） | `[ ]` | `updateIfPresent` + write-behind + Bug #1；停靠待验收 |
-| M3 · 全栈基础域（`Chat`/`Broadcast`/`ChangeLog`/`Mail`/`Lb`/`GM`） | `[ ]` | 含 `GrainChat*` Mode C 与 Bug #2、#3 |
-| M4 · 全栈房间域（`Mcr`/`Mfr`/`Ccr`） | `[ ]` | 含房间 Mode C 与 Bug #6 |
-| M5 · 全栈排位/匹配/锦标赛域（`Mrr`/`Mmr`/`At`/`Atr`） | `[ ]` | 含 `GrainAutoTourney` Mode C 与 Bug #5 |
-| M6 · 全栈战局/观战/录像域（`Mpw`/`Ww`/`Rw`） | `[ ]` | 含 34 Executors Mode C、Bug #4 与 5 项映射 |
-| M7 · 全栈单人/编辑/战役域（`Spm`/`Me`/`Campaign`/`Cm`） | `[ ]` | 含 `SpmProxy` 2 项映射 |
-| M8 · 全栈 RogueLike 域（`RogueLike`/`Rm`） | `[ ]` | — |
-| M9 · 最终收口与全量验收 | `[ ]` | 删 `LegacyHandlerInvoker`、`NetRequestLimiter`、`LegacyReadResource`、`CachedDataAccessor` |
+| M2 ⭐ · `@tanstack/query-core` L1 + 正交 L2/微批 + 首个全栈样板域（`Misc`/`Users`/`NormalMap`/`Mm`） | `[ ]` | `structuralSharing: false` + `KeyedWriteBehindQueue` + Bug #1；停靠待验收 |
+| M3 · 全栈基础域（`Chat`/`Broadcast`/`ChangeLog`/`Mail`/`Lb`/`GM`） | `[ ]` | `[SyncOtherTabs]` + `GrainChat*` Mode C `TypedReply<TS>` + Bug #2、#3 |
+| M4 · 全栈房间域（`Mcr`/`Mfr`/`Ccr`） | `[ ]` | 房间 Mode C `TypedReply<TS>` + Bug #6 |
+| M5 · 全栈排位/匹配/锦标赛域（`Mrr`/`Mmr`/`At`/`Atr`） | `[ ]` | `[SyncOtherTabs]` + `GrainAutoTourney` Mode C `TypedReply<TS>` + Bug #5 |
+| M6 · 全栈战局/观战/录像域（`Mpw`/`Ww`/`Rw`） | `[ ]` | `Immutable<T>` + 34 Executors `TypedReply<TS>` + `HandleBoot` 显式静音 + Bug #4 |
+| M7 · 全栈单人/编辑/战役域（`Spm`/`Me`/`Campaign`/`Cm`） | `[ ]` | 大包 `Immutable<T>` + `SpmProxy` 2 项映射 |
+| M8 · 全栈 RogueLike 域（`RogueLike`/`Rm`） | `[ ]` | 大包 `Immutable<T>` |
+| M9 · 最终收口与全量验收 | `[ ]` | 删 `LegacyHandlerInvoker`、旧 `send()`、`LegacyReadResource`、`CachedDataAccessor` |
 
 ### 7.2 新会话启动提示词模板
 
@@ -705,11 +755,11 @@ export function legacyModelCommand(
 
 ### 7.3 关键避坑清单
 
-1. **Kestrel 绑端口、定时器与停机排空**：`ServerUrl` 含 `wss://`，须解析端口并用 `ListenAnyIP`；停机走 `IHostedLifecycleService.StoppingAsync`，必须**先有界排空已受理的在途 `handleWithGuardAsync`（如 `<= 3s`）**再 `closeGracefully()` 并收敛 `_activeConnectionTasks`（`<= 4s`）；非 `Open` 连接在步骤 10 跳过 `0002` `Error` 日志；**用 `.NET PeriodicTimer` 替代非线程安全且无退订的静态 `Timer.AddTickListener`**；`CloseOutputAsync` 后用 `_receiveCts.CancelAfter(500ms)` 防 `RST` 吞维护广播。
-2. **精简 Orleans 边界与语义化入口特性**：通过 `Microsoft.Orleans.Serialization.Protobuf 9.1.2`（`AddProtobufSerializer()`）保持 **0 开放泛型序列化器**，跨 Grain 仅新增 `NetPacket` 与 `RpcReplyTarget` 两个非泛型值类型（无 `ReplyReceipt`/`RpcReply<T>`/`InternalsVisibleTo`，单 `RpcContext`）；`NetHandlerRegistry` 用 `[ForbidGuest]` 收口 167 处游客拦截（与 `[AllowAnonymous]` 互斥）与 `RateLimitTier` 枚举消除魔法限流数字；M1a 用真实 Silo 验证。
-3. **WS 因果序与 Blob 轨道解耦**：严禁拆 WS 发送优先级队列；公开大 Blob 卸载已移出 M0–M9 主线（未来仅替换 `ReadResource` 的 `fetcher`），届时若走 Kestrel 必须齐备 4.4 的 6 项守卫与 Cloudflare `/api/*` Cache Rule。
-4. **单调时钟限流、重试防空转与 `0001` 提示**：限流器必须使用 **`Environment.TickCount64`**（严禁用墙钟 `DateTime.Now` 时间差防 NTP 回拨误限流）；强制 `maxBurst >= 1`；前端遇 `retryAfterMs > maxAutoRetryWaitMs`（10s）必须 fail-fast；**移除 `Common_RequestTooFrequent_0001` 全局 Toast 硬编码豁免**（统一靠 `suppressErrorToast: true`）；M2 放宽 `MsgNormalMapGetBriefDataArray` 限流且服务端限单批 `<= 100` + `MaxDegreeOfParallelism = 16`。
+1. **Kestrel 绑端口、定时器与无锁双检排空**：`ServerUrl` 含 `wss://`，须解析端口并用 `ListenAnyIP`；停机走 `IHostedLifecycleService.StoppingAsync`，入站必须采用**无锁双检门控（先 `Interlocked.Increment(ref _inFlightHandlerCount)` 再读 `_isStopping`，早退/停机即递减并触发 `_handlersDrainedTcs`）**，停机**先有界排空已受理的在途 handler（`<= 3s`）**再 `closeGracefully()` 并收敛 `_activeConnectionTasks`（`<= 4s`）；非 `Open` 连接在步骤 10 跳过 `0002` `Error` 日志；**用 `.NET PeriodicTimer` 替代静态 `Timer.AddTickListener`**；`CloseOutputAsync` 后用 `_receiveCts.CancelAfter(500ms)` 防 `RST` 吞维护广播。
+2. **零拷贝 Orleans（`Immutable<T>`）、`[SyncOtherTabs]` 与进程内 `TypedReply<TS>`**：单进程 Silo 下 `ProtobufCodec` 默认仍会调用 `IMessage.Clone()` 整树深拷贝，大包响应与只读入参必须包 **`Orleans.Concurrency.Immutable<T>`**（或 `[Immutable] NetPacket`）避免 2x 分配；跨 Grain 仅新增 `NetPacket` 与 `RpcReplyTarget` 两个非泛型值类型（0 开放泛型序列化器、无 `ReplyReceipt`/`InternalsVisibleTo`、单 `RpcContext`）；**`[SyncOtherTabs]`** 将 ~25 个多标签页同步写拉回强类型返回值型，真 Mode C 入口绑定**不跨 Orleans 的栈上 `TypedReply<TS>`**（编译期锁定消息号）；M1a 用真实 Silo 验证 `Immutable<T>` 引用透传。
+3. **WS 因果序与 Blob 轨道解耦**：严禁拆 WS 发送优先级队列；公开大 Blob 卸载已移出 M0–M9 主线（未来仅替换 `createVersionedIdbFetcher` / `ReadResource` 的 `fetcher`），届时若走 Kestrel 必须齐备 4.4 的 6 项守卫与 Cloudflare `/api/*` Cache Rule。
+4. **单调时钟限流、重试防空转与零业务硬编码 Toast**：限流器必须使用 **`Environment.TickCount64`**（严禁用墙钟 `DateTime.Now` 时间差防 NTP 回拨误限流）；强制 `maxBurst >= 1`；前端遇 `retryAfterMs > maxAutoRetryWaitMs`（10s）必须 fail-fast；**`Manager.ts` 同时移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局 Toast 硬编码豁免**（统一靠 `suppressErrorToast: true`，M6 `Mpw` 调用 `HandleBoot` 显式传）；M2 放宽 `MsgNormalMapGetBriefDataArray` 限流且服务端限单批 `<= 100` + `MaxDegreeOfParallelism = 16`。
 5. **前后台心跳分离与网络恢复**：服务端只靠 RFC 6455 Ping/Pong（`20s`/`15s`）；客户端切后台暂停应用心跳、前台超时调显式 `forceReconnect()`（遵守 `checkCanAutoReconnect()`）、切回前台或触发 `window` `"online"` 立即 5s 短超时探活。
-6. **严格同步 `apply`、统一 `options` 与异常隔离**：严禁引入全局异步提交队列（防异步反应引发全局死锁与队头阻塞）；`Networks_Rpc.call` 将 `apply` 放进 `options` 并用 `isEmptyRequestMsg` 确定性分流；`SyncApply<K, R>`（TS `tsc --noEmit` + ESLint `no-misused-promises`）双重封死 `async apply`；`LegacyEventSink.emitCommitted` 必须独立 `try/catch` 隔离旧面板异常（绝不 `reject` 已提交 RPC）；40+ 个增量更新 `async updateOnMsg*` 经 `ReadResource.updateIfPresent` 转为同步不可变更新，真正异步反应剥离到独立监听；~79 个纯透传命令不双包。
-7. **微批隔离、Write-Behind 串行、并发陷阱与零 `toJson()`**：服务端禁 `foreach (id in ids.AsParallel()) { await ... }`（假并发）；前端 `backgroundRequestLimiter` 必放 `createBatchLoader` 之下且**超 `100` 拆块后按块独立 settle**；layered `ReadResource` 必须用 per-`cacheKey` 合并串行 write-behind 且在同步写入期捕获 `userId`（防 IDB 乱序覆盖与跨号串写）；`ReadResource.getSnapshot` 严禁重排 LRU；`Manager` 经 `NetProtocolMap` 零分配读 `errorCode`，严禁每包调 `sData.toJson()`。
-8. **过渡期防双扣桶与工具规范**：M1a–M8 期间 `LegacyHandlerInvoker<TC>` 必须跳过入站步骤 6/7 的新限流与鉴权（防与旧 `Nmh` 重复扣桶），保留至 M9 与 `NetRequestLimiter.cs` 一并删除；改 `ProtoGenerator/index.ts` 先重编 `index.js` 再跑 `publish.bat` 并核 diff；PowerShell 5.1 用 `;` 不用 `&&`/`||`；`CommonProto.proto` 禁整读、`reserved` 仅数字；禁手改生成产物；临时脚本/测试放仓库外并用后删除；未要求时勿 stage/commit。
+6. **严格同步 `apply`、迟到写回包追平与 DEV 可观测性**：严禁引入全局异步提交队列（防死锁与队头阻塞）；`Networks_Rpc.call` 将 `apply` 放进 `options` 并用 `isEmptyRequestMsg` 确定性分流；`SyncApply<K, R>`（TS `tsc --noEmit` + ESLint `no-misused-promises`）双重封死 `async apply`；`LegacyEventSink.emitCommitted` 必须独立 `try/catch` 隔离旧面板异常；**带 `onResponseCommit` 的写超时转入 60s TTL `_lateCommitters`（断线清空），防止迟到成功回包被零解码丢弃导致状态撕裂**；DEV 分支提供 `window.__TW_NET_INSPECTOR__` 环形缓冲区；40+ 个增量更新 `async updateOnMsg*` 经 `updateIfPresent` 转为同步不可变更新，真正异步反应剥离到独立监听；~79 个纯透传命令不双包。
+7. **`@tanstack/query-core` 配置、微批隔离与 Write-Behind 串行**：`QueryClient` 必须设 `networkMode: "always"`、**`structuralSharing: false`**（Protobuf 实例/Set 非纯 JSON）、关自动 refetch、`staleTime: Infinity` 默认、`?? null` 归一化、`isCancelledError` 跨 realm 回滚、以及重置时 `queryClient.clear()`（防 GC 定时器挂起 `node --test`）；批量查询在 `QueryClient` 设 `retry: false` 防双重重试；服务端禁 `foreach (id in ids.AsParallel()) { await ... }`（假并发）；前端 `backgroundRequestLimiter` 必放 `createBatchLoader` 之下且**超 `100` 拆块后按块独立 settle**；正交 `KeyedWriteBehindQueue` 必须按 `cacheKey` 合并串行且在同步写入期捕获 `userId`（防 IDB 乱序覆盖与跨号串写）；`ReadResource.getSnapshot` 严禁重排 LRU；`Manager` 经 `NetProtocolMap` 零分配读 `errorCode`，严禁每包调 `sData.toJson()`。
+8. **M1a Roslyn 一次性收口与工具规范**：M1a 用仓库外 Roslyn AST 脚本一次性解析 `NetRequestLimiter.cs` 与 280 个 `Nmh*.cs`（同时处理 `Utils.`/`GhGuest.` 并忽略注释），自动标注特性、剥离 995 段样板并**当场删除 `NetRequestLimiter.cs` 与旧 1 参数 `checkAndUpdateLimiter`**，自 M1a 起全部 280 个 handler 统一走步骤 1–7（零跳过旁路）；改 `ProtoGenerator/index.ts` 先重编 `index.js` 再跑 `publish.bat` 并核 diff；PowerShell 5.1 用 `;` 不用 `&&`/`||`；`CommonProto.proto` 禁整读、`reserved` 仅数字；禁手改生成产物；临时脚本/测试放仓库外并用后删除；未要求时勿 stage/commit。
