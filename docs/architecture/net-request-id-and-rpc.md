@@ -1,20 +1,20 @@
 # TinyWars 混合传输（Kestrel HTTP/2 + 瘦 WebSocket 8B 帧头）与全链路 RPC 改造规格与里程碑蓝图
 
-> **文档定位**：TinyWars 跨三仓实施 **Kestrel HTTP/2 公开只读/大包通道（`/api/public/*`，含 `GrainNormalMapManager` 内存全量摘要、`brief-snapshot`/`info-snapshot` 短 TTL 粗桶快照与 4 榜单/4 公开锦标赛）+ 全量私有大快照通道（`/api/private/*`，短生命周期 `httpAccessToken` Bearer 鉴权，含 `ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay`/`SpmSave`/`SpmReplay`/`MeMapData`/`RlwSave`/`MmGetReviewingMaps`）+ 8 字节对齐无压缩瘦 WebSocket 帧头（单一不可变 `NetPacket`，彻底取消 `PooledPacket` 与引用计数）+ 编译期强类型 `NetEndpoints` / `RpcContext<TS>` 静态注册（`NetHandlerRegistry`，M1a–M8 经 `NmhPublics` 10 行 fallback 零二次重写）+ 100% Grain Turn 锁内有序 `RpcReplyGrainCallFilter`（统一承接单一 `RpcResult<TS>`，零反射、零委托）+ 前端零依赖纯 `ReadResource`（不引入 TanStack Query，上层 `defineDomainReadResource` 按 `transport` 隔离断线中止 + `fromLegacyAccessor` + `mutationEpoch` 摘除在途 + 保持 IDB v9 全 19 表统一 `{ raw: true }` 惰性裸存）+ 守卫式三阶段 Push 管线（`_migratedPushMsgSet` + `onPushError`）+ 写请求提前心跳探活与超时统一丢弃（含兜底 `onTimeoutSync`）+ Legacy Bridge** 的唯一权威规格与里程碑蓝图（**M0–M9**，含 `M0` Kestrel WS、`M1a`、`M1b` 底座切片与 `M2–M8` 全栈垂直切片）。
-> **背景与约束**：远期将接入 **React + Tailwind** 渲染非棋盘 UI（不做 URL 路由），Egret 仅保留战局棋盘与地图预览；施工期间不并行开发其他功能，**M0（Kestrel WS 传输层）可独立先行上线验证；M1（M1a+M1b）前后端同步切 8B 帧头并装好 HTTP/2 底座上线后，M2–M8 每个全栈垂直切片一次性重写本域 Grain + 开放本域 `/api/public/*` & `/api/private/*` 端点并独立上线验证（每个 Grain 全程只改 1 次），M9 统一退场过渡层**。每里程碑独立可编译、可测、可运行；新会话结合根目录 `AGENTS.md` 与 `.agents/skills/`（`tinywars-proto-config-pipeline`、`tinywars-local-dev`）按章执行。
+> **文档定位**：TinyWars 跨三仓实施 **Kestrel HTTP/2 公开只读/大包通道（`/api/public/*`，含 `GrainNormalMapManager` 内存全量摘要与懒缓存 `brief-snapshot`、`GrainReplayManager` 按 ID 固定区间分桶 `info-bucket/{bucketId}`、4 榜单与 4 公开锦标赛）+ 8 字节对齐瘦 WebSocket 帧头（`Sec-WebSocket-Protocol: tw.v2` 平滑协商切流，私有大快照留守 Kestrel WS，单一不可变 `NetPacket`，彻底取消 `PooledPacket` 与引用计数；如需下行压缩仅用 Kestrel 原生 RFC 7692 `permessage-deflate` + 逐帧 `DisableCompression`）+ 编译期强类型 `NetEndpoints` / `RpcContext<TS>` 静态注册（`NetHandlerRegistry`，M1a–M8 经 `NmhPublics` 10 行 fallback 零二次重写）+ 100% Grain Turn 锁内有序 `RpcReplyGrainCallFilter`（`RpcResult<TS>` 构造期即同步编码为单一 `ReadOnlyMemory<byte> Payload`，零反射、零委托、免疫非 Filter 调用方跨线程竞争）+ 前端零依赖纯 `ReadResource`（不引入 TanStack Query，上层 `defineDomainReadResource` 按 `transport: "ws" | "http-public"` 隔离断线中止 + `fromLegacyAccessor` + `mutationEpoch` 摘除在途 + 保持 IDB v9 全 19 表统一 `{ raw: true }` 惰性裸存并彻底删除 `Store1`/`Store2` `_cache`）+ 守卫式三阶段 Push 管线（`_migratedPushMsgSet` + `onPushError`）+ 单飞提前心跳探活（`MsgCommonHeartbeat` `maxBurst: 3`）与写超时统一丢弃（`onTimeoutSync` 仅在连接仍存活超时时触发）+ Legacy Bridge** 的唯一权威规格与里程碑蓝图（**M0–M9**，含 `M0` Kestrel WS、`M1a`、`M1b` 底座切片与 `M2–M8` 全栈垂直切片）。
+> **背景与约束**：远期将接入 **React + Tailwind** 渲染非棋盘 UI（不做 URL 路由），Egret 仅保留战局棋盘与地图预览；施工期间不并行开发其他功能，**M0（Kestrel WS 传输层）可独立先行上线验证；M1（M1a+M1b）借 `tw.v2` 子协议实现服务端先发、客户端后发与独立回滚，并装好 HTTP/2 `/api/public/*` 底座后，M2–M8 每个全栈垂直切片一次性重写本域 Grain + 开放本域 `/api/public/*` 端点并独立上线验证（每个 Grain 全程只改 1 次），M9 统一退场过渡层**。每里程碑独立可编译、可测、可运行；新会话结合根目录 `AGENTS.md` 与 `.agents/skills/`（`tinywars-proto-config-pipeline`、`tinywars-local-dev`）按章执行。
 > **涉及仓库（同级于 `d:\Project\TinyWars\`）**：`TinyWarsExternals`（`CommonProto.proto`、`ProtoGenerator`、`ErrorCodeGenerator`）、`TinyWarsGameServerCs`（.NET 10 + Orleans 9.1.2 单进程 co-hosted Silo + 永久 xUnit 工程 `Twgs.Tests`）、`TinyWarsClientInVite`（Vite 8 + TypeScript 6 ESM）。
 
 ---
 
 ## 1. 核心架构不变量（Non-Negotiable Invariants）
 
-1. **混合传输分层：HTTP/2 承载全部公开缓存读与全部私有大快照，瘦 WS 仅承载 Push 与强序写**：M0 迁移至 Kestrel，M1a 同步切 8B 裸帧、去除 `MessageContainer` 并装好 HTTP/2 中间件与 `/api/private/*` 鉴权底座（短生命周期内存态 `httpAccessToken`，**正常登录与 `isAutoRelogin == true` 均必须签发新 token**）；M2–M8 随各域垂直切片开放 `/api/public/*`（边缘 `br`/`gzip` 离主线程解压、短 TTL 粗桶 `brief-snapshot`/`info-snapshot` 并行实时版本接口 1 RTT 拉齐、`GrainNormalMapManager` 内存直出全部地图摘要、`AbortSignal` `RST_STREAM` 取消）并将**全部**私有大包读（`MmGetReviewingMaps`、`ContinueWar`、`WatchContinueWar`、`SyncWar`、`HalfwayReplay`、`SpmSave`、`SpmSaveArray`、`SpmGetReplayData`、`MeMapData`、`MeMapDataArray`、`RlwSave`）卸载至 `/api/private/*`（`Authorization: Bearer <token>`、`Cache-Control: no-store`；`MpwModel.ts` 已靠 `executedActionsCount` / `operationId` 对账乱序与缺口，不依赖同 WS 推送交错）。**WS 彻底退出大包读写、自定义帧内压缩与跨线程缓冲池引用计数**。过渡期保留旧 WS 读处理器供回滚（见 4.4、5.1）。
-2. **8 字节对齐无压缩帧头、单份规范 `MsgXxx.S` 原始缓存与单一 `NetPacket`**：所有 WS 二进制帧统一为 `[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][uint8 flags (1B)][uint8 reserved (1B)][C / S protobuf]`；`MessageContainer` 仅作 `msgCode` 字段号注册表，彻底退出线缆与服务端运行时；**`flags` 仅使用 Bits `0..1`（`FrameKind`），Bits `2..7` 恒为 `0`（非零一律以 `0004` 拒收）**，彻底取消帧内自定义压缩位与前端主线程解压。**13 个缓存 Grain（20 处缓存）**仅保存**单份不可变原始 `MsgXxx.S` Protobuf `ReadOnlyMemory<byte>`**（供 HTTP/2 直出与 WS `NetPacket` 零拷贝共享复用，零双格式缓存；仅直读 MySQL Blob 的接口如 `ReplayData` / 活动图 Raw 返回裸存储字节）。全链路统一使用单一不可变 `NetPacket(ushort MsgCode, ReadOnlyMemory<byte> Payload)`，**在发射瞬间（Grain Turn 锁内）完成单次不可变编码**，彻底删除 `PooledPacket`、`FixedOffsetBufferWriter`、引用计数及跨线程可变 `IMessage` 共享；偶发 `> 4 KB` WS 帧（如 `GrainMfrRoom` 静态信息）仅在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent` + `try/finally Return`（见 3.1–3.2、4.1、4.3）。
-3. **100% Grain Turn 锁内有序 `RpcReplyGrainCallFilter` 与单一纯返回 `RpcResult<TS>`**：彻底废弃 `Immutable<TS>`/`NetPacket`/`RpcGrainResult<TS>` 三路返回、反射解包器、幽灵泛型、`[ModuleInitializer]`、`Action` 回调委托以及 55 个 Mode C Grain 中的 `RpcReplyTarget` / `INetService` RPC 回包耦合（仅 `GrainUser` 保留 `tryAddUserConnection`/`kickConnections` 等会话生命周期调用）。Grain RPC 返回值统一收敛为 **1 个 `[Immutable] [GenerateSerializer]` 类型 `Task<RpcResult<TS>>`**（实现 `IRpcEmitResult`，**不带冗余 `msgCode`**，由 `target.ExpectedMsgCode` 统一提供），覆盖 3 类用法：① 非缓存读与单目标命令（~75%）返回 `RpcResult.Ok(s)`；② 13 个缓存 Grain 返回 `RpcResult.FromPreEncoded<TS>(rawBytes)`；③ 多标签页同步写与多人/严格序写（~20%，~55 个）返回 `RpcResult.WithPushes(s, isSuccess, syncOtherTabsUserId, pushes)`。Handler 统一通过 **`await ctx.dispatchAsync(() => grain.exeXxx(...))`**（编译期强绑定 `TS`）注入并在 `finally` 清理 `RequestContext`；`RpcReplyGrainCallFilter` 在单线程 Grain Turn 内先 `RequestContext.Remove` 再 `await context.Invoke()`，返回后**以单一 `if (context.Result is IRpcEmitResult emit)`** 完成单次编码与严格 FIFO 发包。对非 `[Reentrant]` 的 `GrainMpwWar`，自动行动在方法 `return` 前直接向自身邮箱投递即可保证晚于当前 Turn 退出后执行（见 4.1–4.2）。
-4. **`ProtoGenerator` 强类型 `NetEndpoints` + 泛型 `RpcContext<TS>` 真编译期类型安全 + M1a–M8 `NmhPublics` 零二次重写**：`ProtoGenerator` 服务端仅生成极简 `NetEndpoints.Generated.cs`（`public enum NetMsgCode : ushort`、`NetEndpoint<TC, TS>`、`public static class NetEndpoints`、`AllRequestMsgCodes`、`s.toNetPacket()` 与过渡期 `MessageContainer.toNetPacket()`），不生成鉴权/派发代码，也不生成 `[ModuleInitializer]`/`NetProtocolMeta`。各域 `*Handlers.cs` 调用 `reg.Map(NetEndpoints.MsgXxx, HandleXxx, ...)` 静态注册，其中 `handler` 签名为 **`Func<TC, RpcContext<TS>, Task>`**——`ctx.reply(TS)`、`ctx.replyPreEncoded(...)` 与 `ctx.dispatchAsync(Func<Task<RpcResult<TS>>>)` 全部锁定 `TS`，**C# 编译期原生封死 `msgCode`/`TC`/`TS` 错配（根除 Bug #5、Bug #7）及漏返/错返类型**，零反射、零装箱；`reg.FreezeAndValidate()` 生成静态 `O(1)` `HandlerEntry?[]` 表并校验重复注册、互斥选项、`maxBurst < 1` 及（M9 起）100% 覆盖。**M1a 保持全部 280 个旧 `Nmh*.cs` 不动**，未迁移消息经 `NmhPublics.cs` 10 行 `switch (msgCode)` fallback 派发；M2–M8 每迁一域**一次性写成终态纯返回 `*Handlers.cs`** 并删除该域 `Nmh*.cs`、`NmhPublics` 分支与 `NetRequestLimiter.cs` 条目（见 3.2、4.3）。
-5. **单原子停机门控、精确字节预算背压、固定 WS 写超时、UTC 时钟与永久 `Twgs.Tests`**：M0 迁至 Kestrel 原生 `WebSocket`（`ListenAnyIP`、`HttpProtocols.Http1AndHttp2`、RFC 6455 Ping/Pong `20s`/`15s`、`Program.cs` 严格按 **`Kestrel → UseOrleans → NetService`** 注册确保逆序停机时 Silo 晚于 `NetService`、`long _gateState` 单原子停机门控、`PeriodicTimer`、`Timer.getCurrentTimestamp()` 直读 UTC）；发送泵同时受 `BoundedChannel(512)` 与 **精确 `long _queuedBytes` 16 MB 字节预算**（`8 + packet.Payload.Length`）双重约束（超限立即 `abort()`，防慢连接 OOM，`TryWrite` 失败必回滚计数）；卸载全部私有大读后 WS 单次 `ws.SendAsync` 采用**固定 `15s` 写超时**（无需动态缩放）；建立永久 xUnit 测试工程 `Twgs.Tests`（见 4.3–4.4）。
-6. **前端纯净传输层、提前心跳探活与写超时统一丢弃（含兜底 `onTimeoutSync`）**：`Networks_Manager` 对 `LegacyEventSink` 与任何业务消息名零依赖（移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局 Toast 硬编码，仅 M1–M8 对 `requestId === 0` 限流 `SystemError` 暂静音）；提供 `onAnyPush` 单一钩子；零分配 `getResponseErrorCode(sData)`；WS 无压缩直接解码（零主线程解压）；分层超时（读 `15s` / 写 `30s` / 大包上传写 `60s`）。**取消易引发 UI 劫持的 `_lateWriteReqIds` 僵尸回包提交机制**——写请求在途达 `8–10s` 仍未回包时提前静默发一次 `3–5s` 短心跳探活（半开连接约 `13s` 即可触发 `forceReconnect()`）；若仍撑满 `30s`/`60s` 超时，则与读超时一致直接从 `_pendingRequests` 删除、reject Promise、**对后续迟到回包一律零解码丢弃**，并仅对关键有状态写触发可选 `onTimeoutSync`（如 `MsgMpwExecuteWarOperation` → `SyncWar`）。`dispatchDecoded` 先删 `_pendingRequests` 再同步提交；DEV 分支内置 `window.__TW_NET_INSPECTOR__`（见 5.1、5.4）。
-7. **不引入 TanStack Query：纯净零依赖 `ReadResource` + 按 `transport` 隔离的 `defineDomainReadResource` + 保持 IDB v9 全表统一 `{ raw: true }` 惰性裸存**：坚持 ~250 行零依赖 `ReadResource.ts`（零全局单例副作用，便于单测隔离；未来 React 仅需 ~15 行 `useReadResource` / `useSyncExternalStore`）。**不复制千行 `LegacyReadResource.ts`**，改用 ~20 行 `fromLegacyAccessor(accessor)` 适配器过渡（M9 删除）；上层领域工厂 **`defineDomainReadResource`** 强制接收 `id`、`scope: "public" | "user"` 与 **`transport: "ws" | "http-public" | "http-private"`** 自动登记至 `DomainReadModelRegistry`——`handleNetworkDisconnected()` 与 `handleUserLogout()` **仅中止 `"ws"` 与 `"http-private"` 资源，绝不因 WS 闪断误杀 `"http-public"` CDN 下载**。`mutationEpoch` 递增时同步摘除 `_inFlightMap` 中的旧在途任务并 `abort()`（保护显式 `force: "restart"` 权威拉取不被较早竞态 Push 覆盖）。`IndexedDbAccessor.ts` 新增 `Store1.setMany`、补齐 `onversionchange` 防御关闭、禁用 10 个大 Blob Store 的 `_cache` 无界强引用缓存；**保持 IndexedDB 版本为 `9`（不做 `v9 → v10` 升级，避免无 `onversionchange` 老标签页导致新标签页永久 `onblocked` 卡死白屏）**，全部 19 个 Store 统一采用 `{ key, value, raw: true }` 惰性裸存并兼容读取旧 v9 Gzip（`StoreSpmWarSaveSlotFullData` 旧分支兼容双重 Gzip，新写入自然修复）；冷目录并行请求实时版本接口与短 TTL 粗桶 `brief-snapshot` / `info-snapshot`（1 RTT），`setMany` 落盘后再增量补齐极少数 diff（见 5.3）。
+1. **混合传输分层：HTTP/2 仅承载公开可缓存读（`/api/public/*`），私有大快照与写/推送统一留守 Kestrel WS（`tw.v2` 协商切流）**：M0 迁移至 Kestrel；M1a 借 **`Sec-WebSocket-Protocol: tw.v2`** 握手协商平滑切至 8B 裸帧、去除 `MessageContainer` 并装好 HTTP/2 `/api/public/*` 通用中间件底座（支持服务端先发、客户端后发、独立回滚，避免线上老标签页/APK 壳死循环重连）；M2–M8 随各域垂直切片开放 `/api/public/*`（边缘 `br`/`gzip` 离主线程解压、`NormalMap` 懒缓存短 TTL `brief-snapshot`、`ReplayInfo` 按 ID 区间分桶 `info-bucket/{bucketId}` 并行实时版本接口、`GrainNormalMapManager` 内存直出全部地图摘要、`AbortSignal` `RST_STREAM` 取消）。**明确取消 `/api/private/*` 与 `httpAccessToken`**：11 个私有读（`MmGetReviewingMaps`、`ContinueWar`、`WatchContinueWar`、`SyncWar`、`HalfwayReplay`、`SpmSave`、`SpmSaveArray`、`SpmGetReplayData`、`MeMapData`、`MeMapDataArray`、`RlwSave`）全部为 `no-store` 1:1 单播（零 CDN 收益、零跨连接共享），其中 `exeMpwCommonContinueWar` 与 `exeMmGetReviewingMaps` 实码还带写副作用（触发自动行动 / `autoReject()`），且跨域 `Authorization: Bearer` 的 CORS preflight 缓存键含完整 URL + query string（导致 `.SetPreflightMaxAge(24h)` 对 `/sync?executedActionsCount={n}` 等参数化路径失效）。留守 WS 可 100% 复用既有会话鉴权、`forbidGuest`/`checkIsMapCommittee`、限流、`requestId` 与错误码，彻底省去双轨维护（见 3.1、4.4、5.1）。
+2. **8 字节对齐瘦帧头、单份规范 `MsgXxx.S` 原始缓存与单一 `NetPacket`**：所有 `tw.v2` WS 二进制帧统一为 `[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][uint8 flags (1B)][uint8 reserved (1B)][C / S protobuf]`；`MessageContainer` 仅作 `msgCode` 字段号注册表，彻底退出 `tw.v2` 线缆与服务端运行时；**`flags` 仅使用 Bits `0..1`（`FrameKind`），Bits `2..7` 恒为 `0`（非零一律以 `0004` 拒收）**，彻底取消自定义帧内压缩位与前端主线程解压。**13 个缓存 Grain（20 处缓存）**仅保存**单份不可变原始 `MsgXxx.S` Protobuf `ReadOnlyMemory<byte>`**（供 HTTP/2 直出与 WS `NetPacket` 零拷贝共享复用，零双格式缓存；仅直读 MySQL Blob 的接口如 `ReplayData` / 活动图 Raw 返回裸存储字节）。全链路统一使用单一不可变 `NetPacket(ushort MsgCode, ReadOnlyMemory<byte> Payload)`，彻底删除 `PooledPacket`、`FixedOffsetBufferWriter`、引用计数及跨线程可变 `IMessage` 共享；`> 4 KB` 私有快照等偶发大 WS 帧仅在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent` + `try/finally Return`（`SpmSave` 库内本就为压缩字节）；若实测私有快照下行带宽需要压缩，则开启 Kestrel 原生 RFC 7692 `permessage-deflate`（`DisableServerContextTakeover = true`）并按帧 `WebSocketMessageFlags.DisableCompression` 仅压缩 `>= 4 KB` 非敏感帧（见 3.1–3.2、4.1、4.3）。
+3. **100% Grain Turn 锁内构造期编码与有序 `RpcReplyGrainCallFilter` + 单一纯返回 `RpcResult<TS>`**：彻底废弃 `Immutable<TS>`/`NetPacket`/`RpcGrainResult<TS>` 三路返回、反射解包器、`[ModuleInitializer]`、`Action` 回调委托以及 55 个 Mode C Grain 中的 `RpcReplyTarget` / `INetService` RPC 回包耦合（仅 `GrainUser` 保留 `tryAddUserConnection`/`kickConnections` 等会话生命周期调用）。Grain RPC 返回值统一收敛为 **1 个 `[Immutable] [GenerateSerializer]` 类型 `Task<RpcResult<TS>>`**（实现 `IRpcEmitResult`，`TS` 作编译期幽灵泛型锁死消息类型，内部**仅存单一 `ReadOnlyMemory<byte> Payload`**——`RpcResult.Ok`/`WithPushes` 在 **Grain Turn 构造瞬间**即完成 `ToByteArray()`，与 Filter 内编码同为一次序列化、零额外开销，但彻底封死 HTTP 端点、Grain 间调用、单测等非 Filter 调用方误拿活的可变 Protobuf 对象引用导致的跨线程数据竞争），覆盖 3 类用法：① 非缓存读与单目标命令（~75%）返回 `RpcResult.Ok(s)`；② 13 个缓存 Grain 返回 `RpcResult.FromPreEncoded<TS>(rawBytes)`；③ 多标签页同步写与多人/严格序写（~20%，~55 个）返回 `RpcResult.WithPushes(s, isSuccess, syncOtherTabsUserId, pushes)`。Handler 统一通过 **`await ctx.dispatchAsync(() => grain.exeXxx(...))`**（编译期强绑定 `TS`）注入并在 `finally` 清理 `RequestContext`；`RpcReplyGrainCallFilter` 在单线程 Grain Turn 内先 `RequestContext.Remove` 再 `await context.Invoke()`，返回后**以单一 `if (context.Result is IRpcEmitResult emit)`** 完成零重编码严格 FIFO 发包。对非 `[Reentrant]` 的 `GrainMpwWar`，自动行动在方法 `return` 前直接向自身邮箱投递即可保证晚于当前 Turn 退出后执行（见 4.1–4.2）。
+4. **`ProtoGenerator` 强类型 `NetEndpoints` + 泛型 `RpcContext<TS>` 真编译期类型安全 + M1a–M8 `NmhPublics` 零二次重写**：`ProtoGenerator` 服务端仅生成极简 `NetEndpoints.Generated.cs`（`public enum NetMsgCode : ushort`、`NetEndpoint<TC, TS>`、`public static class NetEndpoints`、`AllRequestMsgCodes`、`s.toNetPacket()` 与过渡期 `MessageContainer.toNetPacket()`），不生成鉴权/派发代码，也不生成 `[ModuleInitializer]`/`NetProtocolMeta`。各域 `*Handlers.cs` 调用 `reg.Map(NetEndpoints.MsgXxx, HandleXxx, ...)` 静态注册，其中 `handler` 签名为 **`Func<TC, RpcContext<TS>, Task>`**——`ctx.reply(TS)`、`ctx.replyPreEncoded(...)` 与 `ctx.dispatchAsync(Func<Task<RpcResult<TS>>>)` 全部锁定 `TS`，**C# 编译期原生封死 `msgCode`/`TC`/`TS` 错配（根除 Bug #5、Bug #7）及漏返/错返类型**，零反射、零装箱；`reg.FreezeAndValidate()` 生成静态 `O(1)` `HandlerEntry?[]` 表并校验重复注册、互斥选项、`maxBurst < 1` 及（M9 起）100% 覆盖。**M1a 保持全部 280 个旧 `Nmh*.cs` 不动**，未迁移消息与旧 v1 客户端均经 `NmhPublics.cs` fallback 派发；M2–M8 每迁一域**一次性写成终态纯返回 `*Handlers.cs`** 并删除该域 `Nmh*.cs`、`NmhPublics` 分支与 `NetRequestLimiter.cs` 条目（见 3.2、4.3）。
+5. **单原子停机门控、精确字节预算背压、固定 WS 写超时、UTC 时钟与永久 `Twgs.Tests`**：M0 迁至 Kestrel 原生 `WebSocket`（`ListenAnyIP`、`HttpProtocols.Http1AndHttp2`、RFC 6455 Ping/Pong `20s`/`15s`、`Program.cs` 严格按 **`Kestrel → UseOrleans → NetService`** 注册确保逆序停机时 Silo 晚于 `NetService`、`long _gateState` 单原子停机门控、`PeriodicTimer`、`Timer.getCurrentTimestamp()` 直读 UTC）；发送泵同时受 `BoundedChannel(512)` 与 **精确 `long _queuedBytes` 16 MB 字节预算**（`8 + packet.Payload.Length`）双重约束（超限立即 `abort()`，防慢连接 OOM，`TryWrite` 失败必回滚计数）；单次 `ws.SendAsync` 采用**固定 `15s` 写超时**；建立永久 xUnit 测试工程 `Twgs.Tests`（见 4.3–4.4）。
+6. **前端纯净传输层、单飞提前心跳探活与写超时统一丢弃（`onTimeoutSync` 仅活连超时触发）**：`Networks_Manager` 对 `LegacyEventSink` 与任何业务消息名零依赖（移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局 Toast 硬编码，仅 M1–M8 对 `requestId === 0` 限流 `SystemError` 暂静音）；提供 `onAnyPush` 单一钩子；零分配 `getResponseErrorCode(sData)`；WS 无自定义帧内压缩直接解码（零主线程解压）；分层超时（读 `15s` / 写 `30s` / 大包上传写 `60s`）。**取消易引发 UI 劫持的 `_lateWriteReqIds` 僵尸回包提交机制**——写请求在途达 `8–10s` 仍未回包时经**单飞心跳探活**（与 10s 定时、`visible` 切回、`"online"` 共享合并，且服务端放宽 `MsgCommonHeartbeat` `maxBurst` 至 `>= 3`）静默发一次 `3–5s` 短心跳（仅 `timeout` 触发 `forceReconnect()`，`0000` 限流绝不误判）；若仍撑满 `30s`/`60s` 超时，则与读超时一致直接从 `_pendingRequests` 删除、reject Promise、**对后续迟到回包一律零解码丢弃**，并**仅在连接仍存活超时时**对关键有状态写触发可选 `onTimeoutSync`（如 `MsgMpwExecuteWarOperation` → `SyncWar`；断线场景交由重连 + 自动登录完成后的恢复钩子对账）。`dispatchDecoded` 先删 `_pendingRequests` 再同步提交；DEV 分支内置 `window.__TW_NET_INSPECTOR__`（见 5.1、5.4）。
+7. **不引入 TanStack Query：纯净零依赖 `ReadResource` + 按 `transport` 隔离的 `defineDomainReadResource` + 保持 IDB v9 全表 `{ raw: true }` 裸存并彻底删除 `Store1`/`Store2` `_cache`**：坚持 ~250 行零依赖 `ReadResource.ts`（零全局单例副作用，便于单测隔离；未来 React 仅需 ~15 行 `useReadResource` / `useSyncExternalStore`）。**不复制千行 `LegacyReadResource.ts`**，改用 ~20 行 `fromLegacyAccessor(accessor)` 适配器过渡（M9 删除）；上层领域工厂 **`defineDomainReadResource`** 强制接收 `id`、`scope: "public" | "user"` 与 **`transport: "ws" | "http-public"`** 自动登记至 `DomainReadModelRegistry`——`handleNetworkDisconnected()` 与 `handleUserLogout()` **仅中止 `"ws"` 资源，绝不因 WS 闪断误杀 `"http-public"` CDN 下载**。`mutationEpoch` 递增时同步摘除 `_inFlightMap` 中的旧在途任务并 `abort()`（保护显式 `force: "restart"` 权威拉取不被较早竞态 Push 覆盖）。`IndexedDbAccessor.ts` 新增 `Store1.setMany`、补齐 `onversionchange` 防御关闭、**彻底删除 `Store1`/`Store2` 的 `_cache` 与 `_hasCalledGetAllData`**（全仓 19 张表均 100% 位于 `ReadResource` 之后，让 `ReadResource` 成为唯一 L1 缓存并修复登出后 `Store2._cache` 残留与漏禁 Store）；**保持 IndexedDB 版本为 `9`（不做 `v9 → v10` 升级，避免无 `onversionchange` 老标签页导致新标签页永久 `onblocked` 卡死白屏）**，全部 19 个 Store 统一采用 `{ key, value, raw: true }` 惰性裸存并兼容读取旧 v9 Gzip（`StoreSpmWarSaveSlotFullData` 旧分支兼容双重 Gzip，新写入自然修复）；启动先查 `getAllDataCount()` 区分冷/热客户端——`NormalMap` 冷启动并行 `enabled-versions` + 懒缓存 `brief-snapshot`，`ReplayInfo` 冷启动按缺失 ID 区间并发拉 `info-bucket/{bucketId}` 并**按桶分帧解码 + `setMany` 落盘**（热客户端仅走 `versions` + `batch?ids=`）（见 5.3）。
 8. **守卫式三阶段统一 Push 管线与全错误解封 Legacy Bridge**：废除全局异步提交尾链队列；领域 Model 在 `init()` 单点调 `registerCommitter` / `registerPushRoute` / `onPushEffect` / `onPushError`；`Networks_Rpc` 通过单一 `onAnyPush` 驱动三阶段 Push 管线，**但 M1b–M8 严格受 `_migratedPushMsgSet` 门控**（杜绝未迁移域提前且双次派发），且 **Phase 1/2 之前必检查 `getResponseErrorCode(data) === 0`**（非零错误码仅走 `onPushError`，防止 `MsgRlwLevelClearValidated` 等失败纯推送被误当成功事件派发）；`SyncApply<K, R>` + ESLint `no-misused-promises` 双重封死 `async apply`；`LegacyEventSink.emitCommitted` 独立 `try/catch` 隔离；~79 个纯无状态透传命令不双包，`LegacyCommandBridge.ts` 内置 7 项 `LEGACY_EVENT_NAME_OVERRIDES` 且 `legacyModelCommand` 在任意 `NetworkRequestError` 下派发 `failedEvent`（见 5.4–5.6）。
 
 ---
@@ -31,11 +31,11 @@ flowchart LR
         Model["Domain *Model / *Provider + *Commands.ts\n(stateful/domain-logic only;\nsync applyMsgXxx + mutationEpoch;\ndecoupled async onPushEffect)"]
         Rpc["Networks_Rpc\n(strict Empty/NonEmpty payload;\n_migratedPushMsgSet gate M1b-M8;\nerrorCode==0 guard + onPushError;\n3-phase Push pipeline;\nfallback onTimeoutSync)"]
         EventSink["Networks_LegacyEventSink\n(internal.ts; try/catch isolated)"]
-        RpcRes["Networks_RpcReadResource\n(defineDomainReadResource + transport;\ncreateBatchLoader 0ms microtask GET ?ids=;\nshort-TTL snapshot + parallel versions;\nHttpClient or WS RPC; single retry)"]
-        ReadRes["Pure ReadResource.ts (79)\n(no TanStack; 0-dep; 0 global state;\nfromLegacyAccessor ~20 lines;\nmutationEpoch detaches in-flight;\nbounded L1 LRU; KeyedWriteBehindQueue;\nIDB v9 all-19 lazy raw:true)"]
+        RpcRes["Networks_RpcReadResource\n(defineDomainReadResource + transport;\ncreateBatchLoader 0ms microtask GET ?ids=;\nbrief-snapshot / info-bucket + IDB count gate;\nHttpClient or WS RPC; single retry)"]
+        ReadRes["Pure ReadResource.ts (79)\n(no TanStack; 0-dep; 0 global state;\nfromLegacyAccessor ~20 lines;\nmutationEpoch detaches in-flight;\nbounded L1 LRU; KeyedWriteBehindQueue;\nIDB v9 all-19 raw:true, no _cache)"]
         Retry["Networks_Retry\n(0000/0001/0005/429 policy;\nmaxAutoRetryWaitMs fail-fast;\nper-attempt limiter = 16)"]
-        HttpCli["HttpClient.ts (M1a+)\n(/api/public/* + /api/private/*;\nsame-origin or GET ?ids=;\nBearer httpAccessToken in memory;\nnative fetch + AbortSignal RST_STREAM;\noff-main-thread br/gzip)"]
-        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection\n(thin uncompressed WS 8B frame;\nonAnyPush; 0 toJson/business;\n8-10s early probe; 15/30/60s discard;\nM1-M8 reqId=0 silence; forceReconnect;\nDEV __TW_NET_INSPECTOR__)"]
+        HttpCli["HttpClient.ts (M1a+)\n(/api/public/* only;\nsame-origin or GET ?ids=;\nno auth/cookies;\nnative fetch + AbortSignal RST_STREAM;\noff-main-thread br/gzip)"]
+        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection (tw.v2)\n(thin WS 8B frame + private reads;\nonAnyPush; 0 toJson/business;\nsingle-flight early probe; 15/30/60s discard;\nM1-M8 reqId=0 silence; forceReconnect;\nDEV __TW_NET_INSPECTOR__)"]
         ReactOrApp --> Model
         ReactOrApp -->|"pass-through"| Rpc
         LegacyPanel -->|"reqXxx() unchanged"| LegacyBridge
@@ -49,7 +49,7 @@ flowchart LR
         RpcRes --> EventSink
         RpcRes --> ReadRes
         RpcRes --> Retry
-        RpcRes -->|"public & private reads"| HttpCli
+        RpcRes -->|"public reads"| HttpCli
         Model --> Retry
         Retry -->|"WS RPC"| NM
         Retry -->|"HTTP/2 read"| HttpCli
@@ -57,14 +57,13 @@ flowchart LR
 
     subgraph Server["TinyWarsGameServerCs (.NET 10 + Orleans 9 + Kestrel + Twgs.Tests)"]
         direction TB
-        PublicHttp["Kestrel HTTP/2 /api/public/* (M2-M8)\n(same-origin proxy / CORS PreflightMaxAge;\nCF-Connecting-IP RateLimiter 429;\nshort-TTL brief/info-snapshot;\nNormalMapManager brief dict;\n4 Leaderboards + 4 public At;\nReplay LRU/single-flight; v==cur immutable)"]
-        PrivateHttp["Kestrel HTTP/2 /api/private/* (M1a+ / M2-M8)\n(Bearer httpAccessToken bound to WS session;\nCache-Control: no-store;\nContinueWar / WatchContinueWar / SyncWar;\nHalfwayReplay / SpmSave* / SpmReplay;\nMeMapData* / RlwSave / ReviewingMaps)"]
-        WS["NetService.HandleWebSocketAsync\n(1. long _gateState TryEnter  2. len < 8\n3. Parse 8B LE  4. Dup 0003 & MaxInFlight 0005\n5. Strict Flags bits 2..7==0  6. Registry/Fallback\n7. Auth / ForbidGuest / OneWay 15s  8. Parse C\n9. Enter in-flight  10. Dispatch)"]
+        PublicHttp["Kestrel HTTP/2 /api/public/* (M2-M8)\n(same-origin proxy / GET zero-preflight;\nCF-Connecting-IP RateLimiter 429;\nlazy brief-snapshot + info-bucket/{id};\nNormalMapManager brief dict;\n4 Leaderboards + 4 public At;\nReplay LRU/single-flight; v==cur immutable)"]
+        WS["NetService.HandleWebSocketAsync\n(Sec-WebSocket-Protocol: tw.v2 negotiate;\nv1 fallback during M1 rollout;\n1. long _gateState TryEnter  2. len < 8\n3. Parse 8B LE  4. Dup 0003 & MaxInFlight 0005\n5. Strict Flags bits 2..7==0  6. Registry/Fallback\n7. Auth / ForbidGuest / OneWay 15s  8. Parse C\n9. Enter in-flight  10. Dispatch)"]
         Registry["NetEndpoints.Generated.cs\n+ NetHandlerRegistry\n(O(1) HandlerEntry?[] array;\n0 reflection; RpcContext(TS) type safety;\nM1a-M8 NmhPublics switch fallback)"]
-        Filter["RpcReplyGrainCallFilter\n(100% Grain RPCs via ctx.dispatchAsync;\nRequestContext.Remove BEFORE Invoke;\nsingle IRpcEmitResult -> reply\n-> ErrorCode==0 syncOtherTabs -> pushes)"]
-        Grains["~20 *Handlers.cs + 37 Grains\n(0 RpcReplyTarget/INetService reply in Grains;\nunified Task(RpcResult(TS)), 0 delegates;\nInbound Immutable(T); 34 War Executors M6)"]
-        Reply["INetService.reply / push-only\n(O(1) MsgCode check; reqId==0 -> Push;\nsingle immutable NetPacket;\nhttpAccessToken lifecycle map)"]
-        Pump["NetClientConnection\n(native WebSocket; _closeState 4-state;\nBoundedChannel(512) + exact _queuedBytes 16MB;\nfixed 15s write timeout; local rent >4KB;\nzero compression; zero ref-counting)"]
+        Filter["RpcReplyGrainCallFilter\n(100% Grain RPCs via ctx.dispatchAsync;\nRequestContext.Remove BEFORE Invoke;\nsingle IRpcEmitResult.Payload -> reply\n-> ErrorCode==0 syncOtherTabs -> pushes)"]
+        Grains["~20 *Handlers.cs + 37 Grains\n(0 RpcReplyTarget/INetService reply in Grains;\nRpcResult(TS) encodes Payload in Grain Turn;\nInbound Immutable(T); 34 War Executors M6)"]
+        Reply["INetService.reply / push-only\n(O(1) MsgCode check; reqId==0 -> Push;\nsingle immutable NetPacket)"]
+        Pump["NetClientConnection\n(native WebSocket; _closeState 4-state;\nBoundedChannel(512) + exact _queuedBytes 16MB;\nfixed 15s write timeout; local rent >4KB;\noptional permessage-deflate + DisableCompression;\nzero ref-counting)"]
         Cache[("13 Grains / 20 Caches\nSingle canonical MsgXxx.S raw\nReadOnlyMemory(byte)")]
         WS --> Registry --> Grains
         Grains -.->|"in-turn emit via Filter (100%)"| Filter
@@ -73,14 +72,11 @@ flowchart LR
         WS -->|"SystemError / guard fallback"| Pump
         Cache --> Grains
         Cache --> PublicHttp
-        PublicHttp -->|"snapshot / single SQL / Grain"| Grains
-        PrivateHttp -->|"validate httpAccessToken"| Reply
-        PrivateHttp -->|"single Grain / Store"| Grains
+        PublicHttp -->|"snapshot/bucket / single SQL / Grain"| Grains
     end
 
-    HttpCli <-->|"HTTP/2 + application/x-protobuf\n(edge br/gzip; public immutable / private no-store)"| PublicHttp
-    HttpCli <-->|"HTTP/2 Bearer httpAccessToken\n(no-store; off-main-thread br/gzip)"| PrivateHttp
-    NM <-->|"Thin uncompressed WS 8B frame\n[4B requestId][2B msgCode][1B flags][1B reserved][C / S protobuf]"| WS
+    HttpCli <-->|"HTTP/2 + application/x-protobuf\n(edge br/gzip; public immutable / no auth)"| PublicHttp
+    NM <-->|"WS 8B frame (Sec-WebSocket-Protocol: tw.v2)\n[4B requestId][2B msgCode][1B flags][1B reserved][C / S protobuf]"| WS
     Pump -->|"Response / SystemError: reqId + flags\nPush: reqId=0 + FrameKind.Push"| NM
 ```
 
@@ -103,23 +99,20 @@ flowchart LR
 `FrameFlags` 位定义（`byte`）：
 - **Bits `0..1`（`FrameKind = flags & 0x03`）**：`0 = Push`（`requestId == 0`，及过渡期旧 `send()`）；`1 = Request`（`requestId > 0`）；`2 = Response`（`requestId > 0`）；`3 = SystemError`（`msgCode = 2` 即 `MsgCommonError`，可带 `requestId > 0` 或 `0`）。
 - **Bits `2..7`**：**恒置 `0`**。服务端与客户端收到 `(flags & 0xFC) != 0` 的帧一律拒收（服务端回 `SystemError(requestId, 0004)`，客户端丢弃并记 Warn）。
-- **为何彻底取消 WS 帧内自定义压缩与缓冲池引用计数**：
-  - 公开缓存大包（13 个缓存 Grain 中全部 10 个公开缓存域，含地图、录像、统计、榜单、公开锦标赛、用户公开资料）统一卸载至 HTTP/2 `/api/public/*`；**全部**私有只读大快照（`MmGetReviewingMaps`、`ContinueWar`、`WatchContinueWar`、`SyncWar`、`HalfwayReplay`、`SpmSave`、`SpmSaveArray`、`SpmGetReplayData`、`MeMapData`、`MeMapDataArray`、`RlwSave`）通过短生命周期 `httpAccessToken` 卸载至 HTTP/2 `/api/private/*`，由浏览器 C++ 线程**离主线程**完成 `br`/`gzip` 解压且原生支持 `AbortSignal` `RST_STREAM`。
-  - 卸载后 WS 绝大多数帧都在 `2 KB` 以内（纯 Gen0），既无需在 13 个 Grain 维护双格式压缩缓存，也无需在前端主线程同步解压卡顿渲染帧，更无需在服务端维护易出错的 `PooledPacket` 原子引用计数；极少数 `> 4 KB` WS 下行帧（如 `GrainMfrRoom` 静态信息）只需在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent` → 拼头写出 → `try/finally Return`（零 LOH、零跨线程引用计数）。
-  - 若未来实测留守 WS 的某类下行消息带宽成为瓶颈，再单独评估 Kestrel 原生 RFC 7692 `permessage-deflate`（`DisableContextTakeover`），换取浏览器原生离主线程解压。
+- **协议协商切流（`Sec-WebSocket-Protocol: tw.v2`）**：M1a 客户端沿用原 `serverUrl` 以 `new WebSocket(url, "tw.v2")` 发起握手。Kestrel `HandleWebSocketAsync` 检测到请求包含 `"tw.v2"` 时调 `AcceptWebSocketAsync("tw.v2")` 走 8B 帧头管线；未包含的老客户端（线上常驻标签页、CDN 旧静态缓存或 APK 壳 `window.TW_APK_INJECT`）在 M1 灰度/回滚窗口内继续路由至现有 `NmhPublics` v1 路径（实现服务端先发、客户端后发、随时单边回滚），全量切稳后改为发送一条旧格式 `MsgCommonServerDisconnect` 提示刷新并优雅关连，M9 移除 v1 分支。
+- **为何彻底取消自定义 WS 帧内压缩与缓冲池引用计数，且私有大快照留守 Kestrel WS**：
+  - 全部 10 个公开可缓存域（含地图、录像、统计、榜单、公开锦标赛、用户公开资料）统一卸载至 HTTP/2 `/api/public/*`，由浏览器 C++ 线程**离主线程**完成 `br`/`gzip` 解压且原生支持 `AbortSignal` `RST_STREAM`。
+  - 11 个私有读（`MmGetReviewingMaps`、`ContinueWar`、`WatchContinueWar`、`SyncWar`、`HalfwayReplay`、`SpmSave`、`SpmSaveArray`、`SpmGetReplayData`、`MeMapData`、`MeMapDataArray`、`RlwSave`）全部为 `no-store` 1:1 单播（零 CDN 缓存收益、零跨连接共享），根本不需要 `PooledPacket` 或引用计数；留守 WS 复用既有会话鉴权/权限/限流/错误码，`SpmSave` 在库内本就存压缩字节（`CompressedWarData`），`> 4 KB` 帧仅在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent` → 拼头写出 → `try/finally Return`（零 LOH、零跨线程引用计数）。
+  - 若实测私有大快照下行带宽成为瓶颈，直接开启 Kestrel 原生 RFC 7692 `permessage-deflate`（`WebSocketAcceptContext { DangerousEnableCompression = true, DisableServerContextTakeover = true }`）并按帧设置 `WebSocketMessageFlags.DisableCompression`：**对 `< 4 KB` 小帧与含敏感凭据帧（`MsgUserLogin`、`MsgUserSilentLogin`、`MsgUserRegister`、`MsgUserSetPassword`、`MsgUserResetPasswordWithEmail`、`MsgUserCompleteAccount`）强制禁用压缩（防 CRIME/BREACH 且零 CPU 开销），仅对 `>= 4 KB` 非敏感快照开启压缩**，同样由浏览器 C++ 线程离主线程解压。
 - **帧长守卫**：前后端收到 `< 8` 字节二进制帧直接丢弃（记 Debug/Warn，不抛异常）。
 
 ### 3.2 `CommonProto.proto` 与 `ProtoGenerator/index.ts` 改动（M1a）
 
-文件：`../TinyWarsExternals/utils/ProtoGenerator/protoSrc/CommonProto.proto`（edition `2024`，**禁整文件读**；`reserved` 仅允许数字）。保持 `NetMessage.MessageContainer` 原样仅作 `msgCode` 注册表，共 **5 处精准改动**：
+文件：`../TinyWarsExternals/utils/ProtoGenerator/protoSrc/CommonProto.proto`（edition `2024`，**禁整文件读**；`reserved` 仅允许数字）。保持 `NetMessage.MessageContainer` 原样仅作 `msgCode` 注册表，共 **4 处精准改动**：
 1. **`NetMessage.MsgUserGetPublicInfoArray.S`（约 L4686–4689）**：新增 `repeated User.UserPublicInfo userPublicInfoArray = 3;`。
 2. **退役死协议 `MsgGmDeleteSpmAllScoreAndReplay`（L4302、L7739–7749）**：`487` 改为 `reserved 487;` 并删除 message 定义；前端同步删除 `UserGameManagementPanel._btnDeleteAllSpmRank`（L74）、`GmProxy` 与 `Mapping.ts` 对应项（后端 `NetRequestLimiter.cs` 死项随 M1a 清理该条，整文件于 M9 删）。
 3. **`Map.NormalMapBriefData`（约 L860–875）**：新增无 `[default = false]` 的 `bool hasMrwFogRule = 12;` 与 `bool hasMrwNonFogRule = 13;`（借 edition `2024` 显式存在性识别旧 IDB 缓存，消除冷缓存排位筛选 `RawData` 风暴）。
 4. **`NetMessage.MsgCommonError.S`（约 L4409–4415）**：新增无默认值的 `uint32 retryAfterMs = 2;`。
-5. **登录响应下发短生命周期 `httpAccessToken`**：
-   - `NetMessage.MsgUserLogin.S`（L4651–4655）：新增 `string httpAccessToken = 4;`；
-   - `NetMessage.MsgUserSilentLogin.S`（L4840–4845）：新增 `string httpAccessToken = 5;`。
-   该 token 仅驻留前后端内存，与当前 WS 会话 `(connectionId, userId)` 强绑定，**无论正常登录还是 `isAutoRelogin == true` 断线自动重连都必须签发新 token**，登出/踢线/断线立即失效，仅供 HTTP/2 `/api/private/*` 使用（绝不写 Cookie / `localStorage`）。
 
 扩展 `../TinyWarsExternals/utils/ProtoGenerator/index.ts`（**须先 `tsc -p tsconfig.json` 重编 `index.js` 再跑 `publish.bat`**）：
 1. **前端 `ViteClientSchemaGenerator` 跳过死外壳 + `generateFilesForNetProtocolMap()`**：
@@ -158,9 +151,9 @@ flowchart LR
 
 **现状基准（实码核实）**：全仓共 **280 个 `Nmh*.cs`**（59 个纯 `Nmh`、221 个向 Grain 透传 `connectionId`）、37 个 Grain 类文件、`Twgs.Grains.Interfaces` 对 `CommonProto` **0 引用**（235 处 `connectionId` 接口引用，0 个 `[Reentrant]` Grain）、171 处 `checkIsGuestUserId` 匹配（含 4 处注释，有效约 167 处）。
 
-**推进策略**：`M0` 迁 Kestrel、修 `HostedService` 顺序 / `_queuedBytes` 背压 / 固定 WS 写超时 / `Timer.cs` UTC 并建 `Twgs.Tests`（**可独立上线**） → `M1a` 切 8B 无压缩帧头（彻底清除 `MessageContainer`）+ `NetEndpoints` / `RpcContext<TS>` 静态注册 + `NmhPublics` 10 行 fallback（**280 个 `Nmh*.cs` 零改动**）+ 单一 `NetPacket` / `RpcResult<TS>` + 100% Turn 锁内 `RpcReplyGrainCallFilter` + **Kestrel HTTP/2 中间件底座**（`CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge(24h)`、`AddResponseCompression`、`httpAccessToken` 与 `/api/private/*` 鉴权底座）+ Silo 集成验证 → `M2–M8` 按域**一次性**重写为终态纯返回 Grain 与 `*Handlers.cs` 并同步开放该域 `/api/public/*` & `/api/private/*` 端点、删该域 `Nmh*.cs` / `NmhPublics` 分支 / `NetRequestLimiter` 条目（每个 Grain 全程只改 1 次，上线即有真实流量闭环） → `M9` 开 `StrictRequireRequestId` 并删空壳退场过渡层。
+**推进策略**：`M0` 迁 Kestrel、修 `HostedService` 顺序 / `_queuedBytes` 背压 / 固定 WS 写超时 / `Timer.cs` UTC 并建 `Twgs.Tests`（**可独立上线**） → `M1a` 经 `Sec-WebSocket-Protocol: tw.v2` 平滑切 8B 帧头（过渡期保留 v1 路径，彻底清除 `tw.v2` 线缆 `MessageContainer`）+ `NetEndpoints` / `RpcContext<TS>` 静态注册 + `NmhPublics` 10 行 fallback（**280 个 `Nmh*.cs` 零改动**）+ 单一 `NetPacket` / 构造期编码 `RpcResult<TS>` + 100% Turn 锁内 `RpcReplyGrainCallFilter` + **Kestrel HTTP/2 `/api/public/*` 通用中间件底座**（`CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge(24h)`、`AddResponseCompression`）+ Silo 集成验证 → `M2–M8` 按域**一次性**重写为终态纯返回 Grain 与 `*Handlers.cs` 并同步开放该域 `/api/public/*` 端点、删该域 `Nmh*.cs` / `NmhPublics` 分支 / `NetRequestLimiter` 条目（每个 Grain 全程只改 1 次，上线即有真实流量闭环） → `M9` 开 `StrictRequireRequestId` 并删空壳退场过渡层（含 v1 协商分支）。
 
-### 4.1 单一不可变 `NetPacket`、`RpcResult<TS>`、`RpcContext<TS>` 与 100% `RpcReplyGrainCallFilter`
+### 4.1 单一不可变 `NetPacket`、构造期编码 `RpcResult<TS>`、`RpcContext<TS>` 与 100% `RpcReplyGrainCallFilter`
 
 1. **`Twgs.Common/src/Net/NetPacket.cs`**：
    ```csharp
@@ -173,8 +166,8 @@ flowchart LR
 
    /// <summary>
    /// 唯一不可变原始 Protobuf 载荷包（RPC 回包、Push、广播、13 个缓存 Grain 共享复用）。
-   /// 单一规范格式（MsgXxx.Types.S 原始字节，无压缩标记），同时供 HTTP/2 直出与 WS 写出。
-   /// 全部私有大读卸载至 /api/private/* 后，彻底消除 PooledPacket 与跨线程引用计数。
+   /// 单一规范格式（MsgXxx.Types.S 原始字节，无自定义帧内压缩标记），同时供 HTTP/2 直出与 WS 写出。
+   /// 私有大快照均为 1:1 单播，彻底消除 PooledPacket 与跨线程引用计数。
    /// </summary>
    [Immutable]
    [GenerateSerializer]
@@ -206,10 +199,9 @@ flowchart LR
        [property: Id(5)] bool                ExcludeRequesterConnection = false
    );
 
-   /// <summary>供 RpcReplyGrainCallFilter 在 Grain Turn 内统一有序发包的非泛型接口（零委托、零 msgCode 冗余）。</summary>
+   /// <summary>供 RpcReplyGrainCallFilter 在 Grain Turn 内统一有序发包的非泛型接口（零委托、零 msgCode 冗余、单一不可变 Payload）。</summary>
    public interface IRpcEmitResult {
-       IMessage?                       ResponseMessage     { get; }
-       ReadOnlyMemory<byte>?           PreEncodedPayload   { get; }
+       ReadOnlyMemory<byte>            Payload             { get; }
        bool                            IsSuccess           { get; }
        int?                            SyncOtherTabsUserId { get; }
        ImmutableArray<PushInstruction> Pushes              { get; }
@@ -217,28 +209,24 @@ flowchart LR
 
    /// <summary>
    /// 全部 Grain RPC 方法的唯一统一返回类型（[Immutable] [GenerateSerializer]，零委托、零反射）。
-   /// 不再携带冗余 msgCode——由编译器强绑定的 RpcContext&lt;TS&gt; 与 target.ExpectedMsgCode 统一提供。
+   /// TS 仅作编译期幽灵泛型约束（与 NetEndpoint&lt;TC, TS&gt; / RpcContext&lt;TS&gt; 锁死类型）；
+   /// 构造期（100% 位于 Grain Turn 锁内）即同步编码为不可变 Payload，彻底封死非 Filter 调用方的跨线程可变引用泄漏。
    /// </summary>
    [Immutable]
    [GenerateSerializer]
    public sealed class RpcResult<TS> : IRpcEmitResult where TS : class, IMessage<TS> {
-       [Id(0)] public Immutable<TS>?                    Response            { get; }
-       [Id(1)] public ReadOnlyMemory<byte>?             PreEncodedPayload   { get; }
-       [Id(2)] public bool                              IsSuccess           { get; }
-       [Id(3)] public int?                              SyncOtherTabsUserId { get; }
-       [Id(4)] public ImmutableArray<PushInstruction>   Pushes              { get; }
-
-       IMessage? IRpcEmitResult.ResponseMessage => this.Response?.Value;
+       [Id(0)] public ReadOnlyMemory<byte>             Payload             { get; }
+       [Id(1)] public bool                              IsSuccess           { get; }
+       [Id(2)] public int?                              SyncOtherTabsUserId { get; }
+       [Id(3)] public ImmutableArray<PushInstruction>   Pushes              { get; }
 
        internal RpcResult(
-           TS?                             response,
-           ReadOnlyMemory<byte>?           preEncodedPayload,
+           ReadOnlyMemory<byte>            payload,
            bool                            isSuccess,
            int?                            syncOtherTabsUserId = null,
            ImmutableArray<PushInstruction> pushes              = default
        ) {
-           this.Response            = response is null ? null : response.AsImmutable();
-           this.PreEncodedPayload   = preEncodedPayload;
+           this.Payload             = payload;
            this.IsSuccess           = isSuccess;
            this.SyncOtherTabsUserId = isSuccess ? syncOtherTabsUserId : null;
            this.Pushes              = pushes;
@@ -247,26 +235,26 @@ flowchart LR
 
    /// <summary>RpcResult&lt;TS&gt; 工厂方法（覆盖全部 3 类 Grain 用法）。</summary>
    public static class RpcResult {
-       /// <summary>① 非缓存读与单目标命令（~75%）：单进程 co-hosted Orleans 9 零深拷贝。</summary>
+       /// <summary>① 非缓存读与单目标命令（~75%）：Grain Turn 内同步编码为不可变字节，零跨线程对象共享。</summary>
        public static RpcResult<TS> Ok<TS>(TS response) where TS : class, IMessage<TS>
-           => new(response, null, isSuccess: true);
+           => new(response.ToByteArray(), isSuccess: true);
 
        /// <summary>② 13 个缓存 Grain：直传已缓存的规范 MsgXxx.S 原始字节，零重编码。</summary>
        public static RpcResult<TS> FromPreEncoded<TS>(ReadOnlyMemory<byte> rawPayload) where TS : class, IMessage<TS>
-           => new(null, rawPayload, isSuccess: true);
+           => new(rawPayload, isSuccess: true);
 
-       /// <summary>③ 多标签页同步写与多人/严格序写（~20%，~55 个）：Filter 在 Turn 内保证 reply → syncOtherTabs → pushes 严格有序。</summary>
+       /// <summary>③ 多标签页同步写与多人/严格序写（~20%，~55 个）：Turn 内编码后由 Filter 保证 reply → syncOtherTabs → pushes 严格有序。</summary>
        public static RpcResult<TS> WithPushes<TS>(
            TS                              response,
            bool                            isSuccess,
            int?                            syncOtherTabsUserId = null,
            ImmutableArray<PushInstruction> pushes              = default
        ) where TS : class, IMessage<TS>
-           => new(response, null, isSuccess, syncOtherTabsUserId, pushes);
+           => new(response.ToByteArray(), isSuccess, syncOtherTabsUserId, pushes);
    }
    ```
-   - **Protobuf 序列化器与 `Immutable<T>` 边界**：引入官方 `Microsoft.Orleans.Serialization.Protobuf 9.1.2`（`builder.Services.AddSerializer(sb => sb.AddProtobufSerializer())`）。单进程 co-hosted Orleans 9 对 `Immutable<T>`（`res.AsImmutable()`）原生跳过 `DeepCopier`，因此**入参大对象**（如 `Immutable<WoContainer>`、`Immutable<MsgMcrCreateRoom.Types.C>`、`SpmSave`/`MeMapData`/`RlwSave`）与**全部 `RpcResult<TS>` 出参**均实现零 `Clone()`。并且由于编码在 **Grain Turn 锁内**同步完成，像 [GrainNormalMap.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.Grains.Common/src/NormalMaps/GrainNormalMap.cs#L770-L778) 直接挂接内部可变子字段的写法也**不再存在跨线程并发数据竞争**。
-   - **`RpcReplyGrainCallFilter : IIncomingGrainCallFilter`（统一承接 100% Grain RPC，单一分支、零反射）**：
+   - **构造期编码与 `Immutable<T>` 边界**：`RpcResult.Ok` 与 `RpcResult.WithPushes` 直接在 Grain 方法体 `return` 时（100% 处于 Grain Turn 锁内）完成单次 `response.ToByteArray()`——**与在 Filter 中编码执行的是同一次序列化，零额外开销**，且带来 3 项实质收益：① 彻底封死非 Filter 调用方（HTTP 端点、另一 Grain、单测）直接读取 `RpcResult.Response` 导致的活可变 Protobuf 引用泄漏（如 [GrainRlwUser.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.Grains.Common/src/RogueLike/GrainRlwUser.cs#L91-L103) 直挂 `this._rlwWorldSave`、[GrainNormalMap.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.Grains.Common/src/NormalMaps/GrainNormalMap.cs#L770-L778) 直挂内部可变子字段）；② Grain 内部组合复用（如 [GrainAutoTourney.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.Grains.Common/src/AutoTourneys/GrainAutoTourney.cs#L718-L768) 调 `exeAtGetRegistrationInfo`、[GrainUser.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.Grains.Common/src/Users/GrainUser.cs#L1081-L1083) 调 `exeUserGetPublicInfo`）可直接将 `res.Payload` 拼入 `PushInstruction`，零重编码；③ 引入官方 `Microsoft.Orleans.Serialization.Protobuf 9.1.2`（`builder.Services.AddSerializer(sb => sb.AddProtobufSerializer())`）后仅需服务大入参 `Immutable<TC>`（如 `WoContainer`、`MsgMcrCreateRoom.Types.C`、`SpmSave`/`MeMapData`/`RlwSave`），不再牵连 ~280 个出参 `MsgXxx.Types.S` 序列化注册。
+   - **`RpcReplyGrainCallFilter : IIncomingGrainCallFilter`（统一承接 100% Grain RPC，单一分支、零反射、零空断言）**：
      ```csharp
      public sealed class RpcReplyGrainCallFilter(INetService netService) : IIncomingGrainCallFilter {
          public const string ReplyTargetKey = "tw.rpc.replyTarget";
@@ -283,8 +271,7 @@ flowchart LR
              await context.Invoke(); // 不加 ConfigureAwait(false)，恢复仍在同一 Grain Turn 锁内
 
              if (context.Result is IRpcEmitResult emit) {
-                 var payload = emit.PreEncodedPayload ?? emit.ResponseMessage!.ToByteArray();
-                 var packet  = new NetPacket(target.ExpectedMsgCode, payload);
+                 var packet = new NetPacket(target.ExpectedMsgCode, emit.Payload);
                  netService.reply(target, packet);
                  // 仅当 IsSuccess (ErrorCode == 0) 时集中推送其他标签页，杜绝人为在错误分支漏判
                  if (emit.IsSuccess && emit.SyncOtherTabsUserId is int uid) {
@@ -337,25 +324,21 @@ flowchart LR
              => this.NetService.reply(this.Target, new NetPacket(this.Target.ExpectedMsgCode, rawPayload));
      }
      ```
-   - **登录例外（不经 `dispatchAsync` 广播）**：`UserHandlers` 直接 `await grain.exeUserLogin(...)` 拿回结果对象（含 `UserSelfInfo` 与签发的 `httpAccessToken`），**无论 `isAutoRelogin` 是否为 `true` 都必须签发新 `httpAccessToken`**，先 `ctx.reply(s)` 再发 9 条登录初始化推送（仅非 `isAutoRelogin` 发全量初始化推送）。
+   - **登录例外（不经 `dispatchAsync` 广播）**：`UserHandlers` 直接 `await grain.exeUserLogin(...)` 拿回结果对象（含 `UserSelfInfo`），先 `ctx.reply(s)` 再发 9 条登录初始化推送（仅非 `isAutoRelogin` 发全量初始化推送）。
 
 3. **正交 `INetService`（M1a 引入，过渡期保留旧 `send(...)`，M9 删除）**：
    - **Push-only**（恒发 `requestId = 0, FrameKind.Push`）：`push(in ConnectionIdType, NetPacket)`、`push(int userId, NetPacket, excludeConnectionId?)`、`push(in IEnumerable<int>, NetPacket, excludeConnectionId?)`、`pushBroadcast(NetPacket, bool usersOnly, excludeConnectionId?)` 及 `pushAsync(..., Task<NetPacket>, ILogger)`。
    - **显式有序 Reply**：`bool reply(in RpcReplyTarget target, NetPacket packet)`。先做 `O(1)` 校验 `packet.MsgCode == target.ExpectedMsgCode`：
      - **`target.RequestId > 0`**：原子调 `connection.tryMarkReplied(target.RequestId)` 后立即以 `FrameKind.Response` 入队 `_sendChannel`（已回包或已关连静默返 `false`）；
      - **`target.RequestId == 0`（M1–M8 旧 `send()` 过渡路径）**：**跳过 `tryMarkReplied(0)`**，直接以 `FrameKind.Push` 入队 `_sendChannel`（防止旧请求命中已迁移处理器时被静默丢包）。
-   - **内存态 `httpAccessToken` 会话管理（M1a 引入，供 `/api/private/*`）**：
-     - `string issueHttpToken(string connectionId, int userId)`（`RandomNumberGenerator.GetBytes(32)` → Base64Url，与 `connectionId` 双向索引，踢线/登出/断线自动吊销）；
-     - `bool tryValidateHttpToken(ReadOnlySpan<char> bearerToken, out int userId)`（`O(1)` 查表 + 验证对应连接仍存活）；
-     - `void revokeHttpTokenByConnection(string connectionId)` / `void revokeHttpTokenByUser(int userId)`。
 
 ### 4.2 终态统一 `Task<RpcResult<TS>>` Grain 契约与 34 个战局执行器
 
-全部 280 个处理器与 37 个 Grain 终态彻底脱钩 `connectionId`、`RpcReplyTarget` 与 `INetService` 回包调用（`GrainUser` 仅保留 `tryAddUserConnection`/`kickConnections` 等会话生命周期方法）。全部 Grain RPC 统一返回单一泛型 **`Task<RpcResult<TS>>`**，按 3 种工厂方法区分场景：
+全部 280 个处理器与 37 个 Grain 终态彻底脱钩 `connectionId`、`RpcReplyTarget` 与 `INetService` 回包调用（`GrainUser` 仅保留 `tryAddUserConnection`/`kickConnections` 等会话生命周期方法）。全部 Grain RPC 统一返回单一泛型 **`Task<RpcResult<TS>>`**（构造期已编码为不可变 `ReadOnlyMemory<byte> Payload`），按 3 种工厂方法区分场景：
 
-- **① 非缓存读与单目标命令（~75%）**：返回 `RpcResult.Ok(s)`（`Immutable<TS>` 单进程 co-hosted Orleans 9 零深拷贝）；Handler 调 `await ctx.dispatchAsync(() => grain.exeXxx(...))`，由 `RpcReplyGrainCallFilter` 在 Turn 锁内单次编码并 `reply`（100% 消除 `burst=2` 乱序）。
+- **① 非缓存读与单目标命令（~75%）**：返回 `RpcResult.Ok(s)`（Grain Turn 内即编码为不可变 `Payload`，无跨线程对象共享）；Handler 调 `await ctx.dispatchAsync(() => grain.exeXxx(...))`，由 `RpcReplyGrainCallFilter` 在 Turn 锁内零重编码直接 `reply`（100% 消除 `burst=2` 乱序）。
 - **② 13 个缓存 Grain（20 处缓存，单份规范 `MsgXxx.S` 原始 Protobuf `ReadOnlyMemory<byte>`）**：Grain 内部仅维护一份原始 `MsgXxx.S` 字节（同时供 HTTP/2 `/api/public/*` 零拷贝直出）；WS 读接口返回 `RpcResult.FromPreEncoded<TS>(rawBytes)`，Handler 调 `await ctx.dispatchAsync(...)` 由 Filter 在 Turn 内直接发出。
-- **③ 多标签页同步写与多人/严格序写（~20%，~55 个，含原 `[SyncOtherTabs]`、房间、聊天、`GrainAutoTourney`、`GrainMpwWar`）**：返回 `RpcResult.WithPushes(s, isSuccess, syncOtherTabsUserId, pushes)`；Handler 调 `await ctx.dispatchAsync(() => grain.exeXxx(...))`，由 `RpcReplyGrainCallFilter` 在 **Grain Turn 锁内**原子完成单次编码 → `reply` → `(IsSuccess ? syncOtherTabs)` → `pushes`。
+- **③ 多标签页同步写与多人/严格序写（~20%，~55 个，含原 `[SyncOtherTabs]`、房间、聊天、`GrainAutoTourney`、`GrainMpwWar`）**：返回 `RpcResult.WithPushes(s, isSuccess, syncOtherTabsUserId, pushes)`；Handler 调 `await ctx.dispatchAsync(() => grain.exeXxx(...))`，由 `RpcReplyGrainCallFilter` 在 **Grain Turn 锁内**原子完成 `reply` → `(IsSuccess ? syncOtherTabs)` → `pushes`。
   - **原 `[SyncOtherTabs]`（~25 个）**：如 `NmhUserSetNickname` 下沉为 `GrainUser.exeUserSetNickname(string nickname)` 返回 `Task<RpcResult<MsgUserSetNickname.Types.S>>`（成功传 `isSuccess: true, syncOtherTabsUserId: this._userId`，失败分支 `isSuccess: false`），Filter 集中断言 `IsSuccess` 后推其他标签页——**同端 `burst=2` 连点与跨标签页乱序概率数学上为 `0`**。
 
 **34 个战局操作执行器（`Common.postProcessMpwWarOperation`，M6）**：
@@ -367,7 +350,7 @@ flowchart LR
   _ = this.AsReference<IGrainMpwWar>().checkAndHandleAutoActionRecursively();
   return RpcResult.WithPushes(requesterReply, isSuccess: true, pushes: playerPushes);
   ```
-  该调用仅向自身 Grain 邮箱投递下一条消息，**绝不会在当前 Turn（含 Filter 完成 `reply` + 全部 `pushes`）退出之前开始执行**，严格保证 4 步因果顺序：1. Grain 内 MySQL 落库并投递后续自动行动 → 2. Filter 编码并发 `reply(target, requesterReply)` → 3. Filter 遍历 `Pushes` 推其余标签页/玩家 → 4. Turn 退出后 Op N+1 才开始执行。
+  该调用仅向自身 Grain 邮箱投递下一条消息，**绝不会在当前 Turn（含 Filter 完成 `reply` + 全部 `pushes`）退出之前开始执行**，严格保证 4 步因果顺序：1. Grain 内 MySQL 落库并投递后续自动行动 → 2. Filter 直发已编码 `reply(target, requesterReply)` → 3. Filter 遍历 `Pushes` 推其余标签页/玩家 → 4. Turn 退出后 Op N+1 才开始执行。
 
 ### 4.3 `NetEndpoints` 静态注册、`NmhPublics` 过渡 fallback 与 `NetClientConnection`
 
@@ -391,7 +374,7 @@ flowchart LR
    - `FreezeAndValidate(bool requireFullCoverage)` 生成不可变 `HandlerEntry?[]`（以 `ushort msgCode` 为索引，`O(1)` 零分配查表）；**M9 传 `true`** 强制校验 `NetEndpoints.AllRequestMsgCodes` 100% 覆盖（M1a–M8 另由 `Twgs.Tests` 单测断言 `migratedCodes ∪ fallbackCodes == AllRequestMsgCodes`）。
    - **默认策略**（`0` 为全局桶 `(50, 25)`；默认 `allowAnonymous = false`、`forbidGuest = false`、`rateLimit = RateLimitTier.Default`）：
      - `allowAnonymous: true`（8 个）：`MsgCommonHeartbeat`、`MsgCommonLatestConfigVersion`、`MsgUserLogin`、`MsgUserLogout`、`MsgUserRegister`、`MsgUserRequestPasswordVerificationCode`、`MsgUserResetPasswordWithEmail`、`MsgUserSilentLogin`；
-     - `RateLimitTier`：`Default = (2, 1)`、`HighFreqRead = (20, 10)`、`BatchRead = (20, 10)`、`SlowWrite = (1, 1/4)`、`Cooldown30s = (1, 1/30)`、`Cooldown200s = (1, 1/200)`，保留自定义 `RateLimitRule(maxBurst, recoveryPerSec)` 供心跳等特例使用。
+     - `RateLimitTier`：`Default = (2, 1)`、`HighFreqRead = (20, 10)`、`BatchRead = (20, 10)`、`SlowWrite = (1, 1/4)`、`Cooldown30s = (1, 1/30)`、`Cooldown200s = (1, 1/200)`，保留自定义 `RateLimitRule(maxBurst, recoveryPerSec)`；**`MsgCommonHeartbeat` 须显式配 `new RateLimitRule(maxBurst: 3, recoveryPerSec: 1)`**（退役历史 `1/5, 1` 的 `burst = 1`，防止定时/`visible`/`online`/写早期探活叠加触发 `0000`）。
    - **M1a–M8 零二次重写过渡机制**：
      - **M1a 不改动 280 个旧 `Nmh*.cs` 文件**！仅对 `NmhPublics.cs`（346 行）做一次性简单替换：把 `handle(..., MessageContainer msg)` 改为 `handle(..., ushort msgCode, ReadOnlySpan<byte> cSpan)`，内用 `switch (msgCode)` 直接 `MsgXxx.Types.C.Parser.ParseFrom(cSpan).handle(...)`。
      - Step 6 查 `NetHandlerRegistry.TryGet(msgCode)` 未命中时，先查全局桶（`0001`）后直接 fallback 至 `NmhPublics.handle(...)`（~10 行代码，保持旧 `NetRequestLimiter` 与旧行为零变化）。
@@ -457,11 +440,11 @@ flowchart LR
    - **接收循环 `RunReceiveLoopAsync`**：绑定 `_receiveCts.Token`；每连接常驻 `byte[4096]` 单帧快路径；分片或 `> 4 KB` 用 `using PooledBufferWriter : IDisposable`（`ArrayPool<byte>.Shared`，上限 `16 MB`）；停服态静默丢业务帧，非 `Binary` 直接关连。
    - **严格 FIFO `BoundedChannel(512)` + 精确 16 MB 字节预算 + 固定 `15s` 写超时 + 无引用计数发送泵**：
      - **双重背压契约**：除了 `BoundedChannel` 条数上限 `512`（`SingleReader = true, SingleWriter = false`）外，用 **`long _queuedBytes`** 经 `Interlocked.Add` / 扣减实时追踪单连接在途**精确**总字节数（`8 + packet.Payload.Length`，上限 **`MaxQueuedBytes = 16 * 1024 * 1024`**）；入队前先累加，若 `_queuedBytes > MaxQueuedBytes` 或 `TryWrite == false`，立即回滚 `_queuedBytes` 并 `abort()` 踢掉慢/僵尸连接，彻底杜绝 512 条大包打爆 VPS 内存。
-     - **固定 `15s` WS 写超时**：卸载全部私有大读至 `/api/private/*` 后，WS 下行帧绝大多数 `< 2 KB`，单次 `ws.SendAsync` 使用固定 `15s` 超时 CTS（不再需要按包体动态缩放）。
-     - **无压缩、零跨线程 `IMessage`、零引用计数写出**：发送泵出队项仅含 `(uint RequestId, byte Flags, NetPacket Packet)`——`frameLen <= 4096` 时复⽤发送泵私有 `byte[4096]` scratch buffer 写 8B 头 + `Payload` 单次 `SendAsync`；偶发 `frameLen > 4096`（如 `GrainMfrRoom` 静态信息）仅在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent(frameLen)` → 拼头写出 → `finally Return`（零 LOH、零跨线程引用计数），并扣减精确 `_queuedBytes`。
+     - **固定 `15s` WS 写超时**：单次 `ws.SendAsync` 使用固定 `15s` 超时 CTS（无需按包体动态缩放）。
+     - **零跨线程 `IMessage`、零引用计数写出**：发送泵出队项仅含 `(uint RequestId, byte Flags, NetPacket Packet)`——`frameLen <= 4096` 时复⽤发送泵私有 `byte[4096]` scratch buffer 写 8B 头 + `Payload` 单次 `SendAsync`；`frameLen > 4096`（如 `GrainMfrRoom` 静态信息与留守 WS 的私有大快照）仅在单读者 `SendLoopAsync` 局部 `ArrayPool<byte>.Shared.Rent(frameLen)` → 拼头写出 → `finally Return`（零 LOH、零跨线程引用计数），并扣减精确 `_queuedBytes`。若实测启用 Kestrel 原生 `permessage-deflate`，须对 `< 4 KB` 与敏感认证帧传 `WebSocketMessageFlags.DisableCompression`。
      - **四态 `_closeState`**：`Open(0) / GracefulDraining(1) / Aborted(2) / TransportClosed(3)` + `_closeInvoked` 单次守卫；`closeGracefully()` CAS → `TryComplete()` + `clearInFlightRequests()`，等泵排空（`1–2s` 超时则 `abort()`），`finally` 唯一调 `CloseOutputAsync` 后 **`_receiveCts.CancelAfter(500ms)`**（防 `RST` 吞维护广播）；`abort()` 立即取消双 CTS 并 `Abort()`。
 
-### 4.4 `Program.cs` 现代托管、Kestrel HTTP/2 `/api/public/*` 与 `/api/private/*`、单原子门控与永久 `Twgs.Tests`
+### 4.4 `Program.cs` 现代托管、Kestrel HTTP/2 `/api/public/*`、单原子门控与永久 `Twgs.Tests`
 
 1. **M0 范围（Kestrel WS 传输现代化，可独立先行上线）**：
    - `Twgs.MainServer.csproj` 移除 `TouchSocket`、`TouchSocket.Http`；`Program.cs` 切为 `WebApplication.CreateBuilder(args)` + `builder.Host.UseOrleans(...)` + `ShutdownTimeout = 10s`（对齐 `PM2_KILL_TIMEOUT`）+ `await app.RunAsync()`。
@@ -472,29 +455,30 @@ flowchart LR
    - **修复服务端 `Twgs.Common/src/Helpers/Timer.cs` 时间戳漂移**：`getCurrentTimestamp()` 改为直读 `(uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds()`，取消 `System.Threading.Timer` 回调内累加 `++Timer._currentTimestamp`。
    - `appsettings.json` 含 `"ServerUrl": "wss://0.0.0.0:4001"`（Kestrel `UseUrls` 不接受 `wss://`）：解析端口并用 **`kestrel.ListenAnyIP(port, listenOpts => { listenOpts.Protocols = HttpProtocols.Http1AndHttp2; ... })`**，配置证书时用 `X509CertificateLoader.LoadPkcs12FromFile` 挂载。
      > **明文降级提示**：`HttpProtocols.Http1AndHttp2` 在明文端口（如本地 `DevelopmentA` 或 Nginx TLS 终止后明文反代至 `4001`）会自动协商回 **HTTP/1.1**；M2 部署验收时必须从浏览器 DevTools 确认客户端 → Cloudflare/Nginx 边缘实际走通 `h2` / `h3`。
-   - `app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(15) });`；`app.MapGet("/health", () => Results.Ok("ok"));`；WS 请求交 `netService.HandleWebSocketAsync(context)`。
-   - **永久后端测试工程 `Twgs.Tests`（M0 创建并加入 `TinyWarsGameServerCs.sln`）**：长期承载 Kestrel 传输、HTTP/2 端点、单原子门控、`_queuedBytes` 背压、固定 `15s` WS 写超时、双桶限流、`NetHandlerRegistry` 覆盖与校验、真实单进程 Orleans Silo（`RpcContext<TS>` / `RpcResult<TS>` & 100% `RpcReplyGrainCallFilter`）以及 7 处 Bug 回归测试。
+   - `app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(15) });`；`app.MapGet("/health", () => Results.Ok("ok"));`；WS 请求交 `netService.HandleWebSocketAsync(context)`（M1a 起检查 `context.WebSockets.WebSocketRequestedProtocols.Contains("tw.v2")`：包含则 `AcceptWebSocketAsync("tw.v2")` 走 8B 帧头，缺失则在 M1 过渡窗口走 `NmhPublics` v1 兼容路径，切稳后改为发送旧格式 `MsgCommonServerDisconnect` 提示刷新并优雅关连）。
+   - **永久后端测试工程 `Twgs.Tests`（M0 创建并加入 `TinyWarsGameServerCs.sln`）**：长期承载 Kestrel 传输、HTTP/2 `/api/public/*` 端点、`tw.v2` 协商、单原子门控、`_queuedBytes` 背压、固定 `15s` WS 写超时、双桶限流（含 `MsgCommonHeartbeat` `maxBurst: 3`）、`NetHandlerRegistry` 覆盖与校验、真实单进程 Orleans Silo（`RpcContext<TS>` / 构造期编码 `RpcResult<TS>` & 100% `RpcReplyGrainCallFilter`）以及 7 处 Bug 回归测试。
 
 2. **M1a 底座 + M2–M8 分域开放（Kestrel HTTP/2 `/api/public/*` 公开只读/大包通道）**：
-   - **为何不再单独前置 `M0b`**：在 M1a 去掉 `MessageContainer` 之前，旧 WS 协议仍须发 `MessageContainer` 包装字节，10 个公开缓存域无法做到“单份原始缓存零重编码”，强行前置会导致同一批 Grain 改 3 遍（M0b 双缓存 → M1a 去外壳 → M2–M8 纯返回）。因此 **M1a 仅装好 HTTP/2 通用中间件与 `/api/private/*` 鉴权底座，各域 `/api/public/*` 端点随 M2–M8 垂直切片与该域 Grain 一次性同步上线**（每个 Grain 全程只改 1 次，上线即有真实流量）。
+   - **为何不再单独前置 `M0b`**：在 M1a 去掉 `MessageContainer` 之前，旧 WS 协议仍须发 `MessageContainer` 包装字节，10 个公开缓存域无法做到“单份原始缓存零重编码”，强行前置会导致同一批 Grain 改 3 遍（M0b 双缓存 → M1a 去外壳 → M2–M8 纯返回）。因此 **M1a 仅装好 HTTP/2 `/api/public/*` 通用中间件底座，各域端点随 M2–M8 垂直切片与该域 Grain 一次性同步上线**（每个 Grain 全程只改 1 次，上线即有真实流量）。
+   - **为何明确不设 `/api/private/*` + `httpAccessToken`**：11 个私有读全部为 `no-store` 1:1 单播（零 CDN 收益、零跨连接共享），其中 `exeMpwCommonContinueWar`（触发 `checkAndHandleAutoActionRecursively()`）与 `exeMmGetReviewingMaps`（调用 `StoreForMapEditorData.autoReject()`）实码带写副作用，且 [NmhRlwGetUserSaveFullData.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/rogueLike/NmhRlwGetUserSaveFullData.cs#L36-L40) 等需独立 `forbidGuest`/`checkIsMapCommittee` 校验；同时浏览器 CORS preflight 缓存键含完整 URL（路径 + query string），独立子域下携带 `Authorization: Bearer` 会导致 `.SetPreflightMaxAge(24h)` 对 `/sync?executedActionsCount={n}` 等参数化请求失效、退化为 2 RTT。因此私有大快照统一留守 Kestrel WS，按需启用原生 RFC 7692 `permessage-deflate` + 逐帧 `DisableCompression`。
    - 经实码核查，全部 10 个公开缓存域（含地图、录像、统计、用户公开资料、4 类排行榜、4 类公开锦标赛接口）及活动地图原始数据**均无每用户鉴权**（仅 `AtGetGlobalSettings`、`AtGetUserArray` 需要锦标赛委员会权限，保留鉴权），天然全部卸载到 HTTP/2（`application/x-protobuf`）。
    - **部署与反代架构要求（消除 CORS 预检与边缘误限流）**：
-     - 现状 [Constants.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/gameVersions/Constants.ts#L15-L23) 中前端 `classic.tinywars.online` 与服务端 `ws_legacy.tinywars.online` **不同源**，`POST` + `application/x-protobuf` 每次均触发 CORS `OPTIONS` 预检。**强烈推荐**通过 Cloudflare Origin Rules / Nginx 将 `/api/public/*` 与 `/api/private/*` 反代挂在前端**同源路径**（`https://classic.tinywars.online/api/*`），直接归零预检并与页面共享 HTTP/2 连接。若保留独立子域，Kestrel `AddCors` 必须配显式白名单并加 **`.SetPreflightMaxAge(TimeSpan.FromHours(24))`**，且短批量 ID（`<= 100` 个数字）优先走排序后的 **`GET ?ids=1,2,3`**（零预检且可边缘缓存）。
+     - 现状 [Constants.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/gameVersions/Constants.ts#L15-L23) 中前端 `classic.tinywars.online` 与服务端 `ws_legacy.tinywars.online` **不同源**；`/api/public/*` 全程采用**纯 `GET` 简单请求**（不带自定义头、不带 `Authorization`/Cookie）天然**零 `OPTIONS` 预检**；同时推荐通过 Cloudflare Origin Rules / Nginx 将 `/api/public/*` 反代挂在前端**同源路径**（`https://classic.tinywars.online/api/public/*`）以与页面共享 HTTP/2 连接。若保留独立子域，Kestrel `AddCors` 配显式白名单并加 `.SetPreflightMaxAge(TimeSpan.FromHours(24))`，且短批量 ID（`<= 100` 个数字）统一走排序后的 **`GET ?ids=1,2,3`**（注意：`SetPreflightMaxAge` 无法跨不同 query string 共享，故公开接口尽量保持纯 `GET` 简单请求）。
      - **Cloudflare 真实 IP 限流**：`appsettings.json` 生产证书为 Cloudflare Origin 证书，Kestrel 必须配置 `UseForwardedHeaders`（限定可信 `KnownNetworks` / 反代 IP），并在 `AddRateLimiter` 的分区键中优先读取可信来源的 **`CF-Connecting-IP`** 请求头（fallback 至 `RemoteIpAddress`），否则会按 Cloudflare 边缘节点 IP 限死全站玩家。
-     - **边缘压缩优先**：Kestrel 启用 `AddResponseCompression`（Brotli/Gzip，`EnableForHttps = true`）兜底，但 `?v=` 不可变资源应优先命中 Cloudflare / Nginx 边缘缓存与边缘 Brotli，避免每次回源重复消耗 VPS CPU。
+     - **边缘压缩优先**：Kestrel 启用 `AddResponseCompression`（Brotli/Gzip，`EnableForHttps = true`）兜底，但 `?v=` 不可变资源与快照/分桶应优先命中 Cloudflare / Nginx 边缘缓存与边缘 Brotli，避免每次回源重复消耗 VPS CPU。
      - **录像 MySQL 防护**：在 `StoreForReplay.getReplayData` 前加有界 LRU 缓存 + single-flight 合并字典，防热点/恶意遍历打穿 MySQL。
      - **防缓存投毒**：带 `?v=` 的版本化资源必须校验 `v == currentVersion` 才下发 `Cache-Control: public, max-age=31536000, immutable`，版本不匹配或缺失时下发 `Cache-Control: no-store`。
      - **统一缓存字节格式**：凡由 Grain 缓存的公开读端点，HTTP 与 WS **统一零拷贝直出同一份 `MsgXxx.S` 原始字节**（仅多 4–6 字节外层 tag，真正单份规范缓存，绝不迫使 Grain 同时存 `MsgXxx.S` 与裸领域结构两份字节）；仅直读 MySQL Blob 的接口（如 `ReplayData`、活动图 Raw）直接输出裸存储字节。
    - **端点清单（`/api/public/*`，随 M2–M8 垂直切片开放）**：
      | 里程碑 | 方法与路径 | 返回 Protobuf | 缓存策略与说明 |
      | :---: | :--- | :--- | :--- |
-     | M2 | `GET /api/public/normal-maps/brief-snapshot` | `MsgNormalMapGetBriefDataArray.S` | **短 TTL 粗桶全量快照**（`public, max-age=300, s-maxage=300` 或 5 分钟桶参数；由 **`GrainNormalMapManager` 内存 `_encodedBriefDataDict` 直出**，零激活 800 个 `GrainNormalMap`；与 `enabled-versions` 并行 1 RTT 拉齐，CDN 命中率 >95%，规避每场战局/评分击穿缓存） |
-     | M2 | `GET /api/public/normal-maps/brief-batch?ids=...`（辅以 `POST`） | `MsgNormalMapGetBriefDataArray.S` | `<= 100` 排序 IDs；热客户端/冷启动 5 分钟内 diff 补齐；**直接读 `GrainNormalMapManager` 内存字典，零激活重型 `GrainNormalMap`**；零预检 |
+     | M2 | `GET /api/public/normal-maps/brief-snapshot` | `MsgNormalMapGetBriefDataArray.S` | **短 TTL 粗桶全量快照**（`public, max-age=300, s-maxage=300`；由 `GrainNormalMapManager` 懒缓存预编码 `_encodedBriefSnapshot`，按需/节流重建，避免多边缘 PoP 回源重复拼接 ~800 条；零激活 `GrainNormalMap`；仅冷启动/大缺口使用） |
+     | M2 | `GET /api/public/normal-maps/brief-batch?ids=...` | `MsgNormalMapGetBriefDataArray.S` | `<= 100` 排序 IDs；热客户端/冷启动 5 分钟内 diff 补齐；**直接读 `GrainNormalMapManager` 内存字典，零激活重型 `GrainNormalMap`**；纯 `GET` 零预检 |
      | M2 | `GET /api/public/normal-maps/{mapId}/brief?v={dataVersion}` | `MsgNormalMapGetBriefData.S` | **读 `GrainNormalMapManager` 内存字典**；`v == currentDataVersion` → `immutable`，否则 `no-store` |
      | M2 | `GET /api/public/normal-maps/{mapId}/raw?v={modifiedTime}` | `MsgMapGetRawData.S` | 规范 `MsgXxx.S` 直出；`v == currentModifiedTime` → `immutable`，否则 `no-store` |
-     | M2 | `GET /api/public/normal-maps/enabled-versions` | `MsgNormalMapGetAllEnabledBriefDataVersions.S` | 实时准确（`max-age=10` 或 `no-cache`）；冷启动与 `brief-snapshot` 并行请求 |
+     | M2 | `GET /api/public/normal-maps/enabled-versions` | `MsgNormalMapGetAllEnabledBriefDataVersions.S` | 实时准确（`max-age=10` 或 `no-cache`）；与冷启动 `brief-snapshot` 并行请求 |
      | M2 | `GET /api/public/map-tag` | `MsgMapGetMapTag.S` | `max-age=30`；规范 `MsgXxx.S` 直出 |
-     | M2 | `GET /api/public/users/public-info-batch?ids=...`（辅以 `POST`） | `MsgUserGetPublicInfoArray.S` | `<= 100` 排序 IDs；单次 SQL `WHERE UserId IN (...)`（修复 Bug #1） |
+     | M2 | `GET /api/public/users/public-info-batch?ids=...` | `MsgUserGetPublicInfoArray.S` | `<= 100` 排序 IDs；单次 SQL `WHERE UserId IN (...)`（修复 Bug #1）；纯 `GET` 零预检 |
      | M3 | `GET /api/public/lb/mrw-rank?hasFog={b}&playersCount={n}` | `MsgLeaderboardGetMrwRank.S` | `max-age=30`（`GrainLbMrwRank` 规范字节直出） |
      | M3 | `GET /api/public/lb/spm-overall?configVersion={v}` | `MsgSpmGetRankList.S` | `max-age=30`（`GrainLbSpmOverall` 规范字节直出） |
      | M3 | `GET /api/public/campaigns/{campaignId}/leaderboard` | `MsgCampaignGetCampaignLeaderboard.S` | `max-age=30`（`GrainCampaignLeaderboard` 规范字节直出） |
@@ -504,38 +488,18 @@ flowchart LR
      | M5 | `GET /api/public/auto-tourneys/{tourneyId}/info` | `MsgAtGetTourneyInfo.S` | `max-age=10`（`GrainAutoTourney` 规范字节直出） |
      | M5 | `GET /api/public/auto-tourneys/{tourneyId}/maps` | `MsgAtGetFullMapInfo.S` | `max-age=30`（`GrainAutoTourney` 规范字节直出） |
      | M5 | `GET /api/public/auto-tourneys/{tourneyId}/bracket` | `MsgAtGetFullBracketInfo.S` | `max-age=10`（`GrainAutoTourney` 规范字节直出） |
-     | M6 | `GET /api/public/replays/info-snapshot` | `MsgReplayGetReplayInfoArray.S` | **短 TTL 粗桶全量录像摘要快照**（`public, max-age=300, s-maxage=300`；与 `versions` 并行 1 RTT 拉齐，CDN 命中率 >95%） |
-     | M6 | `GET /api/public/replays/info-batch?ids=...`（辅以 `POST`） | `MsgReplayGetReplayInfoArray.S` | `<= 100` 排序 IDs；diff 补齐；零预检 |
+     | M6 | `GET /api/public/replays/info-bucket/{bucketId}` | `MsgReplayGetReplayInfoArray.S` | **固定 ID 区间分桶**（每 1,000 条一桶 `floor(replayId / 1000)`，最高 10,000 条 / 10 桶；`GrainReplayManager` 按桶懒缓存预编码 `_encodedInfoBucketDict`，源站回源压力直降 10 倍）：已满历史桶长 TTL（`public, max-age=3600, s-maxage=3600` 至 `86400`），仅最新活跃桶短 TTL（`public, max-age=300, s-maxage=300`）；零星评分变更由实时 `versions` + `info-batch` 补齐 |
+     | M6 | `GET /api/public/replays/info-batch?ids=...` | `MsgReplayGetReplayInfoArray.S` | `<= 100` 排序 IDs；热客户端/diff 补齐；纯 `GET` 零预检 |
      | M6 | `GET /api/public/replays/{replayId}/info?v={dataVersion}` | `MsgReplayGetReplayInfo.S` | `v == currentDataVersion` → `immutable`，否则 `no-store` |
      | M6 | `GET /api/public/replays/{replayId}/data` | `SerialWar`（MySQL 原始 Blob） | write-once 不可变 → `immutable`（前接 bounded LRU + single-flight） |
-     | M6 | `GET /api/public/replays/versions` | `MsgReplayGetAllInfoVersions.S` | 实时准确（`max-age=10` 或 `no-cache`）；冷启动与 `info-snapshot` 并行请求 |
+     | M6 | `GET /api/public/replays/versions` | `MsgReplayGetAllInfoVersions.S` | 实时准确（`max-age=10` 或 `no-cache`）；热客户端先查 IDB 存量直走此接口 + `info-batch` |
      | M6 | `GET /api/public/co-statistics` | `MsgCommonGetCoStatistics.S` | `max-age=60`；规范 `MsgXxx.S` 直出 |
      | M7 | `GET /api/public/campaigns/{campaignId}/maps/{mapId}/raw?v={ts}` | `MapRawData`（MySQL 原始 Blob） | `v == currentTs` → `immutable`，否则 `no-store` |
      | M8 | `GET /api/public/roguelike/{campaignId}/maps/{mapId}/raw?v={ts}` | `MapRawData`（MySQL 原始 Blob） | `v == currentTs` → `immutable`，否则 `no-store` |
-   - *注：`GrainNormalMapManager.OnActivateAsync` 启动时本就从磁盘读取全部 ~800 张 `MapRawData`，只需顺手增加一次全表 SQL `StoreForMapExtraData.getAllDataDict()` 即可在内存构建 `_encodedBriefDataDict`（总内存仅 ~500 KB），并在 `GrainNormalMap.updateOnBriefDataChanged()` 时把最新编码摘要同步回 Manager；由此 `brief-snapshot`、`brief-batch` 与单图 `brief` 全部零激活重型 `GrainNormalMap`，且消除快照与单图统计/评分的一致性缺口。*
+   - *注：`GrainNormalMapManager.OnActivateAsync` 启动时本就从磁盘读取全部 ~800 张 `MapRawData`，只需顺手增加一次全表 SQL `StoreForMapExtraData.getAllDataDict()` 即可在内存构建 `_encodedBriefDataDict`（总内存仅 ~500 KB）并懒维护 `_encodedBriefSnapshot`，在 `GrainNormalMap.updateOnBriefDataChanged()` 时把最新编码摘要同步回 Manager 并标脏快照；由此 `brief-snapshot`、`brief-batch` 与单图 `brief` 全部零激活重型 `GrainNormalMap`，且消除快照与单图统计/评分的一致性缺口。*
 
-3. **M1a 底座 + M2–M8 分域开放（Kestrel HTTP/2 `/api/private/*` 全量私有大快照通道，`PrivateReadEndpoints.cs`）**：
-   - 登录（`MsgUserLogin` / `MsgUserSilentLogin`，**含 `isAutoRelogin == true`**）均签发内存态短生命周期 `httpAccessToken`，绑定 `(connectionId, userId)`；登出/踢线/WS 断开立即吊销。
-   - 中间件校验 `Authorization: Bearer <token>`（缺失/无效/过期统一 `401`），全部响应固定 `Cache-Control: no-store`，享浏览器 C++ 层离主线程 `br`/`gzip` 与 `AbortSignal` `RST_STREAM`。
-   - **端点清单（全部返回规范 `MsgXxx.S` 字节，彻底卸载 WS 大包下行）**：
-     - **M2**：`GET /api/private/mm/reviewing-maps`（原 `MsgMmGetReviewingMaps`，需地图委员会权限；登录初始化推送可保留或改为按需拉取）；
-     - **M6**：
-       - `GET /api/private/mpw/{warId}/continue`（原 `MsgMpwCommonContinueWar`）；
-       - `GET /api/private/mpw/{warId}/watch-continue`（原 `MsgMpwWatchContinueWar`）；
-       - `GET /api/private/mpw/{warId}/sync?executedActionsCount={n}&requestType={t}`（原 `MsgMpwCommonSyncWar`）；
-       - `GET /api/private/mpw/{warId}/halfway-replay`（原 `MsgMpwCommonGetHalfwayReplayData`）；
-       - *序列号依据*：[MpwModel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/multiPlayerWar/model/MpwModel.ts#L1304-L1385) 的 `updateOnPlayerSyncWar` 与 `updateOnMsgMpwExecuteWarOperation` 本就依赖 `executedActionsCount` / `operationId` 处理乱序丢弃与缺口自动同步，`ContinueWar` 本就经异步 IDB 检查后再拉取，不依赖与 WS 推送的同连接绝对交错；
-     - **M7**：
-       - `GET /api/private/spm/saves/{slotIndex}`（原 `MsgSpmGetWarSaveSlotFullData`）；
-       - `GET /api/private/spm/saves?slots=...`（原 `MsgSpmGetWarSaveSlotFullDataArray`）；
-       - `GET /api/private/spm/replays/{rankId}`（原 `MsgSpmGetReplayData`）；
-       - `GET /api/private/map-editor/slots/{slotIndex}`（原 `MsgMeGetMapData`）；
-       - `GET /api/private/map-editor/slots?slots=...`（原 `MsgMeGetMapDataArray`）；
-     - **M8**：`GET /api/private/roguelike/save`（原 `MsgRlwGetUserSaveFullData`）。
-   - **兼容与切换节奏**：对应 WS 读处理器在 M1a–M8 期间保持可用供回滚；客户端在 M2（`NormalMap`/`Users`/`Mm`）、M3（`Leaderboard`）、M5（公开 `AutoTourney`）、M6（`Replay`/`CoStatistics`/`ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay`）、M7（`Campaign`/`SpmSave*`/`SpmGetReplayData`/`MeMapData*`）、M8（`RogueLike`/`RlwSave`）随各垂直切片切换至 `HttpClient`。
-
-4. **`NetService` 实现 `IHostedLifecycleService` + 单原子 `long _gateState` 排空门控**：
-   - `ConcurrentDictionary<string, Task> _activeConnectionTasks` 登记每条 `HandleWebSocketAsync` 生命周期任务，各连接 `finally` 内吊销 `httpAccessToken`、`await IGrainUser.updateOnLogout(...)` 并注销。
+3. **`NetService` 实现 `IHostedLifecycleService` + 单原子 `long _gateState` 排空门控**：
+   - `ConcurrentDictionary<string, Task> _activeConnectionTasks` 登记每条 `HandleWebSocketAsync` 生命周期任务，各连接 `finally` 内 `await IGrainUser.updateOnLogout(...)` 并注销。
    - **单原子停机门控**（bit 62 为 `StoppingFlag`，低位为在途计数；消除弱内存序 ARM64 重排与空载白等 3s）：
      ```csharp
      private const long StoppingFlag = 1L << 62;
@@ -601,8 +565,8 @@ flowchart LR
      - `GrainLbMrwRank` (1)：`_encodedRankList`
      - `GrainLbSpmOverall` (1 dict)：`_encodedMsgDictForLbSpmOverallGetTopDataArray`
      - `GrainNormalMap` (2)：`_encodedMsgNormalMapGetBriefData`（同步回写 `GrainNormalMapManager._encodedBriefDataDict`）、`_encodedMsgMapGetRawData`
-     - `GrainNormalMapManager` (2)：`_encodedMsgMapGetMapTag`、`_encodedMsgNormalMapGetAllEnabledBriefDataVersions`（另持启动期全表 `MapExtraData` 生成的 `_encodedBriefDataDict`，仅 ~500 KB）
-     - `GrainReplayManager` (2)：`_encodedMsgCommonGetCoStatistics`、`_encodedMsgReplayGetAllInfoVersions`
+     - `GrainNormalMapManager` (2)：`_encodedMsgMapGetMapTag`、`_encodedMsgNormalMapGetAllEnabledBriefDataVersions`（另持启动期全表 `MapExtraData` 生成的 `_encodedBriefDataDict` 仅 ~500 KB，及懒缓存预编码 `_encodedBriefSnapshot`）
+     - `GrainReplayManager` (2)：`_encodedMsgCommonGetCoStatistics`、`_encodedMsgReplayGetAllInfoVersions`（另持按 1,000 ID 区间分桶的懒缓存预编码 `_encodedInfoBucketDict`）
      - `GrainRlwLeaderboard` (1)：`_encodedMsgRlwGetLeaderboard`
      - `GrainUser` (1 of 2)：`_encodedMsgUserGetPublicInfo`
    - *非公开/小对象域（3 个房间 Grain + `User.BriefInfo` 共 4 处缓存 → WS `NetPacket`）*：
@@ -617,23 +581,22 @@ flowchart LR
 
 1. **`src/Logger.ts` & `src/networks/WebsocketConnection.ts`**：
    - `Logger` 新增 `checkIsLogEnabled(): boolean`（仅在开启时调 `toJson()`）。
+   - **握手协议协商**：M1a 起沿用原 `serverUrl` 通过 `new WebSocket(url, "tw.v2")` 建立连接（无需改 `Constants.ts` 或反代路径）。
    - 发送分配 `8 + payload.byteLength` 小端写头（`flags` Bits `2..7` 恒为 `0`）。
-   - 接收校验 `byteLength >= 8`；校验 `(flags & 0xFC) === 0`（否则丢弃并 Warn）；若 `requestId !== 0 && !hasPendingRequest(requestId)`，则**零解码直接丢弃**；否则直接 `decodeResponsePayload(msgCode, body)`（**无任何主线程解压开销**）。
-2. **`src/networks/HttpClient.ts`（M1a 新增，统一 HTTP/2 客户端）**：
-   - Base URL 优先读取同源配置（如部署了 Cloudflare Origin Rules / Nginx 同源 `/api/*` 反代则用 `""` 归零 CORS 预检）；否则从 `GameVersions_Utils.getCurrentGameEssentialConfig().serverUrl` 派生（`wss://` → `https://`，`ws://` → `http://`）。
-   - 使用原生 `fetch(url, { signal, method, headers, body })`：自动走 HTTP/2 多路复用、浏览器 C++ 层离主线程解压 `Content-Encoding: br/gzip`、原生 HTTP 缓存与 DevTools Network 面板观测；`AbortSignal` 直接发 `RST_STREAM` 真正止损服务端传输。
-   - 公开通道 `/api/public/*` 绝不携带 Cookie 或 Token（短批量 `<= 100` ID 优先发排序后的 `GET ?ids=1,2,3`）。
-   - 私有通道 `/api/private/*` 从内存 getter 读取登录态 `httpAccessToken` 注入 `Authorization: Bearer <token>`（登出/踢线/断线立即清空；绝不写入 Cookie 或 `localStorage`）。**当 WS 断开/重连中（`httpAccessToken == null`）时，私有读在发出前即映射为 `NetworkRequestError("disconnected")`（而非永久 `401` 鉴权失败）**，待重连自动登录签发新 token 后可干净重试。
-   - 非 `2xx` 统一映射为兼容 `Networks_Retry` 的错误对象（`429` 解析 `Retry-After` 秒数头为 `retryAfterMs`；`5xx` / 网络故障标为可重试；`401` 与非 `429` 的 `4xx` fail-fast）；`AbortError` 原样上抛供 `ReadResource` 识别取消。
+   - 接收校验 `byteLength >= 8`；校验 `(flags & 0xFC) === 0`（否则丢弃并 Warn）；若 `requestId !== 0 && !hasPendingRequest(requestId)`，则**零解码直接丢弃**；否则直接 `decodeResponsePayload(msgCode, body)`（**无任何主线程自定义解压开销**）。
+2. **`src/networks/HttpClient.ts`（M1a 新增，仅服务 `/api/public/*` 公开 HTTP/2 通道）**：
+   - Base URL 优先读取同源配置（如部署了 Cloudflare Origin Rules / Nginx 同源 `/api/public/*` 反代则用 `""` 共享 HTTP/2 连接）；否则从 `GameVersions_Utils.getCurrentGameEssentialConfig().serverUrl` 派生（`wss://` → `https://`，`ws://` → `http://`）。
+   - 使用原生 `fetch(url, { signal, method: "GET" })`（纯 `GET` 简单请求，无自定义头、无 Cookie、无 Token，天然零 `OPTIONS` 预检）：自动走 HTTP/2 多路复用、浏览器 C++ 层离主线程解压 `Content-Encoding: br/gzip`、原生 HTTP 缓存与 DevTools Network 面板观测；`AbortSignal` 直接发 `RST_STREAM` 真正止损服务端传输；短批量 `<= 100` ID 统一发排序后的 `GET ?ids=1,2,3`。
+   - 非 `2xx` 统一映射为兼容 `Networks_Retry` 的错误对象（`429` 解析 `Retry-After` 秒数头为 `retryAfterMs`；`5xx` / 网络故障标为可重试；非 `429` 的 `4xx` fail-fast）；`AbortError` 原样上抛供 `ReadResource` 识别取消。
 3. **`src/networks/Manager.ts`**（零 `LegacyEventSink`、零业务消息名硬编码、移除 `MessageContainer` 与 `MsgMpwCommonHandleBoot` 导入）：
    - 通用零分配 `getResponseErrorCode(sData)`（消除每包 `sData.toJson()`）；`NetworkRequestErrorKind = "system_error" | "business_error" | "not_connected" | "disconnected" | "timeout" | "aborted"`（`system_error` 带顶层 `errorCode` 与 `retryAfterMs?: number`，`business_error` 带强类型 `MsgXxx.S`）。
    - `request(...)` 使用基于 `EmptyRequestMsgName` / `NonEmptyRequestMsgName` 的严格双重载；分层超时（读 `15_000 ms` / 写 `30_000 ms` / 大包上传写 `60_000 ms`，如 `SpmSave*`、`MeSubmitNormalMap`、`RlwSaveWar`）；`AbortSignal` 仅用于只读查询（写命令严禁透传 UI `signal`）。
-   - **写请求提前心跳探活 + 超时统一丢弃（取消 `_lateWriteReqIds` 僵尸回包提交）**：
+   - **写请求单飞提前心跳探活 + 超时统一丢弃（取消 `_lateWriteReqIds` 僵尸回包提交，`onTimeoutSync` 仅活连超时触发）**：
      - TinyWars 为单进程 Orleans + 本地 MySQL，正常写耗时 `< 100 ms`，`30s` 无响应几乎必为半开死链；同时若超时 reject 解锁 UI（并触发 `Msg*Failed` 关遮罩）后再通过迟到回包触发 `LegacyEventSink`，会导致用户放弃/切页后被强行拉进房间或战局的僵尸回调 Bug。
      - **读超时 / 取消**：从 `_pendingRequests` 删除，后续迟到回包一律零解码丢弃。
-     - **写请求提前探活（`8–10s`）与超时丢弃（`30s` / `60s`）**：写请求在途达 `8–10s` 仍未收到回包时，静默发一次 `3–5s` 短超时心跳探活——若是半开连接，**约 `13s` 即可触发 `forceReconnect()`**（远优于傻等 `30s`）；若仍撑满 `30s` / `60s` 超时，则从 `_pendingRequests` 删除、reject Promise、**后续任何迟到回包一律零解码丢弃**，并仅对极少数关键有状态写触发可选 `onTimeoutSync?.()` 权威状态对账（如 `MsgMpwExecuteWarOperation` → `SyncWar`）。
+     - **写请求提前探活（`8–10s`）与超时丢弃（`30s` / `60s`）**：写请求在途达 `8–10s` 仍未收到回包时，调用**单飞心跳探活钩子**（与 10s 定时、`visible` 切回、`"online"` 共享合并）静默发一次 `3–5s` 短超时心跳——若是半开连接，**约 `13s` 即可触发 `forceReconnect()`**（远优于傻等 `30s`；仅 `timeout` 触发重连，限流 `0000` 绝不误判）；若仍撑满 `30s` / `60s` 超时，则从 `_pendingRequests` 删除、reject Promise、**后续任何迟到回包一律零解码丢弃**，并**仅在连接仍存活超时时**对极少数关键有状态写触发可选 `onTimeoutSync?.()` 权威状态对账（如 `MsgMpwExecuteWarOperation` → `SyncWar`）。
    - **重入安全顺序**：`dispatchDecoded` 收到 `FrameKind.Response` 且 `errorCode == 0` 时**先从 `_pendingRequests` 删除 `requestId`**，再同步执行 `onResponseCommit(data)` 与 `resolve(data)`。
-   - `onPush<K>(msgName, cb)` 仅订阅 `FrameKind.Push`（返回退订函数）；**新增 `onAnyPush(cb: (msgName, sData) => void): () => void`** 供 `Networks_Rpc` 驱动守卫式三阶段 Push 管线；断线/销毁立即 reject 全部在途为 `"disconnected"`，并触发在途关键写请求的 `onTimeoutSync` 后清空。
+   - `onPush<K>(msgName, cb)` 仅订阅 `FrameKind.Push`（返回退订函数）；**新增 `onAnyPush(cb: (msgName, sData) => void): () => void`** 供 `Networks_Rpc` 驱动守卫式三阶段 Push 管线；断线/销毁立即 reject 全部在途为 `"disconnected"` 并清空（**断线瞬间不调用 `onTimeoutSync()`**，避免必败请求及与重连自动登录后的 [AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L345-L353) `SyncWar(ReconnectionRequest)` 冲突）。
    - **Toast 策略**：移除 `0001` 与 `MsgMpwCommonHandleBoot` 全局豁免——仅显式 `suppressErrorToast: true` 时静音（后台读模型、`requestWithRetry` 非末次重试、M6 `HandleBoot` 显式传入）；**M1–M8 过渡期内，对 `requestId === 0` 的限流 `SystemError`（`0000`/`0001`）暂静音**（M9 随 `send()` 同删）；`not_connected` 弹 A0014；`timeout`/`aborted`/`disconnected` 不弹。
    - **显式 `forceReconnect()`** 遵守 `checkCanAutoReconnect()`；DEV 分支内置 ~40 行环形缓冲区 `window.__TW_NET_INSPECTOR__`（最近 200 条 WS 帧）。
    - M1a–M8 保留 `@deprecated send()`（`requestId = 0, FrameKind.Push`），M9 删除 `send()` 与 `getMessageName()`。
@@ -642,8 +605,8 @@ flowchart LR
    - 导出 `shouldRetryNetworkError(error, failureCount)`（重试 `0000`/`0001`/`0005`、HTTP `429`/`5xx`/瞬时网络错，默认上限 `5`，不对 15s `timeout` 重试，`retryAfterMs > maxAutoRetryWaitMs` 默认 `10_000 ms` 立即 fail-fast）与 `computeRetryDelayMs(failureCount, error)`（`retryAfterMs <= 10_000` 取 `max(100, retryAfterMs) * (0.9..1.1)`，否则指数退避 `1_000..8_000 ms` + 抖动），以及 `withRetry` / `requestWithRetry`（非末次自动 `suppressErrorToast: true`）。
 5. **`src/timer/TimerModel.ts`（M2）**：
    - 无漂移时钟：`_serverTimeOffsetMs = serverTimestamp * 1000 - Date.now()`，`getServerTimestamp()` 按 `Math.floor((Date.now() + _serverTimeOffsetMs) / 1000)` 实时求值。
-   - Visibility-aware + `window` `"online"` 心跳循环：`hidden` 暂停应用心跳（靠 RFC 6455 Pong 保活）；`visible` 前台超时调 `forceReconnect()`；切回 `visible` 或触发 `"online"` 立即发 5s 短超时探活；向 `Networks_Manager` 注册写超时探活钩子。
-6. **渐进 ESLint 与 `AppCore.ts`**：`eslint.config.ts` 对核心/已迁目录启用 `projectService: true` + `@typescript-eslint/no-floating-promises` + `@typescript-eslint/no-misused-promises`（M1b：`src/networks/**`、`src/appSessions/AppCore.ts`；M2–M8 扩围；M9 覆盖全部非 legacy 核心模块）；[AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L413-L440) `unhandledrejection` 豁免 `NetworkRequestError`（DEV `console.error` / PROD `Logger.warn`），私聊上报静默 `.catch(() => {})`；断线/登出同步清空内存 `httpAccessToken`。
+   - **单飞心跳探活**（Visibility-aware + `window` `"online"` + 写请求 `8–10s` 提前探活统一合并）：同时只允许 1 个在途心跳请求；`hidden` 暂停应用定时心跳（靠 RFC 6455 Pong 保活）；`visible` 前台超时、切回 `visible` / `"online"` 探活超时、或写早期探活超时均**仅在 `error.kind === "timeout"` 时调 `forceReconnect()`**（限流 `0000` 绝不触发断线重连）；向 `Networks_Manager` 注册该单飞探活钩子。
+6. **渐进 ESLint 与 `AppCore.ts`**：`eslint.config.ts` 对核心/已迁目录启用 `projectService: true` + `@typescript-eslint/no-floating-promises` + `@typescript-eslint/no-misused-promises`（M1b：`src/networks/**`、`src/appSessions/AppCore.ts`；M2–M8 扩围；M9 覆盖全部非 legacy 核心模块）；[AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L413-L440) `unhandledrejection` 豁免 `NetworkRequestError`（DEV `console.error` / PROD `Logger.warn`），私聊上报静默 `.catch(() => {})`。
 
 ### 5.2 必须保留 Push 监听的消息分类清单
 
@@ -670,12 +633,12 @@ flowchart LR
    - **注入 `hydrate` 回调**：`fetcher(key, { signal, hydrate })` 允许过期本地命中时发布 `{ status: "ready", data: staleLocalData, isStale: true, isFetching: true }`。
    - **其余核心**：single-flight `Map`、每 key `AbortController`、`staleTime` TTL（默认 `Infinity`）、断线/取消不污染 `status: "error"`、可选 `maxEntries` LRU（仅在 `load`/`setData` 更新热度，严禁在 `getSnapshot` 重排）。
 2. **按 `transport` 隔离的上层领域自动注册工厂 `defineDomainReadResource`**：
-   - 强制接收 `id: string`、`scope: "public" | "user"` 与 **`transport: "ws" | "http-public" | "http-private"`**，内部创建纯 `ReadResource` 并自动登记至 `DomainReadModelRegistry`，消除 83 处分散手工注册与漏注风险，同时保持底层 `ReadResource.ts` 纯粹无副作用。
-   - **断线/登出通道隔离**：实码 [AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L334-L336) 在 WS 闪断时调 `handleNetworkDisconnected()`，必须按 `transport` 精准中止——`handleNetworkDisconnected()` 与 `handleUserLogout()` **仅中止 `"ws"` 与 `"http-private"` 资源，永不因 WS 闪断/登出中止 `"http-public"` 的 Cloudflare CDN / HTTP 下载**（`scope: "user"` 的 `clearMemory()` 仍按 `scope` 正常执行）。
-3. **正交 L2 持久化原语与保持 IDB v9 全 19 表统一 `{ raw: true }` 惰性裸存**：
+   - 强制接收 `id: string`、`scope: "public" | "user"` 与 **`transport: "ws" | "http-public"`**，内部创建纯 `ReadResource` 并自动登记至 `DomainReadModelRegistry`，消除 83 处分散手工注册与漏注风险，同时保持底层 `ReadResource.ts` 纯粹无副作用。
+   - **断线/登出通道隔离**：实码 [AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L334-L336) 在 WS 闪断时调 `handleNetworkDisconnected()`，必须按 `transport` 精准中止——`handleNetworkDisconnected()` 与 `handleUserLogout()` **仅中止 `"ws"` 资源，永不因 WS 闪断/登出中止 `"http-public"` 的 Cloudflare CDN / HTTP 下载**（`scope: "user"` 的 `clearMemory()` 仍按 `scope` 正常执行）。
+3. **正交 L2 持久化原语与保持 IDB v9 全 19 表统一 `{ raw: true }` 惰性裸存（彻底删除 `Store1`/`Store2` `_cache`）**：
    - **`Store1.setMany(entries)` 批量事务**：在 [IndexedDbAccessor.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/localData/IndexedDbAccessor.ts#L67-L115) 为 `Store1` 新增单条 `readwrite` 事务批量 `put` 接口（800 条摘要落盘从 800 次独立刷盘降为 ≤8 次）。
    - **保持数据库版本 `9`，严禁升版本号导致多标签页 `onblocked` 卡死白屏**：19 个 Store 的名称和 `keyPath` 全程未变，且现状 [IndexedDbAccessor.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/localData/IndexedDbAccessor.ts#L32-L61) **未处理 `onversionchange` / `onblocked`**——一旦老玩家开着旧标签页（v9）又新开升级后的标签页，升版本号会导致新标签页永久阻塞白屏。因此 **`getNewDatabaseVersion()` 保持 `9` 不动**（顺手补齐 `database.onversionchange = () => database.close()` 防御未来变更）。
-   - **禁用 10 个大 Blob Store 的 `_cache` 无界强引用缓存**：`StoreNormalMapRawData`、`StoreMpmFullReplayData`、`StoreSpmReplayData`、`StoreMeFullData`、`StoreCampaignMapRawData`、`StoreRlwMapRawData`、`StoreRlwUserSave`、`StoreMpwHalfwayReplayData`、`StoreMpwWatchWarData`、`StoreMpwOngoingWarData` 由 `ReadResource` 担任唯一受控 L1 缓存，确保 `maxEntries` LRU 淘汰后可真正 GC。
+   - **彻底删除 `Store1` / `Store2` 的 `_cache` 与 `_hasCalledGetAllData`**：全仓核查确认全部 19 个 IDB Store 均 100% 位于 `ReadResource` 之后，无绕过 `ReadResource` 的高频直读。直接删掉整个缓存层而非逐表维护禁用清单，不仅覆盖此前漏禁的 `StoreSpmWarSaveSlotFullData`、`StoreMfrRoomStaticInfo` 与 10,000 条 `StoreMpmFullReplayInfo`，还根除登出 `ReadResource.clearMemory()` 后 `Store2._cache` 永不清理导致的切号残留，让 `ReadResource` 成为全部 19 张表唯一的受控 L1 缓存。
    - **全部 19 个 Store 统一采用 `{ key, value, raw: true }` 惰性裸存（单套逻辑，零清库回源风暴）**：
      - 新写入一律保存未压缩原始 Protobuf `Uint8Array` 并标记 `raw: true`（彻底消除冷启动 800 次主线程 `pako.deflate` 与切战局/存草稿卡顿；[Storage.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/localData/Storage.ts#L412-L426) 的 `StoreSpmWarSaveSlotFullData` 去掉外层重复的 `Helpers_Gzip.compress`）；
      - 读取时若 `result.raw === true` 直接 Protobuf 解码，否则走旧 v9 Gzip `Helpers_Gzip.decompress` 兼容解码（`StoreSpmWarSaveSlotFullData` 旧分支兼容双重 Gzip）；
@@ -684,7 +647,11 @@ flowchart LR
    - **`createVersionedIdbFetcher`（~70 行）**：线性串联 `getVersion` → `readLocal` → `isLocalFresh` → 可选 `ctx.hydrate(staleLocal)` → 远端拉取（HTTP/2 `HttpClient` 或 WS RPC） → `KeyedWriteBehindQueue.enqueue`。
 4. **外置 `src/networks/RpcReadResource.ts`**（零 `Notifications_Dispatcher` 导入，走 `LegacyEventSink`）：
    - 统一组合 `defineDomainReadResource`（含 `transport`）+ `createVersionedIdbFetcher` + `Networks_Retry.withRetry`/`requestWithRetry`（单 key 与分块批量统一只经此处重试一次）+ `suppressErrorToast: true` + 可选 `legacyEventMsgName`。
-   - **短 TTL 粗桶全量快照 + 实时版本并行 1 RTT 拉齐**：`NormalMapBriefDataResource`（M2）与 `ReplayInfoResource`（M6）在冷启动时**并行请求**实时版本接口（`enabled-versions` / `replays/versions`）与短 TTL 粗桶快照（`brief-snapshot` / `info-snapshot`，CDN 命中率 >95%），`Store1.setMany` 批量落盘后，再把最近 5 分钟内变动的 0–3 条 IDs 用排序 `GET ?ids=...`（`<= 100`）补齐，消灭空 Barrier `_briefDataArrayAccessor` / `_replayInfoArrayAccessor` 与激活 800 个 `GrainNormalMap` 的开销。
+   - **本地 IDB 存量门控 + `NormalMap` `brief-snapshot` / `ReplayInfo` 按桶 `info-bucket/{bucketId}`**：
+     - 启动先查 `Store1.getAllDataCount()` 区分冷/热客户端：**热客户端跳过全量快照/历史桶**，仅请求实时版本接口（`enabled-versions` / `replays/versions`）+ 排序 `GET ?ids=...`（`<= 100`）增量补齐 diff，消灭热用户与回归玩家白下 1–2 MB。
+     - **`NormalMapBriefDataResource`（M2，~800 条）**：冷启动/大缺口（如本地存量不足或缺口 `> 100`）时并行请求 `enabled-versions` + 懒缓存 `brief-snapshot`（1 RTT），`Store1.setMany` 落盘后再补齐极少数最新 diff。
+     - **`ReplayInfoResource`（M6，最高 10,000 条）**：冷启动/大缺口时按缺失 ID 区间经 HTTP/2 并发拉取 `GET /api/public/replays/info-bucket/{bucketId}`（每 1,000 条一桶），**每收到一桶即分帧解码 + `Store1.setMany` 落盘并让出主线程**（杜绝 10,000 条单包同步解码冻结移动端 UI），随后用 `replays/versions` + `info-batch?ids=` 补齐尾部/评分变更。
+     - 同步消灭空 Barrier `_briefDataArrayAccessor` / `_replayInfoArrayAccessor` 与激活 800 个 `GrainNormalMap` 的开销。
    - **微批 `createBatchLoader`（~60 行，默认 `batchWindowMs = 0` 走 `queueMicrotask`）**：收编 `UserPublicInfoResource`（M2，走 **`GET /api/public/users/public-info-batch?ids=...`**，排序零预检）；`backgroundRequestLimiter` 置于其下；`maxBatchSize <= 100`；超 100 按块独立 settle；空洞 ID 写 `null`；引用计数 `AbortController`。
    - `UserPublicInfoResource` 的 `afterCommit` 拆包补派 `"MsgUserGetPublicInfo"` 兼容 5 个旧面板（`UserPanel`、`UserProfileSettingsPanel`、`UserSettingsPanel`、`UserMpwStatisticsPanel`、`UserWarHistoryPanel`）。
 5. **7 处空 Barrier 拆除与 manifest 派生断言**：M2 拆 `NormalMapModel._briefDataArrayAccessor`；M6 拆 `RwModel._replayInfoArrayAccessor`；M7 拆 `SpmModel._dataArrayAccessor`、`MeModel._dataArrayAccessor`、`Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor`；M8 拆 `RogueLike_Mains_Provider._levelMapRawDataArrayAccessor`、`_userSaveFullDataBarrierAccessor`。终态 `entries = 83`、`public = 58`、`user = 25`、`ReadResource = 79`、`Barrier = 0`。
@@ -695,7 +662,7 @@ flowchart LR
   - 40+ 个增量补丁（含 `NormalMapModel` 7 个 `updateOnMsgMm*`、`Mmr`/`Mrr`/`Atr` 9、`AutoTourneys` 2、`Campaigns` 11 `Cm*`、`RogueLike` 13+ `Rm*`/`Rlw*`、`MeModel`、`SpmModel`）改为同步 `updateIfPresent` 并在 `init()` 单点调 `registerCommitter`（同时写入 `_migratedPushMsgSet`）。
   - **过渡期防双派发（`_migratedPushMsgSet`）**：M1b–M8 期间未迁移域仍走旧 `send()`（`reqId = 0`）并经 `Networks_Manager.addListeners` 接收 `FrameKind.Push`；`_ensurePushPipeline()` 遇到 `!_migratedPushMsgSet.has(msgName)` 直接 `return`，绝不提前且双次派发旧域事件（M9 删除 `_migratedPushMsgSet` 门控）。
   - **纯推送错误分支保护（`errorCode === 0` + `onPushError`）**：在 Phase 1/2 之前统一读取 `getResponseErrorCode(data)`；仅 `errorCode === 0` 才运行 Phase 1 committer → Phase 2 `LegacyEventSink.emitCommitted` → Phase 3 `onPushEffect`；非零错误码（如 `MsgRlwLevelClearValidated` 验算失败，见 [Gateway.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/rogueLike/mains/Gateway.ts#L412-L419)）**仅路由到 `onPushError`**，绝不误发成功事件。
-  - **写超时统一丢弃与兜底对账（`onTimeoutSync`）**：`RpcCallOptions` 提供 `onTimeoutSync?: () => void`；写请求在途达 `8–10s` 由 `Networks_Manager` 提前静默心跳探活（半开连接约 `13s` 触发 `forceReconnect()`），若撑满 `30s` / `60s` 超时则直接从 `_pendingRequests` 删除并零解码丢弃迟到回包（杜绝僵尸 UI 劫持）；仅关键有状态写触发 `onTimeoutSync()` 权威状态对账（如 M6 `MsgMpwExecuteWarOperation` 触发 `SyncWar`，其余有状态写按需 `ReadResource.invalidate(..., { refetch: true })`）。
+  - **写超时统一丢弃与兜底对账（`onTimeoutSync` 仅活连超时触发）**：`RpcCallOptions` 提供 `onTimeoutSync?: () => void`；写请求在途达 `8–10s` 由 `Networks_Manager` 调用单飞心跳探活（半开连接约 `13s` 触发 `forceReconnect()`），若撑满 `30s` / `60s` 超时则直接从 `_pendingRequests` 删除并零解码丢弃迟到回包（杜绝僵尸 UI 劫持）；**仅在连接仍存活但请求超时时**触发 `onTimeoutSync()` 权威状态对账（如 M6 `MsgMpwExecuteWarOperation` 触发 `SyncWar`；断线场景不调 `onTimeoutSync()`，统一交由重连 + 自动登录恢复钩子处理）。
 - **按需领域命令封装**：仅含领域逻辑或状态更新（SHA-1、Gzip、`innerWar`、闭包 `apply`）时封装 `*Model.ts`/`*Commands.ts`；~79 个纯无状态透传命令不双包，旧 `*Proxy` 与未来 React 直调强类型 `Networks_Rpc.call`。
 
 ```ts
@@ -730,7 +697,7 @@ export interface RpcCallOptions<
     R = void,
 > extends Omit<Networks_Manager.RequestOptions, "onResponseCommit"> {
     readonly apply?         : SyncApply<K, R>;
-    /** 仅当关键有状态写请求在超时（30s/60s）或提前探活触发断线后仍需权威对账时调用（如 SyncWar）。 */
+    /** 仅当关键有状态写请求在 WS 连接仍存活但超时（30s/60s）时触发权威对账（如 SyncWar）；断线场景交由重连自动登录后恢复。 */
     readonly onTimeoutSync? : () => void;
 }
 
@@ -917,7 +884,7 @@ export async function call(
     return await Networks_Manager.request(msgName as never, payload as never, {
         ...reqOptions,
         onResponseCommit : commit,
-        // 写请求在 8-10s 提前静默心跳探活；若仍撑满 30s/60s 超时则统一零解码丢弃，仅关键有状态写触发 onTimeoutSync 对账
+        // 写请求在 8-10s 触发单飞心跳探活；若连接仍存活但撑满 30s/60s 超时则零解码丢弃，仅关键有状态写触发 onTimeoutSync 对账
         onTimeoutSync    : onTimeoutSync == null
             ? undefined
             : () => {
@@ -1031,16 +998,16 @@ export function legacyModelCommand(
 | 里程碑 | 主题 | 后端范围 | 前端 `send` | `ReadResource`（升级 / 删 Barrier） | 旧壳（删 / 迁） |
 | :---: | :--- | :--- | :---: | :---: | :---: |
 | **M0** | Kestrel WS 传输现代化（**可独立上线**）+ `Twgs.Tests` | Kestrel `Http1AndHttp2` + `ListenAnyIP` + `/health` + `HostedService` 顺序 + `long _gateState` + 并发 `closeGracefully` + `BoundedChannel(512)`/`_queuedBytes` 16MB + 固定 `15s` WS 写超时 + `PeriodicTimer` + `Timer.cs` UTC + 建 `Twgs.Tests` | 0 | 0 | 0 |
-| **M1a** | 8B 无压缩帧头切流 + `NetEndpoints` / `RpcContext<TS>` + `RpcResult<TS>` + `NmhPublics` fallback + HTTP/2 中间件与 `/api/private/*` 底座 | 5 处 Proto（含 `httpAccessToken`，正常与 `isAutoRelogin` 均签发）+ `0000–0005` + `NetEndpoints.Generated.cs`（含过渡 `MessageContainer.toNetPacket()`）+ `NetHandlerRegistry` + 10 行 `NmhPublics` `switch (msgCode)` fallback（**280 个 `Nmh*.cs` 零改动**）+ 单一 `NetPacket`（无 `PooledPacket`）+ 100% Turn 锁内 `RpcReplyGrainCallFilter` + Kestrel HTTP/2 中间件（`CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge`、`AddResponseCompression`）与 `PrivateReadEndpoints.cs` 鉴权底座 + 前端 `WebsocketConnection`/`Manager`/`HttpClient.ts` | 0 | 0 | 0 |
+| **M1a** | `tw.v2` 协商切 8B 帧头 + `NetEndpoints` / `RpcContext<TS>` + 构造期编码 `RpcResult<TS>` + `NmhPublics` fallback + HTTP/2 `/api/public/*` 底座 | 4 处 Proto + `0000–0005` + `NetEndpoints.Generated.cs`（含过渡 `MessageContainer.toNetPacket()`）+ `NetHandlerRegistry`（`MsgCommonHeartbeat` `maxBurst: 3`）+ `Sec-WebSocket-Protocol: tw.v2` 协商与 v1 兼容分支 + 10 行 `NmhPublics` `switch (msgCode)` fallback（**280 个 `Nmh*.cs` 零改动**）+ 单一 `NetPacket`（无 `PooledPacket`）+ 构造期编码 `RpcResult<TS>` & 100% Turn 锁内 `RpcReplyGrainCallFilter` + Kestrel HTTP/2 `/api/public/*` 通用中间件（`CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge`、`AddResponseCompression`）+ 前端 `WebsocketConnection (tw.v2)`/`Manager`/`HttpClient.ts`（仅公开通道） | 0 | 0 | 0 |
 | **M1b** | 前端同步 RPC 底座、守卫式三阶段 Push 管线、`transport` 隔离与作用域 ESLint | 无 | 0 | 0 | 0 |
-| **M2 ⭐** | 纯 `ReadResource` + IDB v9 全表 `{ raw: true }` + `HttpClient` 首域 + 样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点；可独立上线】 | 一次性重写为 `RpcResult<TS>` `*Handlers.cs`（删本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；Login `isAutoRelogin` 均签发 `httpAccessToken` + 9 推、摘要标志位、Bug #1、单份规范缓存）；开放 `/api/public/normal-maps/*`（`GrainNormalMapManager` `_encodedBriefDataDict` + 短 TTL `brief-snapshot`）、`map-tag`、`users/public-info-batch` 与 `/api/private/mm/reviewing-maps` | 54 | 12 / 删 1 | 2 / 3 |
+| **M2 ⭐** | 纯 `ReadResource` + IDB v9 全表 `{ raw: true }`（删 `_cache`）+ `HttpClient` 首域 + 样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点；可独立上线】 | 一次性重写为 `RpcResult<TS>` `*Handlers.cs`（删本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；Login + 9 推、摘要标志位、Bug #1、单份规范缓存）；开放 `/api/public/normal-maps/*`（`GrainNormalMapManager` `_encodedBriefDataDict` + 懒缓存 `brief-snapshot`）、`map-tag`、`users/public-info-batch` | 54 | 12 / 删 1 | 2 / 3 |
 | **M3** | `Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GM`【可独立上线】 | 一次性纯返回 `*Handlers.cs` + `GrainChat*` + Bug #2/#3；开放并切 4 榜单到 `/api/public/*` | 26 | 5 / 0 | 0 / 6 |
 | **M4** | `Mcr` + `Mfr` + `Ccr`【可独立上线】 | 一次性房间 `RpcResult.WithPushes` `*Handlers.cs` + Bug #6 | 45 | 12 / 0 | 0 / 3 |
 | **M5** | `Mrr` + `Mmr` + `At` + `Atr`【可独立上线】 | 一次性 `RpcResult<TS>` `*Handlers.cs` + `GrainAutoTourney` + Bug #5；开放并切 4 公开锦标赛读到 `/api/public/*` | 42 | 13 / 0 | 0 / 4 |
-| **M6** | `Mpw` + `Ww` + `Replay`【可独立上线】 | `Immutable<WoContainer>` + 34 Executors `RpcResult.WithPushes`（`return` 前投递自动行动）+ Bug #4/#7；开放并切 `Replay`（短 TTL `info-snapshot` + LRU/single-flight）/ `CoStatistics` 到 `/api/public/*`、`ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay` 到 `/api/private/*` | 30 | 15 / 删 1 | 0 / 3 |
-| **M7** | `Spm` + `Me` + `Campaign` + `Cm`【可独立上线】 | 入参 `Immutable<T>` + `RpcResult.Ok(s)`；开放并切 Campaign 地图到 `/api/public/*`、`SpmSave`/`SpmSaveArray`/`SpmGetReplayData`/`MeMapData`/`MeMapDataArray` 到 `/api/private/*` | 44 | 14 / 删 3 | 0 / 4 |
-| **M8** | `RogueLike` + `Rm`【可独立上线】 | 入参 `Immutable<T>` + `RpcResult.Ok(s)`；开放并切 RogueLike 地图到 `/api/public/*`、`RlwSave` 到 `/api/private/*` + `onPushError` | 38 | 8 / 删 2 | 0 / 2 |
-| **M9** | 最终收口与全量验收 | 切 `StrictRequireRequestId = true`，`FreezeAndValidate(true)` 100% 覆盖；删空壳 `NmhPublics.cs`、`NetRequestLimiter.cs`、`MessageContainer.toNetPacket()`、fallback 与旧 `INetService.send` | 0 | 0 | 0 |
+| **M6** | `Mpw` + `Ww` + `Replay`【可独立上线】 | `Immutable<WoContainer>` + 34 Executors `RpcResult.WithPushes`（`return` 前投递自动行动）+ Bug #4/#7；开放并切 `Replay`（`info-bucket/{bucketId}` 按桶分帧解码 + LRU/single-flight）/ `CoStatistics` 到 `/api/public/*`（`ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay` 留守 Kestrel WS） | 30 | 15 / 删 1 | 0 / 3 |
+| **M7** | `Spm` + `Me` + `Campaign` + `Cm`【可独立上线】 | 入参 `Immutable<T>` + `RpcResult.Ok(s)`；开放并切 Campaign 地图到 `/api/public/*`（`SpmSave*`/`SpmGetReplayData`/`MeMapData*` 留守 Kestrel WS） | 44 | 14 / 删 3 | 0 / 4 |
+| **M8** | `RogueLike` + `Rm`【可独立上线】 | 入参 `Immutable<T>` + `RpcResult.Ok(s)`；开放并切 RogueLike 地图到 `/api/public/*`（`RlwSave` 留守 Kestrel WS）+ `onPushError` | 38 | 8 / 删 2 | 0 / 2 |
+| **M9** | 最终收口与全量验收 | 切 `StrictRequireRequestId = true`，`FreezeAndValidate(true)` 100% 覆盖；删 `tw.v2` 外的 v1 协商分支、空壳 `NmhPublics.cs`、`NetRequestLimiter.cs`、`MessageContainer.toNetPacket()`、fallback 与旧 `INetService.send` | 0 | 0 | 0 |
 | **合计** | **全仓覆盖** | **底座 + M2–M8 按域一次性写成终态（每个 Grain 只改 1 次，零二次重写）+ M9 收口** | **279 + 删 1 = 280** | **79 + 删 7 = 原 86** | **2 + 25 = 27** |
 
 ### 6.2 逐里程碑施工卡片
@@ -1049,23 +1016,23 @@ export function legacyModelCommand(
 - **改动**：按 4.4 迁至 Kestrel 原生 `WebSocket`（`ListenAnyIP`、`Http1AndHttp2`、`KeepAlive 20s/15s`、`GET /health`、`ShutdownTimeout = 10s`、`await app.RunAsync()` 修复 PM2 `SIGTERM`、**严格按 `Kestrel → UseOrleans → NetService` 注册 `HostedService`**）、`NetClientConnection`（`byte[4096]` + `PooledBufferWriter` + FIFO `BoundedChannel(512)` 与 **`_queuedBytes` 16 MB 双重背压 `abort()`** + **固定 `15s` WS 写超时** + 四态 `_closeState` + `CancelAfter(500ms)`）、`NetService`（`IHostedLifecycleService` + `long _gateState` + 并发 `closeGracefully()` + `PeriodicTimer`）与服务端 `Timer.cs`（直读 UTC 时间戳）；新建 `Twgs.Tests` xUnit 工程并加入 `TinyWarsGameServerCs.sln`。
 - **验收**：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`；`dotnet test Twgs.Tests --verbosity quiet`（覆盖分片重组、异常归还、`BoundedChannel(512)` 与 `_queuedBytes` 16 MB 触发 `abort()`、固定 `15s` 写超时、`HostedService` 逆序停服 Silo 仍存活、单原子门控并发停机与空载零等待、并发 `closeGracefully()`、`PeriodicTimer` 取消、`Timer.getCurrentTimestamp()` UTC 对齐、`updateOnLogout`、`/health == 200`）；旧客户端零改动连入验收。*建议先独立部署验证 TLS、反代与 PM2 10s 停机。*
 
-#### M1a · 8B 无压缩帧头、`NetEndpoints` / `RpcContext<TS>`、`RpcResult<TS>`、`NmhPublics` fallback 与 HTTP/2 底座
+#### M1a · `tw.v2` 协商切 8B 帧头、`NetEndpoints` / `RpcContext<TS>`、构造期编码 `RpcResult<TS>`、`NmhPublics` fallback 与 HTTP/2 `/api/public/*` 底座
 - **改动**：
-  - `TinyWarsExternals` 落地 3.2（5 处 Proto 含 `httpAccessToken` + `ProtoGenerator` 重编跑 `publish.bat`，生成 `NetEndpoints.Generated.cs` 含过渡期 `MessageContainer.toNetPacket()`）与 3.3（错误码 `0000–0005`）；
-  - 服务端落地 4.1–4.5（单一不可变 `NetPacket`、`RpcReplyTarget`、`PushInstruction`、`IRpcEmitResult`、单一 `RpcResult<TS>` 零委托/零反射/无冗余 `msgCode`、100% Turn 锁内单一分支 `RpcReplyGrainCallFilter`、泛型 **`RpcContext<TS>.dispatchAsync`**、正交 `INetService` 含 `reqId == 0` 过渡路径、`httpAccessToken` 内存会话表与吊销、`AddProtobufSerializer()`、`NetHandlerRegistry` + 单调时钟双桶限流 + 10 步统一入口严格 `flags & 0xFC == 0`）；
+  - `TinyWarsExternals` 落地 3.2（4 处 Proto + `ProtoGenerator` 重编跑 `publish.bat`，生成 `NetEndpoints.Generated.cs` 含过渡期 `MessageContainer.toNetPacket()`）与 3.3（错误码 `0000–0005`）；
+  - 服务端落地 4.1–4.5（单一不可变 `NetPacket`、`RpcReplyTarget`、`PushInstruction`、`IRpcEmitResult`、单一 `Payload` 构造期编码 `RpcResult<TS>`、100% Turn 锁内单一分支 `RpcReplyGrainCallFilter`、泛型 **`RpcContext<TS>.dispatchAsync`**、正交 `INetService` 含 `reqId == 0` 过渡路径、`AddProtobufSerializer()` 仅服务大入参 `Immutable<TC>`、`NetHandlerRegistry` 含 `MsgCommonHeartbeat` `maxBurst: 3` + 单调时钟双桶限流 + `Sec-WebSocket-Protocol: tw.v2` 协商与 v1 过渡分支 + 10 步统一入口严格 `flags & 0xFC == 0`）；
   - 仓库外临时脚本将 814 处 `createNetPacket()` → `toNetPacket()` 并删 `MessageContainerAccessor.cs`；**保持全部 280 个旧 `Nmh*.cs` 零改动**，仅将 `NmhPublics.cs`（346 行）改为 `switch (msgCode)` + `cSpan` fallback，并删 487 死项在 `NetRequestLimiter.cs` 中的条目；
-  - 装好 Kestrel HTTP/2 中间件底座（`UseForwardedHeaders` + `CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge(24h)`、`AddResponseCompression`）与 `PrivateReadEndpoints.cs` 鉴权中间件底座（Bearer `httpAccessToken` + `Cache-Control: no-store`）；
-  - 前端删 487 死项，落地 `Logger.checkIsLogEnabled()`、`HttpClient.ts`（含 `httpAccessToken == null` 映射 `"disconnected"`）、`WebsocketConnection.ts`（8B 无压缩头 + `(flags & 0xFC) === 0` 校验）与纯净 `Manager.ts`（含 `onAnyPush`、`8–10s` 提前静默心跳探活、超时统一零解码丢弃、M1–M8 `reqId === 0` 限流静音、DEV `__TW_NET_INSPECTOR__` 与 `@deprecated send`）。
-- **验收**：核查两份 `publish.bat` 全量日志与生成 diff；`dotnet build` + `dotnet test Twgs.Tests`（**验证 `NetHandlerRegistry` 重复注册/互斥选项/`maxBurst < 1` 校验及 `migrated ∪ fallback == AllRequestMsgCodes`；验证 `RpcContext<TS>`/`RpcResult<TS>` 编译期拒绝错配 `TS`/`Task`/`Task<bool>`；真实单进程 Orleans Silo 验证：100% Grain RPC 经 `ctx.dispatchAsync` 在 Turn 内严格保序 `burst=2`、`RequestContext.Remove` 零泄漏、`IsSuccess == false` 集中抑制其他标签页推送、Grain 抛异常不发出任何包、单读者 `SendLoopAsync` `> 4 KB` 局部租借归还、`httpAccessToken` 正常与 `isAutoRelogin` 签发/验证/断线吊销、及 `reqId == 0` 过渡路径**）；客户端 `npm run check`、`HttpClient` 单测、适配 3 个引用 `MessageContainer.ts` 的测试（`infra-batch1`、`network-lang-store`、`notifications-dispatcher` L705）并完成 8B 帧头冒烟。
+  - 装好 Kestrel HTTP/2 `/api/public/*` 通用中间件底座（`UseForwardedHeaders` + `CF-Connecting-IP` 限流、`AddCors` + `SetPreflightMaxAge(24h)`、`AddResponseCompression`）；
+  - 前端删 487 死项，落地 `Logger.checkIsLogEnabled()`、`HttpClient.ts`（仅公开 `/api/public/*` 纯 `GET`，无 Auth/Cookie）、`WebsocketConnection.ts`（`new WebSocket(url, "tw.v2")` + 8B 帧头 + `(flags & 0xFC) === 0` 校验）与纯净 `Manager.ts`（含 `onAnyPush`、单飞 `8–10s` 提前心跳探活钩子、超时统一零解码丢弃且断线不调 `onTimeoutSync`、M1–M8 `reqId === 0` 限流静音、DEV `__TW_NET_INSPECTOR__` 与 `@deprecated send`）。
+- **验收**：核查两份 `publish.bat` 全量日志与生成 diff；`dotnet build` + `dotnet test Twgs.Tests`（**验证 `tw.v2` 协商与老客户端 v1 兼容路径、`NetHandlerRegistry` 重复注册/互斥选项/`maxBurst < 1` 校验、`MsgCommonHeartbeat` `maxBurst: 3` 及 `migrated ∪ fallback == AllRequestMsgCodes`；验证 `RpcContext<TS>`/`RpcResult<TS>` 编译期拒绝错配 `TS`/`Task`/`Task<bool>`；真实单进程 Orleans Silo 验证：构造期编码 `RpcResult<TS>` 对非 Filter 调用方无活可变对象泄漏、100% Grain RPC 经 `ctx.dispatchAsync` 在 Turn 内严格保序 `burst=2`、`RequestContext.Remove` 零泄漏、`IsSuccess == false` 集中抑制其他标签页推送、Grain 抛异常不发出任何包、单读者 `SendLoopAsync` `> 4 KB` 局部租借归还、及 `reqId == 0` 过渡路径**）；客户端 `npm run check`、`HttpClient` 单测、适配 3 个引用 `MessageContainer.ts` 的测试（`infra-batch1`、`network-lang-store`、`notifications-dispatcher` L705）并完成 `tw.v2` 8B 帧头冒烟。
 
 #### M1b · 前端同步 RPC 底座、守卫式三阶段 Push 管线、`transport` 隔离、桥接层与作用域 ESLint
-- **改动**：落地 `Retry.ts`（支持 WS 与 HTTP `429 Retry-After`）、`LegacyEventSink.ts`、`Rpc.ts`（`registerCommitter` + `registerPushRoute` + **`_migratedPushMsgSet` 门控** + **`errorCode === 0` 守卫与 `onPushError`** + 兜底 `onTimeoutSync` + `onPushEffect` + `SyncApply<K, R>`）、`DomainReadModelRegistry` 按 `transport: "ws" | "http-public" | "http-private"` 隔离断线/登出中止、`LegacyCommandBridge.ts`（`LegacyUiShell` 注入 sink；`legacyModelCommand` 任意 `NetworkRequestError` 均派发 `failedEvent`）；更新 `AppCore.ts`（断线/登出清空 `httpAccessToken`）、`src/internal.ts`、`AGENTS.md` 禁手改清单；配置 `eslint.config.ts` 开启 `no-floating-promises` + `no-misused-promises` 覆盖 `src/networks/**`、`src/appSessions/AppCore.ts`。*至此 M1 底座可前后端同步上线。*
-- **验收**：`npm run check` + ESLint + 单测覆盖 **`_migratedPushMsgSet` 未迁移域零提前/零双派发**、**带非零 `errorCode` 纯推送仅进 `onPushError` 不发成功事件**、**写请求 `8–10s` 提前探活与 `30s`/`60s` 超时零解码丢弃且不误触发僵尸提交、仅关键写触发 `onTimeoutSync`**、`DomainReadModelRegistry` 断线/登出绝不中止 `"http-public"`、`registerCommitter`（重复抛错/退订）、三阶段 Push 顺序与单次 `emitCommitted`、先删 pending 再 `onResponseCommit`、`LegacyEventSink` 抛错隔离、TS 类型拒绝 `async apply`、`maxAutoRetryWaitMs` fail-fast、M1–M8 `reqId === 0` 静音、`forceReconnect()`、DEV 环形缓冲、`LEGACY_EVENT_NAME_OVERRIDES` 7 项、`legacyModelCommand` 全错误解锁，及 `internal-modules`、`app-core-bootstrap`。
+- **改动**：落地 `Retry.ts`（支持 WS 与 HTTP `429 Retry-After`）、`LegacyEventSink.ts`、`Rpc.ts`（`registerCommitter` + `registerPushRoute` + **`_migratedPushMsgSet` 门控** + **`errorCode === 0` 守卫与 `onPushError`** + 活连超时 `onTimeoutSync` + `onPushEffect` + `SyncApply<K, R>`）、`DomainReadModelRegistry` 按 `transport: "ws" | "http-public"` 隔离断线/登出中止、`LegacyCommandBridge.ts`（`LegacyUiShell` 注入 sink；`legacyModelCommand` 任意 `NetworkRequestError` 均派发 `failedEvent`）；更新 `AppCore.ts`、`src/internal.ts`、`AGENTS.md` 禁手改清单；配置 `eslint.config.ts` 开启 `no-floating-promises` + `no-misused-promises` 覆盖 `src/networks/**`、`src/appSessions/AppCore.ts`。*至此 M1 底座可按后端先发、前端后发独立上线。*
+- **验收**：`npm run check` + ESLint + 单测覆盖 **`_migratedPushMsgSet` 未迁移域零提前/零双派发**、**带非零 `errorCode` 纯推送仅进 `onPushError` 不发成功事件**、**单飞写请求 `8–10s` 提前探活（`0000` 限流不重连、仅 `timeout` 重连）、`30s`/`60s` 超时零解码丢弃且断线瞬间不触发 `onTimeoutSync`、仅活连关键写超时触发 `onTimeoutSync`**、`DomainReadModelRegistry` 断线/登出绝不中止 `"http-public"`、`registerCommitter`（重复抛错/退订）、三阶段 Push 顺序与单次 `emitCommitted`、先删 pending 再 `onResponseCommit`、`LegacyEventSink` 抛错隔离、TS 类型拒绝 `async apply`、`maxAutoRetryWaitMs` fail-fast、M1–M8 `reqId === 0` 静音、`forceReconnect()`、DEV 环形缓冲、`LEGACY_EVENT_NAME_OVERRIDES` 7 项、`legacyModelCommand` 全错误解锁，及 `internal-modules`、`app-core-bootstrap`。
 
-#### M2 · ⭐ 纯 `ReadResource`、IDB v9 全表 `{ raw: true }`、`HttpClient` 首域与样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点；可独立上线】
-- **后端**：`Misc`/`User`/`NormalMap`/`Mm` **一次性**重写为终态纯返回 `*Handlers.cs`（`reg.Map(NetEndpoints.MsgXxx, ...)` + `RpcContext<TS>` + `RpcResult<TS>`）并删除本域旧 `Nmh*.cs`、`NmhPublics` 分支与 `NetRequestLimiter` 条目；多标签页写（含下沉的 `NmhUserSetNickname`）返回 `RpcResult.WithPushes`；Login（正常与 `isAutoRelogin == true`）均签发 `httpAccessToken` 并先 `reply` 再按需发 9 推、`getPublicInfoRawBytes()` + `getPublicInfo()` + `_invalidatePublicInfoCache()`、`PhMapNormalMapBriefData` 标志位、Bug #1；**`GrainNormalMapManager` 启动期一次 `StoreForMapExtraData.getAllDataDict()` 构建内存 `_encodedBriefDataDict`（变更由 `GrainNormalMap` 同步回写）**；**同步开放 `/api/public/normal-maps/*`（短 TTL `brief-snapshot`、`brief-batch`、`{id}/brief`、`{id}/raw`、`enabled-versions`）、`/api/public/map-tag`、`/api/public/users/public-info-batch` 与 `/api/private/mm/reviewing-maps`**。
-- **前端**：落地 5.3（**纯零依赖 `ReadResource.ts` + ~20 行 `fromLegacyAccessor` + 按 `transport` 隔离的上层 `defineDomainReadResource` + `mutationEpoch` 摘除在途且保护 `force: "restart"`** + `hydrate`、`IndexedDbAccessor.ts` 新增 `Store1.setMany` / 补齐 `onversionchange` / 禁用 10 个大 Blob `_cache`、**保持 IDB v9 不升版本号，全部 19 个 Store 统一 `{ raw: true }` 惰性裸存并兼容读取旧 Gzip**、`KeyedWriteBehindQueue`、`createVersionedIdbFetcher`、`RpcReadResource.ts`）；`UserPublicInfoResource`（微批 `0ms` 排序 `GET ?ids=`）、`NormalMap` 公开读（冷启动 `enabled-versions` + 短 TTL `brief-snapshot` **并行 1 RTT** + `setMany` + 增量 `brief-batch`，`isLocalFresh` 含 `getHasMrwFogRule() != null`）与 `Mm` 审核列表切换 **`HttpClient`**；有状态写配 `onTimeoutSync`；删 `TimerProxy.ts`、`gameConfigs/Gateway.ts`，3 旧壳入 `internalLegacy.ts`；5.4 单点 `registerCommitter`；落地无漂移 `TimerModel.ts`；删 7 死 `Msg*Failed`，仅留 `MsgUserSetDiscordInfoFailed`；扩围 ESLint。
-- **验收**：`dotnet build` + `dotnet test Twgs.Tests`（Login `isAutoRelogin` `httpAccessToken` 与 9 推顺序、Filter 内 `syncOtherTabs` 零乱序、Bug #1、`GrainNormalMapManager` 零激活 `GrainNormalMap` 服务 `brief-snapshot`/`brief-batch`/`brief`、`CF-Connecting-IP` 限流与 `SetPreflightMaxAge`）；`npm run check` + ESLint + `read-resource`（含无全局副作用、`mutationEpoch` 摘除在途阻断 `coalesce`、保护 `force: "restart"`、`defineDomainReadResource`、`fromLegacyAccessor`）/`auth-user-store`/`domain-read-models-m3`/`app-core-bootstrap` + 全链路联调（**验证浏览器 → 边缘走通 `h2`/`h3` 且同源零 `OPTIONS` 预检、保持 IDB v9 多标签页零 `onblocked`、旧 Gzip 兼容可读且新写 `{ raw: true }`、冷启动 1 RTT 无主线程 `pako.deflate`、Blob 淘汰可 GC、`online`/后台切回探活与时钟零漂移**）；**停下待用户验收/独立上线后推进 M3–M8**。
+#### M2 · ⭐ 纯 `ReadResource`、IDB v9 全表 `{ raw: true }`（删 `_cache`）、`HttpClient` 首域与样板域（`Misc`/`Users`/`NormalMap`/`Mm`）【评审停靠点；可独立上线】
+- **后端**：`Misc`/`User`/`NormalMap`/`Mm` **一次性**重写为终态纯返回 `*Handlers.cs`（`reg.Map(NetEndpoints.MsgXxx, ...)` + `RpcContext<TS>` + `RpcResult<TS>`）并删除本域旧 `Nmh*.cs`、`NmhPublics` 分支与 `NetRequestLimiter` 条目；多标签页写（含下沉的 `NmhUserSetNickname`）返回 `RpcResult.WithPushes`；Login 先 `reply` 再按需发 9 推、`getPublicInfoRawBytes()` + `getPublicInfo()` + `_invalidatePublicInfoCache()`、`PhMapNormalMapBriefData` 标志位、Bug #1；**`GrainNormalMapManager` 启动期一次 `StoreForMapExtraData.getAllDataDict()` 构建内存 `_encodedBriefDataDict` 并懒缓存预编码 `_encodedBriefSnapshot`（变更由 `GrainNormalMap` 同步回写并标脏快照）**；**同步开放 `/api/public/normal-maps/*`（`brief-snapshot`、`brief-batch`、`{id}/brief`、`{id}/raw`、`enabled-versions`）、`/api/public/map-tag`、`/api/public/users/public-info-batch`**（`MmGetReviewingMaps` 留守 Kestrel WS）。
+- **前端**：落地 5.3（**纯零依赖 `ReadResource.ts` + ~20 行 `fromLegacyAccessor` + 按 `transport: "ws" | "http-public"` 隔离的上层 `defineDomainReadResource` + `mutationEpoch` 摘除在途且保护 `force: "restart"`** + `hydrate`、`IndexedDbAccessor.ts` 新增 `Store1.setMany` / 补齐 `onversionchange` / **彻底删除 `Store1`/`Store2` 的 `_cache` 与 `_hasCalledGetAllData`**、**保持 IDB v9 不升版本号，全部 19 个 Store 统一 `{ raw: true }` 惰性裸存并兼容读取旧 Gzip**、`KeyedWriteBehindQueue`、`createVersionedIdbFetcher`、`RpcReadResource.ts`）；`UserPublicInfoResource`（微批 `0ms` 排序 `GET ?ids=`）、`NormalMap` 公开读（先查 `getAllDataCount()`：热客户端直走 `enabled-versions` + `brief-batch`，冷启动/大缺口并行 `enabled-versions` + `brief-snapshot` + `setMany`；`isLocalFresh` 含 `getHasMrwFogRule() != null`）切换 **`HttpClient`**；有状态写配活连超时 `onTimeoutSync`；删 `TimerProxy.ts`、`gameConfigs/Gateway.ts`，3 旧壳入 `internalLegacy.ts`；5.4 单点 `registerCommitter`；落地无漂移 `TimerModel.ts`（单飞心跳探活）；删 7 死 `Msg*Failed`，仅留 `MsgUserSetDiscordInfoFailed`；扩围 ESLint。
+- **验收**：`dotnet build` + `dotnet test Twgs.Tests`（Login 9 推顺序、Filter 内 `syncOtherTabs` 零乱序、Bug #1、`GrainNormalMapManager` 零激活 `GrainNormalMap` 服务 `brief-snapshot`/`brief-batch`/`brief`、`CF-Connecting-IP` 限流与 `SetPreflightMaxAge`）；`npm run check` + ESLint + `read-resource`（含无全局副作用、`mutationEpoch` 摘除在途阻断 `coalesce`、保护 `force: "restart"`、`defineDomainReadResource`、`fromLegacyAccessor`）/`auth-user-store`/`domain-read-models-m3`/`app-core-bootstrap` + 全链路联调（**验证浏览器 → 边缘走通 `h2`/`h3` 且公开 `GET` 零 `OPTIONS` 预检、保持 IDB v9 多标签页零 `onblocked`、删 `_cache` 后登出无残留且 Blob 可 GC、旧 Gzip 兼容可读且新写 `{ raw: true }`、冷/热启动分流无主线程 `pako.deflate`、`online`/后台切回单飞探活与时钟零漂移**）；**停下待用户验收/独立上线后推进 M3–M8**。
 
 #### M3 · `Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GM`【可独立上线】
 - **改动**：6 域后端**一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；多标签页写与 `GrainChat*` 返回 `RpcResult.WithPushes`、Bug #2/#3）；**开放并切 4 榜单到 `/api/public/*`（规范 `MsgXxx.S` 字节直出）**；前端迁 6 域、5 `ReadResource`、6 旧壳入 `internalLegacy.ts`（`MsgGmSetUserPrivilege` 迁 `Users_Model.init()`）；有状态写配 `onTimeoutSync`；扩围 ESLint。
@@ -1080,19 +1047,19 @@ export function legacyModelCommand(
 - **验收**：`dotnet build` + `dotnet test Twgs.Tests`（Filter 顺序、`exeAtSet*` 顺序与 Bug #5）；`npm run check` + ESLint + `internal-modules`、`domain-read-models-*` + 冒烟。
 
 #### M6 · `Mpw` + `Ww` + `Replay`【可独立上线】
-- **改动**：`GrainMpwWar` + 34 Executors **一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；入参 `Immutable<WoContainer>`、返回 `RpcResult.WithPushes<MsgMpwExecuteWarOperation.Types.S>`，**在 `return` 前直接投递 `checkAndHandleAutoActionRecursively()`**；修 Bug #4 与 **Bug #7** `GrainReplayManager.cs:109-115`）；**开放并切 `ReplayData`（LRU + single-flight）、`ReplayInfo`（短 TTL `info-snapshot` 并行 `versions` 1 RTT）、`ReplayVersions`、`CoStatistics` 到 `/api/public/*`；开放并切 `ContinueWar`、`WatchContinueWar`、`SyncWar`、`HalfwayReplay` 到 `/api/private/*`**；前端迁 3 域与 15 `ReadResource`（`ReplayInfoResource` 拆 `_replayInfoArrayAccessor`；**`MsgMpwExecuteWarOperation` 配置 `onTimeoutSync` 兜底触发 `SyncWar`**；`HandleBoot` 显式传 `suppressErrorToast: true`；`updateOnMsgMpwCommonBroadcastGameStart` 走 `onPushEffect`；先迁 25 个 `Requesting*.ts`、`WarSessionController.ts`、`Users_Model`）；3 旧壳入 `internalLegacy.ts`，删 3 死 `MsgMpw*Failed`；Barrier `6→5`；扩围 ESLint。
-- **验收**：`dotnet build` + `dotnet test Twgs.Tests`（入参零 `Clone()`、迷雾视角、`ExcludeRequesterConnection`、Op N/N+1 顺序且无 `RequestContext` 泄漏、Replay single-flight 防穿透、Bug #4 与 Bug #7）；`npm run check` + ESLint + `internal-modules`、`active-war-store`、`war-session-controller`、`domain-read-models-*` + `/api/private/*`（`ContinueWar`/`SyncWar`/`HalfwayReplay`）与写超时触发 `SyncWar` 联调。
+- **改动**：`GrainMpwWar` + 34 Executors **一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；入参 `Immutable<WoContainer>`、返回 `RpcResult.WithPushes<MsgMpwExecuteWarOperation.Types.S>`，**在 `return` 前直接投递 `checkAndHandleAutoActionRecursively()`**；修 Bug #4 与 **Bug #7** `GrainReplayManager.cs:109-115`）；**开放并切 `ReplayData`（LRU + single-flight）、`ReplayInfo`（按 1,000 条区间分桶 `info-bucket/{bucketId}`，源站懒缓存 + 客户端 IDB 存量门控与按桶分帧解码 `setMany`）、`ReplayVersions`、`CoStatistics` 到 `/api/public/*`**（`ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay` 留守 Kestrel WS）；前端迁 3 域与 15 `ReadResource`（`ReplayInfoResource` 拆 `_replayInfoArrayAccessor`；**`MsgMpwExecuteWarOperation` 配置活连超时 `onTimeoutSync` 兜底触发 `SyncWar`**；`HandleBoot` 显式传 `suppressErrorToast: true`；`updateOnMsgMpwCommonBroadcastGameStart` 走 `onPushEffect`；先迁 25 个 `Requesting*.ts`、`WarSessionController.ts`、`Users_Model`）；3 旧壳入 `internalLegacy.ts`，删 3 死 `MsgMpw*Failed`；Barrier `6→5`；扩围 ESLint。
+- **验收**：`dotnet build` + `dotnet test Twgs.Tests`（入参零 `Clone()`、迷雾视角、`ExcludeRequesterConnection`、Op N/N+1 顺序且无 `RequestContext` 泄漏、Replay 分桶缓存与 single-flight 防穿透、Bug #4 与 Bug #7）；`npm run check` + ESLint + `internal-modules`、`active-war-store`、`war-session-controller`、`domain-read-models-*` + `info-bucket` 分帧冷启动与写超时触发 `SyncWar`（且断线不触发）联调。
 
 #### M7 · `Spm` + `Me` + `Campaign` + `Cm`【可独立上线】
-- **改动**：4 域后端**一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；上传大入参 `Immutable<T>`，出参 `RpcResult.Ok(s)`）；**开放并切 Campaign 地图 RawData 到 `/api/public/*`；开放并切 `SpmSave`、`SpmSaveArray`、`SpmGetReplayData`、`MeMapData`、`MeMapDataArray` 读到 `/api/private/*`**；前端迁 4 域、14 `ReadResource`（写大包上传 `timeoutMs: 60_000` 并配 `onTimeoutSync`、`MeModel`/`SpmModel` 同步捕获 `userId`、增量更新改 `updateIfPresent`），拆 3 Barrier（`5→2`）；先迁 `BwCursorView.ts`、`WarSessionController.ts`、`MapPreviewActions.ts`，4 旧壳入 `internalLegacy.ts`；扩围 ESLint。
+- **改动**：4 域后端**一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；上传大入参 `Immutable<T>`，出参 `RpcResult.Ok(s)`）；**开放并切 Campaign 地图 RawData 到 `/api/public/*`**（`SpmSave*`/`SpmGetReplayData`/`MeMapData*` 留守 Kestrel WS）；前端迁 4 域、14 `ReadResource`（写大包上传 `timeoutMs: 60_000` 并配 `onTimeoutSync`、`MeModel`/`SpmModel` 同步捕获 `userId`、增量更新改 `updateIfPresent`），拆 3 Barrier（`5→2`）；先迁 `BwCursorView.ts`、`WarSessionController.ts`、`MapPreviewActions.ts`，4 旧壳入 `internalLegacy.ts`；扩围 ESLint。
 - **验收**：`dotnet build` + `dotnet test Twgs.Tests`；`npm run check` + ESLint + `internal-modules`、`single-player-dual-wars`、`domain-read-models-*`。
 
 #### M8 · `RogueLike` + `Rm`【可独立上线】
-- **改动**：2 域后端**一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；上传 `RlwSave` 入参 `Immutable<T>`，出参 `RpcResult.Ok(s)`）；**开放并切 RogueLike 地图 RawData 到 `/api/public/*`；开放并切 `RlwSave` 读到 `/api/private/*`**；前端迁 2 域、8 `ReadResource`（同步捕获 `userId`、保持两阶段过关与 `saveWar`、`MsgRlwLevelClearValidated` 错误走 **`onPushError`**），拆 2 Barrier（`2→0`）；迁 `SpwTopPanel.ts:326`、`SpwWarMenuPanel.ts:175`、`AutoWarOpManager.ts:175` 失败恢复链；2 旧壳入 `internalLegacy.ts`，删 4 死 `MsgRlw*Failed`；扩围 ESLint。
+- **改动**：2 域后端**一次性**重写为终态纯返回 `*Handlers.cs`（删除本域 `Nmh*.cs`/`NmhPublics` 分支/`NetRequestLimiter` 条目；上传 `RlwSave` 入参 `Immutable<T>`，出参 `RpcResult.Ok(s)`）；**开放并切 RogueLike 地图 RawData 到 `/api/public/*`**（`RlwSave` 留守 Kestrel WS）；前端迁 2 域、8 `ReadResource`（同步捕获 `userId`、保持两阶段过关与 `saveWar`、`MsgRlwLevelClearValidated` 错误走 **`onPushError`**），拆 2 Barrier（`2→0`）；迁 `SpwTopPanel.ts:326`、`SpwWarMenuPanel.ts:175`、`AutoWarOpManager.ts:175` 失败恢复链；2 旧壳入 `internalLegacy.ts`，删 4 死 `MsgRlw*Failed`；扩围 ESLint。
 - **验收**：`dotnet build` + `dotnet test Twgs.Tests`；`npm run check` + ESLint + `internal-modules`、`roguelike-*`、`domain-read-models-*`。
 
 #### M9 · 最终收口与全量验收
-- **改动**：服务端切 `StrictRequireRequestId = true`，`NetHandlerRegistry.FreezeAndValidate(requireFullCoverage: true)` 强制校验 100% `AllRequestMsgCodes` 覆盖；删空壳 `NmhPublics.cs`、`NetRequestLimiter.cs`、`MessageContainer.toNetPacket()`、fallback 分支与旧 `INetService.send(...)`（并评估是否退役冗余 WS 大包读处理器或保留作兜底）；客户端删 `Networks_Manager.send()`/`getMessageName()`、`reqId === 0` 限流静音分支、**`_migratedPushMsgSet` 门控**、`fromLegacyAccessor`、`CachedDataAccessor.ts`、`DomainReadModelRegistry.registerBarrierAccessor`；合并 `cached-data-accessor.test.mjs` 入 `read-resource.test.mjs` 并删旧文件；更新相关测试与 `AGENTS.md`/`.agents/skills/`。
+- **改动**：服务端切 `StrictRequireRequestId = true`，`NetHandlerRegistry.FreezeAndValidate(requireFullCoverage: true)` 强制校验 100% `AllRequestMsgCodes` 覆盖；删 `tw.v2` 外的 v1 协商分支、空壳 `NmhPublics.cs`、`NetRequestLimiter.cs`、`MessageContainer.toNetPacket()`、fallback 分支与旧 `INetService.send(...)`；客户端删 `Networks_Manager.send()`/`getMessageName()`、`reqId === 0` 限流静音分支、**`_migratedPushMsgSet` 门控**、`fromLegacyAccessor`、`CachedDataAccessor.ts`、`DomainReadModelRegistry.registerBarrierAccessor`；合并 `cached-data-accessor.test.mjs` 入 `read-resource.test.mjs` 并删旧文件；更新相关测试与 `AGENTS.md`/`.agents/skills/`。
 - **全量门禁**：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` + `dotnet test Twgs.Tests --verbosity quiet`（280 条协议 100% 静态注册覆盖、零 Legacy）；前端 `npm run check`、`npx eslint`（非 legacy 全覆盖）、`npm run build`、全量 `npm test`（终态 `83/58/25/79/0`、`Msg*Failed` 仅余 4 个）。
 
 ---
@@ -1104,16 +1071,16 @@ export function legacyModelCommand(
 | 里程碑 | 状态 | 备注 / 提交记录 |
 | :---: | :---: | :--- |
 | M0 · Kestrel WS 传输现代化（可独立上线）+ `Twgs.Tests` | `[ ]` | `HostedService` 顺序 + `app.RunAsync()` + `long _gateState` + `_queuedBytes` 16MB + 固定 `15s` 写超时 + `PeriodicTimer` + `Timer.cs` UTC |
-| M1a · 8B 无压缩帧头 + `NetEndpoints` / `RpcContext<TS>` + `RpcResult<TS>` + HTTP/2 底座 | `[ ]` | 5 处 Proto（`httpAccessToken` 正常与 `isAutoRelogin` 均签发）+ `NetHandlerRegistry`（280 `Nmh*.cs` 不动）+ 单一 `NetPacket` + `CF-Connecting-IP`/`Cors`/`PrivateReadEndpoints` + 提前探活 |
-| M1b · 前端同步 RPC 底座、守卫式三阶段 Push、`transport` 隔离与 ESLint | `[ ]` | `_migratedPushMsgSet` + `errorCode===0`/`onPushError` + `onTimeoutSync` + `DomainReadModelRegistry` 通道隔离 + `SyncApply` + `legacyModelCommand` |
-| M2 ⭐ · 纯 `ReadResource` + IDB v9 全表 `{ raw: true }` + HTTP 首域 + 样板域 | `[ ]` | `defineDomainReadResource` + `GrainNormalMapManager` 内存摘要 + 短 TTL `brief-snapshot` 并行 1 RTT + `ReviewingMaps` + Bug #1；停靠验收 |
+| M1a · `tw.v2` 协商切 8B 帧头 + `NetEndpoints` / `RpcContext<TS>` + 构造期编码 `RpcResult<TS>` | `[ ]` | 4 处 Proto + `tw.v2` 协商 + `NetHandlerRegistry`（心跳 `maxBurst: 3`）+ 单一 `Payload` `RpcResult<TS>` + HTTP/2 `/api/public/*` 底座 |
+| M1b · 前端同步 RPC 底座、守卫式三阶段 Push、`transport` 隔离与 ESLint | `[ ]` | `_migratedPushMsgSet` + `errorCode===0`/`onPushError` + 活连超时 `onTimeoutSync` + `transport: "ws" \| "http-public"` + `SyncApply` + `legacyModelCommand` |
+| M2 ⭐ · 纯 `ReadResource` + IDB v9 全表 `{ raw: true }`（删 `_cache`）+ HTTP 首域 + 样板域 | `[ ]` | `defineDomainReadResource` + `GrainNormalMapManager` 懒缓存 `brief-snapshot` + 冷/热存量门控 + 单飞心跳探活 + Bug #1；停靠验收 |
 | M3 · `Chat`/`Broadcast`/`ChangeLog`/`Mail`/`Lb`/`GM` | `[ ]` | 一次性纯返回 `*Handlers.cs` + 4 榜单 `/api/public/*` + `GrainChat*` + Bug #2/#3 |
 | M4 · `Mcr`/`Mfr`/`Ccr` | `[ ]` | 一次性房间 `RpcResult.WithPushes` `*Handlers.cs` + Bug #6 |
 | M5 · `Mrr`/`Mmr`/`At`/`Atr` | `[ ]` | 一次性 `RpcResult<TS>` `*Handlers.cs` + 4 公开锦标赛 `/api/public/*` + Bug #5 |
-| M6 · `Mpw`/`Ww`/`Rw` | `[ ]` | `Immutable<WoContainer>` + 34 Executors `return` 前投递 + `ContinueWar`/`SyncWar`/`HalfwayReplay` `/api/private/*` + Bug #4/#7 |
-| M7 · `Spm`/`Me`/`Campaign`/`Cm` | `[ ]` | 入参 `Immutable<T>` + Campaign `/api/public/*` + `SpmSave*`/`SpmGetReplayData`/`MeMapData*` `/api/private/*` |
-| M8 · `RogueLike`/`Rm` | `[ ]` | 入参 `Immutable<T>` + RogueLike `/api/public/*` + `RlwSave` `/api/private/*` + `onPushError` |
-| M9 · 最终收口与全量验收 | `[ ]` | 开 `StrictRequireRequestId` + `FreezeAndValidate(true)`，删 `NmhPublics.cs`/`NetRequestLimiter.cs`/`MessageContainer.toNetPacket()`/过渡层 |
+| M6 · `Mpw`/`Ww`/`Rw` | `[ ]` | `Immutable<WoContainer>` + 34 Executors `return` 前投递 + `info-bucket/{bucketId}` 按桶分帧解码 + Bug #4/#7（私有快照留守 WS） |
+| M7 · `Spm`/`Me`/`Campaign`/`Cm` | `[ ]` | 入参 `Immutable<T>` + Campaign `/api/public/*`（`SpmSave*`/`MeMapData*` 留守 WS） |
+| M8 · `RogueLike`/`Rm` | `[ ]` | 入参 `Immutable<T>` + RogueLike `/api/public/*` + `onPushError`（`RlwSave` 留守 WS） |
+| M9 · 最终收口与全量验收 | `[ ]` | 开 `StrictRequireRequestId` + `FreezeAndValidate(true)`，删 v1 协商分支/`NmhPublics.cs`/`NetRequestLimiter.cs`/`MessageContainer.toNetPacket()`/过渡层 |
 
 ### 7.2 新会话启动提示词模板
 
@@ -1121,10 +1088,10 @@ export function legacyModelCommand(
 
 ### 7.3 精简避坑清单
 
-- **Kestrel HTTP/2 + WS 双通道与 Cloudflare**：`ListenAnyIP(port)` 配 `HttpProtocols.Http1AndHttp2`（**注意明文上游如本地 `DevelopmentA` 或纯 HTTP Nginx 反代会降级为 HTTP/1.1，M2 必在浏览器验收边缘 `h2`/`h3`**）；推荐用 Cloudflare Origin Rules / Nginx 把 `/api/*` 反代至**同源**归零 CORS 预检（独立子域必配 `SetPreflightMaxAge(24h)` 与排序 `GET ?ids=`）；**`AddRateLimiter` 必经 `UseForwardedHeaders` + `CF-Connecting-IP` 分区**，否则会把 Cloudflare 边缘节点限死；`brief-snapshot`/`info-snapshot` 用短 TTL 粗桶（`max-age=300, s-maxage=300`）并与实时版本接口并行 1 RTT 拉齐，绝不绑定每次战局/评分都变的精确版本号；`GrainNormalMapManager` 启动期一次加载 `MapExtraData` 直出全量地图摘要，零激活 800 个 `GrainNormalMap`；带 `?v=` 必校验 `v == currentVersion` 才发 `immutable`（否则 `no-store` 防投毒）；边缘 Brotli/Gzip 优先于 Kestrel 动态压缩；**`Program.cs` 必按 `Kestrel → UseOrleans → NetService` 顺序注册**并调 `await app.RunAsync()`；`long _gateState` + 并发 `closeGracefully()`；`BoundedChannel(512)` **叠加精确 `_queuedBytes` 16 MB 字节预算**（`TryWrite` 失败必回滚）；卸载全部大读后 WS 写超时固定 `15s`；`Timer.getCurrentTimestamp()` 必直读 UTC。
-- **`NetEndpoints` + `RpcContext<TS>` 真编译期类型安全（零编译器插件）**：`ProtoGenerator` 生成强类型 `NetEndpoint<TC, TS>` 与过渡期 `MessageContainer.toNetPacket()`，`NetHandlerRegistry.Map` 绑定 `Func<TC, RpcContext<TS>, Task>`，**编译期真封死 `msgCode`/`TC`/`TS` 错配（Bug #5/#7）及错返/漏返**；`FreezeAndValidate()` 启动校验重复注册、互斥选项、`maxBurst < 1` 与（M9 起）100% 覆盖；M1a–M8 未迁移消息直走 `NmhPublics` `switch (msgCode)` fallback，**绝不对 280 个旧 `Nmh*.cs` 做二次机械重写**。
-- **单份规范 `MsgXxx.S` 缓存 + 全量私有大读 `/api/private/*`**：WS `flags` Bits `2..7` 恒为 `0`（零自定义帧内压缩、零主线程解压、零 `PooledPacket` 与引用计数）；13 个缓存 Grain 仅存**单份 `MsgXxx.S` `ReadOnlyMemory<byte>`**（10 个公开域 16 处直供 `/api/public/*`，绝不同时存 `MsgXxx.S` + 裸领域结构）；全部私有大读（含 `ContinueWar`/`WatchContinueWar`/`SyncWar`/`HalfwayReplay`/`SpmSave*`/`SpmGetReplayData`/`MeMapData*`/`RlwSave`/`MmGetReviewingMaps`）经登录内存态 `httpAccessToken` 走 `/api/private/*`（`Cache-Control: no-store`，**`isAutoRelogin == true` 同样必签发新 token**，断线/登出/踢线立即吊销，token 为空时客户端映射 `"disconnected"`，绝不写 Cookie / `localStorage`）。
-- **100% Turn 锁内 `RpcReplyGrainCallFilter` 与单一 `RpcResult<TS>`**：**严禁把 `RpcReplyTarget` / `connectionId` / `INetService` 回包 / `Action` 委托塞进 Grain 签名或返回对象**，也**严禁把可变 `IMessage` 引用跨线程丢进发送泵**；Handler 统一经 **`ctx.dispatchAsync`** 派发，Filter 在 `await context.Invoke()` 前移除 `RequestContext`（不加 `ConfigureAwait(false)`），返回后以单一 `if (context.Result is IRpcEmitResult emit)` 用 `target.ExpectedMsgCode` 构造 `NetPacket` → `reply` → `IsSuccess ? syncOtherTabs` → `pushes`；`GrainMpwWar` 在 `return` 前直接投递 `checkAndHandleAutoActionRecursively()`；过渡期 `target.RequestId == 0` 跳过 `tryMarkReplied(0)` 改走 `FrameKind.Push`。
-- **前端 `Networks_Rpc` 守卫与写超时提前探活丢弃**：M1b–M8 必保留 `_migratedPushMsgSet` 门控防旧 `send()` 回包双派发；Phase 1/2 必先校验 `getResponseErrorCode(data) === 0`（失败纯推送如 `MsgRlwLevelClearValidated` 仅走 `onPushError`）；**禁止实现迟到写回包僵尸提交**——写请求在途 `8–10s` 提前静默发 `3–5s` 心跳探活，超时 `30s`/`60s` 后直接删除并零解码丢弃迟到回包，仅关键有状态写触发 `onTimeoutSync`；`dispatchDecoded` 先删 `_pendingRequests` 再同步 commit；`SyncApply` 双重静态禁 `async`。
-- **纯 `ReadResource`、`transport` 隔离与保持 IDB v9 全表 `{ raw: true }`（不引 TanStack）**：`ReadResource.ts` 保持零全局副作用；上层 `defineDomainReadResource` 强制传 `transport: "ws" | "http-public" | "http-private"`，**断线/登出绝不中止 `"http-public"` CDN 下载**；用 ~20 行 `fromLegacyAccessor` 过渡；`mutationEpoch` 递增时摘除 `_inFlightMap` 并 `abort()`（保护显式 `force: "restart"` 不被更早竞态 Push 吞掉）；禁用 10 个大 Blob `Store1/Store2._cache`；**保持 IDB 版本 `9`（绝不升 v10 防多标签页 `onblocked` 白屏），全部 19 个 Store 统一 `{ raw: true }` 惰性裸存并兼容读取旧 Gzip（含 `StoreSpmWarSaveSlotFullData` 双重 Gzip）**，补齐 `database.onversionchange`；`NormalMapBriefData` `isLocalFresh` 必查 `getHasMrwFogRule() != null`；`KeyedWriteBehindQueue` 同步捕获 `userId`；`getSnapshot` 禁重排 LRU。
+- **Kestrel HTTP/2 `/api/public/*` + WS `tw.v2` 协商与 Cloudflare**：`ListenAnyIP(port)` 配 `HttpProtocols.Http1AndHttp2`（**注意明文上游如本地 `DevelopmentA` 或纯 HTTP Nginx 反代会降级为 HTTP/1.1，M2 必在浏览器验收边缘 `h2`/`h3`**）；`/api/public/*` 保持纯 `GET` 简单请求天然零 `OPTIONS` 预检（同时推荐 Cloudflare Origin Rules / Nginx 同源反代共享 HTTP/2 连接；注意 `SetPreflightMaxAge` 缓存键含完整 URL + query string，对参数化路径无效）；**`AddRateLimiter` 必经 `UseForwardedHeaders` + `CF-Connecting-IP` 分区**，否则会把 Cloudflare 边缘节点限死；`brief-snapshot`（~800 张地图）由 `GrainNormalMapManager` 懒缓存预编码字节（短 TTL `max-age=300`），`ReplayInfo`（最高 10,000 条）按固定 ID 区间分桶 `info-bucket/{bucketId}`（历史满桶长 TTL、尾桶短 TTL，每桶懒缓存预编码字节），绝不每次回源全量序列化 10,000 条；`GrainNormalMapManager` 启动期一次加载 `MapExtraData` 直出全量地图摘要，零激活 800 个 `GrainNormalMap`；带 `?v=` 必校验 `v == currentVersion` 才发 `immutable`（否则 `no-store` 防投毒）；边缘 Brotli/Gzip 优先于 Kestrel 动态压缩；**`Program.cs` 必按 `Kestrel → UseOrleans → NetService` 顺序注册**并调 `await app.RunAsync()`；`long _gateState` + 并发 `closeGracefully()`；`BoundedChannel(512)` **叠加精确 `_queuedBytes` 16 MB 字节预算**（`TryWrite` 失败必回滚）；WS 写超时固定 `15s`；`Timer.getCurrentTimestamp()` 必直读 UTC；M1a 必用 `Sec-WebSocket-Protocol: tw.v2` 协商切流，避免老标签页/APK 死循环重连。
+- **`NetEndpoints` + `RpcContext<TS>` 真编译期类型安全（零编译器插件）**：`ProtoGenerator` 生成强类型 `NetEndpoint<TC, TS>` 与过渡期 `MessageContainer.toNetPacket()`，`NetHandlerRegistry.Map` 绑定 `Func<TC, RpcContext<TS>, Task>`，**编译期真封死 `msgCode`/`TC`/`TS` 错配（Bug #5/#7）及错返/漏返**；`FreezeAndValidate()` 启动校验重复注册、互斥选项、`maxBurst < 1` 与（M9 起）100% 覆盖；`MsgCommonHeartbeat` 必配 `maxBurst: 3`（退役历史 `burst = 1`）；M1a–M8 未迁移消息直走 `NmhPublics` `switch (msgCode)` fallback，**绝不对 280 个旧 `Nmh*.cs` 做二次机械重写**。
+- **单份规范 `MsgXxx.S` 缓存与拒绝双轨私有 HTTP**：WS `flags` Bits `2..7` 恒为 `0`（零自定义帧内压缩、零主线程解压、零 `PooledPacket` 与引用计数）；13 个缓存 Grain 仅存**单份 `MsgXxx.S` `ReadOnlyMemory<byte>`**（10 个公开域 16 处直供 `/api/public/*`，绝不同时存 `MsgXxx.S` + 裸领域结构）；11 个私有大读统一留守 Kestrel WS（零 CDN 收益、避开 CORS preflight 与 HTTP `GET` 副作用；如需下行压缩仅用 Kestrel 原生 `permessage-deflate` + `DisableServerContextTakeover = true`，并对 `< 4 KB` 及敏感认证帧强制 `WebSocketMessageFlags.DisableCompression`）。
+- **100% Turn 锁内构造期编码 `RpcResult<TS>` 与 `RpcReplyGrainCallFilter`**：**严禁把 `RpcReplyTarget` / `connectionId` / `INetService` 回包 / `Action` 委托塞进 Grain 签名或返回对象**，也**严禁在 `RpcResult<TS>` 中存活的可变 `IMessage` 引用**；`RpcResult.Ok`/`WithPushes` 构造期即同步 `ToByteArray()` 存单一 `ReadOnlyMemory<byte> Payload`（免疫 HTTP/Grain 间/单测等非 Filter 调用方跨线程竞争）；Handler 统一经 **`ctx.dispatchAsync`** 派发，Filter 在 `await context.Invoke()` 前移除 `RequestContext`（不加 `ConfigureAwait(false)`），返回后以单一 `if (context.Result is IRpcEmitResult emit)` 用 `target.ExpectedMsgCode` 构造 `NetPacket` → `reply` → `IsSuccess ? syncOtherTabs` → `pushes`；`GrainMpwWar` 在 `return` 前直接投递 `checkAndHandleAutoActionRecursively()`；过渡期 `target.RequestId == 0` 跳过 `tryMarkReplied(0)` 改走 `FrameKind.Push`。
+- **前端 `Networks_Rpc` 守卫与写超时单飞探活丢弃**：M1b–M8 必保留 `_migratedPushMsgSet` 门控防旧 `send()` 回包双派发；Phase 1/2 必先校验 `getResponseErrorCode(data) === 0`（失败纯推送如 `MsgRlwLevelClearValidated` 仅走 `onPushError`）；**禁止实现迟到写回包僵尸提交**——写请求在途 `8–10s` 经**单飞心跳探活**检测（仅 `timeout` 触发 `forceReconnect()`，`0000` 限流绝不重连），超时 `30s`/`60s` 后直接删除并零解码丢弃迟到回包，**`onTimeoutSync` 仅在连接仍存活超时时触发（断线瞬间绝不调用，交由重连自动登录后恢复）**；`dispatchDecoded` 先删 `_pendingRequests` 再同步 commit；`SyncApply` 双重静态禁 `async`。
+- **纯 `ReadResource`、`transport` 隔离与保持 IDB v9 全表 `{ raw: true }`（彻底删 `_cache`，不引 TanStack）**：`ReadResource.ts` 保持零全局副作用；上层 `defineDomainReadResource` 强制传 `transport: "ws" | "http-public"`，**断线/登出绝不中止 `"http-public"` CDN 下载**；用 ~20 行 `fromLegacyAccessor` 过渡；`mutationEpoch` 递增时摘除 `_inFlightMap` 并 `abort()`（保护显式 `force: "restart"` 不被更早竞态 Push 吞掉）；**彻底删除 `Store1`/`Store2` 的 `_cache` 与 `_hasCalledGetAllData`**（全 19 表统一由 `ReadResource` 作唯一 L1 缓存，根除登出残留与漏禁 Store）；冷/热启动先查 `getAllDataCount()` 分流，`ReplayInfo` 按桶分帧解码 + `setMany`；**保持 IDB 版本 `9`（绝不升 v10 防多标签页 `onblocked` 白屏），全部 19 个 Store 统一 `{ raw: true }` 惰性裸存并兼容读取旧 Gzip（含 `StoreSpmWarSaveSlotFullData` 双重 Gzip）**，补齐 `database.onversionchange`；`NormalMapBriefData` `isLocalFresh` 必查 `getHasMrwFogRule() != null`；`KeyedWriteBehindQueue` 同步捕获 `userId`；`getSnapshot` 禁重排 LRU。
 - **生成与环境规则**：改 `ProtoGenerator/index.ts` 先重编 `index.js` 再跑 `publish.bat` 并核 diff；`CommonProto.proto` 禁整读、`reserved` 仅数字；禁手改生成产物；PowerShell 5.1 用 `;` 不用 `&&`/`||`；临时迁移脚本放仓库外用后删除；后端回归测试统一进 `Twgs.Tests`；未要求勿 stage/commit。
