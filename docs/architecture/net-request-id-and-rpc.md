@@ -1,6 +1,6 @@
 # TinyWars WebSocket 6 字节帧头（`requestId` + `msgCode`）与全链路 RPC 改造规格与里程碑蓝图
 
-> **文档用途**：本文档为 TinyWars 跨三仓实施 **WebSocket 6 字节小端传输帧头 `[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][C / S 裸 Protobuf 字节]`（彻底将 `MessageContainer` 移出线缆）+ `ProtoGenerator` 双端代码生成（前端 `src/networks/NetProtocolMap.ts` 直接 `c.encode()` / `S.decode(body)`，生产包零 `MessageContainer.ts` / 292 个 `Msg*` 壳类；服务端 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 280 路 `O(1)` `switch` 编译期强校验 100% 零遗漏，取代手写分发与运行时反射单测）+ 后端 `Orleans.Runtime.RequestContext` 隐式匹配（仅校验 `ExpectedMsgCode`，移除 `MsgCommonError` 隐式放行，`tryConsumePendingReply` 为唯一正确性防线，`RequestContext.Remove` 仅作为同执行流减负优化）+ 入口 `WebSocketMessageCombinator` 分片重组（防代理分片大包超时，带最大消息上限）与 `O(1)` 读 6B 头直达生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)`（零手写 Protobuf 线缆解析，未知/纯推送/解析失败前置 `0004` 拒收）+ 连接级 `_pendingReplies`（$O(1)$ 断线清理 + 单连接在途并发上限 `0005`）+ `_limiterLock` + `BoundedChannel` 单消费者发送泵（区分 `closeGracefully()` / `abort()` / `onTransportClosed()`；停服广播与排空等待迁入 `IHostedService.StopAsync()` 后再 `await _webSocketService.StopAsync()`；全尺寸统一单 `WSDataFrame` 直发，取消 `<=64KB ArrayPool` / `>64KB 两段零拷贝`）+ 前端 `Networks_Manager.request()` + 强类型 `onPush(msgName, cb)` + `decodeResponsePayload` `try/catch` 防护 + 独立 `Networks_Retry`（含 `0005` 退避重试 + 后台 RPC 并发闸门防冷缓存 `Promise.all` 打爆限流/上限，非末次尝试自动抑制 Toast，不对 15s `timeout` 5 连重试）+ 外置声明式 `Networks_RpcReadResource` 收口 78 处网络读模型样板与旧 Egret `afterCommit` 兼容层 + 统一纯 `createReadResource` 状态机（内置同帧 `forceNew` 防刷新风暴合并、暴露 `getCacheKey` 适配 React `useSyncExternalStore`，并在 M9 退役 `CachedDataAccessor`）+ 取消 M0 机械重命名、消除 27 个手写透传 `*Gateway.ts` 与 82 个纯无状态写命令冗余包装（推广 `legacyRpcCommand`，既有旧壳 2 删 + 25 退化为 `internalLegacy.ts` 薄兼容壳，123 个旧面板零改动）** 的唯一权威技术规格与多里程碑执行蓝图。后续任意新会话只需结合根目录 `AGENTS.md` 及 `.agents/skills/`（`tinywars-proto-config-pipeline`、`tinywars-local-dev`）阅读本文档，即可按里程碑 **M1–M9** 独立施工与验收。
+> **文档用途**：本文档为 TinyWars 跨三仓实施 **WebSocket 6 字节小端传输帧头 `[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][C / S 裸 Protobuf 字节]`（彻底将 `MessageContainer` 移出线缆）+ `ProtoGenerator` 三产物代码生成（前端 `src/networks/NetProtocolMap.ts` 直接 `c.encode()` / `S.decode(body)` 并跳过生成 `MessageContainer.ts` / 292 个 `Msg*.ts` 壳文件，源码与生产包均零死外壳；服务端 `Twgs.Common/src/Proto/NetPacket.Generated.cs` 生成单遍 `FromContainer` 与 292 个强类型 `s.toNetPacket()`，零 `CodedInputStream` 剥壳；服务端 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 280 路 `O(1)` `switch` 编译期强校验 100% 零遗漏并预留 `Dispatch<TRes>` 双签名演进）+ 后端 `Orleans.Runtime.RequestContext` 隐式匹配（仅校验 `ExpectedMsgCode`，移除 `MsgCommonError` 隐式放行，`tryConsumePendingReply` 为唯一正确性防线，`RequestContext.Remove` 仅作为同执行流减负优化，`broadcast` / 批量 `send` 循环外提读取一次上下文）+ 入口 `WebSocketMessageCombinator` 分片重组（防代理分片大包超时，带最大消息上限）与 `O(1)` 读 6B 头直达生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)`（零手写 Protobuf 线缆解析，未知/纯推送/解析失败前置 `0004` 拒收）+ 连接级 `_pendingReplies`（$O(1)$ 断线清理 + 单连接在途并发上限 `0005`）+ `_limiterLock` + `BoundedChannel` 单消费者发送泵（构造直持 `IHttpSessionClient`/`IWebSocket` 引用 + `Interlocked` `_closeState` 四态原子防并发关闭，区分 `closeGracefully()` / `abort()` / `onTransportClosed()`；`Program.cs` 将 `AddHostedService<NetService>` 移至 `.UseOrleans(...)` 之后保证逆序停机先广播与排空再停 Silo，停服中 `OnWebSocketReceived` 仅静默丢弃禁止裸 `SafeCloseAsync()`；全尺寸统一单 `WSDataFrame` 直发，取消 `<=64KB ArrayPool` / `>64KB 两段零拷贝`）+ 前端 `Networks_Manager.request()` + 强类型 `onPush(msgName, cb)` + `decodeResponsePayload` `try/catch` 防护 + `AppCore.ts` `unhandledrejection` 豁免 `NetworkRequestError` + 独立 `Networks_Retry`（`0000`/`0001`/`0005` 退避重试 + `createTokenBucketPacer` 令牌桶速率整形 + 仅包单次 `request()` 尝试的并发闸门防队头阻塞与重入死锁，非末次尝试自动抑制 Toast，不对 15s `timeout` 5 连重试；并从 `NormalMapBriefData` 新增 `hasMrwFogRule`/`hasMrwNonFogRule` 治本消除冷缓存 `RawData` 拉取风暴）+ 外置声明式 `Networks_RpcReadResource` 收口 78 处网络读模型样板与旧 Egret `afterCommit` 兼容层 + 统一纯 `createReadResource` 状态机（显式 `coalesce` / `restart` 刷新策略取代隐式微任务 `_currentTick`、暴露 `getCacheKey` 适配 React `useSyncExternalStore`，并在 M9 退役 `CachedDataAccessor`）+ 取消 M0 机械重命名、消除 27 个手写透传 `*Gateway.ts` 与 82 个纯无状态写命令冗余包装（推广 `legacyRpcCommand`，既有旧壳 2 删 + 25 退化为 `internalLegacy.ts` 薄兼容壳，123 个旧面板零改动）** 的唯一权威技术规格与多里程碑执行蓝图。后续任意新会话只需结合根目录 `AGENTS.md` 及 `.agents/skills/`（`tinywars-proto-config-pipeline`、`tinywars-local-dev`）阅读本文档，即可按里程碑 **M1–M9** 独立施工与验收。
 >
 > **远期背景**：仓库计划接入 **React + Tailwind** 渲染非棋盘 UI（不做 URL 路由），Egret 仅保留战局棋盘与地图预览渲染。施工期间不并行开发其他功能、不中途上线，完工后前后端与协议统一上线，因此以架构纯净、改动面最小、领域层零污染为最高准则，同时确保每个里程碑都可独立编译、测试与运行。
 >
@@ -19,17 +19,23 @@
    - 所有 WebSocket 二进制帧统一采用固定 6 字节小端帧头：`[uint32 requestId (4B LE)][uint16 msgCode (2B LE)][raw C 或 S protobuf bytes]`（上行载荷为裸 `MsgXxx.C` 字节，下行载荷为裸 `MsgXxx.S` 字节）。`msgCode` 复用 `MessageContainer` 的字段号（当前全仓最大值 `584`，远低于 `uint16` 上限 `65535`）；去掉两层嵌套的 `MessageContainer` / `MsgXxx` tag+length 后，每个帧比 `[4B][MessageContainer]` 方案还净省 2–6 字节。
    - `requestId == 0` 专留服务端主动推送（以及 M1–M8 过渡期前端旧 `Networks_Manager.send()`）；客户端 `request()` 上行维护全局单调自增 `uint32`（初始 `1`，回绕 `0xFFFFFFFF -> 1`，严格跳过 `0`，**严禁在重连/销毁连接时重置**）。
    - `NetMessage.MessageContainer` **不新增** `requestId` 字段，仅在 `.proto` 中继续充当 `msgCode` 注册表，**不再在线缆上传输**。
-   - `CommonProto.proto` 在 M1 仅做两处精准改动：
+   - `CommonProto.proto` 在 M1 做三处精准改动：
      1. 消除全仓唯一“ACK + 异步推 N 单包”的查询特例：`MsgUserGetPublicInfoArray.S` 新增 `repeated User.UserPublicInfo userPublicInfoArray = 3;`，直接随响应返回数组。
      2. 退役无后端 handler 的死协议 `MsgGmDeleteSpmAllScoreAndReplay`：`MessageContainer` 中将字段 `487` 改为 `reserved 487;` 并删除对应 message 定义（同步清理后端 `NetRequestLimiter` 孤儿限流项及前端 `UserGameManagementPanel._btnDeleteAllSpmRank`），使 M1 只需生成一次 Proto 且自动生成的 `NmhPublics.Generated.cs` 100% 编译通过。
-   - **M1 扩展 `ProtoGenerator/index.ts`，一次性新增双端代码生成**：
-     1. **前端 `generateFilesForNetProtocolMap()`** -> 生成扁平的 `src/networks/NetProtocolMap.ts`（与 `MessageCodes.ts` 同级，在 `src/internal.ts` 中导出为 `Networks_NetProtocolMap` 且位于 `Networks_Manager` 之前，**零 `../internal.ts` 导入**）：
-        - 扁平 `NetRequestMap`（生成期直接剔除 10 个无 `C` 的纯推送消息）、扁平 `NetResponseMap` 与 `DecodedNetResponse`（`sData` 恒非空）；
-        - $O(1)$ 强类型 `encodeRequestPayload(msgName, payload)` 返回 `{ msgCode, payload: cMessage.encode() }`，同时支持 `C` Protobuf 实例（`instanceof ProtoSchemaBase`）与 `CJson`，彻底省掉双层 `writer.fork().ldelim()`、`new MessageContainer()` 292 字段初始化与 `as any` 反射；
-        - 对称 $O(1)$ `decodeResponsePayload(msgCode: number, body: Uint8Array): DecodedNetResponse | null`：直接 `RESPONSE_CODEC_MAP[msgCode].decode(body)`，无外/内层 tag 循环。
-        - **取消原 `ViteClientSchemaGenerator` 对 `MessageContainer` 的 `_activeMessageData` 魔改**：`Manager.ts` 与 `WebsocketConnection.ts` 不再导入 `MessageContainer.ts` 或 `MsgMpwCommonHandleBoot.ts`，生产构建由 Vite 自动 **tree-shake 掉整份 `MessageContainer.ts`（约 570 KB）与 292 个 `Msg*.ts` 壳文件（约 1,336 KB）**。
-     2. **服务端 `generateFilesForServerNmhDispatch()`** -> 生成 `../../../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`（全仓 280 个 `Nmh*.cs` 实测 100% 遵循统一扩展方法签名 `this MsgXxx.Types.C action, INetService, IClusterClient, string`，包括 3 个使用 `using RequestType = ...` 别名的 `NmhMm*` 文件）：自动生成按 `ushort msgCode` 分发的 280 路 `O(1)` `switch`；日后在 `CommonProto.proto` 新增带 `C` 消息若漏写 `Nmh*` handler，**编译阶段直接报错**，比运行时反射覆盖单测更强、更早。
-     - `src/networks/NetProtocolMap.ts` 与 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 均列入禁止手改的生成产物清单（同步更新 `AGENTS.md`）。
+     3. 治本消除冷缓存排位图筛选风暴：`Map.NormalMapBriefData` 新增两个无 `[default = false]` 的可空布尔字段 `hasMrwFogRule = 12` 与 `hasMrwNonFogRule = 13`（利用 edition `2024` 显式存在性识别老客户端 IDB 缓存缺失），M2 起 `NormalMapModel.getNormalMapIdArrayForRankedMatch(hasFog)` 优先读取摘要标志位而无需全量拉取 `MapRawData`。
+   - **M1 扩展 `ProtoGenerator/index.ts`，一次性升级双端代码生成（三产物 + 跳过前端 293 个死外壳）**：
+     1. **前端 `generateFilesForNetProtocolMap()` + 跳过 `MessageContainer.ts` / 292 个 `Msg*.ts` 外壳生成**：
+        - 在 `ViteClientSchemaGenerator` 中直接跳过生成 `MessageContainer.ts`（约 570 KB）与 292 个外层 `Msg*.ts` 壳文件（约 1,336 KB），仅保留 `MsgXxx/C.ts` 与 `MsgXxx/S.ts`（全仓 `src/` 与 `tests/` 除 `Manager.ts` 与 `WebsocketConnection.ts` 外零引用这些外壳），生成时同步清理旧遗留外壳文件；不仅生产包零死代码，开发态 `tsc --noEmit`、IDE TSServer 与目录文件数也在 M1 立刻瘦身。
+        - 生成扁平的 `src/networks/NetProtocolMap.ts`（与 `MessageCodes.ts` 同级，在 `src/internal.ts` 中导出为 `Networks_NetProtocolMap` 且位于 `Networks_Manager` 之前，**零 `../internal.ts` 导入**）：
+          - 扁平 `NetRequestMap`（生成期直接剔除 10 个无 `C` 的纯推送消息）、扁平 `NetResponseMap` 与 `DecodedNetResponse`（`sData` 恒非空）；
+          - $O(1)$ 强类型 `encodeRequestPayload(msgName, payload)` 返回 `{ msgCode, payload: cMessage.encode() }`，同时支持 `C` Protobuf 实例（`instanceof ProtoSchemaBase`）与 `CJson`，彻底省掉双层 `writer.fork().ldelim()`、`new MessageContainer()` 292 字段初始化与 `as any` 反射；
+          - 对称 $O(1)$ `decodeResponsePayload(msgCode: number, body: Uint8Array): DecodedNetResponse | null`：直接 `RESPONSE_CODEC_MAP[msgCode].decode(body)`，无外/内层 tag 循环。
+        - **取消原 `ViteClientSchemaGenerator` 对 `MessageContainer` 的 `_activeMessageData` 魔改**。
+     2. **服务端 `generateFilesForServerNetPacket()`** -> 生成 `../../../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs`：
+        - 生成单遍 `NetPacket.FromContainer(MessageContainer msg)`（直接定位唯一非空字段并调用 `s.encode()`，零 `CodedInputStream`、零外壳编码、零死前缀；若 `S == null` 则 `Debug.Assert` 报错并返回无效空包）；
+        - 同时为全部 292 个 `S` 类型生成 1 行编译期强类型扩展方法 `public static NetPacket toNetPacket(this NetMessage.Types.MsgXxx.Types.S s)`，取代不安全的 `NetPacket.Create<T>(ushort msgCode, T sMsg)`，编译期 100% 杜绝 `msgCode` 与 `S` 错配。
+     3. **服务端 `generateFilesForServerNmhDispatch()`** -> 生成 `../../../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`（全仓 280 个 `Nmh*.cs` 实测 100% 遵循统一扩展方法签名 `this MsgXxx.Types.C action, INetService, IClusterClient, string`，包括 3 个使用 `using RequestType = ...` 别名的 `NmhMm*` 文件）：自动生成按 `ushort msgCode` 分发的 280 路 `O(1)` `switch`；日后在 `CommonProto.proto` 新增带 `C` 消息若漏写 `Nmh*` handler，**编译阶段直接报错**；并通过 `Dispatch` / `Dispatch<TRes>` 重载为后续新增或重构的纯 1:1 接口预留**显式返回 `Task<MsgXxx.Types.S>`** 能力（彻底摆脱隐式 `RequestContext`）。
+     - `src/networks/NetProtocolMap.ts`、`Twgs.Common/src/Proto/NetPacket.Generated.cs` 与 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 均列入禁止手改的生成产物清单（同步更新 `AGENTS.md`）。
 2. **后端 `Orleans.Runtime.RequestContext` + 仅校验 `ExpectedMsgCode` + 连接级单次原子销账（零领域层签名污染）**：
    - **必须使用 `Orleans.Runtime.RequestContext`**（**严禁使用裸 `AsyncLocal`**，后者无法稳定跨 Orleans Grain 激活边界传播），键值为 `[Immutable, GenerateSerializer] public sealed record RpcReplyContext(string ConnectionId, uint RequestId, ushort ExpectedMsgCode)`（位于 `Twgs.Common/src/Net/RpcReplyContext.cs`）。
    - 保持全仓 **280 个 `Nmh` handler、226 个 `IGrain*` 方法、34 个 `Twgs.Common` 战局操作执行器与 822 处 `send()` 调用签名 100% 不变**，业务与战局模拟层对 `requestId` 完全无感知，后端改造在 **M1** 一次性闭环。
@@ -40,30 +46,32 @@
      3. **`msg.msgCode == ctx.ExpectedMsgCode`**（**严格唯一匹配，已移除 `MsgCommonError` 隐式放行**：实测全仓 280 个 `Nmh` 与 37 个 Grain 0 处业务代码发 `MsgCommonError`，仅 `NetService` 入口守卫显式调用 `connection.send(requestId, ...)`；移除隐式放行可封堵 fire-and-forget 继承 `RequestContext` 后的潜在劫持口）；
      4. `connection.tryConsumePendingReply(ctx.RequestId)` 返回 `true`（严格一次性原子销账，随即在当前执行流执行 `RequestContext.Remove(RpcReplyContext.Key)`，后续发包自动走 `0`）。
    - 提供显式 `INetService.push(...)` 重载（无视 `RequestContext` 恒以 `requestId = 0` 发送）以及 `RpcReplyContext.Suppress()` 作用域，**全仓仅需处理 4 处“主回包前同步 `await` 执行且可能向同连接发送相同 `msgCode`”的内部方法**：`GrainMpwWar.checkAndHandleAutoActionRecursively()` 与 `Grain{Mcr,Mfr,Ccr}Room._deleteRoom()`。
-3. **后端裸 `S` `NetPacket` + `BoundedChannel` 单消费者发送泵（三态生命周期 + `StopAsync` 排空）+ 单 `WSDataFrame` 直发 + `_limiterLock`**：
-   - 保留 **13** 个 Grain 中全部 **20** 处预编码缓存 `NetPacket` 字段/字典。全仓 `NetPacket` 仅由 `Utils.createNetPacket(MessageContainer)` 构造、仅由 `NetClientConnection` 消费，无落库或跨 Grain 传递；将其内部存储改为 **`(ushort msgCode, ReadOnlyMemory<byte> payload)`**（裸 `S` Protobuf 字节切片，无额外拷贝）。全部 **822** 处 `createNetPacket()` 调用点零改动：内部编码一次后用标准库 `Google.Protobuf.CodedInputStream`（`ReadTag`/`ReadLength`/`Position`）跳过外层 ~4–8B tag 做零拷贝切片；同时预留 `NetPacket.Create<T>(ushort msgCode, T sMsg)` 供后续新代码跳过 `MessageContainer` 对象分配。
+3. **后端生成版裸 `S` `NetPacket` + `BoundedChannel` 单消费者发送泵（直持连接引用 + `_closeState` 原子四态 + `UseOrleans` 后注册 `StopAsync` 排空）+ 单 `WSDataFrame` 直发 + `_limiterLock`**：
+   - 保留 **13** 个 Grain 中全部 **20** 处预编码缓存 `NetPacket` 字段/字典。全仓 `NetPacket` 仅由 `Utils.createNetPacket(MessageContainer)` 构造、仅由 `NetClientConnection` 消费，无落库或跨 Grain 传递；将其内部存储改为 **`(ushort msgCode, ReadOnlyMemory<byte> payload)`**（裸 `S` Protobuf 字节切片，无额外拷贝）。全部 **822** 处 `createNetPacket()` 调用点零改动：内部委托 `ProtoGenerator` 生成的 **`NetPacket.FromContainer(msg)`** 单遍定位唯一非空消息并直接调用 `s.encode()`（**0 次 `CodedInputStream`、0 外壳编码、缓存 `byte[]` 0 死前缀**，且 `S == null` 时 `Debug.Assert` 报错并返回无效空包）；同时生成 292 个强类型扩展方法 **`s.toNetPacket()`** 供后续新代码与缓存构造点直接省略 `new MessageContainer()` 与 `new MsgXxx()` 并编译期杜绝 `msgCode` 错配。
    - **修复 `checkAndUpdateLimiter` 既有并发数据竞争**：为每条 `NetClientConnection` 的限流桶读写加极轻的 per-connection `lock`，杜绝并发请求同时读写同一 `double[2]` 数组。
-   - 将 `NetClientConnection` 现有的 `ConcurrentQueue<byte[]> + _isSendingMsg`（在 `lock` 外清 `_isSendingMsg = false` 且不复查队列空，存在随机丢唤醒导致 RPC 超时的**既有致命竞态**）替换为 **`System.Threading.Channels.BoundedChannel`**（容量 `512` 或 `1024`，`SingleReader = true, SingleWriter = false`）单消费者发送泵；`send()` 使用非阻塞 `TryWrite`，写满即打 Warn 日志并调用 `abort()` 踢掉慢客户端/半开 TCP 连接以防 OOM。
-   - **区分 3 种连接生命周期方法**：
-     1. **`Task closeGracefully()`**（返回带超时的排空任务，用于停服维护通知、踢人等需送达末帧的场景）：只 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()`，由单一发送泵带短超时（1–2s）排空残余帧并在 `finally` 中唯一调用 `WebSocket.CloseAsync()`；
-     2. **`void abort()`**（慢连接队列满 / 心跳超时断链）：立即 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()` + 取消发送超时 CTS + 关 socket 打断阻塞中的 `SendAsync`；
-     3. **`void onTransportClosed()`**（`OnWebSocketClosed` 客户端被动断连时调用）：执行 `clearPendingReplies()` + `_sendChannel.Writer.TryComplete()` + 取消发送泵 CTS + `_combinator.Clear()`，确保发送泵立即退出而不滞留等待，且**不重复调用 `WebSocket.CloseAsync()`**。
-   - **停服广播与排空迁入 `IHostedService.StopAsync(CancellationToken)`**：修正现有 `NetService.cs:471-489` 在同步 `void OnStopping()` 里调用关闭后立即同步执行 `_webSocketService.Stop()` 导致停服通知截断的 Bug。在 `StopAsync` 中按严格顺序执行：`broadcast(MsgCommonServerDisconnect)` → 收集全部 `closeGracefully()` 任务 → `await Task.WhenAll(drainTasks).WaitAsync(TimeSpan.FromSeconds(2))`（捕获超时/取消）→ `await this._webSocketService.StopAsync()`（`Program.cs` 已 `await s_silo.StopAsync()`）。
-   - **已核查 `TouchSocket.Http 3.0.26` `InternalWebSocket.SendAsync` IL：统一单 `WSDataFrame` 直发，取消 `<=64KB ArrayPool` / `>64KB 两段零拷贝`**：实测 `IWebSocket.SendAsync(ReadOnlyMemory<byte>, bool)`（`<SendAsync>d__31`）内部每次都会 `new WSDataFrame()` 并 `AppendBinary`（拷贝第 1 次到 `ByteBlock`），随后在 `SendAsync(WSDataFrame, bool)`（`<SendAsync>d__32`）再次 `new ByteBlock(frame.MaxLength)` 调用 `BuildResponse`（拷贝第 2 次）。因此 `ArrayPool` 反而变成 **3 次拷贝**，两段分片既不是零拷贝也不是零 LOH，还多一次系统调用且存在中途失败污染 `InternalWebSocket.m_isCont` 的风险。发送泵对全尺寸包统一预分配 `ByteBlock(6 + payload.Length)` 构造单帧 `WSDataFrame`（写入 6B LE 帧头与 `payload.Span`）后一次 `await connection.WebSocket.SendAsync(frame, endOfMessage: true)` 发出。
+   - 将 `NetClientConnection` 现有的 `ConcurrentQueue<byte[]> + _isSendingMsg`（在 `lock` 外清 `_isSendingMsg = false` 且不复查队列空，存在随机丢唤醒导致 RPC 超时的**既有致命竞态**）替换为 **`System.Threading.Channels.BoundedChannel`**（容量 `512` 或 `1024`，`SingleReader = true, SingleWriter = false`）单消费者发送泵；构造时直接持有 `IHttpSessionClient`（或 `IWebSocket`）引用（省去每帧反查 `_httpService.TryGetClient`）；`send()` 使用非阻塞 `TryWrite`，写满即打 Warn 日志并调用 `abort()` 踢掉慢客户端/半开 TCP 连接以防 OOM。
+   - **用 `Interlocked` `_closeState` 四态原子状态机（`Open = 0 / GracefulDraining = 1 / Aborted = 2 / TransportClosed = 3`）协调 3 种连接生命周期方法与发送泵 `finally`**：保证 `WebSocket.CloseAsync()` 严格单次调用、绝不并发或重复关闭：
+     1. **`Task closeGracefully()`**（返回带超时的排空任务，用于停服维护通知、踢人等需送达末帧的场景）：CAS `Open -> GracefulDraining`，只 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()`，由单一发送泵带短超时（1–2s）排空残余帧并在 `finally` 中唯一调用 `WebSocket.CloseAsync()`；
+     2. **`void abort()`**（慢连接队列满 / 心跳超时断链）：CAS 至 `Aborted`（若非 `TransportClosed`），立即 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()` + 取消发送超时 CTS + 单次关 socket 打断阻塞中的 `SendAsync`；
+     3. **`void onTransportClosed()`**（`OnWebSocketClosed` 客户端被动断连时调用）：原子切为 `TransportClosed`，执行 `clearPendingReplies()` + `_sendChannel.Writer.TryComplete()` + 取消发送泵 CTS + `_combinator.Clear()`，确保发送泵立即退出而不滞留等待，且**不重复调用 `WebSocket.CloseAsync()`**。
+   - **停服广播与排空迁入 `IHostedService.StopAsync(CancellationToken)` 并修正 `Program.cs` 注册顺序**：修正现有 `NetService.cs:471-489` 在同步 `void OnStopping()` 里调用关闭后立即同步执行 `_webSocketService.Stop()` 导致停服通知截断的 Bug，**并修复 `Program.cs` 中 `AddHostedService<NetService>` 注册在 `.UseOrleans(...)` 之前导致的逆序停机冲突**——将 `AddHostedService<NetService>` 移至 `.UseOrleans(...)` 之后（另接 `.ConfigureServices(...)`），保证启动时 Orleans Silo 先就绪、**停机时 `NetService.StopAsync()` 第一个执行**：按严格顺序 `broadcast(MsgCommonServerDisconnect)` → 收集全部 `closeGracefully()` 任务 → `await Task.WhenAll(drainTasks).WaitAsync(TimeSpan.FromSeconds(2))`（捕获超时/取消）→ `await this._webSocketService.StopAsync()`，之后才停止 Orleans Silo。
+   - **已核查 `TouchSocket.Http 3.0.26` `InternalWebSocket.SendAsync` IL：统一单 `WSDataFrame` 直发，取消 `<=64KB ArrayPool` / `>64KB 两段零拷贝`**：实测 `IWebSocket.SendAsync(ReadOnlyMemory<byte>, bool)`（`<SendAsync>d__31`）内部每次都会 `new WSDataFrame()` 并 `AppendBinary`（拷贝第 1 次到 `ByteBlock`），随后在 `SendAsync(WSDataFrame, bool)`（`<SendAsync>d__32`）再次 `new ByteBlock(frame.MaxLength)` 调用 `BuildResponse`（拷贝第 2 次）。因此 `ArrayPool` 反而变成 **3 次拷贝**，两段分片既不是零拷贝也不是零 LOH，还多一次系统调用且存在中途失败污染 `InternalWebSocket.m_isCont` 的风险。发送泵对全尺寸包统一预分配 `ByteBlock(6 + payload.Length)` 构造单帧 `WSDataFrame`（写入 6B LE 帧头与 `payload.Span`）后一次 `await this._webSocket.SendAsync(frame, endOfMessage: true)` 发出。
 4. **后端入口守卫（`WebSocketMessageCombinator` 分片重组 + `O(1)` 读 6B 头 + 生成版 `NmhPublics`）**：
    - **入站分片重组与最大消息上限**：为每条 `NetClientConnection` 持有 `TouchSocket.Http.WebSockets.WebSocketMessageCombinator`（并设 `MaxInboundMessageBytes = 16 * 1024 * 1024`），在 `OnWebSocketReceived` 中同时处理 `WSDataType.Binary` 与 `WSDataType.Cont`——修复 `NetService.cs:696-708` 静默丢弃分片帧导致 Cloudflare 等代理分片大包上传（`SaveWar`/`MapRawData`）神秘超时的问题；超限直接清理组合器、回 `0004` 或 `abort()` 防 OOM。
    - **帧长校验与限流 $O(1)$ 读取**：要求 `span.Length >= 6`，直接 `BinaryPrimitives.ReadUInt32LittleEndian(span[..4])` 提取 `requestId`、`BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(4, 2))` 提取 `msgCode`，切片 `cSpan = span[6..]`（**零手写 Protobuf 线缆解析器**）；触发全局限流 `getLimiterForAll()` 时直接回传带该 `requestId` 的 `MsgCommonError(Common_RequestTooFrequent_0001)`。
    - **前置强校验上行 `requestId > 0`（M9 开启）**：`StrictRequireRequestId = true` 时，收到 `requestId == 0` 的上行帧直接在解包 **之前**回 `MsgCommonError(NetService_OnWebSocketReceived_0000)` 拒收（M1–M8 期间为 `false` 放行过渡 `send()`）。
    - **直达生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)`（`0004` 前置拒收）**：同步调用由 `ProtoGenerator` 自动生成的 `NmhPublics.tryCreateHandler(msgCode, cSpan)` 直接 `MsgXxx.Types.C.Parser.ParseFrom(cSpan)`。若 `msgCode` 未知/纯推送返回 `null`，或抛出 `InvalidProtocolBufferException`，**在登记 `_pendingReplies` 之前**打 `Warning` 日志并直接回 `MsgCommonError(NetService_OnWebSocketReceived_0004)` 返回——彻底杜绝客户端畸形包误触发服务端 `LogError` 与 `0002` 告警。
    - **并发重复 `requestId` 与在途上限守卫（禁止回显冲突 `requestId`）**：若 `requestId > 0` 调用 `connection.tryRegisterPendingReply(requestId, msgCode)`——若为**重复 `requestId`**，打 `Warning` 日志并**立即以 `requestId = 0` 回传** `MsgCommonError(NetService_OnWebSocketReceived_0003)`（或断开违规连接），**严禁回显原 `requestId`**（否则误杀合法在途请求）、**严禁触碰已有合法槽位**；若为**超出单连接在途上限**，打 `Warning` 日志并回 `MsgCommonError(NetService_OnWebSocketReceived_0005)`（可携带当前未登记的 `requestId`）并 `return`。
-   - **自动生成 `NmhPublics.Generated.cs` 取代手写 `switch` 与反射测试**：`ProtoGenerator` 根据 `CommonProto.json` 中所有含 `c` 字段的消息生成 `public static partial class NmhPublics`，漏写任何 `Nmh*` handler 直接编译失败。
+   - **停服排空期间静默丢弃新入站帧**：`OnWebSocketReceived` 检测到 `_IsOnStoppingCalled == true` 时**仅直接 `return` 丢弃新入站帧，严禁绕过发送泵直接调用 `webSocket.SafeCloseAsync()`**，防止 `MsgCommonServerDisconnect` 尚未排空就被裸断连并触发客户端自动重连循环。
+   - **自动生成 `NmhPublics.Generated.cs`（取代手写 `switch` 与反射测试，预留双签名演进）**：`ProtoGenerator` 根据 `CommonProto.json` 中所有含 `c` 字段的消息生成 `public static partial class NmhPublics`（漏写任何 `Nmh*` handler 直接编译失败），并通过 `Dispatch` / `Dispatch<TRes>` 重载兼容存量 280 个 `Task handle(...)` 与未来新增的显式返回 `Task<MsgXxx.Types.S>` 接口。
    - **异常与漏回包兜底**：`handleWithGuardAsync` 内部执行 `RequestContext.Set(...)` 并在 `finally` 中 `RequestContext.Remove(...)`（不在 TouchSocket 接收线程上设置）；`catch`（`0001`）与 `finally`（`0002`）通过 `(this.getConnection(connectionId) is { } conn) && conn.tryConsumePendingReply(requestId)` 一次查表完成存活校验与销账；`OnWebSocketClosed` 调用 `removedConnection?.onTransportClosed()` 完成 **$O(1)$** 断线清理并停止发送泵与分片组合器。
-5. **前端 `Networks_Manager.request()`、强类型 `onPush`、`NetProtocolMap`、`try/catch` 解码与独立 `Networks_Retry`（含 `0005` + 后台并发闸门）**：
-   - 使用 `ProtoGenerator` 生成的扁平 `NetRequestMap` / `NetResponseMap` 与 `encodeRequestPayload` / `decodeResponsePayload`（取代 290 项条件类型 `RequestMapping` 与 `MessageContainer.ts`），编译期禁止对 10 个无 `C` 的纯推送消息调用 `request()`；支持入参直接传 `C` Protobuf 实例或 `CJson`（避免大包上传 `toJson() -> fromJson()` 双重深拷贝，且零 `as any` 反射）。
+5. **前端 `Networks_Manager.request()`、强类型 `onPush`、`NetProtocolMap`、`try/catch` 解码、`unhandledrejection` 豁免与独立 `Networks_Retry`（令牌桶速率整形 + 单次尝试并发闸门）**：
+   - 使用 `ProtoGenerator` 生成的扁平 `NetRequestMap` / `NetResponseMap` 与 `encodeRequestPayload` / `decodeResponsePayload`（取代 290 项条件类型 `RequestMapping` 且直接跳过生成 `MessageContainer.ts` 与 292 个外层 `Msg*.ts`），编译期禁止对 10 个无 `C` 的纯推送消息调用 `request()`；支持入参直接传 `C` Protobuf 实例或 `CJson`（避免大包上传 `toJson() -> fromJson()` 双重深拷贝，且零 `as any` 反射）。
    - 新增按 `msgName` 强类型订阅的 **`Networks_Manager.onPush(msgName, callback)`**（返回退订函数），省去业务 `Model.init()` 中冗长的 `Networks_MessageCodes.MessageCodes.Msg*`（保留既有 `addListeners` 供过渡期与旧单测使用）。
    - 成功 `resolve(sData)`；所有失败（`"server_error" | "not_connected" | "disconnected" | "timeout" | "aborted"`）统一 `reject(NetworkRequestError)`（附带 `kind`、`msgName`、`requestId`、`errorCode?`、`response?`）。
+   - **`AppCore.ts` `window.unhandledrejection` 豁免 `NetworkRequestError`**：显式识别预期内网络异常仅记录 `Logger.warn(...)`，绝不触发 `_showErrorText()` 弹全屏崩溃框或给管理员发私聊报错（同时 `_showErrorText` 发私聊带 `suppressErrorToast: true` 且静默 `.catch(() => {})`）。
    - 默认超时 `15_000 ms`（支持 `timeoutMs` 覆写，心跳用 `8_000 ms`，大包/存档可按需放宽到 `30_000–60_000 ms`），支持 `AbortSignal`，断线/销毁连接立即 fail-fast reject 全部在途请求。
-   - **独立重试与并发闸门模块 `src/networks/Retry.ts`（导出为 `Networks_Retry`）**：提供 `abortableSleep(delayMs, signal)`、`withRetry`、`requestWithRetry` 与轻量后台请求并发闸门 `createConcurrencyLimiter`（默认 `maxConcurrent = 16–24`，支持排队期 `AbortSignal` 立即移出，心跳与用户交互写命令绕过队列），解决冷缓存 `Promise.all`（如 `NormalMapModel.getNormalMapIdArrayForRankedMatch`）瞬间灌入 >64–100 包打爆 `NrlAll`（`50`）与 `MaxPendingReplies`（`64`）的问题。默认 `maxRetryCount = 5`（对齐旧 `CachedDataAccessor`），`defaultShouldRetry` 包含 **`Common_RequestTooFrequent_0000`、`Common_RequestTooFrequent_0001` 与 `NetService_OnWebSocketReceived_0005`**；`requestWithRetry` 在**非末次尝试**自动传 `suppressErrorToast: true`。**不对 `15_000 ms` 的 `timeout` 做 5 连重试**（最多 0–1 次，消除 113s 挂起与 Grain 过载雪崩）。
+   - **独立重试与流控模块 `src/networks/Retry.ts`（导出为 `Networks_Retry`）**：提供 `abortableSleep(delayMs, signal)`、`withRetry`、`requestWithRetry`、轻量并发闸门 `createConcurrencyLimiter`（`backgroundRequestLimiter`，默认 `maxConcurrent = 16`）与客户端发送端令牌桶速率整形 `createTokenBucketPacer`（`backgroundRequestPacer`，全局 `burst = 30, ratePerSec = 20`、按 `msgName` `burst = 12, ratePerSec = 8`，略低于服务端 `NrlAll(50, 25/s)` 与高频接口 `(20, 10/s)`）。**`pacer` 与 `limiter` 仅包裹单次 `Networks_Manager.request()` 尝试**（`withRetry` 在外层），`abortableSleep` 退避期间立即释放槽位，避免跨业务队头阻塞与死锁；心跳与用户交互写命令绕过后台流控。默认 `maxRetryCount = 5`（对齐旧 `CachedDataAccessor`），`defaultShouldRetry` 包含 **`Common_RequestTooFrequent_0000`、`Common_RequestTooFrequent_0001` 与 `NetService_OnWebSocketReceived_0005`**；`requestWithRetry` 在**非末次尝试**自动传 `suppressErrorToast: true`。**不对 `15_000 ms` 的 `timeout` 做 5 连重试**（最多 0–1 次，消除 113s 挂起与 Grain 过载雪崩）。
    - **迟到包零解码丢弃 + `try/catch` 安全直解**：`WebsocketConnection` 校验 `rawBytes.byteLength >= 6`，先读帧头前 4 字节小端 `requestId` 与第 4–5 字节小端 `msgCode`；若 `requestId !== 0` 且在 `_pendingRequests` 中未命中，**直接丢弃该二进制帧，跳过 `decodeResponsePayload`**；命中或 `requestId === 0` 时用 **`try/catch` 包裹 `decodeResponsePayload(msgCode, rawBytes.subarray(6))`**（捕获 `RangeError` 等畸形帧异常，打 `Logger.warn` 后丢弃，防止误触发 `AppCore.ts` 的 `window.onerror` 全屏报错框与自动给管理员发私聊）。`Manager.ts` 按 `decoded.msgName` / `decoded.msgCode` 直接路由，无需 `instanceof MsgCommonError` / `instanceof MsgMpwCommonHandleBoot` 或 `getSchemaName()`。
    - **禁止用 `sData.toJson()` 读取 `errorCode`**，统一改用 $O(1)$ 生成 getter `getErrorCode()`；`src/Logger.ts` 新增 `checkIsLogEnabled()`，在 `WebsocketConnection.ts` 调用 `decoded.sData.toJson()` 前加守卫，并顺手移除 `WebsocketConnection.ts:152` 日志中旧 Fleck 遗留的 `rawBytes.byteLength + 4`（改为 `rawBytes.byteLength`）。
    - **M9** 彻底删除公开 `Networks_Manager.send()` 与 `getMessageName()`。
@@ -78,9 +86,9 @@
 8. **前端读模型单一内核升级（统一 `createReadResource` + 同帧 `forceNew` 合并 + 外置声明式 `Networks_RpcReadResource` + 退役 `CachedDataAccessor`）**：
    - 将现有 `createMemoryReadResource` 与 `createLayeredReadResource` 两套平行实现合并为**唯一核心状态机 `createReadResource`**（接收可选 `local?: LayeredLocalOptions`），原两个工厂名退化为薄类型包装。
    - 单一内核内置：唯一快照表、代际 + `_clearEpoch` ABA 防护（覆盖不接受 `AbortSignal` 的 HTTP 请求如 `GameConfigResource`）、每 key 唯一 `AbortController`、强类型 `KeyType` 直传（顺手删除 `_parseCampaignMapKey` / `_parseLevelMapKey` 与 `_keyByCacheKey`）、唯一 `normalizeData -> 快照写入 + hub.notify -> afterCommit 队列 -> writeLocal` 提交链。
-   - **同帧防风暴的 single-flight 强制刷新（利用 `requestId` 解锁写后读新鲜度）**：为在途 `"network"` 阶段管线记录 `startedTick`（按微任务推进）与 `invalidatedWhileInFlight`——当 `load(key, true)` 命中已在途的 `"network"` 阶段管线时，**仅在该管线启动于更早 tick（如 `await` 写操作后的读）或启动后曾被 `invalidate(key)` 标脏时**，才中止旧 `AbortController`、递增代际并重发新 `requestId`；同一同步 tick 内多个组件/列表项并发触发的 `load(key, true)` 直接合并复用同一请求，防止刷新风暴打爆限流。
+   - **显式刷新策略取代隐式微任务合并**：彻底移除基于 `queueMicrotask` 的 `_currentTick` / `startedTick` / `invalidatedWhileInFlight` 隐式魔法。`load(key, forceOrOptions?)` 兼容 `boolean` 与 `{ force?: "coalesce" | "restart" }`——`false`/`undefined` 走新鲜缓存或单飞拉取；`true`/`{ force: "coalesce" }` 跳过新鲜缓存强制走网络，若已有 `"network"` 阶段在途请求且未标脏则单飞合并复用；`{ force: "restart" }`（或先 `invalidate(key)` 标脏再 `load(key, true)`，用于写后读/显式强刷）立即中止旧 `AbortController`、递增代际并重发新 `requestId`，行为完全确定且不依赖 microtask 时序。
    - **React `useSyncExternalStore` 稳定性预留**：在 `ReadResource<KeyType, DataType>` 接口暴露 `readonly getCacheKey: (key: KeyType) => CacheKey`（1 行），避免将来组件内联传复合对象 key（如 `Campaigns`/`RogueLike`）时每次 render 退订重订。
-   - **彻底剥离重试与通知逻辑，外置声明式 `src/networks/RpcReadResource.ts`（`Networks_RpcReadResource`）**：`ReadResource.ts` **不 import** `Networks_Manager`、`Utils_ServerErrorCode` 或 `Notifications_Dispatcher`，不包含重试循环、`abortableSleep` 或并发闸门。在 `src/internal.ts` 中（位于 `Notifications_Dispatcher` 与 `Networks_Retry` 之后，零循环依赖）新增薄工厂 `Networks_RpcReadResource`（`createMemory` / `createLayered`），统一封装：`backgroundRequestLimiter` 后台并发闸门 + `Networks_Retry.requestWithRetry(..., { signal, suppressErrorToast: true })` + 可选 `legacyEvent`（将 `@deprecated` 的 `afterCommit(() => Notifications_Dispatcher.dispatch(...))` 收口在 **1 个文件**中，避免在 78 处网络读模型里复制样板或漏传 `signal`/`suppressErrorToast`；将来退场 Egret 时全局删 `legacyEvent` 字段与 helper 内 3 行即可）。
+   - **彻底剥离重试与通知逻辑，外置声明式 `src/networks/RpcReadResource.ts`（`Networks_RpcReadResource`）**：`ReadResource.ts` **不 import** `Networks_Manager`、`Utils_ServerErrorCode` 或 `Notifications_Dispatcher`，不包含重试循环、`abortableSleep`、令牌桶或并发闸门。在 `src/internal.ts` 中（位于 `Notifications_Dispatcher` 与 `Networks_Retry` 之后，零循环依赖）新增薄工厂 `Networks_RpcReadResource`（`createMemory` / `createLayered`），统一封装：单次尝试级 `backgroundRequestPacer` + `backgroundRequestLimiter`（退避期间不占槽）+ `Networks_Retry.requestWithRetry(..., { signal, suppressErrorToast: true })` + 可选 `legacyEvent`（将 `@deprecated` 的 `afterCommit(() => Notifications_Dispatcher.dispatch(...))` 收口在 **1 个文件**中，避免在 78 处网络读模型里复制样板或漏传 `signal`/`suppressErrorToast`；将来退场 Egret 时全局删 `legacyEvent` 字段与 helper 内 3 行即可）。
    - **零耦合通用 `afterCommit` 钩子（替代原 `subscribeAll` 兼容桥）**：`fetchData(key, signal, ctx)` 接收 `{ readonly afterCommit: (fn: () => void) => void }`，仅在校验 `_isPipelineCurrent` 通过、写入 `_snapshotDict` 并完成 `hub.notify` 之后按 FIFO 同步执行 `afterCommit` 队列（请求被中止/登出/被 Push 覆盖时自动丢弃，不发陈旧通知）。一次性完整兼容全部 **143 处旧 Egret `Msg*Get*` 监听（含 31 个直接读 `payload.msg` 完整 `Msg*.S` 的回调）**，避免假造 Protobuf `S` 或改动旧面板。
    - **7** 处空 Barrier 在对应里程碑（M2/M6/M7/M8）直接拆除；**M9** 拆除旧 `{ accessor }` 过渡分支、`updateOnRequestFailed`、`registerBarrierAccessor` 以及整个 `src/auxiliaryTypes/CachedDataAccessor.ts`（并移除 `src/internal.ts` L92 导出）。
 9. **取消 M0 机械重命名、省掉 27 个手写透传 `*Gateway.ts` 与 82 个纯无状态写命令冗余包装 + `internalLegacy.ts` 薄兼容壳**：
@@ -107,14 +115,14 @@
 flowchart LR
     subgraph Client["TinyWarsClientInVite (TS 6 + Vite 8)"]
         direction TB
-        ReactOrApp["React / AppCore\n(async/await + try/catch)"]
+        ReactOrApp["React / AppCore\n(async/await + try/catch;\nunhandledrejection exempts NetworkRequestError)"]
         LegacyPanel["Legacy Egret Panels\n(ZERO edits across 123 files)"]
         LegacyFacade["25 @deprecated Thin Facades\n(internalLegacy.ts: stateful->Model;\n82 stateless->legacyRpcCommand)"]
         Model["Domain *Model / *Provider\n(Stateful commands + onPush init\n+ shared applyMsgXxx)"]
         RpcRes["Networks_RpcReadResource\n(declarative createMemory/createLayered;\ncentralized legacyEvent afterCommit)"]
-        ReadRes["Unified createReadResource Core (79)\n(local?; pure; same-tick forceNew coalesce;\nafterCommit; getCacheKey; CDA retired M9)"]
-        Retry["Networks_Retry\n(0000/0001/0005 retry + Toast suppress\n+ background concurrency gate)"]
-        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection\n(6B LE header; onPush; try/catch decode;\nzero MessageContainer in prod bundle)"]
+        ReadRes["Unified createReadResource Core (79)\n(local?; pure; explicit coalesce/restart;\nafterCommit; getCacheKey; CDA retired M9)"]
+        Retry["Networks_Retry\n(0000/0001/0005 retry + Toast suppress\n+ per-attempt pacer & limiter)"]
+        NM["Networks_Manager + NetProtocolMap\n+ WebsocketConnection\n(6B LE header; onPush; try/catch decode;\n0 MessageContainer / 292 Msg* files)"]
         ReactOrApp --> Model
         ReactOrApp -.->|"stateless RPC"| NM
         LegacyPanel -->|"reqXxx()\n(unchanged call sites)"| LegacyFacade
@@ -130,12 +138,12 @@ flowchart LR
 
     subgraph Server["TinyWarsGameServerCs (.NET 10 + Orleans 9)"]
         direction TB
-        WS["NetService.OnWebSocketReceived\n(1. WebSocketMessageCombinator + cap\n2. 6B LE O(1) + limiter\n3. reqId==0 reject (M9: 0000)\n4. generated tryCreateHandler + 0004\n5. dup->0003 / cap->0005\n6. RequestContext.Set in async)"]
-        NMH["NmhPublics.Generated.cs\n(auto-generated 280-case O(1) switch;\ncompile-time 100% coverage)"]
+        WS["NetService.OnWebSocketReceived\n(0. Stopping -> silent return\n1. WebSocketMessageCombinator + cap\n2. 6B LE O(1) + limiter\n3. reqId==0 reject (M9: 0000)\n4. generated tryCreateHandler + 0004\n5. dup->0003 / cap->0005\n6. RequestContext.Set in async)"]
+        NMH["NmhPublics.Generated.cs\n(auto-generated 280-case O(1) switch;\ncompile-time 100% coverage;\nDispatch<TRes> dual-signature ready)"]
         Grains["Existing 280 Nmh / 37 Grains /\n34 War Executors\n(ZERO signature changes;\nonly 4 Suppress/push sites)"]
-        Send["INetService.send / broadcast / push\n(4-cond match: RequestContext +\nConnId + ExpectedMsgCode ONLY +\ntryConsume [sole guard] + Remove)"]
-        Pump["NetClientConnection\n(_pendingReplies O(1)+cap; _limiterLock;\nBoundedChannel: closeGracefully/\nabort/onTransportClosed; StopAsync drain;\nsingle WSDataFrame direct send)"]
-        Cache[("13 Grains / 20 S-Payload\nNetPacket Caches\n(msgCode + ReadOnlyMemory<byte>)")]
+        Send["INetService.send / broadcast / push\n(4-cond match: RequestContext +\nConnId + ExpectedMsgCode ONLY +\ntryConsume [sole guard] + Remove;\nbroadcast hoists RequestContext)"]
+        Pump["NetClientConnection\n(direct IHttpSessionClient + _closeState;\n_pendingReplies O(1)+cap; _limiterLock;\nBoundedChannel; StopAsync after UseOrleans;\nsingle WSDataFrame direct send)"]
+        Cache[("13 Grains / 20 S-Payload\nNetPacket Caches\n(FromContainer / s.toNetPacket;\nmsgCode + bare S bytes, 0 prefix)")]
         WS --> NMH --> Grains --> Send --> Pump
         Cache --> Send
     end
@@ -185,8 +193,16 @@ flowchart LR
 3. **退役死协议 `MsgGmDeleteSpmAllScoreAndReplay`（L4302 与 L7739–L7749）**：
    - 在 `MessageContainer` 中将字段 `487` 替换为 `reserved 487;`（edition `2024` 仅允许数字 `reserved`），并删除 `message MsgGmDeleteSpmAllScoreAndReplay { ... }` 定义；
    - 同步清理后端 `NetRequestLimiter.cs` 中对应的 `NrlGmDeleteSpmAllScoreAndReplay` 死代码，以及前端 `src/users/views/UserGameManagementPanel.ts` 的无效按钮 `_btnDeleteAllSpmRank`（L74），确保生成的 `NmhPublics.Generated.cs` 100% 编译通过。
-4. **扩展 `../TinyWarsExternals/utils/ProtoGenerator/index.ts`（紧邻 `generateFilesForNetMessageCodes()`）**：
-   - **新增前端 `generateFilesForNetProtocolMap()`**：读取 `./protoDist/CommonProto.json` 中 `NetMessage.MessageContainer.fields`，输出 `../../../TinyWarsClientInVite/src/networks/NetProtocolMap.ts`（导入 `../proto/schema/$runtime.ts` 与各消息 `C.ts`/`S.ts`，**零 `../internal.ts` 导入**；在 `src/internal.ts` 中导出为 `Networks_NetProtocolMap`，位于 `Networks_Manager` 之前）：
+4. **`Map.NormalMapBriefData`（约 L860–L875）新增排位筛选摘要标志位（治本消除冷缓存 `RawData` 拉取风暴）**：
+   ```protobuf
+   bool hasMrwFogRule    = 12; // 无 [default = false]：利用 edition 2024 显式存在性区分老版本本地 IDB 缓存缺失
+   bool hasMrwNonFogRule = 13;
+   ```
+   - 不加 `[default = false]`，使 M2 前端可直接判断 `(getHasMrwFogRule() != null) && (getHasMrwNonFogRule() != null)` 来识别并批量回填旧本地 IDB 缓存。
+5. **扩展 `../TinyWarsExternals/utils/ProtoGenerator/index.ts`（紧邻 `generateFilesForNetMessageCodes()`）**：
+   - **前端 `ViteClientSchemaGenerator` 跳过生成死外壳 + 新增 `generateFilesForNetProtocolMap()`**：
+     - 全仓 `src/` 与 `tests/` 除 `Manager.ts` 与 `WebsocketConnection.ts` 外零引用 `MessageContainer.ts`（约 570 KB）或 292 个外层 `Msg*.ts`（约 1,336 KB）。在 `ViteClientSchemaGenerator` 生成 `NetMessage` 目录时，**直接跳过生成 `MessageContainer.ts` 及全部外层 `Msg*.ts` 壳文件**（仅生成 `MsgXxx/C.ts` 与 `MsgXxx/S.ts`，并在生成输出前清理历史遗留外壳），从源头为 `tsc --noEmit`、IDE TSServer、仓库文件数与生产包同步瘦身。
+     - 读取 `./protoDist/CommonProto.json` 中 `NetMessage.MessageContainer.fields`，输出 `../../../TinyWarsClientInVite/src/networks/NetProtocolMap.ts`（导入 `../proto/schema/$runtime.ts` 与各消息 `C.ts`/`S.ts`，**零 `../internal.ts` 导入**；在 `src/internal.ts` 中导出为 `Networks_NetProtocolMap`，位于 `Networks_Manager` 之前）：
      ```ts
      import { ProtoSchemaBase } from "../proto/schema/$runtime.ts";
      // 仅生成含 c 字段的请求消息（自动排除 10 个无 c 的纯推送消息）
@@ -248,45 +264,81 @@ flowchart LR
          } as DecodedNetResponse;
      }
      ```
-     - **对称收益**：发包直接 `cMessage.encode()`、收包直接 `entry.decode(body)`，无双层 `fork().ldelim()`、无外/内层 tag 循环、无 `sData: null` 边界分支、零 `as any` 反射；Vite 生产构建自动 **tree-shake 掉整份 `MessageContainer.ts`（约 570 KB）与 292 个 `Msg*.ts` 壳文件（约 1,336 KB）**。
+     - **对称收益**：发包直接 `cMessage.encode()`、收包直接 `entry.decode(body)`，无双层 `fork().ldelim()`、无外/内层 tag 循环、无 `sData: null` 边界分支、零 `as any` 反射；且源码目录与 `tsc --noEmit` 彻底告别 `MessageContainer.ts` 与 292 个外层 `Msg*.ts`。
      - **取消原 `ViteClientSchemaGenerator` 修改**：无需再往 `MessageContainer` 塞 `_activeMessageData`。
      - **生成路径提示**：`NetProtocolMap.ts` 位于 `src/networks/` 下，而现有 `src/proto/schema/` 内部使用 `.js` 相对导入；`NetProtocolMap.ts` 引用 `src/proto/schema/**/*.ts` 时应与项目源码一致使用 `.ts` 后缀（M1 编译时以 `npm run check` 与 `node --experimental-vm-modules` 实测为准）。
+   - **新增服务端 `generateFilesForServerNetPacket()`**：读取 `./protoDist/CommonProto.json` 中 `NetMessage.MessageContainer.fields` 下所有含 `s` 字段的消息，输出 `../../../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs`（包含单遍 `FromContainer(MessageContainer msg)` 与 292 个强类型扩展方法 `s.toNetPacket()`，详见 4.2）。
    - **新增服务端 `generateFilesForServerNmhDispatch()`**：同样读取 `./protoDist/CommonProto.json` 中 `NetMessage.MessageContainer.fields` 下所有含 `c` 字段的消息，输出 `../../../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`：
      ```csharp
      // <auto-generated /> — 由 TinyWarsExternals/utils/ProtoGenerator 自动生成，禁止手改
      using CommonProto;
      using Google.Protobuf;
      using Twgs.Common.Net;
+     using Twgs.Common.Proto;
      using Twgs.MainServer.NetMessageHandler.AutoTourney;
      // ... 其余 Nmh 命名空间 using ...
 
      namespace Twgs.MainServer.NetMessageHandler;
 
      public static partial class NmhPublics {
-         public static Func<INetService, IClusterClient, string, Task>? tryCreateHandler(
+         public static Func<INetService, IClusterClient, string, uint, Task>? tryCreateHandler(
              ushort             msgCode,
              ReadOnlySpan<byte> cBytes
          ) => msgCode switch {
-             MessageContainer.MsgAtCreateTourneyFieldNumber => Parse(NetMessage.Types.MsgAtCreateTourney.Types.C.Parser, cBytes, static (c, ns, cc, id) => c.handle(ns, cc, id)),
+             MessageContainer.MsgAtCreateTourneyFieldNumber => Parse(MessageContainer.MsgAtCreateTourneyFieldNumber, NetMessage.Types.MsgAtCreateTourney.Types.C.Parser, cBytes, static (c, ns, cc, id) => c.handle(ns, cc, id)),
              // ... 自动生成全部 280 条分支 ...
              _ => null,
          };
 
-         private static Func<INetService, IClusterClient, string, Task> Parse<T>(
-             MessageParser<T>                                   parser,
-             ReadOnlySpan<byte>                                 cBytes,
-             Func<T, INetService, IClusterClient, string, Task> handler
-         ) where T : IMessage<T> {
+         private static Func<INetService, IClusterClient, string, uint, Task> Parse<TReq>(
+             ushort                                                   msgCode,
+             MessageParser<TReq>                                      parser,
+             ReadOnlySpan<byte>                                       cBytes,
+             Func<TReq, INetService, IClusterClient, string, Task>    handler
+         ) where TReq : IMessage<TReq> {
              var parsed = parser.ParseFrom(cBytes);
-             return (ns, cc, id) => handler(parsed, ns, cc, id);
+             return (ns, cc, id, reqId) => Dispatch(msgCode, reqId, handler(parsed, ns, cc, id), ns, id);
+         }
+
+         private static Func<INetService, IClusterClient, string, uint, Task> Parse<TReq, TRes>(
+             ushort                                                      msgCode,
+             MessageParser<TReq>                                         parser,
+             ReadOnlySpan<byte>                                          cBytes,
+             Func<TReq, INetService, IClusterClient, string, Task<TRes>> handler
+         ) where TReq : IMessage<TReq>
+           where TRes : class, IMessage<TRes> {
+             var parsed = parser.ParseFrom(cBytes);
+             return (ns, cc, id, reqId) => Dispatch(msgCode, reqId, handler(parsed, ns, cc, id), ns, id);
+         }
+
+         // 存量 280 个返回 Task 的 Nmh handler：走 RequestContext 零修改
+         private static Task Dispatch(ushort msgCode, uint requestId, Task task, INetService netService, string connectionId) =>
+             task;
+
+         // 预留：未来新增或重构的纯 1:1 接口可直接返回 Task<MsgXxx.Types.S> / Task<MsgXxx.Types.S?>，彻底摆脱隐式 RequestContext
+         private static async Task Dispatch<TRes>(
+             ushort       msgCode,
+             uint         requestId,
+             Task<TRes>   task,
+             INetService  netService,
+             string       connectionId
+         ) where TRes : class, IMessage<TRes> {
+             var reply = await task;
+             if ((reply is not null)
+                 && (requestId > 0)
+                 && (netService.getConnection(connectionId) is { } conn)
+                 && conn.tryConsumePendingReply(requestId)
+             ) {
+                 conn.send(requestId, new NetPacket(msgCode, reply.encode()));
+             }
          }
      }
      ```
-     - **编译期强校验**：全仓 280 个 `Nmh*.cs` 100% 遵循统一扩展方法签名 `this MsgXxx.Types.C action, INetService, IClusterClient, string`（含 3 个使用 `using RequestType = ...` 别名的 `NmhMm*` 文件）。日后新增带 `C` 消息若漏写 `Nmh*` handler，`dotnet build` 直接报错，取代手写 300+ 行 `switch` 与运行时反射单测。
-5. **重编与发布核对**：
+     - **编译期强校验 + 双签名演进**：全仓 280 个存量 `Nmh*.cs` 100% 遵循统一扩展方法签名 `this MsgXxx.Types.C action, INetService, IClusterClient, string`（含 3 个使用 `using RequestType = ...` 别名的 `NmhMm*` 文件），零改动自动匹配 `Parse<TReq>`；后续新增或重构的纯 1:1 接口可直接返回 `Task<MsgXxx.Types.S>`（自动匹配 `Parse<TReq, TRes>`），由生成分发器显式销账回包。日后新增带 `C` 消息若漏写 `Nmh*` handler，`dotnet build` 直接报错，取代手写 300+ 行 `switch` 与运行时反射单测。
+6. **重编与发布核对**：
    - 先在 `../TinyWarsExternals/utils/ProtoGenerator/` 将修改后的 `index.ts` 编译为 `index.js`（例如使用本地或客户端的 `tsc -p tsconfig.json`；执行前确认 `index.js` 已更新）；
    - 再在 `../TinyWarsExternals/utils/ProtoGenerator/` 执行 `& $env:ComSpec /c publish.bat`；
-   - `publish.bat` 中间步骤失败仍可能退出码 `0`，必须人工核对完整日志与生成文件 diff（确认 `MsgUserGetPublicInfoArray/S` 新增字段 `3`、`reserved 487;` 生效且 `MsgGmDeleteSpmAllScoreAndReplay` 已移除、`NetProtocolMap.ts` 直接 `cMessage.encode()` / `entry.decode(body)` 且剔除了 10 个纯推送消息、`NmhPublics.Generated.cs` 含全部 280 条分支，且 `MessageCodes.ts`、`MessageContainer.ts`、`MessageContainerAccessor.cs` 无任何 `requestId` 字段）。被 `.gitignore` 忽略的 `protoDist/CommonProto.json` 若有历史产物，会在运行 `publish.bat` 时被覆盖。
+   - `publish.bat` 中间步骤失败仍可能退出码 `0`，必须人工核对完整日志与生成文件 diff（确认 `MsgUserGetPublicInfoArray/S` 新增字段 `3`、`NormalMapBriefData` 新增无默认值字段 `12`/`13`、`reserved 487;` 生效且 `MsgGmDeleteSpmAllScoreAndReplay` 已移除、`src/proto/schema/CommonProto/NetMessage/MessageContainer.ts` 与 292 个外层 `Msg*.ts` 已不再生成/已清理、`NetProtocolMap.ts` 直接 `cMessage.encode()` / `entry.decode(body)` 且剔除了 10 个纯推送消息、`NetPacket.Generated.cs` 包含单遍 `FromContainer` 与全部 292 个 `toNetPacket()`、`NmhPublics.Generated.cs` 含全部 280 条分支及 `Dispatch<TRes>` 重载，且 `MessageCodes.ts`、`MessageContainerAccessor.cs` 无任何 `requestId` 字段）。被 `.gitignore` 忽略的 `protoDist/CommonProto.json` 若有历史产物，会在运行 `publish.bat` 时被覆盖。
 
 ### 3.3 `ErrorCodeGenerator` 新增错误码
 文件：`../TinyWarsExternals/utils/ErrorCodeGenerator/src/SrcServerErrorCode.ts`（**追加到文件末尾**，避免既有枚举整数漂移），然后运行 `../TinyWarsExternals/utils/ErrorCodeGenerator/` 下的 `& $env:ComSpec /c publish.bat`：
@@ -350,16 +402,14 @@ public sealed record RpcReplyContext(
 - **正确性边界说明（`RequestContext.Remove` 作用域）**：在 C# `async` / Orleans 中，`_sendToConnection` 内执行的 `RequestContext.Remove(RpcReplyContext.Key)` 只能清除**当前执行流**（及其后续子调用），**不会反向清除上层 `await` 恢复后的调用栈**（例如 `Nmh` `await` Grain 返回后再起 fire-and-forget）。因此，**`connection.tryConsumePendingReply(ctx.RequestId)` 是唯一正确性防线**，`RequestContext.Remove` 仅作为同执行流内的减负优化。
 - **使用原则**：仅在「主回包之前同步 `await` 执行、且可能向同一 `connectionId` 发送**相同 `msgCode`**」的极少数内部方法使用 `using (RpcReplyContext.Suppress())` 或 `INetService.push(...)`（全仓实测仅 4 处，见 4.6）。跨消息附带推送与主回包之后执行的推送均由 `ExpectedMsgCode` + 一次性销账自动降级为 `requestId = 0`，**严禁**到处堆叠 `Suppress()`。
 
-### 4.2 裸 `S` `NetPacket` 与标准 `CodedInputStream` 零拷贝切片
-修改 `Twgs.Common/src/Net/NetPacket.cs`（全仓 `NetPacket` 仅由 `Utils.createNetPacket(MessageContainer)` 构造、仅由 `NetClientConnection` 消费，无落库或跨 Grain 传递）：
+### 4.2 裸 `S` `NetPacket` 与 `ProtoGenerator` 生成的 `FromContainer` / `toNetPacket()`
+修改 `Twgs.Common/src/Net/NetPacket.cs` 并由 `ProtoGenerator` 新增生成 `Twgs.Common/src/Proto/NetPacket.Generated.cs`（全仓 `NetPacket` 仅由 `Utils.createNetPacket(MessageContainer)` 构造、仅由 `NetClientConnection` 消费，无落库或跨 Grain 传递）：
 ```csharp
-using Google.Protobuf;
-using Twgs.Common.Proto;
 using MessageContainer = CommonProto.NetMessage.Types.MessageContainer;
 
 namespace Twgs.Common.Net;
 
-public readonly struct NetPacket {
+public readonly partial struct NetPacket {
     public readonly ushort               msgCode; // MessageContainer field number（0 表示空包/无效）
     public readonly ReadOnlyMemory<byte> payload; // 裸 MsgXxx.S Protobuf 字节（无外层 MessageContainer/MsgXxx 包装）
 
@@ -368,82 +418,59 @@ public readonly struct NetPacket {
         this.payload = payload;
     }
 
-    public NetPacket(MessageContainer msg) {
-        if (TryUnwrapResponseContainer(msg.encode(), out var code, out var sPayload)) {
-            this.msgCode = code;
-            this.payload = sPayload;
-        } else {
-            this.msgCode = 0;
-            this.payload = ReadOnlyMemory<byte>.Empty;
+    public NetPacket(MessageContainer msg) =>
+        this = FromContainer(msg);
+}
+```
+由 `ProtoGenerator` 自动生成的 `Twgs.Common/src/Proto/NetPacket.Generated.cs`：
+```csharp
+// <auto-generated /> — 由 TinyWarsExternals/utils/ProtoGenerator 自动生成，禁止手改
+using System.Diagnostics;
+using CommonProto;
+using Twgs.Common.Net;
+using MessageContainer = CommonProto.NetMessage.Types.MessageContainer;
+using NetMessageTypes  = CommonProto.NetMessage.Types;
+
+namespace Twgs.Common.Net {
+    public readonly partial struct NetPacket {
+        /// <summary>
+        /// 单遍定位 MessageContainer 中唯一非空消息并直接调用 s.encode()：
+        /// 零 CodedInputStream、零外壳编码、缓存 byte[] 零死前缀字节。
+        /// 若 S == null（调用方漏填 S 或误填 C），Debug 下断言报错并返回无效空包，绝不静默伪造空成功响应。
+        /// </summary>
+        public static NetPacket FromContainer(MessageContainer msg) {
+            if (msg.MsgCommonHeartbeat is { } m1) {
+                Debug.Assert(m1.S is not null, "MsgCommonHeartbeat.S is null.");
+                return m1.S is null ? default : new(MessageContainer.MsgCommonHeartbeatFieldNumber, m1.S.encode());
+            }
+            // ... 其余 291 条含 s 字段的消息 ...
+            Debug.Assert(false, "MessageContainer has no populated S message.");
+            return default;
         }
     }
+}
 
-    /// <summary>供新代码直接构造裸 S 包，连外层 MessageContainer 对象分配都可省略。</summary>
-    public static NetPacket Create<T>(ushort msgCode, T sMessage) where T : IMessage<T> =>
-        new(msgCode, sMessage.encode());
-
-    /// <summary>
-    /// 使用标准 Google.Protobuf.CodedInputStream 跳过 MessageContainer 与 MsgXxx 外层 ~4–8B tag，
-    /// 直接返回 (msgCode, sPayload) 的零拷贝切片；零手写 varint/skip 线缆解析器。
-    /// </summary>
-    public static bool TryUnwrapResponseContainer(
-        byte[]                   rawBytes,
-        out ushort               msgCode,
-        out ReadOnlyMemory<byte> sPayload
-    ) {
-        msgCode  = 0;
-        sPayload = ReadOnlyMemory<byte>.Empty;
-        if (rawBytes.Length == 0) {
-            return false;
-        }
-
-        using var outerCis = new CodedInputStream(rawBytes);
-        var outerTag = outerCis.ReadTag();
-        if ((outerTag == 0) || (WireFormat.GetTagWireType(outerTag) != WireFormat.WireType.LengthDelimited)) {
-            return false;
-        }
-        var fieldNumber = WireFormat.GetTagFieldNumber(outerTag);
-        if (fieldNumber is <= 0 or > ushort.MaxValue) {
-            return false;
-        }
-        msgCode = (ushort)fieldNumber;
-
-        var outerLen   = outerCis.ReadLength();
-        var outerStart = (int)outerCis.Position;
-        if ((outerLen < 0) || (outerStart + outerLen > rawBytes.Length)) {
-            return false;
-        }
-
-        using var innerCis = new CodedInputStream(rawBytes, outerStart, outerLen);
-        uint innerTag;
-        while ((innerTag = innerCis.ReadTag()) != 0) {
-            if ((WireFormat.GetTagFieldNumber(innerTag) == 2)
-                && (WireFormat.GetTagWireType(innerTag) == WireFormat.WireType.LengthDelimited)
-            ) {
-                var sLen   = innerCis.ReadLength();
-                var sStart = outerStart + (int)innerCis.Position;
-                if ((sLen < 0) || (sStart + sLen > outerStart + outerLen)) {
-                    return false;
-                }
-                sPayload = rawBytes.AsMemory(sStart, sLen);
-                return true;
-            }
-            innerCis.SkipLastField();
-        }
-        return true; // 空 S 消息（s 字段存在但编码长度为 0）
+namespace Twgs.Common.Proto {
+    public static class NetPacketResponseExtensions {
+        public static NetPacket toNetPacket(this NetMessageTypes.MsgCommonHeartbeat.Types.S s) =>
+            new(MessageContainer.MsgCommonHeartbeatFieldNumber, s.encode());
+        // ... 全部 292 个含 s 字段的 S 类型强类型扩展方法 ...
     }
 }
 ```
 - **收益**：
-  - 822 处既有 `response.createNetPacket()` 与 13 个 Grain / 20 处缓存 `NetPacket` **零改动**，直接蜕变为 `(msgCode, ReadOnlyMemory<byte>)` 裸 `S` 缓存，线缆净省 2–6 字节/包；
+  - 822 处既有 `response.createNetPacket()` 与 13 个 Grain / 20 处缓存 `NetPacket` **零改动**，直接蜕变为 `(msgCode, ReadOnlyMemory<byte>)` 裸 `S` 缓存；
+  - 单遍判空直接 `s.encode()`，**比原实现少 1 遍 292 字段扫描、0 次 `CodedInputStream` 堆分配、0 外壳编码、缓存 `byte[]` 0 死前缀字节**；
+  - 彻底修复“漏初始化 `S` 或误填 `C` 被静默当成空成功响应发出”的隐患；
+  - 新代码和缓存构造点直接 `responseData.toNetPacket()`，**编译期 100% 杜绝 `msgCode` 与 `S` 错配**（彻底取代文档原不安全的 `NetPacket.Create<T>(ushort msgCode, T sMsg)`），连 2.3 KB `new MessageContainer()` 和 `new MsgXxx()` 分配也一并省掉；
   - 彻底消灭手写 `TryExtractRequestPayload` / `TryReadVarint32` / `TryReadLengthDelimitedField` / `TrySkipField`；
-  - 后续新代码可直接用 `NetPacket.Create(msgCode, sMsg)` 跳过 `MessageContainer` 对象分配；
   - `_sendToConnection` 不再引用 `MsgCommonErrorFieldNumber` 做隐式匹配。
 
-### 4.3 `NetClientConnection`：连接级 `_pendingReplies`（含上限）、`_limiterLock`、分片重组器、`BoundedChannel` 三态生命周期与单 `WSDataFrame` 直发
+### 4.3 `NetClientConnection`：直持连接引用、`_closeState` 原子四态、连接级 `_pendingReplies`（含上限）、`_limiterLock`、分片重组器、`BoundedChannel` 与单 `WSDataFrame` 直发
 修改 `Twgs.Common/src/Net/INetClientConnection.cs` 与 `Twgs.MainServer/src/Net/NetClientConnection.cs`：
 - **修复既有致命竞态**：现有 `checkAndSend()` 在 `while (TryDequeue)` 退出后、于 **`lock` 之外**执行 `this._isSendingMsg = false`。并发线程恰好在此间隙 `Enqueue` 并看到 `_isSendingMsg == true` 返回时，该回包会永久滞留直到下次发包（如 10s 心跳）才被捎带发送——上线 RPC 超时后会演变为随机超时 Bug。
 - **修复 `checkAndUpdateLimiter` 既有并发数据竞争**：现有 `NetClientConnection.cs:146-160` 无锁读写同一 `double[2]` 数组；因 `OnWebSocketReceived` 并发派发 `_ = handleWithGuardAsync(...)`，单连接并发发多条同类型请求时会触发数据竞争。为每条连接增加轻量 `private readonly Lock _limiterLock = new();`（或 `object`）包裹限流读写即可根治。
+- **直接持有 `IHttpSessionClient`（或 `IWebSocket`）引用**：构造时直接传入 `IHttpSessionClient httpSessionClient`（或 `IWebSocket webSocket`），消除每帧发送前反查 `_httpService.TryGetClient(connectionId, out _)` 的字典开销。
 - **入站分片重组器与最大消息上限**：为每条连接持有 `private readonly WebSocketMessageCombinator _combinator = new();` 与 `private const int MaxInboundMessageBytes = 16 * 1024 * 1024;`，并暴露 `TryCombineFrame(WSDataFrame frame, out WebSocketMessage? message, out bool isTooLarge)`（累积帧长度超限立即 `Clear()` 并标记 `isTooLarge = true`），防止 Cloudflare 等代理分片大包上传被静默丢弃引发超时，同时防范恶意大帧 OOM。
 - **连接级在途回包表 `_pendingReplies`（$O(1)$ 清理 + 在途并发上限）**：
   - 在 `NetClientConnection` 持有 `private readonly ConcurrentDictionary<uint, ushort> _pendingReplies = new();`（值为 `expectedMsgCode`）与 `private int _pendingReplyCount;`（`Interlocked` 精准计数，防止 `ConcurrentDictionary.Count` 遍历开销），并设置 `private const int MaxPendingReplies = 64;`（或 `128`，按压测峰值调整）。
@@ -459,10 +486,17 @@ public readonly struct NetPacket {
     public void clearPendingReplies();
     ```
   - 断线或关闭时调用 `clearPendingReplies()`，清理复杂度降为 **$O(1)$**（随连接实例直接回收）。
-- **`BoundedChannel` 单消费者发送泵（区分 `closeGracefully()`、`abort()` 与 `onTransportClosed()`）**：
+- **`BoundedChannel` 单消费者发送泵 + `Interlocked` `_closeState` 四态原子关闭状态机**：
   - `INetClientConnection` 保留 `send(NetPacket netPacket)`（内部发 `requestId = 0`），新增 `send(uint requestId, NetPacket netPacket)`、`Task closeGracefully()`、`void abort()` 与 `void onTransportClosed()`。
   - 使用有界通道取代 `ConcurrentQueue<byte[]> + _isSendingMsg`：
     ```csharp
+    private const int CloseStateOpen             = 0;
+    private const int CloseStateGracefulDraining = 1;
+    private const int CloseStateAborted          = 2;
+    private const int CloseStateTransportClosed  = 3;
+    private int _closeState = CloseStateOpen;
+    private int _closeInvoked; // 0 -> 1 保证 WebSocket.CloseAsync() 严格单次调用
+
     private readonly Channel<(uint RequestId, NetPacket Packet)> _sendChannel =
         Channel.CreateBounded<(uint RequestId, NetPacket Packet)>(
             new BoundedChannelOptions(512) { // 512 或 1024，M1 可按峰值广播队列微调
@@ -473,10 +507,10 @@ public readonly struct NetPacket {
     ```
   - 构造时启动单个后台发送泵任务 `_pumpTask = Task.Run(this.runSendPumpAsync)`。
   - `send(uint requestId, NetPacket netPacket)` 使用非阻塞 `this._sendChannel.Writer.TryWrite((requestId, netPacket))`：若返回 `false` 且通道未完成（队列已满，说明客户端消费严重滞后或 TCP 半开），打 `Warning` 日志并立即调用 `this.abort()` 踢掉该慢连接，防止单连接 OOM 拖垮全服。
-  - **三态生命周期语义（杜绝发送泵滞留与停服截断）**：
-    - `Task closeGracefully()`（用于 `StopAsync()` 停服 `broadcast(MsgCommonServerDisconnect)` 之后、踢人通知等需送达末帧的场景）：执行 `this._sendChannel.Writer.TryComplete()` + `this.clearPendingReplies()` + `this._combinator.Clear()`，并**返回带短超时（如 1–2s `CancellationTokenSource`）的排空任务 `_pumpTask`**；由发送泵排空残余帧并在 `finally` 中唯一调用 `WebSocket.CloseAsync()`——避免维护通知被截断及 `SendAsync`/`CloseAsync` 并发冲突。
-    - `void abort()`（用于慢连接队列满、心跳超时断链）：直接 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()` + `Cancel()` 发送超时 CTS + 立即调用 `WebSocket.CloseAsync()` 打断阻塞中的 `SendAsync`。
-    - `void onTransportClosed()`（专供 `OnWebSocketClosed` 客户端被动断连调用）：执行 `clearPendingReplies()` + `this._sendChannel.Writer.TryComplete()` + `Cancel()` 发送泵 CTS + `_combinator.Clear()`，确保发送泵立即退出而不滞留等待，且**不再重复调用 `WebSocket.CloseAsync()`**。
+  - **三态生命周期语义 + 单次 `CloseAsync()` 保证（杜绝发送泵滞留、并发关闭与停服截断）**：
+    - `Task closeGracefully()`（用于 `StopAsync()` 停服 `broadcast(MsgCommonServerDisconnect)` 之后、踢人通知等需送达末帧的场景）：`Interlocked.CompareExchange(ref _closeState, CloseStateGracefulDraining, CloseStateOpen)` 成功后执行 `this._sendChannel.Writer.TryComplete()` + `this.clearPendingReplies()` + `this._combinator.Clear()`，并**返回带短超时（如 1–2s `CancellationTokenSource`）的排空任务 `_pumpTask`**；由发送泵排空残余帧并在 `finally` 中通过 `if (Volatile.Read(ref _closeState) != CloseStateTransportClosed && Interlocked.Exchange(ref _closeInvoked, 1) == 0)` 唯一调用 `WebSocket.CloseAsync()`——避免维护通知被截断及 `SendAsync`/`CloseAsync` 并发冲突。
+    - `void abort()`（用于慢连接队列满、心跳超时断链）：在状态非 `TransportClosed` 时原子切至 `CloseStateAborted`，执行 `TryComplete()` + `clearPendingReplies()` + `_combinator.Clear()` + `Cancel()` 发送超时 CTS + 经 `Interlocked.Exchange(ref _closeInvoked, 1) == 0` 单次调用 `WebSocket.CloseAsync()` 打断阻塞中的 `SendAsync`。
+    - `void onTransportClosed()`（专供 `OnWebSocketClosed` 客户端被动断连调用）：`Interlocked.Exchange(ref _closeState, CloseStateTransportClosed)`，执行 `clearPendingReplies()` + `this._sendChannel.Writer.TryComplete()` + `Cancel()` 发送泵 CTS + `_combinator.Clear()`，确保发送泵立即退出而不滞留等待，且**绝不重复调用 `WebSocket.CloseAsync()`**。
 - **TouchSocket `3.0.26` `InternalWebSocket.SendAsync` IL 核验结论：全尺寸统一单 `WSDataFrame` 直发**：
   - 实测本机 NuGet `TouchSocket.Http 3.0.26` 的 IL：`IWebSocket.SendAsync(ReadOnlyMemory<byte>, bool)`（`<SendAsync>d__31`）内部每次都会 `new WSDataFrame()` 并 `AppendBinary(memory.Span)`（**第 1 次拷贝**进 `ByteBlock`），随后进入 `SendAsync(WSDataFrame, bool)`（`<SendAsync>d__32`）再次 `new ByteBlock(frame.MaxLength)` 调用 `BuildResponse`（**第 2 次拷贝**）才写入 socket。
   - 因此若先租 `ArrayPool` 拼接反而变成 **3 次拷贝**；拆两段 `SendAsync(header, false)` + `SendAsync(payload, true)` **既非零拷贝也非零 LOH**（大包仍会被两次拷入 `ByteBlock`/`BytePool`），还多发一个分片帧、多一次系统调用，并有中途失败导致 `InternalWebSocket.m_isCont` 状态残留的风险。
@@ -495,14 +529,16 @@ public readonly struct NetPacket {
     if (!payload.IsEmpty) {
         frame.AppendBinary(payload.Span);
     }
-    await connection.WebSocket.SendAsync(frame, endOfMessage: true);
+    await this._webSocket.SendAsync(frame, endOfMessage: true);
     ```
 
-### 4.4 `INetService` / `NetService` 匹配规则（消费即减负清理）、`StopAsync` 排空与显式 `push` 重载
-修改 `Twgs.Common/src/Net/INetService.cs` 与 `Twgs.MainServer/src/Net/NetService.cs`：
+### 4.4 `INetService` / `NetService` 匹配规则（`broadcast` 外提上下文）、`Program.cs` 停机顺序、`StopAsync` 排空与显式 `push` 重载
+修改 `Twgs.Common/src/Net/INetService.cs`、`Twgs.MainServer/src/Net/NetService.cs` 与 `Twgs.MainServer/src/Program.cs`：
 - **所有既有 `send(...)` 与 `broadcast(...)` 方法签名 100% 保留不变**，内部统一经由 `_sendToConnection(connectionId, msg)` 自动完成匹配打标。
 - **不再在 `NetService` 维护全局 `_pendingReplies`**（已下沉到 `NetClientConnection`）。
-- **停服广播与排空迁入 `IHostedService.StopAsync(CancellationToken)`**：修正现有 `NetService.cs:471-489` 在同步 `void OnStopping()` 里调用关闭后立即同步执行 `this._webSocketService.Stop()` 导致 `closeGracefully()` 排空被直接摧毁的 Bug（[Program.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.MainServer/src/Program.cs#L167-L170) 已 `await s_silo.StopAsync()`）：
+- **修正 `Program.cs` 停机顺序 + 停服广播与排空迁入 `IHostedService.StopAsync(CancellationToken)`**：
+  - 修正现有 `NetService.cs:459-476` 在同步 `void OnStopping()` 里调用关闭后立即同步执行 `this._webSocketService.Stop()` 导致 `closeGracefully()` 排空被直接摧毁的 Bug；
+  - **关键修复**：当前 [Program.cs](file:///d:/Project/TinyWars/TinyWarsGameServerCs/Twgs.MainServer/src/Program.cs#L109-L115) 将 `AddHostedService<NetService>` 注册在 `.UseOrleans(...)` **之前**。由于 .NET Generic Host 按注册**逆序**调用 `IHostedService.StopAsync()`，停机时会先触发 `OnStopping()`（置 `_IsOnStoppingCalled = true`）→ 等 `Orleans SiloHostedService.StopAsync()` 停完所有 Grain → 最后才轮到 `NetService.StopAsync()`，导致维护通知来不及发出就先被断连。**必须将 `AddHostedService<NetService>` 移至 `.UseOrleans(...)` 之后（另接一段 `.ConfigureServices(...)`）**，确保启动时 Silo 先就绪、**停机时 `NetService.StopAsync()` 第一个执行**：
   ```csharp
   public async Task StopAsync(CancellationToken cancellationToken) {
       this._Logger.LogInformation("[StopAsync] Start!");
@@ -523,7 +559,7 @@ public readonly struct NetPacket {
       await this._webSocketService.StopAsync();
   }
   ```
-  `OnStopping()` 仅负责尽早置 `this._IsOnStoppingCalled = true;` 拒绝新握手/新入站帧，不再同步调用 `CloseAllConnections()` 或 `_webSocketService.Stop()`。
+  `OnStopping()` 仅负责尽早置 `this._IsOnStoppingCalled = true;` 拒绝新握手并静默丢弃新入站帧，不再同步调用 `CloseAllConnections()` 或 `_webSocketService.Stop()`。
 - **新增显式纯推送重载 `push(...)`**（无视 `RequestContext`，恒以 `requestId = 0` 入队）：
   ```csharp
   public void push(in ConnectionIdType connectionId, NetPacket msg);
@@ -531,7 +567,7 @@ public readonly struct NetPacket {
   public void push(in IEnumerable<int> userIdArray, NetPacket msg);
   public void pushBroadcast(NetPacket msg, bool usersOnly);
   ```
-- **核心匹配辅助方法 `_sendToConnection(ConnectionIdType connectionId, NetPacket msg)`**：
+- **核心匹配辅助方法 `_sendToConnection(ConnectionIdType connectionId, NetPacket msg)` 与 `broadcast` / 批量 `send` 循环外提**：
   ```csharp
   private void _sendToConnection(ConnectionIdType connectionId, NetPacket msg) {
       var connection = this.getConnection(connectionId);
@@ -553,13 +589,15 @@ public readonly struct NetPacket {
       connection.send(0u, msg);
   }
   ```
+  - **`broadcast(msg, usersOnly)` 与 `send(IEnumerable<...>, msg)` 优化**：类似 `GrainChatPublicChannel.exeChatAddMessage` 通过 `broadcast()` 给包括发起者在内的全服用户回包时，在 `foreach` 循环**外部**只读取一次 `var ctx = RpcReplyContext.getCurrent();`，仅当 `ctx is { RequestId: > 0 } && msg.msgCode == ctx.ExpectedMsgCode` 时检查 `connectionId == ctx.ConnectionId && connection.tryConsumePendingReply(ctx.RequestId)`——命中并发送 `ctx.RequestId` 后立即执行 `RequestContext.Remove(RpcReplyContext.Key)` 并将局部 `ctx = null`，其余连接直接 `connection.send(0u, msg)`，避免全服广播重复查 N 次 `AsyncLocal`。
   - 说明：
     - **严格只认 `ctx.ExpectedMsgCode`，移除 `MsgCommonError` 隐式放行**：全仓实测 280 个 `Nmh` 与 37 个 Grain **0 处**业务代码发送 `MsgCommonError`，只有 `NetService` 入口层（限流、`0000`/`0001`/`0002`/`0003`/`0004`/`0005`）会显式调用 `connection.send(requestId/0u, ...)`。移除隐式放行既零成本又堵死了 fire-and-forget 意外劫持 RPC 回包槽位的口子。
     - **为何无需任何调用点改动即可防串包**：在迷雾战局 `Common.postProcessMpwWarOperation`、`Grain{Mrr,Mmr,Atr}Room` 隐藏 CO、同账号多标签页同步以及 `foreach (userId)` 循环中，只有 `ctx.ConnectionId == connectionId`（发起请求的那一条连接）且消息号严格匹配时才打标并销账；其他玩家、同账号其他标签页以及被消费后的二次发包均严格发 `requestId = 0` 原包。
     - **错包天然暴露**：例如 `NmhAtSetBootTimer.cs:64` 若错回 `MsgAtSetName`，因 `msgCode != ExpectedMsgCode` 不会被销账，会在 `finally` 当场打 `Error` 日志并兜底回 `0002`（我们在 M1 直接修复该 Bug）。
     - **插件 DI 结构**：`WebSocketReceivedPlugin` / `WebSocketClosedPlugin` 为 `NetService` 私有嵌套类，当前 TouchSocket 容器仅注册了 `INetService`。施工时需在 `setupWebSocketService()` 中同步 `a.RegisterSingleton<NetService>(this);`，以便接收插件直接调用 `handleWithGuardAsync`。
 
-### 4.5 `NetService.OnWebSocketReceived` 入口守卫（分片重组 + 6B 直读）与生成版 `NmhPublics`
+### 4.5 `NetService.OnWebSocketReceived` 入口守卫（停服静默丢弃 + 分片重组 + 6B 直读）与生成版 `NmhPublics`
+0. **停服中静默丢弃入站帧**：在 `OnWebSocketReceived` 头部检测 `if (this._netService.getIsOnStoppingCalled()) { return; }`——**严禁调用 `webSocket.SafeCloseAsync()`**（现有 L666 会绕过发送泵裸断连，导致 `MsgCommonServerDisconnect` 尚未排空就被截断并触发客户端自动重连循环）。
 1. **分片重组与活动时间戳更新**：同时处理 `WSDataType.Binary` 与 `WSDataType.Cont`（修复 `NetService.cs:696-708` 静默丢弃分片帧导致代理分片上传超时的 Bug）。通过 `connection.TryCombineFrame(e.DataFrame, out var wsMessage, out var isTooLarge)` 重组完整消息：
    - 若 `isTooLarge`：打 `Warning` 日志，回 `connection.send(0u, createCommonErrorPacket(ServerErrorCode.NetService_OnWebSocketReceived_0004))`（或 `abort()`）并 `return`；
    - 若尚未集齐（`wsMessage is null`）：更新活动时间戳后直接 `return`；
@@ -574,7 +612,7 @@ public readonly struct NetPacket {
 4. **前置上行 `requestId > 0` 校验（位于解包之前）**：
    - 若 `StrictRequireRequestId && requestId == 0`：调用 `connection.send(0u, makeCommonError(NetService_OnWebSocketReceived_0000))` 并 `return`（**M1–M8 为 `false`，M9 改为 `true`**）。
 5. **同步直达生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)`（零手写线缆解析，前置 `0004` 拒收）**：
-   - 同步调用由 `ProtoGenerator` 自动生成的 `NmhPublics.tryCreateHandler(msgCode, cSpan)`：内部按 `msgCode` 执行 $O(1)$ `switch` 并直接 `MsgXxx.Types.C.Parser.ParseFrom(cSpan)`，返回可执行闭包 `Func<INetService, IClusterClient, string, Task>?`（`cSpan` 必须在同步返回前完成解析，绝不跨 `await` 捕获 `ReadOnlySpan<byte>`）。若返回 `null`（未知 `msgCode` / 无 `C` 纯推送）或捕获 `InvalidProtocolBufferException`，**在登记 `_pendingReplies` 之前**打 `Warning` 日志，回传 `connection.send(requestId, createCommonErrorPacket(ServerErrorCode.NetService_OnWebSocketReceived_0004))` 并 `return`——**绝不误触发服务端 `LogError` 与 `0002`**。
+   - 同步调用由 `ProtoGenerator` 自动生成的 `NmhPublics.tryCreateHandler(msgCode, cSpan)`：内部按 `msgCode` 执行 $O(1)$ `switch` 并直接 `MsgXxx.Types.C.Parser.ParseFrom(cSpan)`，返回可执行闭包 `Func<INetService, IClusterClient, string, uint, Task>?`（`cSpan` 必须在同步返回前完成解析，绝不跨 `await` 捕获 `ReadOnlySpan<byte>`；末尾 `uint` 参数供后续 `Dispatch<TRes>` 显式回包使用）。若返回 `null`（未知 `msgCode` / 无 `C` 纯推送）或捕获 `InvalidProtocolBufferException`，**在登记 `_pendingReplies` 之前**打 `Warning` 日志，回传 `connection.send(requestId, createCommonErrorPacket(ServerErrorCode.NetService_OnWebSocketReceived_0004))` 并 `return`——**绝不误触发服务端 `LogError` 与 `0002`**。
 6. **并发重复 `requestId` 与在途上限守卫（禁止回显冲突 `requestId`，保护合法在途请求）**：
    - 若 `requestId > 0`：
      - `var regResult = connection.tryRegisterPendingReply(requestId, msgCode);`
@@ -583,10 +621,10 @@ public readonly struct NetPacket {
 7. **异步托管执行（在 async 方法内部设置 `RequestContext`）**：
    ```csharp
    private async Task handleWithGuardAsync(
-       ConnectionIdType                                   connectionId,
-       uint                                               requestId,
-       ushort                                             expectedMsgCode,
-       Func<INetService, IClusterClient, string, Task>    invokeHandler
+       ConnectionIdType                                         connectionId,
+       uint                                                     requestId,
+       ushort                                                   expectedMsgCode,
+       Func<INetService, IClusterClient, string, uint, Task>    invokeHandler
    ) {
        if (requestId > 0) {
            RequestContext.Set(RpcReplyContext.Key, new RpcReplyContext(connectionId, requestId, expectedMsgCode));
@@ -595,7 +633,7 @@ public readonly struct NetPacket {
        }
 
        try {
-           await invokeHandler(this, this._OrleansClusterClient, connectionId);
+           await invokeHandler(this, this._OrleansClusterClient, connectionId, requestId);
        } catch (Exception ex) {
            this._Logger.LogError(ex, "Unhandled exception while handling request {RequestId} (msgCode {ExpectedMsgCode}) on {ConnectionId}", requestId, expectedMsgCode, connectionId);
            if ((requestId > 0)
@@ -617,11 +655,11 @@ public readonly struct NetPacket {
    }
    ```
    - `OnWebSocketClosed` 在 `removeConnection(connectionId)` 返回后直接调用 **`removedConnection?.onTransportClosed()`**：完成 **$O(1)$** 待回包清理、关闭 `_sendChannel`、取消发送泵 CTS 并清空分片组合器（不重复调 `CloseAsync()`）。
-8. **自动生成 `NmhPublics.Generated.cs`（编译期 100% 覆盖保证）**：
+8. **自动生成 `NmhPublics.Generated.cs`（编译期 100% 覆盖保证 + `Dispatch<TRes>` 双签名演进）**：
    - 将原手写 `NmhPublics.cs` 中 280 条线性 `??` 链删除或缩减为仅保留说明注释（或直接由 `ProtoGenerator` 生成的 `NmhPublics.Generated.cs` 取代，`public static partial class NmhPublics` 定义见 3.2）。
-   - **三重收益**：消除 280 步线性判空与 300+ 行手写维护负担；零 `MessageContainer` 堆分配与零手写线缆解析；新增带 `C` 消息若漏写 `Nmh*` handler 直接**编译报错**，彻底取代运行时反射覆盖单测。
+   - **四重收益**：消除 280 步线性判空与 300+ 行手写维护负担；零 `MessageContainer` 堆分配与零手写线缆解析；新增带 `C` 消息若漏写 `Nmh*` handler 直接**编译报错**，彻底取代运行时反射覆盖单测；并预留 `Task<MsgXxx.Types.S>` 显式返回签名供后续新接口摆脱隐式 `RequestContext`。
 
-### 4.6 后端精准改动清单（仅 4 处 `Suppress`/`push` + 6 处既有 Bug + 退役 487 + 20 处缓存保留核对）
+### 4.6 后端精准改动清单（仅 4 处 `Suppress`/`push` + 6 处既有 Bug + 摘要标志位 + 退役 487 + 20 处缓存保留核对）
 
 1. **全仓仅 4 处同消息重入隔离点（M1 完成）**：
    - `Twgs.Grains.Common/src/Wars/GrainMpwWar.cs`：`checkAndHandleAutoActionRecursively()`（L1157）方法体使用 `using (RpcReplyContext.Suppress())`（防止 `exeMpwExecuteWarOperation` 在执行真人操作前先执行自动操作，把自动操作的 `MsgMpwExecuteWarOperation` 误打标为真人请求的 `requestId`）。
@@ -637,6 +675,7 @@ public readonly struct NetPacket {
    5. **`NmhAtSetBootTimer.cs:64` 拼写 Bug**：错误回包目前误构造成 `response.MsgAtSetName`，应改为 `response.MsgAtSetBootTimer`。
    6. **`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间双包冲突**（`GrainMcrRoom.cs:366-376`、`GrainCcrRoom.cs:366-375`、`GrainMfrRoom.cs`）：目前在 `roomInfo is null` 时连发两包同名 `Msg*GetRoomPlayerInfo`（先发带 `ErrorCode` 错误包消费 `requestId` → 前端 `ReadResource` 置 `status: "error"`，紧接着发 `ErrorCode = 0, RoomPlayerInfo = null` 走 Push → 0.1ms 后把快照覆写成 `status: "ready", data: null`）。**必须固定改为返回单包成功响应 `ErrorCode = 0, RoomId = roomId, RoomPlayerInfo = null`**（参照 `NmhUserGetPublicInfo` 对不存在用户的处理；**严禁改为仅发错误包**——实测 [McrRoomInfoPanel.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/multiCustomRoom/view/McrRoomInfoPanel.ts#L375-L384) 及 `Ccr`/`Mfr` 对应面板依赖收到 `RoomPlayerInfo == null` 的成功消息来自动关窗返回列表，若改发非 0 `ErrorCode` 会导致 `request()` reject 并跳过 `afterCommit`，使玩家卡死在已删除房间面板里）。
    - *死代码同步清理*：随 `CommonProto.proto` 将字段 `487` 设为 `reserved 487;`，一并删除 `Twgs.Common/src/Net/NetRequestLimiter.cs` 中未被引用的 `NrlGmDeleteSpmAllScoreAndReplay`。
+   - *摘要标志位填充（配合治本冷缓存排位图筛选风暴）*：在 `Twgs.Common/src/ProtoHelpers/PhMapNormalMapBriefData.cs` 的 `create()` 中复用现有 `templateWarRuleArray` 循环，显式计算并写入 `normalMapBriefData.setHasMrwFogRule(...)` 与 `normalMapBriefData.setHasMrwNonFogRule(...)`（检查 `availability.getCanMrw()` 与 `templateWarRule.getWarRuleCommonData()?.getHasFogByDefault()`），同时确保 `hasMrwFogRule` 与 `hasMrwNonFogRule` 在新生成摘要中始终显式存在（`true` 或 `false`，不为未设置）。
 
 3. **保留的 13 个 Grain / 20 处纯净缓存 `NetPacket` 清单（全部零改动原样保留）**：
    - `GrainAutoTourney` (3)：`_encodedMsgAtGetTourneyInfo`、`_encodedMsgAtGetFullMapInfo`、`_encodedMsgAtGetFullBracketInfo`
@@ -688,7 +727,7 @@ public readonly struct NetPacket {
      - **日志求值守卫与字节数修正**：仅在 `Logger.checkIsLogEnabled()` 为 `true` 时才调用 `decoded.sData.toJson()` 并打印日志（直接用 `decoded.msgName`）；同时将 L152 旧 Fleck 帧头遗留的 `rawBytes.byteLength + 4` 修正为 `rawBytes.byteLength`。
 
 #### B. 新增 `src/networks/Retry.ts`（在 `src/internal.ts` 导出为 `Networks_Retry`，位于 `Networks_Manager` 之后）
-独立通用组合子，与 `ReadResource` 完全解耦，提供 `withRetry`、`requestWithRetry` 与轻量后台请求并发闸门 `createConcurrencyLimiter`：
+独立通用组合子，与 `ReadResource` 完全解耦，提供 `withRetry`、`requestWithRetry`、轻量并发闸门 `createConcurrencyLimiter` 与客户端发送端令牌桶速率整形 `createTokenBucketPacer`：
 ```ts
 import {
     Networks_Manager,
@@ -713,9 +752,13 @@ export interface ConcurrencyLimiter {
     run<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 }
 
+export interface TokenBucketPacer {
+    acquire(msgName: string, signal?: AbortSignal): Promise<void>;
+}
+
 /**
- * 轻量请求并发闸门：限制后台批量 RPC（如 NormalMapModel.getNormalMapIdArrayForRankedMatch）
- * 同时在途数，防止冷缓存 Promise.all 瞬间灌入 >64–100 包打爆 NrlAll(50) 与 MaxPendingReplies(64)。
+ * 轻量请求并发闸门：仅包裹单次 Networks_Manager.request() 尝试（withRetry 在外层！），
+ * 避免撞 0001 进入 1s–8s abortableSleep 时空占全局槽位导致跨业务队头阻塞或重入死锁。
  * 心跳与用户交互写命令不走此队列，保持高优直通。
  */
 export function createConcurrencyLimiter(maxConcurrent: number): ConcurrencyLimiter {
@@ -767,8 +810,66 @@ export function createConcurrencyLimiter(maxConcurrent: number): ConcurrencyLimi
     };
 }
 
-/** 全仓共享的后台/读模型 RPC 并发闸门（默认 16，可按压测微调至 24）。 */
+/**
+ * 客户端发送端令牌桶速率整形（平滑匀速发包，基本消除撞 NrlAll / Nrl* 触发的 0001 重试）：
+ * 仅在发起单次 request() 前等待令牌，abortableSleep 退避期间不占用令牌桶或并发槽。
+ */
+export function createTokenBucketPacer(config: {
+    readonly globalBurst      : number;
+    readonly globalRatePerSec : number;
+    readonly perMsgBurst      : number;
+    readonly perMsgRatePerSec : number;
+}): TokenBucketPacer {
+    type Bucket = { tokens: number; lastRefillMs: number };
+    const globalBucket: Bucket = { tokens : config.globalBurst, lastRefillMs : Date.now() };
+    const msgBuckets           = new Map<string, Bucket>();
+
+    const refill = (bucket: Bucket, burst: number, ratePerSec: number, nowMs: number): void => {
+        const elapsedSec = Math.max(0, (nowMs - bucket.lastRefillMs) / 1000);
+        bucket.tokens       = Math.min(burst, bucket.tokens + elapsedSec * ratePerSec);
+        bucket.lastRefillMs = nowMs;
+    };
+
+    return {
+        async acquire(msgName: string, signal?: AbortSignal): Promise<void> {
+            while (true) {
+                if (signal?.aborted) {
+                    throw new Networks_Manager.NetworkRequestError("aborted", msgName, 0, "Request aborted while pacing");
+                }
+                const nowMs = Date.now();
+                let msgBucket = msgBuckets.get(msgName);
+                if (msgBucket == null) {
+                    msgBucket = { tokens : config.perMsgBurst, lastRefillMs : nowMs };
+                    msgBuckets.set(msgName, msgBucket);
+                }
+                refill(globalBucket, config.globalBurst, config.globalRatePerSec, nowMs);
+                refill(msgBucket, config.perMsgBurst, config.perMsgRatePerSec, nowMs);
+
+                if ((globalBucket.tokens >= 1) && (msgBucket.tokens >= 1)) {
+                    globalBucket.tokens -= 1;
+                    msgBucket.tokens    -= 1;
+                    return;
+                }
+
+                const globalWaitMs = globalBucket.tokens >= 1 ? 0 : ((1 - globalBucket.tokens) / config.globalRatePerSec) * 1000;
+                const msgWaitMs    = msgBucket.tokens >= 1 ? 0 : ((1 - msgBucket.tokens) / config.perMsgRatePerSec) * 1000;
+                const waitMs       = Math.max(10, Math.ceil(Math.max(globalWaitMs, msgWaitMs)));
+                await abortableSleep(waitMs, signal);
+            }
+        },
+    };
+}
+
+/** 全仓共享的后台/读模型 RPC 并发闸门（默认 16，仅包单次 request 尝试）。 */
 export const backgroundRequestLimiter = createConcurrencyLimiter(16);
+
+/** 全仓共享的后台/读模型 RPC 令牌桶（略低于服务端 NrlAll(50, 25/s) 与高频查询 (20, 10/s)）。 */
+export const backgroundRequestPacer = createTokenBucketPacer({
+    globalBurst      : 30,
+    globalRatePerSec : 20,
+    perMsgBurst      : 12,
+    perMsgRatePerSec : 8,
+});
 
 export function abortableSleep(delayMs: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) {
@@ -830,19 +931,37 @@ export async function withRetry<T>(
     }
 }
 
-/** 薄封装：非末次重试自动抑制 Toast，防止 Common_RequestTooFrequent_0000 / 0005 连弹。 */
+export interface RequestWithRetryOptions extends Omit<RetryOptions, "signal"> {
+    readonly limiter? : ConcurrencyLimiter;
+    readonly pacer?   : TokenBucketPacer;
+}
+
+/**
+ * 薄封装：
+ * 1. 非末次重试自动抑制 Toast，防止 Common_RequestTooFrequent_0000 / 0005 连弹；
+ * 2. 若传入 limiter / pacer，仅包裹单次 Networks_Manager.request() 尝试，abortableSleep 退避期间立即释放槽位，防止队头阻塞。
+ */
 export function requestWithRetry<K extends keyof Networks_NetProtocolMap.NetRequestMap>(
     msgName        : K,
     payload        : Networks_NetProtocolMap.NetRequestMap[K],
     requestOptions : Networks_Manager.RequestOptions = {},
-    retryOptions   : Omit<RetryOptions, "signal"> = {},
+    retryOptions   : RequestWithRetryOptions = {},
 ): Promise<Networks_NetProtocolMap.NetResponseMap[K]> {
+    const { limiter, pacer, ...baseRetryOptions } = retryOptions;
     return withRetry(
-        ({ isLastAttempt }) => Networks_Manager.request(msgName, payload, {
-            ...requestOptions,
-            suppressErrorToast : (!isLastAttempt) || (requestOptions.suppressErrorToast === true),
-        }),
-        { ...retryOptions, signal : requestOptions.signal },
+        ({ isLastAttempt }) => {
+            const sendOnce = async (): Promise<Networks_NetProtocolMap.NetResponseMap[K]> => {
+                if (pacer != null) {
+                    await pacer.acquire(msgName, requestOptions.signal);
+                }
+                return Networks_Manager.request(msgName, payload, {
+                    ...requestOptions,
+                    suppressErrorToast : (!isLastAttempt) || (requestOptions.suppressErrorToast === true),
+                });
+            };
+            return limiter != null ? limiter.run(sendOnce, requestOptions.signal) : sendOnce();
+        },
+        { ...baseRetryOptions, signal : requestOptions.signal },
     );
 }
 ```
@@ -915,7 +1034,13 @@ export function onPush<K extends keyof Networks_NetProtocolMap.NetResponseMap>(
 8. **收包路由 `dispatchDecoded(decoded: DecodedNetResponse, requestId = 0)`**（`Manager.ts` 与 `WebsocketConnection.ts` 不再导入 `MessageContainer.ts` 或 `MsgMpwCommonHandleBoot.ts`，`_onConnectionData` 用 `decoded.msgName === "MsgCommonServerDisconnect"` 判定停服断连；`decoded.sData` 恒非空）：
    - **当 `requestId !== 0`（RPC 回包通道）**：取出并删除 `_pendingRequests.get(requestId)`，未命中直接丢弃；清理定时器与 `abort` 监听；若 `decoded.msgName === "MsgCommonError"`、或 `decoded.msgName !== entry.msgName`（纵深防御）、或 `_getResponseErrorCode(decoded.sData)` 非 `0`，按 Toast 策略提示（仅 `decoded.msgName === "MsgMpwCommonHandleBoot"` 与 `Common_RequestTooFrequent_0001` 豁免；`0000`/`0005` 在 `requestWithRetry` 非末次尝试中自动抑制）并 `reject(NetworkRequestError("server_error", ...))`；否则 `resolve(decoded.sData)`。**直接 `return`，绝不转发给 Push 监听器**。
    - **当 `requestId === 0`（Push 通道）**：分发给 `onPush` / 既有 `addListeners`（错误提示检查同样改用 `_getResponseErrorCode(decoded.sData)` 与 `decoded.msgName === "MsgMpwCommonHandleBoot"`）。
-9. **过渡与清理**：M1–M8 期间保留 `@deprecated export function send(...)`（从 `containerJson` 取出唯一 `[msgName, { c }]`，调 `encodeRequestPayload` 后 `connection.sendFrame(0, msgCode, bytes)`，后端 `StrictRequireRequestId = false` 放行），**M9 彻底删除公开 `send()` 与 `getMessageName()`**。
+9. **过渡与清理**：M1–M8 期间保留 `@deprecated export function send(containerJson: LegacySendContainerJson)`，其中 `export type LegacySendContainerJson = Partial<{ [K in keyof Networks_NetProtocolMap.NetRequestMap]: { c?: Networks_NetProtocolMap.NetRequestMap[K] } }>;`（彻底摆脱已停生成的 `MessageContainerJson`！从 `containerJson` 取出唯一 `[msgName, { c }]`，调 `encodeRequestPayload` 后 `connection.sendFrame(0, msgCode, bytes)`，后端 `StrictRequireRequestId = false` 放行），**M9 彻底删除公开 `send()` 与 `getMessageName()`**。
+
+#### D. `src/appSessions/AppCore.ts` `window.unhandledrejection` 防护（防漏 `.catch()` 炸窗与刷屏）
+- 现有 [AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts#L413-L440) 的 `unhandledrejection` 处理器会对所有未捕获 rejection 调用 `_showErrorText()`——既弹全屏崩溃框，又自动给管理员私聊发报错。切到 `Networks_Manager.request()` 后，只要有一处忘了 `.catch()`，密码错/房间已满/断网/超时都会变成崩溃弹窗与管理员私聊轰炸（断网时聊天上报还会二次报错）。
+- **M1 必修调整**：
+  - 在 `unhandledrejection` 处理器开头显式判断 `if (reason instanceof Networks_Manager.NetworkRequestError)`：仅记录 `Logger.warn("[AppCore] Unhandled NetworkRequestError:", reason)` 并 `return`，**绝不调用 `_showErrorText()`，绝不弹全屏崩溃框，绝不私聊管理员**。
+  - `_showErrorText()` 内部触发管理员私聊上报时（M3 迁至 `request()` 后），必须传 `{ suppressErrorToast : true }` 并静默 `.catch(() => {})`（无网络时直接跳过上报），杜绝错误上报死循环。
 
 ### 5.2 必须保留 Push 监听（`requestId === 0`）的消息分类清单
 | 类别 | 消息列表 |
@@ -964,17 +1089,30 @@ export function onPush<K extends keyof Networks_NetProtocolMap.NetResponseMap>(
    - `createMemoryReadResource` 与 `createLayeredReadResource` 保留为薄类型包装，内部统一委托给唯一内核 `createReadResource`。
    - **纯化与解耦原则**：
      - **不 import `Notifications_Dispatcher`**：通过通用的 `ctx.afterCommit(fn)` 让过渡期的旧 Egret 查询通知零侵入挂载，React 退场 Egret 时全局搜 `afterCommit` 一键删除。
-     - **不 import `Networks_Manager` / `Utils_ServerErrorCode`**：不包含任何重试循环、`abortableSleep` 或并发闸门；78 处网络查询统一通过外置的 `Networks_RpcReadResource`（见下文第 5 项）组合。
+     - **不 import `Networks_Manager` / `Utils_ServerErrorCode`**：不包含任何重试循环、`abortableSleep`、令牌桶或并发闸门；78 处网络查询统一通过外置的 `Networks_RpcReadResource`（见下文第 3 项）组合。
    - **暴露 `getCacheKey` 适配 React `useSyncExternalStore`**：在 `ReadResource<KeyType, DataType>` 接口新增 `readonly getCacheKey: (key: KeyType) => CacheKey`（1 行），防止将来组件内联传复合对象 key（如 `Campaigns` / `RogueLike`）时每次 render 退订重订。
 2. **单一状态机核心不变量**：
    - 唯一快照表 `_snapshotDict`、唯一代际表 `_generationDict`（配合 `_clearEpoch` 做全量 ABA 保护，覆盖不接受 `AbortSignal` 的 HTTP 请求如 `GameConfigResource` 的 `Helpers_AssetLoader.fetchBinary`）、唯一在途管线 `_inFlightDict`；
    - 每个在途 key 持有唯一 `AbortController`，在 `abortPending(key)`、外部 `setData(key)`（Push 热更新到达）或 `clearMemory()` 时统一 `controller.abort()`，覆盖预检/IDB、排队闸门、网络请求与 `Networks_Retry` 重试等待全阶段；
-   - **同帧防风暴的 single-flight 强制刷新**：维护微任务推进的 `_currentTick`（首次递增时调度 `queueMicrotask(() => { _tickScheduled = false; ++_currentTick; })`），每条 `"network"` 阶段管线记录 `startedTick` 与 `invalidatedWhileInFlight`（`invalidate(key)` 时置 `true`）。当 `load(key, true)` 命中已在途的 `"network"` 阶段管线时：**仅在 `pipeline.startedTick < _currentTick || pipeline.invalidatedWhileInFlight`（如 `await` 写操作后的读或已标脏）时**才中止旧 `AbortController`、递增代际并重发新 `requestId`，让先前等待该 key 的 Promise 共享新请求结果（旧回包因 `requestId` 已移出 `_pendingRequests` 而零解码丢弃）；同一同步 tick 内多个组件/列表项并发触发的 `load(key, true)` 直接合并复用同一请求，避免同帧刷新风暴打爆限流；
+   - **显式、确定的刷新策略（取消隐式微任务 `_currentTick` 魔法）**：
+     ```ts
+     export type ReadResourceForcePolicy = "coalesce" | "restart";
+     export interface ReadResourceLoadOptions {
+         readonly force?: ReadResourceForcePolicy;
+     }
+     readonly load : (
+         key            : KeyType,
+         forceOrOptions?: boolean | ReadResourceLoadOptions,
+     ) => Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>;
+     ```
+     - `false` / `undefined`：命中新鲜缓存直接返回；未命中或已标脏（`isStale`）时发请求，若当前已有在途请求则单飞合并；
+     - `true` / `{ force: "coalesce" }`（含旧 Egret 薄壳的查询类 `reqXxx`）：跳过新鲜缓存强制走网络，但若当前已有 `"network"` 阶段在途请求且该 key 未在期间被 `invalidate` 标脏，则直接单飞合并复用（不互相打断）；
+     - `{ force: "restart" }`（或先调用 `invalidate(key)` 标脏再 `load(key, true)`，用于写后读或用户显式强刷）：立即 abort 旧 `AbortController`、递增代际并重发新 `requestId`，先前等待该 key 的 Promise 共享新请求结果（旧回包因 `requestId` 已移出 `_pendingRequests` 而零解码丢弃）。行为完全确定，不依赖 microtask 调度时序。
    - **强类型 `KeyType` 直传**：`fetchData(key, signal, ctx)` 直接接收原始 `KeyType`，顺手消灭 `_parseCampaignMapKey` / `_parseLevelMapKey` 与 `_keyByCacheKey`；
    - **单一写入与提交流水线**：`fetchData` resolve 且校验 `_isPipelineCurrent` 通过后，按严格顺序执行一次：`normalizeData` → 写入 `_snapshotDict` + `hub.notify` → 执行 `afterCommit` 回调队列（单个回调抛错打 `Logger.warn` 不阻断后续与 `resolve`）→ `local?.writeLocal`；若 `_isPipelineCurrent` 为 `false`，直接丢弃本次返回值与 `afterCommit` 队列；
    - 移除原 `CachedDataAccessor.getData()` 中与 `15s` RPC 超时冲突的 `> 10s` 陈旧请求重发补丁。
 3. **外置声明式 `src/networks/RpcReadResource.ts`（`Networks_RpcReadResource`，导出于 `Notifications_Dispatcher` 与 `Networks_Retry` 之后）**：
-   - 将 78 处网络读模型中重复的 `backgroundRequestLimiter` + `requestWithRetry` + `suppressErrorToast: true` + `legacyEvent`（`afterCommit(() => Notifications_Dispatcher.dispatch(...))`）收口到**单一文件**：
+   - 将 78 处网络读模型中重复的 `backgroundRequestPacer` + `backgroundRequestLimiter`（均作用于单次 `request()` 尝试内，退避期间不占槽）+ `requestWithRetry` + `suppressErrorToast: true` + `legacyEvent`（`afterCommit(() => Notifications_Dispatcher.dispatch(...))`）收口到**单一文件**：
      ```ts
      export interface RpcReadResourceOptions<
          KeyType,
@@ -993,8 +1131,9 @@ export function onPush<K extends keyof Networks_NetProtocolMap.NetResponseMap>(
          readonly normalizeData?  : (data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>;
          readonly local?          : AuxiliaryTypes_ReadResource.LayeredLocalOptions<KeyType, DataType, VersionType>;
          readonly requestOptions? : Omit<Networks_Manager.RequestOptions, "signal" | "suppressErrorToast">;
-         readonly retryOptions?   : Omit<Networks_Retry.RetryOptions, "signal">;
-         readonly useLimiter?     : boolean; // 默认 true（走 backgroundRequestLimiter）
+         readonly retryOptions?   : Omit<Networks_Retry.RequestWithRetryOptions, "limiter" | "pacer">;
+         readonly useLimiter?     : boolean; // 默认 true（单次尝试走 backgroundRequestLimiter）
+         readonly usePacer?       : boolean; // 默认 true（单次尝试走 backgroundRequestPacer）
      }
      ```
    - 暴露 `createMemory` 与 `createLayered` 两个薄包装：从机制上杜绝漏传 `signal` 或漏写 `suppressErrorToast: true`，省掉 ~600 行重复样板，且把全部旧 Egret 查询事件兼容集中在一处。
@@ -1202,8 +1341,8 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 
 | 里程碑 | 主题 | 后端改动 | 前端 `send` | 前端 `ReadResource`（79 升级 + 删 7 Barrier） | 旧壳处置（删 / 迁 `internalLegacy`） | 状态 |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: |
-| **M1** | **后端一次性闭环**（6B LE 帧头 + `WebSocketMessageCombinator` + `RequestContext` `ExpectedMsgCode` + 裸 `S` `NetPacket` + 连接级 `_pendingReplies` 上限 + `_limiterLock` + 三态生命周期 `closeGracefully`/`abort`/`onTransportClosed` + `StopAsync` 排空 + 单 `WSDataFrame` 直发 + 自动生成 `NmhPublics.Generated.cs` + 4 处隔离 + 6 处 Bug + 退役 487）+ Proto/`ProtoGenerator` 双端代码生成/错误码 + 前端核心底座（`NetProtocolMap` 裸 `C`/`S` 零 `MessageContainer` + `onPush` + `try/catch` 解码 + `Retry` 含 `0005` 与后台并发闸门 + `Networks_RpcReadResource` + `legacyRpcCommand` + `ReadResource` 同帧 `forceNew` 合并 + `getCacheKey` + `afterCommit`） | **100% 闭环**（除 M9 开关） | 0 | 0 | 0 | `[ ]` |
-| **M2 ⭐** | 纯前端样板域：`Users` + `NormalMap`/`MapManagement` + `Misc`（**评审停靠点**） | 无 | 54 | 12 + 删 1 Barrier | 2 删 + 3 迁 | `[ ]` |
+| **M1** | **后端一次性闭环**（6B LE 帧头 + `WebSocketMessageCombinator` + `RequestContext` `ExpectedMsgCode` & `broadcast` 外提 + 生成版裸 `S` `NetPacket.Generated.cs` + 连接级 `_pendingReplies` 上限 + `_limiterLock` + 直持连接 & `_closeState` 四态原子关闭 + `Program.cs` 移至 `UseOrleans` 后 & 停服静默丢弃 + `StopAsync` 排空 + 单 `WSDataFrame` 直发 + 生成版 `NmhPublics.Generated.cs` 双签名 + 4 处隔离 + 6 处 Bug + `NormalMapBriefData` 标志位 + 退役 487）+ Proto/`ProtoGenerator` 三产物（跳过前端 293 死外壳）/错误码 + 前端核心底座（`NetProtocolMap` 裸 `C`/`S` + `onPush` + `try/catch` 解码 + `AppCore` `unhandledrejection` 豁免 + `Retry` 令牌桶整形 & 单次尝试闸门 + `Networks_RpcReadResource` + `legacyRpcCommand` + `ReadResource` 显式 `coalesce`/`restart` + `getCacheKey` + `afterCommit`） | **100% 闭环**（除 M9 开关） | 0 | 0 | 0 | `[ ]` |
+| **M2 ⭐** | 纯前端样板域：`Users` + `NormalMap`/`MapManagement`（排位筛选优先读摘要标志位，0 `RawData` 拉取）+ `Misc`（**评审停靠点**） | 无 | 54 | 12 + 删 1 Barrier | 2 删 + 3 迁 | `[ ]` |
 | **M3** | 纯前端基础域：`Chat` + `Broadcast` + `ChangeLog` + `Mail` + `Leaderboard` + `GameMaster` | 无 | 26 | 5 | 6 迁 | `[ ]` |
 | **M4** | 纯前端房间域：`Mcr` + `Mfr` + `Ccr` | 无 | 45 | 12 | 3 迁 | `[ ]` |
 | **M5** | 纯前端排位/匹配/锦标赛域：`Mrr` + `Mmr` + `AutoTourney` + `AutoTourneyRoom` | 无 | 42 | 13 | 4 迁 | `[ ]` |
@@ -1219,19 +1358,21 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 
 ### 6.2 逐里程碑施工卡片
 
-#### M1 · 后端一次性闭环 + Proto/`ProtoGenerator` 双端代码生成 + 错误码 + 前端核心底座
-- **目标与边界**：完成 6 字节小端帧头协议（`requestId` + `msgCode` + 裸 `C`/`S`）、业务 proto 字段（含退役死协议 487）、`ProtoGenerator` 双端生成 `NetProtocolMap.ts`（生产包零 `MessageContainer.ts`）与 `NmhPublics.Generated.cs`（280 路编译期强校验）、6 个新错误码（`0000–0005`）、**全后端一次性闭环**（零领域层签名污染），以及前端 `Networks_Manager.request()` + `onPush()`、`Networks_Retry`（含 `0005` 退避重试 + 后台并发闸门 + `maxRetryCount = 5`）、`Networks_RpcReadResource`、`legacyRpcCommand` 与统一 `createReadResource`（同帧 `forceNew` 防刷新风暴合并、`getCacheKey`、通用 `afterCommit`，无重试/通知耦合）底座；不迁移任何前端具体业务域。
+#### M1 · 后端一次性闭环 + Proto/`ProtoGenerator` 三产物代码生成 + 错误码 + 前端核心底座
+- **目标与边界**：完成 6 字节小端帧头协议（`requestId` + `msgCode` + 裸 `C`/`S`）、业务 proto 字段（含退役死协议 487 与 `NormalMapBriefData` 排位摘要标志位）、`ProtoGenerator` 三产物生成（`NetProtocolMap.ts` 并跳过生成前端 293 个死外壳、`NetPacket.Generated.cs` 单遍 `FromContainer` + 292 个 `s.toNetPacket()`、`NmhPublics.Generated.cs` 280 路编译期强校验 + `Dispatch<TRes>` 双签名演进）、6 个新错误码（`0000–0005`）、**全后端一次性闭环**（零领域层签名污染），以及前端 `Networks_Manager.request()` + `onPush()`、`AppCore.ts` `unhandledrejection` 豁免、`Networks_Retry`（`0000`/`0001`/`0005` 退避重试 + `backgroundRequestPacer` 令牌桶整形 + 仅包单次尝试的 `backgroundRequestLimiter` + `maxRetryCount = 5`）、`Networks_RpcReadResource`、`legacyRpcCommand` 与统一 `createReadResource`（显式 `coalesce`/`restart`、`getCacheKey`、通用 `afterCommit`，无重试/通知耦合）底座；不迁移任何前端具体业务域。
 - **三仓改动清单**：
   - `TinyWarsExternals`：
-    - `utils/ProtoGenerator/protoSrc/CommonProto.proto`：仅两处改动——(1) 新增 `MsgUserGetPublicInfoArray.S.userPublicInfoArray = 3`；(2) `MessageContainer` 将 field `487` 改为 `reserved 487;` 并删除 `MsgGmDeleteSpmAllScoreAndReplay` 定义（不改 `MessageContainer` 的其余结构，不加 `requestId`）。
-    - `utils/ProtoGenerator/index.ts`：新增前端 `generateFilesForNetProtocolMap()`（输出 `src/networks/NetProtocolMap.ts`：扁平 `NetRequestMap`/`NetResponseMap`/`DecodedNetResponse` + 直接 `cMessage.encode()` 与 `entry.decode(body)`；**不修改 `ViteClientSchemaGenerator`**）与服务端 `generateFilesForServerNmhDispatch()`（输出 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`：280 路 `O(1)` `switch (msgCode)` 编译期强校验）；先用 `tsc -p tsconfig.json` 重编 `index.js`，再运行 `& $env:ComSpec /c publish.bat`。
+    - `utils/ProtoGenerator/protoSrc/CommonProto.proto`：三处改动——(1) 新增 `MsgUserGetPublicInfoArray.S.userPublicInfoArray = 3`；(2) `MessageContainer` 将 field `487` 改为 `reserved 487;` 并删除 `MsgGmDeleteSpmAllScoreAndReplay` 定义（不加 `requestId`）；(3) `Map.NormalMapBriefData` 新增无 `[default = false]` 的 `hasMrwFogRule = 12` 与 `hasMrwNonFogRule = 13`。
+    - `utils/ProtoGenerator/index.ts`：前端 `ViteClientSchemaGenerator` 直接跳过生成 `MessageContainer.ts` 与 292 个外层 `Msg*.ts` 壳文件（仅保留 `MsgXxx/C.ts`、`MsgXxx/S.ts`，生成时清理旧遗留外壳；**不修改为 `_activeMessageData`**），新增 `generateFilesForNetProtocolMap()`（输出 `src/networks/NetProtocolMap.ts`）；服务端新增 `generateFilesForServerNetPacket()`（输出 `Twgs.Common/src/Proto/NetPacket.Generated.cs`：单遍 `FromContainer` + 292 个 `s.toNetPacket()`）与 `generateFilesForServerNmhDispatch()`（输出 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`：280 路 `O(1)` `switch (msgCode)` + `Dispatch<TRes>` 双签名演进）；先用 `tsc -p tsconfig.json` 重编 `index.js`，再运行 `& $env:ComSpec /c publish.bat`。
     - `utils/ErrorCodeGenerator/src/SrcServerErrorCode.ts`：末尾追加 `NetService_OnWebSocketReceived_0000/0001/0002/0003/0004/0005` 并运行 `publish.bat`。
   - `TinyWarsGameServerCs`：
     - 删除 `Twgs.Common/src/Net/NetRequestLimiter.cs` 中孤儿项 `NrlGmDeleteSpmAllScoreAndReplay`。
     - 新增 `Twgs.Common/src/Net/RpcReplyContext.cs`（`Orleans.Runtime.RequestContext` + `[Immutable, GenerateSerializer]` + `ushort ExpectedMsgCode` + `Suppress()`）。
-    - 修改 `Twgs.Common/src/Net/NetPacket.cs`（存储 `(ushort msgCode, ReadOnlyMemory<byte> payload)` + 标准 `CodedInputStream` 零拷贝剥壳 `TryUnwrapResponseContainer` + `NetPacket.Create<T>(msgCode, sMsg)` 预留）。
-    - 修改 `Twgs.Common/src/Net/INetClientConnection.cs` 与 `Twgs.MainServer/src/Net/NetClientConnection.cs`（新增 `_limiterLock` 修复限流 `double[2]` 竞态；每连接 `WebSocketMessageCombinator` + `MaxInboundMessageBytes = 16 MB`；连接级 `ConcurrentDictionary<uint, ushort> _pendingReplies` + `Interlocked` 计数及 `MaxPendingReplies` 上限返回 `RegisterPendingReplyResult`；`BoundedChannel<(uint RequestId, NetPacket Packet)>` 容量 512/1024 单消费者发送泵修复 `_isSendingMsg` 丢唤醒竞态，满队列调 `abort()` 防 OOM；区分三态生命周期 `Task closeGracefully()`、`void abort()`、`void onTransportClosed()`；全尺寸统一预分配 `ByteBlock(6 + payload.Length)` 单 `WSDataFrame` 直发 `SendAsync(frame, endOfMessage: true)`）。
-    - 扩展 `Twgs.Common/src/Net/INetService.cs` 与 `Twgs.MainServer/src/Net/NetService.cs`（保留全部现有 `send`/`broadcast` 签名；移除全局 `_pendingReplies`；新增 `push`/`pushBroadcast` 重载；**将停服广播维护通知、收集 `closeGracefully()` 排空等待 `WaitAsync(2s)` 与 `await _webSocketService.StopAsync()` 迁入 `IHostedService.StopAsync()`**，`OnStopping()` 仅置 `_IsOnStoppingCalled = true`；`_sendToConnection` 4 条件原子匹配、**移除 `MsgCommonError` 隐式放行**、`tryConsumePendingReply` 为唯一防线 + `RequestContext.Remove` 减负优化；TouchSocket DI 注册 `NetService` 单例；`OnWebSocketReceived` 接 `WebSocketMessageCombinator` 处理 `Binary`/`Cont` + 帧长 `< 6` 守卫 + `BinaryPrimitives` 读 `requestId`/`msgCode` + 限流携带 `requestId` + `StrictRequireRequestId = false` + 同步调生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)` 前置 `0004` 拒收 + 并发重复 `requestId` 以 `requestId = 0` 回 `0003` / 超上限回 `0005` + `handleWithGuardAsync` 内 `RequestContext.Set/Remove` + `catch` `0001` / `finally` `0002` + `OnWebSocketClosed` 调 `removedConnection?.onTransportClosed()`）。
+    - 修改 `Twgs.Common/src/Net/NetPacket.cs`（`readonly partial struct NetPacket` 存储 `(ushort msgCode, ReadOnlyMemory<byte> payload)`，构造委托生成的 `NetPacket.FromContainer(msg)`）。
+    - 修改 `Twgs.Common/src/ProtoHelpers/PhMapNormalMapBriefData.cs`：`create()` 中复用现有 `templateWarRuleArray` 遍历计算并显式写入 `hasMrwFogRule` 与 `hasMrwNonFogRule`。
+    - 修改 `Twgs.Common/src/Net/INetClientConnection.cs` 与 `Twgs.MainServer/src/Net/NetClientConnection.cs`（构造直持 `IHttpSessionClient`/`IWebSocket` 引用；`_closeState` 四态原子防并发关闭确保 `CloseAsync()` 单次调用；新增 `_limiterLock` 修复限流 `double[2]` 竞态；每连接 `WebSocketMessageCombinator` + `MaxInboundMessageBytes = 16 MB`；连接级 `ConcurrentDictionary<uint, ushort> _pendingReplies` + `Interlocked` 计数及 `MaxPendingReplies` 上限返回 `RegisterPendingReplyResult`；`BoundedChannel<(uint RequestId, NetPacket Packet)>` 容量 512/1024 单消费者发送泵修复 `_isSendingMsg` 丢唤醒竞态，满队列调 `abort()` 防 OOM；全尺寸统一预分配 `ByteBlock(6 + payload.Length)` 单 `WSDataFrame` 直发 `SendAsync(frame, endOfMessage: true)`）。
+    - 修改 `Twgs.MainServer/src/Program.cs`：将 `AddHostedService<NetService>` 从 `.UseOrleans(...)` 之前移至 `.UseOrleans(...)` **之后**（另接 `.ConfigureServices(...)`），保证逆序停机时 `NetService.StopAsync()` 第一个执行。
+    - 扩展 `Twgs.Common/src/Net/INetService.cs` 与 `Twgs.MainServer/src/Net/NetService.cs`（保留全部现有 `send`/`broadcast` 签名；移除全局 `_pendingReplies`；新增 `push`/`pushBroadcast` 重载；停服广播维护通知、收集 `closeGracefully()` 排空等待 `WaitAsync(2s)` 与 `await _webSocketService.StopAsync()` 迁入 `IHostedService.StopAsync()`，`OnStopping()` 仅置 `_IsOnStoppingCalled = true`；**`OnWebSocketReceived` 检测到 `_IsOnStoppingCalled == true` 仅静默 `return`，禁止 `SafeCloseAsync()`**；`_sendToConnection` 4 条件原子匹配、移除 `MsgCommonError` 隐式放行、`tryConsumePendingReply` 为唯一防线 + `RequestContext.Remove` 减负优化；`broadcast` / 批量 `send` 在循环外提读取一次 `RpcReplyContext.getCurrent()`；TouchSocket DI 注册 `NetService` 单例；`OnWebSocketReceived` 接 `WebSocketMessageCombinator` 处理 `Binary`/`Cont` + 帧长 `< 6` 守卫 + `BinaryPrimitives` 读 `requestId`/`msgCode` + 限流携带 `requestId` + `StrictRequireRequestId = false` + 同步调生成版 `NmhPublics.tryCreateHandler(msgCode, cSpan)` 前置 `0004` 拒收 + 并发重复 `requestId` 以 `requestId = 0` 回 `0003` / 超上限回 `0005` + `handleWithGuardAsync` 传 `requestId` 给 `invokeHandler` 并在内部 `RequestContext.Set/Remove` + `catch` `0001` / `finally` `0002` + `OnWebSocketClosed` 调 `removedConnection?.onTransportClosed()`）。
     - 用生成的 `NmhPublics.Generated.cs` 取代原 `NmhPublics.cs` 中 280 条线性 `??` 链。
     - **4 处同消息重入隔离**：`GrainMpwWar.checkAndHandleAutoActionRecursively()`（L1157）加 `using (RpcReplyContext.Suppress())`；`Grain{Mcr,Mfr,Ccr}Room._deleteRoom()` 发送 `Msg*GetRoomStaticInfo` 改用 `this._netService.push(...)`。
     - **6 处既有后端 Bug 修复**：`NmhUserGetPublicInfoArray` + `IGrainUser.getEncodedUserPublicInfo()`（含 14 处缓存同步置空或抽 `_generateUserPublicInfo()`）、`GrainChatMapReview.exeChatAddMessage`（L64–L79）、`NmhGmUpdateReplayInfo`（L53–L64）、`GrainMpwWar.exeMpwExecuteWarOperation`（L843–L853）+ `Executor.sendResponseForError` 补 `WarId`、`NmhAtSetBootTimer.cs:64`、**`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间双包冲突**（**固定改为单包 `ErrorCode = 0, RoomId = roomId, RoomPlayerInfo = null`**，保旧面板自动关窗）。
@@ -1240,17 +1381,18 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
     - `src/internal.ts`：导出生成的 `Networks_NetProtocolMap`（位于 `Networks_Manager` 之前）、新增的 `Networks_Retry`（位于 `Networks_Manager` 之后）与 `Networks_RpcReadResource`（位于 `Notifications_Dispatcher` 与 `Networks_Retry` 之后，零循环依赖）。
     - `src/Logger.ts`：新增 `checkIsLogEnabled()`。
     - `src/networks/WebsocketConnection.ts`：**移除 `MessageContainer` 导入**；`sendFrame(requestId, msgCode, payload)`、预读 6B LE `requestId` + `msgCode`、`shouldDecodeRequestId` 迟到包零解码丢弃、**`try/catch` 包裹 `Networks_NetProtocolMap.decodeResponsePayload(msgCode, rawBytes.subarray(6))`**（捕获畸形帧防打到 `window.onerror` 与管理员私聊）、`Logger.checkIsLogEnabled()` 守卫 `decoded.sData.toJson()`、L152 去掉旧 `+ 4`（改为 `rawBytes.byteLength`）。
-    - 新增 `src/networks/Retry.ts`：`createConcurrencyLimiter` + `backgroundRequestLimiter`（默认 16，支持排队期 `AbortSignal`）、`abortableSleep(delayMs, signal)`、`defaultShouldRetry`（限流 `Common_RequestTooFrequent_0000/0001` 与单连接上限 `NetService_OnWebSocketReceived_0005`，不对 15s `timeout` 5 连重试）、`defaultGetRetryDelayMs`（指数退避 + jitter）、`withRetry`（默认 `maxRetryCount = 5`，传 `{ attempt, isLastAttempt }`）、`requestWithRetry`（非末次自动置 `suppressErrorToast: true` 防 `0000`/`0005` 连弹）。
-    - `src/networks/Manager.ts`：**移除 `MessageContainer` 与 `MsgMpwCommonHandleBoot` 导入**；`NetworkRequestError`、`RequestOptions`、`request()`（直接使用 `Networks_NetProtocolMap` 扁平类型与 `encodeRequestPayload`，支持 `C` 实例或 `CJson`、零 `as any`）、强类型 `onPush(msgName, callback)`、全局单调 `_nextRequestId`、断线 fail-fast、`dispatchDecoded` 按 `msgName` 路由 RPC/Push、`_getResponseErrorCode(sData)` 调 `getErrorCode()`；保留 `@deprecated send()`（写 6B `[0u][msgCode][C bytes]` 帧）。
-    - `src/auxiliaryTypes/ReadResource.ts`：重构出唯一核心状态机 `createReadResource`（可选 `local?: LayeredLocalOptions`，原 `createMemoryReadResource`/`createLayeredReadResource` 退化为薄包装，ABA 防护、每 key `AbortController`、**同帧防风暴 single-flight 强制刷新**、**暴露 `getCacheKey`**、强类型 `KeyType` 直传、通用零耦合 `ctx.afterCommit` 回调队列、**不含任何重试、并发闸门或 `Notifications_Dispatcher` 依赖**）；暂留互斥旧 `{ accessor }` 过渡分支与 `CachedDataAccessor.ts`。
-    - 新增 `src/networks/RpcReadResource.ts`（`Networks_RpcReadResource`）：声明式 `createMemory` / `createLayered`，统一封装 `backgroundRequestLimiter` + `requestWithRetry(..., { signal, suppressErrorToast: true })` + 集中化 `legacyEvent`（`afterCommit`）。
+    - 新增 `src/networks/Retry.ts`：`createConcurrencyLimiter` + `backgroundRequestLimiter`（默认 16，仅包单次尝试，支持排队期 `AbortSignal`）、`createTokenBucketPacer` + `backgroundRequestPacer`（全局 `burst=30, ratePerSec=20`、单消息 `burst=12, ratePerSec=8`，支持取消）、`abortableSleep(delayMs, signal)`、`defaultShouldRetry`（限流 `Common_RequestTooFrequent_0000/0001` 与单连接上限 `NetService_OnWebSocketReceived_0005`，不对 15s `timeout` 5 连重试）、`defaultGetRetryDelayMs`（指数退避 + jitter）、`withRetry`（默认 `maxRetryCount = 5`，传 `{ attempt, isLastAttempt }`）、`requestWithRetry`（非末次自动置 `suppressErrorToast: true` 防 `0000`/`0005` 连弹，且 `limiter`/`pacer` 仅包单次 `request()` 尝试）。
+    - `src/networks/Manager.ts`：**移除 `MessageContainer` 与 `MsgMpwCommonHandleBoot` 导入**；`NetworkRequestError`、`RequestOptions`、`request()`（直接使用 `Networks_NetProtocolMap` 扁平类型与 `encodeRequestPayload`，支持 `C` 实例或 `CJson`、零 `as any`）、强类型 `onPush(msgName, callback)`、全局单调 `_nextRequestId`、断线 fail-fast、`dispatchDecoded` 按 `msgName` 路由 RPC/Push、`_getResponseErrorCode(sData)` 调 `getErrorCode()`；保留 `@deprecated send(containerJson: LegacySendContainerJson)`（基于 `NetRequestMap` 推导，写 6B `[0u][msgCode][C bytes]` 帧）。
+    - `src/appSessions/AppCore.ts`：`unhandledrejection` 处理器显式豁免 `NetworkRequestError`（仅 `Logger.warn`，不弹崩溃窗、不私聊管理员）；`_showErrorText` 发私聊带 `suppressErrorToast: true` 与静默 `.catch(() => {})`（无网络跳过）。
+    - `src/auxiliaryTypes/ReadResource.ts`：重构出唯一核心状态机 `createReadResource`（可选 `local?: LayeredLocalOptions`，原 `createMemoryReadResource`/`createLayeredReadResource` 退化为薄包装，ABA 防护、每 key `AbortController`、**显式 `load(key, forceOrOptions?)` 的 `"coalesce" | "restart"` 策略**、**暴露 `getCacheKey`**、强类型 `KeyType` 直传、通用零耦合 `ctx.afterCommit` 回调队列、**不含任何重试、令牌桶、并发闸门或 `Notifications_Dispatcher` 依赖**）；暂留互斥旧 `{ accessor }` 过渡分支与 `CachedDataAccessor.ts`。
+    - 新增 `src/networks/RpcReadResource.ts`（`Networks_RpcReadResource`）：声明式 `createMemory` / `createLayered`，统一封装单次尝试级 `backgroundRequestPacer` + `backgroundRequestLimiter` + `requestWithRetry(..., { signal, suppressErrorToast: true })` + 集中化 `legacyEvent`（`afterCommit`）。
     - 在 `src/internalLegacy.ts` 体系预留 `legacyRpcCommand` 供 M2–M8 全部 82 个纯无状态写命令复用。
     - （可选）`src/lang/ErrorText.ts`：补充 `NetService_OnWebSocketReceived_0000..0005` 文案映射。
-    - （可选）`AGENTS.md`：将 `src/networks/NetProtocolMap.ts` 与 `../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 加入禁手改生成产物清单。
+    - （可选）`AGENTS.md`：将 `src/networks/NetProtocolMap.ts`、`../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs` 与 `../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 加入禁手改生成产物清单。
 - **验证命令与通过标准**：
-  - 人工核对 `ProtoGenerator\publish.bat` / `ErrorCodeGenerator\publish.bat` 完整输出及 diff（确认 `reserved 487;`、`NetProtocolMap.ts` 裸 `C`/`S` 编解码且剔除 10 个纯推送消息、`NmhPublics.Generated.cs` 含全部 280 条分支且无 `requestId` 混入 `MessageContainer`）。
-  - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（编译期即验证 280 路 `NmhPublics.Generated.cs` 100% 覆盖零遗漏）；运行外部临时 .NET 单测验证：`NetPacket` `TryUnwrapResponseContainer`（标准 `CodedInputStream` 剥壳零拷贝与空 `S` 包）、`NetClientConnection` 连接级 `_pendingReplies` + `O(1)` 清理 + 上限 `0005` + `_limiterLock` 并发安全 + `WebSocketMessageCombinator` 分片重组及超限拦截 + `BoundedChannel` 高并发发送不丢唤醒 & 满队列 `abort()` & `onTransportClosed()` 立即停泵不重复调 `CloseAsync` & `StopAsync()` 排空不丢维护包 + 单 `WSDataFrame` 6B LE 帧头正确性、重复 `requestId` 以 `requestId = 0` 返回 `0003` 且不删已有槽位、未知/纯推送/反序列化失败前置 `0004` 且不误触发 `0002`、`RequestContext` 匹配与 `ExpectedMsgCode` 严格校验（无 `MsgCommonError` 隐式放行）及消费后 `tryConsumePendingReply` 唯一防线、4 处 `Suppress`/`push` 恒发 `0`、`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`。
-  - 客户端：`npm run check`（记录编译耗时，验证扁平 `NetRequestMap` 零显著开销）；适配 `tests/infra-batch1.test.mjs` / `tests/network-lang-store.test.mjs` 的 mock WebSocket 6B 帧头；更新运行 `tests/notifications-dispatcher.test.mjs`、`tests/cached-data-accessor.test.mjs`、`tests/read-resource.test.mjs`（覆盖 6B 帧头编解码、`NetProtocolMap.encodeRequestPayload` `C` 实例与 `CJson` 裸编码、`decodeResponsePayload` 裸 `S` 直解、畸形帧 `try/catch` 丢弃、迟到包零解码、`request()` 全分支、`onPush()` 分发、`uint32` 回绕跳过 0、`getErrorCode()` 无 `toJson()`、`Networks_Retry` 限流/`0005` 退避重试 + `maxRetryCount = 5` + 非末次 Toast 抑制 + `abortableSleep` 取消 + `backgroundRequestLimiter` 排队与取消 + `timeout` 默认不 5 连重试、`createReadResource` 统一内核 + 同帧 `forceNew` 合并 / 跨 tick 重发 + `getCacheKey` + ABA + `afterCommit` 正常触发与 abort/Push 覆盖丢弃 + `Networks_RpcReadResource` 声明式封装）。
+  - 人工核对 `ProtoGenerator\publish.bat` / `ErrorCodeGenerator\publish.bat` 完整输出及 diff（确认 `reserved 487;`、`NormalMapBriefData` 新增字段 `12`/`13`（无默认值）、前端 `MessageContainer.ts` 与 292 个外层 `Msg*.ts` 已跳过生成并清理、`NetProtocolMap.ts` 裸 `C`/`S` 编解码且剔除 10 个纯推送消息、`NetPacket.Generated.cs` 含单遍 `FromContainer` 与全部 292 个 `toNetPacket()`、`NmhPublics.Generated.cs` 含全部 280 条分支与 `Dispatch<TRes>` 重载且无 `requestId` 混入 `MessageContainer`）。
+  - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（编译期即验证 280 路 `NmhPublics.Generated.cs` 与 `NetPacket.Generated.cs` 100% 覆盖零遗漏）；运行外部临时 .NET 单测验证：`NetPacket.FromContainer`（单遍编码零死前缀与 `S == null` 不伪造空成功包）+ `s.toNetPacket()`、`PhMapNormalMapBriefData.create()` 显式写出 `hasMrwFogRule`/`hasMrwNonFogRule`、`NetClientConnection` 直持连接引用 + `_closeState` 四态防并发/重复关闭 + 连接级 `_pendingReplies` + `O(1)` 清理 + 上限 `0005` + `_limiterLock` 并发安全 + `WebSocketMessageCombinator` 分片重组及超限拦截 + `BoundedChannel` 高并发发送不丢唤醒 & 满队列 `abort()` & `onTransportClosed()` 立即停泵不重复调 `CloseAsync` & **`Program.cs` 注册顺序下 `NetService.StopAsync()` 先于 Silo 执行、停服中 `OnWebSocketReceived` 静默丢弃不裸断、维护包完整排空送达** + 单 `WSDataFrame` 6B LE 帧头正确性、重复 `requestId` 以 `requestId = 0` 返回 `0003` 且不删已有槽位、未知/纯推送/反序列化失败前置 `0004` 且不误触发 `0002`、`RequestContext` 匹配与 `ExpectedMsgCode` 严格校验（无 `MsgCommonError` 隐式放行）及消费后 `tryConsumePendingReply` 唯一防线、**`GrainChatPublicChannel.exeChatAddMessage` 走 `broadcast()` 循环外提上下文时发起者收 `requestId` 且其他用户收 `0`**、`NmhPublics.Generated.cs` `Dispatch<TRes>` 显式返回 `S` 路径、4 处 `Suppress`/`push` 恒发 `0`、`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`。
+  - 客户端：`npm run check`（记录编译耗时，验证跳过 293 死外壳 + 扁平 `NetRequestMap` 的编译提速）；适配 `tests/infra-batch1.test.mjs` / `tests/network-lang-store.test.mjs` 的 mock WebSocket 6B 帧头；更新运行 `tests/notifications-dispatcher.test.mjs`、`tests/cached-data-accessor.test.mjs`、`tests/read-resource.test.mjs`、`tests/app-core-bootstrap.test.mjs`（覆盖 6B 帧头编解码、`NetProtocolMap.encodeRequestPayload` `C` 实例与 `CJson` 裸编码、`decodeResponsePayload` 裸 `S` 直解、畸形帧 `try/catch` 丢弃、迟到包零解码、`request()` 全分支、`onPush()` 分发、`uint32` 回绕跳过 0、`getErrorCode()` 无 `toJson()`、`AppCore` `unhandledrejection` 豁免 `NetworkRequestError`、`Networks_Retry` 限流/`0005` 退避重试 + `maxRetryCount = 5` + 非末次 Toast 抑制 + `abortableSleep` 取消 + `backgroundRequestPacer` 令牌桶整形 & 取消 + `backgroundRequestLimiter` 单次尝试释槽无队头阻塞 + `timeout` 默认不 5 连重试、`createReadResource` 统一内核 + 显式 `"coalesce"` / `"restart"` + `getCacheKey` + ABA + `afterCommit` 正常触发与 abort/Push 覆盖丢弃 + `Networks_RpcReadResource` 声明式封装）。
 
 #### M2 · ⭐ 样板评审停靠点（纯前端）：`Users` + `NormalMap`/`MapManagement` + `Misc`（54 send / 12 ReadResource + 删 1 Barrier / 2 删 + 3 迁旧壳）
 - **目标与边界**：完整跑通 `Model / Provider -> Networks_RpcReadResource / Networks_Manager.request`（+ `Networks_Retry`）极简单向 DAG + `Networks_Manager.onPush` + 集中式 `legacyEvent`（`afterCommit`）兼容 + `internalLegacy.ts` 薄兼容壳样板——`Users`（登录/重连/多端同步/`MsgUserGetPublicInfoArray` 直返数组）、`NormalMap`（`LayeredReadResource`/拆 Barrier）与基础 `Misc`（`Timer` 心跳 `8_000 ms` 并修 `_isHeartbeatAnswered`、`Common`、`GameConfigs`），**完成后停下来交用户验收样板风格，确认后再推进 M3–M8**。
@@ -1260,7 +1402,7 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
   - **3 个旧壳退化迁入 `src/internalLegacy.ts`**：`Users_Proxy`、`NormalMap_Model_NormalMapProxy`、`Common_Model_CommonProxy`（剥离全部 `init()` / `_onMsg*` / `send()`，只保留 `@deprecated req*` 转发到对应 `Model` 命令或 `Resource.load(key, true)`，内部改为 import `../internalLegacy.ts`）；**123 个旧 Egret 面板文件 0 处改动**。
   - 全部 12 处 `ReadResource` 升级为声明式 `Networks_RpcReadResource.createMemory`/`createLayered`（HTTP `GameConfigResource` 除外，直接走 `createLayeredReadResource`；需要向旧 Egret 面板派发真实 `Msg*.S` 的查询声明 `legacyEvent`）；Push 监听统一使用 `Networks_Manager.onPush(msgName, cb)`。
   - `src/users/Model.ts`（3 `ReadResource` + `silentLogin` 保留 5 个错误码 `ExeUserSilentLogin_0001/0002/0003`、`GrainUser_ExeUserSilentLogin_0000/0002` 清理 `SilentLoginToken` 后 rethrow + `Users_Proxy.reqUserGetPublicInfo` 等薄壳**必须走 `void XxxResource.load(key, true)`** + `afterCommit` 派发 `MsgUserGetPublicInfo` 等满足 `UserPanel`/`UserSettingsPanel`/`UserProfileSettingsPanel`/`UserMpwStatisticsPanel`/`UserWarHistoryPanel`）、`src/appSessions/AppCore.ts`（登录/静默登录/自动重连改 `async`/`await` + 防重入，移除 `MsgUserLoginFailed`/`MsgUserSilentLoginFailed` 监听；重连 `catch` 仅在 `server_error` 且非 `ExeUserLogin_DoExecute_0004`/`ExeUserSilentLogin_0000` 时 `_resetToLogin()`）、`src/autoTourneys/mains/views/AtSetInitialBracketsPanel.ts`（适配 `MsgUserGetPublicInfoArray` 直返数组）。
-  - `src/normalMap/model/NormalMapModel.ts`（6 `ReadResource` 升级 + **拆除 `_briefDataArrayAccessor` Barrier**，直接 `await` `Networks_Manager.request("MsgNormalMapGetBriefDataArray", ...)`，`neededNormalMapIdSet.size === 0` 时跳过请求；保留 `MsgMapGetMapTag` 与 `MsgNormalMapGetBriefDataVersion` Push；`afterCommit` 满足 `UiMapInfo` / `MmMapTagListPanel` 等）。
+  - `src/normalMap/model/NormalMapModel.ts`（6 `ReadResource` 升级 + **拆除 `_briefDataArrayAccessor` Barrier**，直接 `await` `Networks_Manager.request("MsgNormalMapGetBriefDataArray", ...)`，`neededNormalMapIdSet.size === 0` 时跳过请求；**治本消除冷缓存排位筛选风暴**：`updateOnMsgNormalMapGetAllEnabledBriefDataVersions` 与 `BriefDataResource.isLocalFresh` 校验 `(localData.getHasMrwFogRule() != null) && (localData.getHasMrwNonFogRule() != null)` 使老用户本地 IDB 缓存通过单次批量 `MsgNormalMapGetBriefDataArray` 透明回填，`getNormalMapIdArrayForRankedMatch(hasFog)` 优先读取摘要标志位（**0 次 `MsgMapGetRawData` RPC**），仅在字段为 `null` 时兜底回退 `getRawData(normalMapId)`；保留 `MsgMapGetMapTag` 与 `MsgNormalMapGetBriefDataVersion` Push；`afterCommit` 满足 `UiMapInfo` / `MmMapTagListPanel` 等）。
   - `src/timer/TimerModel.ts`（直接调用 `Networks_Manager.request("MsgCommonHeartbeat", { counter }, { timeoutMs : 8_000, suppressErrorToast : true })`；**修复 `_isHeartbeatAnswered` 从未在发包/超时时置为 `false` 的既有 Bug**，**且 `catch` 严格保护**：仅在 `error instanceof Networks_Manager.NetworkRequestError && error.kind === "timeout"`、仍为当前连接且 `Networks_Manager.checkCanAutoReconnect()` 为 `true` 时触发 `Networks_Manager.init()` 重连；**严禁**对 `"disconnected"` / `"not_connected"` / `"aborted"` 调 `init()`，防止重置指数退避、打断自动重连或覆盖 `MsgCommonServerDisconnect` 后的禁止重连状态；保持 `HEARTBEAT_INTERVAL_MS = 10_000` < 服务端 `_KeepAliveSecs = 20`）、`src/common/model/CommonModel.ts`（1 `ReadResource`）、`src/gameConfigs/Provider.ts`（2 `ReadResource`：`LatestVersionResource` 走网络 `suppressErrorToast: true`；`_gameConfigController` 走 HTTP `fetchBinary` 不传重试/错误码逻辑，依赖统一内核 ABA 防护）。
   - **纯无状态命令**：`Users_Proxy` / `NormalMap_Model_NormalMapProxy` 中不触碰 `Model`/`Store`/`Storage` 的纯透传写命令统一在薄壳内调用 `legacyRpcCommand`，不在 `Model` 中重复手写包装。
   - 更新 `tests/domain-read-models-lifecycle.test.mjs`（注入已连接 mock WebSocket、改写 `NormalMapModel` 注水、`BARRIER_MANIFEST` `7 -> 6`、`entries.length` `90 -> 89`、`publicCount` `62 -> 61`、`totalAccessors` `86 -> 85`）、`tests/auth-user-store.test.mjs`（L920–L922）、`tests/domain-read-models-m3.test.mjs`（L539 及 mock）、`tests/app-core-bootstrap.test.mjs`。
@@ -1335,11 +1477,11 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
      - **确认 `src/internal.ts` 中 0 个网络 `*Proxy` / `*Gateway` 导出**：2 个已删（`TimerProxy`、`GameConfigs_Gateway`），25 个 `@deprecated` 旧 Egret 薄壳全部隔离在 `src/internalLegacy.ts`（仅余本地 `SinglePlayerWars_LocalGateway` 在 `src/internal.ts`），且 `tests/internal-modules.test.mjs` 验证核心模块零反向依赖。
      - 将 `tests/cached-data-accessor.test.mjs` 核心用例并入 `tests/read-resource.test.mjs` 后删除旧文件；同步更新 `tests/domain-read-model-registry.test.mjs`、`tests/domain-read-models-lifecycle.test.mjs`（最终断言：83 项注册 / 58 public / 25 user / 79 `ReadResource` / 0 Barrier，移除 L370 `'updateOnRequestFailed'` 断言）、`tests/app-core-bootstrap.test.mjs`（L710–L713 `reqData`）、`tests/infra-batch1.test.mjs`（L151–L185 `manager.send`）、`tests/board-view-transform-storage.test.mjs`（L426–L468 `registerBarrierAccessor`/`updateOnRequestFailed`）。
      - 确认 `Msg*Failed` 仅余已盘点的 6 个。
-  3. **文档与技能同步**：更新 `AGENTS.md`（将 `src/networks/NetProtocolMap.ts` 与 `../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 加入禁手改生成产物清单）、按需更新 `.agents/skills/` 及本文档 Section 7.1 进度表。
+  3. **文档与技能同步**：更新 `AGENTS.md`（将 `src/networks/NetProtocolMap.ts`、`../TinyWarsGameServerCs/Twgs.Common/src/Proto/NetPacket.Generated.cs` 与 `../TinyWarsGameServerCs/Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs` 加入禁手改生成产物清单）、按需更新 `.agents/skills/` 及本文档 Section 7.1 进度表。
 - **全量验证门禁**：
-  - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（编译期保障 `NmhPublics.Generated.cs` 280 路 100% 覆盖）+ 外部临时 .NET 单测验证 `requestId == 0` 前置拒收 `0000`、未知/纯推送/反序列化失败前置 `0004`（不误触发 `0002`）、重复 `requestId` 以 `requestId = 0` 拒收 `0003`、超在途上限 `0005`、`_limiterLock` 并发安全、`WebSocketMessageCombinator` 分片重组与超大帧拒收、连接级 `_pendingReplies` $O(1)$ 清理、`BoundedChannel` 高并发发送与满队列 `abort()` 及 `onTransportClosed()` 立即停泵及 `StopAsync()` 排空、单 `WSDataFrame` 6B LE 帧头、`RequestContext` 跨 Grain 传播及 `tryConsumePendingReply` 唯一防线、仅 `ExpectedMsgCode` 严格匹配（无 `MsgCommonError` 隐式放行）、4 处 `Suppress`/`push`、`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`。
-  - 客户端：`npm run check`、`npm run build`（**核验 Vite 生产构建产物体积与确认 `MessageContainer.ts` / 292 个 `Msg*` 壳类已被 tree-shake 剔除**）、运行全部 `node --experimental-vm-modules --test tests/*.test.mjs`。
-  - 关键联调回归清单：普通 1:1 RPC、迟到包零解码丢弃、畸形帧 `try/catch` 静默丢弃不触发 `window.onerror`、20 处裸 `S` 缓存 `NetPacket`（含大包单帧发送与代理分片上传重组）、冷缓存批量 `Promise.all` 并发闸门 + 全局/单接口限流与 `0005` 退避重试（验证 `requestWithRetry` 非末次不连弹 `Common_RequestTooFrequent_0000` / `0005` Toast）、登录附带 9 推送（`requestId = 0`）、`MsgUserGetPublicInfoArray` 直返数组、聊天广播 + `MsgChatUpdateReadProgress` 分离（含评图委员发言）、多人战局 `MsgMpwExecuteWarOperation`（迷雾多视角隔离 + AI 自动回合隔离）、同账号双开标签页同步、心跳 `8_000 ms` 超时重连（非 `timeout` 不触发 `init()`）+ 断线 fail-fast 恢复 + 停服 `StopAsync()` `MsgCommonServerDisconnect` 优雅排空送达、`load(key, true)` 同帧合并 / 跨 tick 强制刷新、`Networks_RpcReadResource` 集中派发的 `legacyEvent` 旧 Egret 列表/详情面板（`MpwJoinRoomListPanel`、`McrRoomInfoPanel`、`UserPanel` 等，含已删除房间自动关窗）无回归、服务端零 `0002` 与零错包日志。
+  - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（编译期保障 `NmhPublics.Generated.cs` 280 路与 `NetPacket.Generated.cs` 292 路 100% 覆盖）+ 外部临时 .NET 单测验证 `requestId == 0` 前置拒收 `0000`、未知/纯推送/反序列化失败前置 `0004`（不误触发 `0002`）、重复 `requestId` 以 `requestId = 0` 拒收 `0003`、超在途上限 `0005`、`_limiterLock` 并发安全、`WebSocketMessageCombinator` 分片重组与超大帧拒收、`NetPacket.FromContainer`（`S == null` 不发空成功包）+ `s.toNetPacket()`、`PhMapNormalMapBriefData` 标志位填充、连接级 `_pendingReplies` $O(1)$ 清理、直持连接与 `_closeState` 四态原子防并发关闭、`BoundedChannel` 高并发发送与满队列 `abort()` 及 `onTransportClosed()` 立即停泵、`Program.cs` 逆序停机下 `NetService.StopAsync()` 先于 Silo 执行且停服中 `OnWebSocketReceived` 静默丢弃不裸断、单 `WSDataFrame` 6B LE 帧头、`RequestContext` 跨 Grain 传播及 `tryConsumePendingReply` 唯一防线、`broadcast` 循环外提上下文（`GrainChatPublicChannel`）、仅 `ExpectedMsgCode` 严格匹配（无 `MsgCommonError` 隐式放行）、`Dispatch<TRes>` 显式返回 `S`、4 处 `Suppress`/`push`、`Grain{Mcr,Ccr,Mfr}Room.exeGetRoomPlayerInfo` 失效房间单包 `ErrorCode = 0, RoomPlayerInfo = null`。
+  - 客户端：`npm run check`、`npm run build`（**核验 `src/proto/schema/CommonProto/NetMessage/MessageContainer.ts` 与 292 个外层 `Msg*.ts` 已在 M1 停止生成且生产构建产物体积显著下降**）、运行全部 `node --experimental-vm-modules --test tests/*.test.mjs`。
+  - 关键联调回归清单：普通 1:1 RPC、迟到包零解码丢弃、畸形帧 `try/catch` 静默丢弃不触发 `window.onerror`、`AppCore` `unhandledrejection` 豁免 `NetworkRequestError`（不炸窗、不私聊管理员）、20 处裸 `S` 缓存 `NetPacket`（含大包单帧发送与代理分片上传重组）、`NormalMapModel.getNormalMapIdArrayForRankedMatch` 冷缓存批量回填与 0 `RawData` 拉取、令牌桶速率整形 + 单次尝试并发闸门（退避期不占槽、无跨业务队头阻塞）与 `0005` 退避重试（验证 `requestWithRetry` 非末次不连弹 `Common_RequestTooFrequent_0000` / `0005` Toast）、登录附带 9 推送（`requestId = 0`）、`MsgUserGetPublicInfoArray` 直返数组、聊天广播 + `MsgChatUpdateReadProgress` 分离（含公屏广播与评图委员发言）、多人战局 `MsgMpwExecuteWarOperation`（迷雾多视角隔离 + AI 自动回合隔离）、同账号双开标签页同步、心跳 `8_000 ms` 超时重连（非 `timeout` 不触发 `init()`）+ 断线 fail-fast 恢复 + 停服 `StopAsync()` `MsgCommonServerDisconnect` 优雅排空送达（无提前裸断重连）、`load(key, true)`（`"coalesce"`）/ `{ force: "restart" }` 显式刷新、`Networks_RpcReadResource` 集中派发的 `legacyEvent` 旧 Egret 列表/详情面板（`MpwJoinRoomListPanel`、`McrRoomInfoPanel`、`UserPanel` 等，含已删除房间自动关窗）无回归、服务端零 `0002` 与零错包日志。
 
 ---
 
@@ -1366,11 +1508,11 @@ export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
 ### 7.3 关键避坑清单（Pitfalls）
 1. **必须用 `Orleans.Runtime.RequestContext`，严禁裸 `AsyncLocal`，且明确 `Remove` 作用域**：裸 `AsyncLocal` 不能稳定跨 Orleans Grain 激活传播；`RpcReplyContext` 须标记 `[Immutable, GenerateSerializer]`（含 `ushort ExpectedMsgCode`），在 `handleWithGuardAsync` 内 `Set` / `finally` 中 `Remove`。**切记** `_sendToConnection` 里的 `RequestContext.Remove` 只清除当前执行流，不会反向清除上层 `await` 恢复后的调用栈——**`tryConsumePendingReply` 才是唯一正确性防线**，`Remove` 仅是减负优化。
 2. **连接级 `_pendingReplies` 上限 + `_limiterLock` + 重复 `requestId` 禁回显 + 禁 `MsgCommonError` 隐式放行**：`_pendingReplies` 放 `NetClientConnection` 上实现 $O(1)$ 清理并设 `MaxPendingReplies` 上限（超限回 `0005`）；`checkAndUpdateLimiter` 须加 per-connection 锁修复 `double[2]` 并发竞态；`DuplicateRequestId` 须以 **`requestId = 0`** 回 `0003`（或 `abort()`），严禁回显原 `requestId` 误杀合法请求；`_sendToConnection` 仅认 `msg.msgCode == ctx.ExpectedMsgCode`。
-3. **6B LE 帧头 + `WebSocketMessageCombinator` + 生成版 `NmhPublics.Generated.cs`**：线缆固定 `[4B requestId][2B msgCode][C / S]`，`MessageContainer` 不再上线缆，零手写 Protobuf 线缆解析；入站同时处理 `WSDataType.Binary` 与 `WSDataType.Cont`（防代理分片上传超时，配 `MaxInboundMessageBytes = 16 MB` 上限）；`cSpan` 须同步解析（绝不跨 `await` 捕获 `ReadOnlySpan<byte>`），失败即前置回 `0004`；M1 同步 `reserved 487;` 后，由 `ProtoGenerator` 自动生成 `NmhPublics.Generated.cs` 实现编译期 100% 零遗漏。
-4. **`StopAsync` 排空、`onTransportClosed` 停泵与 TouchSocket 单 `WSDataFrame` 直发**：务必移除 `lock` 外清 `_isSendingMsg = false` 的既有竞态。停服广播 `MsgCommonServerDisconnect`、`closeGracefully()` 等待排空（`WaitAsync(2s)`）与 `await _webSocketService.StopAsync()` **必须迁入 `IHostedService.StopAsync()`**（否则同步 `OnStopping` 直接调 `Stop()` 会摧毁排空）。`OnWebSocketClosed` 必须调用 `onTransportClosed()` 完成 `_sendChannel.Writer.TryComplete()` 与取消泵 CTS（不重复调 `CloseAsync()`）。**TouchSocket `3.0.26` 的 `SendAsync(ReadOnlyMemory<byte>, bool)` 内部会两次拷贝进 `ByteBlock`**，切勿使用 `ArrayPool` 拼帧或两段分片（反而变 3 拷贝且有 `m_isCont` 状态污染风险），全尺寸统一预分配 `ByteBlock(6 + payload.Length)` 单 `WSDataFrame` 直发。
+3. **6B LE 帧头 + `WebSocketMessageCombinator` + 生成版 `NetPacket.Generated.cs` / `NmhPublics.Generated.cs`**：线缆固定 `[4B requestId][2B msgCode][C / S]`，`MessageContainer` 不再上线缆，零手写 Protobuf 线缆解析；`NetPacket.FromContainer` 单遍直接 `s.encode()`（严禁 `S == null` 时静默发空成功包），新代码优先用强类型 `s.toNetPacket()`；入站同时处理 `WSDataType.Binary` 与 `WSDataType.Cont`（配 `MaxInboundMessageBytes = 16 MB`）；`cSpan` 须同步解析，失败即前置回 `0004`；M1 同步 `reserved 487;` 后由 `ProtoGenerator` 自动生成 `NmhPublics.Generated.cs`（预留 `Dispatch<TRes>` 显式返回 `S`）实现编译期 100% 零遗漏。
+4. **`Program.cs` 停机顺序、停服静默丢弃、`_closeState` 四态防并发与单 `WSDataFrame` 直发**：移除 `lock` 外清 `_isSendingMsg = false` 的既有竞态。**`Program.cs` 必须将 `AddHostedService<NetService>` 移至 `.UseOrleans(...)` 之后**（Generic Host 逆序停机），确保先广播 `MsgCommonServerDisconnect`、`closeGracefully()` 排空（`WaitAsync(2s)`）与 `await _webSocketService.StopAsync()` 再停 Orleans Silo；且停服中 `OnWebSocketReceived` **仅静默 `return`，禁止 `SafeCloseAsync()`**。`NetClientConnection` 直持 `IHttpSessionClient`/`IWebSocket` 引用并用 `Interlocked` `_closeState` 四态保证 `CloseAsync()` 严格单次调用；`OnWebSocketClosed` 必须调 `onTransportClosed()` 停泵。**TouchSocket `3.0.26` 的 `SendAsync(ReadOnlyMemory<byte>, bool)` 内部会两次拷贝进 `ByteBlock`**，全尺寸统一预分配 `ByteBlock(6 + payload.Length)` 单 `WSDataFrame` 直发。
 5. **`exeGetRoomPlayerInfo` 失效房间必须固定回单包 `ErrorCode = 0, RoomPlayerInfo = null`**：实测 `McrRoomInfoPanel.ts:375-384` 及 `Ccr`/`Mfr` 对应面板依赖收到 `RoomPlayerInfo == null` 的成功消息来自动关窗返回列表；若改发非 0 `ErrorCode`，`request()` 会 reject 并跳过 `afterCommit`，导致玩家卡死在已删除房间面板里。
-6. **前端 `decodeResponsePayload` 必须加 `try/catch` + `NetProtocolMap` 裸 `S` 直解**：`Manager.ts` 与 `WebsocketConnection.ts` 不再导入 `MessageContainer.ts` / `MsgMpwCommonHandleBoot.ts`，生产构建由 Vite 自动 tree-shake 整份 `MessageContainer.ts` 与 292 个壳类；收包解码必须包 `try/catch` 捕获 `RangeError` 等畸形帧异常，防止打到 `AppCore.ts` 的 `window.onerror` 既弹全屏错误框又自动给管理员私聊发报错。
-7. **用 `Networks_RpcReadResource` 集中收口 78 处样板与 `legacyEvent` + 同帧 `forceNew` 防刷新风暴**：`ReadResource.ts` 保持零耦合不 import `Notifications_Dispatcher` / `Networks_Manager` / `Networks_Retry`；`Networks_RpcReadResource` 集中封装 `backgroundRequestLimiter` + `requestWithRetry` + `@deprecated legacyEvent`（退场 Egret 时 1 处清理）。`load(key, true)` 仅在在途请求启动于更早 tick 或期间曾被 `invalidate` 标脏时才 abort 重发，防止同帧多组件挂载触发刷新风暴。
-8. **`0005` 退避重试、后台并发闸门与心跳 `timeout` 严格保护**：`Networks_Retry` 默认 `maxRetryCount = 5` 并包含 `Common_RequestTooFrequent_0000/0001` 与 `NetService_OnWebSocketReceived_0005`（非末次自动置 `suppressErrorToast: true` 防连弹），不对 15s `timeout` 5 连重试；冷缓存 `Promise.all` 经 `backgroundRequestLimiter`（默认 16–24）避免瞬间灌爆 `NrlAll(50)` 与 `MaxPendingReplies(64)`。M2 修复 `TimerModel` 心跳后，其 `catch` **仅**在 `error.kind === "timeout"`、仍为当前连接且 `checkCanAutoReconnect()` 为 `true` 时调 `Networks_Manager.init()`，绝不对 `"disconnected"` / `"not_connected"` / `"aborted"` 重置退避或覆写停服禁重连。
-9. **`ProtoGenerator` 双端生成重编与验证陷阱**：修改 `index.ts` 后**必须先编译更新 `index.js`** 再运行 `publish.bat`；`publish.bat` 中间步骤失败仍可能退出码 `0`，务必人工检查完整输出与生成文件 diff（确认 `reserved 487;`、`NetProtocolMap.ts` 直接 `cMessage.encode()`/`entry.decode(body)` 且剔除 10 个纯推送消息、`NmhPublics.Generated.cs` 含全部 280 条分支、且无 `requestId` 混入 `MessageCodes.ts`/`MessageContainer.ts`）。
-10. **82 个纯无状态写命令用 `legacyRpcCommand`、查询类 `@deprecated reqXxx` 走 `load(key, true)`、核心迁出先于旧壳与 Git 卫生**：不要在 `Model`/`Provider` 手写 82 份无状态透传包装；如 `UserPanel` 等直接调 `reqUserGetPublicInfo(userId)` 期望强刷 Model，严禁只包 `void request(...).catch(() => {})`；先迁 M2 `MapPreviewActions`、M6 25 个 `Requesting*.ts` + `WarSessionController`、M7 `BwCursorView` + `WarSessionController` + `MapPreviewActions`，每次跑 `tests/internal-modules.test.mjs`；收包走 $O(1)$ `getErrorCode()`，日志先判 `Logger.checkIsLogEnabled()` 并去 `+ 4`；PowerShell 5.1 用 `;` 不用 `&&`/`||`；`CommonProto.proto` edition `2024` 禁整文件读且 `reserved` 只用数字；禁手改生成文件（含 `src/networks/NetProtocolMap.ts` 与 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`）；临时验证工程放仓库外并用后删除；未要求时勿 stage/commit。
+6. **前端跳过 293 死外壳 + `decodeResponsePayload` `try/catch` + `AppCore` `unhandledrejection` 豁免**：`ProtoGenerator` 直接跳过生成 `MessageContainer.ts` 与 292 个外层 `Msg*.ts`（`@deprecated send()` 参数改用基于 `NetRequestMap` 推导的 `LegacySendContainerJson`）；收包解码必须包 `try/catch` 捕获 `RangeError` 等畸形帧异常；`AppCore.ts` 的 `unhandledrejection` 必须显式豁免 `NetworkRequestError`（仅 `Logger.warn`），防止漏 `.catch()` 弹全屏崩溃框并私聊轰炸管理员。
+7. **用 `Networks_RpcReadResource` 集中收口 78 处样板与 `legacyEvent` + 显式 `"coalesce"` / `"restart"`**：`ReadResource.ts` 保持零耦合不 import `Notifications_Dispatcher` / `Networks_Manager` / `Networks_Retry`；`Networks_RpcReadResource` 集中封装单次尝试级 `backgroundRequestPacer` + `backgroundRequestLimiter` + `requestWithRetry` + `@deprecated legacyEvent`。取消隐式 microtask `_currentTick` 魔法，改用显式 `{ force: "coalesce" | "restart" }`（或先 `invalidate(key)` 再 `load(key, true)`）。
+8. **令牌桶速率整形 + 仅包单次尝试的并发闸门 + `NormalMapBriefData` 治本 + 心跳 `timeout` 严格保护**：`backgroundRequestLimiter` 与 `backgroundRequestPacer` **必须**仅包裹单次 `Networks_Manager.request()` 尝试（`withRetry` 在外层），防止 `abortableSleep` 退避期间占槽导致跨业务队头阻塞或重入死锁；`NormalMapBriefData` 新增无默认值 `hasMrwFogRule`/`hasMrwNonFogRule` 并在 M2 回填老缓存，治本消除冷缓存 `RawData` 拉取风暴。`Networks_Retry` 默认 `maxRetryCount = 5` 并包含 `0000/0001/0005`（非末次自动置 `suppressErrorToast: true`），不对 15s `timeout` 5 连重试。M2 修复 `TimerModel` 心跳后，其 `catch` **仅**在 `error.kind === "timeout"`、仍为当前连接且 `checkCanAutoReconnect()` 为 `true` 时调 `Networks_Manager.init()`。
+9. **`ProtoGenerator` 三产物生成重编与验证陷阱**：修改 `index.ts` 后**必须先编译更新 `index.js`** 再运行 `publish.bat`；`publish.bat` 中间步骤失败仍可能退出码 `0`，务必人工检查完整输出与生成文件 diff（确认 `reserved 487;`、`NormalMapBriefData` 标志位、`MessageContainer.ts` 与 292 个外层 `Msg*.ts` 已跳过生成并清理、`NetProtocolMap.ts` 直接 `cMessage.encode()`/`entry.decode(body)` 且剔除 10 个纯推送消息、`NetPacket.Generated.cs` 含单遍 `FromContainer` 与 292 个 `toNetPacket()`、`NmhPublics.Generated.cs` 含全部 280 条分支及 `Dispatch<TRes>`、且无 `requestId` 混入 `MessageCodes.ts`）。
+10. **82 个纯无状态写命令用 `legacyRpcCommand`、查询类 `@deprecated reqXxx` 走 `load(key, true)`、核心迁出先于旧壳与 Git 卫生**：不要在 `Model`/`Provider` 手写 82 份无状态透传包装；如 `UserPanel` 等直接调 `reqUserGetPublicInfo(userId)` 期望强刷 Model，严禁只包 `void request(...).catch(() => {})`；先迁 M2 `MapPreviewActions`、M6 25 个 `Requesting*.ts` + `WarSessionController`、M7 `BwCursorView` + `WarSessionController` + `MapPreviewActions`，每次跑 `tests/internal-modules.test.mjs`；收包走 $O(1)$ `getErrorCode()`，日志先判 `Logger.checkIsLogEnabled()` 并去 `+ 4`；PowerShell 5.1 用 `;` 不用 `&&`/`||`；`CommonProto.proto` edition `2024` 禁整文件读且 `reserved` 只用数字；禁手改生成文件（含 `src/networks/NetProtocolMap.ts`、`Twgs.Common/src/Proto/NetPacket.Generated.cs` 与 `Twgs.MainServer/src/netMessageHandler/NmhPublics.Generated.cs`）；临时验证工程放仓库外并用后删除；未要求时勿 stage/commit。
