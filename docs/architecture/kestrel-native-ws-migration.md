@@ -1,7 +1,8 @@
 # TouchSocket 迁移至 Kestrel 原生 WebSocket 设计与实施文档
 
 > **文档用途**：供后续新会话直接按单开工，完整记录已对齐的需求决策、现状代码审计、目标架构设计、缺陷修复、技术债清理、分阶段实施步骤、关键陷阱与验收方案。  
-> **对齐状态**：已于 2026-12-25 完成需求对齐并确认线上网络拓扑为 **拓扑 1A**。
+> **对齐状态**：已于 2026-12-25 完成需求对齐并确认线上网络拓扑为 **拓扑 1A**。  
+> **实施进度**：Phase 1（`TinyWarsGameServerCs` 提交 `b1c5a100`）与 **Phase 2** 已完成并通过编译及真实 Kestrel 回环/TLS 握手验证；Phase 3 与 Phase 4 待推进。
 
 ---
 
@@ -113,9 +114,10 @@ VPS -> Kestrel（Twgs.MainServer，无 Nginx 反代）
 - 在 `builder.WebHost.ConfigureKestrel(...)` 中配置：
   - `options.AddServerHeader = false;`
   - 调用 `options.ListenAnyIP(port, listenOptions => { ... })`（显式配置监听端口后会自动替代默认 `5000` 端口）。
-  - 若 `SslCertificatePath` 非空：
-    - 相对路径优先按 `AppContext.BaseDirectory` 解析，不存在时回退 `Environment.CurrentDirectory`（兼容开发期工作目录与发布目录）。
-    - 调用 `X509CertificateLoader.LoadPkcs12FromFile(resolvedPath, password, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet)`。
+  - 若 `SslCertificatePath` 非空（封装于 `NetEndpointExtensions.loadServerCertificate(configuredPath, password)`）：
+    - 相对路径经 `NetEndpointExtensions.resolveCertificatePath` 优先按 `AppContext.BaseDirectory` 解析，不存在时回退 `Environment.CurrentDirectory`（兼容开发期工作目录与发布目录）。
+    - 调用 `X509CertificateLoader.LoadPkcs12FromFile(certPath, password, keyStorageFlags)`，其中按操作系统选择 `keyStorageFlags`：
+      `OperatingSystem.IsWindows() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet`（Windows 上 Schannel 拒绝 `EphemeralKeySet` 服务端 TLS 握手，且 `MachineKeySet | PersistKeySet` 在无 MachineKeys 写权限时会报误导性的 `ERROR_INVALID_PASSWORD`；Linux/OpenSSL 支持纯内存 `EphemeralKeySet` 无落盘）。
     - 调用 `listenOptions.UseHttps(httpsOptions => { httpsOptions.ServerCertificate = cert; httpsOptions.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13; })`。
 
 ### 3.3 HTTP 路径与状态码契约
@@ -149,44 +151,48 @@ VPS -> Kestrel（Twgs.MainServer，无 Nginx 反代）
 - 外层保留 `try / catch (TinyWarsException) / catch (Exception) / finally { LogManager.Shutdown(); }`。
 
 ### 4.2 `IHostedService` 注册顺序与启动/停机时序
-ASP.NET Core 按**注册顺序启动**、按**严格反向顺序停止**。因此服务注册顺序必须满足：
-1. `GenericWebHostService`（`WebApplication.CreateBuilder` 内置，最先启动、最后停止）
-2. `ServerConfigurationManager`（初始化 `GcManager`、`StoreManager`、`MapHelpers`、`EmailManager`、`DataCompatibilities`）
-3. `SiloHostedService`（由 `builder.Host.UseOrleans(...)` 注册）
-4. `NetService`（**必须在 `UseOrleans` 之后注册**，保证停机时先于 Orleans Silo 和 Kestrel 执行 `StopAsync`）
-5. `WarValidatorHostedService`
-6. `ChatCleanupHostedService`（新增，负责每日聊天过期清理）
+经 .NET 10 实测验证，`WebApplicationBuilder.Build()` 会将 `GenericWebHostService`（Kestrel）**追加在 `IHostedService` 列表末尾**。因此实际注册与启动顺序为：
+1. `ServerConfigurationManager`（初始化 `GcManager`、`StoreManager`、`MapHelpers`、`EmailManager`、`DataCompatibilities`）
+2. `SiloHostedService`（由 `builder.Host.UseOrleans(...)` 注册）
+3. `NetService`（在 `UseOrleans` 之后通过 `builder.Host.ConfigureServices(...)` 注册；实现 **`IHostedLifecycleService`**，在 `StoppingAsync` 阶段执行幂等 `shutdownAsync`，保证先于 `GenericWebHostService.StopAsync` 与 `SiloHostedService.StopAsync` 完成广播、刷盘与 `updateOnLogout`；`StopAsync` 调用同一 `shutdownAsync` 以兼容直接调用）
+4. `WarValidatorHostedService`
+5. `ChatCleanupHostedService`（新增，负责每日聊天过期清理）
+6. `GenericWebHostService`（由 `WebApplicationBuilder.Build()` 自动追加在末尾，待所有前置服务启动完成后开始监听端口；`_isReady` 仍作为防御性门控）
 
 ```mermaid
 sequenceDiagram
     participant PM2 as "OS / PM2"
-    participant Kestrel as "GenericWebHostService (Kestrel)"
     participant Cfg as "ServerConfigurationManager"
     participant Orleans as "SiloHostedService (Orleans)"
-    participant Net as "NetService"
+    participant Net as "NetService (IHostedLifecycleService)"
     participant Bg as "WarValidator / ChatCleanup"
+    participant Kestrel as "GenericWebHostService (Kestrel)"
 
-    Note over Kestrel,Bg: 启动顺序（正序）
-    Kestrel->>Kestrel: 监听端口 (此时 IsReady=false, 请求返回 503)
+    Note over Cfg,Kestrel: 启动顺序（正序）
     Cfg->>Cfg: Init GcManager / StoreManager / MapHelpers / DataCompatibilities
     Orleans->>Orleans: 启动 Orleans Silo
-    Net->>Net: 启动 1s PeriodicTimer, 置 IsReady=true (放行 WS 连接)
-    Bg->>Bg: 启动后台校验与每日清理任务
+    Net->>Net: StartAsync: 启动 1s PeriodicTimer, 置 IsReady=true
+    Bg->>Bg: StartAsync: 启动后台校验与每日清理任务
+    Kestrel->>Kestrel: StartAsync: 监听端口 (放行 WS 连接)
 
-    Note over Kestrel,Bg: 优雅停机顺序（反向，ShutdownTimeout=8s）
-    PM2->>Bg: SIGTERM / Ctrl+C -> 停止后台任务
-    Bg-->>PM2: 已停止
-    PM2->>Net: NetService.StopAsync() (Orleans 与 Kestrel 均仍存活)
+    Note over Cfg,Kestrel: 优雅停机阶段 1（IHostedLifecycleService.StoppingAsync，反向，早于所有 StopAsync）
+    PM2->>Net: SIGTERM / Ctrl+C -> StoppingAsync() (Kestrel 与 Orleans 均仍存活)
     Net->>Net: 置 IsStopping=true (新请求返回 503), 停止 PeriodicTimer
     Net->>Net: 广播 MsgCommonServerDisconnect(ServerDisconnect0001)
     Net->>Net: 关闭发送 Channel, 有界刷盘 + 发送 WS Close (2s 预算)
     Net->>Net: 超时未退出连接执行 Abort
     Net->>Net: 有界等待活跃连接 finally 完成 updateOnLogout (总预算 5s)
-    Net-->>PM2: 已停止
-    PM2->>Orleans: SiloHostedService.StopAsync()
+    Net-->>PM2: StoppingAsync 完成
+
+    Note over Cfg,Kestrel: 优雅停机阶段 2（IHostedService.StopAsync，反向，ShutdownTimeout=8s）
+    PM2->>Kestrel: StopAsync() (活跃 WS 已清空, 秒停)
+    Kestrel-->>PM2: 已停止
+    PM2->>Bg: StopAsync()
+    Bg-->>PM2: 已停止
+    PM2->>Net: StopAsync() (幂等复用 shutdownAsync, 立即返回)
+    PM2->>Orleans: SiloHostedService.StopAsync() (updateOnLogout 已完成)
     Orleans-->>PM2: 已停止
-    PM2->>Kestrel: GenericWebHostService.StopAsync() (连接已清空, 秒停)
-    Kestrel-->>PM2: 进程退出, LogManager.Shutdown()
+    PM2->>Cfg: StopAsync() -> 进程退出, LogManager.Shutdown()
 ```
 
 ---
@@ -239,12 +245,13 @@ sequenceDiagram
    - `runSendLoopAsync` 持续 `await _sendChannel.Reader.WaitToReadAsync(_sendCts.Token)` + `TryRead`，逐条 `await _webSocket.SendAsync(msg, WebSocketMessageType.Binary, endOfMessage: true, _sendCts.Token)`，保证同一连接上发送严格保序且同一时刻仅有一个 `SendAsync` 调用（满足 `System.Net.WebSockets.WebSocket` 线程安全要求）。
 2. **`send(NetPacket netPacket)`**：
    - 若 `_state != StateOpen` 直接返回（避免在关闭/刷盘时误判为慢消费者或打无意义错误日志）。
-   - 调用 `_sendChannel.Writer.TryWrite(netPacket.bytes)`：若返回 `false` 且 `_state == StateOpen`，判定为**慢消费者**，记录 Warning（含 `connectionId`、`userId`）并立即调用 `close()` 断开连接防 OOM。
+   - 调用 `_sendChannel.Writer.TryWrite(netPacket.bytes)`：若返回 `false`，**必须再次校验 `Volatile.Read(ref _state) != StateOpen`**（防止与停机完成 Channel 并发竞态时误判为慢消费者）；仅当仍为 `StateOpen` 时判定为**慢消费者**，记录 Warning（含 `connectionId`、`userId`）并立即调用 `close()` 断开连接防 OOM。
 3. **异常与退出**：
    - `SendAsync` 抛出 `WebSocketException` / `OperationCanceledException` / `Exception` 时：非正常取消则记录 Debug/Warning，随后统一触发 `close()`（取消 `_receiveCts` 使读循环退出进入 `finally` 清理）。
-4. **立即断连 `close()`**：
-   - 幂等推进 `_state` 至 `StateClosing`，调用 `_sendChannel.Writer.TryComplete()`，取消 `_receiveCts` 与 `_sendCts`，并安全调用 `_webSocket.Abort()`（防止半开/卡死连接长期悬挂）。
-   - 协议错误断连（Text / 超 4 MB）可在 `closeWithStatusAsync(status, desc)` 中先行带短超时 `CloseOutputAsync(status, desc, ...)`，再转入 `close()`。
+4. **单发送者不变量与关闭方法**：
+   - **仅 `runSendLoopAsync` 允许调用 `_webSocket.SendAsync` 与 `_webSocket.CloseOutputAsync`**（严禁读循环并发调用 `CloseOutputAsync`）。
+   - 立即断连 `close()`：幂等推进 `_state` 至 `StateClosing`，调用 `_sendChannel.Writer.TryComplete()`，取消 `_receiveCts` 与 `_sendCts`，并安全调用 `_webSocket.Abort()`（防止半开/卡死连接长期悬挂）。
+   - 协议错误断连 `closeWithStatusAsync(status, desc)`（对端 Close / Text / 超 4 MB）：记录待发送的 `CloseStatus`/`Description` 并将 `_state` 由 `StateOpen` 原子切为 `StateClosing`、完成 Channel，**不立即调用 `Abort()`**，由 `runSendLoopAsync` 发送 `CloseOutputAsync`（仅在握手超时时回退 `close()`），确保客户端稳定收到准确的 `CloseStatus`（不被 TCP RST 吞掉）。
 5. **停机优雅断连 `drainAndCloseAsync(TimeSpan timeout)`**：
    - 通过 `Interlocked.CompareExchange(ref _state, StateDraining, StateOpen)` 原子进入刷盘态（若此前已 `StateClosing` 直接返回）。
    - 停机路径提供专用方法 `tryEnqueueShutdownDisconnect(byte[] msg)`：在 `StateOpen` 尚未切为 `StateDraining` 前入队 `MsgCommonServerDisconnect`，再切为 `StateDraining` 并 `Writer.TryComplete()`。
@@ -289,7 +296,7 @@ sequenceDiagram
 
 ## 6. 分阶段实施清单（可直接按序执行）
 
-### Phase 1：公共层修复与死代码清理（`Twgs.Common` / `Twgs.Grains.Interfaces`）
+### Phase 1：公共层修复与死代码清理（`Twgs.Common` / `Twgs.Grains.Interfaces`）（已完成）
 - **删除**：
   - `Twgs.Common/src/Net/INetClientConnectionBAK.cs`
   - `Twgs.Grains.Interfaces/src/Net/INetManager.cs`
@@ -302,18 +309,20 @@ sequenceDiagram
   - `Twgs.Common/src/ServerConfigurations/ServerConfigurationManager.cs`（或 `ServerConfigurationDict.cs`）：抽取单一 `resolveConfiguration(IConfiguration)` 方法供 `Program.cs` 与 `ServerConfigurationManager` 复用。
 - **Phase 1 注意**：`INetClientConnection` 可保持精简接口（确认 `checkAndUpdateLimiter`、`getIpAddress`、`getConnectionId`、`getLastActivityTimestamp`、`setLastActivityTimestamp`、`send`、`close` 均为在用方法）。
 
-### Phase 2：Kestrel 原生 WS 传输层与宿主重构（`Twgs.MainServer`）
+### Phase 2：Kestrel 原生 WS 传输层与宿主重构（`Twgs.MainServer`）（已完成）
 - **删除**：
   - `Twgs.MainServer/src/Net/NetHub.cs`
   - `Twgs.MainServer/src/Net/NetServiceBAK.cs`
   - `Twgs.MainServer/src/Net/NetClientConnectionBAK.cs`
 - **新增**：
   - `Twgs.MainServer/src/Helpers/ChatCleanupHostedService.cs`
+  - `Twgs.MainServer/src/Net/NetServiceOptions.cs`
+  - `Twgs.MainServer/src/Net/NetEndpointExtensions.cs`（含 `mapWebSocketEndpoint`、`parseListenPort`、`resolveCertificatePath`、`loadServerCertificate`）
 - **重写/修改**：
   - `Twgs.MainServer/Twgs.MainServer.csproj`：删除 `TouchSocket`、`TouchSocket.Http` 及注释掉的旧包/旧项目引用。
   - `Twgs.MainServer/src/Net/NetClientConnection.cs`：按第 3.4 与第 5 节实现（`WebSocket`、`Channel<byte[]>` 有界 256 单泵、原子状态机、`SemaphoreSlim(32)`、`Lock` 限流、`Volatile` 时间戳、`resolveClientIp`、优雅刷盘与立即 Abort）。
-  - `Twgs.MainServer/src/Net/NetService.cs`：按第 3.3、4.2、5 节实现（暴露 `handleWebSocketRequestAsync(HttpContext)`、`_isReady`/`_isStopping` 门控、分片重组 + 4 MB 上限 + 64 KB 释放阈值、`PeriodicTimer` 1s 空闲扫描、`StopAsync` 停服广播与有界刷盘+等待 `updateOnLogout`、可测试配置参数 `NetServiceOptions`）。
-  - `Twgs.MainServer/src/Program.cs`：改为 `WebApplication.CreateBuilder` + 显式解析端口与 Kestrel `.pfx` + `.UseOrleans` + `app.UseWebSockets` + `"/"` 路由门控中间件 + `HostOptions.ShutdownTimeout = 8s` + 按第 4.2 节顺序注册服务 + `await app.RunAsync()`；清理所有旧注释。
+  - `Twgs.MainServer/src/Net/NetService.cs`：按第 3.3、4.2、5 节实现（实现 `IHostedLifecycleService`，在 `StoppingAsync` 执行幂等 `shutdownAsync`；暴露 `handleWebSocketRequestAsync(HttpContext)`、`_isReady`/`_isStopping` 门控、分片重组 + 4 MB 上限 + 64 KB 释放阈值、`PeriodicTimer` 1s 空闲扫描、停服广播与有界刷盘+等待 `updateOnLogout`、可测试配置参数 `NetServiceOptions`）。
+  - `Twgs.MainServer/src/Program.cs`：改为 `WebApplication.CreateBuilder` + 显式解析端口与 `NetEndpointExtensions.loadServerCertificate` + `.UseOrleans` + `app.mapWebSocketEndpoint(...)` + `HostOptions.ShutdownTimeout = 8s` + 在 `UseOrleans` 后通过 `builder.Host.ConfigureServices` 注册服务（第 4.2 节）+ `await app.RunAsync()`；清理所有旧注释。
   - `Twgs.MainServer/appsettings.json`：删除 `LegacyWithSsl`、`LegacyWithoutSsl`、`TestWithSsl`、`TestWithoutSsl`。
   - `Twgs.MainServer/Properties/launchSettings.json`：`"launchBrowser": false`。
   - `Twgs.MainServer/publish.bat`：删除过期 `rmdir "bin/Release/net7.0/linux-x64" /S /Q`。
@@ -352,7 +361,7 @@ sequenceDiagram
   7. **出站 `Channel<byte[]>` 并发保序**：多线程并发调用 `send()` 写入大量有序消息，客户端收到的消息序列严格保序、无丢失唤醒、无重复。
   8. **慢消费者背压断连**：客户端建立连接后停止读取，服务端连续 `send()` 填满 256 容量队列后主动断开连接，并验证 `_allConnections` 与 `UserConnectionMap` 均无泄漏。
   9. **限流并发安全与空闲超时**：多线程并发调用 `checkAndUpdateLimiter` 无异常且计数符合边界；注入短超时（如 `KeepAliveTimeoutSeconds = 1`、扫描 `100ms`），无流量连接自动断开，持续发有效二进制包保持活跃。
-  10. **优雅停机（`StopAsync`）**：`StopAsync` 期间新连接返回 `503`；已登录连接稳定收到 `MsgCommonServerDisconnect(ErrorCode = ServerDisconnect0001)`；随后收到关闭握手；且 Stub `IGrainUser.updateOnLogout` 在 `StopAsync` 返回前被调用。
+  10. **优雅停机（`NetService.StopAsync` 与完整 `WebApplication.StopAsync()` / `StoppingAsync`）**：停机期间新连接返回 `503`；已登录连接稳定收到 `MsgCommonServerDisconnect(ErrorCode = ServerDisconnect0001)`；随后收到关闭握手；且 Stub `IGrainUser.updateOnLogout` 在停机返回前被调用完成。
 
 > 注：如果 `Twgs.MainServer` 内部类/构造需要被测试访问，可采用 `public sealed class NetServiceOptions` + 将路由映射逻辑提取为 `NetEndpointExtensions.mapWebSocketEndpoint(this WebApplication app, NetService netService)` 供 `Program.cs` 和测试宿主共用，避免在测试里复制一份中间件。
 
@@ -393,11 +402,13 @@ node --experimental-vm-modules --test tests/internal-modules.test.mjs tests/netw
 
 1. **禁止把 `wss://` 传给 `UseUrls`**：Kestrel 只认 `http://` / `https://`；应显式解析端口并使用 `ListenAnyIP(port)` + `UseHttps(...)`。
 2. **`uint` 时间戳相减防下溢**：空闲判定必须先判断 `currentTimestamp > lastActivity`，否则并发瞬间 `lastActivity > currentTimestamp` 会导致 `uint` 回绕触发误踢。
-3. **`GenericWebHostService` 启动先于业务 `IHostedService`**：必须用 `_isReady` 门控在 `ServerConfigurationManager` 与 Orleans 启动完成前返回 `503`，杜绝启动窗口内收到玩家请求撞上未初始化的 `GcManager`/`StoreManager`/Silo。
-4. **`NetService` 必须在 `UseOrleans(...)` 之后注册**：保证停机时 `NetService.StopAsync` 在 Orleans Silo 和 Kestrel **仍存活**时完成广播、刷盘和 `updateOnLogout`。
+3. **.NET 10 `WebApplicationBuilder` 将 `GenericWebHostService` 追加在末尾**：虽然启动时 Kestrel 会等前置服务就绪，但仍保留 `_isReady` 防御性门控（在未就绪或停机时返回 `503`）。
+4. **`NetService` 必须在 `UseOrleans(...)` 之后通过 `builder.Host.ConfigureServices(...)` 注册并实现 `IHostedLifecycleService`**：因 `GenericWebHostService` 排在列表末尾，仅靠 `StopAsync` 会导致 Kestrel 先等待长连接直至超时才轮到 `NetService.StopAsync`。在 `StoppingAsync` 中执行幂等 `shutdownAsync` 可保证停机广播、刷盘和 `updateOnLogout` 在 Kestrel 与 Orleans Silo **仍存活**时完成。
 5. **断连清理顺序不可颠倒**：必须先 `removeConnection(connectionId)`，再 `deleteFromUserConnection(connectionId, out ...)`，才能维持与 `tryAddUserConnection` 二次检查的竞态防线。
 6. **大消息后及时释放 `ArrayBufferWriter`**：单消息上限 4 MB，若连接偶发收到大包后一直保留 4 MB 容量，千级连接会造成内存膨胀；解析完若 `Capacity > 64 KB` 即丢弃重建。
 7. **相对 `.pfx` 证书路径解析**：优先按 `AppContext.BaseDirectory` 解析并回退 `Environment.CurrentDirectory`，避免从不同 cwd 启动进程时找不到证书。
 8. **`Timer.utcToTimestamp(DateTime)` 兼容 `Unspecified`**：保留原减法实现，不要盲目替换为 `new DateTimeOffset(dateTime).ToUnixTimeSeconds()`（在非 UTC 时区机器上会对 `Unspecified` 施加本地时区偏移导致结果变化）。
 9. **保持 `LoginCollision` 现有业务语义**：被顶号的连接只收 `MsgUserLogout(Reason = LoginCollision)` 并移出 `UserConnectionMap`，不要在服务端强关其 TCP/WS 连接。
 10. **不要提前 `Dispose` 并发在途仍在使用的 `SemaphoreSlim`**：否则连接断开瞬间正在收尾的 handler `Release()` 会抛 `ObjectDisposedException`。
+11. **Windows Schannel 与 Linux `.pfx` `X509KeyStorageFlags` 差异**：Windows 上 `MachineKeySet | PersistKeySet` 在无 MachineKeys 写权限时会报误导性的 `ERROR_INVALID_PASSWORD`（`指定的网络密码不正确。`），而 `EphemeralKeySet` 虽可加载但会被 Windows Schannel 在 `wss://` 服务端 TLS 握手阶段中断；因此通过 `NetEndpointExtensions.loadServerCertificate` 在 Windows 使用 `DefaultKeySet`、在非 Windows（Linux/OpenSSL）使用 `EphemeralKeySet`（纯内存不落盘）。
+12. **`WebSocket` 单发送者不变量**：严禁在读循环与发送泵之间并发调用 `CloseOutputAsync` / `SendAsync`；统一经 `runSendLoopAsync` 发送关闭帧，并在等待关闭握手超时前不要过早 `Abort()`，避免 TCP RST 吞掉 `MessageTooBig` / `InvalidMessageType` 等 `CloseStatus`。
