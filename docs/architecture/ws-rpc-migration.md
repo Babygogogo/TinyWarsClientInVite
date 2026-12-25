@@ -3,7 +3,7 @@
 > **文档用途**：供后续新会话直接按单开工，完整记录二进制帧头 WebSocket RPC 的线协议规范、握手校验、服务端 `INetService` 拆分与单次回复兜底、全量特例核查、客户端传输层与 28 个 Proxy/Gateway 改造、读模型单一写入归属、7 个 `BarrierAccessor` 删除方案、分阶段实施清单与自动化测试方案。  
 > **前置假设**：[net-pre-rpc-fixes.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/docs/architecture/net-pre-rpc-fixes.md)（Doc 1）全部 3 个 Phase 已完成并验收通过（客户端收包零 `toJson()`、异步回调异常隔离已到位、服务端 `.AsParallel()` 归零、3 个死消息已清理、`MessageContainer` 现为 290 条消息）。  
 > **对齐状态**：已于 2026-12-25 完成三仓（`TinyWarsClientInVite`、`TinyWarsGameServerCs`、`TinyWarsExternals`）全量只读代码核查并对齐全部架构决策，可直接进入实施。  
-> **实施进度**：待实施（本会话仅产出设计与实施文档，未修改任何业务代码、Proto、配置或运行生成器）。
+> **实施进度**：Phase 1 已完成并验证通过（`TinyWarsExternals` 新增 `NetService_Dispatch_0000..0002`、`TinyWarsGameServerCs` 完成 4 字节帧头 / `"tw-rpc-v1"` 握手 / `INetService` 拆分与 `WebSocketRpcProtocolTests`）；Phase 2 已完成并验证通过（2026-12-26：服务端全解 0 警告 0 错误，280 个 `Nmh*.cs` / 全部 Grain 接口与实现 / 34 个战局执行器与 `Common.cs` / `RlwValidator` 全量切显式 `requestId` 与新 `INetService` API，移除 5 个 `[Obsolete] send(...)` 桥接重载，完成清单 E 全部 5 项特例修复并额外修复 `GrainReplayManager.cs:99` `MsgReplayGetSelfRating` -> `MsgReplaySetSelfRating` 错包 Bug，6 项静态归零检查全部 0 命中，Phase 1+2 xUnit 25/25 通过）；Phase 3–6 待实施（注：6 个既有 Kestrel 测试类待 Phase 3 升级 `KestrelTestServer.ConnectWebSocketAsync` 子协议握手）。
 
 ---
 
