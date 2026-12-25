@@ -18,8 +18,10 @@ function createMockWebSocketClass() {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -50,8 +52,11 @@ function createMockWebSocketClass() {
   return { MockWebSocket, instances }
 }
 
-function toArrayBuffer(bytes) {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+function toArrayBuffer(bytes, requestId = 0) {
+  const frame = new Uint8Array(4 + bytes.byteLength)
+  new DataView(frame.buffer, frame.byteOffset, 4).setUint32(0, requestId, true)
+  frame.set(bytes, 4)
+  return frame.buffer
 }
 
 test('notification interfaces enforce Mapping keys and bare payload types', () => {
@@ -200,9 +205,9 @@ const networkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = {
     msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin,
     callback: data => { const msg: S = data; },
 };
-const unsubNet: () => void = Networks_Manager.addListeners([networkListener]);
+const unsubNet: () => void = Networks_Manager.addPushListeners([networkListener]);
 unsubNet();
-Networks_Manager.removeListeners([networkListener]);
+Networks_Manager.removePushListeners([networkListener]);
 // @ts-expect-error Network callbacks receive responses directly, not notification wrappers.
 const wrappedNetworkListener: Networks_Manager.MsgListener<"MsgUserLogin"> = { msgCode: Networks_MessageCodes.MessageCodes.MsgUserLogin, callback: (data: { msg: S }) => {} };
 // @ts-expect-error Network callbacks receive bare responses, not Egret events.
@@ -722,7 +727,7 @@ test('headless Networks_Manager registers, deduplicates, binds thisObject, unsub
     { msgCode: MessageCodes.MsgUserLogin, callback: onLogin }, // duplicate -> ignored
     { msgCode: MessageCodes.MsgUserLogin, callback: onLogin, thisObject: overrideCtx },
   ]
-  const unsubLogin = manager.addListeners(loginListeners, defaultCtx)
+  const unsubLogin = manager.addPushListeners(loginListeners, defaultCtx)
 
   const loginBytes = MessageContainer.fromJson({ MsgUserLogin: { s: {} } }).encode()
   ws.emit('message', { data: toArrayBuffer(loginBytes) })
@@ -738,14 +743,14 @@ test('headless Networks_Manager registers, deduplicates, binds thisObject, unsub
   assert.equal(defaultCtx.received.length, 1)
   assert.equal(overrideCtx.received.length, 1)
 
-  // Batch unsubscribe returned by addListeners
+  // Batch unsubscribe returned by addPushListeners
   unsubLogin()
   unsubLogin() // idempotent
   ws.emit('message', { data: toArrayBuffer(loginBytes) })
   assert.equal(defaultCtx.received.length, 1)
   assert.equal(overrideCtx.received.length, 1)
 
-  // removeListeners + snapshot safety when removing self during dispatch
+  // removePushListeners + snapshot safety when removing self during dispatch
   const snapLog = []
   let snapFirstListener = null
   const snapSecondListener = {
@@ -756,15 +761,15 @@ test('headless Networks_Manager registers, deduplicates, binds thisObject, unsub
     msgCode: MessageCodes.MsgUserLogin,
     callback: () => {
       snapLog.push('first')
-      manager.removeListeners([snapFirstListener])
+      manager.removePushListeners([snapFirstListener])
     },
   }
-  manager.addListeners([snapFirstListener, snapSecondListener])
+  manager.addPushListeners([snapFirstListener, snapSecondListener])
   ws.emit('message', { data: toArrayBuffer(loginBytes) })
   assert.deepEqual(snapLog, ['first', 'second'])
 
   snapLog.length = 0
   ws.emit('message', { data: toArrayBuffer(loginBytes) })
   assert.deepEqual(snapLog, ['second'])
-  manager.removeListeners([snapSecondListener])
+  manager.removePushListeners([snapSecondListener])
 })

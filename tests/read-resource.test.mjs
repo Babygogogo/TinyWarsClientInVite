@@ -787,3 +787,34 @@ test('layered ReadResource: setData({ persist: false }) settles in-flight load, 
   await flushMicrotasks()
   assert.equal(writeLocalCalls, 1)
 })
+
+test('layered ReadResource + fetchData Active Fetch Token guarantees single memory revision bump and single writeLocal', async () => {
+  let writeLocalCalls = 0
+  let notifyCount = 0
+  const controller = createLayeredReadResource({
+    accessor: new CachedDataAccessor({
+      fetchData: async key => {
+        const value = `rpc-${key}`
+        controller.setData(key, value)
+        return { ok: true, data: value }
+      },
+    }),
+    getVersion: async () => 1,
+    isLocalFresh: () => false,
+    readLocal: async () => null,
+    writeLocal: async () => { ++writeLocalCalls },
+  })
+  const res = controller.resource
+  res.subscribe(7, () => { ++notifyCount })
+
+  const loaded = await res.load(7)
+  await flushMicrotasks()
+
+  assert.equal(loaded, 'rpc-7')
+  assert.equal(res.getSnapshot(7).data, 'rpc-7')
+  assert.equal(res.getSnapshot(7).status, 'ready')
+  assert.equal(writeLocalCalls, 1)
+  // loading -> ready (exactly one ready notification, no duplicate setData after fetchData returns)
+  assert.equal(notifyCount, 2)
+  assert.equal(res.getSnapshot(7).revision, 2)
+})

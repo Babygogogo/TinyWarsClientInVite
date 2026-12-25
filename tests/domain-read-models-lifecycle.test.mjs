@@ -129,8 +129,47 @@ async function loadInternalModulesWithConfigAsset(globals = {}) {
   }
 }
 
+const mockSockets = []
+class MockWebSocket {
+  static CONNECTING = 0
+  static OPEN = 1
+  static CLOSING = 2
+  static CLOSED = 3
+
+  constructor(url, protocols) {
+    this.url = url
+    this.protocols = protocols
+    this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
+    this.binaryType = ''
+    this.readyState = MockWebSocket.CONNECTING
+    this.sent = []
+    this.listeners = new Map()
+    mockSockets.push(this)
+  }
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+    this.listeners.get(type).add(listener)
+  }
+  removeEventListener(type, listener) {
+    this.listeners.get(type)?.delete(listener)
+  }
+  send(data) {
+    this.sent.push(data)
+  }
+  close() {
+    this.readyState = MockWebSocket.CLOSED
+  }
+  emit(type, event = {}) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event)
+    }
+  }
+}
+
 const load = await loadInternalModulesWithConfigAsset({
   Uint8Array,
+  ArrayBuffer,
+  WebSocket: MockWebSocket,
   console: mockConsole,
   setInterval: () => 0,
   clearInterval: () => {},
@@ -152,6 +191,7 @@ const load = await loadInternalModulesWithConfigAsset({
   window: {
     URL,
     Number,
+    GAME_VERSION: 'Test',
     CLIENT_VERSION: 'DEVELOP',
     console: mockConsole,
     addEventListener: () => {},
@@ -499,6 +539,11 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
 test('AppCore NetworkDisconnected aborts all 79 ReadResources without rejecting and preserves cached data', async () => {
   await bootstrapHeadlessAppCore()
   try {
+    internal.Networks_Manager.init()
+    const ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+
     loginUser(1001, [11], [22], [33])
 
     // Seed representative public and user caches (using keys distinct from sampleKeys where needed,

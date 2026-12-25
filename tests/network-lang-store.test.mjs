@@ -16,11 +16,13 @@ function createMockWebSocketClass(options = {}) {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       if (options.throwOnConstruct?.(url, instances.length)) {
         throw new Error('WebSocket construct failed')
       }
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -276,9 +278,10 @@ test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential bac
 
     // MsgCommonServerDisconnect disables auto-reconnect while connection is still open.
     const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
-    reconnectWs.emit('message', {
-      data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength),
-    })
+    const disconnectFrame = new Uint8Array(4 + disconnectBytes.byteLength)
+    new DataView(disconnectFrame.buffer).setUint32(0, 0, true)
+    disconnectFrame.set(disconnectBytes, 4)
+    reconnectWs.emit('message', { data: disconnectFrame.buffer })
     const sServerDisconnect = networkStore.getSnapshot()
     assert.equal(sServerDisconnect.status, 'connected')
     assert.equal(sServerDisconnect.isConnected, true)
@@ -332,9 +335,10 @@ test('Networks_Manager transitions to disconnected on error when auto-reconnect 
     ws.emit('open')
 
     const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
-    ws.emit('message', {
-      data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength),
-    })
+    const disconnectFrame = new Uint8Array(4 + disconnectBytes.byteLength)
+    new DataView(disconnectFrame.buffer).setUint32(0, 0, true)
+    disconnectFrame.set(disconnectBytes, 4)
+    ws.emit('message', { data: disconnectFrame.buffer })
     assert.equal(networkStore.getSnapshot().canAutoReconnect, false)
 
     ws.emit('error')

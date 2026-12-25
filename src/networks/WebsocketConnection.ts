@@ -3,11 +3,14 @@ import {
 } from "../internal.ts";
 import { MessageContainer } from "../proto/schema/CommonProto/NetMessage/MessageContainer.ts";
 
+export const RPC_SUBPROTOCOL    = "tw-rpc-v1";
+export const FRAME_HEADER_BYTES = 4;
+
 export class WebsocketConnection {
     private readonly _callbackOnConnectionOpened     : (connection: WebsocketConnection) => void;
     private readonly _callbackOnConnectionClosed     : (connection: WebsocketConnection) => void;
     private readonly _callbackOnConnectionErrored    : (connection: WebsocketConnection) => void;
-    private readonly _callbackOnConnectionData       : (connection: WebsocketConnection, container: MessageContainer) => void;
+    private readonly _callbackOnConnectionData       : (connection: WebsocketConnection, requestId: number, container: MessageContainer) => void;
 
     private _socket         : WebSocket | null = null;
     private _isDestroyed    = false;
@@ -23,7 +26,7 @@ export class WebsocketConnection {
         callbackOnConnectionOpened  : (connection: WebsocketConnection) => void;
         callbackOnConnectionClosed  : (connection: WebsocketConnection) => void;
         callbackOnConnectionErrored : (connection: WebsocketConnection) => void;
-        callbackOnConnectionData    : (connection: WebsocketConnection, container: MessageContainer) => void;
+        callbackOnConnectionData    : (connection: WebsocketConnection, requestId: number, container: MessageContainer) => void;
     }) {
         this._callbackOnConnectionOpened    = callbackOnConnectionOpened;
         this._callbackOnConnectionClosed    = callbackOnConnectionClosed;
@@ -49,7 +52,7 @@ export class WebsocketConnection {
 
         let socket: WebSocket;
         try {
-            socket = new globalThis.WebSocket(url);
+            socket = new globalThis.WebSocket(url, [RPC_SUBPROTOCOL]);
         } catch {
             this._onWebSocketConnectionError();
             return;
@@ -63,15 +66,15 @@ export class WebsocketConnection {
         this._socket = socket;
     }
 
-    public sendBytes(data: Uint8Array): void {
+    public sendFrame(requestId: number, payload: Uint8Array): void {
         if ((!this.isConnected) || (this._socket == null)) {
             return;
         }
 
-        const bufferSource: Uint8Array<ArrayBuffer> = data.buffer instanceof ArrayBuffer
-            ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-            : new Uint8Array(data);
-        this._socket.send(bufferSource);
+        const frame = new Uint8Array(FRAME_HEADER_BYTES + payload.byteLength);
+        new DataView(frame.buffer, frame.byteOffset, FRAME_HEADER_BYTES).setUint32(0, requestId, true);
+        frame.set(payload, FRAME_HEADER_BYTES);
+        this._socket.send(frame);
     }
 
     public destroy(): void {
@@ -113,6 +116,12 @@ export class WebsocketConnection {
             return;
         }
 
+        if (this._socket?.protocol !== RPC_SUBPROTOCOL) {
+            Logger.error(`WebsocketConnection subprotocol mismatch: expected "${RPC_SUBPROTOCOL}", got "${this._socket?.protocol ?? ""}".`);
+            this._onWebSocketConnectionError();
+            return;
+        }
+
         this._hasOpened = true;
         this._callbackOnConnectionOpened(this);
     }
@@ -148,21 +157,42 @@ export class WebsocketConnection {
             return;
         }
 
-        const msgContainer = MessageContainer.decode(rawBytes);
+        if (rawBytes.byteLength < FRAME_HEADER_BYTES) {
+            Logger.warn(`WebsocketConnection received truncated frame: length=${rawBytes.byteLength}.`);
+            this._hasTerminated = true;
+            this._detachAndCloseSocket(true);
+            this._callbackOnConnectionClosed(this);
+            return;
+        }
+
+        const requestId    = new DataView(rawBytes.buffer, rawBytes.byteOffset, FRAME_HEADER_BYTES).getUint32(0, true);
+        const payloadBytes = rawBytes.subarray(FRAME_HEADER_BYTES);
+        let msgContainer: MessageContainer;
+        try {
+            msgContainer = MessageContainer.decode(payloadBytes);
+        } catch (error) {
+            Logger.warn("WebsocketConnection failed to decode protobuf payload:", error);
+            this._hasTerminated = true;
+            this._detachAndCloseSocket(true);
+            this._callbackOnConnectionClosed(this);
+            return;
+        }
+
         if (Logger.isLogEnabled()) {
             const msgData = msgContainer.getMessageData();
             Logger.log(
                 "%cNetManager receive: ",
                 "background:#FFD777",
+                `reqId=${requestId}`,
                 msgData?.getSchemaName(),
                 ", length: ",
-                rawBytes.byteLength,
+                payloadBytes.byteLength,
                 "\n",
                 msgData?.toJson(),
             );
         }
 
-        this._callbackOnConnectionData(this, msgContainer);
+        this._callbackOnConnectionData(this, requestId, msgContainer);
     }
 }
 

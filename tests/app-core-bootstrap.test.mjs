@@ -67,7 +67,7 @@ function createIsolatedAppCore() {
     },
     Networks_Manager: {
       checkAndOverrideGameVersion: () => { events.push('Networks_Manager.checkAndOverrideGameVersion') },
-      addListeners: listeners => {
+      addPushListeners: listeners => {
         netListeners = listeners.slice()
         return () => { netListeners = [] }
       },

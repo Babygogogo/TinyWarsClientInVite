@@ -49,7 +49,7 @@ const _tileBuffImageSourceDict          = new Map<Graphics_Constants.TextureVers
 let _mrwRankArray           : DataForMrwPlayerRank[] | null = null;
 const _coStatisticsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, CommonGetCoStatisticsResponse>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, CommonGetCoStatisticsResponse>({
-        reqData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
+        fetchData : () => Common_Model_CommonProxy.reqCommonGetCoStatistics(),
     }),
 });
 

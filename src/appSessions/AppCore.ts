@@ -142,7 +142,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         preventBrowserBack : options.preventBrowserBack === true,
     });
     _removeNetListeners?.();
-    _removeNetListeners = Networks_Manager.addListeners(_getNetEvents());
+    _removeNetListeners = Networks_Manager.addPushListeners(_getNetEvents());
     _removeNotifyListeners?.();
     _removeNotifyListeners = Notifications_Dispatcher.addEventListeners(_NOTIFY_EVENTS, null);
 

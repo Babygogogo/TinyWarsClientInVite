@@ -14,8 +14,9 @@ import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/N
 
 const HEARTBEAT_INTERVAL_MS = 10 * 1000;
 
-let _isHeartbeatAnswered    : boolean;
-let _heartbeatCounter       : number;
+let _isHeartbeatAnswered    = false;
+let _heartbeatCounter       = 0;
+let _heartbeatGeneration    = 0;
 let _heartbeatIntervalId    : ReturnType<typeof setInterval> | null = null;
 let _serverTimestamp        = 0;
 
@@ -121,6 +122,7 @@ function _clearHeartbeatInterval(): void {
 
 function _onNotifyNetworkConnected(): void {
     _clearHeartbeatInterval();
+    ++_heartbeatGeneration;
     _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
 
     _isHeartbeatAnswered = true;
@@ -129,10 +131,15 @@ function _onNotifyNetworkConnected(): void {
 }
 
 function _onNotifyNetworkDisconnected(): void {
+    ++_heartbeatGeneration;
     _clearHeartbeatInterval();
 }
 
-export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void {
+export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse, generation?: number): void {
+    if ((generation != null) && (generation !== _heartbeatGeneration)) {
+        return;
+    }
+
     if (data.getCounter() === _heartbeatCounter) {
         _isHeartbeatAnswered = true;
         ++_heartbeatCounter;
@@ -154,5 +161,13 @@ function heartbeat(): void {
     }
 
     _isHeartbeatAnswered = false;
-    Timer_TimerProxy.reqCommonHeartbeat(_heartbeatCounter);
+    const generation = _heartbeatGeneration;
+    const counter    = _heartbeatCounter;
+    void Timer_TimerProxy.reqCommonHeartbeat(counter).then(res => {
+        if ((!res.ok) || (generation !== _heartbeatGeneration)) {
+            return;
+        }
+        updateOnMsgCommonHeartbeat(res.data, generation);
+        Notifications_Dispatcher.dispatch("MsgCommonHeartbeat", { msg: res.data });
+    });
 }

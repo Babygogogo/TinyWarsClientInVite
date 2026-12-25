@@ -13,13 +13,13 @@ import {
     type MessageContainerJson,
     MessageContainer,
 } from "../proto/schema/CommonProto/NetMessage/MessageContainer.ts";
-import { MsgMpwCommonHandleBoot } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonHandleBoot.ts";
 
 ////////////////////////////////////////////////////////////////////////////////
 // Constants.
 ////////////////////////////////////////////////////////////////////////////////
 const RECONNECT_INITIAL_DELAY_MS  = 1000;
 const RECONNECT_MAX_DELAY_MS      = 8000;
+const DEFAULT_RPC_TIMEOUT_MS      = 15_000;
 
 // 此函数严格来说不应该放在这里，但目前放在这里比较方便
 export function checkAndOverrideGameVersion(): void {
@@ -42,8 +42,33 @@ export type NetworkFeedbackHandler = {
     onServerError?           : (errorCode: Utils_ServerErrorCode.ServerErrorCode) => void;
 };
 
+export type RpcFailureReason =
+    | "serverError"
+    | "notConnected"
+    | "disconnected"
+    | "timeout"
+    | "protocolError";
+
+export type RpcResult<T> =
+    | { readonly ok: true; readonly data: T }
+    | { readonly ok: false; readonly reason: "serverError"; readonly errorCode: Utils_ServerErrorCode.ServerErrorCode; readonly data?: T }
+    | { readonly ok: false; readonly reason: Exclude<RpcFailureReason, "serverError">; readonly errorCode?: undefined; readonly data?: undefined };
+
+export type RpcRequestOptions = {
+    readonly timeoutMs?        : number;
+    readonly silentErrorToast? : boolean;
+};
+
+type NetMessageData = NonNullable<ReturnType<MessageContainer["getMessageData"]>>;
+type RequestableNetMessageData = Extract<NetMessageData, { getC(): unknown }>;
+
+export type RequestMapping = {
+    [M in RequestableNetMessageData as ReturnType<M["getSchemaName"]>]:
+        NonNullable<ReturnType<M["getC"]>>;
+};
+
 export type ResponseMapping = {
-    [M in NonNullable<ReturnType<MessageContainer["getMessageData"]>> as ReturnType<M["getSchemaName"]>]:
+    [M in NetMessageData as ReturnType<M["getSchemaName"]>]:
         NonNullable<ReturnType<M["getS"]>>;
 };
 
@@ -55,7 +80,33 @@ export type MsgListener<K extends keyof ResponseMapping = keyof ResponseMapping>
     };
 }[K];
 
+export class RpcError extends Error {
+    public readonly reason    : RpcFailureReason;
+    public readonly errorCode : Utils_ServerErrorCode.ServerErrorCode | undefined;
+
+    public constructor(reason: RpcFailureReason, errorCode?: Utils_ServerErrorCode.ServerErrorCode) {
+        super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`);
+        this.name      = "RpcError";
+        this.reason    = reason;
+        this.errorCode = errorCode;
+    }
+}
+
+export function unwrapRpc<T>(result: RpcResult<T>): T {
+    if (result.ok) {
+        return result.data;
+    }
+    throw new RpcError(result.reason, result.errorCode);
+}
+
 type InternalMsgCallback = (data: unknown) => unknown;
+
+type PendingRpcEntry = {
+    readonly expectedMsgName  : string;
+    readonly silentErrorToast : boolean;
+    timeoutId                 : ReturnType<typeof setTimeout> | null;
+    readonly resolve          : (result: RpcResult<unknown>) => void;
+};
 
 function getResponseErrorCode(sData: unknown): Utils_ServerErrorCode.ServerErrorCode | null {
     if ((typeof sData === "object") && (sData !== null) && ("getErrorCode" in sData)) {
@@ -122,17 +173,13 @@ class NetMessageDispatcher {
             throw Helpers_Misc.newError(`Empty messageData?!`, Utils_ClientErrorCode.ClientErrorCode.NetManager_NetMessageDispatcher_DispatchWithContainer_00);
         }
 
-        const sData = msgData.getS();
-        if (msgData instanceof MsgMpwCommonHandleBoot) {
-            // Don't show the error text.
-        } else {
-            const errorCode = getResponseErrorCode(sData);
-            if (errorCode) {
-                if (errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001) {
-                    // Logger.warn(`Request too frequent: ${errorCode}`);
-                } else {
-                    _feedbackHandler?.onServerError?.(errorCode);
-                }
+        const sData     = msgData.getS();
+        const errorCode = getResponseErrorCode(sData);
+        if (errorCode) {
+            if (errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001) {
+                // Logger.warn(`Request too frequent: ${errorCode}`);
+            } else {
+                _feedbackHandler?.onServerError?.(errorCode);
             }
         }
 
@@ -170,8 +217,108 @@ let _canAutoReconnect       = true;
 let _reconnectAttemptCount  = 0;
 let _reconnectTimeoutId     : ReturnType<typeof setTimeout> | null = null;
 let _feedbackHandler        : NetworkFeedbackHandler | null = null;
+let _nextRequestId          = 1;
 
-const dispatcher = new NetMessageDispatcher();
+const _pendingRpcMap = new Map<number, PendingRpcEntry>();
+const pushDispatcher = new NetMessageDispatcher();
+
+////////////////////////////////////////////////////////////////////////////////
+// Internal helpers.
+////////////////////////////////////////////////////////////////////////////////
+function _allocateRequestId(): number {
+    const id = _nextRequestId;
+    _nextRequestId = (id === 0xFFFFFFFF) ? 1 : (id + 1);
+    return id;
+}
+
+function _notifyServerErrorIfNeeded(errorCode: Utils_ServerErrorCode.ServerErrorCode, silentErrorToast: boolean): void {
+    if ((!silentErrorToast) && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001)) {
+        _feedbackHandler?.onServerError?.(errorCode);
+    }
+}
+
+function _settleAllPendingRpc(reason: "disconnected"): void {
+    if (_pendingRpcMap.size === 0) {
+        return;
+    }
+
+    const pendingEntries = Array.from(_pendingRpcMap.values());
+    _pendingRpcMap.clear();
+    for (const entry of pendingEntries) {
+        if (entry.timeoutId != null) {
+            globalThis.clearTimeout(entry.timeoutId);
+            entry.timeoutId = null;
+        }
+    }
+    for (const entry of pendingEntries) {
+        entry.resolve({
+            ok     : false,
+            reason : reason,
+        });
+    }
+}
+
+function _handleRpcResponse(requestId: number, container: MessageContainer): void {
+    const entry = _pendingRpcMap.get(requestId);
+    if (entry == null) {
+        Logger.warn(`[NetManager] Ignoring unknown or late RPC response for requestId=${requestId}.`);
+        return;
+    }
+
+    _pendingRpcMap.delete(requestId);
+    if (entry.timeoutId != null) {
+        globalThis.clearTimeout(entry.timeoutId);
+        entry.timeoutId = null;
+    }
+
+    const msgData = container.getMessageData();
+    if (msgData == null) {
+        Logger.warn(`[NetManager] Empty messageData in RPC response for requestId=${requestId}.`);
+        entry.resolve({ ok : false, reason : "protocolError" });
+        return;
+    }
+
+    const msgName = msgData.getSchemaName();
+    const sData   = msgData.getS();
+    if (msgName === "MsgCommonError") {
+        const errorCode = getResponseErrorCode(sData);
+        if (!errorCode) {
+            Logger.warn(`[NetManager] MsgCommonError without errorCode for requestId=${requestId}.`);
+            entry.resolve({ ok : false, reason : "protocolError" });
+            return;
+        }
+        _notifyServerErrorIfNeeded(errorCode, entry.silentErrorToast);
+        entry.resolve({
+            ok        : false,
+            reason    : "serverError",
+            errorCode : errorCode,
+        });
+        return;
+    }
+
+    if ((msgName !== entry.expectedMsgName) || (sData == null)) {
+        Logger.warn(`[NetManager] Protocol mismatch for requestId=${requestId}: expected ${entry.expectedMsgName}, got ${msgName} (sData=${sData != null}).`);
+        entry.resolve({ ok : false, reason : "protocolError" });
+        return;
+    }
+
+    const errorCode = getResponseErrorCode(sData);
+    if (errorCode) {
+        _notifyServerErrorIfNeeded(errorCode, entry.silentErrorToast);
+        entry.resolve({
+            ok        : false,
+            reason    : "serverError",
+            errorCode : errorCode,
+            data      : sData,
+        });
+        return;
+    }
+
+    entry.resolve({
+        ok   : true,
+        data : sData,
+    });
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Exports.
@@ -185,8 +332,113 @@ export function init(): void {
     resetConnection();
 }
 
+export function isConnected(): boolean {
+    return _webSocketConnection?.isConnected === true;
+}
 
-export function addListeners(listeners: MsgListener[], thisObject?: unknown): () => void {
+export function setNextRequestIdForTest(nextId: number): void {
+    if ((!Number.isInteger(nextId)) || (nextId < 1) || (nextId > 0xFFFFFFFF)) {
+        throw new RangeError(`nextId must be an integer in [1, 0xFFFFFFFF], got ${nextId}`);
+    }
+    _nextRequestId = nextId;
+}
+
+export function request<K extends keyof RequestMapping>(
+    msgName  : K,
+    buildC   : (c: RequestMapping[K]) => void,
+    options? : RpcRequestOptions,
+): Promise<RpcResult<ResponseMapping[K]>> {
+    const connection = _webSocketConnection;
+    if ((!connection) || (!connection.isConnected)) {
+        _feedbackHandler?.onSendWhileDisconnected?.();
+        return Promise.resolve({
+            ok     : false,
+            reason : "notConnected",
+        });
+    }
+
+    const container = new MessageContainer();
+    const creator = (container as unknown as Record<string, unknown>)[`createIfNotExists${msgName}`];
+    if (typeof creator !== "function") {
+        Logger.error(`[NetManager] Missing container builder for ${msgName}.`);
+        return Promise.resolve({
+            ok     : false,
+            reason : "protocolError",
+        });
+    }
+
+    let msg: { createIfNotExistsC(): unknown; toJson?(): unknown };
+    let encodedData: Uint8Array;
+    try {
+        msg = (creator as () => { createIfNotExistsC(): unknown; toJson?(): unknown }).call(container);
+        const c = msg.createIfNotExistsC() as RequestMapping[K];
+        buildC(c);
+        encodedData = container.encode();
+    } catch (error) {
+        Logger.error(`[NetManager] Failed to build or encode RPC request ${msgName}:`, error);
+        return Promise.resolve({
+            ok     : false,
+            reason : "protocolError",
+        });
+    }
+
+    const requestId        = _allocateRequestId();
+    const timeoutMs        = options?.timeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+    const silentErrorToast = options?.silentErrorToast === true;
+
+    return new Promise<RpcResult<ResponseMapping[K]>>(resolve => {
+        const entry: PendingRpcEntry = {
+            expectedMsgName  : msgName,
+            silentErrorToast : silentErrorToast,
+            timeoutId        : null,
+            resolve          : result => resolve(result as RpcResult<ResponseMapping[K]>),
+        };
+        entry.timeoutId = globalThis.setTimeout(() => {
+            if (_pendingRpcMap.get(requestId) !== entry) {
+                return;
+            }
+            _pendingRpcMap.delete(requestId);
+            entry.timeoutId = null;
+            entry.resolve({
+                ok     : false,
+                reason : "timeout",
+            });
+        }, timeoutMs);
+        _pendingRpcMap.set(requestId, entry);
+
+        if (Logger.isLogEnabled()) {
+            Logger.log(
+                "%cNetManager send: ",
+                "background:#97FF4F;",
+                `reqId=${requestId}`,
+                msgName,
+                ", length: ",
+                encodedData.byteLength,
+                "\n",
+                msg.toJson?.(),
+            );
+        }
+
+        try {
+            connection.sendFrame(requestId, encodedData);
+        } catch (error) {
+            Logger.warn(`[NetManager] Failed to send RPC frame for ${msgName} (requestId=${requestId}):`, error);
+            if (_pendingRpcMap.get(requestId) === entry) {
+                _pendingRpcMap.delete(requestId);
+            }
+            if (entry.timeoutId != null) {
+                globalThis.clearTimeout(entry.timeoutId);
+                entry.timeoutId = null;
+            }
+            entry.resolve({
+                ok     : false,
+                reason : "disconnected",
+            });
+        }
+    });
+}
+
+export function addPushListeners(listeners: MsgListener[], thisObject?: unknown): () => void {
     const entries: Array<{
         msgName    : string;
         callback   : InternalMsgCallback;
@@ -196,7 +448,7 @@ export function addListeners(listeners: MsgListener[], thisObject?: unknown): ()
         const msgName            = Networks_MessageCodes.MessageCodes[one.msgCode];
         const internalCallback   = one.callback as InternalMsgCallback;
         const resolvedThisObject = one.thisObject != null ? one.thisObject : thisObject;
-        dispatcher.addListener(msgName, internalCallback, resolvedThisObject);
+        pushDispatcher.addListener(msgName, internalCallback, resolvedThisObject);
         entries.push({
             msgName    : msgName,
             callback   : internalCallback,
@@ -205,19 +457,29 @@ export function addListeners(listeners: MsgListener[], thisObject?: unknown): ()
     }
     return () => {
         for (const entry of entries) {
-            dispatcher.removeListener(entry.msgName, entry.callback, entry.thisObject);
+            pushDispatcher.removeListener(entry.msgName, entry.callback, entry.thisObject);
         }
     };
 }
 
-
-export function removeListeners(listeners: MsgListener[], thisObject?: unknown): void {
+export function removePushListeners(listeners: MsgListener[], thisObject?: unknown): void {
     for (const one of listeners) {
         const resolvedThisObject = one.thisObject != null ? one.thisObject : thisObject;
-        dispatcher.removeListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as InternalMsgCallback, resolvedThisObject);
+        pushDispatcher.removeListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as InternalMsgCallback, resolvedThisObject);
     }
 }
 
+/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to addPushListeners. */
+export function addListeners(listeners: MsgListener[], thisObject?: unknown): () => void {
+    return addPushListeners(listeners, thisObject);
+}
+
+/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to removePushListeners. */
+export function removeListeners(listeners: MsgListener[], thisObject?: unknown): void {
+    removePushListeners(listeners, thisObject);
+}
+
+/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to request(). */
 export function send(containerJson: MessageContainerJson): void {
     const connection = _webSocketConnection;
     if ((!connection) || (!connection.isConnected)) {
@@ -225,8 +487,11 @@ export function send(containerJson: MessageContainerJson): void {
     } else {
         const messageName = getMessageName(containerJson);
         const encodedData = MessageContainer.fromJson(containerJson).encode();
-        Logger.log("%cNetManager send: ", "background:#97FF4F;", messageName, ", length: ", encodedData.byteLength, "\n", containerJson[messageName]);
-        connection.sendBytes(encodedData);
+        const requestId   = _allocateRequestId();
+        if (Logger.isLogEnabled()) {
+            Logger.log("%cNetManager send: ", "background:#97FF4F;", `reqId=${requestId}`, messageName, ", length: ", encodedData.byteLength, "\n", containerJson[messageName]);
+        }
+        connection.sendFrame(requestId, encodedData);
     }
 }
 
@@ -255,11 +520,12 @@ function resetConnection(): void {
 }
 function initConnection(): void {
     if (_webSocketConnection == null) {
+        _nextRequestId = 1;
         const connection = new Networks_WebsocketConnection.WebsocketConnection({
             callbackOnConnectionOpened  : c => _onConnectionOpened(c),
             callbackOnConnectionClosed  : c => _onConnectionClosed(c),
             callbackOnConnectionErrored : c => _onConnectionErrored(c),
-            callbackOnConnectionData    : (c, container) => _onConnectionData(c, container),
+            callbackOnConnectionData    : (c, requestId, container) => _onConnectionData(c, requestId, container),
         });
 
         setCanAutoReconnect(true);
@@ -282,6 +548,8 @@ function destroyConnection(): void {
         _webSocketConnection.destroy();
         _webSocketConnection = null;
     }
+
+    _settleAllPendingRpc("disconnected");
 }
 function _clearReconnectTimer(): void {
     if (_reconnectTimeoutId != null) {
@@ -374,13 +642,19 @@ function _onConnectionErrored(connection: Networks_WebsocketConnection.Websocket
         }
     }
 }
-function _onConnectionData(connection: Networks_WebsocketConnection.WebsocketConnection, container: MessageContainer): void {
+function _onConnectionData(
+    connection : Networks_WebsocketConnection.WebsocketConnection,
+    requestId  : number,
+    container  : MessageContainer,
+): void {
     if (connection !== _webSocketConnection) {
         return;
     }
 
-    // const messageName = Helpers.getMessageName(container);
-    // Logger.log("%cNetManager receive: ", "background:#FFD777", messageName, ", length: ", dataLength, "\n", container[messageName]);
+    if (requestId > 0) {
+        _handleRpcResponse(requestId, container);
+        return;
+    }
 
     if (container.getMsgCommonServerDisconnect()) {
         setCanAutoReconnect(false);
@@ -391,7 +665,7 @@ function _onConnectionData(connection: Networks_WebsocketConnection.WebsocketCon
         });
     }
 
-    dispatcher.dispatchWithContainer(container);
+    pushDispatcher.dispatchWithContainer(container);
 }
 
 function getMessageName(container: MessageContainerJson): keyof MessageContainerJson {

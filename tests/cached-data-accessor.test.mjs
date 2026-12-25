@@ -451,7 +451,7 @@ test('getData skips reqData when a subscriber synchronously aborts or satisfies 
   assert.deepEqual(requests, [])
   assert.equal(accessor.getEntrySnapshot('abort-key').status, 'idle')
   assert.equal(accessor._requestDict.has('abort-key'), false)
-  assert.equal(accessor._requestTimestampDict.has('abort-key'), false)
+  assert.equal(accessor._activeFetchTokenDict.has('abort-key'), false)
 
   const unsubSet = accessor.subscribe('set-key', () => {
     if (accessor.getEntrySnapshot('set-key').isFetching) {
@@ -465,7 +465,7 @@ test('getData skips reqData when a subscriber synchronously aborts or satisfies 
   assert.equal(accessor.getEntrySnapshot('set-key').status, 'ready')
   assert.equal(accessor.getEntrySnapshot('set-key').data, 'sync-value')
   assert.equal(accessor._requestDict.has('set-key'), false)
-  assert.equal(accessor._requestTimestampDict.has('set-key'), false)
+  assert.equal(accessor._activeFetchTokenDict.has('set-key'), false)
 })
 
 test('updateOnRequestFailed is a no-op when no request or retry is active', async t => {
@@ -520,7 +520,7 @@ test('updateOnRequestFailed is a no-op when no request or retry is active', asyn
   assert.equal(Object.is(accessor.getEntrySnapshot('exhausted'), exhaustedSnap), true)
 })
 
-test('abortPending treats null reason as no reason and cleans _requestTimestampDict on all resolutions', async t => {
+test('abortPending treats null reason as no reason and cleans _activeFetchTokenDict on all resolutions', async t => {
   const { timers, fire } = mockRetryTimers(t, 1000)
   const accessor = new CachedDataAccessor({
     maxRetryCount: 0,
@@ -529,26 +529,193 @@ test('abortPending treats null reason as no reason and cleans _requestTimestampD
 
   // null reason falls back to idle with error: null
   const nullReasonPending = accessor.getData('null-reason')
-  assert.equal(accessor._requestTimestampDict.has('null-reason'), true)
   accessor.abortPending('null-reason', null)
   assert.equal(await nullReasonPending, null)
   assert.equal(accessor.getEntrySnapshot('null-reason').status, 'idle')
   assert.equal(accessor.getEntrySnapshot('null-reason').error, null)
-  assert.equal(accessor._requestTimestampDict.has('null-reason'), false)
+  assert.equal(accessor._activeFetchTokenDict.has('null-reason'), false)
 
-  // setData cleans _requestTimestampDict
+  // setData cleans _activeFetchTokenDict
   const setDataPending = accessor.getData('set-data')
-  assert.equal(accessor._requestTimestampDict.has('set-data'), true)
   accessor.setData('set-data', 'value')
   assert.equal(await setDataPending, 'value')
-  assert.equal(accessor._requestTimestampDict.has('set-data'), false)
+  assert.equal(accessor._activeFetchTokenDict.has('set-data'), false)
 
-  // retry exhaustion cleans _requestTimestampDict
+  // retry exhaustion cleans _activeFetchTokenDict
   const failPending = accessor.getData('fail-data')
-  assert.equal(accessor._requestTimestampDict.has('fail-data'), true)
   accessor.updateOnRequestFailed('fail-data', new Error('boom'))
   assert.equal(await failPending, null)
-  assert.equal(accessor._requestTimestampDict.has('fail-data'), false)
+  assert.equal(accessor._activeFetchTokenDict.has('fail-data'), false)
   assert.equal(timers.size, 0)
   fire()
+})
+
+test('fetchData enforces Active Fetch Token single-write ownership and retries only on Common_RequestTooFrequent_0001 while connected', async t => {
+  const sockets = []
+  class MockWebSocket {
+    static CONNECTING = 0
+    static OPEN = 1
+    static CLOSING = 2
+    static CLOSED = 3
+
+    constructor(url, protocols) {
+      this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
+      this.binaryType = ''
+      this.readyState = MockWebSocket.CONNECTING
+      this.listeners = new Map()
+      sockets.push(this)
+    }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(listener)
+    }
+    removeEventListener(type, listener) {
+      this.listeners.get(type)?.delete(listener)
+    }
+    send() {}
+    close() {
+      this.readyState = MockWebSocket.CLOSED
+    }
+    emit(type, event = {}) {
+      for (const listener of [...(this.listeners.get(type) ?? [])]) {
+        listener(event)
+      }
+    }
+  }
+
+  let nextRetryId = 0
+  const timers = new Map()
+  const fire = () => {
+    for (const [id, callback] of [...timers]) {
+      timers.delete(id)
+      callback()
+    }
+  }
+
+  const localLoad = await loadInternalModules({
+    WebSocket: MockWebSocket,
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    window: { URL, Number, GAME_VERSION: 'Test' },
+    setTimeout: (listener, delay, ...args) => {
+      const id = ++nextRetryId
+      timers.set(id, () => listener(...args))
+      assert.equal(typeof delay, 'number')
+      return id
+    },
+    clearTimeout: id => timers.delete(id),
+  })
+  const { CachedDataAccessor: LocalAccessor } = await localLoad(path.join(root, 'src', 'auxiliaryTypes', 'CachedDataAccessor.ts'))
+  const { ServerErrorCode } = await localLoad(path.join(root, 'src', 'utils', 'ServerErrorCode.ts'))
+  const manager = await localLoad(path.join(root, 'src', 'networks', 'Manager.ts'))
+
+  const connect = () => {
+    manager.init()
+    const ws = sockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+    return ws
+  }
+
+  const ws = connect()
+  assert.equal(manager.isConnected(), true)
+  assert.ok(t)
+
+  // 1. Active Fetch Token: if Proxy already calls setData before fetchData resolves, no second write or revision bump occurs.
+  let resolveFetch
+  const singleWriteAccessor = new LocalAccessor({
+    fetchData: () => new Promise(resolve => { resolveFetch = resolve }),
+  })
+  let notifications = 0
+  singleWriteAccessor.subscribe('k', () => { ++notifications })
+  const pSingle = singleWriteAccessor.getData('k')
+  assert.equal(singleWriteAccessor._activeFetchTokenDict.has('k'), true)
+  assert.equal(notifications, 1) // loading
+
+  singleWriteAccessor.setData('k', 'proxy-value')
+  assert.equal(singleWriteAccessor._activeFetchTokenDict.has('k'), false)
+  assert.equal(await pSingle, 'proxy-value')
+  const revAfterProxyWrite = singleWriteAccessor.getEntrySnapshot('k').revision
+  assert.equal(notifications, 2)
+
+  resolveFetch({ ok: true, data: 'late-fetch-value' })
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(singleWriteAccessor.getEntrySnapshot('k').data, 'proxy-value')
+  assert.equal(singleWriteAccessor.getEntrySnapshot('k').revision, revAfterProxyWrite)
+  assert.equal(notifications, 2)
+
+  // 2. Retry only on Common_RequestTooFrequent_0001 while connected.
+  const attempts = []
+  const responses = [
+    { ok: false, reason: 'serverError', errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 },
+    { ok: false, reason: 'serverError', errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 },
+    { ok: true, data: 'recovered' },
+  ]
+  const retryAccessor = new LocalAccessor({
+    maxRetryCount: 2,
+    retryDelayMs: 50,
+    fetchData: async key => {
+      attempts.push(key)
+      return responses.shift()
+    },
+  })
+  const pRetry = retryAccessor.getData('rate')
+  for (let i = 0; i < 6; ++i) await Promise.resolve()
+  assert.equal(timers.size, 1)
+  assert.equal(retryAccessor.getEntrySnapshot('rate').isFetching, true)
+  fire()
+  for (let i = 0; i < 6; ++i) await Promise.resolve()
+  assert.equal(timers.size, 1)
+  fire()
+  assert.equal(await pRetry, 'recovered')
+  assert.deepEqual(attempts, ['rate', 'rate', 'rate'])
+
+  // 3. Offline 0001 fails immediately without retry.
+  ws.emit('close')
+  assert.equal(manager.isConnected(), false)
+  timers.clear()
+  let offlineCalls = 0
+  const offlineAccessor = new LocalAccessor({
+    maxRetryCount: 3,
+    retryDelayMs: 50,
+    fetchData: async () => {
+      ++offlineCalls
+      return { ok: false, reason: 'serverError', errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 }
+    },
+  })
+  assert.equal(await offlineAccessor.getData('offline'), null)
+  assert.equal(offlineCalls, 1)
+  assert.equal(timers.size, 0)
+  assert.equal(offlineAccessor.getEntrySnapshot('offline').status, 'error')
+  assert.equal(offlineAccessor.getEntrySnapshot('offline').error.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
+
+  // 4. Non-0001 errors fail immediately without retry even while connected.
+  connect()
+  assert.equal(manager.isConnected(), true)
+  timers.clear()
+  for (const failure of [
+    { ok: false, reason: 'serverError', errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 },
+    { ok: false, reason: 'timeout' },
+    { ok: false, reason: 'disconnected' },
+    { ok: false, reason: 'notConnected' },
+    { ok: false, reason: 'protocolError' },
+  ]) {
+    let calls = 0
+    const acc = new LocalAccessor({
+      maxRetryCount: 3,
+      retryDelayMs: 50,
+      fetchData: async () => {
+        ++calls
+        return failure
+      },
+    })
+    assert.equal(await acc.getData('err'), null)
+    assert.equal(calls, 1)
+    assert.equal(timers.size, 0)
+    assert.equal(acc.getEntrySnapshot('err').status, 'error')
+    assert.equal(acc.getEntrySnapshot('err').error.reason, failure.reason)
+  }
 })

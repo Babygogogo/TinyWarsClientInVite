@@ -1,6 +1,8 @@
 import {
     Helpers_Misc,
+    Networks_Manager,
     Timer_TimerModel,
+    Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 
@@ -24,12 +26,21 @@ export interface CachedInvalidateOptions {
     refetch?   : boolean;
 }
 
-export interface CachedDataAccessorOptions<KeyType> {
+export type CachedDataAccessorOptions<KeyType, DataType = unknown> = {
     dataExpireTime? : number;
     maxRetryCount?  : number;
     retryDelayMs?   : number;
-    reqData         : (key: KeyType) => void;
-}
+} & (
+    | {
+        fetchData : (key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
+        reqData?  : undefined;
+    }
+    | {
+        /** @deprecated Temporary bridge until Phase 5 migrates remaining Models/Providers to fetchData. */
+        reqData    : (key: KeyType) => void;
+        fetchData? : undefined;
+    }
+);
 
 const _IDLE_ENTRY_SNAPSHOT = Object.freeze<CachedEntrySnapshot<unknown>>({
     status     : "idle",
@@ -46,7 +57,7 @@ export class CachedDataAccessor<KeyType, DataType> {
     private readonly _dataDict                   = new Map<KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>();
     private readonly _dataTimestampDict          = new Map<KeyType, number>();
     private readonly _requestDict                = new Map<KeyType, ((data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => void)[]>();
-    private readonly _requestTimestampDict       = new Map<KeyType, number>();
+    private readonly _activeFetchTokenDict       = new Map<KeyType, number>();
     private readonly _requestRetryCountDict      = new Map<KeyType, number>();
     private readonly _requestRetryTimeoutDict    = new Map<KeyType, ReturnType<typeof setTimeout>>();
     private readonly _entrySnapshotDict          = new Map<KeyType, CachedEntrySnapshot<DataType>>();
@@ -56,18 +67,16 @@ export class CachedDataAccessor<KeyType, DataType> {
     private readonly _dataExpireTime : number;
     private readonly _maxRetryCount  : number;
     private readonly _retryDelayMs   : number;
-    private readonly _reqData        : (key: KeyType) => void;
+    private readonly _fetchData      : ((key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>) | null;
+    private readonly _reqData        : ((key: KeyType) => void) | null;
+    private _nextFetchToken          = 0;
 
-    public constructor({
-        dataExpireTime = 999999,
-        maxRetryCount  = 5,
-        retryDelayMs   = 1000,
-        reqData,
-    }: CachedDataAccessorOptions<KeyType>) {
-        this._dataExpireTime = dataExpireTime;
-        this._maxRetryCount  = maxRetryCount;
-        this._retryDelayMs   = retryDelayMs;
-        this._reqData        = reqData;
+    public constructor(options: CachedDataAccessorOptions<KeyType, DataType>) {
+        this._dataExpireTime = options.dataExpireTime ?? 999999;
+        this._maxRetryCount  = options.maxRetryCount ?? 5;
+        this._retryDelayMs   = options.retryDelayMs ?? 1000;
+        this._fetchData      = options.fetchData ?? null;
+        this._reqData        = options.reqData ?? null;
     }
 
     public getEntrySnapshot(key: KeyType): CachedEntrySnapshot<DataType> {
@@ -111,19 +120,12 @@ export class CachedDataAccessor<KeyType, DataType> {
     }
 
     public getData(key: KeyType, forceNew = false): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>> {
-        const serverTimestamp       = Timer_TimerModel.getServerTimestamp();
-        const dataDict              = this._dataDict;
-        const requestTimestampDict  = this._requestTimestampDict;
-        const requestDict           = this._requestDict;
+        const serverTimestamp = Timer_TimerModel.getServerTimestamp();
+        const dataDict        = this._dataDict;
+        const requestDict     = this._requestDict;
         if (requestDict.has(key)) {
             return new Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>(resolve => {
                 Helpers_Misc.getExisted(requestDict.get(key)).push(resolve);
-
-                if (serverTimestamp - (requestTimestampDict.get(key) ?? 0) > 10) {
-                    requestTimestampDict.set(key, serverTimestamp);
-                    this.cancelRequestRetry(key);
-                    this._reqData(key);
-                }
             });
         }
 
@@ -140,7 +142,6 @@ export class CachedDataAccessor<KeyType, DataType> {
         return new Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>(resolve => {
             const callbacks = [resolve];
             requestDict.set(key, callbacks);
-            requestTimestampDict.set(key, serverTimestamp);
             this.cancelRequestRetry(key);
 
             const hasData = dataDict.has(key);
@@ -156,7 +157,7 @@ export class CachedDataAccessor<KeyType, DataType> {
             });
             this._notifyListeners(key);
             if (requestDict.get(key) === callbacks) {
-                this._reqData(key);
+                this._startFetch(key);
             }
         });
     }
@@ -174,6 +175,7 @@ export class CachedDataAccessor<KeyType, DataType> {
     // },
 
     public setData(key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>): void {
+        this._activeFetchTokenDict.delete(key);
         this.cancelRequestRetry(key);
 
         const serverTimestamp = Timer_TimerModel.getServerTimestamp();
@@ -201,6 +203,7 @@ export class CachedDataAccessor<KeyType, DataType> {
         return this._dataDict.has(key);
     }
 
+    /** @deprecated Temporary bridge until Phase 5 migrates remaining Models/Providers to fetchData. */
     public updateOnRequestFailed(key: KeyType, error?: unknown): void {
         const hasPendingRequest = this._requestDict.has(key);
         const hasPendingRetry   = this._requestRetryTimeoutDict.has(key);
@@ -248,7 +251,7 @@ export class CachedDataAccessor<KeyType, DataType> {
                 if (requestRetryTimeoutDict.get(key) === timeoutId) {
                     requestRetryTimeoutDict.delete(key);
                 }
-                this._reqData(key);
+                this._startFetch(key);
             }, this._retryDelayMs);
             requestRetryTimeoutDict.set(key, timeoutId);
 
@@ -338,6 +341,9 @@ export class CachedDataAccessor<KeyType, DataType> {
             for (const retryKey of this._requestRetryTimeoutDict.keys()) {
                 keys.add(retryKey);
             }
+            for (const tokenKey of this._activeFetchTokenDict.keys()) {
+                keys.add(tokenKey);
+            }
             for (const [snapshotKey, snapshot] of this._entrySnapshotDict) {
                 if (snapshot.isFetching) {
                     keys.add(snapshotKey);
@@ -355,11 +361,13 @@ export class CachedDataAccessor<KeyType, DataType> {
     private _abortPendingForKey(key: KeyType, reason?: unknown): void {
         const hasPendingRequest = this._requestDict.has(key);
         const hasPendingRetry   = this._requestRetryTimeoutDict.has(key);
+        const hasActiveFetch    = this._activeFetchTokenDict.has(key);
         const prevSnapshot      = this.getEntrySnapshot(key);
-        if (!hasPendingRequest && !hasPendingRetry && !prevSnapshot.isFetching) {
+        if (!hasPendingRequest && !hasPendingRetry && !hasActiveFetch && !prevSnapshot.isFetching) {
             return;
         }
 
+        this._activeFetchTokenDict.delete(key);
         this.cancelRequestRetry(key);
 
         const hasReason = reason != null;
@@ -386,6 +394,119 @@ export class CachedDataAccessor<KeyType, DataType> {
         this._entrySnapshotDict.set(key, Object.freeze(snapshot));
     }
 
+    private _startFetch(key: KeyType): void {
+        const fetchData = this._fetchData;
+        if (fetchData == null) {
+            this._reqData?.(key);
+            return;
+        }
+
+        const token = ++this._nextFetchToken;
+        this._activeFetchTokenDict.set(key, token);
+
+        let resultPromise: Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
+        try {
+            resultPromise = fetchData(key);
+        } catch (error) {
+            this._onFetchException(key, token, error);
+            return;
+        }
+
+        Promise.resolve(resultPromise).then(
+            res => this._onFetchResolved(key, token, res),
+            error => this._onFetchException(key, token, error),
+        );
+    }
+
+    private _onFetchResolved(
+        key   : KeyType,
+        token : number,
+        res   : Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>,
+    ): void {
+        if (this._activeFetchTokenDict.get(key) !== token) {
+            return;
+        }
+
+        if (res.ok) {
+            this._activeFetchTokenDict.delete(key);
+            this.setData(key, res.data);
+            return;
+        }
+
+        const isRateLimited = (res.reason === "serverError")
+            && (res.errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001);
+        if (isRateLimited && Networks_Manager.isConnected()) {
+            const failCount = (this._requestRetryCountDict.get(key) ?? 0) + 1;
+            if (failCount <= this._maxRetryCount) {
+                this._clearRetryTimeout(key);
+                this._requestRetryCountDict.set(key, failCount);
+
+                const prevSnapshot = this.getEntrySnapshot(key);
+                this._setEntrySnapshot(key, {
+                    status     : prevSnapshot.status,
+                    data       : prevSnapshot.data,
+                    hasData    : prevSnapshot.hasData,
+                    isFetching : prevSnapshot.isFetching,
+                    isStale    : prevSnapshot.isStale,
+                    error      : new Networks_Manager.RpcError(res.reason, res.errorCode),
+                    updatedAt  : prevSnapshot.updatedAt,
+                    revision   : prevSnapshot.revision + 1,
+                });
+
+                const requestRetryTimeoutDict = this._requestRetryTimeoutDict;
+                const timeoutId = globalThis.setTimeout(() => {
+                    if (requestRetryTimeoutDict.get(key) === timeoutId) {
+                        requestRetryTimeoutDict.delete(key);
+                    }
+                    if ((this._activeFetchTokenDict.get(key) !== token) || (!this._requestDict.has(key))) {
+                        return;
+                    }
+                    if (!Networks_Manager.isConnected()) {
+                        this._failActiveFetch(key, token, new Networks_Manager.RpcError("disconnected"));
+                        return;
+                    }
+                    this._startFetch(key);
+                }, this._retryDelayMs);
+                requestRetryTimeoutDict.set(key, timeoutId);
+
+                this._notifyListeners(key);
+                return;
+            }
+        }
+
+        this._failActiveFetch(key, token, new Networks_Manager.RpcError(res.reason, res.errorCode));
+    }
+
+    private _onFetchException(key: KeyType, token: number, error: unknown): void {
+        if (this._activeFetchTokenDict.get(key) !== token) {
+            return;
+        }
+        this._failActiveFetch(key, token, error ?? new Error("CachedDataAccessor fetchData failed"));
+    }
+
+    private _failActiveFetch(key: KeyType, token: number, error: unknown): void {
+        if (this._activeFetchTokenDict.get(key) !== token) {
+            return;
+        }
+        this._activeFetchTokenDict.delete(key);
+        this.cancelRequestRetry(key);
+
+        const prevSnapshot = this.getEntrySnapshot(key);
+        this._setEntrySnapshot(key, {
+            status     : "error",
+            data       : prevSnapshot.data,
+            hasData    : prevSnapshot.hasData,
+            isFetching : false,
+            isStale    : prevSnapshot.isStale,
+            error      : error,
+            updatedAt  : prevSnapshot.updatedAt,
+            revision   : prevSnapshot.revision + 1,
+        });
+
+        this._resolvePendingRequests(key, null);
+        this._notifyListeners(key);
+    }
+
     private _resolvePendingRequests(
         key   : KeyType,
         value : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
@@ -395,7 +516,6 @@ export class CachedDataAccessor<KeyType, DataType> {
             return;
         }
         this._requestDict.delete(key);
-        this._requestTimestampDict.delete(key);
         for (const cb of callbacks) {
             cb(value);
         }

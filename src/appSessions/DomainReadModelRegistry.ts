@@ -64,6 +64,7 @@ export function registerReadResource(
     });
 }
 
+/** @deprecated Temporary bridge until Phase 5 deletes the 7 BarrierAccessors. */
 export function registerBarrierAccessor(
     id       : string,
     scope    : DomainReadModelScope,

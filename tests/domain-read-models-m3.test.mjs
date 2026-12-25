@@ -209,8 +209,8 @@ test('Real internal.ts registers all 29 M3 entries with exact scopes and exposes
 })
 
 test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource lifecycle and guard async binary loads', async () => {
-  const versionRequests = []
-  const coStatRequests = []
+  const versionDeferreds = []
+  const coStatDeferreds = []
   const fetchDeferredMap = new Map()
   const serverTime = 100
 
@@ -221,11 +221,32 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
     }
   }
 
+  class FakeRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(`RPC failed: ${reason}`)
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+
   const internal = {
     Logger: { warn: () => {} },
     Timer_TimerModel: { getServerTimestamp: () => serverTime },
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: FakeRpcError,
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: {
+        Common_RequestTooFrequent_0001: 3,
+      },
+    },
     GameConfigs_Gateway: {
-      reqCommonLatestConfigVersion: () => versionRequests.push(true),
+      reqCommonLatestConfigVersion: () => {
+        const d = createDeferred()
+        versionDeferreds.push(d)
+        return d.promise
+      },
     },
     GameConfigs_GameConfig: {
       GameConfig: FakeGameConfig,
@@ -241,7 +262,11 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
       getNumText: (n, len) => String(n).padStart(len, '0'),
     },
     Common_Model_CommonProxy: {
-      reqCommonGetCoStatistics: () => coStatRequests.push(true),
+      reqCommonGetCoStatistics: () => {
+        const d = createDeferred()
+        coStatDeferreds.push(d)
+        return d.promise
+      },
     },
     LocalData_Storage: {
       getShowTileAnimation: () => false,
@@ -270,12 +295,16 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
   const gc = internal.GameConfigs_Provider
   const cm = internal.Common_Model_CommonModel
 
-  // LatestVersionResource happy path & public logout preservation
+  // LatestVersionResource happy path, single-write Active Fetch Token, & public logout preservation
   const pVer = gc.getLatestConfigVersion()
-  assert.equal(versionRequests.length, 1)
+  assert.equal(versionDeferreds.length, 1)
   gc.setLatestConfigVersion('V0000042')
+  const verRevAfterSet = gc.LatestVersionResource.getSnapshot(null).revision
+  versionDeferreds[0].resolve({ ok: true, data: { getVersion: () => 'V0000042' } })
   assert.equal(await pVer, 'V0000042')
+  await flushMicrotasks()
   assert.equal(gc.LatestVersionResource.getSnapshot(null).data, 'V0000042')
+  assert.equal(gc.LatestVersionResource.getSnapshot(null).revision, verRevAfterSet)
 
   // GameConfigResource happy path
   const pCfg1 = gc.getGameConfig('V0000042')
@@ -339,12 +368,16 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
   await flushMicrotasks()
   assert.deepEqual(toPlain(gc.GameConfigResource.getSnapshot('V0000046').data.raw), { bytesLen: 1 })
 
-  // CoStatisticsResource happy path
+  // CoStatisticsResource happy path & single-write Active Fetch Token
   const pCo = cm.getCoStatistics()
-  assert.equal(coStatRequests.length, 1)
+  assert.equal(coStatDeferreds.length, 1)
   const fakeStats = { tag: 'stats' }
   cm.setCoStatistics(fakeStats)
+  const coRevAfterSet = cm.CoStatisticsResource.getSnapshot(null).revision
+  coStatDeferreds[0].resolve({ ok: true, data: fakeStats })
   assert.equal(await pCo, fakeStats)
+  await flushMicrotasks()
+  assert.equal(cm.CoStatisticsResource.getSnapshot(null).revision, coRevAfterSet)
 
   // Logout preserves public data, resetAllForTest clears it
   registry.handleUserLogout()

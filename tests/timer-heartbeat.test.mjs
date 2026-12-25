@@ -20,8 +20,10 @@ function createMockWebSocketClass() {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -52,8 +54,21 @@ function createMockWebSocketClass() {
   return { MockWebSocket, instances }
 }
 
-function toArrayBuffer(bytes) {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+function toArrayBuffer(bytes, requestId = 0) {
+  const frame = new Uint8Array(4 + bytes.byteLength)
+  new DataView(frame.buffer, frame.byteOffset, 4).setUint32(0, requestId, true)
+  frame.set(bytes, 4)
+  return frame.buffer
+}
+
+function readRequestId(frame) {
+  return new DataView(frame.buffer, frame.byteOffset, 4).getUint32(0, true)
+}
+
+async function flushMicrotasks(count = 6) {
+  for (let i = 0; i < count; ++i) {
+    await Promise.resolve()
+  }
 }
 
 function createIntervalMock() {
@@ -122,18 +137,24 @@ async function createHeartbeatEnv() {
     showToast: text => toasts.push(text),
   })
 
-  function decodeSentHeartbeatCounter(bytes) {
-    const container = MessageContainer.decode(bytes)
+  function decodeSentHeartbeat(frame) {
+    const requestId = readRequestId(frame)
+    const container = MessageContainer.decode(frame.subarray(4))
     const msg = container.getMsgCommonHeartbeat()
     assert.ok(msg, 'Expected outgoing MsgCommonHeartbeat')
-    return msg.getC()?.getCounter()
+    return { requestId, counter: msg.getC()?.getCounter() }
   }
 
-  function emitServerHeartbeat(ws, counter, timestamp) {
+  function decodeSentHeartbeatCounter(frame) {
+    return decodeSentHeartbeat(frame).counter
+  }
+
+  function emitServerHeartbeat(ws, counter, timestamp, requestId) {
+    const resolvedReqId = requestId ?? readRequestId(ws.sent.at(-1))
     const bytes = MessageContainer.fromJson({
       MsgCommonHeartbeat: { s: { counter, timestamp } },
     }).encode()
-    ws.emit('message', { data: toArrayBuffer(bytes) })
+    ws.emit('message', { data: toArrayBuffer(bytes, resolvedReqId) })
   }
 
   return {
@@ -185,6 +206,7 @@ test('Timer_TimerModel sends heartbeat on connect, marks answered only on matchi
     assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
 
     emitServerHeartbeat(ws1, 0, 1700000000)
+    await flushMicrotasks()
     assert.equal(timerModel.getServerTimestamp(), 1700000000)
 
     // Tick after matching answer sends counter=1 with no reconnect or toast.
@@ -196,7 +218,9 @@ test('Timer_TimerModel sends heartbeat on connect, marks answered only on matchi
 
     // Mismatched counters (stale 0 and future 2) must not mark answered or change timestamp.
     emitServerHeartbeat(ws1, 0, 1700000999)
+    await flushMicrotasks()
     emitServerHeartbeat(ws1, 2, 1700000999)
+    await flushMicrotasks()
     assert.equal(timerModel.getServerTimestamp(), 1700000000)
 
     // Next tick sees counter=1 still unanswered -> triggers reconnect and does not send another heartbeat.
@@ -278,6 +302,7 @@ test('Timer_TimerModel heartbeat timeout with auto-reconnect enabled dispatches 
     assert.equal(decodeSentHeartbeatCounter(ws2.sent[0]), 0)
 
     emitServerHeartbeat(ws2, 0, 1700000500)
+    await flushMicrotasks()
     intervalMock.fireHeartbeatTick()
     assert.equal(ws2.sent.length, 2)
     assert.equal(decodeSentHeartbeatCounter(ws2.sent[1]), 1)
@@ -377,7 +402,7 @@ test('WebsocketConnection logs exact rawBytes.byteLength without +4 offset and N
   const payload = MessageContainer.fromJson({
     MsgCommonHeartbeat: { s: { counter: 1, timestamp: 1700000123 } },
   }).encode()
-  ws.emit('message', { data: toArrayBuffer(payload) })
+  ws.emit('message', { data: toArrayBuffer(payload, 0) })
 
   const receiveLog = logCalls.find(args => args[0] === '%cNetManager receive: ')
   assert.ok(receiveLog, 'Expected NetManager receive log entry')
@@ -388,4 +413,59 @@ test('WebsocketConnection logs exact rawBytes.byteLength without +4 offset and N
   const managerSource = readFileSync(path.join(srcDir, 'networks', 'Manager.ts'), 'utf8')
   assert.doesNotMatch(managerSource, /USE_SIGNALR/i)
   assert.doesNotMatch(managerSource, /signalr/i)
+})
+
+test('Timer_TimerModel uses 9s RPC timeout and ignores stale heartbeat replies across reconnect generations', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    timeouts,
+    manager,
+    timerProxy,
+    timerModel,
+    uiBridge,
+    emitServerHeartbeat,
+  } = env
+
+  try {
+    timerProxy.init()
+    timerModel.init()
+    manager.init()
+
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+    assert.equal(ws1.sent.length, 1)
+
+    // Verify outgoing heartbeat RPC scheduled a 9_000ms timeout (< 10_000ms interval).
+    const heartbeatTimeouts = [...timeouts.values()].filter(t => t.delay === 9000)
+    assert.equal(heartbeatTimeouts.length, 1)
+
+    // Trigger reconnect before ws1 heartbeat settles -> generation increments.
+    const oldReqId = readRequestId(ws1.sent[0])
+    intervalMock.fireHeartbeatTick()
+    assert.equal(instances.length, 2)
+    const ws2 = instances[1]
+    ws2.readyState = MockWebSocket.OPEN
+    ws2.emit('open')
+    assert.equal(ws2.sent.length, 1)
+
+    // Even if a stale response somehow arrives via updateOnMsgCommonHeartbeat with old generation, it is ignored.
+    timerModel.updateOnMsgCommonHeartbeat({
+      getCounter: () => 0,
+      getTimestamp: () => 1999999999,
+    }, 0)
+    assert.equal(timerModel.getServerTimestamp(), 0)
+
+    // Matching response on ws2 updates timestamp normally.
+    const ws1OldResponseCheck = oldReqId
+    assert.ok(ws1OldResponseCheck >= 1)
+    emitServerHeartbeat(ws2, 0, 1700001234)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700001234)
+  } finally {
+    uiBridge.resetHandler()
+  }
 })

@@ -30,6 +30,7 @@ export interface ReadResourceController<KeyType, DataType, CacheKey extends Read
         options? : { readonly persist?: boolean },
     ) => void;
     readonly setDataAndPersist?    : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => Promise<void>;
+    /** @deprecated Temporary bridge until Phase 5 migrates remaining Models/Providers to fetchData. */
     readonly updateOnRequestFailed : (key: KeyType, error?: unknown) => void;
     readonly abortPending          : (key?: KeyType, reason?: unknown) => void;
     readonly clearMemory           : (options?: { notify?: boolean }) => void;

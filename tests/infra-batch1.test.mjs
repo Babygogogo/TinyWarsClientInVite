@@ -18,8 +18,10 @@ function createMockWebSocketClass() {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -50,7 +52,18 @@ function createMockWebSocketClass() {
   return { MockWebSocket, instances }
 }
 
-test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplicates error+close, and cleans up on destroy', async () => {
+function frameBytes(requestId, payload) {
+  const frame = new Uint8Array(4 + payload.byteLength)
+  new DataView(frame.buffer, frame.byteOffset, 4).setUint32(0, requestId, true)
+  frame.set(payload, 4)
+  return frame.buffer
+}
+
+function readFrameRequestId(frame) {
+  return new DataView(frame.buffer, frame.byteOffset, 4).getUint32(0, true)
+}
+
+test('WebsocketConnection wraps native WebSocket with tw-rpc-v1 framing, deduplicates error+close, and cleans up on destroy', async () => {
   const { MockWebSocket, instances } = createMockWebSocketClass()
   const load = await loadInternalModules({
     WebSocket: MockWebSocket,
@@ -65,7 +78,7 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
     callbackOnConnectionOpened: () => events.push('open'),
     callbackOnConnectionClosed: () => events.push('close'),
     callbackOnConnectionErrored: () => events.push('error'),
-    callbackOnConnectionData: (_c, container) => events.push(['data', container.getMessageData()?.getSchemaName()]),
+    callbackOnConnectionData: (_c, requestId, container) => events.push(['data', requestId, container.getMessageData()?.getSchemaName()]),
   })
 
   assert.equal(conn.isConnected, false)
@@ -73,6 +86,7 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   assert.equal(instances.length, 1)
   const ws = instances[0]
   assert.equal(ws.binaryType, 'arraybuffer')
+  assert.deepEqual(Array.from(ws.protocols), ['tw-rpc-v1'])
 
   ws.readyState = MockWebSocket.OPEN
   ws.emit('open')
@@ -80,20 +94,19 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   assert.equal(conn.hasOpened, true)
 
   const outBytes = new Uint8Array([1, 2, 3])
-  conn.sendBytes(outBytes)
+  conn.sendFrame(42, outBytes)
   assert.equal(ws.sent.length, 1)
-  assert.deepEqual(Array.from(ws.sent[0]), [1, 2, 3])
+  assert.deepEqual(Array.from(ws.sent[0]), [42, 0, 0, 0, 1, 2, 3])
 
   const payload = MessageContainer.fromJson({ MsgCommonHeartbeat: { s: { counter: 1, timestamp: 123 } } }).encode()
-  const arrayBuffer = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength)
-  ws.emit('message', { data: arrayBuffer })
+  ws.emit('message', { data: frameBytes(42, payload) })
 
   // Native WebSocket often fires error followed by close; only the first termination event fires upstream.
   ws.emit('error')
   ws.emit('close')
   assert.equal(conn.isConnected, false)
   assert.equal(ws.closeCalls, 1)
-  assert.deepEqual(events, ['open', ['data', 'MsgCommonHeartbeat'], 'error'])
+  assert.deepEqual(events, ['open', ['data', 42, 'MsgCommonHeartbeat'], 'error'])
 
   // Destroyed connection ignores any further events or sends.
   const conn2 = new WebsocketConnection({
@@ -107,11 +120,11 @@ test('WebsocketConnection wraps native WebSocket, decodes ArrayBuffer, deduplica
   ws2.readyState = MockWebSocket.OPEN
   conn2.destroy()
   assert.equal(ws2.closeCalls, 1)
-  conn2.sendBytes(new Uint8Array([9]))
+  conn2.sendFrame(1, new Uint8Array([9]))
   assert.equal(ws2.sent.length, 0)
   ws2.emit('open')
   ws2.emit('close')
-  assert.deepEqual(events, ['open', ['data', 'MsgCommonHeartbeat'], 'error'])
+  assert.deepEqual(events, ['open', ['data', 42, 'MsgCommonHeartbeat'], 'error'])
 })
 
 test('Networks_Manager dispatches feedback callbacks, backs off reconnects, resets on open, and cancels timer on disconnect message', async () => {
@@ -149,8 +162,9 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
     onServerError: code => feedbackCalls.push(['serverError', code]),
   })
 
-  // 1. Send while disconnected triggers onSendWhileDisconnected.
-  manager.send({ MsgCommonHeartbeat: { c: { counter: 0 } } })
+  // 1. Request while disconnected triggers onSendWhileDisconnected and resolves notConnected.
+  const offlineRes = await manager.request('MsgCommonHeartbeat', c => c.setCounter(0))
+  assert.deepEqual({ ...offlineRes }, { ok: false, reason: 'notConnected' })
   assert.deepEqual(feedbackCalls, [['disconnectedSend']])
 
   // 2. Init connects, then simulate error -> backoff 1000ms -> 2000ms -> 4000ms -> 8000ms -> 8000ms.
@@ -175,26 +189,36 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
   openWs.emit('open')
   assert.ok(feedbackCalls.some(entry => entry[0] === 'connected'))
 
-  // Sending while connected sends raw Uint8Array bytes.
-  manager.send({ MsgCommonHeartbeat: { c: { counter: 1 } } })
-  assert.equal(openWs.sent.length, 1)
-  assert.ok(openWs.sent[0] instanceof Uint8Array || typeof openWs.sent[0].byteLength === 'number')
+  // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & silentErrorToast do not.
+  const pNormal = manager.request('MsgUserLogin', () => {})
+  const normalReqId = readFrameRequestId(openWs.sent.at(-1))
+  openWs.emit('message', {
+    data: frameBytes(normalReqId, MessageContainer.fromJson({
+      MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+    }).encode()),
+  })
+  const rNormal = await pNormal
+  assert.equal(rNormal.ok, false)
+  assert.equal(rNormal.reason, 'serverError')
+  assert.equal(rNormal.errorCode, ServerErrorCode.ExeUserLogin_DoExecute_0001)
 
-  // 4. Server error callback filtering: normal error triggers onServerError, RequestTooFrequent & HandleBoot do not.
-  const errBytes = MessageContainer.fromJson({
-    MsgUserLogin: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-  }).encode()
-  openWs.emit('message', { data: errBytes.buffer.slice(errBytes.byteOffset, errBytes.byteOffset + errBytes.byteLength) })
+  const pFreq = manager.request('MsgUserLogin', () => {})
+  const freqReqId = readFrameRequestId(openWs.sent.at(-1))
+  openWs.emit('message', {
+    data: frameBytes(freqReqId, MessageContainer.fromJson({
+      MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
+    }).encode()),
+  })
+  await pFreq
 
-  const freqBytes = MessageContainer.fromJson({
-    MsgUserLogin: { s: { errorCode: ServerErrorCode.Common_RequestTooFrequent_0001 } },
-  }).encode()
-  openWs.emit('message', { data: freqBytes.buffer.slice(freqBytes.byteOffset, freqBytes.byteOffset + freqBytes.byteLength) })
-
-  const bootBytes = MessageContainer.fromJson({
-    MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
-  }).encode()
-  openWs.emit('message', { data: bootBytes.buffer.slice(bootBytes.byteOffset, bootBytes.byteOffset + bootBytes.byteLength) })
+  const pSilent = manager.request('MsgMpwCommonHandleBoot', () => {}, { silentErrorToast: true })
+  const silentReqId = readFrameRequestId(openWs.sent.at(-1))
+  openWs.emit('message', {
+    data: frameBytes(silentReqId, MessageContainer.fromJson({
+      MsgMpwCommonHandleBoot: { s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001 } },
+    }).encode()),
+  })
+  await pSilent
 
   assert.deepEqual(
     feedbackCalls.filter(entry => entry[0] === 'serverError'),
@@ -210,12 +234,12 @@ test('Networks_Manager dispatches feedback callbacks, backs off reconnects, rese
   scheduled.delete(resetId)
   resetEntry.fn()
 
-  // 6. Receiving MsgCommonServerDisconnect disables auto-reconnect and cancels any pending timer on close.
+  // 6. Receiving MsgCommonServerDisconnect (requestId=0) disables auto-reconnect and cancels any pending timer on close.
   const kickedWs = instances[instances.length - 1]
   kickedWs.readyState = MockWebSocket.OPEN
   kickedWs.emit('open')
   const disconnectBytes = MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()
-  kickedWs.emit('message', { data: disconnectBytes.buffer.slice(disconnectBytes.byteOffset, disconnectBytes.byteOffset + disconnectBytes.byteLength) })
+  kickedWs.emit('message', { data: frameBytes(0, disconnectBytes) })
   assert.equal(manager.checkCanAutoReconnect(), false)
   kickedWs.emit('close')
   assert.equal(scheduled.size, 0)

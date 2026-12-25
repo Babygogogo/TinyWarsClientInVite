@@ -12,38 +12,27 @@ import { FullConfig } from "../proto/schema/CommonProto/Config/FullConfig.ts";
 
 const _latestVersionController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, string>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, string>({
-        reqData : () => GameConfigs_Gateway.reqCommonLatestConfigVersion(),
+        fetchData : async () => {
+            const res = await GameConfigs_Gateway.reqCommonLatestConfigVersion();
+            if (res.ok) {
+                return { ok : true, data : res.data.getVersion() };
+            }
+            return res.reason === "serverError"
+                ? { ok : false, reason : res.reason, errorCode : res.errorCode }
+                : res;
+        },
     }),
 });
-const _gameConfigReqGenMap = new Map<string, number>();
-let _nextGameConfigReqGen  = 0;
 
 const _gameConfigController = AuxiliaryTypes_ReadResource.createMemoryReadResource<string, GameConfigs_GameConfig.GameConfig>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, GameConfigs_GameConfig.GameConfig>({
-        reqData : async (version: string) => {
-            const reqGen = ++_nextGameConfigReqGen;
-            _gameConfigReqGenMap.set(version, reqGen);
-            try {
-                const configBin = await Helpers_AssetLoader.fetchBinary(`resource/config/FullConfig${version}.bin`);
-                if ((_gameConfigReqGenMap.get(version) !== reqGen) || (!_gameConfigController.resource.getSnapshot(version).isFetching)) {
-                    return;
-                }
-                const rawConfig = configBin ? FullConfig.decode(new Uint8Array(configBin)) : null;
-
-                if (rawConfig == null) {
-                    _gameConfigController.setData(version, null);
-                } else {
-                    _gameConfigController.setData(version, new GameConfigs_GameConfig.GameConfig(version, rawConfig));
-                }
-            } catch (error) {
-                if ((_gameConfigReqGenMap.get(version) === reqGen) && (_gameConfigController.resource.getSnapshot(version).isFetching)) {
-                    _gameConfigController.abortPending(version, error);
-                }
-            } finally {
-                if (_gameConfigReqGenMap.get(version) === reqGen) {
-                    _gameConfigReqGenMap.delete(version);
-                }
-            }
+        fetchData : async (version: string) => {
+            const configBin = await Helpers_AssetLoader.fetchBinary(`resource/config/FullConfig${version}.bin`);
+            const rawConfig = configBin ? FullConfig.decode(new Uint8Array(configBin)) : null;
+            return {
+                ok   : true,
+                data : rawConfig == null ? null : new GameConfigs_GameConfig.GameConfig(version, rawConfig),
+            };
         },
     }),
 });

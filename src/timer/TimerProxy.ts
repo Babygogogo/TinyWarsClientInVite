@@ -1,28 +1,19 @@
 import {
     Networks_Manager,
-    Notifications_Dispatcher,
-    Networks_MessageCodes,
-    Timer_TimerModel,
 } from "../internal.ts";
 
+const HEARTBEAT_TIMEOUT_MS = 9_000;
+
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCommonHeartbeat,              callback : _onMsgCommonHeartbeat },
-    ], null);
+    // Heartbeat uses RPC directly; no push listeners required.
 }
 
-export function reqCommonHeartbeat(counter: number): void {
-    Networks_Manager.send({
-        MsgCommonHeartbeat : {
-            c : {
-                counter,
-            }, 
-        },
+export async function reqCommonHeartbeat(
+    counter: number,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCommonHeartbeat"]>> {
+    return await Networks_Manager.request("MsgCommonHeartbeat", c => {
+        c.setCounter(counter);
+    }, {
+        timeoutMs : HEARTBEAT_TIMEOUT_MS,
     });
-}
-function _onMsgCommonHeartbeat(data: Networks_Manager.ResponseMapping["MsgCommonHeartbeat"]): void {
-    if (!data.getErrorCode()) {
-        Timer_TimerModel.updateOnMsgCommonHeartbeat(data);
-        Notifications_Dispatcher.dispatch("MsgCommonHeartbeat", { msg: data });
-    }
 }

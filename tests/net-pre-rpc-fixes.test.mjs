@@ -47,8 +47,10 @@ function createMockWebSocketClass() {
     static CLOSING = 2
     static CLOSED = 3
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url
+      this.protocols = protocols
+      this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
       this.binaryType = ''
       this.readyState = MockWebSocket.CONNECTING
       this.sent = []
@@ -79,8 +81,15 @@ function createMockWebSocketClass() {
   return { MockWebSocket, instances }
 }
 
-function toArrayBuffer(bytes) {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+function toArrayBuffer(bytes, requestId = 0) {
+  const frame = new Uint8Array(4 + bytes.byteLength)
+  new DataView(frame.buffer, frame.byteOffset, 4).setUint32(0, requestId, true)
+  frame.set(bytes, 4)
+  return frame.buffer
+}
+
+function readRequestId(frame) {
+  return new DataView(frame.buffer, frame.byteOffset, 4).getUint32(0, true)
 }
 
 function spyToJson(cls, counter, key) {
@@ -248,7 +257,7 @@ test('Networks_Manager reads response errorCode via getErrorCode() without calli
   })
 
   const receivedPush = []
-  const unsub = manager.addListeners([
+  const unsub = manager.addPushListeners([
     {
       msgCode: MessageCodes.MsgMpwCommonBroadcastGameStart,
       callback: data => receivedPush.push(data),
@@ -283,10 +292,19 @@ test('Networks_Manager reads response errorCode via getErrorCode() without calli
     ws.readyState = MockWebSocket.OPEN
     ws.emit('open')
 
-    ws.emit('message', { data: toArrayBuffer(normalErrBytes) })
-    ws.emit('message', { data: toArrayBuffer(freqErrBytes) })
-    ws.emit('message', { data: toArrayBuffer(bootErrBytes) })
-    ws.emit('message', { data: toArrayBuffer(pushBytes) })
+    const p1 = manager.request('MsgCommonHeartbeat', c => c.setCounter(1))
+    ws.emit('message', { data: toArrayBuffer(normalErrBytes, readRequestId(ws.sent.at(-1))) })
+    await p1
+
+    const p2 = manager.request('MsgCommonHeartbeat', c => c.setCounter(2))
+    ws.emit('message', { data: toArrayBuffer(freqErrBytes, readRequestId(ws.sent.at(-1))) })
+    await p2
+
+    const p3 = manager.request('MsgMpwCommonHandleBoot', () => {}, { silentErrorToast: true })
+    ws.emit('message', { data: toArrayBuffer(bootErrBytes, readRequestId(ws.sent.at(-1))) })
+    await p3
+
+    ws.emit('message', { data: toArrayBuffer(pushBytes, 0) })
 
     assert.deepEqual(serverErrors, [ServerErrorCode.ExeUserLogin_DoExecute_0001])
     assert.equal(receivedPush.length, 1)
@@ -322,7 +340,7 @@ test('NetMessageDispatcher isolates synchronous throws and async rejections with
   const asyncError = new Error('async listener boom')
   const healthyCalls = []
 
-  const unsub = manager.addListeners([
+  const unsub = manager.addPushListeners([
     {
       msgCode: MessageCodes.MsgCommonHeartbeat,
       callback: () => { throw syncError },
