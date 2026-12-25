@@ -77,8 +77,18 @@ export function error(...rest: unknown[]): void {
     }
 }
 
+export function isLogEnabled(): boolean {
+    return LOG_LEVEL <= LogLevel.Log;
+}
+
+export function isDebugEnabled(): boolean {
+    return LOG_LEVEL <= LogLevel.Debug;
+}
+
 export function dump(obj: unknown): void {
-    log(JSON.stringify(obj));
+    if (isLogEnabled()) {
+        log(JSON.stringify(obj));
+    }
 }
 
 export function assert(cond: boolean, ...rest: unknown[]): void {

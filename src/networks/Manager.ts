@@ -50,12 +50,23 @@ export type ResponseMapping = {
 export type MsgListener<K extends keyof ResponseMapping = keyof ResponseMapping> = {
     [P in K]: {
         msgCode     : (typeof Networks_MessageCodes.MessageCodes)[P];
-        callback    : (data: ResponseMapping[P]) => void;
+        callback    : (data: ResponseMapping[P]) => void | Promise<void>;
         thisObject? : unknown;
     };
 }[K];
 
-type InternalMsgCallback = (data: unknown) => void;
+type InternalMsgCallback = (data: unknown) => unknown;
+
+function getResponseErrorCode(sData: unknown): Utils_ServerErrorCode.ServerErrorCode | null {
+    if ((typeof sData === "object") && (sData !== null) && ("getErrorCode" in sData)) {
+        const getter = (sData as { getErrorCode?: unknown }).getErrorCode;
+        if (typeof getter === "function") {
+            const code = (getter as () => number | null | undefined).call(sData);
+            return code ? (code as Utils_ServerErrorCode.ServerErrorCode) : null;
+        }
+    }
+    return null;
+}
 
 type MsgListenerEntry = {
     callback   : InternalMsgCallback;
@@ -115,12 +126,12 @@ class NetMessageDispatcher {
         if (msgData instanceof MsgMpwCommonHandleBoot) {
             // Don't show the error text.
         } else {
-            const errorCode = (sData?.toJson() as { errorCode?: number })?.errorCode;
+            const errorCode = getResponseErrorCode(sData);
             if (errorCode) {
                 if (errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001) {
                     // Logger.warn(`Request too frequent: ${errorCode}`);
                 } else {
-                    _feedbackHandler?.onServerError?.(errorCode as Utils_ServerErrorCode.ServerErrorCode);
+                    _feedbackHandler?.onServerError?.(errorCode);
                 }
             }
         }
@@ -137,7 +148,16 @@ class NetMessageDispatcher {
         }
 
         for (const entry of list.slice()) {
-            entry.callback.call(entry.thisObject, sData);
+            try {
+                const result = entry.callback.call(entry.thisObject, sData);
+                if ((result != null) && (typeof (result as PromiseLike<unknown>).then === "function")) {
+                    Promise.resolve(result).catch(error => {
+                        Logger.error(`[NetMessageDispatcher] Async listener error for ${msgName}:`, error);
+                    });
+                }
+            } catch (error) {
+                Logger.error(`[NetMessageDispatcher] Listener error for ${msgName}:`, error);
+            }
         }
     }
 }

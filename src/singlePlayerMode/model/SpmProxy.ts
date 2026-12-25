@@ -40,11 +40,11 @@ export function reqSpmGetAllWarSaveSlotTimestamps(): void {
         },
     });
 }
-function _onMsgSpmGetAllWarSaveSlotTimestamps(data: Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]): void {
+async function _onMsgSpmGetAllWarSaveSlotTimestamps(data: Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]): Promise<void> {
     if (data.getErrorCode()) {
         SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps(data);
     } else {
-        SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps(data);
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps(data);
         Notifications_Dispatcher.dispatch("MsgSpmGetAllWarSaveSlotTimestamps", { msg : data });
     }
 }

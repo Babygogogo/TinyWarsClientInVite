@@ -148,17 +148,19 @@ export class WebsocketConnection {
             return;
         }
 
-        const msgContainer  = MessageContainer.decode(rawBytes);
-        const msgData       = msgContainer.getMessageData();
-        Logger.log(
-            "%cNetManager receive: ",
-            "background:#FFD777",
-            msgData?.getSchemaName(),
-            ", length: ",
-            rawBytes.byteLength,
-            "\n",
-            msgData?.toJson(),
-        );
+        const msgContainer = MessageContainer.decode(rawBytes);
+        if (Logger.isLogEnabled()) {
+            const msgData = msgContainer.getMessageData();
+            Logger.log(
+                "%cNetManager receive: ",
+                "background:#FFD777",
+                msgData?.getSchemaName(),
+                ", length: ",
+                rawBytes.byteLength,
+                "\n",
+                msgData?.toJson(),
+            );
+        }
 
         this._callbackOnConnectionData(this, msgContainer);
     }

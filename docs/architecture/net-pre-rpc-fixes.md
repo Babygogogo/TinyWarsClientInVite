@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录 RPC 迁移前必须先行清理的 4 项独立缺陷、性能反模式与三仓死代码/残缺协议清理方案、精确文件与行号、分阶段实施清单、关键陷阱与验收标准。本文档是 [ws-rpc-migration.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/docs/architecture/ws-rpc-migration.md) 的前置依赖。  
 > **对齐状态**：已于 2026-12-25 完成三仓（`TinyWarsClientInVite`、`TinyWarsGameServerCs`、`TinyWarsExternals`）细粒度只读审计并最终对齐全部决策，可直接进入实施。  
-> **实施进度**：待实施（本会话仅产出设计与实施文档，未修改任何业务代码、Proto、皮肤或生成产物）。
+> **实施进度**：Phase 1 已完成并验证通过（2026-12-25：`npm run check` 通过，6 个测试文件 32/32 通过）；Phase 2、Phase 3 待实施。
 
 ---
 
