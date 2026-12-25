@@ -222,7 +222,6 @@ export enum MessageCodes {
     MsgGmDeleteCcrRoom = 484,
     MsgGmDeleteMrrRoom = 485,
     MsgGmDeleteMmrRoom = 486,
-    MsgGmDeleteSpmAllScoreAndReplay = 487,
     MsgGmAddUserMedal = 488,
     MsgGmGenerateReplayStatistics = 489,
     MsgGmUpdateReplayInfo = 490,

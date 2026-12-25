@@ -507,3 +507,33 @@ test('SpmProxy._onMsgSpmGetAllWarSaveSlotTimestamps awaits model update before d
     process.off('unhandledRejection', onUnhandled)
   }
 })
+
+test('Phase 3 dead protocol messages and _btnDeleteAllSpmRank button are removed from MessageCodes and AllSkins.json', async () => {
+  const { mockConsole } = createMockConsole()
+  const load = await loadInternalModules({
+    Uint8Array: globalThis.Uint8Array,
+    ArrayBuffer: globalThis.ArrayBuffer,
+    navigator: desktopNavigator,
+    window: { URL, Number, GAME_VERSION: 'Test', console: mockConsole },
+  })
+
+  const { MessageCodes } = await load(path.join(srcDir, 'networks', 'MessageCodes.ts'))
+  for (const removedName of [
+    'MsgGmDeleteSpmAllScoreAndReplay',
+    'MsgMmReloadAllMaps',
+    'MsgReplayGetReplayIdArray',
+  ]) {
+    assert.equal(removedName in MessageCodes, false, `${removedName} should be removed from MessageCodes`)
+  }
+  assert.equal(487 in MessageCodes, false, 'Wire field 487 should be reserved, not mapped in MessageCodes')
+  assert.equal(122 in MessageCodes, false, 'Wire field 122 should be reserved, not mapped in MessageCodes')
+
+  const allSkins = JSON.parse(readFileSync(path.join(srcDir, 'assets', 'resource', 'AllSkins.json'), 'utf8'))
+  const userGmSkin = allSkins['users/UserGameManagementPanel.exml']
+  assert.ok(userGmSkin, 'users/UserGameManagementPanel.exml must remain in AllSkins.json')
+  assert.equal(
+    JSON.stringify(userGmSkin).includes('_btnDeleteAllSpmRank'),
+    false,
+    '_btnDeleteAllSpmRank should be removed from UserGameManagementPanel skin',
+  )
+})

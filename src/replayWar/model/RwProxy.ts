@@ -7,7 +7,6 @@ import {
 
 export function init(): void {
     Networks_Manager.addListeners([
-        // { msgCode: NetMessageCodes.MsgReplayGetReplayIdArray,   callback: _onMsgReplayGetReplayIdArray },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgReplayGetData,            callback : _onMsgReplayGetData },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgReplayGetReplayInfo,      callback : _onMsgReplayGetReplayInfo },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgReplayGetReplayInfoArray, callback : _onMsgReplayGetReplayInfoArray },

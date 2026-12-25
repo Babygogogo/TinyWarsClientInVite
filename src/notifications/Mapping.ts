@@ -93,7 +93,6 @@ import type { S as MsgCommonGetServerStatusS } from "../proto/schema/CommonProto
 import type { S as MsgCommonHeartbeatS } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 import type { S as MsgCommonLatestConfigVersionS } from "../proto/schema/CommonProto/NetMessage/MsgCommonLatestConfigVersion/S.ts";
 import type { S as MsgGmAddUserMedalS } from "../proto/schema/CommonProto/NetMessage/MsgGmAddUserMedal/S.ts";
-import type { S as MsgGmDeleteSpmAllScoreAndReplayS } from "../proto/schema/CommonProto/NetMessage/MsgGmDeleteSpmAllScoreAndReplay/S.ts";
 import type { S as MsgGmSetUserPrivilegeS } from "../proto/schema/CommonProto/NetMessage/MsgGmSetUserPrivilege/S.ts";
 import type { S as MsgLbMrwGetRankIndexS } from "../proto/schema/CommonProto/NetMessage/MsgLbMrwGetRankIndex/S.ts";
 import type { S as MsgLbSpmOverallGetRankInfoS } from "../proto/schema/CommonProto/NetMessage/MsgLbSpmOverallGetRankInfo/S.ts";
@@ -147,7 +146,6 @@ import type { S as MsgMmDeleteRedundantWarEventS } from "../proto/schema/CommonP
 import type { S as MsgMmDeleteWarRuleS } from "../proto/schema/CommonProto/NetMessage/MsgMmDeleteWarRule/S.ts";
 import type { S as MsgMmGetReviewingMapsS } from "../proto/schema/CommonProto/NetMessage/MsgMmGetReviewingMaps/S.ts";
 import type { S as MsgMmrDeleteRoomByServerS } from "../proto/schema/CommonProto/NetMessage/MsgMmrDeleteRoomByServer/S.ts";
-import type { S as MsgMmReloadAllMapsS } from "../proto/schema/CommonProto/NetMessage/MsgMmReloadAllMaps/S.ts";
 import type { S as MsgMmReviewMapS } from "../proto/schema/CommonProto/NetMessage/MsgMmReviewMap/S.ts";
 import type { S as MsgMmrGetBannedNormalMapIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgMmrGetBannedNormalMapIdArray/S.ts";
 import type { S as MsgMmrGetBootTimerDaysRangeS } from "../proto/schema/CommonProto/NetMessage/MsgMmrGetBootTimerDaysRange/S.ts";
@@ -526,7 +524,6 @@ export type Mapping = {
 
     MsgMmAddIgnoredReviewingMap: { msg: MsgMmAddIgnoredReviewingMapS };
     MsgMmSetWarRuleAvailability: { msg: MsgMmSetWarRuleAvailabilityS };
-    MsgMmReloadAllMaps: { msg: MsgMmReloadAllMapsS };
     MsgMmSetMapEnabled: { msg: MsgMmSetMapEnabledS };
     MsgMmGetReviewingMaps: { msg: MsgMmGetReviewingMapsS };
     MsgMmReviewMap: { msg: MsgMmReviewMapS };
@@ -741,7 +738,6 @@ export type Mapping = {
     MsgSpmValidateSrw: { msg: MsgSpmValidateSrwS };
     MsgSpmGetReplayData: { msg: MsgSpmGetReplayDataS };
 
-    MsgGmDeleteSpmAllScoreAndReplay: { msg: MsgGmDeleteSpmAllScoreAndReplayS };
     MsgGmAddUserMedal: { msg: MsgGmAddUserMedalS };
 
     MsgLbSpmOverallGetTopDataArray: { msg: MsgLbSpmOverallGetTopDataArrayS };

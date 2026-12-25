@@ -90,7 +90,6 @@ import { MsgGmDeleteMcrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMcrRoo
 import { MsgGmDeleteMfrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMfrRoom, type MsgGmDeleteMfrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMfrRoom } from "./MsgGmDeleteMfrRoom.js";
 import { MsgGmDeleteMmrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom, type MsgGmDeleteMmrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMmrRoom } from "./MsgGmDeleteMmrRoom.js";
 import { MsgGmDeleteMrrRoom as $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom, type MsgGmDeleteMrrRoomJson as $Json$CommonProto$NetMessage$MsgGmDeleteMrrRoom } from "./MsgGmDeleteMrrRoom.js";
-import { MsgGmDeleteSpmAllScoreAndReplay as $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay, type MsgGmDeleteSpmAllScoreAndReplayJson as $Json$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay } from "./MsgGmDeleteSpmAllScoreAndReplay.js";
 import { MsgGmGenerateReplayStatistics as $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics, type MsgGmGenerateReplayStatisticsJson as $Json$CommonProto$NetMessage$MsgGmGenerateReplayStatistics } from "./MsgGmGenerateReplayStatistics.js";
 import { MsgGmSetUserPassword as $Message$CommonProto$NetMessage$MsgGmSetUserPassword, type MsgGmSetUserPasswordJson as $Json$CommonProto$NetMessage$MsgGmSetUserPassword } from "./MsgGmSetUserPassword.js";
 import { MsgGmSetUserPrivilege as $Message$CommonProto$NetMessage$MsgGmSetUserPrivilege, type MsgGmSetUserPrivilegeJson as $Json$CommonProto$NetMessage$MsgGmSetUserPrivilege } from "./MsgGmSetUserPrivilege.js";
@@ -515,7 +514,6 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgGmDeleteCcrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteCcrRoom | null | undefined;
     MsgGmDeleteMrrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteMrrRoom | null | undefined;
     MsgGmDeleteMmrRoom?: $Json$CommonProto$NetMessage$MsgGmDeleteMmrRoom | null | undefined;
-    MsgGmDeleteSpmAllScoreAndReplay?: $Json$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined;
     MsgGmAddUserMedal?: $Json$CommonProto$NetMessage$MsgGmAddUserMedal | null | undefined;
     MsgGmGenerateReplayStatistics?: $Json$CommonProto$NetMessage$MsgGmGenerateReplayStatistics | null | undefined;
     MsgGmUpdateReplayInfo?: $Json$CommonProto$NetMessage$MsgGmUpdateReplayInfo | null | undefined;
@@ -809,7 +807,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgGmDeleteCcrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom | null | undefined;
     private _MsgGmDeleteMrrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom | null | undefined;
     private _MsgGmDeleteMmrRoom?: $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom | null | undefined;
-    private _MsgGmDeleteSpmAllScoreAndReplay?: $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined;
     private _MsgGmAddUserMedal?: $Message$CommonProto$NetMessage$MsgGmAddUserMedal | null | undefined;
     private _MsgGmGenerateReplayStatistics?: $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics | null | undefined;
     private _MsgGmUpdateReplayInfo?: $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo | null | undefined;
@@ -1105,7 +1102,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgGmDeleteCcrRoom(obj.MsgGmDeleteCcrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom.fromJson(obj.MsgGmDeleteCcrRoom) : null);
         this.setMsgGmDeleteMrrRoom(obj.MsgGmDeleteMrrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom.fromJson(obj.MsgGmDeleteMrrRoom) : null);
         this.setMsgGmDeleteMmrRoom(obj.MsgGmDeleteMmrRoom != null ? $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom.fromJson(obj.MsgGmDeleteMmrRoom) : null);
-        this.setMsgGmDeleteSpmAllScoreAndReplay(obj.MsgGmDeleteSpmAllScoreAndReplay != null ? $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay.fromJson(obj.MsgGmDeleteSpmAllScoreAndReplay) : null);
         this.setMsgGmAddUserMedal(obj.MsgGmAddUserMedal != null ? $Message$CommonProto$NetMessage$MsgGmAddUserMedal.fromJson(obj.MsgGmAddUserMedal) : null);
         this.setMsgGmGenerateReplayStatistics(obj.MsgGmGenerateReplayStatistics != null ? $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics.fromJson(obj.MsgGmGenerateReplayStatistics) : null);
         this.setMsgGmUpdateReplayInfo(obj.MsgGmUpdateReplayInfo != null ? $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo.fromJson(obj.MsgGmUpdateReplayInfo) : null);
@@ -2287,11 +2283,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgGmDeleteMmrRoom();
             (value != null) && (obj.MsgGmDeleteMmrRoom = value.toJson());
-        }
-
-        {
-            const value = this.getMsgGmDeleteSpmAllScoreAndReplay();
-            (value != null) && (obj.MsgGmDeleteSpmAllScoreAndReplay = value.toJson());
         }
 
         {
@@ -4192,13 +4183,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getMsgGmDeleteSpmAllScoreAndReplay();
-            if (value != null) {
-                value.toWriter(writer.uint32(3898).fork()).ldelim();
-            }
-        }
-
-        {
             const value = this.getMsgGmAddUserMedal();
             if (value != null) {
                 value.toWriter(writer.uint32(3906).fork()).ldelim();
@@ -5575,10 +5559,6 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgGmDeleteMmrRoom($Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom.decode(reader, reader.uint32()));
                     break;
 
-                case 487:
-                    msg.setMsgGmDeleteSpmAllScoreAndReplay($Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay.decode(reader, reader.uint32()));
-                    break;
-
                 case 488:
                     msg.setMsgGmAddUserMedal($Message$CommonProto$NetMessage$MsgGmAddUserMedal.decode(reader, reader.uint32()));
                     break;
@@ -6093,7 +6073,6 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgGmDeleteCcrRoom |
         $Message$CommonProto$NetMessage$MsgGmDeleteMrrRoom |
         $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom |
-        $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay |
         $Message$CommonProto$NetMessage$MsgGmAddUserMedal |
         $Message$CommonProto$NetMessage$MsgGmGenerateReplayStatistics |
         $Message$CommonProto$NetMessage$MsgGmUpdateReplayInfo |
@@ -6385,7 +6364,6 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgGmDeleteCcrRoom
             ?? this._MsgGmDeleteMrrRoom
             ?? this._MsgGmDeleteMmrRoom
-            ?? this._MsgGmDeleteSpmAllScoreAndReplay
             ?? this._MsgGmAddUserMedal
             ?? this._MsgGmGenerateReplayStatistics
             ?? this._MsgGmUpdateReplayInfo
@@ -9340,19 +9318,6 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgGmDeleteMmrRoom(): $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom {
         return this._MsgGmDeleteMmrRoom ??= new $Message$CommonProto$NetMessage$MsgGmDeleteMmrRoom();
-    }
-
-    public checkHasMsgGmDeleteSpmAllScoreAndReplay(): boolean {
-        return this._MsgGmDeleteSpmAllScoreAndReplay != null;
-    }
-    public getMsgGmDeleteSpmAllScoreAndReplay(): $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined {
-        return this._MsgGmDeleteSpmAllScoreAndReplay;
-    }
-    public setMsgGmDeleteSpmAllScoreAndReplay(value: $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay | null | undefined): void {
-        this._MsgGmDeleteSpmAllScoreAndReplay = value;
-    }
-    public createIfNotExistsMsgGmDeleteSpmAllScoreAndReplay(): $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay {
-        return this._MsgGmDeleteSpmAllScoreAndReplay ??= new $Message$CommonProto$NetMessage$MsgGmDeleteSpmAllScoreAndReplay();
     }
 
     public checkHasMsgGmAddUserMedal(): boolean {

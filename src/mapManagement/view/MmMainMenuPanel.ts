@@ -3,7 +3,6 @@ import {
     GamePanels_Dict,
     Lang_Utils,
     GamePanels_Manager,
-    FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
@@ -26,7 +25,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
-            { type : "MsgMmReloadAllMaps",      callback : this._onMsgMmReloadAllMaps },
             { type : "MsgMmGetReviewingMaps",   callback : this._onMsgMmGetReviewingMaps },
         ]);
         this._setUiListenerArray([
@@ -53,9 +51,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onMsgMmReloadAllMaps(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0075));
-    }
     private _onMsgMmGetReviewingMaps(): void {
         this._updateRedForBtnReviewMap();
     }

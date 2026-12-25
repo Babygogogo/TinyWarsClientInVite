@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录 RPC 迁移前必须先行清理的 4 项独立缺陷、性能反模式与三仓死代码/残缺协议清理方案、精确文件与行号、分阶段实施清单、关键陷阱与验收标准。本文档是 [ws-rpc-migration.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/docs/architecture/ws-rpc-migration.md) 的前置依赖。  
 > **对齐状态**：已于 2026-12-25 完成三仓（`TinyWarsClientInVite`、`TinyWarsGameServerCs`、`TinyWarsExternals`）细粒度只读审计并最终对齐全部决策，可直接进入实施。  
-> **实施进度**：Phase 1 已完成并验证通过（2026-12-25：`npm run check` 通过，6 个测试文件 32/32 通过）；Phase 2 已完成并验证通过（2026-12-25：服务端全解 0 警告 0 错误，xUnit 38/38 通过，`.AsParallel()` 与 `updateChatReadProgress` 静态检索零命中，`NmhPublics.cs` 280/280 统一为空安全 `?.C?.handle(...)`）；Phase 3 待实施。
+> **实施进度**：Phase 1 已完成并验证通过（2026-12-25：`npm run check` 通过，6 个测试文件 32/32 通过）；Phase 2 已完成并验证通过（2026-12-25：服务端全解 0 警告 0 错误，xUnit 38/38 通过，`.AsParallel()` 与 `updateChatReadProgress` 静态检索零命中，`NmhPublics.cs` 280/280 统一为空安全 `?.C?.handle(...)`）；Phase 3 已完成并验证通过（2026-12-25：`MessageCodes.ts` 291 -> 290，`UiSkinGenerator` `succeed: 500, fail: 0` 且 `AllSkins.json` 仅 `users/UserGameManagementPanel.exml` 变更并移除 `_btnDeleteAllSpmRank`，`CommonProto.dll` 已重建更新，客户端 `npm run check` 通过且 7 个测试文件 47/47 通过，服务端全解 0 警告 0 错误且 xUnit 38/38 通过，三仓静态归零断言全部 0 命中）。
 
 ---
 

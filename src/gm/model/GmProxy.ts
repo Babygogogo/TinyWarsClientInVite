@@ -9,7 +9,6 @@ import type { UserPrivilege } from "../../proto/schema/CommonProto/User/UserPriv
 export function init(): void {
     Networks_Manager.addListeners([
         { msgCode : Networks_MessageCodes.MessageCodes.MsgGmSetUserPrivilege,               callback : _onMsgGmSetUserPrivilege },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgGmDeleteSpmAllScoreAndReplay,     callback : _onMsgGmDeleteSpmAllScoreAndReplay },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgGmAddUserMedal,                   callback : _onMsgGmAddUserMedal },
     ]);
 }
@@ -74,20 +73,6 @@ async function _onMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgGmSetUserPrivilege(data);
         Notifications_Dispatcher.dispatch("MsgGmSetUserPrivilege", { msg: data });
-    }
-}
-
-export function reqGmDeleteSpmAllScoreAndReplay(): void {
-    Networks_Manager.send({
-        MsgGmDeleteSpmAllScoreAndReplay : {
-            c : {
-            }, 
-        },
-    });
-}
-function _onMsgGmDeleteSpmAllScoreAndReplay(data: Networks_Manager.ResponseMapping["MsgGmDeleteSpmAllScoreAndReplay"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgGmDeleteSpmAllScoreAndReplay", { msg: data });
     }
 }
 
