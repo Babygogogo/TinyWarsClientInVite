@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录已对齐的需求决策、现状代码审计、目标架构设计、缺陷修复、技术债清理、分阶段实施步骤、关键陷阱与验收方案。  
 > **对齐状态**：已于 2026-12-25 完成需求对齐并确认线上网络拓扑为 **拓扑 1A**。  
-> **实施进度**：Phase 1（`TinyWarsGameServerCs` 提交 `b1c5a100`）、Phase 2（`TinyWarsGameServerCs` 提交 `563f3b26`）与 **Phase 3** 已完成并通过编译及回归测试验证；Phase 4 待推进。
+> **实施进度**：Phase 1（`TinyWarsGameServerCs` 提交 `b1c5a100`）、Phase 2（`TinyWarsGameServerCs` 提交 `563f3b26`）、Phase 3（`TinyWarsClientInVite` 提交 `e49434cc`）与 **Phase 4**（`TinyWarsGameServerCs` 提交 `b4afc9d6`）均已完成并通过编译及回归测试验证（34/34 服务端 xUnit 测试、客户端 `tsc --noEmit` 与 28/28 客户端回归测试全部通过）。
 
 ---
 
@@ -351,19 +351,24 @@ sequenceDiagram
   > 已复核：超时进入 `!_isHeartbeatAnswered` 时先调用 `_clearHeartbeatInterval()` 停止 10s 定时轮询（避免 `!checkCanAutoReconnect()` 时重复弹 `A0013` 或在重连退避期继续触发 tick），随后直接 `return;` 不再发包；重连成功后 `_onNotifyNetworkConnected()` 会重新注册 10s 定时器、置 `_isHeartbeatAnswered = true`、重置 `_heartbeatCounter = 0` 并立即调用 `heartbeat()`。
 - 新增回归测试：`tests/timer-heartbeat.test.mjs`（覆盖正常回包与错误 counter 忽略、半开超时触发重连与 `NetworkDisconnected`/登录态清理/重连重置 counter=0、禁用自动重连时弹 `A0013` 并停表不发包、`WebsocketConnection` 日志长度无 `+4` 偏移及 `Manager.ts` 无 SignalR 残留）。
 
-### Phase 4：服务端 xUnit 集成测试项目与全量验收
-- 新建 `../TinyWarsGameServerCs/Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj`（`net10.0`，引用 `xunit` / `xunit.runner.visualstudio` / `Microsoft.NET.Sdk` 及 `Twgs.MainServer`），并加入 `TinyWarsGameServerCs.sln`。
-- 使用真实 Kestrel 回环端口 `IPAddress.Loopback` 端口 `0` + 轻量 Stub `IClusterClient` / `IGrainUser` / `IServerConfigurationManager`（无需 MySQL 与 Orleans 集群端口），自动化覆盖以下 **10 项核心场景**：
-  1. **启动门控**：`IsReady == false` 时 `"/"` WS 升级返回 `503`；`StartAsync` 置就绪后正常 `101` 升级。
-  2. **路由与非 WS 拒收**：普通 HTTP `GET /` 返回 `400`；非根路径 `/other`（无论 HTTP 还是 WS 升级）返回 `404`。
-  3. **`CF-Connecting-IP` 解析**：`isDevelop = false` 时优先读取有效 `CF-Connecting-IP` 并标准化 IPv4-mapped IPv6（`::ffff:1.2.3.4` -> `1.2.3.4`）；非法或缺失头回退 `RemoteIpAddress`；`isDevelop = true` 时忽略 `CF-Connecting-IP`。
-  4. **多帧分片二进制消息重组**：客户端分 3+ 帧发送一个完整 `MessageContainer`（如 `MsgCommonHeartbeat`），服务端正确重组并回包。
-  5. **超 4 MB 消息拒收**：发送超过 `4 * 1024 * 1024` 字节的二进制消息（含分片累计超限），服务端以 `WebSocketCloseStatus.MessageTooBig` 关闭连接且不泄漏连接表。
-  6. **Text 帧拒收**：发送文本帧，服务端以 `WebSocketCloseStatus.InvalidMessageType` 关闭连接。
-  7. **出站 `Channel<byte[]>` 并发保序**：多线程并发调用 `send()` 写入大量有序消息，客户端收到的消息序列严格保序、无丢失唤醒、无重复。
-  8. **慢消费者背压断连**：客户端建立连接后停止读取，服务端连续 `send()` 填满 256 容量队列后主动断开连接，并验证 `_allConnections` 与 `UserConnectionMap` 均无泄漏。
-  9. **限流并发安全与空闲超时**：多线程并发调用 `checkAndUpdateLimiter` 无异常且计数符合边界；注入短超时（如 `KeepAliveTimeoutSeconds = 1`、扫描 `100ms`），无流量连接自动断开，持续发有效二进制包保持活跃。
-  10. **优雅停机（`NetService.StopAsync` 与完整 `WebApplication.StopAsync()` / `StoppingAsync`）**：停机期间新连接返回 `503`；已登录连接稳定收到 `MsgCommonServerDisconnect(ErrorCode = ServerDisconnect0001)`；随后收到关闭握手；且 Stub `IGrainUser.updateOnLogout` 在停机返回前被调用完成。
+### Phase 4：服务端 xUnit 集成测试项目与全量验收（已完成）
+- 最小测试可观测性调整：`Twgs.MainServer.csproj` 增加 `<InternalsVisibleTo Include="Twgs.MainServer.Tests" />`；`NetService.cs` 增加 `internal ConnectionIdType[] getAllConnectionIds()`（未改动 `INetService` 与传输层行为）。
+- 新建 `../TinyWarsGameServerCs/Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj`（`net10.0`，引用 `Microsoft.AspNetCore.App`、`Microsoft.NET.Test.Sdk` `17.14.1`、`xunit` `2.9.3`、`xunit.runner.visualstudio` `2.8.2`、`CommonProto.dll` 及 `Twgs.MainServer`），并已加入 `TinyWarsGameServerCs.sln`。
+- 测试基础设施：`TestInfrastructure/TestDoubles.cs`（`StubServerConfigurationManager`、`StubClusterClient`、`StubGrainUserProxy`、`RecordingHostedService`）与 `TestInfrastructure/KestrelTestServer.cs`（基于真实 Kestrel `IPAddress.Loopback:0` 回环端口与 `NetEndpointExtensions.mapWebSocketEndpoint`）。
+- 覆盖全部 **10 项核心场景**（共 34 个 xUnit 用例，均已通过）：
+  1. **启动门控**（`NetEndpointAndStartupTests`）：`IsReady == false` 时 `"/"` HTTP 与 WS 升级均返回 `503`；`StartAsync` 置就绪后正常 `101` 升级并完成断连清理。
+  2. **路由与非 WS 拒收**（`NetEndpointAndStartupTests`）：普通 HTTP `GET /` 返回 `400` 且不含 `Server` 头；`/other`、`/healthz` 返回 `404`；非根路径 WS 升级返回 `404`；另覆盖 `parseListenPort` 边界用例。
+  3. **`CF-Connecting-IP` 解析**（`ClientIpResolutionTests`）：含纯单元测试与真实 Kestrel 集成测试，验证 `isDevelop = false` 下优先读取有效 `CF-Connecting-IP` 并标准化 IPv4-mapped IPv6（`::ffff:1.2.3.4` -> `1.2.3.4`）、缺失/非法头回退 `RemoteIpAddress`，以及 `isDevelop = true` 时忽略 `CF-Connecting-IP`。
+  4. **多帧分片二进制消息重组**（`WebSocketFramingAndLimitsTests`）：4 帧分片心跳重组回包；> 64 KB（100 KB）6 帧大分片重组并验证缓冲收缩/重置后同连接后续分片心跳仍正常。
+  5. **超 4 MB 消息拒收**（`WebSocketFramingAndLimitsTests`）：分片累计 `4 MB + 1` 字节与单帧 `4 MB + 1` 字节均返回 `WebSocketCloseStatus.MessageTooBig` 且无连接泄漏。
+  6. **Text 帧拒收**（`WebSocketFramingAndLimitsTests`）：文本帧返回 `WebSocketCloseStatus.InvalidMessageType` 且无连接泄漏。
+  7. **出站 `Channel<byte[]>` 并发保序**（`OutboundChannelAndBackpressureTests`）：3 波次 × 4 线程 × 40 条并发有序写入，验证客户端严格保序、无丢失唤醒、无重复。
+  8. **慢消费者背压断连**（`OutboundChannelAndBackpressureTests`）：客户端停止读取后服务端连续发送 64 KB 包填满队列并触发断连，验证 `_allConnections`、`UserConnectionMap` 归零且触发 `updateOnLogout`。
+  9. **限流并发安全与空闲超时**（`LimiterAndIdleTimeoutTests`）：16 线程 × 20 次并发调用 `checkAndUpdateLimiter` 无异常且精确放行 20 次、恢复逻辑正常；短超时（`KeepAliveTimeoutSeconds = 1`、扫描 `100ms`）下空闲连接被踢、持续发有效二进制包的活跃连接保持存活并正常响应心跳。
+  10. **优雅停机**（`GracefulShutdownTests`）：覆盖完整 `WebApplication.StopAsync()`（验证停机期间新连接返回 `503`、收到 `MsgCommonServerDisconnect(ServerDisconnect0001)` 与 `NormalClosure`、且 `updateOnLogout` 在 `mockSilo:stop` 前完成）、直接调用 `NetService.StopAsync()` 幂等性与停机后 `503`，以及非配合客户端超时强制 `Abort` 后仍完成 `updateOnLogout`。
+- 全量验证结果（2026-12-25）：
+  - 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`（0 警告，0 错误）；`dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`（**34 通过 / 0 失败 / 0 跳过**，耗时 4s）。
+  - 客户端：`npm run check`（0 错误）；`node --experimental-vm-modules --test tests/internal-modules.test.mjs tests/network-lang-store.test.mjs tests/notifications-dispatcher.test.mjs tests/infra-batch1.test.mjs tests/timer-heartbeat.test.mjs`（**28 通过 / 0 失败 / 0 跳过**，耗时 27.3s）。
 
 > 注：如果 `Twgs.MainServer` 内部类/构造需要被测试访问，可采用 `public sealed class NetServiceOptions` + 将路由映射逻辑提取为 `NetEndpointExtensions.mapWebSocketEndpoint(this WebApplication app, NetService netService)` 供 `Program.cs` 和测试宿主共用，避免在测试里复制一份中间件。
 
