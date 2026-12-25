@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录已对齐的需求决策、现状代码审计、目标架构设计、缺陷修复、技术债清理、分阶段实施步骤、关键陷阱与验收方案。  
 > **对齐状态**：已于 2026-12-25 完成需求对齐并确认线上网络拓扑为 **拓扑 1A**。  
-> **实施进度**：Phase 1（`TinyWarsGameServerCs` 提交 `b1c5a100`）与 **Phase 2** 已完成并通过编译及真实 Kestrel 回环/TLS 握手验证；Phase 3 与 Phase 4 待推进。
+> **实施进度**：Phase 1（`TinyWarsGameServerCs` 提交 `b1c5a100`）、Phase 2（`TinyWarsGameServerCs` 提交 `563f3b26`）与 **Phase 3** 已完成并通过编译及回归测试验证；Phase 4 待推进。
 
 ---
 
@@ -327,13 +327,14 @@ sequenceDiagram
   - `Twgs.MainServer/Properties/launchSettings.json`：`"launchBrowser": false`。
   - `Twgs.MainServer/publish.bat`：删除过期 `rmdir "bin/Release/net7.0/linux-x64" /S /Q`。
 
-### Phase 3：客户端清理与心跳 Bug 修复（`TinyWarsClientInVite`）
-- `src/networks/Manager.ts`：删除 `USE_SIGNALR` 及全部 SignalR 注释分支。
+### Phase 3：客户端清理与心跳 Bug 修复（`TinyWarsClientInVite`）（已完成）
+- `src/networks/Manager.ts`：删除 `USE_SIGNALR` 及全部 SignalR 注释分支；同时修复 `resetConnection()` 在销毁已打开连接（`wasOpened === true`）时未派发 `NetworkDisconnected` 的半开重连缺陷（先将 `NetworkStore` 更新为 `reconnecting` 再派发 `NetworkDisconnected`，确保 `Users_Model` 重置登录态以便 `AppCore` 重连后自动重新登录，并让 `DomainReadModelRegistry` 中止旧的在途请求）。
 - `src/networks/WebsocketConnection.ts`：日志 `rawBytes.byteLength + 4` 改为 `rawBytes.byteLength`。
 - `src/timer/TimerModel.ts`：修复 `heartbeat()`：
   ```ts
   function heartbeat(): void {
       if (!_isHeartbeatAnswered) {
+          _clearHeartbeatInterval();
           if (!Networks_Manager.checkCanAutoReconnect()) {
               UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0013));
           } else {
@@ -342,12 +343,13 @@ sequenceDiagram
           }
           return;
       }
+
       _isHeartbeatAnswered = false;
       Timer_TimerProxy.reqCommonHeartbeat(_heartbeatCounter);
   }
   ```
-  > 需复核：当 `_isHeartbeatAnswered` 为 `false` 且 `!Networks_Manager.checkCanAutoReconnect()` 时直接 `return;`（不再继续向已断连/不可重连的 socket 发包），以及重连成功后的 `_onNotifyNetworkConnected()` 会重新置 `_isHeartbeatAnswered = true` 并立即调用 `heartbeat()`。
-- 在 `tests/` 补充针对 `TimerModel.ts` 心跳超时重连的回归测试用例（检查触发重连后不再发送心跳、正常回包后再次置 `true`、连续未回包才触发重连）。
+  > 已复核：超时进入 `!_isHeartbeatAnswered` 时先调用 `_clearHeartbeatInterval()` 停止 10s 定时轮询（避免 `!checkCanAutoReconnect()` 时重复弹 `A0013` 或在重连退避期继续触发 tick），随后直接 `return;` 不再发包；重连成功后 `_onNotifyNetworkConnected()` 会重新注册 10s 定时器、置 `_isHeartbeatAnswered = true`、重置 `_heartbeatCounter = 0` 并立即调用 `heartbeat()`。
+- 新增回归测试：`tests/timer-heartbeat.test.mjs`（覆盖正常回包与错误 counter 忽略、半开超时触发重连与 `NetworkDisconnected`/登录态清理/重连重置 counter=0、禁用自动重连时弹 `A0013` 并停表不发包、`WebsocketConnection` 日志长度无 `+4` 偏移及 `Manager.ts` 无 SignalR 残留）。
 
 ### Phase 4：服务端 xUnit 集成测试项目与全量验收
 - 新建 `../TinyWarsGameServerCs/Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj`（`net10.0`，引用 `xunit` / `xunit.runner.visualstudio` / `Microsoft.NET.Sdk` 及 `Twgs.MainServer`），并加入 `TinyWarsGameServerCs.sln`。

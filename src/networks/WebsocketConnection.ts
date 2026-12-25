@@ -155,7 +155,7 @@ export class WebsocketConnection {
             "background:#FFD777",
             msgData?.getSchemaName(),
             ", length: ",
-            rawBytes.byteLength + 4,
+            rawBytes.byteLength,
             "\n",
             msgData?.toJson(),
         );

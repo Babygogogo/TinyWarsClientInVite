@@ -18,7 +18,6 @@ import { MsgMpwCommonHandleBoot } from "../proto/schema/CommonProto/NetMessage/M
 ////////////////////////////////////////////////////////////////////////////////
 // Constants.
 ////////////////////////////////////////////////////////////////////////////////
-const USE_SIGNALR                 = false;
 const RECONNECT_INITIAL_DELAY_MS  = 1000;
 const RECONNECT_MAX_DELAY_MS      = 8000;
 
@@ -147,7 +146,6 @@ class NetMessageDispatcher {
 // Local variables.
 ////////////////////////////////////////////////////////////////////////////////
 let _webSocketConnection    : Networks_WebsocketConnection.WebsocketConnection | null = null;
-// let _signalRConnection      : signalR.HubConnection | null = null;
 let _canAutoReconnect       = true;
 let _reconnectAttemptCount  = 0;
 let _reconnectTimeoutId     : ReturnType<typeof setTimeout> | null = null;
@@ -201,27 +199,14 @@ export function removeListeners(listeners: MsgListener[], thisObject?: unknown):
 }
 
 export function send(containerJson: MessageContainerJson): void {
-    if (USE_SIGNALR) {
-        // const connection = _signalRConnection;
-        // if ((!connection) || (connection.state !== signalR.HubConnectionState.Connected)) {
-        //     FloatText.show(Lang.getText(LangTextType.A0014));
-        // } else {
-        //     const messageName = Helpers.getMessageName(container);
-        //     const encodedData = ProtoManager.encodeAsMessageContainer(container);
-        //     Logger.log("%cNetManager send: ", "background:#97FF4F;", messageName, ", length: ", encodedData.byteLength, "\n", container[messageName]);
-        //     connection.send("C", encodedData);
-        // }
-
+    const connection = _webSocketConnection;
+    if ((!connection) || (!connection.isConnected)) {
+        _feedbackHandler?.onSendWhileDisconnected?.();
     } else {
-        const connection = _webSocketConnection;
-        if ((!connection) || (!connection.isConnected)) {
-            _feedbackHandler?.onSendWhileDisconnected?.();
-        } else {
-            const messageName = getMessageName(containerJson);
-            const encodedData = MessageContainer.fromJson(containerJson).encode();
-            Logger.log("%cNetManager send: ", "background:#97FF4F;", messageName, ", length: ", encodedData.byteLength, "\n", containerJson[messageName]);
-            connection.sendBytes(encodedData);
-        }
+        const messageName = getMessageName(containerJson);
+        const encodedData = MessageContainer.fromJson(containerJson).encode();
+        Logger.log("%cNetManager send: ", "background:#97FF4F;", messageName, ", length: ", encodedData.byteLength, "\n", containerJson[messageName]);
+        connection.sendBytes(encodedData);
     }
 }
 
@@ -233,52 +218,41 @@ function setCanAutoReconnect(can: boolean): void {
 }
 
 function resetConnection(): void {
+    const wasOpened = _webSocketConnection?.hasOpened === true;
     destroyConnection();
+    if (wasOpened) {
+        setCanAutoReconnect(true);
+        AppSessions_NetworkStore.updateState({
+            status                : "reconnecting",
+            isConnected           : false,
+            canAutoReconnect      : true,
+            reconnectAttemptCount : _reconnectAttemptCount,
+            nextRetryDelayMs      : null,
+        });
+        Notifications_Dispatcher.dispatch("NetworkDisconnected");
+    }
     initConnection();
 }
 function initConnection(): void {
-    if (USE_SIGNALR) {
-        // if (_signalRConnection == null) {
-        //     const connection = new signalR.HubConnectionBuilder()
-        //         .withUrl(`${FULL_URL}/hub`, {
-        //             skipNegotiation : true,
-        //             transport       : signalR.HttpTransportType.WebSockets,
-        //         })
-        //         .withHubProtocol(new signalR.protocols.msgpack.MessagePackHubProtocol())
-        //         .build();
-        //     connection.onclose(() => onSignalRConnectionClosed(connection));
-        //     connection.on("S", (data) => onSignalRData(connection, data));
+    if (_webSocketConnection == null) {
+        const connection = new Networks_WebsocketConnection.WebsocketConnection({
+            callbackOnConnectionOpened  : c => _onConnectionOpened(c),
+            callbackOnConnectionClosed  : c => _onConnectionClosed(c),
+            callbackOnConnectionErrored : c => _onConnectionErrored(c),
+            callbackOnConnectionData    : (c, container) => _onConnectionData(c, container),
+        });
 
-        //     setCanAutoReconnect(true);
-        //     connection.start().then(
-        //         () => onSignalRConnectionOpened(connection),
-        //         () => onSignalRConnectionClosed(connection),
-        //     );
-
-        //     _signalRConnection = connection;
-        // }
-
-    } else {
-        if (_webSocketConnection == null) {
-            const connection = new Networks_WebsocketConnection.WebsocketConnection({
-                callbackOnConnectionOpened  : c => _onConnectionOpened(c),
-                callbackOnConnectionClosed  : c => _onConnectionClosed(c),
-                callbackOnConnectionErrored : c => _onConnectionErrored(c),
-                callbackOnConnectionData    : (c, container) => _onConnectionData(c, container),
-            });
-
-            setCanAutoReconnect(true);
-            const isReconnecting = (_reconnectAttemptCount > 0) || AppSessions_NetworkStore.getSnapshot().hasEverConnected;
-            AppSessions_NetworkStore.updateState({
-                status                : isReconnecting ? "reconnecting" : "connecting",
-                isConnected           : false,
-                canAutoReconnect      : true,
-                reconnectAttemptCount : _reconnectAttemptCount,
-                nextRetryDelayMs      : null,
-            });
-            _webSocketConnection = connection;
-            connection.connect(getFullUrl());
-        }
+        setCanAutoReconnect(true);
+        const isReconnecting = (_reconnectAttemptCount > 0) || AppSessions_NetworkStore.getSnapshot().hasEverConnected;
+        AppSessions_NetworkStore.updateState({
+            status                : isReconnecting ? "reconnecting" : "connecting",
+            isConnected           : false,
+            canAutoReconnect      : true,
+            reconnectAttemptCount : _reconnectAttemptCount,
+            nextRetryDelayMs      : null,
+        });
+        _webSocketConnection = connection;
+        connection.connect(getFullUrl());
     }
 }
 function destroyConnection(): void {
@@ -288,12 +262,6 @@ function destroyConnection(): void {
         _webSocketConnection.destroy();
         _webSocketConnection = null;
     }
-    // if (_signalRConnection) {
-    //     _signalRConnection.off("S");
-    //     _signalRConnection.stop();
-
-    //     _signalRConnection = null;
-    // }
 }
 function _clearReconnectTimer(): void {
     if (_reconnectTimeoutId != null) {
@@ -405,45 +373,6 @@ function _onConnectionData(connection: Networks_WebsocketConnection.WebsocketCon
 
     dispatcher.dispatchWithContainer(container);
 }
-
-// function onSignalRConnectionOpened(connection: signalR.HubConnection): void {
-//     if (connection === _signalRConnection) {
-//         FloatText.show(Lang.getText(LangTextType.A0007));
-
-//         Notify.Dispatcher.dispatch(NotifyType.NetworkConnected);
-//     } else {
-//         connection.off("S");
-//         connection.stop();
-//     }
-// }
-// function onSignalRConnectionClosed(connection: signalR.HubConnection): void {
-//     if (connection === _signalRConnection) {
-//         Notify.Dispatcher.dispatch(NotifyType.NetworkDisconnected);
-//         if (!checkCanAutoReconnect()) {
-//             // FloatText.show(Lang.getText(Lang.Type.A0013));
-//         } else {
-//             FloatText.show(Lang.getText(LangTextType.A0008));
-
-//             connection.start().then(
-//                 () => onSignalRConnectionOpened(connection),
-//                 () => onSignalRConnectionClosed(connection),
-//             );
-//         }
-//     }
-// }
-// function onSignalRData(connection: signalR.HubConnection, data: Uint8Array): void {
-//     if (connection === _signalRConnection) {
-//         const container     = ProtoManager.decodeAsMessageContainer(data);
-//         const messageName   = Helpers.getMessageName(container);
-//         Logger.log("%cNetManager receive: ", "background:#FFD777", messageName, ", length: ", data.length, "\n", container[messageName]);
-
-//         if (container.MsgCommonServerDisconnect) {
-//             setCanAutoReconnect(false);
-//         }
-
-//         dispatcher.dispatchWithContainer(container);
-//     }
-// }
 
 function getMessageName(container: MessageContainerJson): keyof MessageContainerJson {
     for (const k in container) {

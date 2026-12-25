@@ -112,10 +112,15 @@ function mainTick(timestamp: number): void {
     }
 }
 
-function _onNotifyNetworkConnected(): void {
+function _clearHeartbeatInterval(): void {
     if (_heartbeatIntervalId != null) {
         globalThis.clearInterval(_heartbeatIntervalId);
+        _heartbeatIntervalId = null;
     }
+}
+
+function _onNotifyNetworkConnected(): void {
+    _clearHeartbeatInterval();
     _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
 
     _isHeartbeatAnswered = true;
@@ -124,10 +129,7 @@ function _onNotifyNetworkConnected(): void {
 }
 
 function _onNotifyNetworkDisconnected(): void {
-    if (_heartbeatIntervalId != null) {
-        globalThis.clearInterval(_heartbeatIntervalId);
-        _heartbeatIntervalId = null;
-    }
+    _clearHeartbeatInterval();
 }
 
 export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void {
@@ -141,12 +143,16 @@ export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse): void 
 
 function heartbeat(): void {
     if (!_isHeartbeatAnswered) {
+        _clearHeartbeatInterval();
         if (!Networks_Manager.checkCanAutoReconnect()) {
             UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0013));
         } else {
             UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0008));
             Networks_Manager.init();
         }
+        return;
     }
+
+    _isHeartbeatAnswered = false;
     Timer_TimerProxy.reqCommonHeartbeat(_heartbeatCounter);
 }
