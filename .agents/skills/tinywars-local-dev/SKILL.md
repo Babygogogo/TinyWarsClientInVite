@@ -28,6 +28,9 @@ description: >-
 - **Build command**: `dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`
 - Distinguish pre-existing NuGet warnings from new compilation or validation failures; never silently suppress failures.
 - **Projects**: `Twgs.Common` (shared game logic, proto accessors/helpers, `GcData`), `Twgs.Grains.Interfaces`, `Twgs.Grains.Common`, `Twgs.MainServer` (copies `Resource/Certificate` and `Resource/GameConfiguration` on build).
+- **Local dev server (with local MySQL)**: From `../TinyWarsGameServerCs/Twgs.MainServer`, run `dotnet run` (or `dotnet run --no-build` after building). Uses `appsettings.Development.json` (`DevelopmentA`: WebSocket on `ws://127.0.0.1:4000`, Orleans ports `11111`/`30001`, local MySQL on `3306` / `TinywarsLegacy`). Agents may start it as a background daemon for live E2E verification and must stop it when finished.
+- **MySQL check caveat**: `Get-Service` may fail without SCM privileges on Windows; check TCP port `3306` via `Get-NetTCPConnection -State Listen` (or start `Twgs.MainServer` directly) to verify DB readiness.
+- **Client → local server E2E (without editing repo files)**: Start Vite (`npx vite --host 127.0.0.1 --port 5173 --strictPort`), import `/src/internalLegacy.ts` in the browser, set `GameVersions_Constants.ConfigDict.get("Legacy").serverUrl = "ws://127.0.0.1:4000"` in memory, and call `Networks_Manager.init()`. Reuse a single guest `silentToken` (avoiding the 1/hour per-IP registration limit in `Utils.checkCanRegisterByIp`; never write tokens to repo files or docs), and remember `MaxConnectionsPerUser = 5` (multi-connection users only trigger `updateOnLogout` when their last connection closes).
 
 ## External Generator Scripts (Windows PowerShell)
 - Run each `publish.bat` from its own directory using `& $env:ComSpec /c publish.bat` (working-directory changes do not persist across separate tool calls).
