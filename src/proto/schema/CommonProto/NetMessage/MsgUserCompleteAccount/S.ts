@@ -5,12 +5,16 @@ export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
     account?: string | null | undefined;
     nickname?: string | null | undefined;
+    sessionToken?: string | null | undefined;
+    sessionExpireTime?: number | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
     private _account?: string | null | undefined;
     private _nickname?: string | null | undefined;
+    private _sessionToken?: string | null | undefined;
+    private _sessionExpireTime?: number | null | undefined;
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
@@ -19,6 +23,8 @@ export class S extends $ProtoSchemaBase {
         this.setErrorCode(obj.errorCode);
         this.setAccount(obj.account);
         this.setNickname(obj.nickname);
+        this.setSessionToken(obj.sessionToken);
+        this.setSessionExpireTime(obj.sessionExpireTime);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -37,6 +43,16 @@ export class S extends $ProtoSchemaBase {
         {
             const value = this.getNickname();
             (value != null) && (obj.nickname = value);
+        }
+
+        {
+            const value = this.getSessionToken();
+            (value != null) && (obj.sessionToken = value);
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            (value != null) && (obj.sessionExpireTime = value);
         }
         return obj;
     }
@@ -63,6 +79,20 @@ export class S extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSessionToken();
+            if (value != null) {
+                writer.uint32(34).string(value);
+            }
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            if (value != null) {
+                writer.uint32(40).uint32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -86,6 +116,14 @@ export class S extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setNickname(reader.string());
+                    break;
+
+                case 4:
+                    msg.setSessionToken(reader.string());
+                    break;
+
+                case 5:
+                    msg.setSessionExpireTime(reader.uint32());
                     break;
 
                 default:
@@ -133,5 +171,25 @@ export class S extends $ProtoSchemaBase {
     }
     public setNickname(value: string | null | undefined): void {
         this._nickname = value;
+    }
+
+    public checkHasSessionToken(): boolean {
+        return this._sessionToken != null;
+    }
+    public getSessionToken(): string | null | undefined {
+        return this._sessionToken;
+    }
+    public setSessionToken(value: string | null | undefined): void {
+        this._sessionToken = value;
+    }
+
+    public checkHasSessionExpireTime(): boolean {
+        return this._sessionExpireTime != null;
+    }
+    public getSessionExpireTime(): number | null | undefined {
+        return this._sessionExpireTime;
+    }
+    public setSessionExpireTime(value: number | null | undefined): void {
+        this._sessionExpireTime = value;
     }
 }

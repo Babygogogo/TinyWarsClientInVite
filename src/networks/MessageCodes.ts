@@ -34,6 +34,7 @@ export enum MessageCodes {
     MsgUserResetPasswordWithEmail = 45,
     MsgUserSilentLogin = 46,
     MsgUserCompleteAccount = 47,
+    MsgUserLoginBySessionToken = 48,
     MsgMeGetAllMapDataTimestamps = 60,
     MsgMeGetMapDataTimestamp = 61,
     MsgMeGetMapDataArray = 62,

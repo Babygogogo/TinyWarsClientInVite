@@ -5,12 +5,14 @@ export interface CJson extends $ProtoSchemaJsonBase {
     account?: string | null | undefined;
     password?: string | null | undefined;
     isAutoRelogin?: boolean | null | undefined;
+    isPersistentSession?: boolean | null | undefined;
 }
 
 export class C extends $ProtoSchemaBase {
     private _account?: string | null | undefined;
     private _password?: string | null | undefined;
     private _isAutoRelogin?: boolean | null | undefined;
+    private _isPersistentSession?: boolean | null | undefined;
 
     public static fromJson(obj: CJson): C {
         return new C().loadJson(obj);
@@ -19,6 +21,7 @@ export class C extends $ProtoSchemaBase {
         this.setAccount(obj.account);
         this.setPassword(obj.password);
         this.setIsAutoRelogin(obj.isAutoRelogin);
+        this.setIsPersistentSession(obj.isPersistentSession);
         return this;
     }
     public override toJson(obj?: CJson): CJson {
@@ -37,6 +40,11 @@ export class C extends $ProtoSchemaBase {
         {
             const value = this.getIsAutoRelogin();
             (value != null) && (obj.isAutoRelogin = value);
+        }
+
+        {
+            const value = this.getIsPersistentSession();
+            (value != null) && (obj.isPersistentSession = value);
         }
         return obj;
     }
@@ -63,6 +71,13 @@ export class C extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getIsPersistentSession();
+            if (value != null) {
+                writer.uint32(32).bool(value);
+            }
+        }
+
         return writer;
     }
 
@@ -86,6 +101,10 @@ export class C extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setIsAutoRelogin(reader.bool());
+                    break;
+
+                case 4:
+                    msg.setIsPersistentSession(reader.bool());
                     break;
 
                 default:
@@ -133,5 +152,15 @@ export class C extends $ProtoSchemaBase {
     }
     public setIsAutoRelogin(value: boolean | null | undefined): void {
         this._isAutoRelogin = value;
+    }
+
+    public checkHasIsPersistentSession(): boolean {
+        return this._isPersistentSession != null;
+    }
+    public getIsPersistentSession(): boolean | null | undefined {
+        return this._isPersistentSession;
+    }
+    public setIsPersistentSession(value: boolean | null | undefined): void {
+        this._isPersistentSession = value;
     }
 }

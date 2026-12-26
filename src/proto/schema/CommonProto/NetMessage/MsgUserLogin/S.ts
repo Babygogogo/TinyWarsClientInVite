@@ -6,12 +6,16 @@ export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
     userSelfInfo?: $Json$CommonProto$User$UserSelfInfo | null | undefined;
     isAutoRelogin?: boolean | null | undefined;
+    sessionToken?: string | null | undefined;
+    sessionExpireTime?: number | null | undefined;
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
     private _userSelfInfo?: $Message$CommonProto$User$UserSelfInfo | null | undefined;
     private _isAutoRelogin?: boolean | null | undefined;
+    private _sessionToken?: string | null | undefined;
+    private _sessionExpireTime?: number | null | undefined;
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
@@ -20,6 +24,8 @@ export class S extends $ProtoSchemaBase {
         this.setErrorCode(obj.errorCode);
         this.setUserSelfInfo(obj.userSelfInfo != null ? $Message$CommonProto$User$UserSelfInfo.fromJson(obj.userSelfInfo) : null);
         this.setIsAutoRelogin(obj.isAutoRelogin);
+        this.setSessionToken(obj.sessionToken);
+        this.setSessionExpireTime(obj.sessionExpireTime);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -38,6 +44,16 @@ export class S extends $ProtoSchemaBase {
         {
             const value = this.getIsAutoRelogin();
             (value != null) && (obj.isAutoRelogin = value);
+        }
+
+        {
+            const value = this.getSessionToken();
+            (value != null) && (obj.sessionToken = value);
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            (value != null) && (obj.sessionExpireTime = value);
         }
         return obj;
     }
@@ -64,6 +80,20 @@ export class S extends $ProtoSchemaBase {
             }
         }
 
+        {
+            const value = this.getSessionToken();
+            if (value != null) {
+                writer.uint32(34).string(value);
+            }
+        }
+
+        {
+            const value = this.getSessionExpireTime();
+            if (value != null) {
+                writer.uint32(40).uint32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -87,6 +117,14 @@ export class S extends $ProtoSchemaBase {
 
                 case 3:
                     msg.setIsAutoRelogin(reader.bool());
+                    break;
+
+                case 4:
+                    msg.setSessionToken(reader.string());
+                    break;
+
+                case 5:
+                    msg.setSessionExpireTime(reader.uint32());
                     break;
 
                 default:
@@ -137,5 +175,25 @@ export class S extends $ProtoSchemaBase {
     }
     public setIsAutoRelogin(value: boolean | null | undefined): void {
         this._isAutoRelogin = value;
+    }
+
+    public checkHasSessionToken(): boolean {
+        return this._sessionToken != null;
+    }
+    public getSessionToken(): string | null | undefined {
+        return this._sessionToken;
+    }
+    public setSessionToken(value: string | null | undefined): void {
+        this._sessionToken = value;
+    }
+
+    public checkHasSessionExpireTime(): boolean {
+        return this._sessionExpireTime != null;
+    }
+    public getSessionExpireTime(): number | null | undefined {
+        return this._sessionExpireTime;
+    }
+    public setSessionExpireTime(value: number | null | undefined): void {
+        this._sessionExpireTime = value;
     }
 }

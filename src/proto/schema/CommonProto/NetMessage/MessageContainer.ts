@@ -271,6 +271,7 @@ import { MsgUserGetPublicInfo as $Message$CommonProto$NetMessage$MsgUserGetPubli
 import { MsgUserGetPublicInfoArray as $Message$CommonProto$NetMessage$MsgUserGetPublicInfoArray, type MsgUserGetPublicInfoArrayJson as $Json$CommonProto$NetMessage$MsgUserGetPublicInfoArray } from "./MsgUserGetPublicInfoArray.js";
 import { MsgUserGetUsersByNickname as $Message$CommonProto$NetMessage$MsgUserGetUsersByNickname, type MsgUserGetUsersByNicknameJson as $Json$CommonProto$NetMessage$MsgUserGetUsersByNickname } from "./MsgUserGetUsersByNickname.js";
 import { MsgUserLogin as $Message$CommonProto$NetMessage$MsgUserLogin, type MsgUserLoginJson as $Json$CommonProto$NetMessage$MsgUserLogin } from "./MsgUserLogin.js";
+import { MsgUserLoginBySessionToken as $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken, type MsgUserLoginBySessionTokenJson as $Json$CommonProto$NetMessage$MsgUserLoginBySessionToken } from "./MsgUserLoginBySessionToken.js";
 import { MsgUserLogout as $Message$CommonProto$NetMessage$MsgUserLogout, type MsgUserLogoutJson as $Json$CommonProto$NetMessage$MsgUserLogout } from "./MsgUserLogout.js";
 import { MsgUserModifyFavoriteReplayIdArray as $Message$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray, type MsgUserModifyFavoriteReplayIdArrayJson as $Json$CommonProto$NetMessage$MsgUserModifyFavoriteReplayIdArray } from "./MsgUserModifyFavoriteReplayIdArray.js";
 import { MsgUserRegister as $Message$CommonProto$NetMessage$MsgUserRegister, type MsgUserRegisterJson as $Json$CommonProto$NetMessage$MsgUserRegister } from "./MsgUserRegister.js";
@@ -326,6 +327,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgUserResetPasswordWithEmail?: $Json$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
     MsgUserSilentLogin?: $Json$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
     MsgUserCompleteAccount?: $Json$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
+    MsgUserLoginBySessionToken?: $Json$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined;
     MsgMeGetAllMapDataTimestamps?: $Json$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     MsgMeGetMapDataTimestamp?: $Json$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     MsgMeGetMapDataArray?: $Json$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -619,6 +621,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgUserResetPasswordWithEmail?: $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail | null | undefined;
     private _MsgUserSilentLogin?: $Message$CommonProto$NetMessage$MsgUserSilentLogin | null | undefined;
     private _MsgUserCompleteAccount?: $Message$CommonProto$NetMessage$MsgUserCompleteAccount | null | undefined;
+    private _MsgUserLoginBySessionToken?: $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined;
     private _MsgMeGetAllMapDataTimestamps?: $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps | null | undefined;
     private _MsgMeGetMapDataTimestamp?: $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp | null | undefined;
     private _MsgMeGetMapDataArray?: $Message$CommonProto$NetMessage$MsgMeGetMapDataArray | null | undefined;
@@ -914,6 +917,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgUserResetPasswordWithEmail(obj.MsgUserResetPasswordWithEmail != null ? $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail.fromJson(obj.MsgUserResetPasswordWithEmail) : null);
         this.setMsgUserSilentLogin(obj.MsgUserSilentLogin != null ? $Message$CommonProto$NetMessage$MsgUserSilentLogin.fromJson(obj.MsgUserSilentLogin) : null);
         this.setMsgUserCompleteAccount(obj.MsgUserCompleteAccount != null ? $Message$CommonProto$NetMessage$MsgUserCompleteAccount.fromJson(obj.MsgUserCompleteAccount) : null);
+        this.setMsgUserLoginBySessionToken(obj.MsgUserLoginBySessionToken != null ? $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken.fromJson(obj.MsgUserLoginBySessionToken) : null);
         this.setMsgMeGetAllMapDataTimestamps(obj.MsgMeGetAllMapDataTimestamps != null ? $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps.fromJson(obj.MsgMeGetAllMapDataTimestamps) : null);
         this.setMsgMeGetMapDataTimestamp(obj.MsgMeGetMapDataTimestamp != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp.fromJson(obj.MsgMeGetMapDataTimestamp) : null);
         this.setMsgMeGetMapDataArray(obj.MsgMeGetMapDataArray != null ? $Message$CommonProto$NetMessage$MsgMeGetMapDataArray.fromJson(obj.MsgMeGetMapDataArray) : null);
@@ -1343,6 +1347,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgUserCompleteAccount();
             (value != null) && (obj.MsgUserCompleteAccount = value.toJson());
+        }
+
+        {
+            const value = this.getMsgUserLoginBySessionToken();
+            (value != null) && (obj.MsgUserLoginBySessionToken = value.toJson());
         }
 
         {
@@ -2863,6 +2872,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgUserCompleteAccount();
             if (value != null) {
                 value.toWriter(writer.uint32(378).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgUserLoginBySessionToken();
+            if (value != null) {
+                value.toWriter(writer.uint32(386).fork()).ldelim();
             }
         }
 
@@ -4807,6 +4823,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgUserCompleteAccount($Message$CommonProto$NetMessage$MsgUserCompleteAccount.decode(reader, reader.uint32()));
                     break;
 
+                case 48:
+                    msg.setMsgUserLoginBySessionToken($Message$CommonProto$NetMessage$MsgUserLoginBySessionToken.decode(reader, reader.uint32()));
+                    break;
+
                 case 60:
                     msg.setMsgMeGetAllMapDataTimestamps($Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps.decode(reader, reader.uint32()));
                     break;
@@ -5885,6 +5905,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgUserResetPasswordWithEmail |
         $Message$CommonProto$NetMessage$MsgUserSilentLogin |
         $Message$CommonProto$NetMessage$MsgUserCompleteAccount |
+        $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken |
         $Message$CommonProto$NetMessage$MsgMeGetAllMapDataTimestamps |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataTimestamp |
         $Message$CommonProto$NetMessage$MsgMeGetMapDataArray |
@@ -6176,6 +6197,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgUserResetPasswordWithEmail
             ?? this._MsgUserSilentLogin
             ?? this._MsgUserCompleteAccount
+            ?? this._MsgUserLoginBySessionToken
             ?? this._MsgMeGetAllMapDataTimestamps
             ?? this._MsgMeGetMapDataTimestamp
             ?? this._MsgMeGetMapDataArray
@@ -6874,6 +6896,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgUserCompleteAccount(): $Message$CommonProto$NetMessage$MsgUserCompleteAccount {
         return this._MsgUserCompleteAccount ??= new $Message$CommonProto$NetMessage$MsgUserCompleteAccount();
+    }
+
+    public checkHasMsgUserLoginBySessionToken(): boolean {
+        return this._MsgUserLoginBySessionToken != null;
+    }
+    public getMsgUserLoginBySessionToken(): $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined {
+        return this._MsgUserLoginBySessionToken;
+    }
+    public setMsgUserLoginBySessionToken(value: $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken | null | undefined): void {
+        this._MsgUserLoginBySessionToken = value;
+    }
+    public createIfNotExistsMsgUserLoginBySessionToken(): $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken {
+        return this._MsgUserLoginBySessionToken ??= new $Message$CommonProto$NetMessage$MsgUserLoginBySessionToken();
     }
 
     public checkHasMsgMeGetAllMapDataTimestamps(): boolean {
