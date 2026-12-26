@@ -1,5 +1,4 @@
 import {
-    Helpers_Sha1Generator,
     LocalData_Storage,
     Networks_Manager,
     Networks_MessageCodes,
@@ -8,6 +7,7 @@ import {
     Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
+import { S as UserLoginResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
 import { S as UserSetDiscordInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetDiscordInfo/S.ts";
 import { UserDiscordInfo, type UserDiscordInfoJson } from "../proto/schema/CommonProto/User/UserDiscordInfo.ts";
 import { UserSettings, type UserSettingsJson } from "../proto/schema/CommonProto/User/UserSettings.ts";
@@ -15,7 +15,6 @@ import { SceneBgmSettings, type SceneBgmSettingsJson } from "../proto/schema/Com
 
 export function init(): void {
     Networks_Manager.addPushListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserCompleteAccount,                  callback : _onPushMsgUserCompleteAccount },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgUserLogout,                           callback : _onPushMsgUserLogout },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetPublicInfo,                    callback : _onPushMsgUserGetPublicInfo },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetBriefInfo,                     callback : _onPushMsgUserGetBriefInfo },
@@ -35,25 +34,54 @@ export function init(): void {
     ]);
 }
 
-async function _sendUserLogin(account: string, password: string, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
+export async function reqLogin(
+    account             : string,
+    rawPassword         : string,
+    isPersistentSession : boolean,
+    isAutoRelogin       = false,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
     const res = await Networks_Manager.request("MsgUserLogin", c => {
         c.setAccount(account);
-        c.setPassword(password);
+        c.setPassword(rawPassword);
+        c.setIsPersistentSession(isPersistentSession);
         c.setIsAutoRelogin(isAutoRelogin);
     });
     if (res.ok) {
-        Users_Model.updateOnMsgUserLogin(res.data);
+        Users_Model.updateOnMsgUserLogin(res.data, isPersistentSession);
         Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : res.data });
     } else if ((res.reason === "serverError") && (res.data != null)) {
         Notifications_Dispatcher.dispatch("MsgUserLoginFailed", { msg : res.data });
     }
     return res;
 }
-export function reqLogin(account: string, rawPassword: string, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
-    return _sendUserLogin(account, Helpers_Sha1Generator.b64_sha1(rawPassword), isAutoRelogin);
-}
-export function reqRawLogin(account: string, password: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
-    return _sendUserLogin(account, password, false);
+
+export async function reqLoginBySessionToken(
+    sessionToken  : string,
+    isAutoRelogin : boolean,
+    options?      : { readonly silentErrorToast?: boolean; readonly isPersistent?: boolean },
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLoginBySessionToken"]>> {
+    const res = await Networks_Manager.request("MsgUserLoginBySessionToken", c => {
+        c.setSessionToken(sessionToken);
+        c.setIsAutoRelogin(isAutoRelogin);
+    }, {
+        silentErrorToast : options?.silentErrorToast,
+    });
+    if (res.ok) {
+        Users_Model.updateOnMsgUserLoginBySessionToken(res.data, sessionToken, options?.isPersistent);
+        const compatibleMsg = new UserLoginResponse();
+        compatibleMsg.setErrorCode(res.data.getErrorCode());
+        compatibleMsg.setUserSelfInfo(res.data.getUserSelfInfo());
+        compatibleMsg.setIsAutoRelogin(res.data.getIsAutoRelogin() ?? isAutoRelogin);
+        compatibleMsg.setSessionToken(sessionToken);
+        compatibleMsg.setSessionExpireTime(res.data.getSessionExpireTime());
+        Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : compatibleMsg });
+    } else if ((res.reason === "serverError") && (res.data != null)) {
+        const compatibleMsg = new UserLoginResponse();
+        compatibleMsg.setErrorCode(res.data.getErrorCode());
+        compatibleMsg.setIsAutoRelogin(res.data.getIsAutoRelogin() ?? isAutoRelogin);
+        Notifications_Dispatcher.dispatch("MsgUserLoginFailed", { msg : compatibleMsg });
+    }
+    return res;
 }
 
 export async function reqUserSilentLogin(silentToken: string | null, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSilentLogin"]>> {
@@ -86,7 +114,7 @@ export async function reqUserSilentLogin(silentToken: string | null, isAutoRelog
 export async function reqUserCompleteAccount(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]>> {
     const res = await Networks_Manager.request("MsgUserCompleteAccount", c => {
         c.setAccount(account);
-        c.setPassword(Helpers_Sha1Generator.b64_sha1(rawPassword));
+        c.setPassword(rawPassword);
         c.setNickname(nickname);
     });
     if (res.ok) {
@@ -98,16 +126,11 @@ function _applyMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["Ms
     Users_Model.updateOnMsgUserCompleteAccount(data);
     Notifications_Dispatcher.dispatch("MsgUserCompleteAccount", { msg : data });
 }
-function _onPushMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]): void {
-    if (!data.getErrorCode()) {
-        _applyMsgUserCompleteAccount(data);
-    }
-}
 
 export async function reqUserRegister(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRegister"]>> {
     const res = await Networks_Manager.request("MsgUserRegister", c => {
         c.setAccount(account);
-        c.setPassword(Helpers_Sha1Generator.b64_sha1(rawPassword));
+        c.setPassword(rawPassword);
         c.setNickname(nickname);
     });
     if (res.ok) {
@@ -256,10 +279,11 @@ export async function reqUserGetOnlineUserIdArray(): Promise<Networks_Manager.Rp
 
 export async function reqUserSetPassword(oldRawPassword: string, newRawPassword: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetPassword"]>> {
     const res = await Networks_Manager.request("MsgUserSetPassword", c => {
-        c.setOldPassword(Helpers_Sha1Generator.b64_sha1(oldRawPassword));
-        c.setNewPassword(Helpers_Sha1Generator.b64_sha1(newRawPassword));
+        c.setOldPassword(oldRawPassword);
+        c.setNewPassword(newRawPassword);
     });
     if (res.ok) {
+        Users_Model.updateOnMsgUserSetPassword(res.data);
         Notifications_Dispatcher.dispatch("MsgUserSetPassword", { msg : res.data });
     }
     return res;
@@ -505,7 +529,7 @@ export async function reqUserResetPasswordWithEmail(code: string, account: strin
     const res = await Networks_Manager.request("MsgUserResetPasswordWithEmail", c => {
         c.setVerificationCode(code);
         c.setAccount(account);
-        c.setNewPassword(Helpers_Sha1Generator.b64_sha1(newRawPassword));
+        c.setNewPassword(newRawPassword);
     });
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserResetPasswordWithEmail", { msg : res.data });

@@ -1,13 +1,9 @@
 import {
-    type Notifications_Mapping,
-    Users_Utils,
+    AppSessions_AuthController,
     Users_Constants,
     Emails_Constants,
-    Lang_Utils,
-    Timer_TimerModel,
-    Users_Proxy,
     FloatText,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Types_UiInputEventType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
@@ -17,8 +13,6 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiPromptedInput,
 } from "../../internalLegacy.ts";
-
-let _lastRequestTimestamp = 0;
 
 export interface OpenData {
     account     : string;
@@ -80,10 +74,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateInputAccount();
     }
 
-    private _onNotifyMsgUserRequestPasswordVerificationCode(data: Notifications_Mapping.Mapping["MsgUserRequestPasswordVerificationCode"]): void {
+    private _onNotifyMsgUserRequestPasswordVerificationCode(): void {
         FloatText.showLang(Lang_TextType.TextType.A0863);
-
-        _lastRequestTimestamp = ((data.msg).getEndTimestamp() ?? 0) - Emails_Constants.Common.VerificationCodeExpiration;
     }
     private _onNotifyMsgUserRequestPasswordVerificationCodeFailed(): void {
         // nothing to do
@@ -103,18 +95,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onTouchedBtnRequest(): void {
         const account = this._inputAccount.getInputText()?.trim() ?? ``;
-        if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.B0170)));
-            return;
-        }
-
-        const cd = Emails_Constants.Common.VerificationCodeRefreshInterval - (Timer_TimerModel.getServerTimestamp() - _lastRequestTimestamp);
-        if (cd >= 0) {
-            FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0204, cd));
-        } else {
-            Users_Proxy.reqUserRequestPasswordVerificationCode(account);
-            FloatText.showLang(Lang_TextType.TextType.A0867);
-        }
+        void AppSessions_AuthController.requestPasswordResetCode(account);
     }
 
     private _onFocusOutInputVerificationCode(): void {
@@ -131,24 +112,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onTouchedBtnReset(): void {
         const verificationCode = this._inputVerificationCode.getInputText()?.trim() ?? ``;
-        if (verificationCode.length !== Emails_Constants.Common.VerificationCodeLength) {
-            FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.B1334)));
-            return;
-        }
-
-        const account = this._inputAccount.getInputText()?.trim() ?? ``;
-        if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0091, Lang_Utils.getText(Lang_TextType.TextType.B0170)));
-            return;
-        }
-
-        const password = this._inputPassword0.getInputText()?.trim() ?? ``;
-        if (password !== this._inputPassword1.getInputText()?.trim()) {
-            FloatText.showLang(Lang_TextType.TextType.A0147);
-            return;
-        }
-
-        Users_Proxy.reqUserResetPasswordWithEmail(verificationCode, account, password);
+        const account          = this._inputAccount.getInputText()?.trim() ?? ``;
+        const password0        = this._inputPassword0.getInputText()?.trim() ?? ``;
+        const password1        = this._inputPassword1.getInputText()?.trim() ?? ``;
+        void AppSessions_AuthController.resetPasswordWithEmail(verificationCode, account, password0, password1);
     }
 
     private _updateComponentsForLanguage(): void {

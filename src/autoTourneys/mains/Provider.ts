@@ -126,16 +126,19 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.PhaseInfoResource",
     "public",
     _phaseInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.RegistrationInfoResource",
     "user",
     _registrationInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.TourneyInfoResource",
     "public",
     _tourneyInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.FullMapInfoResource",
@@ -146,11 +149,13 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.FullBracketInfoResource",
     "public",
     _fullBracketInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Mains_Provider.UserArrayResource",
     "public",
     _userArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function getGlobalSettings(): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<GlobalSettings>> {

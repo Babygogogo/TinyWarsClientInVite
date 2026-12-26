@@ -98,10 +98,10 @@ function createIsolatedAppCore(options = {}) {
     },
     LocalData_Storage: {
       init: async () => { events.push('LocalData_Storage.init') },
+      purgeLegacyPassword: () => { events.push('LocalData_Storage.purgeLegacyPassword') },
       syncGlobalSettingsToStore: () => { events.push('LocalData_Storage.syncGlobalSettingsToStore') },
       getScreenOrientation: () => 0,
       getAccount: () => '',
-      getPassword: () => '',
     },
     LocalData_DeprecatedStorage: {
       init: async () => { events.push('LocalData_DeprecatedStorage.init') },
@@ -121,18 +121,38 @@ function createIsolatedAppCore(options = {}) {
       init: () => { events.push('Users_Model.init') },
       getIsLoggedIn: () => isLoggedIn,
       getSelfAccount: () => null,
-      getSelfPassword: () => null,
       getSelfSilentLoginToken: () => null,
-      setSelfPassword: () => {},
       updateOnMsgUserLogout: () => {
         isLoggedIn = false
         events.push('Users_Model.updateOnMsgUserLogout')
       },
     },
+    AppSessions_AuthController: {
+      init: () => { events.push('AppSessions_AuthController.init') },
+      resetForTest: () => { events.push('AppSessions_AuthController.resetForTest') },
+      attemptAutoRelogin: async () => {
+        events.push('AppSessions_AuthController.attemptAutoRelogin')
+        return 'skipped'
+      },
+    },
     Users_Proxy: {
       init: () => { events.push('Users_Proxy.init') },
       reqLogin: () => { events.push('Users_Proxy.reqLogin') },
+      reqLoginBySessionToken: () => { events.push('Users_Proxy.reqLoginBySessionToken') },
       reqUserSilentLogin: () => { events.push('Users_Proxy.reqUserSilentLogin') },
+    },
+    MultiCustomRoom_Model_McrModel: {
+      RoomPlayerInfoResource: { load: async () => null },
+    },
+    CoopCustomRoom_Model_CcrModel: {
+      RoomPlayerInfoResource: { load: async () => null },
+    },
+    MultiFreeRoom_Model_MfrModel: {
+      RoomPlayerInfoResource: { load: async () => null },
+    },
+    WatchWar_Model_WwModel: {
+      WatchIncomingInfoResource: { invalidateAll: () => {} },
+      WatchOutgoingInfoResource: { invalidateAll: () => {} },
     },
     MultiPlayerWar_Model_MpwProxy: {
       init: () => { events.push('MultiPlayerWar_Model_MpwProxy.init') },
@@ -141,6 +161,11 @@ function createIsolatedAppCore(options = {}) {
     MultiPlayerWar_Model_MpwModel: {
       init: () => { events.push('MultiPlayerWar_Model_MpwModel.init') },
       getWar: () => activeMpwWar,
+      JoinedMpwIdArrayResource: { load: async () => null },
+    },
+    SinglePlayerMode_Model_SpmModel: {
+      init: () => { events.push('SinglePlayerMode_Model_SpmModel.init') },
+      AllSlotTimestampsResource: { load: async () => null },
     },
     RogueLike_Mains_Provider: {
       init: () => { events.push('RogueLike_Mains_Provider.init') },
@@ -153,6 +178,9 @@ function createIsolatedAppCore(options = {}) {
     Utils_ServerErrorCode: {
       ServerErrorCode: {
         ExeUserLogin_DoExecute_0004: 1004,
+        ExeUserLoginBySessionToken_0001: 1005,
+        Common_RequestTooFrequent_0000: 1006,
+        Common_RequestTooFrequent_0001: 1007,
         ExeUserSilentLogin_0000: 1000,
       },
     },
@@ -225,6 +253,9 @@ function createIsolatedAppCore(options = {}) {
         ++registryDisconnectCalls
         events.push('AppSessions_DomainReadModelRegistry.handleNetworkDisconnected')
       },
+      handleReconnected: () => {
+        events.push('AppSessions_DomainReadModelRegistry.handleReconnected')
+      },
       handleUserLogout: () => {
         ++registryLogoutCalls
         events.push('AppSessions_DomainReadModelRegistry.handleUserLogout')
@@ -251,7 +282,6 @@ function createIsolatedAppCore(options = {}) {
     'ReplayWar_Model_RwModel',
     'HalfwayReplayWar_Model_HrwModel',
     'SinglePlayerMode_Model_SpmProxy',
-    'SinglePlayerMode_Model_SpmModel',
     'SinglePlayerWars_ProviderForUnifiedWar',
     'SinglePlayerWars_ProviderForDualWars',
     'MapEditor_Models_MeProxy',
@@ -364,10 +394,14 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
     [{ preventBrowserBack: false }],
   )
   assert.ok(events.includes('LocalData_Storage.init'))
+  assert.ok(events.includes('LocalData_Storage.purgeLegacyPassword'))
   assert.ok(events.includes('LocalData_Storage.syncGlobalSettingsToStore'))
   assert.ok(events.includes('LocalData_DeprecatedStorage.init'))
-  assert.ok(events.indexOf('LocalData_Storage.init') < events.indexOf('LocalData_Storage.syncGlobalSettingsToStore'))
+  assert.ok(events.indexOf('LocalData_Storage.init') < events.indexOf('LocalData_Storage.purgeLegacyPassword'))
+  assert.ok(events.indexOf('LocalData_Storage.purgeLegacyPassword') < events.indexOf('LocalData_Storage.syncGlobalSettingsToStore'))
   assert.ok(events.indexOf('LocalData_Storage.syncGlobalSettingsToStore') < events.indexOf('gotoLogin'))
+  assert.ok(events.includes('AppSessions_AuthController.init'))
+  assert.ok(events.indexOf('Users_Model.init') < events.indexOf('AppSessions_AuthController.init'))
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
   assert.ok(events.includes('AppSessions_WarSessionController.install'))
   assert.equal(env.getWarSessionInstallCalls(), 1)
@@ -431,13 +465,14 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(store.getCurrentRoute().type, 'Lobby')
   assert.equal(events.filter(e => e === 'gotoLobby').length, 1)
 
-  // Reconnect login syncs MPW war & recovers roguelike without re-entering Lobby.
+  // Reconnect login syncs MPW war, recovers roguelike, and invalidates volatile read models without re-entering Lobby.
   events.length = 0
   env.setActiveMpwWar({ id: 77 })
   dispatcher.dispatch('MsgUserLogin')
   assert.equal(events.includes('gotoLobby'), false)
   assert.ok(events.includes('reqMpwCommonSyncWar:77:7'))
   assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
+  assert.ok(events.includes('AppSessions_DomainReadModelRegistry.handleReconnected'))
 
   // NetworkDisconnected aborts pending domain read models via registry.
   events.length = 0

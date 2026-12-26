@@ -33,6 +33,7 @@ import type { S as UserCompleteAccountResponse } from "../proto/schema/CommonPro
 import type { S as UserGetBriefInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetBriefInfo/S.ts";
 import type { S as UserGetOnlineStateResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetOnlineState/S.ts";
 import type { S as UserGetPublicInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserGetPublicInfo/S.ts";
+import type { S as UserLoginBySessionTokenResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLoginBySessionToken/S.ts";
 import type { S as UserLoginResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLogin/S.ts";
 import type { S as UserModifyFavoriteReplayIdArrayResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserModifyFavoriteReplayIdArray/S.ts";
 import type { S as UserRequestEmailVerificationCodeResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserRequestEmailVerificationCode/S.ts";
@@ -42,6 +43,7 @@ import type { S as UserSetDiscordInfoResponse } from "../proto/schema/CommonProt
 import type { S as UserSetMapEditorAutoSaveTimeResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetMapEditorAutoSaveTime/S.ts";
 import type { S as UserSetMapRatingResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetMapRating/S.ts";
 import type { S as UserSetNicknameResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetNickname/S.ts";
+import type { S as UserSetPasswordResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetPassword/S.ts";
 import type { S as UserSetRelationResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetRelation/S.ts";
 import type { S as UserSetSceneBgmSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSceneBgmSettings/S.ts";
 import type { S as UserSetSettingsResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetSettings/S.ts";
@@ -65,8 +67,10 @@ import type { UserMpwStatistics } from "../proto/schema/CommonProto/User/UserWar
 let _isLoggedIn                 = false;
 let _selfInfo                   : UserSelfInfo | null = null;
 let _selfAccount                : string | null = null;
-let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
+let _activeSessionToken         : string | null = null;
+let _activeSessionExpireTime    : number | null = null;
+let _activeSessionIsPersistent  = false;
 const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
         fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
@@ -115,6 +119,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "Users_Model.UserOnlineStateResource",
     "public",
     _userOnlineStateController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function init(): void {
@@ -205,7 +210,7 @@ export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
     _selfAccount = null;
-    setSelfPassword(null);
+    clearActiveSession();
     setSelfSilentLoginToken(null);
     _syncAuthUserStore();
 }
@@ -239,11 +244,24 @@ export function getSelfAccount(): string | null {
     return _selfAccount;
 }
 
-export function setSelfPassword(password: string | null): void {
-    _selfPassword = password;
+export function setActiveSession(token: string, expireTime: number | null, isPersistent: boolean): void {
+    _activeSessionToken        = token;
+    _activeSessionExpireTime   = expireTime;
+    _activeSessionIsPersistent = isPersistent;
 }
-export function getSelfPassword(): string | null {
-    return _selfPassword;
+export function clearActiveSession(): void {
+    _activeSessionToken        = null;
+    _activeSessionExpireTime   = null;
+    _activeSessionIsPersistent = false;
+}
+export function getActiveSessionToken(): string | null {
+    return _activeSessionToken;
+}
+export function getActiveSessionExpireTime(): number | null {
+    return _activeSessionExpireTime;
+}
+export function getActiveSessionIsPersistent(): boolean {
+    return _activeSessionIsPersistent;
 }
 
 export function getSelfSilentLoginToken(): string | null {
@@ -524,11 +542,8 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
     _syncAuthUserStore(true);
 }
 
-export function updateOnMsgUserLogin(data: UserLoginResponse): void {
+function _applyLoginSuccessCommon(userSelfInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserSelfInfo>): void {
     setIsLoggedIn(true);
-    setSelfSilentLoginToken(null);
-
-    const userSelfInfo = data.getUserSelfInfo();
     if (userSelfInfo) {
         setSelfInfo(userSelfInfo);
     }
@@ -539,15 +554,42 @@ export function updateOnMsgUserLogin(data: UserLoginResponse): void {
     Chat_Gateway.reqGetAllReadProgressList();
     WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
 }
-export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
-    setIsLoggedIn(true);
-    _selfAccount = null;
-    setSelfPassword(null);
 
-    const userSelfInfo = data.getUserSelfInfo();
-    if (userSelfInfo) {
-        setSelfInfo(userSelfInfo);
+export function updateOnMsgUserLogin(data: UserLoginResponse, isPersistent = false): void {
+    setSelfSilentLoginToken(null);
+
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, isPersistent);
     }
+
+    _applyLoginSuccessCommon(data.getUserSelfInfo());
+}
+export function updateOnMsgUserLoginBySessionToken(
+    data          : UserLoginBySessionTokenResponse,
+    sessionToken? : string,
+    isPersistent? : boolean,
+): void {
+    const userSelfInfo  = data.getUserSelfInfo();
+    const resolvedToken = sessionToken ?? _activeSessionToken;
+    if (resolvedToken) {
+        setActiveSession(
+            resolvedToken,
+            data.getSessionExpireTime?.() ?? _activeSessionExpireTime,
+            isPersistent ?? _activeSessionIsPersistent,
+        );
+    }
+
+    if (userSelfInfo?.getIsSilentAccount()) {
+        _selfAccount = null;
+    } else {
+        setSelfSilentLoginToken(null);
+    }
+
+    _applyLoginSuccessCommon(userSelfInfo);
+}
+export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void {
+    _selfAccount = null;
 
     const silentToken = data.getSilentToken();
     if (silentToken) {
@@ -555,11 +597,26 @@ export function updateOnMsgUserSilentLogin(data: UserSilentLoginResponse): void 
         setSelfSilentLoginToken(silentToken);
     }
 
-    _syncAuthUserStore();
-    _updateDocumentTitle();
-    Chat_Gateway.reqGetAllMessages();
-    Chat_Gateway.reqGetAllReadProgressList();
-    WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, false);
+    }
+
+    _applyLoginSuccessCommon(data.getUserSelfInfo());
+}
+export function updateOnMsgUserSetPassword(data: UserSetPasswordResponse): void {
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        const isPersistent = _activeSessionIsPersistent;
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, isPersistent);
+        if (isPersistent && LocalData_Storage.getIsRememberSession()) {
+            LocalData_Storage.setSavedSessionToken(sessionToken);
+            const account = _selfAccount ?? LocalData_Storage.getSavedSessionAccount();
+            if (account) {
+                LocalData_Storage.setSavedSessionAccount(account);
+            }
+        }
+    }
 }
 export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse): void {
     const selfInfo = getSelfInfo();
@@ -577,6 +634,17 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
     if (account) {
         _selfAccount = account;
         LocalData_Storage.setAccount(account);
+    }
+
+    const sessionToken = data.getSessionToken?.();
+    if (sessionToken) {
+        setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, true);
+        if (LocalData_Storage.getIsRememberSession()) {
+            LocalData_Storage.setSavedSessionToken(sessionToken);
+            if (account) {
+                LocalData_Storage.setSavedSessionAccount(account);
+            }
+        }
     }
 
     setSelfSilentLoginToken(null);

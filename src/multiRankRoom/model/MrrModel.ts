@@ -77,11 +77,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiRankRoom_Model_MrrModel.RoomInfoResource",
     "public",
     _roomInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.register({
     id                    : "MultiRankRoom_Model_MrrModel.JoinedRoomIdArrayResource",
     scope                 : "user",
+    reconnectPolicy       : "invalidate",
     onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onReconnected         : () => _joinedRoomIdArrayController.resource.invalidateAll({
+        clearData : false,
+        refetch   : false,
+    }),
     onUserLogout          : () => {
         _joinedRoomIdArrayController.abortPending();
         _joinedRoomIdArrayController.clearMemory();

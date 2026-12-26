@@ -550,6 +550,28 @@ test('LocalData_Storage uses native localStorage and falls back to Helpers_Cooki
       localStorageModule.clearSilentLoginToken()
       assert.equal(localStorageModule.getSilentLoginToken(), null)
 
+      // Session token storage & legacy password purge
+      assert.equal('setPassword' in localStorageModule, false)
+      assert.equal('getPassword' in localStorageModule, false)
+      assert.equal('setIsRememberPassword' in localStorageModule, false)
+      assert.equal('getIsRememberPassword' in localStorageModule, false)
+      assert.equal(localStorageModule.getIsRememberSession(), true)
+      localStorageModule.setIsRememberSession(false)
+      assert.equal(localStorageModule.getIsRememberSession(), false)
+      localStorageModule.setSavedSessionToken('sess-abc')
+      localStorageModule.setSavedSessionAccount('alice1')
+      assert.equal(localStorageModule.getSavedSessionToken(), 'sess-abc')
+      assert.equal(localStorageModule.getSavedSessionAccount(), 'alice1')
+      localStorageModule.clearSavedSessionToken()
+      localStorageModule.clearSavedSessionAccount()
+      assert.equal(localStorageModule.getSavedSessionToken(), null)
+      assert.equal(localStorageModule.getSavedSessionAccount(), null)
+      map.set('TinyWarsStorage_Test_Password', 'legacy-plain')
+      map.set('TinyWarsStorage_Test_RememberPassword', '1')
+      localStorageModule.purgeLegacyPassword()
+      assert.equal(map.has('TinyWarsStorage_Test_Password'), false)
+      assert.equal(map.has('TinyWarsStorage_Test_RememberPassword'), false)
+
       localStorageModule.setScreenRotation(2)
       assert.equal(localStorageModule.getScreenOrientation(), 2)
 

@@ -56,11 +56,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "AutoTourneys_Rooms_Provider.RoomInfoResource",
     "public",
     _roomInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.register({
     id                    : "AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource",
     scope                 : "user",
+    reconnectPolicy       : "invalidate",
     onNetworkDisconnected : () => _joinedRoomIdArrayController.abortPending(),
+    onReconnected         : () => _joinedRoomIdArrayController.resource.invalidateAll({
+        clearData : false,
+        refetch   : false,
+    }),
     onUserLogout          : () => {
         _joinedRoomIdArrayController.abortPending();
         _joinedRoomIdArrayController.clearMemory();

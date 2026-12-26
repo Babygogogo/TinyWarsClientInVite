@@ -1,9 +1,9 @@
 import {
+    AppSessions_AuthController,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
-    Helpers_NoSleep,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -12,9 +12,6 @@ import {
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiPanel,
-    Users_Model,
-    Users_Proxy,
-    Users_Utils,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -78,15 +75,23 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             // }, },
         ]);
 
-        const isRememberPassword = LocalData_Storage.getIsRememberPassword();
-        this._inputAccount.setInputText(LocalData_Storage.getAccount());
-        this._inputPassword.setInputText(isRememberPassword ? LocalData_Storage.getPassword() : ``);
-        this._imgRememberPasswordCheck.setIsVisible(isRememberPassword);
         this._btnLogin.setShortSfxCode(Sounds_Constants.ShortSfxCode.ButtonConfirm01);
+        this._syncAuthView();
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        // nothing to do
+        this._btnLogin.setIsTouchEnabled(true);
+        this._syncAuthView();
+    }
+
+    private _syncAuthView(): void {
+        const authSnap = AppSessions_AuthController.getSnapshot();
+        const account = authSnap.hasSavedSession
+            ? (authSnap.savedAccount ?? LocalData_Storage.getAccount())
+            : LocalData_Storage.getAccount();
+        this._inputAccount.setInputText(account);
+        this._inputPassword.setInputText(``);
+        this._imgRememberPasswordCheck.setIsVisible(authSnap.rememberSession);
     }
 
     private _onMsgUserLogin(): void {
@@ -101,38 +106,21 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnGuest(): void {
-        Helpers_NoSleep.enable();
-
-        const silentToken = LocalData_Storage.getSilentLoginToken();
-        if (silentToken) {
-            Users_Model.setSelfSilentLoginToken(silentToken);
-        }
-        Users_Proxy.reqUserSilentLogin(silentToken, false);
+        void AppSessions_AuthController.loginAsGuest();
     }
 
     private _onTouchedBtnLogin(): void {
-        Helpers_NoSleep.enable();
-
+        const authSnap = AppSessions_AuthController.getSnapshot();
         const account  = this._inputAccount.getInputText() ?? ``;
         const password = this._inputPassword.getInputText() ?? ``;
-        if (!Users_Utils.checkIsAccountValid(account)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0001));
+        if (authSnap.hasSavedSession && (authSnap.savedAccount === account) && (password.length === 0)) {
+            void AppSessions_AuthController.loginWithSavedSession();
         } else {
-            if (!Users_Utils.checkIsPasswordValid(password)) {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0003));
-            } else {
-                LocalData_Storage.setAccount(account);
-                LocalData_Storage.setPassword(password);
-                Users_Model.setSelfAccount(account);
-                Users_Model.setSelfPassword(password);
-                Users_Proxy.reqLogin(account, password, false);
-            }
+            void AppSessions_AuthController.loginWithPassword(account, password);
         }
     }
 
     private _onTouchedBtnRegister(): void {
-        Helpers_NoSleep.enable();
-
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserRegisterPanel, void 0);
     }
 
@@ -143,10 +131,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedGroupRememberPassword(): void {
-        const isRemember = LocalData_Storage.getIsRememberPassword();
-        LocalData_Storage.setIsRememberPassword(!isRemember);
-        Sounds_SoundPlayer.playShortSfx(isRemember ? Sounds_Constants.ShortSfxCode.ButtonCancel01 : Sounds_Constants.ShortSfxCode.ButtonConfirm01);
-        this._imgRememberPasswordCheck.setIsVisible(!isRemember);
+        const nextRemember = !AppSessions_AuthController.getSnapshot().rememberSession;
+        AppSessions_AuthController.setRememberSession(nextRemember);
+        Sounds_SoundPlayer.playShortSfx(nextRemember ? Sounds_Constants.ShortSfxCode.ButtonConfirm01 : Sounds_Constants.ShortSfxCode.ButtonCancel01);
+        this._imgRememberPasswordCheck.setIsVisible(nextRemember);
     }
 
     private _updateComponentsForLanguage(): void {

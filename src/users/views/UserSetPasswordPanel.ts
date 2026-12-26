@@ -1,11 +1,8 @@
 import {
-    Users_Utils,
+    AppSessions_AuthController,
     Lang_Utils,
-    Users_Proxy,
-    LocalData_Storage,
-    Users_Model,
     FloatText,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Components_UiPanel,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -50,10 +47,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _onMsgUserSetPassword(): void {
         FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0148));
-
-        const password = this._inputNewPassword0.trimInputText() ?? ``;
-        LocalData_Storage.setPassword(password);
-        Users_Model.setSelfPassword(password);
         this.closePanel();
     }
     private _onNotifyLanguageChanged(): void {
@@ -61,14 +54,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnConfirm(): void {
-        const newPassword = this._inputNewPassword0.trimInputText() ?? ``;
-        if (!Users_Utils.checkIsPasswordValid(newPassword)) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0003));
-        } else if (newPassword !== this._inputNewPassword1.trimInputText()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0147));
-        } else {
-            Users_Proxy.reqUserSetPassword(this._inputOldPassword.trimInputText() ?? ``, newPassword);
-        }
+        const oldPassword  = this._inputOldPassword.trimInputText() ?? ``;
+        const newPassword0 = this._inputNewPassword0.trimInputText() ?? ``;
+        const newPassword1 = this._inputNewPassword1.trimInputText() ?? ``;
+        void AppSessions_AuthController.changePassword(oldPassword, newPassword0, newPassword1);
     }
 
     private _updateOnLanguageChanged(): void {

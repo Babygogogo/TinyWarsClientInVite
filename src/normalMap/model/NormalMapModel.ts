@@ -108,6 +108,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.ReviewingMapsResource",
     "user",
     _reviewingMapsController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.EnabledNormalMapIdSetResource",

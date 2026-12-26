@@ -17,6 +17,12 @@ export function checkIsPasswordValid(str: AuxiliaryTypes_AuxiliaryTypes.Undefina
         && (str.search(/\W/) < 0);
 }
 
+export function checkIsLoginPasswordInputValid(str: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>): boolean {
+    return (typeof str === "string")
+        && (str.length >= 1)
+        && (str.length <= 64);
+}
+
 export function checkIsNicknameValid(str: AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>): boolean {
     return (typeof str === "string")
         && (str.length >= 4)

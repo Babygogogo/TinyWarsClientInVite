@@ -566,7 +566,7 @@ test('RPC explicit timeout overrides and silentErrorToast match Section 4.2 spec
   assert.match(bootBody, /silentErrorToast\s*:\s*true/)
 })
 
-test('Client registers exact 98 unique push listeners matching server push/broadcast/replyAnd/replyOrPush messages and server has zero legacy send()', () => {
+test('Client registers exact 97 unique push listeners matching server push/broadcast/replyAnd/replyOrPush messages and server has zero legacy send()', () => {
   const tsFiles = collectFilesRecursive(
     srcDir,
     f => f.endsWith('.ts') && !f.includes(`${path.sep}proto${path.sep}`),
@@ -588,8 +588,8 @@ test('Client registers exact 98 unique push listeners matching server push/broad
 
   const clientPushSet = new Set(clientPushMessages.map(x => x.msg))
   assert.equal(clientPushFiles.size, 22, 'Expected push listeners across exactly 22 client files')
-  assert.equal(clientPushMessages.length, 98, 'Expected zero duplicate push message registrations')
-  assert.equal(clientPushSet.size, 98, 'Expected exact 98 unique push messages')
+  assert.equal(clientPushMessages.length, 97, 'Expected zero duplicate push message registrations')
+  assert.equal(clientPushSet.size, 97, 'Expected exact 97 unique push messages')
 
   // Key pure pushes and all 9 login pushes
   for (const required of [
@@ -668,6 +668,6 @@ test('Client registers exact 98 unique push listeners matching server push/broad
     const extraInClient = [...clientPushSet].filter(m => !serverPushSet.has(m)).sort()
     assert.deepEqual(missingInClient, [], `Server pushes missing in client addPushListeners: ${missingInClient.join(', ')}`)
     assert.deepEqual(extraInClient, [], `Client push listeners not emitted by server: ${extraInClient.join(', ')}`)
-    assert.equal(serverPushSet.size, 98)
+    assert.equal(serverPushSet.size, 97)
   }
 })

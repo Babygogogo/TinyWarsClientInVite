@@ -64,21 +64,25 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.SpmOverallTopDataArrayResource",
     "public",
     _spmOverallTopDataArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.SpmOverallRankInfoResource",
     "public",
     _spmOverallRankInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.MrwStdRankIndexResource",
     "public",
     _mrwStdRankIndexController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "Leaderboard_Model_LeaderboardModel.MrwFogRankIndexResource",
     "public",
     _mrwFogRankIndexController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function getSpmOverallTopDataArray(configVersion: string): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<LbSpmOverall>> {

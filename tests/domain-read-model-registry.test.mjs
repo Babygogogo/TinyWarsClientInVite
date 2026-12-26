@@ -157,3 +157,46 @@ test('registry isolates handler exceptions and handles reentrant unregistration 
     registry.clearRegistryForTest()
   }
 })
+
+test('registry reconnectPolicy defaults to none, marks invalidate entries stale with clearData:false on handleReconnected, and isolates errors', () => {
+  registry.clearRegistryForTest()
+  warnMessages.length = 0
+  try {
+    const noneCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }) })
+    const invCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }) })
+
+    registry.registerReadResource('none.res', 'public', noneCtrl)
+    registry.registerReadResource('inv.res', 'user', invCtrl, { reconnectPolicy: 'invalidate' })
+    registry.register({
+      id: 'throwing.reconnect',
+      scope: 'public',
+      reconnectPolicy: 'invalidate',
+      onNetworkDisconnected: () => {},
+      onReconnected: () => { throw new Error('reconnect boom') },
+      onUserLogout: () => {},
+      onResetForTest: () => {},
+    })
+
+    assert.equal(registry.getReconnectPolicy('none.res'), 'none')
+    assert.equal(registry.getReconnectPolicy('inv.res'), 'invalidate')
+    assert.equal(registry.getReconnectPolicy('missing.res'), null)
+
+    noneCtrl.setData('k', 'keep-fresh')
+    invCtrl.setData('k', 'keep-swr')
+
+    registry.handleReconnected()
+
+    const noneSnap = noneCtrl.resource.getSnapshot('k')
+    assert.equal(noneSnap.hasData, true)
+    assert.equal(noneSnap.data, 'keep-fresh')
+    assert.equal(noneSnap.isStale, false)
+
+    const invSnap = invCtrl.resource.getSnapshot('k')
+    assert.equal(invSnap.hasData, true)
+    assert.equal(invSnap.data, 'keep-swr')
+    assert.equal(invSnap.isStale, true)
+    assert.equal(warnMessages.length, 1)
+  } finally {
+    registry.clearRegistryForTest()
+  }
+})

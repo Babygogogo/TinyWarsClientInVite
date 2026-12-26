@@ -28,8 +28,11 @@ import { SpmWarSaveSlotFullData } from "../proto/schema/CommonProto/SinglePlayer
 import { SerialWar } from "../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 const KEY_ACCOUNT                               = "Account";
-const KEY_PASSWORD                              = "Password";
-const KEY_REMEMBER_PASSWORD                     = "RememberPassword";
+const LEGACY_KEY_PASSWORD                       = "Password";
+const LEGACY_KEY_REMEMBER_PASSWORD              = "RememberPassword";
+const KEY_SAVED_SESSION_TOKEN                   = "SavedSessionToken";
+const KEY_SAVED_SESSION_ACCOUNT                 = "SavedSessionAccount";
+const KEY_REMEMBER_SESSION                      = "RememberSession";
 const KEY_SILENT_LOGIN_TOKEN                    = "SilentLoginToken";
 const KEY_LANGUAGE                              = "Language";
 const KEY_SCREEN_ORIENTATION                    = "ScreenOrientation";
@@ -61,6 +64,7 @@ const VALUE_FALSE                   = "0";
 const DEFAULT_STAGE_SCALE           = 100;
 
 export function init(): Promise<void> {
+    purgeLegacyPassword();
     return LocalData_IndexedDbAccessor.initDatabase(database => {
         Logger.warn(`IndexedDB onUpgradeNeeded triggered.`);
 
@@ -93,18 +97,38 @@ export function getAccount(): string {
     return getString(KEY_ACCOUNT) ?? ``;
 }
 
-export function setPassword(password: string): void {
-    setValue(KEY_PASSWORD, password);
-}
-export function getPassword(): string {
-    return getString(KEY_PASSWORD) ?? ``;
+export function purgeLegacyPassword(): void {
+    deleteValue(LEGACY_KEY_PASSWORD);
+    deleteValue(LEGACY_KEY_REMEMBER_PASSWORD);
 }
 
-export function setIsRememberPassword(remember: boolean): void {
-    setValue(KEY_REMEMBER_PASSWORD, remember ? VALUE_TRUE : VALUE_FALSE);
+export function setSavedSessionToken(token: string): void {
+    setValue(KEY_SAVED_SESSION_TOKEN, token);
 }
-export function getIsRememberPassword(): boolean {
-    const value = getString(KEY_REMEMBER_PASSWORD);
+export function getSavedSessionToken(): string | null {
+    const value = getString(KEY_SAVED_SESSION_TOKEN);
+    return (value == null) || (value.length === 0) ? null : value;
+}
+export function clearSavedSessionToken(): void {
+    deleteValue(KEY_SAVED_SESSION_TOKEN);
+}
+
+export function setSavedSessionAccount(account: string): void {
+    setValue(KEY_SAVED_SESSION_ACCOUNT, account);
+}
+export function getSavedSessionAccount(): string | null {
+    const value = getString(KEY_SAVED_SESSION_ACCOUNT);
+    return (value == null) || (value.length === 0) ? null : value;
+}
+export function clearSavedSessionAccount(): void {
+    deleteValue(KEY_SAVED_SESSION_ACCOUNT);
+}
+
+export function setIsRememberSession(remember: boolean): void {
+    setValue(KEY_REMEMBER_SESSION, remember ? VALUE_TRUE : VALUE_FALSE);
+}
+export function getIsRememberSession(): boolean {
+    const value = getString(KEY_REMEMBER_SESSION);
     return (value == null) || (value === VALUE_TRUE);
 }
 

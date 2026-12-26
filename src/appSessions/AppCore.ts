@@ -1,5 +1,6 @@
 import {
     AppSessions_ActiveWarStore,
+    AppSessions_AuthController,
     AppSessions_AuthUserStore,
     AppSessions_DomainReadModelRegistry,
     AppSessions_LangStore,
@@ -7,6 +8,7 @@ import {
     AppSessions_LocalSettingsStore,
     AppSessions_NavigationOverlayCoordinator,
     AppSessions_NavigationStore,
+    type AppSessions_NavigationTypes,
     AppSessions_NetworkStore,
     AppSessions_SessionDraftStore,
     AppSessions_WarSessionController,
@@ -21,6 +23,7 @@ import {
     Chat_Gateway,
     Common_Model_CommonModel,
     Common_Model_CommonProxy,
+    CoopCustomRoom_Model_CcrModel,
     CoopCustomRoom_Model_CcrProxy,
     GameConfigs_Gateway,
     GameConfigs_Provider,
@@ -38,7 +41,9 @@ import {
     Mail_Model_MailProxy,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
+    MultiCustomRoom_Model_McrModel,
     MultiCustomRoom_Model_McrProxy,
+    MultiFreeRoom_Model_MfrModel,
     MultiFreeRoom_Model_MfrProxy,
     MultiMatchRoom_Model_MmrProxy,
     MultiPlayerWar_Model_MpwModel,
@@ -69,6 +74,7 @@ import {
     Users_Proxy,
     Utils_ServerErrorCode,
     Wars_Constants,
+    WatchWar_Model_WwModel,
     WatchWar_Model_WwProxy,
 } from "../internal.ts";
 
@@ -165,6 +171,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         LocalData_Storage.init(),
         LocalData_DeprecatedStorage.init(),
     ]);
+    LocalData_Storage.purgeLegacyPassword();
     LocalData_Storage.syncGlobalSettingsToStore();
 
     await options.onStorageReady?.();
@@ -199,6 +206,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     Timer_TimerModel.init();
     Users_Proxy.init();
     Users_Model.init();
+    AppSessions_AuthController.init();
     NormalMap_Model_NormalMapProxy.init();
     NormalMap_Model_NormalMapModel.init();
     MultiCustomRoom_Model_McrProxy.init();
@@ -305,6 +313,7 @@ export function resetForTest(): void {
     AppSessions_NetworkStore.reset();
     AppSessions_LangStore.reset();
     AppSessions_AuthUserStore.reset();
+    AppSessions_AuthController.resetForTest();
     AppSessions_LocalSettingsStore.reset();
     AppSessions_LocalSettingsController.resetForTest();
     AppSessions_SessionDraftStore.resetForTest();
@@ -331,24 +340,11 @@ function _tryFirstGoToLobby(): boolean {
 
 function _onNotifyNetworkConnected(): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        const account = Users_Model.getSelfAccount();
-        if ((account != null) && (account.length > 0)) {
-            const password = Users_Model.getSelfPassword()
-                ?? (LocalData_Storage.getAccount() === account ? (LocalData_Storage.getPassword() || null) : null);
-            if ((password != null) && (password.length > 0)) {
-                Users_Model.setSelfPassword(password);
-                Users_Proxy.reqLogin(account, password, true);
-                return;
+        void AppSessions_AuthController.attemptAutoRelogin().then(result => {
+            if (result === "invalidToken") {
+                _resetToLogin();
             }
-        } else {
-            const silentToken = Users_Model.getSelfSilentLoginToken();
-            if (silentToken != null) {
-                Users_Proxy.reqUserSilentLogin(silentToken, true);
-                return;
-            }
-        }
-
-        _resetToLogin();
+        });
     }
 }
 
@@ -374,6 +370,35 @@ function _onMsgUserLogin(): void {
             MultiPlayerWar_Model_MpwProxy.reqMpwCommonSyncWar(mcwWar, Wars_Constants.SyncRequestTypeId.ReconnectionRequest);
         }
         void RogueLike_Mains_Provider.recoverOnReconnect();
+        AppSessions_DomainReadModelRegistry.handleReconnected();
+        _refreshActiveRouteHotResources(AppSessions_NavigationStore.getCurrentRoute());
+    }
+}
+
+function _refreshActiveRouteHotResources(route: AppSessions_NavigationTypes.MainRoute): void {
+    switch (route.type) {
+        case "MpwMyWarList":
+            void MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource.load(null, true);
+            break;
+        case "McrRoomInfo":
+            void MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource.load(route.roomId, true);
+            break;
+        case "CcrRoomInfo":
+            void CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource.load(route.roomId, true);
+            break;
+        case "MfrRoomInfo":
+            void MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource.load(route.roomId, true);
+            break;
+        case "WatchWarList":
+            WatchWar_Model_WwModel.WatchIncomingInfoResource.invalidateAll({ clearData : false, refetch : true });
+            WatchWar_Model_WwModel.WatchOutgoingInfoResource.invalidateAll({ clearData : false, refetch : true });
+            void WatchWar_Model_WwProxy.reqMpwWatchGetOngoingWarIdArray();
+            break;
+        case "SpmWarList":
+            void SinglePlayerMode_Model_SpmModel.AllSlotTimestampsResource.load(null, true);
+            break;
+        default:
+            break;
     }
 }
 
@@ -383,8 +408,16 @@ function _onMsgUserSilentLogin(): void {
 
 function _onMsgUserLoginFailed(data: Notifications_Mapping.Mapping["MsgUserLoginFailed"]): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        if (data?.msg.getIsAutoRelogin() === true) {
+            return;
+        }
         const errorCode = data?.msg.getErrorCode();
-        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004) {
+        if (
+            (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLogin_DoExecute_0004)
+            && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0001)
+            && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0000)
+            && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001)
+        ) {
             _resetToLogin();
         }
     }

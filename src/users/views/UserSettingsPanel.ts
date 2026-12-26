@@ -1,4 +1,5 @@
 import {
+    AppSessions_AuthController,
     AuxiliaryTypes_ChatToTarget,
     Campaigns_Managements_Provider,
     GamePanels_Dict,
@@ -141,7 +142,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             getContent     : () => Lang_Utils.getText(Lang_TextType.TextType.A1002),
             showRedConfirm : true,
             callback       : () => {
-                Users_Proxy.reqLogout();
+                void AppSessions_AuthController.logout();
             },
         });
     }

@@ -379,6 +379,9 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
   let publicInfoReqCount = 0
   let briefInfoReqCount = 0
   let onlineStateReqCount = 0
+  let rememberSession = true
+  let savedSessionToken = null
+  let savedSessionAccount = null
   const win = { GAME_VERSION: 'Test' }
   const internal = {
     Logger: { warn: () => {} },
@@ -431,6 +434,10 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       setSilentLoginToken: () => {},
       setAccount: () => {},
       clearSilentLoginToken: () => {},
+      getIsRememberSession: () => rememberSession,
+      setSavedSessionToken: tok => { savedSessionToken = tok },
+      setSavedSessionAccount: acc => { savedSessionAccount = acc },
+      getSavedSessionAccount: () => savedSessionAccount,
     },
     Timer_TimerModel: {
       getServerTimestamp: () => 1000,
@@ -965,6 +972,63 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(authUserStore.getSnapshot().auth.isLoggedIn, true)
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
     assert.equal(authUserStore.getSnapshot().auth.isLoggedIn, false)
+
+    // 11. Active session token lifecycle (no selfPassword).
+    assert.equal('setSelfPassword' in usersModel, false)
+    assert.equal('getSelfPassword' in usersModel, false)
+    savedSessionToken = null
+    savedSessionAccount = null
+    rememberSession = true
+    usersModel.updateOnMsgUserLogin({
+      getUserSelfInfo: () => selfInfo,
+      getSessionToken: () => 'tok-login-1',
+      getSessionExpireTime: () => 5000,
+    }, true)
+    assert.equal(usersModel.getActiveSessionToken(), 'tok-login-1')
+    assert.equal(usersModel.getActiveSessionExpireTime(), 5000)
+    assert.equal(usersModel.getActiveSessionIsPersistent(), true)
+
+    // Disconnect preserves active session for reconnect.
+    dispatcher.dispatch('NetworkDisconnected')
+    assert.equal(usersModel.getIsLoggedIn(), false)
+    assert.equal(usersModel.getActiveSessionToken(), 'tok-login-1')
+
+    // Token login refreshes expiry & restores logged-in state.
+    usersModel.updateOnMsgUserLoginBySessionToken({
+      getUserSelfInfo: () => selfInfo,
+      getSessionExpireTime: () => 9000,
+    })
+    assert.equal(usersModel.getIsLoggedIn(), true)
+    assert.equal(usersModel.getActiveSessionToken(), 'tok-login-1')
+    assert.equal(usersModel.getActiveSessionExpireTime(), 9000)
+
+    // Change password updates active and persisted session token when persistent + remember.
+    usersModel.setSelfAccount('player1')
+    usersModel.updateOnMsgUserSetPassword({
+      getSessionToken: () => 'tok-pwd-2',
+      getSessionExpireTime: () => 12000,
+    })
+    assert.equal(usersModel.getActiveSessionToken(), 'tok-pwd-2')
+    assert.equal(savedSessionToken, 'tok-pwd-2')
+    assert.equal(savedSessionAccount, 'player1')
+
+    // Complete account updates active and persisted session token as persistent.
+    usersModel.updateOnMsgUserCompleteAccount({
+      getAccount: () => 'promoted1',
+      getNickname: () => 'Promoted',
+      getSessionToken: () => 'tok-comp-3',
+      getSessionExpireTime: () => 15000,
+    })
+    assert.equal(usersModel.getActiveSessionToken(), 'tok-comp-3')
+    assert.equal(usersModel.getActiveSessionIsPersistent(), true)
+    assert.equal(savedSessionToken, 'tok-comp-3')
+    assert.equal(savedSessionAccount, 'promoted1')
+
+    // Logout clears active session.
+    usersModel.updateOnMsgUserLogout()
+    assert.equal(usersModel.getActiveSessionToken(), null)
+    assert.equal(usersModel.getActiveSessionExpireTime(), null)
+    assert.equal(usersModel.getActiveSessionIsPersistent(), false)
   } finally {
     unsubStore()
     dispatcher.removeEventListener('UserSettingsOpacitySettingsChanged', onOpacityChanged)

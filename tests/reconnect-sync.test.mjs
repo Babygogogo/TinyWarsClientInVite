@@ -1,0 +1,361 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
+import { test } from 'node:test'
+import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
+
+test('DomainReadModelRegistry.handleReconnected marks volatile resources stale (SWR) without clearing data or touching none policies', async () => {
+  const load = await loadInternalModules()
+  const registry = await load(path.join(srcDir, 'appSessions', 'DomainReadModelRegistry.ts'))
+  const { CachedDataAccessor } = await load(path.join(srcDir, 'auxiliaryTypes', 'CachedDataAccessor.ts'))
+  const { createMemoryReadResource } = await load(path.join(srcDir, 'auxiliaryTypes', 'ReadResource.ts'))
+
+  registry.clearRegistryForTest()
+  try {
+    const volatileCtrl = createMemoryReadResource({
+      accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
+    })
+    const staticCtrl = createMemoryReadResource({
+      accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
+    })
+
+    registry.registerReadResource('test.volatile', 'public', volatileCtrl, { reconnectPolicy: 'invalidate' })
+    registry.registerReadResource('test.static', 'public', staticCtrl, { reconnectPolicy: 'none' })
+
+    volatileCtrl.setData(1, 'room-players-v1')
+    staticCtrl.setData(1, 'room-static-v1')
+
+    registry.handleReconnected()
+
+    const vSnap = volatileCtrl.resource.getSnapshot(1)
+    assert.equal(vSnap.hasData, true)
+    assert.equal(vSnap.data, 'room-players-v1')
+    assert.equal(vSnap.isStale, true)
+
+    const sSnap = staticCtrl.resource.getSnapshot(1)
+    assert.equal(sSnap.hasData, true)
+    assert.equal(sSnap.data, 'room-static-v1')
+    assert.equal(sSnap.isStale, false)
+  } finally {
+    registry.clearRegistryForTest()
+  }
+})
+
+function createReconnectAppCoreHarness() {
+  const calls = []
+  let isLoggedIn = false
+  let reloginResult = 'succeeded'
+  let resolveRelogin = null
+
+  const internal = {
+    Helpers_GameFlow: {
+      gotoLogin: () => {
+        calls.push('gotoLogin')
+        internal.AppSessions_NavigationStore.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
+      },
+      gotoLobby: () => {
+        calls.push('gotoLobby')
+        internal.AppSessions_NavigationStore.resetRoute({ type: 'Lobby' }, { force: true })
+      },
+    },
+    Lang_CommonText: { init: async () => {} },
+    Lang_TextType: { TextType: { A0007: 1, A0008: 2, A0014: 3, A0020: 4, B0025: 5 } },
+    Lang_Utils: { init: () => {}, getText: c => `${c}`, getErrorText: c => `${c}` },
+    Networks_MessageCodes: { MessageCodes: { MsgCommonServerDisconnect: 999 } },
+    Networks_Manager: {
+      checkAndOverrideGameVersion: () => {},
+      addPushListeners: () => () => {},
+      setFeedbackHandler: () => {},
+      init: () => {},
+    },
+    Keyboard_KbManager: { init: () => {} },
+    Helpers_Compatibility: { init: () => {}, disablePreventBrowserBack: () => {} },
+    Sounds_SoundPlayer: { unlockFromUserGesture: async () => true, isAudioSupported: () => true },
+    LocalData_Storage: {
+      init: async () => {},
+      purgeLegacyPassword: () => {},
+      syncGlobalSettingsToStore: () => {},
+      getScreenOrientation: () => 0,
+    },
+    LocalData_DeprecatedStorage: { init: async () => {} },
+    GameConfigs_Gateway: { init: () => {} },
+    GameConfigs_Provider: { init: () => {} },
+    Chat_Constants: { Common: { MaxErrorLength: 1000 }, ToCategoryId: { Private: 1 } },
+    Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {} },
+    Users_Constants: { Common: { AdminUserId: 1 } },
+    Users_Model: {
+      init: () => {},
+      getIsLoggedIn: () => isLoggedIn,
+      updateOnMsgUserLogout: () => {
+        isLoggedIn = false
+        calls.push('Users_Model.updateOnMsgUserLogout')
+      },
+    },
+    AppSessions_AuthController: {
+      init: () => {},
+      resetForTest: () => {},
+      attemptAutoRelogin: () => {
+        calls.push('AuthController.attemptAutoRelogin')
+        if (resolveRelogin) {
+          return new Promise(resolve => { resolveRelogin(resolve) })
+        }
+        return Promise.resolve(reloginResult)
+      },
+    },
+    Users_Proxy: { init: () => {} },
+    MultiPlayerWar_Model_MpwProxy: {
+      init: () => {},
+      reqMpwCommonSyncWar: (war, typeId) => { calls.push(`reqMpwCommonSyncWar:${war.id}:${typeId}`) },
+    },
+    MultiPlayerWar_Model_MpwModel: {
+      init: () => {},
+      getWar: () => null,
+      JoinedMpwIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mpw.JoinedMpwIdArray.load:${key}:${force}`) },
+      },
+    },
+    MultiCustomRoom_Model_McrModel: {
+      RoomPlayerInfoResource: {
+        load: async (key, force) => { calls.push(`Mcr.RoomPlayerInfo.load:${key}:${force}`) },
+      },
+    },
+    CoopCustomRoom_Model_CcrModel: {
+      RoomPlayerInfoResource: {
+        load: async (key, force) => { calls.push(`Ccr.RoomPlayerInfo.load:${key}:${force}`) },
+      },
+    },
+    MultiFreeRoom_Model_MfrModel: {
+      RoomPlayerInfoResource: {
+        load: async (key, force) => { calls.push(`Mfr.RoomPlayerInfo.load:${key}:${force}`) },
+      },
+    },
+    WatchWar_Model_WwModel: {
+      WatchIncomingInfoResource: {
+        invalidateAll: opts => { calls.push(`Ww.Incoming.invalidateAll:${opts.clearData}:${opts.refetch}`) },
+      },
+      WatchOutgoingInfoResource: {
+        invalidateAll: opts => { calls.push(`Ww.Outgoing.invalidateAll:${opts.clearData}:${opts.refetch}`) },
+      },
+    },
+    WatchWar_Model_WwProxy: {
+      init: () => {},
+      reqMpwWatchGetOngoingWarIdArray: async () => { calls.push('WwProxy.reqMpwWatchGetOngoingWarIdArray') },
+    },
+    SinglePlayerMode_Model_SpmModel: {
+      init: () => {},
+      AllSlotTimestampsResource: {
+        load: async (key, force) => { calls.push(`Spm.AllSlotTimestamps.load:${key}:${force}`) },
+      },
+    },
+    RogueLike_Mains_Provider: {
+      init: () => {},
+      recoverOnReconnect: async () => { calls.push('Rlw.recoverOnReconnect') },
+      resetUserSaveCache: () => { calls.push('Rlw.resetUserSaveCache') },
+    },
+    Wars_Constants: { SyncRequestTypeId: { ReconnectionRequest: 7 } },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: {
+        ExeUserLogin_DoExecute_0004: 1004,
+        ExeUserLoginBySessionToken_0001: 1005,
+        Common_RequestTooFrequent_0000: 1006,
+        Common_RequestTooFrequent_0001: 1007,
+        ExeUserSilentLogin_0000: 1000,
+      },
+    },
+    AppSessions_WarSessionController: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_NetworkStore: { reset: () => {} },
+    AppSessions_LangStore: { reset: () => {} },
+    AppSessions_AuthUserStore: { reset: () => {} },
+    AppSessions_LocalSettingsStore: { reset: () => {} },
+    AppSessions_LocalSettingsController: { resetForTest: () => {} },
+    AppSessions_DomainReadModelRegistry: {
+      handleNetworkDisconnected: () => { calls.push('Registry.handleNetworkDisconnected') },
+      handleReconnected: () => { calls.push('Registry.handleReconnected') },
+      handleUserLogout: () => { calls.push('Registry.handleUserLogout') },
+      resetAllForTest: () => {},
+    },
+  }
+
+  for (const name of [
+    'Timer_TimerProxy',
+    'Timer_TimerModel',
+    'NormalMap_Model_NormalMapProxy',
+    'NormalMap_Model_NormalMapModel',
+    'MultiCustomRoom_Model_McrProxy',
+    'MultiRankRoom_Model_MrrProxy',
+    'MultiMatchRoom_Model_MmrProxy',
+    'MultiFreeRoom_Model_MfrProxy',
+    'CoopCustomRoom_Model_CcrProxy',
+    'ReplayWar_Model_RwProxy',
+    'ReplayWar_Model_RwModel',
+    'HalfwayReplayWar_Model_HrwModel',
+    'SinglePlayerMode_Model_SpmProxy',
+    'SinglePlayerWars_ProviderForUnifiedWar',
+    'SinglePlayerWars_ProviderForDualWars',
+    'MapEditor_Models_MeProxy',
+    'MapEditor_Models_MeModel',
+    'Common_Model_CommonProxy',
+    'Common_Model_CommonModel',
+    'Broadcasts_Gateway',
+    'ChangeLogs_Gateway',
+    'Mail_Model_MailProxy',
+    'Leaderboard_Model_LeaderboardProxy',
+    'AutoTourneys_Mains_Gateway',
+    'AutoTourneys_Rooms_Gateway',
+    'Campaigns_Mains_Gateway',
+    'Campaigns_Managements_Gateway',
+    'RogueLike_Mains_Gateway',
+    'RogueLike_Managements_Gateway',
+    'Gm_Model_GmProxy',
+  ]) {
+    internal[name] = { init: () => {} }
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['Notifications_Dispatcher', 'notifications/Dispatcher'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['AppSessions_AppCore', 'appSessions/AppCore'],
+  ]) {
+    const compiled = ts.transpileModule(
+      readFileSync(path.join(srcDir, `${filename}.ts`), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      console,
+      exports: {},
+      require: () => internal,
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  return {
+    calls,
+    core: internal.AppSessions_AppCore,
+    nav: internal.AppSessions_NavigationStore,
+    dispatcher: internal.Notifications_Dispatcher,
+    setLoggedIn: v => { isLoggedIn = v },
+    setReloginResult: r => { reloginResult = r },
+    setReloginExecutor: fn => { resolveRelogin = fn },
+  }
+}
+
+test('AppCore NetworkConnected uses single-track attemptAutoRelogin and only resets on invalidToken', async () => {
+  const h = createReconnectAppCoreHarness()
+  await h.core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    installAudioGestureUnlock: false,
+  })
+  h.core.markEnteredLobby()
+  h.setLoggedIn(false)
+
+  // transientFailure does NOT reset to login
+  h.calls.length = 0
+  h.setReloginResult('transientFailure')
+  h.dispatcher.dispatch('NetworkConnected')
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(h.calls, ['AuthController.attemptAutoRelogin'])
+
+  // skipped does NOT reset to login
+  h.calls.length = 0
+  h.setReloginResult('skipped')
+  h.dispatcher.dispatch('NetworkConnected')
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(h.calls, ['AuthController.attemptAutoRelogin'])
+
+  // Auto-relogin MsgUserLoginFailed does NOT reset (attemptAutoRelogin owns it)
+  h.calls.length = 0
+  h.dispatcher.dispatch('MsgUserLoginFailed', {
+    msg: { getIsAutoRelogin: () => true, getErrorCode: () => 99999 },
+  })
+  assert.deepEqual(h.calls, [])
+
+  // invalidToken DOES reset to login
+  h.calls.length = 0
+  h.setReloginResult('invalidToken')
+  h.dispatcher.dispatch('NetworkConnected')
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(h.calls, [
+    'AuthController.attemptAutoRelogin',
+    'Users_Model.updateOnMsgUserLogout',
+    'Registry.handleUserLogout',
+    'Rlw.resetUserSaveCache',
+    'gotoLogin',
+  ])
+
+  h.core.resetForTest()
+})
+
+test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes active-route hot resources', async () => {
+  const h = createReconnectAppCoreHarness()
+  await h.core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    installAudioGestureUnlock: false,
+  })
+  h.core.markEnteredLobby()
+  h.setLoggedIn(true)
+
+  const cases = [
+    {
+      route: { type: 'MpwMyWarList' },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mpw.JoinedMpwIdArray.load:null:true'],
+    },
+    {
+      route: { type: 'McrRoomInfo', roomId: 11 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mcr.RoomPlayerInfo.load:11:true'],
+    },
+    {
+      route: { type: 'CcrRoomInfo', roomId: 22 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Ccr.RoomPlayerInfo.load:22:true'],
+    },
+    {
+      route: { type: 'MfrRoomInfo', roomId: 33 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mfr.RoomPlayerInfo.load:33:true'],
+    },
+    {
+      route: { type: 'WatchWarList' },
+      expected: [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Ww.Incoming.invalidateAll:false:true',
+        'Ww.Outgoing.invalidateAll:false:true',
+        'WwProxy.reqMpwWatchGetOngoingWarIdArray',
+      ],
+    },
+    {
+      route: { type: 'SpmWarList' },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Spm.AllSlotTimestamps.load:null:true'],
+    },
+    {
+      route: { type: 'Lobby' },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected'],
+    },
+  ]
+
+  for (const c of cases) {
+    h.nav.resetRoute(c.route, { force: true })
+    h.calls.length = 0
+    h.dispatcher.dispatch('MsgUserLogin')
+    assert.deepEqual(h.calls, c.expected, `Route mismatch for ${c.route.type}`)
+  }
+
+  h.core.resetForTest()
+})

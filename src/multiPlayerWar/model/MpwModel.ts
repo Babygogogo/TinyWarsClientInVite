@@ -174,16 +174,19 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource",
     "user",
     _joinedMpwIdArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiPlayerWar_Model_MpwModel.WarTimestampResource",
     "public",
     _warTimestampController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiPlayerWar_Model_MpwModel.WarProgressInfoResource",
     "public",
     _warProgressInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiPlayerWar_Model_MpwModel.OngoingWarDataResource",

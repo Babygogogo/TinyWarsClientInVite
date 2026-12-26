@@ -48,6 +48,22 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         "此账号已被禁止登陆",
         "The account is forbidden.",
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0000] : [
+        "登录会话凭证格式无效，请重新登录",
+        "Invalid session token format. Please log in again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0001] : [
+        "您已处于登录状态，不可再次登录",
+        "You have logged in already.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0002] : [
+        "登录会话已过期或已失效，请重新登录",
+        "Session has expired or been revoked. Please log in again.",
+    ],
+    [Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserLoginBySessionToken_0000] : [
+        "此账号已被禁止登录",
+        "The account is forbidden.",
+    ],
     [Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000] : [
         "您已处于登陆状态，不可再次登陆",
         "You have logged in already.",

@@ -146,6 +146,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "WatchWar_Model_WwModel.WatchIncomingInfoResource",
     "user",
     _watchIncomingInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function getWatchIncomingInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchIncomingInfo>> {
@@ -177,6 +178,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "WatchWar_Model_WwModel.WatchOutgoingInfoResource",
     "user",
     _watchOutgoingInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 
 export function getWatchOutgoingInfo(warId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWatchOutgoingInfo>> {

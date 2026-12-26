@@ -483,6 +483,52 @@ test('full registry inventory (83 entries), read-only ReadResources (79), list s
   assert.equal(publicCount, 58)
   assert.equal(userCount, 25)
 
+  const expectedInvalidateIds = new Set([
+    'MultiCustomRoom_Model_McrModel.JoinableRoomIdArrayResource',
+    'MultiCustomRoom_Model_McrModel.JoinedRoomIdArrayResource',
+    'MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource',
+    'CoopCustomRoom_Model_CcrModel.JoinableRoomIdArrayResource',
+    'CoopCustomRoom_Model_CcrModel.JoinedRoomIdArrayResource',
+    'CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource',
+    'MultiFreeRoom_Model_MfrModel.JoinableRoomIdArrayResource',
+    'MultiFreeRoom_Model_MfrModel.JoinedRoomIdArrayResource',
+    'MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource',
+    'MultiMatchRoom_Model_MmrModel.JoinedRoomIdArrayResource',
+    'MultiMatchRoom_Model_MmrModel.RoomInfoResource',
+    'MultiRankRoom_Model_MrrModel.JoinedRoomIdArrayResource',
+    'MultiRankRoom_Model_MrrModel.RoomInfoResource',
+    'AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource',
+    'AutoTourneys_Rooms_Provider.RoomInfoResource',
+    'AutoTourneys_Mains_Provider.RegistrationInfoResource',
+    'AutoTourneys_Mains_Provider.PhaseInfoResource',
+    'AutoTourneys_Mains_Provider.TourneyInfoResource',
+    'AutoTourneys_Mains_Provider.FullBracketInfoResource',
+    'AutoTourneys_Mains_Provider.UserArrayResource',
+    'MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource',
+    'MultiPlayerWar_Model_MpwModel.WarTimestampResource',
+    'MultiPlayerWar_Model_MpwModel.WarProgressInfoResource',
+    'WatchWar_Model_WwModel.WatchIncomingInfoResource',
+    'WatchWar_Model_WwModel.WatchOutgoingInfoResource',
+    'Users_Model.UserOnlineStateResource',
+    'NormalMap_Model_NormalMapModel.ReviewingMapsResource',
+    'Leaderboard_Model_LeaderboardModel.SpmOverallTopDataArrayResource',
+    'Leaderboard_Model_LeaderboardModel.SpmOverallRankInfoResource',
+    'Leaderboard_Model_LeaderboardModel.MrwStdRankIndexResource',
+    'Leaderboard_Model_LeaderboardModel.MrwFogRankIndexResource',
+  ])
+  assert.equal(expectedInvalidateIds.size, 31)
+  let invalidateCount = 0
+  let noneCount = 0
+  for (const entry of entries) {
+    const policy = internal.AppSessions_DomainReadModelRegistry.getReconnectPolicy(entry.id)
+    const expectedPolicy = expectedInvalidateIds.has(entry.id) ? 'invalidate' : 'none'
+    assert.equal(policy, expectedPolicy, `Reconnect policy mismatch for ${entry.id}`)
+    if (policy === 'invalidate') ++invalidateCount
+    else ++noneCount
+  }
+  assert.equal(invalidateCount, 31)
+  assert.equal(noneCount, 52)
+
   for (const [id, scope] of EXPECTED_ENTRY_MAP) {
     assert.equal(actualMap.get(id), scope, `Registry entry/scope mismatch for ${id}`)
   }

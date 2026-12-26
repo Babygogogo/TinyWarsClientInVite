@@ -80,16 +80,19 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource",
     "public",
     _roomPlayerInfoController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.JoinableRoomIdArrayResource",
     "public",
     _joinableRoomIdArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MultiFreeRoom_Model_MfrModel.JoinedRoomIdArrayResource",
     "user",
     _joinedRoomIdArrayController,
+    { reconnectPolicy : "invalidate" },
 );
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
