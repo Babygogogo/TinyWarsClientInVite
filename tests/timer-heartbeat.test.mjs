@@ -95,7 +95,7 @@ function createIntervalMock() {
   }
 }
 
-async function createHeartbeatEnv() {
+async function createHeartbeatEnv(extraGlobals = {}) {
   const { MockWebSocket, instances } = createMockWebSocketClass()
   const intervalMock = createIntervalMock()
   let nextTimeoutId = 0
@@ -116,11 +116,13 @@ async function createHeartbeatEnv() {
     clearTimeout: id => {
       timeouts.delete(id)
     },
+    ...extraGlobals,
   })
 
   const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
   const timerProxy = await load(path.join(srcDir, 'timer', 'TimerProxy.ts'))
   const timerModel = await load(path.join(srcDir, 'timer', 'TimerModel.ts'))
+  const compatibility = await load(path.join(srcDir, 'helpers', 'Compatibility.ts'))
   const usersModel = await load(path.join(srcDir, 'users', 'Model.ts'))
   const networkStore = await load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
   const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
@@ -166,6 +168,7 @@ async function createHeartbeatEnv() {
     manager,
     timerProxy,
     timerModel,
+    compatibility,
     usersModel,
     networkStore,
     dispatcher,
@@ -466,6 +469,377 @@ test('Timer_TimerModel uses 9s RPC timeout and ignores stale heartbeat replies a
     await flushMicrotasks()
     assert.equal(timerModel.getServerTimestamp(), 1700001234)
   } finally {
+    uiBridge.resetHandler()
+  }
+})
+
+test('Timer_TimerModel pauses heartbeat on GameHidden and discards in-flight timeout and late replies without disconnecting', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    timeouts,
+    toasts,
+    manager,
+    timerProxy,
+    timerModel,
+    dispatcher,
+    uiBridge,
+    decodeSentHeartbeatCounter,
+    emitServerHeartbeat,
+  } = env
+
+  try {
+    timerProxy.init()
+    timerModel.init()
+    manager.init()
+
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+    emitServerHeartbeat(ws1, 0, 1700000000)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700000000)
+
+    // Send counter=1 in-flight (schedules 9s timeout).
+    intervalMock.fireHeartbeatTick()
+    assert.equal(ws1.sent.length, 2)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent[1]), 1)
+    const inFlightReqId = readRequestId(ws1.sent[1])
+    const inFlightTimeout = [...timeouts.entries()].find(([, entry]) => entry.delay === 9000)
+    assert.ok(inFlightTimeout, 'Expected 9s timeout for in-flight heartbeat')
+
+    // Entering background clears heartbeat interval (duplicate GameHidden is a safe no-op).
+    dispatcher.dispatch('GameHidden')
+    dispatcher.dispatch('GameHidden')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+    // Late reply arriving while hidden must be ignored because generation incremented.
+    emitServerHeartbeat(ws1, 1, 1700000999, inFlightReqId)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700000000)
+
+    // Firing the old 9s timeout callback while hidden must not disconnect or show any toast.
+    inFlightTimeout[1].cb()
+    await flushMicrotasks()
+    assert.deepEqual(toasts, [])
+    assert.equal(instances.length, 1)
+    assert.equal(ws1.closeCalls, 0)
+  } finally {
+    timerModel.resetForTest()
+    uiBridge.resetHandler()
+  }
+})
+
+test('Timer_TimerModel keeps heartbeat counter continuous on GameShown, probes immediately, catches up timestamp, and ignores duplicate GameShown', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    toasts,
+    manager,
+    timerProxy,
+    timerModel,
+    dispatcher,
+    uiBridge,
+    decodeSentHeartbeatCounter,
+    emitServerHeartbeat,
+  } = env
+
+  try {
+    timerProxy.init()
+    timerModel.init()
+    manager.init()
+
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+    emitServerHeartbeat(ws1, 0, 1700000000)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700000000)
+
+    // Case 1: Hide when idle (counter=1 next), then show -> immediately sends counter=1.
+    dispatcher.dispatch('GameHidden')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+    dispatcher.dispatch('GameShown')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+    assert.equal(ws1.sent.length, 2)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent[1]), 1)
+
+    // Duplicate GameShown must not send a duplicate probe or abort the in-flight heartbeat.
+    dispatcher.dispatch('GameShown')
+    assert.equal(ws1.sent.length, 2)
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+
+    emitServerHeartbeat(ws1, 1, 1700000600)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700000600)
+
+    // Case 2: Tick sends counter=2 in-flight, hide interrupts it, show resends counter=2 with new generation.
+    intervalMock.fireHeartbeatTick()
+    assert.equal(ws1.sent.length, 3)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent[2]), 2)
+
+    dispatcher.dispatch('GameHidden')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+    dispatcher.dispatch('GameShown')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+    assert.equal(ws1.sent.length, 4)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent[3]), 2)
+
+    emitServerHeartbeat(ws1, 2, 1700001200)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700001200)
+
+    intervalMock.fireHeartbeatTick()
+    assert.equal(ws1.sent.length, 5)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent[4]), 3)
+    assert.deepEqual(toasts, [])
+    assert.equal(instances.length, 1)
+  } finally {
+    timerModel.resetForTest()
+    uiBridge.resetHandler()
+  }
+})
+
+test('Timer_TimerModel does not probe on GameShown when disconnected while hidden, and resumes cleanly after reconnect', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    timeouts,
+    toasts,
+    manager,
+    timerProxy,
+    timerModel,
+    dispatcher,
+    uiBridge,
+    decodeSentHeartbeatCounter,
+    emitServerHeartbeat,
+  } = env
+
+  try {
+    timerProxy.init()
+    timerModel.init()
+    manager.init()
+
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+    emitServerHeartbeat(ws1, 0, 1700000000)
+    await flushMicrotasks()
+
+    dispatcher.dispatch('GameHidden')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+    // Disconnect while hidden.
+    const sentCountBeforeDisconnect = ws1.sent.length
+    const toastsBeforeDisconnect = toasts.length
+    ws1.readyState = MockWebSocket.CLOSED
+    ws1.emit('close')
+    assert.equal(manager.isConnected(), false)
+
+    // Returning to foreground while disconnected must not start interval or send heartbeat.
+    dispatcher.dispatch('GameShown')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+    assert.equal(ws1.sent.length, sentCountBeforeDisconnect)
+    assert.equal(toasts.length, toastsBeforeDisconnect)
+
+    // Trigger scheduled reconnect timer (1000ms initial backoff).
+    const reconnectTimeout = [...timeouts.entries()].find(([, entry]) => entry.delay === 1000)
+    assert.ok(reconnectTimeout, 'Expected reconnect timeout after close')
+    reconnectTimeout[1].cb()
+    assert.equal(instances.length, 2)
+
+    const ws2 = instances[1]
+    ws2.readyState = MockWebSocket.OPEN
+    ws2.emit('open')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+    assert.equal(ws2.sent.length, 1)
+    assert.equal(decodeSentHeartbeatCounter(ws2.sent[0]), 0)
+  } finally {
+    timerModel.resetForTest()
+    uiBridge.resetHandler()
+  }
+})
+
+test('Timer_TimerModel skips background heartbeat timer when connecting while hidden and probes immediately on GameShown', async () => {
+  // Sub-case A: GameHidden dispatched before WebSocket opens.
+  {
+    const env = await createHeartbeatEnv()
+    const {
+      MockWebSocket,
+      instances,
+      intervalMock,
+      manager,
+      timerProxy,
+      timerModel,
+      dispatcher,
+      uiBridge,
+      decodeSentHeartbeatCounter,
+      emitServerHeartbeat,
+    } = env
+
+    try {
+      timerProxy.init()
+      timerModel.init()
+      manager.init()
+
+      dispatcher.dispatch('GameHidden')
+      const ws1 = instances[0]
+      ws1.readyState = MockWebSocket.OPEN
+      ws1.emit('open')
+
+      assert.equal(ws1.sent.length, 0)
+      assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+      dispatcher.dispatch('GameShown')
+      assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+      assert.equal(ws1.sent.length, 1)
+      assert.equal(decodeSentHeartbeatCounter(ws1.sent[0]), 0)
+
+      emitServerHeartbeat(ws1, 0, 1700002000)
+      await flushMicrotasks()
+      assert.equal(timerModel.getServerTimestamp(), 1700002000)
+    } finally {
+      timerModel.resetForTest()
+      uiBridge.resetHandler()
+    }
+  }
+
+  // Sub-case B: Helpers_Compatibility already reports hidden before Timer_TimerModel.init().
+  {
+    const docListeners = new Map()
+    const winListeners = new Map()
+    const mockDocument = {
+      hidden: true,
+      addEventListener(type, cb) {
+        if (!docListeners.has(type)) docListeners.set(type, new Set())
+        docListeners.get(type).add(cb)
+      },
+      removeEventListener(type, cb) {
+        docListeners.get(type)?.delete(cb)
+      },
+    }
+    const mockWindow = {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      document: mockDocument,
+      addEventListener(type, cb) {
+        if (!winListeners.has(type)) winListeners.set(type, new Set())
+        winListeners.get(type).add(cb)
+      },
+      removeEventListener(type, cb) {
+        winListeners.get(type)?.delete(cb)
+      },
+    }
+    const env = await createHeartbeatEnv({ window: mockWindow, document: mockDocument })
+    const {
+      MockWebSocket,
+      instances,
+      intervalMock,
+      manager,
+      timerProxy,
+      timerModel,
+      compatibility,
+      uiBridge,
+      decodeSentHeartbeatCounter,
+    } = env
+
+    try {
+      compatibility.init()
+      for (const cb of [...(docListeners.get('visibilitychange') ?? [])]) {
+        cb({ hidden: true })
+      }
+      assert.equal(compatibility.getIsGameHidden(), true)
+
+      timerProxy.init()
+      timerModel.init()
+      manager.init()
+
+      const ws1 = instances[0]
+      ws1.readyState = MockWebSocket.OPEN
+      ws1.emit('open')
+      assert.equal(ws1.sent.length, 0)
+      assert.equal(intervalMock.getHeartbeatIntervals().length, 0)
+
+      mockDocument.hidden = false
+      for (const cb of [...(docListeners.get('visibilitychange') ?? [])]) {
+        cb({ hidden: false })
+      }
+      assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+      assert.equal(ws1.sent.length, 1)
+      assert.equal(decodeSentHeartbeatCounter(ws1.sent[0]), 0)
+    } finally {
+      timerModel.resetForTest()
+      compatibility.resetForTest()
+      uiBridge.resetHandler()
+    }
+  }
+})
+
+test('Timer_TimerModel.init() is idempotent and resetForTest() cleans up intervals and notification listeners', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    manager,
+    timerProxy,
+    timerModel,
+    dispatcher,
+    uiBridge,
+    decodeSentHeartbeatCounter,
+    emitServerHeartbeat,
+  } = env
+
+  try {
+    timerProxy.init()
+    timerModel.init()
+    timerModel.init()
+
+    assert.equal(intervalMock.intervals.size, 1)
+    assert.equal([...intervalMock.intervals.values()][0].delay, 1000)
+
+    manager.init()
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+    assert.equal(intervalMock.intervals.size, 2)
+    emitServerHeartbeat(ws1, 0, 1700003000)
+    await flushMicrotasks()
+    assert.equal(timerModel.getServerTimestamp(), 1700003000)
+
+    timerModel.resetForTest()
+    assert.equal(intervalMock.intervals.size, 0)
+    assert.equal(timerModel.getServerTimestamp(), 0)
+
+    // Dispatched lifecycle events after reset must have no effect.
+    const sentBefore = ws1.sent.length
+    dispatcher.dispatch('NetworkConnected')
+    dispatcher.dispatch('GameHidden')
+    dispatcher.dispatch('GameShown')
+    assert.equal(intervalMock.intervals.size, 0)
+    assert.equal(ws1.sent.length, sentBefore)
+
+    // Re-initializing after reset restores normal heartbeat behavior.
+    timerModel.init()
+    assert.equal(intervalMock.intervals.size, 1)
+    assert.equal([...intervalMock.intervals.values()][0].delay, 1000)
+
+    // Simulate a fresh connection after re-init (ws1 was already open when init() ran).
+    dispatcher.dispatch('NetworkConnected')
+    assert.equal(intervalMock.getHeartbeatIntervals().length, 1)
+    assert.equal(ws1.sent.length, sentBefore + 1)
+    assert.equal(decodeSentHeartbeatCounter(ws1.sent.at(-1)), 0)
+  } finally {
+    timerModel.resetForTest()
     uiBridge.resetHandler()
   }
 })

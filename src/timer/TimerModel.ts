@@ -1,5 +1,6 @@
 import {
     Graphics_Constants,
+    Helpers_Compatibility,
     Helpers_FrameScheduler,
     Helpers_Misc,
     Lang_TextType,
@@ -14,24 +15,63 @@ import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/N
 
 const HEARTBEAT_INTERVAL_MS = 10 * 1000;
 
+let _isInitialized          = false;
+let _isConnected            = false;
+let _isGameHidden           = false;
 let _isHeartbeatAnswered    = false;
 let _heartbeatCounter       = 0;
 let _heartbeatGeneration    = 0;
 let _heartbeatIntervalId    : ReturnType<typeof setInterval> | null = null;
+let _serverTimeIntervalId   : ReturnType<typeof setInterval> | null = null;
+let _removeNotifyListeners  : (() => void) | null = null;
 let _serverTimestamp        = 0;
 
 export function init(): void {
-    Notifications_Dispatcher.addEventListeners([
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized = true;
+    _isGameHidden  = Helpers_Compatibility.getIsGameHidden();
+    _isConnected   = Networks_Manager.isConnected();
+
+    _removeNotifyListeners = Notifications_Dispatcher.addEventListeners([
         { type : "NetworkConnected",       callback : _onNotifyNetworkConnected },
         { type : "NetworkDisconnected",    callback : _onNotifyNetworkDisconnected },
+        { type : "GameHidden",             callback : _onNotifyGameHidden },
+        { type : "GameShown",              callback : _onNotifyGameShown },
     ], Timer_TimerModel);
 
-    globalThis.setInterval(() => {
+    _serverTimeIntervalId = globalThis.setInterval(() => {
         if (_serverTimestamp) {
             (++_serverTimestamp);
             Notifications_Dispatcher.dispatch("TimeTick");
         }
     }, 1000);
+}
+
+export function resetForTest(): void {
+    _clearHeartbeatInterval();
+    if (_serverTimeIntervalId != null) {
+        globalThis.clearInterval(_serverTimeIntervalId);
+        _serverTimeIntervalId = null;
+    }
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = null;
+
+    if (_mainTickHandle != null) {
+        _mainTickHandle.cancel();
+        _mainTickHandle = null;
+    }
+    _tickCallbackArray.length = 0;
+
+    _isInitialized       = false;
+    _isConnected         = false;
+    _isGameHidden        = false;
+    _isHeartbeatAnswered = false;
+    _heartbeatCounter    = 0;
+    _heartbeatGeneration = 0;
+    _serverTimestamp     = 0;
+    _frameBeginTime      = 0;
 }
 
 export function getServerTimestamp(): number {
@@ -121,18 +161,46 @@ function _clearHeartbeatInterval(): void {
 }
 
 function _onNotifyNetworkConnected(): void {
+    _isConnected = true;
     _clearHeartbeatInterval();
     ++_heartbeatGeneration;
-    _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
-
     _isHeartbeatAnswered = true;
     _heartbeatCounter    = 0;
-    heartbeat();
+
+    if (!_isGameHidden) {
+        _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
+        heartbeat();
+    }
 }
 
 function _onNotifyNetworkDisconnected(): void {
+    _isConnected = false;
     ++_heartbeatGeneration;
     _clearHeartbeatInterval();
+}
+
+function _onNotifyGameHidden(): void {
+    if (_isGameHidden) {
+        return;
+    }
+    _isGameHidden = true;
+    ++_heartbeatGeneration;
+    _isHeartbeatAnswered = true;
+    _clearHeartbeatInterval();
+}
+
+function _onNotifyGameShown(): void {
+    if (!_isGameHidden) {
+        return;
+    }
+    _isGameHidden = false;
+    if (_isConnected && Networks_Manager.isConnected()) {
+        _clearHeartbeatInterval();
+        ++_heartbeatGeneration;
+        _isHeartbeatAnswered = true;
+        _heartbeatIntervalId = globalThis.setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
+        heartbeat();
+    }
 }
 
 export function updateOnMsgCommonHeartbeat(data: CommonHeartbeatResponse, generation?: number): void {
