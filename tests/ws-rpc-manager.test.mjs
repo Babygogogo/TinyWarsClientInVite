@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -475,5 +476,198 @@ test('request() accepts a pre-built C message instance and mapRpcResult() preser
     assert.deepEqual({ ...mappedDisconnect }, { ok: false, reason: 'disconnected' })
   } finally {
     env.MessageContainer.prototype.toJson = origContainerToJson
+  }
+})
+
+function collectFilesRecursive(dir, predicate, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      collectFilesRecursive(full, predicate, out)
+    } else if (predicate(full)) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+test('Static zeroing guard: client src has zero legacy net/barrier/failed APIs and zero toJson() in network Proxies/Gateways', () => {
+  const tsFiles = collectFilesRecursive(
+    srcDir,
+    f => f.endsWith('.ts') && !f.includes(`${path.sep}proto${path.sep}`),
+  )
+  const forbiddenPatterns = [
+    /Networks_Manager\.send\(/,
+    /Networks_Manager\.addListeners\(/,
+    /Networks_Manager\.removeListeners\(/,
+    /\bregisterBarrierAccessor\b/,
+    /\bupdateOnFailed\w*/,
+    /\bupdateOnRequestFailed\b/,
+    /instanceof\s+MsgMpwCommonHandleBoot\b/,
+    /\bBarrierAccessor\b/,
+  ]
+  const violations = []
+  for (const file of tsFiles) {
+    const content = readFileSync(file, 'utf8')
+    const rel = path.relative(root, file).split(path.sep).join('/')
+    for (const pattern of forbiddenPatterns) {
+      if (pattern.test(content)) {
+        violations.push(`${rel} matched ${pattern}`)
+      }
+    }
+    if (/(?:Proxy|Gateway)\.ts$/.test(rel) && rel !== 'src/singlePlayerWars/LocalGateway.ts') {
+      if (/\.toJson\(/.test(content)) {
+        violations.push(`${rel} contains forbidden .toJson( call`)
+      }
+    }
+  }
+  assert.deepEqual(violations, [])
+})
+
+test('RPC explicit timeout overrides and silentErrorToast match Section 4.2 spec', () => {
+  const assertHasTimeout = (relPath, fnName, timeoutLiteral) => {
+    const source = readFileSync(path.join(root, relPath), 'utf8')
+    const declMatch = source.match(new RegExp(`export\\s+(?:async\\s+)?function\\s+${fnName}\\(`))
+    assert.ok(declMatch?.index != null, `Missing ${fnName} in ${relPath}`)
+    const idx = declMatch.index
+    const nextIdx = source.indexOf('\nexport ', idx + 1)
+    const body = source.slice(idx, nextIdx >= 0 ? nextIdx : source.length)
+    const matchesDirect = body.includes(`timeoutMs : ${timeoutLiteral}`) || body.includes(`timeoutMs: ${timeoutLiteral}`)
+    const constMatch = body.match(/timeoutMs\s*:\s*([A-Z0-9_]+)/)
+    const matchesConst = constMatch != null
+      && new RegExp(`const\\s+${constMatch[1]}\\s*=\\s*${timeoutLiteral}\\b`).test(source)
+    assert.ok(
+      matchesDirect || matchesConst,
+      `Expected ${fnName} in ${relPath} to specify timeoutMs: ${timeoutLiteral}`,
+    )
+  }
+
+  assertHasTimeout('src/timer/TimerProxy.ts', 'reqCommonHeartbeat', '9_000')
+  assertHasTimeout('src/gm/model/GmProxy.ts', 'reqGmUpdateReplayInfo', '120_000')
+  assertHasTimeout('src/users/Proxy.ts', 'reqUserRequestEmailVerificationCode', '60_000')
+  assertHasTimeout('src/users/Proxy.ts', 'reqUserRequestPasswordVerificationCode', '60_000')
+  assertHasTimeout('src/users/Proxy.ts', 'reqUserGetPublicInfoArray', '60_000')
+  assertHasTimeout('src/common/model/CommonProxy.ts', 'reqCommonGetCoStatistics', '60_000')
+  assertHasTimeout('src/normalMap/model/NormalMapProxy.ts', 'reqNormalMapGetBriefDataArray', '60_000')
+  assertHasTimeout('src/normalMap/model/NormalMapProxy.ts', 'reqNormalMapGetAllEnabledBriefDataVersions', '60_000')
+  assertHasTimeout('src/replayWar/model/RwProxy.ts', 'reqReplayGetReplayInfoArray', '60_000')
+  assertHasTimeout('src/replayWar/model/RwProxy.ts', 'reqReplayGetAllInfoVersions', '60_000')
+  assertHasTimeout('src/singlePlayerMode/model/SpmProxy.ts', 'reqSpmGetWarSaveSlotFullDataArray', '60_000')
+  assertHasTimeout('src/campaigns/mains/Gateway.ts', 'reqCampaignGetMapRawDataArray', '60_000')
+  assertHasTimeout('src/rogueLike/mains/Gateway.ts', 'reqRlwGetMapRawDataArray', '60_000')
+  assertHasTimeout('src/mapEditors/models/MeProxy.ts', 'reqMeGetMapDataArray', '60_000')
+  assertHasTimeout('src/chat/Gateway.ts', 'reqGetAllMessages', '60_000')
+  assertHasTimeout('src/multiPlayerWar/model/MpwProxy.ts', 'reqMpwCommonSyncWar', '60_000')
+
+  const mpwSrc = readFileSync(path.join(root, 'src/multiPlayerWar/model/MpwProxy.ts'), 'utf8')
+  const bootIdx = mpwSrc.indexOf('export async function reqMpwCommonHandleBoot(')
+  assert.ok(bootIdx >= 0, 'Missing reqMpwCommonHandleBoot in MpwProxy.ts')
+  const bootBody = mpwSrc.slice(bootIdx, mpwSrc.indexOf('\nexport async function ', bootIdx + 1))
+  assert.match(bootBody, /silentErrorToast\s*:\s*true/)
+})
+
+test('Client registers exact 98 unique push listeners matching server push/broadcast/replyAnd/replyOrPush messages and server has zero legacy send()', () => {
+  const tsFiles = collectFilesRecursive(
+    srcDir,
+    f => f.endsWith('.ts') && !f.includes(`${path.sep}proto${path.sep}`),
+  )
+  const clientPushFiles = new Set()
+  const clientPushMessages = []
+  for (const file of tsFiles) {
+    const content = readFileSync(file, 'utf8')
+    if (!content.includes('addPushListeners(')) continue
+    const rel = path.relative(root, file).split(path.sep).join('/')
+    const matches = [...content.matchAll(/msgCode\s*:\s*Networks_MessageCodes\.MessageCodes\.(Msg\w+)/g)]
+    if (matches.length > 0) {
+      clientPushFiles.add(rel)
+      for (const m of matches) {
+        clientPushMessages.push({ file: rel, msg: m[1] })
+      }
+    }
+  }
+
+  const clientPushSet = new Set(clientPushMessages.map(x => x.msg))
+  assert.equal(clientPushFiles.size, 22, 'Expected push listeners across exactly 22 client files')
+  assert.equal(clientPushMessages.length, 98, 'Expected zero duplicate push message registrations')
+  assert.equal(clientPushSet.size, 98, 'Expected exact 98 unique push messages')
+
+  // Key pure pushes and all 9 login pushes
+  for (const required of [
+    'MsgCommonServerDisconnect',
+    'MsgAtrDeleteRoomByServer',
+    'MsgCampaignGetScore',
+    'MsgMailGetAllMailArray',
+    'MsgMailGetMail',
+    'MsgMmrDeleteRoomByServer',
+    'MsgMpwCommonBroadcastGameStart',
+    'MsgMrrDeleteRoomByServer',
+    'MsgRlwLevelClearValidated',
+    'MsgMmrGetMaxConcurrentCount',
+    'MsgMmrGetBannedNormalMapIdArray',
+    'MsgMmrGetBootTimerDaysRange',
+    'MsgMrrGetMaxConcurrentCount',
+    'MsgMrrGetBannedNormalMapIdArray',
+    'MsgMrrGetBootTimerDaysRange',
+    'MsgBroadcastGetAllMessageIdArray',
+    'MsgMmGetReviewingMaps',
+  ]) {
+    assert.ok(clientPushSet.has(required), `Missing required push listener: ${required}`)
+  }
+
+  const serverRoot = path.resolve(root, '..', 'TinyWarsGameServerCs')
+  if (existsSync(serverRoot)) {
+    const csFiles = collectFilesRecursive(
+      serverRoot,
+      f => f.endsWith('.cs')
+        && !f.includes(`${path.sep}bin${path.sep}`)
+        && !f.includes(`${path.sep}obj${path.sep}`)
+        && !f.includes(`${path.sep}Twgs.MainServer.Tests${path.sep}`),
+    )
+    const oldSendHits = []
+    const serverPushSet = new Set()
+    const unknownSites = []
+    const pushCallRegex = /(?:this\._netService|netService|_netService)\.(push|broadcast|replyAndPushToOtherUserConnections|replyAndPushToOtherUsers|replyAndBroadcastToOthers|replyOrPush)\(/
+    const msgExtractRegex = /(?:createIfNotExists|_encoded|_generateEncoded|\.)(Msg[A-Z]\w+)/g
+
+    for (const file of csFiles) {
+      const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+      const rel = path.relative(serverRoot, file).split(path.sep).join('/')
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        if (/^\s*\/\//.test(line)) continue
+        if (/\b(?:netService|_netService)\.send\(/.test(line)) {
+          oldSendHits.push(`${rel}:${i + 1}`)
+        }
+        if (!pushCallRegex.test(line)) continue
+
+        const lineHits = [...line.matchAll(msgExtractRegex)].map(m => m[1])
+        let msg = lineHits.at(-1) ?? null
+        if (!msg) {
+          for (let j = i; j >= Math.max(0, i - 45); j--) {
+            if (/^\s*\/\//.test(lines[j])) continue
+            const hits = [...lines[j].matchAll(msgExtractRegex)].map(m => m[1]).filter(x => x !== 'MsgCommonError')
+            if (hits.length > 0) {
+              msg = hits.at(-1)
+              break
+            }
+          }
+        }
+        if (msg) serverPushSet.add(msg)
+        else unknownSites.push(`${rel}:${i + 1}`)
+      }
+    }
+
+    const netServiceSrc = readFileSync(path.join(serverRoot, 'Twgs.MainServer', 'src', 'Net', 'NetService.cs'), 'utf8')
+    if (netServiceSrc.includes('MsgCommonServerDisconnect')) {
+      serverPushSet.add('MsgCommonServerDisconnect')
+    }
+
+    assert.deepEqual(oldSendHits, [], 'Server must have zero active legacy netService.send() calls')
+    assert.deepEqual(unknownSites, [], 'Unable to infer Msg* for server push call sites')
+    const missingInClient = [...serverPushSet].filter(m => !clientPushSet.has(m)).sort()
+    const extraInClient = [...clientPushSet].filter(m => !serverPushSet.has(m)).sort()
+    assert.deepEqual(missingInClient, [], `Server pushes missing in client addPushListeners: ${missingInClient.join(', ')}`)
+    assert.deepEqual(extraInClient, [], `Client push listeners not emitted by server: ${extraInClient.join(', ')}`)
+    assert.equal(serverPushSet.size, 98)
   }
 })

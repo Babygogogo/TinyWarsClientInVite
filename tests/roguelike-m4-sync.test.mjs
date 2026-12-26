@@ -36,8 +36,31 @@ const runtime = (async () => {
   let serverTime = 1000
   const sentMessages = []
   const registeredListeners = new Map()
+  const rpcResponders = new Map()
   const dispatched = []
   const storedUserSaves = new Map()
+
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  function createSetterRecorder() {
+    const data = {}
+    const proxy = new Proxy(data, {
+      get(target, prop) {
+        if (typeof prop === 'string' && prop.startsWith('set') && prop.length > 3) {
+          const field = prop[3].toLowerCase() + prop.slice(4)
+          return value => { target[field] = value }
+        }
+        return target[prop]
+      },
+    })
+    return { data, proxy }
+  }
 
   const internal = {
     Egret_Egret: {
@@ -89,14 +112,51 @@ const runtime = (async () => {
         },
       },
     },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
     Networks_Manager: {
-      addListeners(list) {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+      addPushListeners(list) {
         for (const item of list) {
           registeredListeners.set(item.msgCode, item.callback)
         }
+        return () => {
+          for (const item of list) {
+            if (registeredListeners.get(item.msgCode) === item.callback) {
+              registeredListeners.delete(item.msgCode)
+            }
+          }
+        }
       },
-      send(msg) {
-        sentMessages.push(msg)
+      removePushListeners(list) {
+        for (const item of list) {
+          if (registeredListeners.get(item.msgCode) === item.callback) {
+            registeredListeners.delete(item.msgCode)
+          }
+        }
+      },
+      async request(msgName, buildC, options) {
+        let c
+        if (typeof buildC === 'function') {
+          const rec = createSetterRecorder()
+          buildC(rec.proxy)
+          c = rec.data
+        } else {
+          c = buildC
+        }
+        sentMessages.push({ [msgName]: { c }, msgName, c, options })
+        const responder = rpcResponders.get(msgName)
+        if (responder) {
+          return await responder(c, options)
+        }
+        return { ok: false, reason: 'disconnected' }
       },
     },
     Notifications_Dispatcher: {
@@ -141,6 +201,7 @@ const runtime = (async () => {
     proto,
     sentMessages,
     registeredListeners,
+    rpcResponders,
     dispatched,
     storedUserSaves,
     setSelfUserId: id => { selfUserId = id },
@@ -148,44 +209,21 @@ const runtime = (async () => {
   }
 })()
 
-test('LocalData_Utils returns IndexedDB version 9 and Gateway registers all 22 MsgRlw listeners', async () => {
+test('LocalData_Utils returns IndexedDB version 9 and Gateway registers only the 2 MsgRlw push listeners', async () => {
   const { internal, registeredListeners } = await runtime
   assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 9)
 
+  registeredListeners.clear()
   internal.RogueLike_Mains_Gateway.init()
   const codes = internal.Networks_MessageCodes.MessageCodes
-  const expectedNames = [
-    'MsgRlwGetEnabledCampaignIdArray',
-    'MsgRlwGetCampaignInfo',
-    'MsgRlwGetAllMapTimestampArray',
-    'MsgRlwGetMapTimestamp',
-    'MsgRlwGetMapRawDataArray',
-    'MsgRlwGetMapRawData',
-    'MsgRlwGetLeaderboard',
-    'MsgRlwGetUserSaveTimestamps',
-    'MsgRlwGetUserSaveFullData',
-    'MsgRlwStartRun',
-    'MsgRlwAbandonRun',
-    'MsgRlwStartLevel',
-    'MsgRlwSaveWar',
-    'MsgRlwSubmitLevelClear',
-    'MsgRlwConfirmLevelClear',
-    'MsgRlwDiscardPendingLevelClear',
-    'MsgRlwClaimTalentReward',
-    'MsgRlwShopBuyTalent',
-    'MsgRlwShopBuyOwnedTalent',
-    'MsgRlwShopBuyUnitAltTalent',
-    'MsgRlwShopSellTalent',
-    'MsgRlwShopReroll',
-    'MsgRlwLevelClearValidated',
-  ]
-  for (const name of expectedNames) {
-    assert.ok(registeredListeners.has(codes[name]), `Missing listener for ${name}`)
+  assert.equal(registeredListeners.size, 2)
+  for (const name of ['MsgRlwGetMapTimestamp', 'MsgRlwLevelClearValidated']) {
+    assert.ok(registeredListeners.has(codes[name]), `Missing push listener for ${name}`)
   }
 })
 
 test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handles push/confirm/abandon and isolates accounts', async () => {
-  const { internal, proto, sentMessages, dispatched, storedUserSaves, setSelfUserId, registeredListeners } = await runtime
+  const { internal, proto, sentMessages, rpcResponders, dispatched, storedUserSaves, setSelfUserId } = await runtime
   const provider = internal.RogueLike_Mains_Provider
   const gateway = internal.RogueLike_Mains_Gateway
 
@@ -305,13 +343,13 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   assert.equal(storedUserSaves.has(2000101), false)
   assert.equal(sentMessages.some(m => m.MsgRlwGetLeaderboard != null), false)
 
-  // 8. Gateway push helper sanity check
+  // 8. Gateway RPC helper sanity check
   sentMessages.length = 0
-  gateway.reqRlwShopReroll()
+  await gateway.reqRlwShopReroll()
   assert.ok(sentMessages.some(m => m.MsgRlwShopReroll != null))
 
   sentMessages.length = 0
-  gateway.reqRlwShopBuyUnitAltTalent(301)
+  await gateway.reqRlwShopBuyUnitAltTalent(301)
   assert.equal(sentMessages.length, 1)
   assert.equal(sentMessages[0].MsgRlwShopBuyUnitAltTalent?.c?.talentId, 301)
 
@@ -341,12 +379,15 @@ test('Provider synchronizes single-slot WorldSave/WarSave with IndexedDB, handle
   })
   dispatched.length = 0
   gateway.init()
-  const unitAltListener = registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwShopBuyUnitAltTalent)
-  assert.ok(unitAltListener, 'MsgRlwShopBuyUnitAltTalent listener must be registered')
-  await unitAltListener({
-    getErrorCode: () => 0,
-    getWorldSave: () => wsAfterUnitAlt,
-  })
+  rpcResponders.set('MsgRlwShopBuyUnitAltTalent', () => ({
+    ok: true,
+    data: {
+      getErrorCode: () => 0,
+      getWorldSave: () => wsAfterUnitAlt,
+    },
+  }))
+  const unitAltRes = await gateway.reqRlwShopBuyUnitAltTalent(301)
+  assert.equal(unitAltRes.ok, true)
   assert.equal(provider.getCachedWorldSave()?.getGold(), 300)
   assert.equal(provider.getCachedWarSave(), null)
   assert.ok(dispatched.some(d => d.type === 'MsgRlwShopBuyUnitAltTalent'))

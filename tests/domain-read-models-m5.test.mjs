@@ -246,7 +246,24 @@ function assertReadOnlyResource(resource, label) {
 }
 
 function createBaseInternal(serverTimeRef) {
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
   const internal = {
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+    },
     Egret_Egret: {
       setTimeout: () => 0,
       clearTimeout: () => {},
@@ -297,6 +314,7 @@ function createBaseInternal(serverTimeRef) {
     },
     Utils_ServerErrorCode: {
       ServerErrorCode: {
+        Common_RequestTooFrequent_0001: 3,
         NmhRlw_0024: 24,
         RlwValidator_0022: 22,
         GrainUser_Rlw_0047: 47,
@@ -310,33 +328,30 @@ function createBaseInternal(serverTimeRef) {
   return internal
 }
 
-test('Real internal.ts registers all 30 M5 entries with exact scopes and exposes 27 read-only ReadResources', async () => {
+test('Real internal.ts registers all 27 M5 entries with exact scopes and exposes 27 read-only ReadResources', async () => {
   const load = await loadInternalModules()
   const internal = await load(path.join(srcDir, 'internal.ts'))
   const registry = internal.AppSessions_DomainReadModelRegistry
 
   try {
     const expectedEntries = [
-      // Campaigns_Mains_Provider (6 + 1 barrier)
+      // Campaigns_Mains_Provider (6)
       ['Campaigns_Mains_Provider.CampaignInfoResource', 'public'],
       ['Campaigns_Mains_Provider.EnabledCampaignIdArrayResource', 'public'],
       ['Campaigns_Mains_Provider.CampaignLeaderboardResource', 'public'],
       ['Campaigns_Mains_Provider.CampaignMapLeaderboardResource', 'public'],
       ['Campaigns_Mains_Provider.CampaignMapTimestampDictResource', 'public'],
-      ['Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor', 'public'],
       ['Campaigns_Mains_Provider.CampaignMapRawDataResource', 'public'],
       // Campaigns_Managements_Provider (2)
       ['Campaigns_Managements_Provider.AllCampaignIdArrayResource', 'public'],
       ['Campaigns_Managements_Provider.DesigningCampaignIdArrayResource', 'user'],
-      // RogueLike_Mains_Provider (6 + 2 barriers)
+      // RogueLike_Mains_Provider (6)
       ['RogueLike_Mains_Provider.CampaignInfoResource', 'public'],
       ['RogueLike_Mains_Provider.EnabledCampaignIdArrayResource', 'public'],
       ['RogueLike_Mains_Provider.LeaderboardResource', 'public'],
       ['RogueLike_Mains_Provider.LevelMapTimestampDictResource', 'public'],
-      ['RogueLike_Mains_Provider._levelMapRawDataArrayAccessor', 'public'],
       ['RogueLike_Mains_Provider.LevelMapRawDataResource', 'public'],
       ['RogueLike_Mains_Provider.UserSaveResource', 'user'],
-      ['RogueLike_Mains_Provider._userSaveFullDataBarrierAccessor', 'user'],
       // RogueLike_Managements_Provider (2)
       ['RogueLike_Managements_Provider.AllCampaignIdArrayResource', 'public'],
       ['RogueLike_Managements_Provider.DesigningCampaignIdArrayResource', 'user'],
@@ -355,8 +370,11 @@ test('Real internal.ts registers all 30 M5 entries with exact scopes and exposes
       ['Leaderboard_Model_LeaderboardModel.MrwFogRankIndexResource', 'public'],
     ]
 
-    assert.equal(expectedEntries.length, 30)
+    assert.equal(expectedEntries.length, 27)
     const entryMap = new Map(registry.getRegisteredEntries().map(e => [e.id, e.scope]))
+    assert.equal(entryMap.has('Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor'), false)
+    assert.equal(entryMap.has('RogueLike_Mains_Provider._levelMapRawDataArrayAccessor'), false)
+    assert.equal(entryMap.has('RogueLike_Mains_Provider._userSaveFullDataBarrierAccessor'), false)
     for (const [id, scope] of expectedEntries) {
       assert.equal(entryMap.get(id), scope, `Registry scope mismatch for ${id}`)
     }
@@ -404,17 +422,27 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
   const serverTime = { value: 1000 }
   const storeRaw = createMemoryStore2()
   const requests = []
+  const rawArrDeferreds = []
   const internal = createBaseInternal(serverTime)
   internal.Users_Model = { getSelfUserId: () => 42 }
   internal.LocalData_Storage = { StoreCampaignMapRawData: storeRaw }
   internal.Campaigns_Mains_Gateway = {
-    reqCampaignGetCampaignInfo: id => requests.push(['info', id]),
-    reqCampaignGetEnabledCampaignIdArray: () => requests.push(['enabled']),
-    reqCampaignGetCampaignLeaderboard: id => requests.push(['lb', id]),
-    reqCampaignGetCampaignMapLeaderboard: (cid, mid) => requests.push(['mapLb', cid, mid]),
-    reqCampaignGetAllMapTimestampArray: cid => requests.push(['ts', cid]),
-    reqCampaignGetMapRawData: (cid, mid) => requests.push(['raw', cid, mid]),
-    reqCampaignGetMapRawDataArray: (cid, mids) => requests.push(['rawArr', cid, mids]),
+    reqCampaignGetCampaignInfo: id => { requests.push(['info', id]); return new Promise(() => {}) },
+    reqCampaignGetEnabledCampaignIdArray: () => { requests.push(['enabled']); return new Promise(() => {}) },
+    reqCampaignGetCampaignLeaderboard: id => { requests.push(['lb', id]); return new Promise(() => {}) },
+    reqCampaignGetCampaignMapLeaderboard: (cid, mid) => { requests.push(['mapLb', cid, mid]); return new Promise(() => {}) },
+    reqCampaignGetAllMapTimestampArray: cid => {
+      requests.push(['ts', cid])
+      if (cid === 77) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 500 })
+      return new Promise(() => {})
+    },
+    reqCampaignGetMapRawData: (cid, mid) => { requests.push(['raw', cid, mid]); return new Promise(() => {}) },
+    reqCampaignGetMapRawDataArray: (cid, mids) => {
+      requests.push(['rawArr', cid, mids])
+      const d = createDeferred()
+      rawArrDeferreds.push(d)
+      return d.promise
+    },
   }
 
   const run = createVmRunner(internal, {
@@ -475,21 +503,15 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
   assert.equal(notifyB > prevNotifyB, true)
   assert.equal(notifyNeg > prevNotifyNeg, true)
 
-  // 2. Layered IDB fresh hit (0 network) & missing timestamp -> null
+  // 2. Layered IDB fresh hit (0 network, skips empty batch request) & missing timestamp -> null
   requests.length = 0
   const freshMap = createMockMapRawData(100, { campaignId: 1, campaignMapId: 2 })
   await storeRaw.setData(1, 2, freshMap)
-  const tsPromise = campaigns.updateOnMsgCampaignGetAllMapTimestampArray({
+  await campaigns.updateOnMsgCampaignGetAllMapTimestampArray({
     getCampaignId: () => 1,
     getInfoArray: () => [{ getCampaignMapId: () => 2, getTimestamp: () => 100 }],
   })
-  await flushMicrotasks()
-  assert.deepEqual(toPlain(requests), [['rawArr', 1, []]])
-  await campaigns.updateOnMsgCampaignGetMapRawDataArray({
-    getCampaignId: () => 1,
-    getMapRawDataArray: () => [],
-  })
-  await tsPromise
+  assert.deepEqual(toPlain(requests), [])
   // Already hydrated from batch sync!
   assert.equal(campaigns.CampaignMapRawDataResource.getSnapshot({ campaignId: 1, campaignMapId: 2 }).data, freshMap)
 
@@ -497,14 +519,9 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
   internal.AppSessions_DomainReadModelRegistry.resetAllForTest()
   requests.length = 0
   const tsLoad = campaigns.getAllMapTimestampDict(1)
-  campaigns.updateOnMsgCampaignGetAllMapTimestampArray({
+  await campaigns.updateOnMsgCampaignGetAllMapTimestampArray({
     getCampaignId: () => 1,
     getInfoArray: () => [{ getCampaignMapId: () => 2, getTimestamp: () => 100 }],
-  })
-  await flushMicrotasks()
-  await campaigns.updateOnMsgCampaignGetMapRawDataArray({
-    getCampaignId: () => 1,
-    getMapRawDataArray: () => [],
   })
   await tsLoad
   assert.equal(await campaigns.getCampaignMapRawData(1, 2), freshMap)
@@ -523,11 +540,8 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
     getInfoArray: () => [{ getCampaignMapId: () => 7, getTimestamp: () => 200 }],
   })
   await flushMicrotasks()
-  // Simulate returning raw data array with empty then test direct getCampaignMapRawData
-  await campaigns.updateOnMsgCampaignGetMapRawDataArray({
-    getCampaignId: () => 2,
-    getMapRawDataArray: () => [],
-  })
+  // Resolve empty batch result without hydrating map 7 so getCampaignMapRawData exercises stale SWR + single raw fetch
+  rawArrDeferreds.shift().resolve({ ok: true, data: {} })
   await p2
   await ts2Promise
   requests.length = 0
@@ -550,26 +564,21 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
   assert.equal(await rawLoad, newMap)
   assert.equal(campaigns.CampaignMapRawDataResource.getSnapshot({ campaignId: 2, campaignMapId: 7 }).isStale, false)
 
-  // 4. Barrier abort on disconnect
+  // 4. Sub-request failure prevents committing timestamp dict
   const abortedTsPromise = campaigns.updateOnMsgCampaignGetAllMapTimestampArray({
     getCampaignId: () => 5,
     getInfoArray: () => [{ getCampaignMapId: () => 1, getTimestamp: () => 10 }],
   })
   await flushMicrotasks()
-  internal.AppSessions_DomainReadModelRegistry.handleNetworkDisconnected()
-  await abortedTsPromise
+  rawArrDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
+  const abortedTsRes = await abortedTsPromise
+  assert.equal(abortedTsRes.ok, false)
   assert.equal(campaigns.CampaignMapTimestampDictResource.getSnapshot(5).hasData, false)
 
-  // 5. updateOnFailedMsgCampaignGetAllMapTimestampArray fails timestamp resource
-  const failTsPromise = campaigns.getAllMapTimestampDict(77)
-  for (let i = 0; i < 10; ++i) {
-    campaigns.updateOnFailedMsgCampaignGetAllMapTimestampArray({
-      getCampaignId: () => 77,
-      getErrorCode: () => 500,
-    })
-  }
-  assert.equal(await failTsPromise, null)
+  // 5. Timestamp RPC failure fails timestamp resource directly without retry
+  assert.equal(await campaigns.getAllMapTimestampDict(77), null)
   assert.equal(campaigns.CampaignMapTimestampDictResource.getSnapshot(77).status, 'error')
+  assert.equal(campaigns.CampaignMapTimestampDictResource.getSnapshot(77).error?.errorCode, 500)
 
   // 6. Immutable replacement on timestamp single update & enabled campaign toggle & CampaignInfo revision bump
   const prevTsMap = campaigns.CampaignMapTimestampDictResource.getSnapshot(1).data
@@ -660,15 +669,21 @@ test('RogueLike_Mains_Provider supports composite level map keys, UserSaveResour
     StoreRlwMapRawData: storeRaw,
     StoreRlwUserSave: storeSave,
   }
+  const fullSaveDeferreds = []
   internal.RogueLike_Mains_Gateway = {
-    reqRlwGetCampaignInfo: id => requests.push(['info', id]),
-    reqRlwGetEnabledCampaignIdArray: () => requests.push(['enabled']),
-    reqRlwGetLeaderboard: id => requests.push(['lb', id]),
-    reqRlwGetAllMapTimestampArray: id => requests.push(['ts', id]),
-    reqRlwGetMapRawData: (cid, lid) => requests.push(['raw', cid, lid]),
-    reqRlwGetMapRawDataArray: (cid, lids) => requests.push(['rawArr', cid, lids]),
-    reqRlwGetUserSaveTimestamps: () => requests.push(['saveTs']),
-    reqRlwGetUserSaveFullData: (w, war) => requests.push(['saveFull', w, war]),
+    reqRlwGetCampaignInfo: id => { requests.push(['info', id]); return new Promise(() => {}) },
+    reqRlwGetEnabledCampaignIdArray: () => { requests.push(['enabled']); return new Promise(() => {}) },
+    reqRlwGetLeaderboard: id => { requests.push(['lb', id]); return new Promise(() => {}) },
+    reqRlwGetAllMapTimestampArray: id => { requests.push(['ts', id]); return new Promise(() => {}) },
+    reqRlwGetMapRawData: (cid, lid) => { requests.push(['raw', cid, lid]); return new Promise(() => {}) },
+    reqRlwGetMapRawDataArray: (cid, lids) => { requests.push(['rawArr', cid, lids]); return new Promise(() => {}) },
+    reqRlwGetUserSaveTimestamps: () => { requests.push(['saveTs']); return new Promise(() => {}) },
+    reqRlwGetUserSaveFullData: (w, war) => {
+      requests.push(['saveFull', w, war])
+      const d = createDeferred()
+      fullSaveDeferreds.push(d)
+      return d.promise
+    },
   }
 
   class MockWorldSave {
@@ -784,10 +799,33 @@ test('RogueLike_Mains_Provider supports composite level map keys, UserSaveResour
     getWorldSave: () => serverWorld,
     getWarSave: () => null,
   })
+  fullSaveDeferreds.shift().resolve({ ok: true, data: {} })
   await tsSyncPromise
   const loadedSave = await saveLoadPromise
   assert.equal(loadedSave.worldSave, serverWorld)
   assert.equal(rlw.UserSaveResource.getSnapshot(null).data.worldSave, serverWorld)
+
+  // Matching timestamps do NOT trigger saveFull or redundant IDB write (Phase 5 fix)
+  requests.length = 0
+  const writesBeforeMatch = storeSave.writeCalls
+  const matchRes = await rlw.updateOnMsgRlwGetUserSaveTimestamps({
+    getWorldSaveTimestamp: () => 20,
+    getWarSaveTimestamp: () => 0,
+  })
+  assert.equal(matchRes.ok, true)
+  assert.deepEqual(requests, [])
+  assert.equal(storeSave.writeCalls, writesBeforeMatch)
+
+  // Sub-request error propagates cleanly and preserves previous cached save
+  const errSyncPromise = rlw.updateOnMsgRlwGetUserSaveTimestamps({
+    getWorldSaveTimestamp: () => 25,
+    getWarSaveTimestamp: () => 0,
+  })
+  await flushMicrotasks()
+  fullSaveDeferreds.shift().resolve({ ok: false, reason: 'serverError', errorCode: 500 })
+  const errSyncRes = await errSyncPromise
+  assert.deepEqual({ ...errSyncRes }, { ok: false, reason: 'serverError', errorCode: 500 })
+  assert.equal(rlw.getCachedWorldSave(), serverWorld)
 
   // Warm hit: 0 network
   requests.length = 0
@@ -880,13 +918,13 @@ test('AutoTourneys_Mains_Provider freezes snapshots, expires UserArray after 30s
     setIsAutoTourneyNotified: () => {},
   }
   internal.AutoTourneys_Mains_Gateway = {
-    reqAtGetGlobalSettings: () => requests.push(['global']),
-    reqAtGetPhaseInfo: () => requests.push(['phase']),
-    reqAtGetRegistrationInfo: id => requests.push(['reg', id]),
-    reqAtGetTourneyInfo: id => requests.push(['info', id]),
-    reqAtGetFullMapInfo: id => requests.push(['map', id]),
-    reqAtGetFullBracketInfo: id => requests.push(['bracket', id]),
-    reqAtGetUserArray: id => requests.push(['users', id]),
+    reqAtGetGlobalSettings: () => { requests.push(['global']); return new Promise(() => {}) },
+    reqAtGetPhaseInfo: () => { requests.push(['phase']); return new Promise(() => {}) },
+    reqAtGetRegistrationInfo: id => { requests.push(['reg', id]); return new Promise(() => {}) },
+    reqAtGetTourneyInfo: id => { requests.push(['info', id]); return new Promise(() => {}) },
+    reqAtGetFullMapInfo: id => { requests.push(['map', id]); return new Promise(() => {}) },
+    reqAtGetFullBracketInfo: id => { requests.push(['bracket', id]); return new Promise(() => {}) },
+    reqAtGetUserArray: id => { requests.push(['users', id]); return new Promise(() => {}) },
   }
   const run = createVmRunner(internal)
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
@@ -973,9 +1011,13 @@ test('LeaderboardModel routes MrwStd/MrwFog, freezes SpmOverallRankInfo, forward
   const internal = createBaseInternal(serverTime)
   internal.WarTypes_Constants = { WarTypeId: { MrwStd: 1, MrwFog: 2 } }
   internal.Leaderboard_Model_LeaderboardProxy = {
-    reqLbSpmOverallGetTopDataArray: v => requests.push(['top', v]),
-    reqLbSpmOverallGetRankInfo: u => requests.push(['spmRank', u]),
-    reqLbMrwGetRankIndex: (wt, pc, u) => requests.push(['mrw', wt, pc, u]),
+    reqLbSpmOverallGetTopDataArray: v => { requests.push(['top', v]); return new Promise(() => {}) },
+    reqLbSpmOverallGetRankInfo: u => {
+      requests.push(['spmRank', u])
+      if (u === 99) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 404 })
+      return new Promise(() => {})
+    },
+    reqLbMrwGetRankIndex: (wt, pc, u) => { requests.push(['mrw', wt, pc, u]); return new Promise(() => {}) },
   }
   const run = createVmRunner(internal)
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
@@ -1002,14 +1044,10 @@ test('LeaderboardModel routes MrwStd/MrwFog, freezes SpmOverallRankInfo, forward
   assert.ok(Object.isFrozen(rankInfo))
   assert.deepEqual(toPlain(rankInfo), { rankIndex: 2, score: 500 })
 
-  // Failure handler forwards error code
-  const failP = lb.getSpmOverallRankInfo(99)
-  for (let i = 0; i < 10; ++i) {
-    lb.updateOnFailedMsgLbSpmOverallGetRankInfo({ getUserId: () => 99, getErrorCode: () => 404 })
-  }
-  assert.equal(await failP, null)
+  // Failure forwards RPC errorCode directly without retry
+  assert.equal(await lb.getSpmOverallRankInfo(99), null)
   assert.equal(lb.SpmOverallRankInfoResource.getSnapshot(99).status, 'error')
-  assert.equal(lb.SpmOverallRankInfoResource.getSnapshot(99).error, 404)
+  assert.equal(lb.SpmOverallRankInfoResource.getSnapshot(99).error?.errorCode, 404)
 
   // Public scope survives logout, cleared on resetAllForTest
   internal.AppSessions_DomainReadModelRegistry.handleUserLogout()

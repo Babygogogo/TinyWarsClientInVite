@@ -86,6 +86,31 @@ function createMemoryStore2() {
   }
 }
 
+function createMockRpcEnv() {
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  return {
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
+  }
+}
+
 function createVmRunner(internal, extraModules = {}) {
   return (relPath) => {
     const compiled = ts.transpileModule(
@@ -128,7 +153,7 @@ function assertReadOnlyResource(resource, label) {
   assert.equal('abortPending' in resource, false, `${label} must not expose abortPending`)
 }
 
-test('Real internal.ts registers all 26 M4 entries with exact scopes and exposes 24 read-only ReadResources', async () => {
+test('Real internal.ts registers all 24 M4 entries with exact scopes and exposes 24 read-only ReadResources', async () => {
   const load = await loadInternalModules()
   const internal = await load(path.join(srcDir, 'internal.ts'))
   const registry = internal.AppSessions_DomainReadModelRegistry
@@ -159,20 +184,20 @@ test('Real internal.ts registers all 26 M4 entries with exact scopes and exposes
       // AutoTourneys_Rooms_Provider (2)
       ['AutoTourneys_Rooms_Provider.RoomInfoResource', 'public'],
       ['AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource', 'user'],
-      // SpmModel (4 + 1 barrier)
+      // SpmModel (4)
       ['SinglePlayerMode_Model_SpmModel.AllSlotTimestampsResource', 'user'],
-      ['SinglePlayerMode_Model_SpmModel._dataArrayAccessor', 'user'],
       ['SinglePlayerMode_Model_SpmModel.WarSaveSlotFullDataResource', 'user'],
       ['SinglePlayerMode_Model_SpmModel.RankDataResource', 'public'],
       ['SinglePlayerMode_Model_SpmModel.ReplayDataResource', 'public'],
-      // MeModel (2 + 1 barrier)
+      // MeModel (2)
       ['MapEditor_Models_MeModel.AllDataTimestampsResource', 'user'],
-      ['MapEditor_Models_MeModel._dataArrayAccessor', 'user'],
       ['MapEditor_Models_MeModel.MapEditorDataResource', 'user'],
     ]
 
-    assert.equal(expectedEntries.length, 26)
+    assert.equal(expectedEntries.length, 24)
     const entryMap = new Map(registry.getRegisteredEntries().map(e => [e.id, e.scope]))
+    assert.equal(entryMap.has('SinglePlayerMode_Model_SpmModel._dataArrayAccessor'), false)
+    assert.equal(entryMap.has('MapEditor_Models_MeModel._dataArrayAccessor'), false)
     for (const [id, scope] of expectedEntries) {
       assert.equal(entryMap.get(id), scope, `Registry scope mismatch for ${id}`)
     }
@@ -271,6 +296,7 @@ for (const cfg of [
     const modelRef = { current: null }
 
     const internal = {
+      ...createMockRpcEnv(),
       AppSessions_DomainReadModelRegistry: registry,
       AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
       AuxiliaryTypes_ReadResource: readResourceMod,
@@ -279,10 +305,18 @@ for (const cfg of [
       Logger: { warn: () => {}, error: () => {}, assert: () => {} },
       LocalData_Storage: { [cfg.storeName]: store },
       [cfg.proxyAlias]: {
-        [cfg.reqStatic]: (roomId) => calls.static.push(roomId),
-        [cfg.reqPlayer]: (roomId) => calls.player.push(roomId),
-        [cfg.reqJoinable]: () => { ++calls.joinable },
-        [cfg.reqJoined]: () => { ++calls.joined },
+        [cfg.reqStatic]: (roomId) => {
+          calls.static.push(roomId)
+          if (roomId === 30) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 777 })
+          return new Promise(() => {})
+        },
+        [cfg.reqPlayer]: (roomId) => {
+          calls.player.push(roomId)
+          if (roomId === 31) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 888 })
+          return new Promise(() => {})
+        },
+        [cfg.reqJoinable]: () => { ++calls.joinable; return new Promise(() => {}) },
+        [cfg.reqJoined]: () => { ++calls.joined; return new Promise(() => {}) },
       },
       Wars_Constants: {},
       Users_Utils: {},
@@ -324,18 +358,13 @@ for (const cfg of [
     assert.equal(store.map.get(20), netStatic)
     assert.equal(store.writeCalls, 1)
 
-    // 3. Failure handler forwards errorCode
-    const failStaticPromise = model.getRoomStaticInfo(30)
-    await flushMicrotasks()
-    model[cfg.onStaticFail]({ getRoomId: () => 30, getErrorCode: () => 777 })
-    assert.equal(model.RoomStaticInfoResource.getSnapshot(30).error, 777)
-    const failPlayerPromise = model.getRoomPlayerInfo(31)
-    await flushMicrotasks()
-    model[cfg.onPlayerFail]({ getRoomId: () => 31, getErrorCode: () => 888 })
-    assert.equal(model.RoomPlayerInfoResource.getSnapshot(31).error, 888)
-    registry.handleNetworkDisconnected()
-    assert.equal(await failStaticPromise, null)
-    assert.equal(await failPlayerPromise, null)
+    // 3. RPC error result forwards errorCode immediately without retry
+    assert.equal(await model.getRoomStaticInfo(30), null)
+    assert.equal(model.RoomStaticInfoResource.getSnapshot(30).status, 'error')
+    assert.equal(model.RoomStaticInfoResource.getSnapshot(30).error?.errorCode, 777)
+    assert.equal(await model.getRoomPlayerInfo(31), null)
+    assert.equal(model.RoomPlayerInfoResource.getSnapshot(31).status, 'error')
+    assert.equal(model.RoomPlayerInfoResource.getSnapshot(31).error?.errorCode, 888)
 
     // 4. Frozen arrays + shallow copies + public vs user logout isolation
     const playerInfo = { id: 'player-10' }
@@ -451,6 +480,7 @@ for (const cfg of [
     }
 
     const internal = {
+      ...createMockRpcEnv(),
       AppSessions_DomainReadModelRegistry: registry,
       AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
       AuxiliaryTypes_ReadResource: readResourceMod,
@@ -467,8 +497,11 @@ for (const cfg of [
       MultiPlayerRooms_SelfSettings: { SelfSettings: FakeSelfSettings },
       BootTimers_Constants: {},
       [cfg.proxyAlias]: {
-        [cfg.reqRoom]: () => {},
-        [cfg.reqJoined]: () => {},
+        [cfg.reqRoom]: (roomId) => {
+          if (roomId === 99) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 555 })
+          return new Promise(() => {})
+        },
+        [cfg.reqJoined]: () => new Promise(() => {}),
       },
     }
     if (cfg.constantsAlias) {
@@ -598,13 +631,10 @@ for (const cfg of [
     assert.equal(model.RoomInfoResource.getSnapshot(42).data, null)
     assert.equal(await model.getSelfSettings(42), null)
 
-    // Failure forwarding
-    const failPromise = model.getRoomInfo(99)
-    await flushMicrotasks()
-    model[cfg.onRoomFail]({ getRoomId: () => 99, getErrorCode: () => 555 })
-    assert.equal(model.RoomInfoResource.getSnapshot(99).error, 555)
-    registry.handleNetworkDisconnected()
-    assert.equal(await failPromise, null)
+    // Failure forwarding via RPC error result
+    assert.equal(await model.getRoomInfo(99), null)
+    assert.equal(model.RoomInfoResource.getSnapshot(99).status, 'error')
+    assert.equal(model.RoomInfoResource.getSnapshot(99).error?.errorCode, 555)
 
     unsub()
     registry.resetAllForTest()
@@ -627,7 +657,9 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
   let selfUserId = 7
   const calls = { timestamps: 0, slotBatch: [], slot: [], rank: [], replay: [] }
 
+  const batchDeferreds = []
   const internal = {
+    ...createMockRpcEnv(),
     AppSessions_DomainReadModelRegistry: registry,
     AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
     AuxiliaryTypes_ReadResource: readResourceMod,
@@ -646,11 +678,16 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
     Turns_Constants: {},
     Players_Constants: {},
     SinglePlayerMode_Model_SpmProxy: {
-      reqSpmGetAllWarSaveSlotTimestamps: () => { ++calls.timestamps },
-      reqSpmGetWarSaveSlotFullDataArray: (ids) => { calls.slotBatch.push(ids) },
-      reqSpmGetWarSaveSlotFullData: (slotIndex) => { calls.slot.push(slotIndex) },
-      reqSpmGetRankList: (mapId) => { calls.rank.push(mapId) },
-      reqSpmGetReplayData: (rankId) => { calls.replay.push(rankId) },
+      reqSpmGetAllWarSaveSlotTimestamps: () => { ++calls.timestamps; return new Promise(() => {}) },
+      reqSpmGetWarSaveSlotFullDataArray: (ids) => {
+        calls.slotBatch.push(ids)
+        const d = createDeferred()
+        batchDeferreds.push(d)
+        return d.promise
+      },
+      reqSpmGetWarSaveSlotFullData: (slotIndex) => { calls.slot.push(slotIndex); return new Promise(() => {}) },
+      reqSpmGetRankList: (mapId) => { calls.rank.push(mapId); return new Promise(() => {}) },
+      reqSpmGetReplayData: (rankId) => { calls.replay.push(rankId); return new Promise(() => {}) },
     },
     SinglePlayerWars_Constants: {},
     UiBridges_AppUiBridge: {},
@@ -703,6 +740,7 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
       { getSlotIndex: () => 1, getCompressedWarData: () => freshSlot1.warData, getEncodedExtraData: () => freshSlot1.extraData },
     ],
   })
+  batchDeferreds.shift().resolve({ ok: true, data: {} })
   await syncPromise
   assert.equal(slotStore.writeCalls, 1)
 
@@ -764,8 +802,9 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
     getInfoArray: () => [{ getSlotIndex: () => 5, getTimestamp: () => 99 }],
   })
   await flushMicrotasks()
-  registry.handleNetworkDisconnected()
-  await sync2
+  batchDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
+  const sync2Res = await sync2
+  assert.equal(sync2Res.ok, false)
   assert.equal(model.AllSlotTimestampsResource.getSnapshot(null).hasData, false)
 
   selfUserId = null
@@ -823,7 +862,9 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
   }
 
   const slotCalls = []
+  const batchDeferreds = []
   const internal = {
+    ...createMockRpcEnv(),
     AppSessions_DomainReadModelRegistry: registry,
     AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
     AuxiliaryTypes_ReadResource: readResourceMod,
@@ -842,11 +883,15 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
     Turns_Constants: {},
     Players_Constants: {},
     SinglePlayerMode_Model_SpmProxy: {
-      reqSpmGetAllWarSaveSlotTimestamps: () => {},
-      reqSpmGetWarSaveSlotFullDataArray: () => {},
-      reqSpmGetWarSaveSlotFullData: (slotIndex) => slotCalls.push(slotIndex),
-      reqSpmGetRankList: () => {},
-      reqSpmGetReplayData: () => {},
+      reqSpmGetAllWarSaveSlotTimestamps: () => new Promise(() => {}),
+      reqSpmGetWarSaveSlotFullDataArray: () => {
+        const d = createDeferred()
+        batchDeferreds.push(d)
+        return d.promise
+      },
+      reqSpmGetWarSaveSlotFullData: (slotIndex) => { slotCalls.push(slotIndex); return new Promise(() => {}) },
+      reqSpmGetRankList: () => new Promise(() => {}),
+      reqSpmGetReplayData: () => new Promise(() => {}),
     },
     SinglePlayerWars_Constants: {},
     UiBridges_AppUiBridge: {},
@@ -875,6 +920,7 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
   })
   await flushMicrotasks()
   await model.updateOnMsgSpmGetWarSaveSlotFullDataArray({ getSlotDataArray: () => [] })
+  batchDeferreds.shift().resolve({ ok: true, data: {} })
   await syncPromise
 
   // IDB has stale ts=10 for slot 5
@@ -915,8 +961,10 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
 
   const meStore = createMemoryStore2()
   const calls = { timestamps: 0, batch: [], mapData: [] }
+  const batchDeferreds = []
 
   const internal = {
+    ...createMockRpcEnv(),
     AppSessions_DomainReadModelRegistry: registry,
     AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
     AuxiliaryTypes_ReadResource: readResourceMod,
@@ -927,9 +975,14 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
     LocalData_Storage: { StoreMeFullData: meStore },
     MapEditor_Models_MeHelpers: {},
     MapEditor_Models_MeProxy: {
-      reqMeGetAllMapDataTimestamps: () => { ++calls.timestamps },
-      reqMeGetMapDataArray: (ids) => { calls.batch.push(ids) },
-      reqMeGetMapData: (slotIndex) => { calls.mapData.push(slotIndex) },
+      reqMeGetAllMapDataTimestamps: () => { ++calls.timestamps; return new Promise(() => {}) },
+      reqMeGetMapDataArray: (ids) => {
+        calls.batch.push(ids)
+        const d = createDeferred()
+        batchDeferreds.push(d)
+        return d.promise
+      },
+      reqMeGetMapData: (slotIndex) => { calls.mapData.push(slotIndex); return new Promise(() => {}) },
     },
     MapEditor_Models_MeWar: {},
     MapEditors_Constants: {},
@@ -981,6 +1034,7 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   await model.updateOnMsgMeGetMapDataArray({
     getDataArray: () => [makeMsgData(1, 200, 'fresh-1')],
   })
+  batchDeferreds.shift().resolve({ ok: true, data: {} })
   await syncPromise
   assert.equal(meStore.writeCalls, 1)
 
@@ -1042,12 +1096,13 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   await model.updateOnMsgMeGetMapData({ getSlotIndex: () => 2, getData: () => makeMsgData(2, 99, 'fresh-2') })
   assert.equal((await slot2Promise).reviewComment, 'fresh-2')
 
-  // 4. Logout clears all 3 user-scoped entries and aborts pending batch barrier
+  // 4. Logout clears all 2 user-scoped entries and aborts pending batch RPC
   const syncAbort = model.updateOnMsgMeGetAllMapDataTimestamps({
     getInfoArray: () => [{ getSlotIndex: () => 3, getDataTimestamp: () => 500 }],
   })
   await flushMicrotasks()
   registry.handleUserLogout()
+  batchDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
   await syncAbort
   assert.equal(model.AllDataTimestampsResource.getSnapshot(null).status, 'idle')
   assert.equal(model.MapEditorDataResource.getSnapshot(0).status, 'idle')
@@ -1068,6 +1123,7 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
   const slotStore = createMemoryStore2()
   let selfUserId = null
   const batchCalls = []
+  const batchDeferreds = []
   let readAllDeferred = null
   const origGetAll = slotStore.getAllDataDictForKey1.bind(slotStore)
   slotStore.getAllDataDictForKey1 = async (k1) => {
@@ -1078,6 +1134,7 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
   }
 
   const internal = {
+    ...createMockRpcEnv(),
     AppSessions_DomainReadModelRegistry: registry,
     AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
     AuxiliaryTypes_ReadResource: readResourceMod,
@@ -1096,11 +1153,16 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
     Turns_Constants: {},
     Players_Constants: {},
     SinglePlayerMode_Model_SpmProxy: {
-      reqSpmGetAllWarSaveSlotTimestamps: () => {},
-      reqSpmGetWarSaveSlotFullDataArray: (ids) => batchCalls.push(ids),
-      reqSpmGetWarSaveSlotFullData: () => {},
-      reqSpmGetRankList: () => {},
-      reqSpmGetReplayData: () => {},
+      reqSpmGetAllWarSaveSlotTimestamps: () => new Promise(() => {}),
+      reqSpmGetWarSaveSlotFullDataArray: (ids) => {
+        batchCalls.push(ids)
+        const d = createDeferred()
+        batchDeferreds.push(d)
+        return d.promise
+      },
+      reqSpmGetWarSaveSlotFullData: () => new Promise(() => {}),
+      reqSpmGetRankList: () => new Promise(() => {}),
+      reqSpmGetReplayData: () => new Promise(() => {}),
     },
     SinglePlayerWars_Constants: {},
     UiBridges_AppUiBridge: {},
@@ -1146,7 +1208,7 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
   assert.equal(model.WarSaveSlotFullDataResource.getSnapshot(0).hasData, false)
   assert.equal(model.AllSlotTimestampsResource.getSnapshot(null).hasData, false)
 
-  // 3. Switching userId (7 -> 8) while _dataArrayAccessor barrier is pending prevents timestamps commit
+  // 3. Switching userId (7 -> 8) while batch RPC is pending prevents timestamps commit
   selfUserId = 7
   const switchDuringBarrier = model.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
     getInfoArray: () => [{ getSlotIndex: () => 1, getTimestamp: () => 200 }],
@@ -1155,7 +1217,8 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
   assert.deepEqual(toPlain(batchCalls), [[1]])
   selfUserId = 8
   await model.updateOnMsgSpmGetWarSaveSlotFullDataArray({ getSlotDataArray: () => [] })
-  await switchDuringBarrier
+  batchDeferreds.shift().resolve({ ok: true, data: {} })
+  assert.deepEqual({ ...(await switchDuringBarrier) }, { ok: false, reason: 'disconnected' })
   assert.equal(model.AllSlotTimestampsResource.getSnapshot(null).hasData, false)
 
   registry.clearRegistryForTest()
@@ -1173,6 +1236,7 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
   const meStore = createMemoryStore2()
   let selfUserId = null
   const batchCalls = []
+  const batchDeferreds = []
   let readAllDeferred = null
   let rawDataDeferred = null
   const origGetAll = meStore.getAllDataDictForKey1.bind(meStore)
@@ -1221,6 +1285,7 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
   }
 
   const internal = {
+    ...createMockRpcEnv(),
     AppSessions_DomainReadModelRegistry: registry,
     AuxiliaryTypes_CachedDataAccessor: cachedAccessorMod,
     AuxiliaryTypes_ReadResource: readResourceMod,
@@ -1231,9 +1296,14 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
     LocalData_Storage: { StoreMeFullData: meStore },
     MapEditor_Models_MeHelpers: {},
     MapEditor_Models_MeProxy: {
-      reqMeGetAllMapDataTimestamps: () => {},
-      reqMeGetMapDataArray: (ids) => batchCalls.push(ids),
-      reqMeGetMapData: () => {},
+      reqMeGetAllMapDataTimestamps: () => new Promise(() => {}),
+      reqMeGetMapDataArray: (ids) => {
+        batchCalls.push(ids)
+        const d = createDeferred()
+        batchDeferreds.push(d)
+        return d.promise
+      },
+      reqMeGetMapData: () => new Promise(() => {}),
     },
     MapEditor_Models_MeWar: {},
     MapEditors_Constants: {},
@@ -1313,7 +1383,7 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
   assert.equal(model.MapEditorDataResource.getSnapshot(0).hasData, false)
   assert.equal(model.AllDataTimestampsResource.getSnapshot(null).hasData, false)
 
-  // 3. Switching userId (9 -> 10) while _dataArrayAccessor barrier is pending prevents timestamps commit
+  // 3. Switching userId (9 -> 10) while batch RPC is pending prevents timestamps commit
   selfUserId = 9
   const switchDuringBarrier = model.updateOnMsgMeGetAllMapDataTimestamps({
     getInfoArray: () => [{ getSlotIndex: () => 1, getDataTimestamp: () => 200 }],
@@ -1322,7 +1392,8 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
   assert.deepEqual(toPlain(batchCalls), [[1]])
   selfUserId = 10
   await model.updateOnMsgMeGetMapDataArray({ getDataArray: () => [] })
-  await switchDuringBarrier
+  batchDeferreds.shift().resolve({ ok: true, data: {} })
+  assert.deepEqual({ ...(await switchDuringBarrier) }, { ok: false, reason: 'disconnected' })
   assert.equal(model.AllDataTimestampsResource.getSnapshot(null).hasData, false)
 
   // 4. Switching userId during convertMapEditorData in updateOnMsgMeGetMapData prevents memory & IDB write
@@ -1359,8 +1430,8 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
   await arraySwitch
   assert.equal(meStore.writeCalls, writesBeforeArray)
   assert.equal(model.MapEditorDataResource.getSnapshot(3).hasData, false)
-  registry.handleNetworkDisconnected()
-  await pendingTimestamps
+  batchDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
+  assert.deepEqual({ ...(await pendingTimestamps) }, { ok: false, reason: 'disconnected' })
   assert.equal(model.AllDataTimestampsResource.getSnapshot(null).hasData, false)
 
   registry.clearRegistryForTest()

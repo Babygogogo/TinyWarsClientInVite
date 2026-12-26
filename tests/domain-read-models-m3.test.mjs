@@ -76,6 +76,31 @@ function createMemoryStore2() {
   }
 }
 
+function createMockRpcEnv() {
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  return {
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
+  }
+}
+
 function createVmRunner(internal, extraModules = {}) {
   return (relPath) => {
     const compiled = ts.transpileModule(
@@ -118,7 +143,7 @@ function assertReadOnlyResource(resource, label) {
   assert.equal('abortPending' in resource, false, `${label} must not expose abortPending`)
 }
 
-test('Real internal.ts registers all 29 M3 entries with exact scopes and exposes 27 read-only ReadResources', async () => {
+test('Real internal.ts registers all 27 M3 entries with exact scopes and exposes 27 read-only ReadResources', async () => {
   const load = await loadInternalModules()
   const internal = await load(path.join(srcDir, 'internal.ts'))
   const registry = internal.AppSessions_DomainReadModelRegistry
@@ -134,12 +159,11 @@ test('Real internal.ts registers all 29 M3 entries with exact scopes and exposes
       ['GameConfigs_Provider.GameConfigResource', 'public'],
       // Common_Model_CommonModel (1)
       ['Common_Model_CommonModel.CoStatisticsResource', 'public'],
-      // NormalMap_Model_NormalMapModel (6 + 1 barrier)
+      // NormalMap_Model_NormalMapModel (6)
       ['NormalMap_Model_NormalMapModel.MapTagResource', 'public'],
       ['NormalMap_Model_NormalMapModel.ReviewingMapsResource', 'user'],
       ['NormalMap_Model_NormalMapModel.EnabledNormalMapIdSetResource', 'public'],
       ['NormalMap_Model_NormalMapModel.BriefDataVersionResource', 'public'],
-      ['NormalMap_Model_NormalMapModel._briefDataArrayAccessor', 'public'],
       ['NormalMap_Model_NormalMapModel.BriefDataResource', 'public'],
       ['NormalMap_Model_NormalMapModel.RawDataResource', 'public'],
       // MultiPlayerWar_Model_MpwModel (7)
@@ -154,17 +178,18 @@ test('Real internal.ts registers all 29 M3 entries with exact scopes and exposes
       ['WatchWar_Model_WwModel.WatchWarDataResource', 'user'],
       ['WatchWar_Model_WwModel.WatchIncomingInfoResource', 'user'],
       ['WatchWar_Model_WwModel.WatchOutgoingInfoResource', 'user'],
-      // ReplayWar_Model_RwModel (5 + 1 barrier)
+      // ReplayWar_Model_RwModel (5)
       ['ReplayWar_Model_RwModel.ReplaySelfRatingResource', 'user'],
       ['ReplayWar_Model_RwModel.ReplayIdSetResource', 'public'],
       ['ReplayWar_Model_RwModel.InfoVersionResource', 'public'],
-      ['ReplayWar_Model_RwModel._replayInfoArrayAccessor', 'public'],
       ['ReplayWar_Model_RwModel.ReplayInfoResource', 'public'],
       ['ReplayWar_Model_RwModel.ReplayDataResource', 'public'],
     ]
 
-    assert.equal(expectedEntries.length, 29)
+    assert.equal(expectedEntries.length, 27)
     const entryMap = new Map(registry.getRegisteredEntries().map(e => [e.id, e.scope]))
+    assert.equal(entryMap.has('NormalMap_Model_NormalMapModel._briefDataArrayAccessor'), false)
+    assert.equal(entryMap.has('ReplayWar_Model_RwModel._replayInfoArrayAccessor'), false)
     for (const [id, scope] of expectedEntries) {
       assert.equal(entryMap.get(id), scope, `Registry scope mismatch for ${id}`)
     }
@@ -415,7 +440,9 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
     getModifiedTime: () => modifiedTime,
   })
 
+  const briefArrayDeferreds = []
   const internal = {
+    ...createMockRpcEnv(),
     Logger: { warn: () => {} },
     Timer_TimerModel: { getServerTimestamp: () => 200 },
     Utils_ClientErrorCode: { ClientErrorCode: {} },
@@ -427,13 +454,22 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
       StoreNormalMapRawData: rawStore,
     },
     NormalMap_Model_NormalMapProxy: {
-      reqMapGetMapTag: () => {},
-      reqMmGetReviewingMaps: () => { ++requested.reviewing },
-      reqNormalMapGetAllEnabledBriefDataVersions: () => { ++requested.enabledVersions },
-      reqNormalMapGetBriefDataVersion: (id) => { requested.versions.push(id) },
-      reqNormalMapGetBriefDataArray: (ids) => { requested.briefArray.push(ids) },
-      reqNormalMapGetBriefData: (id) => { requested.briefs.push(id) },
-      reqGetMapRawData: (id) => { requested.raws.push(id) },
+      reqMapGetMapTag: () => new Promise(() => {}),
+      reqMmGetReviewingMaps: () => { ++requested.reviewing; return new Promise(() => {}) },
+      reqNormalMapGetAllEnabledBriefDataVersions: () => { ++requested.enabledVersions; return new Promise(() => {}) },
+      reqNormalMapGetBriefDataVersion: (id) => {
+        requested.versions.push(id)
+        if (id === 50) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 501 })
+        return new Promise(() => {})
+      },
+      reqNormalMapGetBriefDataArray: (ids) => {
+        requested.briefArray.push(ids)
+        const d = createDeferred()
+        briefArrayDeferreds.push(d)
+        return d.promise
+      },
+      reqNormalMapGetBriefData: (id) => { requested.briefs.push(id); return new Promise(() => {}) },
+      reqGetMapRawData: (id) => { requested.raws.push(id); return new Promise(() => {}) },
     },
   }
   const extraModules = {
@@ -503,6 +539,7 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   await model.updateOnMsgNormalMapGetBriefDataArray({
     getEncodedBriefDataArray: () => [{ id: 2, dataVersion: 6, modifiedTime: 600 }],
   })
+  briefArrayDeferreds.shift().resolve({ ok: true, data: {} })
   await batchPromise
   assert.equal(model.BriefDataResource.getSnapshot(2).status, 'ready')
   assert.equal(model.BriefDataResource.getSnapshot(2).data.getDataVersion(), 6)
@@ -556,23 +593,21 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   assert.equal(await pRaw2, freshRaw2)
   assert.equal(model.RawDataResource.getSnapshot(2).isStale, false)
 
-  // Barrier abort prevents repopulating EnabledNormalMapIdSetResource
+  // Sub-request failure prevents repopulating EnabledNormalMapIdSetResource
   const batchPromise2 = model.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
     getInfoArray: () => [{ getNormalMapId: () => 99, getDataVersion: () => 1 }],
   })
   await flushMicrotasks()
-  registry.handleNetworkDisconnected()
-  await batchPromise2
+  briefArrayDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
+  const batchRes2 = await batchPromise2
+  assert.equal(batchRes2.ok, false)
   assert.equal(model.EnabledNormalMapIdSetResource.getSnapshot(null).data.has(99), false)
 
-  // Failed handlers forward error codes
+  // RPC error result forwards errorCode directly without retry
   const pBriefErr = model.getBriefData(50)
-  await flushMicrotasks()
-  for (let i = 0; i < 6; ++i) {
-    model.updateOnFailedMsgNormalMapGetBriefDataVersion({ getNormalMapId: () => 50, getErrorCode: () => 501 })
-  }
   assert.equal(await pBriefErr, null)
-  assert.equal(model.BriefDataVersionResource.getSnapshot(50).error, 501)
+  assert.equal(model.BriefDataVersionResource.getSnapshot(50).status, 'error')
+  assert.equal(model.BriefDataVersionResource.getSnapshot(50).error?.errorCode, 501)
 
   // Logout clears user-scoped ReviewingMapsResource while preserving public resources
   model.setMapTag({ tag: 't' })
@@ -613,6 +648,7 @@ test('MpwModel: hydrateStaleLocal false on ongoing/halfway wars, UnitStatistics 
   })
 
   const internal = {
+    ...createMockRpcEnv(),
     Logger: { warn: () => {} },
     Timer_TimerModel: { getServerTimestamp: () => 500 },
     Users_Model: { getSelfUserId: () => selfUserId },
@@ -625,13 +661,17 @@ test('MpwModel: hydrateStaleLocal false on ongoing/halfway wars, UnitStatistics 
     },
     HalfwayReplayWar_Model_HrwModel: { generateExecutedActions: () => [] },
     MultiPlayerWar_Model_MpwProxy: {
-      reqMpwCommonGetJoinedMpwIdArray: () => { ++reqs.joined },
-      reqMpwCommonGetWarTimestamp: (id) => { reqs.timestamps.push(id) },
-      reqMpwCommonGetWarProgressInfo: (id) => { reqs.progress.push(id) },
-      reqMpwCommonContinueWar: (id) => { reqs.ongoing.push(id) },
-      reqMpwCommonGetHalfwayReplayData: (id) => { reqs.halfway.push(id) },
-      reqMpwCommonGetUnitStatistics: (id) => { reqs.unitStats.push(id) },
-      reqMpwCommonGetWarSettings: (id) => { reqs.settings.push(id) },
+      reqMpwCommonGetJoinedMpwIdArray: () => { ++reqs.joined; return new Promise(() => {}) },
+      reqMpwCommonGetWarTimestamp: (id) => { reqs.timestamps.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetWarProgressInfo: (id) => { reqs.progress.push(id); return new Promise(() => {}) },
+      reqMpwCommonContinueWar: (id) => { reqs.ongoing.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetHalfwayReplayData: (id) => { reqs.halfway.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetUnitStatistics: (id) => {
+        reqs.unitStats.push(id)
+        if (id === 12) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 777 })
+        return new Promise(() => {})
+      },
+      reqMpwCommonGetWarSettings: (id) => { reqs.settings.push(id); return new Promise(() => {}) },
     },
     CoopCustomWar_Model_CcwWar: {},
     BootTimers_Constants: {},
@@ -715,16 +755,12 @@ test('MpwModel: hydrateStaleLocal false on ongoing/halfway wars, UnitStatistics 
   assert.equal(await pOngoingAnon, null)
   selfUserId = 100
 
-  // Bugfix check: updateOnFailedMsgMpwCommonGetUnitStatistics targets UnitStatisticsResource (NOT HalfwayReplayDataResource)
+  // Bugfix check: UnitStatistics RPC failure targets UnitStatisticsResource (NOT HalfwayReplayDataResource)
   mpw.updateOnMsgMpwCommonGetWarTimestamp({ getWarId: () => 12, getTimestamp: () => 50 })
   const pUnitErr = mpw.getUnitStatistics(12)
-  await flushMicrotasks()
-  for (let i = 0; i < 6; ++i) {
-    mpw.updateOnFailedMsgMpwCommonGetUnitStatistics({ getWarId: () => 12, getErrorCode: () => 777 })
-  }
   assert.equal(await pUnitErr, null)
   assert.equal(mpw.UnitStatisticsResource.getSnapshot(12).status, 'error')
-  assert.equal(mpw.UnitStatisticsResource.getSnapshot(12).error, 777)
+  assert.equal(mpw.UnitStatisticsResource.getSnapshot(12).error?.errorCode, 777)
   assert.equal(mpw.HalfwayReplayDataResource.getSnapshot(12).status, 'idle')
 
   // WarSettingsResource: immutable IDB hit (0 network) & public lifecycle
@@ -758,6 +794,7 @@ test('WwModel: hydrateStaleLocal false on WatchWarDataResource and legacy war ID
   const reqs = { watch: [], incoming: [], outgoing: [] }
 
   const internal = {
+    ...createMockRpcEnv(),
     Logger: { warn: () => {} },
     Timer_TimerModel: { getServerTimestamp: () => 500 },
     Users_Model: { getSelfUserId: () => 200 },
@@ -768,9 +805,9 @@ test('WwModel: hydrateStaleLocal false on WatchWarDataResource and legacy war ID
       StoreMpwWatchWarData: watchStore,
     },
     WatchWar_Model_WwProxy: {
-      reqWatchContinueWar: (id) => reqs.watch.push(id),
-      reqMpwWatchGetIncomingInfo: (id) => reqs.incoming.push(id),
-      reqMpwWatchGetOutgoingInfo: (id) => reqs.outgoing.push(id),
+      reqWatchContinueWar: (id) => { reqs.watch.push(id); return new Promise(() => {}) },
+      reqMpwWatchGetIncomingInfo: (id) => { reqs.incoming.push(id); return new Promise(() => {}) },
+      reqMpwWatchGetOutgoingInfo: (id) => { reqs.outgoing.push(id); return new Promise(() => {}) },
     },
     Wars_Constants: {},
     Utils_ClientErrorCode: { ClientErrorCode: {} },
@@ -851,7 +888,9 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
     getInfoVersion: () => version,
   })
 
+  const replayInfoArrayDeferreds = []
   const internal = {
+    ...createMockRpcEnv(),
     Logger: { warn: () => {} },
     Timer_TimerModel: { getServerTimestamp: () => 500 },
     GameConfigs_Provider: {},
@@ -862,12 +901,17 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
     },
     NormalMap_Model_NormalMapModel: {},
     ReplayWar_Model_RwProxy: {
-      reqReplayGetSelfRating: (id) => reqs.rating.push(id),
-      reqReplayGetAllInfoVersions: () => { ++reqs.allVersions },
-      reqMsgReplayGetInfoVersion: (id) => reqs.infoVersion.push(id),
-      reqReplayGetReplayInfoArray: (ids) => reqs.infoArray.push(ids),
-      reqReplayGetReplayInfo: (id) => reqs.info.push(id),
-      reqReplayGetData: (id) => reqs.data.push(id),
+      reqReplayGetSelfRating: (id) => { reqs.rating.push(id); return new Promise(() => {}) },
+      reqReplayGetAllInfoVersions: () => { ++reqs.allVersions; return new Promise(() => {}) },
+      reqMsgReplayGetInfoVersion: (id) => { reqs.infoVersion.push(id); return new Promise(() => {}) },
+      reqReplayGetReplayInfoArray: (ids) => {
+        reqs.infoArray.push(ids)
+        const d = createDeferred()
+        replayInfoArrayDeferreds.push(d)
+        return d.promise
+      },
+      reqReplayGetReplayInfo: (id) => { reqs.info.push(id); return new Promise(() => {}) },
+      reqReplayGetData: (id) => { reqs.data.push(id); return new Promise(() => {}) },
     },
     ReplayWar_Model_RwWar: {},
   }
@@ -917,6 +961,7 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   await rw.updateOnMsgReplayGetReplayInfoArray({
     getEncodedReplayInfoArray: () => [{ id: 2, version: 2 }],
   })
+  replayInfoArrayDeferreds.shift().resolve({ ok: true, data: {} })
   await batchPromise
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).status, 'ready')
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).data.getInfoVersion(), 2)
@@ -955,13 +1000,14 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   rw.updateOnMsgReplayGetSelfRating({ getReplayId: () => 1, getRating: () => 9 })
   assert.equal(rw.ReplaySelfRatingResource.getSnapshot(1).data, 9)
 
-  // Barrier abort prevents repopulating ReplayIdSetResource
+  // Sub-request failure prevents repopulating ReplayIdSetResource
   const batchPromise2 = rw.updateOnMsgReplayGetAllInfoVersions({
     getInfoArray: () => [{ getReplayId: () => 77, getInfoVersion: () => 1 }],
   })
   await flushMicrotasks()
-  registry.handleNetworkDisconnected()
-  await batchPromise2
+  replayInfoArrayDeferreds.shift().resolve({ ok: false, reason: 'disconnected' })
+  const batchRes2 = await batchPromise2
+  assert.equal(batchRes2.ok, false)
   assert.equal(rw.ReplayIdSetResource.getSnapshot(null).data.has(77), false)
 
   // Logout clears ReplaySelfRatingResource and preserves public resources

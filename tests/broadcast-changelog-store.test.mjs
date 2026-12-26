@@ -27,12 +27,37 @@ test('Broadcasts_Store and Broadcasts_Provider.MessageDataResource obey immutabl
     { id: 'Broadcasts_Provider.MessageDataResource', scope: 'public' },
   )
 
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
   const requestedIds = []
   let serverTime = 150
   const internal = {
     Logger: { warn: () => {} },
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
     Broadcasts_Gateway: {
-      reqBroadcastGetMessageData: (id) => { requestedIds.push(id) },
+      reqBroadcastGetMessageData: (id) => {
+        if (id === 40) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 1234 })
+        if (id === 41) return Promise.resolve({ ok: false, reason: 'timeout' })
+        requestedIds.push(id)
+        return new Promise(() => {})
+      },
     },
     Timer_TimerModel: {
       getServerTimestamp: () => serverTime,
@@ -122,32 +147,21 @@ test('Broadcasts_Store and Broadcasts_Provider.MessageDataResource obey immutabl
   assert.equal(Broadcasts_Provider.MessageDataResource.getSnapshot(10).status, 'ready')
   assert.deepEqual([...await Broadcasts_Provider.getOngoingMessageIdArray()], [10])
 
-  // updateOnFailedMsgBroadcastGetMessageData forwards errorCode to snapshot.error and falls back to Error when missing.
+  // RPC errors forward errorCode / reason directly to snapshot.error without retry.
   const pErrCode = Broadcasts_Provider.getMessageData(40)
-  for (let i = 0; i < 6; ++i) {
-    Broadcasts_Provider.updateOnFailedMsgBroadcastGetMessageData({
-      getMessageId: () => 40,
-      getErrorCode: () => 1234,
-    })
-  }
   assert.equal(await pErrCode, null)
   const errSnap = Broadcasts_Provider.MessageDataResource.getSnapshot(40)
   assert.equal(errSnap.status, 'error')
-  assert.equal(errSnap.error, 1234)
+  assert.equal(errSnap.error?.name, 'RpcError')
+  assert.equal(errSnap.error?.errorCode, 1234)
   assert.equal(errSnap.isFetching, false)
 
   const pErrFallback = Broadcasts_Provider.getMessageData(41)
-  for (let i = 0; i < 6; ++i) {
-    Broadcasts_Provider.updateOnFailedMsgBroadcastGetMessageData({
-      getMessageId: () => 41,
-      getErrorCode: () => null,
-    })
-  }
   assert.equal(await pErrFallback, null)
   const fallbackSnap = Broadcasts_Provider.MessageDataResource.getSnapshot(41)
   assert.equal(fallbackSnap.status, 'error')
-  assert.equal(fallbackSnap.error?.name, 'Error')
-  assert.match(fallbackSnap.error?.message ?? '', /request failed after retries/)
+  assert.equal(fallbackSnap.error?.name, 'RpcError')
+  assert.equal(fallbackSnap.error?.reason, 'timeout')
   assert.equal(fallbackSnap.isFetching, false)
 
   // Disconnect aborts pending MessageDataResource request and preserves loaded public data.

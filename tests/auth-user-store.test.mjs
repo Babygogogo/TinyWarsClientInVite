@@ -368,12 +368,32 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     '../proto/schema/CommonProto/User/UserWarStatistics/UserCawStatistics.ts': { UserCawStatistics },
   }
 
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
   let publicInfoReqCount = 0
   let briefInfoReqCount = 0
   let onlineStateReqCount = 0
   const win = { GAME_VERSION: 'Test' }
   const internal = {
     Logger: { warn: () => {} },
+    Networks_Manager: {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+    },
+    Utils_ServerErrorCode: {
+      ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
+    },
     AutoTourneys_Constants: { Common: { PlayersCountUnneutral: 2 } },
     Chat_Gateway: {
       reqGetAllMessages: () => {},
@@ -416,9 +436,21 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       getServerTimestamp: () => 1000,
     },
     Users_Proxy: {
-      reqUserGetPublicInfo: () => { ++publicInfoReqCount },
-      reqUserGetBriefInfo: () => { ++briefInfoReqCount },
-      reqUserGetOnlineState: () => { ++onlineStateReqCount },
+      reqUserGetPublicInfo: userId => {
+        ++publicInfoReqCount
+        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 401 })
+        return new Promise(() => {})
+      },
+      reqUserGetBriefInfo: userId => {
+        ++briefInfoReqCount
+        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 402 })
+        return new Promise(() => {})
+      },
+      reqUserGetOnlineState: userId => {
+        ++onlineStateReqCount
+        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 403 })
+        return new Promise(() => {})
+      },
     },
     WatchWar_Model_WwProxy: {
       reqMpwWatchRequestedWarIdArray: () => {},
@@ -912,19 +944,14 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       favoriteReplayIdArray: [],
     })
 
-    // Failed handlers forward error codes into resource snapshots.
+    // RPC error results forward error codes into resource snapshots immediately (no retries for non-0001 errors).
     const pPubErr = usersModel.getUserPublicInfo(91)
     const pBriefErr = usersModel.getUserBriefInfo(91)
     const pOnlineErr = usersModel.getUserOnlineState(91)
-    for (let i = 0; i < 6; ++i) {
-      usersModel.updateOnFailedMsgUserGetPublicInfo({ getUserId: () => 91, getErrorCode: () => 401 })
-      usersModel.updateOnFailedMsgUserGetBriefInfo({ getUserId: () => 91, getErrorCode: () => 402 })
-      usersModel.updateOnFailedMsgUserGetOnlineState({ getUserId: () => 91, getErrorCode: () => 403 })
-    }
     assert.deepEqual(await Promise.all([pPubErr, pBriefErr, pOnlineErr]), [null, null, null])
-    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(91).error, 401)
-    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(91).error, 402)
-    assert.equal(usersModel.UserOnlineStateResource.getSnapshot(91).error, 403)
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(91).error?.errorCode, 401)
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(91).error?.errorCode, 402)
+    assert.equal(usersModel.UserOnlineStateResource.getSnapshot(91).error?.errorCode, 403)
 
     // resetAllForTest clears public user resources.
     registry.resetAllForTest()

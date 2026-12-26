@@ -384,35 +384,30 @@ test('NetMessageDispatcher isolates synchronous throws and async rejections with
   }
 })
 
-test('SpmProxy._onMsgSpmGetAllWarSaveSlotTimestamps awaits model update before dispatching notification and isolates rejection', async () => {
+test('SpmProxy.reqSpmGetAllWarSaveSlotTimestamps awaits model update before dispatching notification and propagates sync failure', async () => {
   const { MockWebSocket, instances } = createMockWebSocketClass()
-  const { mockConsole, calls } = createMockConsole()
+  const { mockConsole } = createMockConsole()
   const load = await loadInternalModules({
     WebSocket: MockWebSocket,
     Uint8Array: globalThis.Uint8Array,
     ArrayBuffer: globalThis.ArrayBuffer,
     navigator: desktopNavigator,
-    window: { URL, Number, GAME_VERSION: 'Test', CLIENT_VERSION: 'DEVELOP', console: mockConsole },
+    window: { URL, Number, GAME_VERSION: 'Test', console: mockConsole },
   })
 
   const manager = await load(path.join(srcDir, 'networks', 'Manager.ts'))
-  const messageCodes = await load(path.join(srcDir, 'networks', 'MessageCodes.ts'))
   const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
   const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
   const { ServerErrorCode } = await load(path.join(srcDir, 'utils', 'ServerErrorCode.ts'))
 
   const deferredQueue = []
   const updateCalls = []
-  const failedCalls = []
   const spmModelMock = {
     updateOnMsgSpmGetAllWarSaveSlotTimestamps: data => {
       updateCalls.push(data)
       const deferred = deferredQueue.shift()
       assert.ok(deferred, 'Expected a prepared deferred promise')
       return deferred.promise
-    },
-    updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps: data => {
-      failedCalls.push(data)
     },
   }
 
@@ -434,7 +429,6 @@ test('SpmProxy._onMsgSpmGetAllWarSaveSlotTimestamps awaits model update before d
     Helpers_Gzip: {},
     Helpers_Misc: {},
     Networks_Manager: manager,
-    Networks_MessageCodes: messageCodes,
     Notifications_Dispatcher: dispatcher,
     SinglePlayerMode_Model_SpmModel: spmModelMock,
     SinglePlayerWars_ProviderForDualWars: {},
@@ -470,54 +464,55 @@ test('SpmProxy._onMsgSpmGetAllWarSaveSlotTimestamps awaits model update before d
     ws.readyState = MockWebSocket.OPEN
     ws.emit('open')
 
-    // 1. Ordering case: notification waits until updateOnMsgSpmGetAllWarSaveSlotTimestamps resolves.
+    // 1. Ordering case: notification waits until updateOnMsgSpmGetAllWarSaveSlotTimestamps resolves ok.
     const d1 = createDeferred()
     deferredQueue.push(d1)
     const okBytes = MessageContainer.fromJson({
       MsgSpmGetAllWarSaveSlotTimestamps: { s: { infoArray: [{ slotIndex: 3, timestamp: 12345 }] } },
     }).encode()
-    ws.emit('message', { data: toArrayBuffer(okBytes) })
+    const p1 = spmProxyMod.namespace.reqSpmGetAllWarSaveSlotTimestamps()
+    ws.emit('message', { data: toArrayBuffer(okBytes, readRequestId(ws.sent.at(-1))) })
 
     await flushAsync()
     assert.equal(updateCalls.length, 1)
     assert.equal(notifications.length, 0)
 
-    d1.resolve()
-    await flushAsync()
+    d1.resolve({ ok: true, data: new Map() })
+    const r1 = await p1
+    assert.equal(r1.ok, true)
     assert.equal(notifications.length, 1)
     assert.equal(notifications[0].msg, updateCalls[0])
     assert.equal(notifications[0].msg.getInfoArray()[0].getSlotIndex(), 3)
 
-    // 2. Rejection isolation case: rejected update does not dispatch notification or trigger unhandledRejection.
+    // 2. Sub-sync failure case: does not dispatch notification and returns the failure RpcResult.
     const d2 = createDeferred()
-    const rejectErr = new Error('spm update failed')
     deferredQueue.push(d2)
-    ws.emit('message', { data: toArrayBuffer(okBytes) })
+    const p2 = spmProxyMod.namespace.reqSpmGetAllWarSaveSlotTimestamps()
+    ws.emit('message', { data: toArrayBuffer(okBytes, readRequestId(ws.sent.at(-1))) })
 
     await flushAsync()
     assert.equal(updateCalls.length, 2)
     assert.equal(notifications.length, 1)
 
-    d2.reject(rejectErr)
-    await flushAsync()
+    d2.resolve({ ok: false, reason: 'disconnected' })
+    const r2 = await p2
+    assert.deepEqual({ ...r2 }, { ok: false, reason: 'disconnected' })
     assert.equal(notifications.length, 1)
     assert.equal(unhandled.length, 0)
-    assert.equal(
-      calls.error.some(args => args[0] === '[NetMessageDispatcher] Async listener error for MsgSpmGetAllWarSaveSlotTimestamps:' && args[1] === rejectErr),
-      true,
-    )
 
-    // 3. Error-code case: delegates to updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps and skips notification.
+    // 3. Error-code case: skips model update and notification, resolves serverError RpcResult.
     const errBytes = MessageContainer.fromJson({
       MsgSpmGetAllWarSaveSlotTimestamps: {
         s: { errorCode: ServerErrorCode.ExeUserLogin_DoExecute_0001, infoArray: [] },
       },
     }).encode()
-    ws.emit('message', { data: toArrayBuffer(errBytes) })
+    const p3 = spmProxyMod.namespace.reqSpmGetAllWarSaveSlotTimestamps()
+    ws.emit('message', { data: toArrayBuffer(errBytes, readRequestId(ws.sent.at(-1))) })
 
-    await flushAsync()
-    assert.equal(failedCalls.length, 1)
-    assert.equal(failedCalls[0].getErrorCode(), ServerErrorCode.ExeUserLogin_DoExecute_0001)
+    const r3 = await p3
+    assert.equal(r3.ok, false)
+    assert.equal(r3.reason, 'serverError')
+    assert.equal(r3.errorCode, ServerErrorCode.ExeUserLogin_DoExecute_0001)
     assert.equal(updateCalls.length, 2)
     assert.equal(notifications.length, 1)
   } finally {

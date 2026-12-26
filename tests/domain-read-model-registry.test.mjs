@@ -64,40 +64,29 @@ test('register validates ids, rejects duplicates, returns frozen snapshots, and 
   }
 })
 
-test('registerReadResource and registerBarrierAccessor enforce public vs user lifecycle matrix and keep registrations on resetAllForTest', async () => {
+test('registerReadResource enforces public vs user lifecycle matrix and keeps registrations on resetAllForTest', async () => {
   registry.clearRegistryForTest()
   try {
-    const pubCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ reqData: () => {} }) })
-    const userCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ reqData: () => {} }) })
-    const pubBarrier = new CachedDataAccessor({ reqData: () => {} })
-    const userBarrier = new CachedDataAccessor({ reqData: () => {} })
+    assert.equal('registerBarrierAccessor' in registry, false)
+    const pubCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }) })
+    const userCtrl = createMemoryReadResource({ accessor: new CachedDataAccessor({ fetchData: () => new Promise(() => {}) }) })
 
     registry.registerReadResource('pub.res', 'public', pubCtrl)
     registry.registerReadResource('user.res', 'user', userCtrl)
-    registry.registerBarrierAccessor('pub.barrier', 'public', pubBarrier)
-    registry.registerBarrierAccessor('user.barrier', 'user', userBarrier)
 
     // Populate caches and start pending requests
     pubCtrl.setData('k', 'pub-data')
     userCtrl.setData('k', 'user-data')
-    pubBarrier.setData(null, true)
-    userBarrier.setData(null, true)
 
     const pubPending = pubCtrl.resource.load('k', true)
     const userPending = userCtrl.resource.load('k', true)
-    const pubBarrierPending = pubBarrier.getData(null, true)
-    const userBarrierPending = userBarrier.getData(null, true)
 
     // Disconnect: abort all pending, preserve all cached data
     registry.handleNetworkDisconnected()
     assert.equal(await pubPending, null)
     assert.equal(await userPending, null)
-    assert.equal(await pubBarrierPending, null)
-    assert.equal(await userBarrierPending, null)
     assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-data')
     assert.equal(userCtrl.resource.getSnapshot('k').data, 'user-data')
-    assert.equal(pubBarrier.getEntrySnapshot(null).data, true)
-    assert.equal(userBarrier.getEntrySnapshot(null).data, true)
 
     // Logout: abort all pending; clear user scope; preserve public scope
     const pubPending2 = pubCtrl.resource.load('k', true)
@@ -106,21 +95,15 @@ test('registerReadResource and registerBarrierAccessor enforce public vs user li
     assert.equal(await pubPending2, null)
     assert.equal(await userPending2, null)
     assert.equal(pubCtrl.resource.getSnapshot('k').data, 'pub-data')
-    assert.equal(pubBarrier.getEntrySnapshot(null).data, true)
     assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
     assert.equal(userCtrl.resource.getSnapshot('k').hasData, false)
-    assert.equal(userBarrier.getEntrySnapshot(null).status, 'idle')
-    assert.equal(userBarrier.getEntrySnapshot(null).hasData, false)
 
     // resetAllForTest: clears both public & user, preserves registrations
     userCtrl.setData('k', 'user-data-2')
-    userBarrier.setData(null, true)
     registry.resetAllForTest()
     assert.equal(pubCtrl.resource.getSnapshot('k').status, 'idle')
-    assert.equal(pubBarrier.getEntrySnapshot(null).status, 'idle')
     assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
-    assert.equal(userBarrier.getEntrySnapshot(null).status, 'idle')
-    assert.equal(registry.getRegisteredEntries().length, 4)
+    assert.equal(registry.getRegisteredEntries().length, 2)
   } finally {
     registry.clearRegistryForTest()
   }

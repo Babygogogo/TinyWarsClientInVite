@@ -14,14 +14,61 @@ const timerApi = {
   setTimeout: (...args) => globalThis.setTimeout(...args),
   clearTimeout: id => globalThis.clearTimeout(id),
 }
+const sockets = []
+class MockWebSocket {
+  static CONNECTING = 0
+  static OPEN = 1
+  static CLOSING = 2
+  static CLOSED = 3
+
+  constructor(url, protocols) {
+    this.url = url
+    this.protocols = protocols
+    this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
+    this.binaryType = ''
+    this.readyState = MockWebSocket.CONNECTING
+    this.listeners = new Map()
+    sockets.push(this)
+  }
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+    this.listeners.get(type).add(listener)
+  }
+  removeEventListener(type, listener) {
+    this.listeners.get(type)?.delete(listener)
+  }
+  send() {}
+  close() {
+    this.readyState = MockWebSocket.CLOSED
+  }
+  emit(type, event = {}) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event)
+    }
+  }
+}
+
 const load = await loadInternalModules({
+  WebSocket: MockWebSocket,
+  Uint8Array: globalThis.Uint8Array,
+  ArrayBuffer: globalThis.ArrayBuffer,
   console: mockConsole,
-  window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console: mockConsole },
+  window: { URL, Number, GAME_VERSION: 'Test', CLIENT_VERSION: 'DEVELOP', console: mockConsole },
   setTimeout: (...args) => timerApi.setTimeout(...args),
   clearTimeout: id => timerApi.clearTimeout(id),
 })
 const { CachedDataAccessor } = await load(path.join(root, 'src', 'auxiliaryTypes', 'CachedDataAccessor.ts'))
 const { createMemoryReadResource, createLayeredReadResource } = await load(path.join(root, 'src', 'auxiliaryTypes', 'ReadResource.ts'))
+const manager = await load(path.join(root, 'src', 'networks', 'Manager.ts'))
+const { ServerErrorCode } = await load(path.join(root, 'src', 'utils', 'ServerErrorCode.ts'))
+
+function ensureConnected() {
+  manager.init()
+  const ws = sockets.at(-1)
+  ws.readyState = MockWebSocket.OPEN
+  ws.emit('open')
+  return ws
+}
 
 function createDeferred() {
   let resolve
@@ -63,7 +110,10 @@ async function flushMicrotasks(count = 4) {
 test('memory ReadResource shares frozen idle snapshot, deduplicates load, and forwards composite normalizeKey + normalizeData', async () => {
   const requests = []
   const accessor = new CachedDataAccessor({
-    reqData: key => requests.push(key),
+    fetchData: key => {
+      requests.push(key)
+      return new Promise(() => {})
+    },
   })
   const controller = createMemoryReadResource({
     accessor,
@@ -111,6 +161,7 @@ test('memory ReadResource shares frozen idle snapshot, deduplicates load, and fo
 })
 
 test('memory ReadResource handles retry exhaustion, abortPending (single/null/all), clearMemory notification control, and ensureLoaded', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t, 100)
   warnMessages.length = 0
   const unhandled = []
@@ -122,19 +173,29 @@ test('memory ReadResource handles retry exhaustion, abortPending (single/null/al
     const accessor = new CachedDataAccessor({
       maxRetryCount: 1,
       retryDelayMs: 100,
-      reqData: key => requests.push(key),
+      fetchData: key => {
+        requests.push(key)
+        if (key === 'fail-key') {
+          return Promise.resolve({
+            ok: false,
+            reason: 'serverError',
+            errorCode: ServerErrorCode.Common_RequestTooFrequent_0001,
+          })
+        }
+        return new Promise(() => {})
+      },
     })
     const controller = createMemoryReadResource({ accessor })
     const res = controller.resource
 
     // Retry exhaustion resolves null (never rejects)
     const failing = res.load('fail-key')
-    controller.updateOnRequestFailed('fail-key', new Error('e1'))
+    await flushMicrotasks()
     assert.equal(timers.size, 1)
     fire()
-    controller.updateOnRequestFailed('fail-key', new Error('e2'))
     assert.equal(await failing, null)
     assert.equal(res.getSnapshot('fail-key').status, 'error')
+    assert.equal(res.getSnapshot('fail-key').error?.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
 
     // abortPending with null key only aborts null key
     const pNull = res.load(null)
@@ -180,17 +241,18 @@ test('memory ReadResource handles retry exhaustion, abortPending (single/null/al
     assert.equal(requests.length, reqCountBefore + 2)
     controller.abortPending(undefined, 'reset')
 
-    // Synchronous throw in reqData does not reject load() or cause unhandledRejection
+    // Synchronous throw in fetchData does not reject load() or cause unhandledRejection
     const throwingController = createMemoryReadResource({
       accessor: new CachedDataAccessor({
-        reqData: () => { throw new Error('sync boom') },
+        fetchData: () => { throw new Error('sync boom') },
       }),
     })
     assert.equal(await throwingController.resource.load('boom'), null)
+    assert.equal(throwingController.resource.getSnapshot('boom').status, 'error')
+    assert.equal(throwingController.resource.getSnapshot('boom').error?.message, 'sync boom')
     throwingController.resource.ensureLoaded('boom')
     await flushMicrotasks()
     assert.deepEqual(unhandled, [])
-    assert.ok(warnMessages.length >= 1)
   } finally {
     process.off('unhandledRejection', onUnhandled)
   }
@@ -205,9 +267,10 @@ test('layered ReadResource: fresh memory hit, missing version short-circuit, and
   let nextVersion = 2
   const localStore = new Map([[1, { v: 2, name: 'v2-local' }]])
   const accessor = new CachedDataAccessor({
-    reqData: key => {
+    fetchData: key => {
       ++netCalls
       queueMicrotask(() => controller.setData(key, { v: nextVersion, name: `net-${key}` }))
+      return new Promise(() => {})
     },
   })
   const controller = createLayeredReadResource({
@@ -273,9 +336,10 @@ test('layered ReadResource: fresh memory hit, missing version short-circuit, and
   let fallthroughRead = 0
   const fallthroughCtrl = createLayeredReadResource({
     accessor: new CachedDataAccessor({
-      reqData: key => {
+      fetchData: key => {
         ++fallthroughNet
         queueMicrotask(() => fallthroughCtrl.setData(key, 'from-net'))
+        return new Promise(() => {})
       },
     }),
     returnNullOnMissingVersion: false,
@@ -296,9 +360,10 @@ test('layered ReadResource: fresh memory hit, missing version short-circuit, and
   let immWrite = 0
   const immCtrl = createLayeredReadResource({
     accessor: new CachedDataAccessor({
-      reqData: key => {
+      fetchData: key => {
         ++immNet
         queueMicrotask(() => immCtrl.setData(key, 'imm-net'))
+        return new Promise(() => {})
       },
     }),
     readLocal: async key => (key === 10 ? 'imm-local' : null),
@@ -318,9 +383,10 @@ test('layered ReadResource: hydrateStaleLocal true vs false, SWR abort keeps old
     const history = []
     const persisted = []
     const accessor = new CachedDataAccessor({
-      reqData: key => {
+      fetchData: key => {
         netRequested.resolve()
         void netDeferred.promise.then(val => controller.setData(key, val))
+        return new Promise(() => {})
       },
     })
     const controller = createLayeredReadResource({
@@ -373,9 +439,10 @@ test('layered ReadResource: hydrateStaleLocal true vs false, SWR abort keeps old
     const netRequested = createDeferred()
     const history = []
     const accessor = new CachedDataAccessor({
-      reqData: key => {
+      fetchData: key => {
         netRequested.resolve()
         void netDeferred.promise.then(val => controller.setData(key, val))
+        return new Promise(() => {})
       },
     })
     const controller = createLayeredReadResource({
@@ -414,9 +481,10 @@ test('layered ReadResource: concurrent dedup, forceNew upgrade, and standalone f
   let netCalls = 0
   const versionDeferred = createDeferred()
   const accessor = new CachedDataAccessor({
-    reqData: key => {
+    fetchData: key => {
       ++netCalls
       queueMicrotask(() => controller.setData(key, { v: 2, src: 'net' }))
+      return new Promise(() => {})
     },
   })
   const controller = createLayeredReadResource({
@@ -465,9 +533,10 @@ test('layered ReadResource: version bump on ready memory (hydrateStaleLocal true
     const history = []
     const controller = createLayeredReadResource({
       accessor: new CachedDataAccessor({
-        reqData: key => {
+        fetchData: key => {
           netRequested.resolve()
           void netDeferred.promise.then(val => controller.setData(key, val))
+          return new Promise(() => {})
         },
       }),
       hydrateStaleLocal,
@@ -504,7 +573,10 @@ test('layered ReadResource: version bump on ready memory (hydrateStaleLocal true
   {
     const netRequested = createDeferred()
     const accessor = new CachedDataAccessor({
-      reqData: () => { netRequested.resolve() },
+      fetchData: () => {
+        netRequested.resolve()
+        return new Promise(() => {})
+      },
     })
     const controller = createLayeredReadResource({
       accessor,
@@ -531,9 +603,10 @@ test('layered ReadResource: version bump on ready memory (hydrateStaleLocal true
     let netCalls = 0
     const controller = createLayeredReadResource({
       accessor: new CachedDataAccessor({
-        reqData: key => {
+        fetchData: key => {
           ++netCalls
           queueMicrotask(() => controller.setData(key, { v: 1, src: 'net' }))
+          return new Promise(() => {})
         },
       }),
       getVersion: () => versionDeferred.promise,
@@ -559,14 +632,15 @@ test('layered ReadResource: version bump on ready memory (hydrateStaleLocal true
     assert.equal(netCalls, 1)
   }
 
-  // 4. Synchronous reqData throw transitions snapshot to error + isFetching: false and allows subsequent retry
+  // 4. Synchronous fetchData throw transitions snapshot to error + isFetching: false and allows subsequent retry
   {
     let shouldThrow = true
     const controller = createLayeredReadResource({
       accessor: new CachedDataAccessor({
-        reqData: key => {
+        fetchData: key => {
           if (shouldThrow) throw new Error('sync req boom')
           queueMicrotask(() => controller.setData(key, 'recovered'))
+          return new Promise(() => {})
         },
       }),
       readLocal: async () => null,
@@ -590,7 +664,7 @@ test('layered ReadResource: generation guard discards late getVersion/readLocal 
     const readDeferred = createDeferred()
     let netCalls = 0
     const controller = createLayeredReadResource({
-      accessor: new CachedDataAccessor({ reqData: () => { ++netCalls } }),
+      accessor: new CachedDataAccessor({ fetchData: () => { ++netCalls; return new Promise(() => {}) } }),
       getVersion: async () => 1,
       isLocalFresh: () => true,
       readLocal: () => readDeferred.promise,
@@ -616,7 +690,7 @@ test('layered ReadResource: generation guard discards late getVersion/readLocal 
     let readCalls = 0
     let netCalls = 0
     const controller = createLayeredReadResource({
-      accessor: new CachedDataAccessor({ reqData: () => { ++netCalls } }),
+      accessor: new CachedDataAccessor({ fetchData: () => { ++netCalls; return new Promise(() => {}) } }),
       getVersion: () => versionDeferred.promise,
       isLocalFresh: () => true,
       readLocal: async () => {
@@ -645,7 +719,7 @@ test('layered ReadResource: generation guard discards late getVersion/readLocal 
     const readDeferred = createDeferred()
     let netCalls = 0
     const controller = createLayeredReadResource({
-      accessor: new CachedDataAccessor({ reqData: () => { ++netCalls } }),
+      accessor: new CachedDataAccessor({ fetchData: () => { ++netCalls; return new Promise(() => {}) } }),
       readLocal: () => readDeferred.promise,
       writeLocal: async () => {},
     })
@@ -679,12 +753,13 @@ test('layered ReadResource: exception degradation, setDataAndPersist, composite 
 
     const controller = createLayeredReadResource({
       accessor: new CachedDataAccessor({
-        reqData: key => {
+        fetchData: key => {
           netRequests.push(key)
           queueMicrotask(() => {
             const [c, m] = key.split(':')
             controller.setData({ campaignId: Number(c), mapId: Number(m) }, `net-${key}`)
           })
+          return new Promise(() => {})
         },
       }),
       normalizeKey: k => `${k.campaignId}:${k.mapId}`,
@@ -754,7 +829,10 @@ test('layered ReadResource: setData({ persist: false }) settles in-flight load, 
 
   const controller = createLayeredReadResource({
     accessor: new CachedDataAccessor({
-      reqData: () => { ++netCalls },
+      fetchData: () => {
+        ++netCalls
+        return new Promise(() => {})
+      },
     }),
     getVersion: async () => 1,
     isLocalFresh: () => true,

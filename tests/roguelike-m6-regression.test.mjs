@@ -44,8 +44,31 @@ const runtime = (async () => {
   let selfUserId = 2000101
   const sentMessages = []
   const registeredListeners = new Map()
+  const rpcResponders = new Map()
   const notifyListeners = []
   const dispatched = []
+
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  function createSetterRecorder() {
+    const data = {}
+    const proxy = new Proxy(data, {
+      get(target, prop) {
+        if (typeof prop === 'string' && prop.startsWith('set') && prop.length > 3) {
+          const field = prop[3].toLowerCase() + prop.slice(4)
+          return value => { target[field] = value }
+        }
+        return target[prop]
+      },
+    })
+    return { data, proxy }
+  }
   const storedUserSaves = new Map()
   const openedPanels = []
   const closedPanels = []
@@ -148,32 +171,69 @@ const runtime = (async () => {
       },
     },
     Networks_Manager: {
-      addListeners(list) {
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
+      },
+      addPushListeners(list) {
         for (const item of list) {
           registeredListeners.set(item.msgCode, item.callback)
         }
+        return () => {
+          for (const item of list) {
+            if (registeredListeners.get(item.msgCode) === item.callback) {
+              registeredListeners.delete(item.msgCode)
+            }
+          }
+        }
       },
-      send(msg) {
-        sentMessages.push(msg)
-        if (msg.MsgRlwGetUserSaveTimestamps != null) {
-          queueMicrotask(() => {
-            const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
-            const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
-            registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveTimestamps)?.({
+      removePushListeners(list) {
+        for (const item of list) {
+          if (registeredListeners.get(item.msgCode) === item.callback) {
+            registeredListeners.delete(item.msgCode)
+          }
+        }
+      },
+      async request(msgName, buildC, options) {
+        let c
+        if (typeof buildC === 'function') {
+          const rec = createSetterRecorder()
+          buildC(rec.proxy)
+          c = rec.data
+        } else {
+          c = buildC
+        }
+        sentMessages.push({ [msgName]: { c }, msgName, c, options })
+        const custom = rpcResponders.get(msgName)
+        if (custom) {
+          return await custom(c, options)
+        }
+        if (msgName === 'MsgRlwGetUserSaveTimestamps') {
+          const wsTs = serverWorldSaveForPoll?.getTimestamp() ?? 0
+          const warTs = serverWarSaveForPoll?.getTimestamp() ?? 0
+          return {
+            ok: true,
+            data: {
               getErrorCode: () => 0,
               getWorldSaveTimestamp: () => wsTs,
               getWarSaveTimestamp: () => warTs,
-            })
-          })
-        } else if (msg.MsgRlwGetUserSaveFullData != null) {
-          queueMicrotask(() => {
-            registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetUserSaveFullData)?.({
+            },
+          }
+        }
+        if (msgName === 'MsgRlwGetUserSaveFullData') {
+          return {
+            ok: true,
+            data: {
               getErrorCode: () => 0,
               getWorldSave: () => serverWorldSaveForPoll,
               getWarSave: () => serverWarSaveForPoll,
-            })
-          })
+            },
+          }
         }
+        return { ok: false, reason: 'disconnected' }
       },
     },
     Notifications_Dispatcher: {
@@ -234,6 +294,7 @@ const runtime = (async () => {
     proto,
     sentMessages,
     registeredListeners,
+    rpcResponders,
     dispatched,
     storedUserSaves,
     openedPanels,
@@ -424,7 +485,7 @@ test('RlwCampPanel uses 1-based levelId > 0 and AppCore triggers reconnect recov
 })
 
 test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summary panel exactly once even when RlwCampPanel is open', async () => {
-  const { internal, proto, registeredListeners, openedPanels, closedPanels, runningPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
+  const { internal, proto, rpcResponders, openedPanels, closedPanels, runningPanels, flowEvents, setServerSaveForPoll, resetEvents } = await runtime
   const provider = internal.RogueLike_Mains_Provider
 
   const msgLoader = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/NetMessage/MsgRlwConfirmLevelClear/S.ts', import.meta.url)))
@@ -616,13 +677,15 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       currentLevelId: 2,
       postBattleTalentOfferArray: [101, 102, 103],
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
-      MsgRlwConfirmLevelClearS.fromJson({
+    rpcResponders.set('MsgRlwConfirmLevelClear', () => ({
+      ok: true,
+      data: MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsReward.toJson(),
         isLeaderboardEligible: true,
       }),
-    )
+    }))
+    await internal.RogueLike_Mains_Gateway.reqRlwConfirmLevelClear()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     assert.equal(
@@ -683,13 +746,15 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       lockedCoEnergyTypeId: 1,
       currentLevelId: 2,
     })
-    await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwConfirmLevelClear)?.(
-      MsgRlwConfirmLevelClearS.fromJson({
+    rpcResponders.set('MsgRlwConfirmLevelClear', () => ({
+      ok: true,
+      data: MsgRlwConfirmLevelClearS.fromJson({
         errorCode: 0,
         worldSave: wsCompleted.toJson(),
         isLeaderboardEligible: false,
       }),
-    )
+    }))
+    await internal.RogueLike_Mains_Gateway.reqRlwConfirmLevelClear()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const summaryOpens = openedPanels.filter(p => p.panel === 'RlwRunSummaryPanel')
@@ -2016,8 +2081,8 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
     assert.equal(openedPanels.at(-1).panel, 'CommonInputIntegerPanel')
     openedPanels.at(-1).data.callback(500)
     assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignId, 1)
-    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialGold, 500)
-    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [10, 20, 30])
+    assert.equal(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialGold(), 500)
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialShopRarityWeightMultipliers()), [10, 20, 30])
 
     // Edit multipliers: invalid text shows A0098 without sending, empty resets to []
     await cfgPanel._onTouchedModifyInitialShopRarityMultipliers()
@@ -2031,7 +2096,7 @@ test('RlwCampaignListPanel displays initialGold and RmCampaignCfgPanel sends Msg
 
     inputCfg.callback('   ', () => { closedInput = true })
     assert.equal(closedInput, true)
-    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.initialShopRarityWeightMultipliers), [])
+    assert.deepEqual(Array.from(sentMessages.at(-1).MsgRmSetCampaignCfg.c.rlwCampaignCfg.getInitialShopRarityWeightMultipliers()), [])
   } finally {
     provider.getCampaignInfo = origGetCampaignInfo
     internal.Ui_Components_UiPanel = origUiPanel

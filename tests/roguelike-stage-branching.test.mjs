@@ -40,8 +40,31 @@ const runtime = (async () => {
   const noop = () => {}
   const sentMessages = []
   const registeredListeners = new Map()
+  const rpcResponders = new Map()
   const notifyListeners = []
   const dispatched = []
+
+  class MockRpcError extends Error {
+    constructor(reason, errorCode) {
+      super(errorCode != null ? `RPC failed: ${reason} (${errorCode})` : `RPC failed: ${reason}`)
+      this.name = 'RpcError'
+      this.reason = reason
+      this.errorCode = errorCode
+    }
+  }
+  function createSetterRecorder() {
+    const data = {}
+    const proxy = new Proxy(data, {
+      get(target, prop) {
+        if (typeof prop === 'string' && prop.startsWith('set') && prop.length > 3) {
+          const field = prop[3].toLowerCase() + prop.slice(4)
+          return value => { target[field] = value }
+        }
+        return target[prop]
+      },
+    })
+    return { data, proxy }
+  }
   const openedPanels = []
   const closedPanels = []
   const storedUserSaves = new Map()
@@ -172,10 +195,46 @@ const runtime = (async () => {
       },
     },
     Networks_Manager: {
-      addListeners(list) {
-        for (const item of list) registeredListeners.set(item.msgCode, item.callback)
+      isConnected: () => true,
+      RpcError: MockRpcError,
+      mapRpcResult: (res, map) => {
+        if (res.ok) return { ok: true, data: map(res.data) }
+        if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }
+        return res
       },
-      send(msg) { sentMessages.push(msg) },
+      addPushListeners(list) {
+        for (const item of list) registeredListeners.set(item.msgCode, item.callback)
+        return () => {
+          for (const item of list) {
+            if (registeredListeners.get(item.msgCode) === item.callback) {
+              registeredListeners.delete(item.msgCode)
+            }
+          }
+        }
+      },
+      removePushListeners(list) {
+        for (const item of list) {
+          if (registeredListeners.get(item.msgCode) === item.callback) {
+            registeredListeners.delete(item.msgCode)
+          }
+        }
+      },
+      async request(msgName, buildC, options) {
+        let c
+        if (typeof buildC === 'function') {
+          const rec = createSetterRecorder()
+          buildC(rec.proxy)
+          c = rec.data
+        } else {
+          c = buildC
+        }
+        sentMessages.push({ [msgName]: { c }, msgName, c, options })
+        const custom = rpcResponders.get(msgName)
+        if (custom) {
+          return await custom(c, options)
+        }
+        return { ok: false, reason: 'disconnected' }
+      },
     },
     Notifications_Dispatcher: {
       addEventListeners(list, thisObj) { notifyListeners.push(...list.map(l => ({ ...l, thisObj }))) },
@@ -242,6 +301,7 @@ const runtime = (async () => {
     internal,
     sentMessages,
     registeredListeners,
+    rpcResponders,
     dispatched,
     openedPanels,
     closedPanels,
@@ -390,7 +450,7 @@ test('RogueLike_Utils stage helpers handle legacy linear campaigns, custom branc
 })
 
 test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLevel and MsgRmSetLevelStageIndex', async () => {
-  const { proto, internal, registeredListeners, sentMessages, dispatched, resetEvents } = await runtime
+  const { proto, internal, rpcResponders, sentMessages, dispatched, resetEvents } = await runtime
   resetEvents()
 
   const campaignInfo = proto.RlwCampaignInfo.fromJson({
@@ -403,7 +463,7 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
       { levelId: 2, stageIndex: 1 },
     ],
   })
-  registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRlwGetCampaignInfo)(
+  internal.RogueLike_Mains_Provider.updateOnMsgRlwGetCampaignInfo(
     proto.MsgRlwGetCampaignInfoS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
@@ -411,30 +471,32 @@ test('Provider & Gateway update RlwCampaignInfo.levelStageArray on MsgRmCreateLe
     }),
   )
 
-  // MsgRmCreateLevel updates levelStageArray with stageIndex
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmCreateLevel)(
-    proto.MsgRmCreateLevelS.fromJson({
+  // MsgRmCreateLevel RPC updates levelStageArray with stageIndex
+  rpcResponders.set('MsgRmCreateLevel', () => ({
+    ok: true,
+    data: proto.MsgRmCreateLevelS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 2,
     }),
-  )
+  }))
+  await internal.RogueLike_Managements_Gateway.reqRmCreateLevel(9)
   const cachedAfterCreate = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterCreate, 3), 2)
 
-  // reqRmSetLevelStageIndex + MsgRmSetLevelStageIndex updates stageIndex
-  internal.RogueLike_Managements_Gateway.reqRmSetLevelStageIndex(9, 3, 5)
-  assert.equal(sentMessages.at(-1).MsgRmSetLevelStageIndex.c.stageIndex, 5)
-
-  await registeredListeners.get(internal.Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex)(
-    proto.MsgRmSetLevelStageIndexS.fromJson({
+  // reqRmSetLevelStageIndex RPC updates stageIndex
+  rpcResponders.set('MsgRmSetLevelStageIndex', () => ({
+    ok: true,
+    data: proto.MsgRmSetLevelStageIndexS.fromJson({
       errorCode: 0,
       rlwCampaignId: 9,
       levelId: 3,
       stageIndex: 5,
     }),
-  )
+  }))
+  await internal.RogueLike_Managements_Gateway.reqRmSetLevelStageIndex(9, 3, 5)
+  assert.equal(sentMessages.at(-1).MsgRmSetLevelStageIndex.c.stageIndex, 5)
   const cachedAfterSet = await internal.RogueLike_Mains_Provider.getCampaignInfo(9)
   assert.equal(internal.RogueLike_Utils.getLevelStageIndex(cachedAfterSet, 3), 5)
   assert.ok(dispatched.some(e => e.type === 'MsgRmSetLevelStageIndex'))

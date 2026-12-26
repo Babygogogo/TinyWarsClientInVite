@@ -707,10 +707,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const resManager = internal.ResManager
   const egretHost = internal.Stages_EgretHost
   const pubCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
-    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
   })
   const userCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
-    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ reqData: () => {} }),
+    accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
   })
   const unregPub = domainRegistry.registerReadResource('test.bootstrap.pub', 'public', pubCtrl)
   const unregUser = domainRegistry.registerReadResource('test.bootstrap.user', 'user', userCtrl)

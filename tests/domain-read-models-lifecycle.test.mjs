@@ -325,16 +325,6 @@ const READ_RESOURCE_MANIFEST = [
   ['Leaderboard_Model_LeaderboardModel', 'MrwFogRankIndexResource', 'public', 1],
 ]
 
-const BARRIER_MANIFEST = [
-  ['NormalMap_Model_NormalMapModel._briefDataArrayAccessor', 'public'],
-  ['ReplayWar_Model_RwModel._replayInfoArrayAccessor', 'public'],
-  ['SinglePlayerMode_Model_SpmModel._dataArrayAccessor', 'user'],
-  ['MapEditor_Models_MeModel._dataArrayAccessor', 'user'],
-  ['Campaigns_Mains_Provider._campaignMapRawDataArrayAccessor', 'public'],
-  ['RogueLike_Mains_Provider._levelMapRawDataArrayAccessor', 'public'],
-  ['RogueLike_Mains_Provider._userSaveFullDataBarrierAccessor', 'user'],
-]
-
 const LIST_STORE_MANIFEST = [
   ['Chat_Store', 'user'],
   ['Mail_Model_MailStore', 'user'],
@@ -369,7 +359,6 @@ const EXPECTED_ACCESSOR_FILES = new Set([
 
 const EXPECTED_ENTRY_MAP = new Map([
   ...READ_RESOURCE_MANIFEST.map(([ns, name, scope]) => [`${ns}.${name}`, scope]),
-  ...BARRIER_MANIFEST,
   ...LIST_STORE_MANIFEST,
 ])
 
@@ -469,16 +458,15 @@ function seedPublicListStores() {
   }])
 }
 
-test('full registry inventory (90 entries), read-only ReadResources (79), list stores (4), and static CachedDataAccessor audit (86 across 22 files)', () => {
+test('full registry inventory (83 entries), read-only ReadResources (79), list stores (4), and static CachedDataAccessor audit (79 across 22 files)', () => {
   assert.equal(READ_RESOURCE_MANIFEST.length, 79)
-  assert.equal(BARRIER_MANIFEST.length, 7)
   assert.equal(LIST_STORE_MANIFEST.length, 4)
-  assert.equal(EXPECTED_ENTRY_MAP.size, 90)
+  assert.equal(EXPECTED_ENTRY_MAP.size, 83)
   assert.equal(EXPECTED_ACCESSOR_FILES.size, 22)
 
   const entries = internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries()
   assert.equal(Object.isFrozen(entries), true)
-  assert.equal(entries.length, 90)
+  assert.equal(entries.length, 83)
 
   const actualMap = new Map()
   let publicCount = 0
@@ -492,8 +480,8 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
     else assert.fail(`Unexpected scope for ${entry.id}: ${entry.scope}`)
   }
 
-  assert.equal(publicCount, 62)
-  assert.equal(userCount, 28)
+  assert.equal(publicCount, 58)
+  assert.equal(userCount, 25)
 
   for (const [id, scope] of EXPECTED_ENTRY_MAP) {
     assert.equal(actualMap.get(id), scope, `Registry entry/scope mismatch for ${id}`)
@@ -528,7 +516,7 @@ test('full registry inventory (90 entries), read-only ReadResources (79), list s
     }
   }
 
-  assert.equal(totalAccessors, 86, 'Expected exact total of 86 CachedDataAccessor instantiations')
+  assert.equal(totalAccessors, 79, 'Expected exact total of 79 CachedDataAccessor instantiations')
   assert.deepEqual(
     [...filesWithAccessors].sort(),
     [...EXPECTED_ACCESSOR_FILES].sort(),
@@ -607,9 +595,15 @@ test('AppCore NetworkDisconnected aborts all 79 ReadResources without rejecting 
   }
 })
 
-test('AppCore MsgUserLogout clears user scope while preserving public scope; resetForTest clears everything and preserves 90 registrations', async () => {
+test('AppCore MsgUserLogout clears user scope while preserving public scope; resetForTest clears everything and preserves 83 registrations', async () => {
   await bootstrapHeadlessAppCore()
+  let ws = null
   try {
+    internal.Networks_Manager.init()
+    ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
+
     loginUser(2002, [7], [8], [9])
 
     // Seed all 4 list stores
@@ -643,20 +637,12 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     internal.MultiMatchRoom_Model_MmrModel.setJoinedRoomIdArray([44])
     internal.MultiRankRoom_Model_MrrModel.setJoinedRoomIdArray([45])
     internal.AutoTourneys_Rooms_Provider.setJoinedRoomIdArray([46])
-    const spmSeedPromise = internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
+    await internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
       getInfoArray: () => [],
     })
-    const meSeedPromise = internal.MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps({
+    await internal.MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray({
-      getSlotDataArray: () => [],
-    })
-    await internal.MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray({
-      getDataArray: () => [],
-    })
-    await Promise.all([spmSeedPromise, meSeedPromise])
     internal.Campaigns_Managements_Provider.updateOnMsgCmGetDesigningCampaignIdArray({
       getCampaignIdArray: () => [51],
     })
@@ -708,26 +694,16 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
       getMessageId: () => 101,
       getMessageData: () => BroadcastMessage.fromJson({ messageId: 101 }),
     })
-    const normalMapSeedPromise = internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
+    await internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray({
-      getEncodedBriefDataArray: () => [],
-    })
-    await normalMapSeedPromise
     await internal.MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetWarSettings({
       getWarId: () => 70,
       getWarSettings: () => MpwWarSettings.fromJson({}),
     })
-    const rwSeedPromise = internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetAllInfoVersions({
+    await internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetAllInfoVersions({
       getInfoArray: () => [],
     })
-    await flushMicrotasks()
-    await internal.ReplayWar_Model_RwModel.updateOnMsgReplayGetReplayInfoArray({
-      getEncodedReplayInfoArray: () => [],
-    })
-    await rwSeedPromise
     internal.MultiCustomRoom_Model_McrModel.setJoinableRoomIdArray([71])
     internal.CoopCustomRoom_Model_CcrModel.setJoinableRoomIdArray([72])
     internal.MultiFreeRoom_Model_MfrModel.setJoinableRoomIdArray([73])
@@ -881,7 +857,7 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
       assert.equal(snap.hasData, false, `Expected ${label} hasData false after resetForTest`)
     }
 
-    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 90)
+    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 83)
 
     // Post-reset reusability: subscribers receive fresh notifications
     let pubNotified = 0
@@ -906,28 +882,38 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     unsubUser()
     unsubStore()
   } finally {
+    ws?.emit('close')
     internal.AppSessions_AppCore.resetForTest()
   }
 })
 
-test('public and user barrier accessors abort cleanly on NetworkDisconnected', async () => {
+test('public and user multi-stage timestamp sync RPCs abort cleanly on disconnect', async () => {
   await bootstrapHeadlessAppCore()
   try {
-    loginUser(3003, [], [], [])
+    internal.Networks_Manager.init()
+    const ws = mockSockets.at(-1)
+    ws.readyState = MockWebSocket.OPEN
+    ws.emit('open')
 
-    const campaignBarrierPromise = internal.Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray({
+    loginUser(3003, [], [], [])
+    const sentBefore = ws.sent.length
+
+    const campaignSyncPromise = internal.Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray({
       getCampaignId: () => 12,
       getInfoArray: () => [{ getCampaignMapId: () => 1, getTimestamp: () => 50 }],
     })
-    const rlwBarrierPromise = internal.RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps({
+    const rlwSyncPromise = internal.RogueLike_Mains_Provider.updateOnMsgRlwGetUserSaveTimestamps({
       getWorldSaveTimestamp: () => 999,
       getWarSaveTimestamp: () => 0,
     })
 
     await flushMicrotasks()
-    internal.Notifications_Dispatcher.dispatch('NetworkDisconnected')
+    assert.equal(ws.sent.length, sentBefore + 2)
+    ws.emit('close')
 
-    await Promise.all([campaignBarrierPromise, rlwBarrierPromise])
+    const [campaignRes, rlwRes] = await Promise.all([campaignSyncPromise, rlwSyncPromise])
+    assert.deepEqual({ ...campaignRes }, { ok: false, reason: 'disconnected' })
+    assert.deepEqual({ ...rlwRes }, { ok: false, reason: 'disconnected' })
     assert.equal(internal.Campaigns_Mains_Provider.CampaignMapTimestampDictResource.getSnapshot(12).hasData, false)
     assert.equal(internal.RogueLike_Mains_Provider.UserSaveResource.getSnapshot(null).hasData, false)
   } finally {

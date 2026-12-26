@@ -423,13 +423,11 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
     };
     internal.AppSessions_DomainReadModelRegistry = {
         registerReadResource: () => () => {},
-        registerBarrierAccessor: () => () => {},
     };
     internal.AuxiliaryTypes_CachedDataAccessor = {
         CachedDataAccessor: class {
             setData() {}
             getData() { return Promise.resolve(new Map()); }
-            updateOnRequestFailed() {}
             invalidate() {}
             invalidateAll() {}
             abortPending() {}
@@ -447,7 +445,6 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
                 invalidateAll: () => {},
             },
             setData: () => {},
-            updateOnRequestFailed: () => {},
             abortPending: () => {},
             clearMemory: () => {},
             hasKey: () => false,
@@ -465,7 +462,6 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             },
             setData: () => {},
             setDataAndPersist: (key, data) => options.writeLocal(key, data),
-            updateOnRequestFailed: () => {},
             abortPending: () => {},
             clearMemory: () => {},
             hasKey: () => false,

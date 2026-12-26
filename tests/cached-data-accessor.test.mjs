@@ -9,11 +9,73 @@ const timerApi = {
   setTimeout: (...args) => globalThis.setTimeout(...args),
   clearTimeout: id => globalThis.clearTimeout(id),
 }
+const sockets = []
+class MockWebSocket {
+  static CONNECTING = 0
+  static OPEN = 1
+  static CLOSING = 2
+  static CLOSED = 3
+
+  constructor(url, protocols) {
+    this.url = url
+    this.protocols = protocols
+    this.protocol = Array.isArray(protocols) ? (protocols[0] ?? '') : (protocols ?? '')
+    this.binaryType = ''
+    this.readyState = MockWebSocket.CONNECTING
+    this.listeners = new Map()
+    sockets.push(this)
+  }
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+    this.listeners.get(type).add(listener)
+  }
+  removeEventListener(type, listener) {
+    this.listeners.get(type)?.delete(listener)
+  }
+  send() {}
+  close() {
+    this.readyState = MockWebSocket.CLOSED
+  }
+  emit(type, event = {}) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event)
+    }
+  }
+}
+
 const load = await loadInternalModules({
+  WebSocket: MockWebSocket,
+  Uint8Array: globalThis.Uint8Array,
+  ArrayBuffer: globalThis.ArrayBuffer,
+  window: { URL, Number, GAME_VERSION: 'Test' },
   setTimeout: (...args) => timerApi.setTimeout(...args),
   clearTimeout: id => timerApi.clearTimeout(id),
 })
 const { CachedDataAccessor } = await load(path.join(root, 'src', 'auxiliaryTypes', 'CachedDataAccessor.ts'))
+const manager = await load(path.join(root, 'src', 'networks', 'Manager.ts'))
+const { ServerErrorCode } = await load(path.join(root, 'src', 'utils', 'ServerErrorCode.ts'))
+
+function ensureConnected() {
+  manager.init()
+  const ws = sockets.at(-1)
+  ws.readyState = MockWebSocket.OPEN
+  ws.emit('open')
+  return ws
+}
+
+function rateLimitErr() {
+  return {
+    ok: false,
+    reason: 'serverError',
+    errorCode: ServerErrorCode.Common_RequestTooFrequent_0001,
+  }
+}
+
+async function flushMicrotasks(count = 6) {
+  for (let i = 0; i < count; i++) {
+    await Promise.resolve()
+  }
+}
 
 function mockRetryTimers(t, expectedDelay = 1000) {
   let nextId = 0
@@ -37,12 +99,18 @@ function mockRetryTimers(t, expectedDelay = 1000) {
 }
 
 test('successful data receipt cancels a pending retry and resolves all waiting callers', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t)
   const requests = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: async key => {
+      requests.push(key)
+      return rateLimitErr()
+    },
+  })
   const first = accessor.getData('key')
   const second = accessor.getData('key')
-  accessor.updateOnRequestFailed('key')
+  await flushMicrotasks()
   assert.equal(timers.size, 1)
 
   accessor.setData('key', 'value')
@@ -56,19 +124,25 @@ test('successful data receipt cancels a pending retry and resolves all waiting c
 })
 
 test('completing one key with missing data does not cancel another key retry', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t)
   const requests = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: async key => {
+      requests.push(key)
+      return rateLimitErr()
+    },
+  })
   const first = accessor.getData('first')
   const second = accessor.getData('second')
-  accessor.updateOnRequestFailed('first')
-  accessor.updateOnRequestFailed('second')
+  await flushMicrotasks()
   assert.equal(timers.size, 2)
 
   accessor.setData('first', null)
   assert.equal(await first, null)
   assert.equal(timers.size, 1)
   fire()
+  await flushMicrotasks()
   assert.deepEqual(requests, ['first', 'second', 'second'])
   accessor.setData('second', 'value')
   assert.equal(await second, 'value')
@@ -76,15 +150,21 @@ test('completing one key with missing data does not cancel another key retry', a
 })
 
 test('success received synchronously during a retry resets its retry count', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t)
   let requests = 0
   const accessor = new CachedDataAccessor({
-    reqData: key => {
-      if (++requests === 2) accessor.setData(key, 'value')
+    fetchData: key => {
+      if (++requests === 2) {
+        accessor.setData(key, 'value')
+        return Promise.resolve({ ok: true, data: 'late-ignored' })
+      }
+      return Promise.resolve(rateLimitErr())
     },
   })
   const pending = accessor.getData('key')
-  accessor.updateOnRequestFailed('key')
+  await flushMicrotasks()
+  assert.equal(timers.size, 1)
   fire()
 
   assert.equal(await pending, 'value')
@@ -95,7 +175,7 @@ test('success received synchronously during a retry resets its retry count', asy
 })
 
 test('untouched keys share one frozen idle snapshot without mutating internal maps', () => {
-  const accessor = new CachedDataAccessor({ reqData: () => {} })
+  const accessor = new CachedDataAccessor({ fetchData: () => new Promise(() => {}) })
   const a = accessor.getEntrySnapshot('missing-a')
   const b = accessor.getEntrySnapshot('missing-b')
 
@@ -118,7 +198,12 @@ test('untouched keys share one frozen idle snapshot without mutating internal ma
 test('setData with null marks hasData true, freezes snapshot, and keeps reference stable on cache hits', async () => {
   const requests = []
   const notifications = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: key => {
+      requests.push(key)
+      return new Promise(() => {})
+    },
+  })
   accessor.subscribe('k', () => notifications.push(accessor.getEntrySnapshot('k')))
 
   accessor.setData('k', null)
@@ -147,7 +232,12 @@ test('setData with null marks hasData true, freezes snapshot, and keeps referenc
 test('forceNew refresh preserves ready status and old data while fetching (SWR)', async () => {
   const requests = []
   const states = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: key => {
+      requests.push(key)
+      return new Promise(() => {})
+    },
+  })
   accessor.setData('k', 'old')
 
   accessor.subscribe('k', () => {
@@ -173,7 +263,12 @@ test('forceNew refresh preserves ready status and old data while fetching (SWR)'
 
 test('invalidate supports stale-while-revalidate, clearData, refetch, and invalidateAll', async () => {
   const requests = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: key => {
+      requests.push(key)
+      return new Promise(() => {})
+    },
+  })
 
   // Untouched key without refetch is a no-op
   let untouchedNotified = 0
@@ -247,62 +342,72 @@ test('invalidate supports stale-while-revalidate, clearData, refetch, and invali
 })
 
 test('default maxRetryCount is 5 and exceeding retry limit clears pending requests with error snapshot', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t, 1000)
   const requests = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: async key => {
+      requests.push(key)
+      return rateLimitErr()
+    },
+  })
 
   const p1 = accessor.getData('k')
   const p2 = accessor.getData('k')
   for (let i = 1; i <= 5; i++) {
-    accessor.updateOnRequestFailed('k')
+    await flushMicrotasks()
     const snap = accessor.getEntrySnapshot('k')
     assert.equal(snap.status, 'loading')
     assert.equal(snap.isFetching, true)
     assert.equal(timers.size, 1)
     fire()
   }
+  await flushMicrotasks()
   assert.equal(requests.length, 6)
 
-  accessor.updateOnRequestFailed('k')
   assert.equal(timers.size, 0)
   assert.equal(accessor._requestDict.has('k'), false)
   const errSnap = accessor.getEntrySnapshot('k')
   assert.equal(errSnap.status, 'error')
   assert.equal(errSnap.isFetching, false)
-  assert.equal(Object.prototype.toString.call(errSnap.error), '[object Error]')
-  assert.equal(errSnap.error.message, 'CachedDataAccessor request failed after retries')
+  assert.equal(errSnap.error?.name, 'RpcError')
+  assert.equal(errSnap.error?.reason, 'serverError')
+  assert.equal(errSnap.error?.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
 
   assert.equal(await p1, null)
   assert.equal(await p2, null)
 })
 
 test('custom maxRetryCount and retryDelayMs handle SWR refetch failure without rejecting or losing old data', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t, 250)
   const requests = []
+  let shouldRecover = false
   const accessor = new CachedDataAccessor({
     maxRetryCount: 2,
     retryDelayMs: 250,
-    reqData: key => requests.push(key),
+    fetchData: async key => {
+      requests.push(key)
+      return shouldRecover ? { ok: true, data: 'fresh' } : rateLimitErr()
+    },
   })
 
   accessor.setData('k', 'cached')
   const pending = accessor.getData('k', true)
-  const err1 = new Error('temporary failure')
-  const err2 = new Error('still failing')
-  const finalErr = new Error('permanent failure')
 
-  accessor.updateOnRequestFailed('k', err1)
+  await flushMicrotasks()
   assert.equal(accessor.getEntrySnapshot('k').status, 'ready')
   assert.equal(accessor.getEntrySnapshot('k').data, 'cached')
-  assert.equal(accessor.getEntrySnapshot('k').error, err1)
+  assert.equal(accessor.getEntrySnapshot('k').error?.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
   assert.equal(timers.size, 1)
   fire()
 
-  accessor.updateOnRequestFailed('k', err2)
-  assert.equal(accessor.getEntrySnapshot('k').error, err2)
+  await flushMicrotasks()
+  assert.equal(accessor.getEntrySnapshot('k').error?.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
+  assert.equal(timers.size, 1)
   fire()
 
-  accessor.updateOnRequestFailed('k', finalErr)
+  await flushMicrotasks()
   assert.equal(timers.size, 0)
   assert.equal(accessor._requestDict.has('k'), false)
   const errSnap = accessor.getEntrySnapshot('k')
@@ -310,25 +415,34 @@ test('custom maxRetryCount and retryDelayMs handle SWR refetch failure without r
   assert.equal(errSnap.hasData, true)
   assert.equal(errSnap.data, 'cached')
   assert.equal(errSnap.isFetching, false)
-  assert.equal(errSnap.error, finalErr)
+  assert.equal(errSnap.error?.name, 'RpcError')
+  assert.equal(errSnap.error?.errorCode, ServerErrorCode.Common_RequestTooFrequent_0001)
   // Pending SWR refetch callers resolve to null (never reject, never return stale data)
   assert.equal(await pending, null)
 
   // Retry after error keeps existing cached data and returns to ready + isFetching
+  shouldRecover = true
   const retryPromise = accessor.getData('k')
   const retryingSnap = accessor.getEntrySnapshot('k')
   assert.equal(retryingSnap.status, 'ready')
   assert.equal(retryingSnap.data, 'cached')
   assert.equal(retryingSnap.isFetching, true)
   assert.equal(retryingSnap.error, null)
-  accessor.setData('k', 'fresh')
   assert.equal(await retryPromise, 'fresh')
   assert.equal(requests.length, 4)
 })
 
 test('abortPending releases single, null, and all pending requests with appropriate fallback status', async t => {
+  ensureConnected()
   const { timers } = mockRetryTimers(t, 1000)
-  const accessor = new CachedDataAccessor({ reqData: () => {} })
+  const accessor = new CachedDataAccessor({
+    fetchData: async key => {
+      if (key === 'loading-1') {
+        return rateLimitErr()
+      }
+      return new Promise(() => {})
+    },
+  })
 
   // No-op on untouched key
   accessor.abortPending('untouched')
@@ -342,7 +456,7 @@ test('abortPending releases single, null, and all pending requests with appropri
 
   // Abort loading key without reason -> idle
   const loadingNoReason = accessor.getData('loading-1')
-  accessor.updateOnRequestFailed('loading-1')
+  await flushMicrotasks()
   assert.equal(timers.size, 1)
   accessor.abortPending('loading-1')
   assert.equal(timers.size, 0)
@@ -381,7 +495,7 @@ test('abortPending releases single, null, and all pending requests with appropri
   assert.equal(accessor.getEntrySnapshot('all-b').error, 'logout')
 
   // Null is treated as a real key, not "abort all"
-  const nullAccessor = new CachedDataAccessor({ reqData: () => {} })
+  const nullAccessor = new CachedDataAccessor({ fetchData: () => new Promise(() => {}) })
   const nullPending = nullAccessor.getData(null)
   const otherPending = nullAccessor.getData('other')
   nullAccessor.abortPending(null)
@@ -394,7 +508,7 @@ test('abortPending releases single, null, and all pending requests with appropri
 })
 
 test('subscribe and subscribeAll enforce key isolation, idempotent unsubscribe, and reentrancy safety', () => {
-  const accessor = new CachedDataAccessor({ reqData: () => {} })
+  const accessor = new CachedDataAccessor({ fetchData: () => new Promise(() => {}) })
   const calls = []
 
   let unsubB = () => {}
@@ -436,9 +550,14 @@ test('subscribe and subscribeAll enforce key isolation, idempotent unsubscribe, 
   assert.equal(accessor._allListeners.size, 0)
 })
 
-test('getData skips reqData when a subscriber synchronously aborts or satisfies the request', async () => {
+test('getData skips fetchData when a subscriber synchronously aborts or satisfies the request', async () => {
   const requests = []
-  const accessor = new CachedDataAccessor({ reqData: key => requests.push(key) })
+  const accessor = new CachedDataAccessor({
+    fetchData: key => {
+      requests.push(key)
+      return new Promise(() => {})
+    },
+  })
 
   const unsubAbort = accessor.subscribe('abort-key', () => {
     if (accessor.getEntrySnapshot('abort-key').isFetching) {
@@ -468,63 +587,77 @@ test('getData skips reqData when a subscriber synchronously aborts or satisfies 
   assert.equal(accessor._activeFetchTokenDict.has('set-key'), false)
 })
 
-test('updateOnRequestFailed is a no-op when no request or retry is active', async t => {
-  const { timers } = mockRetryTimers(t, 1000)
-  const requests = []
+test('late fetchData completions are ignored after abortPending, setData, or exhaustion, and disconnect cancels pending retry', async t => {
+  const ws = ensureConnected()
+  const { timers, fire } = mockRetryTimers(t, 1000)
+
+  // 1. Late resolution after abortPending / setData is ignored (Active Fetch Token)
+  const resolvers = new Map()
   const accessor = new CachedDataAccessor({
     maxRetryCount: 1,
-    reqData: key => requests.push(key),
+    retryDelayMs: 1000,
+    fetchData: key => new Promise(resolve => { resolvers.set(key, resolve) }),
   })
 
-  // Untouched key
-  let untouchedNotified = 0
-  accessor.subscribe('untouched', () => { untouchedNotified++ })
-  accessor.updateOnRequestFailed('untouched', new Error('late'))
-  assert.equal(untouchedNotified, 0)
-  assert.equal(timers.size, 0)
-  assert.equal(accessor._entrySnapshotDict.has('untouched'), false)
-
-  // Non-fetching ready key
-  accessor.setData('ready', 'ok')
-  const readySnap = accessor.getEntrySnapshot('ready')
-  let readyNotified = 0
-  accessor.subscribe('ready', () => { readyNotified++ })
-  accessor.updateOnRequestFailed('ready', new Error('late'))
-  assert.equal(readyNotified, 0)
-  assert.equal(timers.size, 0)
-  assert.equal(Object.is(accessor.getEntrySnapshot('ready'), readySnap), true)
-
-  // Already aborted key
-  const aborted = accessor.getData('aborted')
+  const pAborted = accessor.getData('aborted')
   accessor.abortPending('aborted')
-  assert.equal(await aborted, null)
+  assert.equal(await pAborted, null)
   const abortedSnap = accessor.getEntrySnapshot('aborted')
   let abortedNotified = 0
   accessor.subscribe('aborted', () => { abortedNotified++ })
-  accessor.updateOnRequestFailed('aborted', new Error('late'))
+  resolvers.get('aborted')({ ok: true, data: 'late-ok' })
+  await flushMicrotasks()
   assert.equal(abortedNotified, 0)
-  assert.equal(timers.size, 0)
   assert.equal(Object.is(accessor.getEntrySnapshot('aborted'), abortedSnap), true)
 
-  // Already exhausted retries
-  const exhausted = accessor.getData('exhausted')
-  accessor.updateOnRequestFailed('exhausted', new Error('first'))
-  accessor.updateOnRequestFailed('exhausted', new Error('second'))
-  assert.equal(await exhausted, null)
-  const exhaustedSnap = accessor.getEntrySnapshot('exhausted')
-  let exhaustedNotified = 0
-  accessor.subscribe('exhausted', () => { exhaustedNotified++ })
-  accessor.updateOnRequestFailed('exhausted', new Error('after-exhaustion'))
-  assert.equal(exhaustedNotified, 0)
+  const pSet = accessor.getData('settled')
+  accessor.setData('settled', 'winner')
+  assert.equal(await pSet, 'winner')
+  const settledSnap = accessor.getEntrySnapshot('settled')
+  let settledNotified = 0
+  accessor.subscribe('settled', () => { settledNotified++ })
+  resolvers.get('settled')(rateLimitErr())
+  await flushMicrotasks()
+  assert.equal(settledNotified, 0)
   assert.equal(timers.size, 0)
-  assert.equal(Object.is(accessor.getEntrySnapshot('exhausted'), exhaustedSnap), true)
+  assert.equal(Object.is(accessor.getEntrySnapshot('settled'), settledSnap), true)
+
+  // 2. Disconnecting while a 0001 retry timer is pending fails immediately without re-invoking fetchData
+  let disconnectCalls = 0
+  const retryAccessor = new CachedDataAccessor({
+    maxRetryCount: 3,
+    retryDelayMs: 1000,
+    fetchData: async () => {
+      ++disconnectCalls
+      return rateLimitErr()
+    },
+  })
+  const pDisc = retryAccessor.getData('disc')
+  await flushMicrotasks()
+  assert.equal(disconnectCalls, 1)
+  assert.equal(timers.size, 1)
+
+  ws.emit('close')
+  assert.equal(manager.isConnected(), false)
+  fire()
+  assert.equal(await pDisc, null)
+  assert.equal(disconnectCalls, 1)
+  assert.equal(retryAccessor.getEntrySnapshot('disc').status, 'error')
+  assert.equal(retryAccessor.getEntrySnapshot('disc').error?.name, 'RpcError')
+  assert.equal(retryAccessor.getEntrySnapshot('disc').error?.reason, 'disconnected')
 })
 
 test('abortPending treats null reason as no reason and cleans _activeFetchTokenDict on all resolutions', async t => {
+  ensureConnected()
   const { timers, fire } = mockRetryTimers(t, 1000)
   const accessor = new CachedDataAccessor({
     maxRetryCount: 0,
-    reqData: () => {},
+    fetchData: async key => {
+      if (key === 'fail-data') {
+        return rateLimitErr()
+      }
+      return new Promise(() => {})
+    },
   })
 
   // null reason falls back to idle with error: null
@@ -543,7 +676,7 @@ test('abortPending treats null reason as no reason and cleans _activeFetchTokenD
 
   // retry exhaustion cleans _activeFetchTokenDict
   const failPending = accessor.getData('fail-data')
-  accessor.updateOnRequestFailed('fail-data', new Error('boom'))
+  await flushMicrotasks()
   assert.equal(await failPending, null)
   assert.equal(accessor._activeFetchTokenDict.has('fail-data'), false)
   assert.equal(timers.size, 0)
