@@ -29,6 +29,7 @@ import {
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwProxy,
     LocalData_Storage,
+    Networks_Manager,
     Lang_Constants, Lang_TextType,
     Logger,
     UiBridges_AppUiBridge,
@@ -69,19 +70,28 @@ const _NOTIFY_LISTENERS     : Notifications_Types.Listener[] = [
 
 const _joinedMpwIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetJoinedMpwIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetJoinedMpwIdArray(),
+            data => data.getWarIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _warTimestampController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData        : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestamp(warId),
+        fetchData : async warId => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestamp(warId),
+            data => data.getTimestamp() ?? null,
+        ),
         dataExpireTime : 30,
     }),
 });
 const _warProgressInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarProgressInfo, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarProgressInfo>({
-        reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfo(warId),
+        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfo(warId),
+            data => data.getWarProgressInfo() ?? null,
+        ),
     }),
     getVersion        : (warId: number) => getWarTimestamp(warId),
     isLocalFresh      : (localData, timestamp) => (localData.getModifiedTime() ?? 0) >= timestamp,
@@ -91,7 +101,10 @@ const _warProgressInfoController = AuxiliaryTypes_ReadResource.createLayeredRead
 });
 const _ongoingWarDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonContinueWar(warId),
+        fetchData : async warId => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonContinueWar(warId),
+            data => data.getWar() ?? null,
+        ),
     }),
     getVersion   : (warId: number) => getWarTimestamp(warId),
     isLocalFresh : (localData, timestamp) => localData.getModifiedTime() >= timestamp,
@@ -109,7 +122,10 @@ const _ongoingWarDataController = AuxiliaryTypes_ReadResource.createLayeredReadR
 });
 const _halfwayReplayDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, SerialWar, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SerialWar>({
-        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetHalfwayReplayData(warId),
+        fetchData : async warId => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetHalfwayReplayData(warId),
+            data => data.getWarData() ?? null,
+        ),
     }),
     getVersion   : (warId: number) => getWarTimestamp(warId),
     isLocalFresh : (localData, timestamp) => localData.getModifiedTime() >= timestamp,
@@ -127,7 +143,10 @@ const _halfwayReplayDataController = AuxiliaryTypes_ReadResource.createLayeredRe
 });
 const _unitStatisticsController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwCommonGetUnitStatisticsResponse, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwCommonGetUnitStatisticsResponse>({
-        reqData : warId => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetUnitStatistics(warId),
+        fetchData : async warId => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetUnitStatistics(warId),
+            data => data,
+        ),
     }),
     getVersion   : (warId: number) => getWarTimestamp(warId),
     isLocalFresh : (localData, timestamp) => (localData.getTimestamp() ?? 0) >= timestamp,
@@ -240,31 +259,13 @@ export function updateOnMsgMpwCommonGetJoinedMpwIdArray(data: MpwCommonGetJoined
 export function updateOnMsgMpwCommonGetWarTimestamp(data: MpwCommonGetWarTimestampResponse): void {
     setWarTimestamp(data.getWarId() ?? 0, data.getTimestamp());
 }
-export function updateOnFailedMsgMpwCommonGetWarTimestamp(data: MpwCommonGetWarTimestampResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _warTimestampController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMpwCommonGetWarProgressInfo(data: MpwCommonGetWarProgressInfoResponse): Promise<void> {
     return setWarProgressInfo(data.getWarId() ?? 0, data.getWarProgressInfo());
 }
-export function updateOnFailedMsgMpwCommonGetWarProgressInfo(data: MpwCommonGetWarProgressInfoResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _warProgressInfoController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMpwCommonContinueWar(data: MpwCommonContinueWarResponse): Promise<void> {
     return setOngoingWarData(data.getWarId() ?? 0, data.getWar());
-}
-export function updateOnFailedMsgMpwCommonContinueWar(data: MpwCommonContinueWarResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _ongoingWarDataController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export function updateOnMsgMpwCommonGetHalfwayReplayData(data: MpwCommonGetHalfwayReplayDataResponse): Promise<void> {
@@ -274,21 +275,9 @@ export function updateOnMsgMpwCommonGetHalfwayReplayData(data: MpwCommonGetHalfw
     }
     return setHalfwayReplayData(data.getWarId() ?? 0, warData);
 }
-export function updateOnFailedMsgMpwCommonGetHalfwayReplayData(data: MpwCommonGetHalfwayReplayDataResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _halfwayReplayDataController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMpwCommonGetUnitStatistics(data: MpwCommonGetUnitStatisticsResponse): Promise<void> {
     return setUnitStatistics(data.getWarId() ?? 0, data);
-}
-export function updateOnFailedMsgMpwCommonGetUnitStatistics(data: MpwCommonGetUnitStatisticsResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _unitStatisticsController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export function updateOnMsgMpwCommonMarkGrid(data: MpwCommonMarkGridResponse): void {
@@ -403,7 +392,10 @@ async function checkIsRedForMyWars(warIdArray: AuxiliaryTypes_AuxiliaryTypes.Und
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 const _warSettingsController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarSettings>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarSettings>({
-        reqData : (warId: number) => MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettings(warId),
+        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettings(warId),
+            data => data.getWarSettings() ?? null,
+        ),
     }),
     readLocal  : (warId: number) => LocalData_Storage.StoreMpwWarSettings.getData(warId),
     writeLocal : (warId: number, data) => LocalData_Storage.StoreMpwWarSettings.setData(warId, data),
@@ -433,12 +425,6 @@ export async function getWarType(warId: number): Promise<AuxiliaryTypes_Auxiliar
 
 export function updateOnMsgMpwCommonGetWarSettings(data: MpwCommonGetWarSettingsResponse): Promise<void> {
     return setWarSettings(data.getWarId() ?? 0, data.getWarSettings());
-}
-export function updateOnFailedMsgMpwCommonGetWarSettings(data: MpwCommonGetWarSettingsResponse): void {
-    const warId = data.getWarId();
-    if (warId != null) {
-        _warSettingsController.updateOnRequestFailed(warId, data.getErrorCode() ?? undefined);
-    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

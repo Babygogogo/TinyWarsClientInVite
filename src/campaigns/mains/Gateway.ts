@@ -11,231 +11,183 @@ import {
     Users_Model,
 } from "../../internal.ts";
 import type { PlayerCoInfo } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/PlayerCoInfo.ts";
+import { S as CampaignCreateWarResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCampaignCreateWar/S.ts";
 import type { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignCreateWar,                    callback : _onMsgCampaignCreateWar },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignSaveWar,                      callback : _onMsgCampaignSaveWar },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignValidateWar,                  callback : _onMsgCampaignValidateWar },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetCampaignInfo,              callback : _onMsgCampaignGetCampaignInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetEnabledCampaignIdArray,    callback : _onMsgCampaignGetEnabledCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetMapRawData,                callback : _onMsgCampaignGetMapRawData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetMapRawDataArray,           callback : _onMsgCampaignGetMapRawDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetMapTimestamp,              callback : _onMsgCampaignGetMapTimestamp },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetAllMapTimestampArray,      callback : _onMsgCampaignGetAllMapTimestampArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetCampaignLeaderboard,       callback : _onMsgCampaignGetCampaignLeaderboard },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetCampaignMapLeaderboard,    callback : _onMsgCampaignGetCampaignMapLeaderboard },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetScore,                     callback : _onMsgCampaignGetScore },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignValidateWar,     callback : _onPushMsgCampaignValidateWar },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetMapTimestamp, callback : _onPushMsgCampaignGetMapTimestamp },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCampaignGetScore,        callback : _onPushMsgCampaignGetScore },
     ]);
 }
 
-export function reqCampaignCreateWar({ slotIndex, slotExtraData, campaignId, campaignMapId, playerCoInfoArray }: {
+export async function reqCampaignCreateWar({ slotIndex, slotExtraData, campaignId, campaignMapId, playerCoInfoArray }: {
     slotIndex           : number;
     slotExtraData       : SpmWarSaveSlotExtraData;
     campaignId          : number;
     campaignMapId       : number;
     playerCoInfoArray   : PlayerCoInfo[];
-}): void {
-    Networks_Manager.send({
-        MsgCampaignCreateWar : {
-            c : {
-                slotIndex         : slotIndex,
-                slotExtraData     : slotExtraData.toJson(),
-                campaignId        : campaignId,
-                campaignMapId     : campaignMapId,
-                playerCoInfoArray : playerCoInfoArray.map(v => v.toJson()),
-            },
-        },
+}): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]>> {
+    const res = await Networks_Manager.request("MsgCampaignCreateWar", c => {
+        c.setSlotIndex(slotIndex);
+        c.setSlotExtraData(slotExtraData);
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+        c.setPlayerCoInfoArray(playerCoInfoArray);
     });
-}
-async function _onMsgCampaignCreateWar(data: Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCampaignCreateWarFailed", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignCreateWar(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignCreateWar", { msg : res.data });
     } else {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignCreateWar(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignCreateWar", { msg : data });
+        Notifications_Dispatcher.dispatch("MsgCampaignCreateWarFailed", { msg : res.data ?? new CampaignCreateWarResponse() });
     }
+    return res;
 }
 
-export function reqCampaignSaveWar(war: SinglePlayerWars_War.War): void {
+export async function reqCampaignSaveWar(war: SinglePlayerWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]>> {
     const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war);
-    Networks_Manager.send({
-        MsgCampaignSaveWar : {
-            c : {
-                slotIndex         : war.getSaveSlotIndex(),
-                slotExtraData     : war.getSaveSlotExtraData()?.toJson(),
-                compressedWarData : Helpers_Gzip.compress((innerWar ?? war).serialize().encode()),
-            },
-        },
+    const res = await Networks_Manager.request("MsgCampaignSaveWar", c => {
+        c.setSlotIndex(war.getSaveSlotIndex());
+        c.setSlotExtraData(war.getSaveSlotExtraData());
+        c.setCompressedWarData(Helpers_Gzip.compress((innerWar ?? war).serialize().encode()));
+    }, {
+        timeoutMs : 60_000,
     });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignSaveWar(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignSaveWar", { msg : res.data });
+    }
+    return res;
 }
-async function _onMsgCampaignSaveWar(data: Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]): Promise<void> {
+
+export async function reqCampaignValidateWar(war: Campaigns_Wars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]>> {
+    const res = await Networks_Manager.request("MsgCampaignValidateWar", c => {
+        c.setWarData(war.serializeForValidation());
+    }, {
+        timeoutMs : 60_000,
+    });
+    if (res.ok) {
+        _applyMsgCampaignValidateWar(res.data);
+    }
+    return res;
+}
+function _applyMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]): void {
+    Users_Model.updateOnMsgCampaignValidateWar(data);
+    Notifications_Dispatcher.dispatch("MsgCampaignValidateWar", { msg : data });
+}
+function _onPushMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]): void {
     if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignSaveWar(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignSaveWar", { msg : data });
+        _applyMsgCampaignValidateWar(data);
     }
 }
 
-export function reqCampaignValidateWar(war: Campaigns_Wars_War.War): void {
-    Networks_Manager.send({
-        MsgCampaignValidateWar : {
-            c : {
-                warData : war.serializeForValidation().toJson(),
-            },
-        },
+export async function reqCampaignGetCampaignInfo(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetCampaignInfo", c => {
+        c.setCampaignId(campaignId);
     });
+    if (res.ok) {
+        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignInfo(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignInfo", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]): void {
+
+export async function reqCampaignGetEnabledCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetEnabledCampaignIdArray", () => {});
+    if (res.ok) {
+        Campaigns_Mains_Provider.updateOnMsgCampaignGetEnabledCampaignIdArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetEnabledCampaignIdArray", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqCampaignGetMapRawData(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetMapRawData", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+    }, {
+        timeoutMs : 60_000,
+    });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawData(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawData", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetMapRawDataArray", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapIdArray(campaignMapIdArray);
+    }, {
+        timeoutMs : 60_000,
+    });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawDataArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawDataArray", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetMapTimestamp", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+    });
+    if (res.ok) {
+        await _applyMsgCampaignGetMapTimestamp(res.data);
+    }
+    return res;
+}
+async function _applyMsgCampaignGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]): Promise<void> {
+    await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapTimestamp(data);
+    Notifications_Dispatcher.dispatch("MsgCampaignGetMapTimestamp", { msg : data });
+}
+async function _onPushMsgCampaignGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgCampaignValidateWar(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignValidateWar", { msg : data });
+        await _applyMsgCampaignGetMapTimestamp(data);
     }
 }
 
-export function reqCampaignGetCampaignInfo(campaignId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetCampaignInfo : {
-            c : {
-                campaignId : campaignId,
-            },
-        },
+export async function reqCampaignGetAllMapTimestampArray(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetAllMapTimestampArray", c => {
+        c.setCampaignId(campaignId);
     });
-}
-function _onMsgCampaignGetCampaignInfo(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignInfo(data);
-    } else {
-        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignInfo(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignInfo", { msg : data });
+    if (res.ok) {
+        const syncRes = await Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgCampaignGetAllMapTimestampArray", { msg : res.data });
     }
+    return res;
 }
 
-export function reqCampaignGetEnabledCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgCampaignGetEnabledCampaignIdArray : { c : {} },
+export async function reqCampaignGetCampaignLeaderboard(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetCampaignLeaderboard", c => {
+        c.setCampaignId(campaignId);
     });
-}
-function _onMsgCampaignGetEnabledCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetEnabledCampaignIdArray(data);
-    } else {
-        Campaigns_Mains_Provider.updateOnMsgCampaignGetEnabledCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetEnabledCampaignIdArray", { msg : data });
+    if (res.ok) {
+        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignLeaderboard(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignLeaderboard", { msg : res.data });
     }
+    return res;
 }
 
-export function reqCampaignGetMapRawData(campaignId: number, campaignMapId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetMapRawData : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-            },
-        },
+export async function reqCampaignGetCampaignMapLeaderboard(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetCampaignMapLeaderboard", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
     });
-}
-async function _onMsgCampaignGetMapRawData(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetMapRawData(data);
-    } else {
-        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawData(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawData", { msg : data });
+    if (res.ok) {
+        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignMapLeaderboard(res.data);
+        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignMapLeaderboard", { msg : res.data });
     }
+    return res;
 }
 
-export function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgCampaignGetMapRawDataArray : {
-            c : {
-                campaignId         : campaignId,
-                campaignMapIdArray : campaignMapIdArray,
-            },
-        },
-    });
-}
-async function _onMsgCampaignGetMapRawDataArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]): Promise<void> {
-    if (data.getErrorCode()) {
-        // CampaignModel.updateOnFailedMsgCampaignGetMapRawDataArray(data);
-    } else {
-        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawDataArray", { msg : data });
-    }
-}
-
-export function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetMapTimestamp : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-            },
-        },
-    });
-}
-async function _onMsgCampaignGetMapTimestamp(data: Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapTimestamp(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetMapTimestamp", { msg : data });
-    }
-}
-
-export function reqCampaignGetAllMapTimestampArray(campaignId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetAllMapTimestampArray : {
-            c : {
-                campaignId : campaignId,
-            },
-        },
-    });
-}
-async function _onMsgCampaignGetAllMapTimestampArray(data: Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetAllMapTimestampArray(data);
-    } else {
-        await Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetAllMapTimestampArray", { msg : data });
-    }
-}
-
-export function reqCampaignGetCampaignLeaderboard(campaignId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetCampaignLeaderboard : {
-            c : {
-                campaignId : campaignId,
-            },
-        },
-    });
-}
-function _onMsgCampaignGetCampaignLeaderboard(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignLeaderboard(data);
-    } else {
-        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignLeaderboard(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignLeaderboard", { msg : data });
-    }
-}
-
-export function reqCampaignGetCampaignMapLeaderboard(campaignId: number, campaignMapId: number): void {
-    Networks_Manager.send({
-        MsgCampaignGetCampaignMapLeaderboard : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-            },
-        },
-    });
-}
-function _onMsgCampaignGetCampaignMapLeaderboard(data: Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Mains_Provider.updateOnFailedMsgCampaignGetCampaignMapLeaderboard(data);
-    } else {
-        Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignMapLeaderboard(data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignMapLeaderboard", { msg : data });
-    }
-}
-
-function _onMsgCampaignGetScore(data: Networks_Manager.ResponseMapping["MsgCampaignGetScore"]): void {
+function _onPushMsgCampaignGetScore(data: Networks_Manager.ResponseMapping["MsgCampaignGetScore"]): void {
     if (!data.getErrorCode()) {
         Users_Model.updateOnMsgCampaignGetScore(data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetScore", { msg : data });

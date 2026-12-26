@@ -7,90 +7,65 @@ import {
 import type { LanguageText } from "../proto/schema/CommonProto/Structure/LanguageText.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastAddMessage,              callback : _onMsgBroadcastAddMessage },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastDeleteMessage,           callback : _onMsgBroadcastDeleteMessage },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastDoBroadcast,             callback : _onMsgBroadcastDoBroadcast },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastGetAllMessageIdArray,    callback : _onMsgBroadcastGetAllMessageIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastGetMessageData,          callback : _onMsgBroadcastGetMessageData },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgBroadcastGetAllMessageIdArray, callback : _onPushMsgBroadcastGetAllMessageIdArray },
     ], null);
 }
 
-export function reqBroadcastAddMessage(textList: LanguageText[], startTime: number, endTime: number): void {
-    Networks_Manager.send({
-        MsgBroadcastAddMessage : {
-            c : {
-                textList  : textList.map(v => v.toJson()),
-                startTime : startTime,
-                endTime   : endTime,
-            }, 
-        },
+export async function reqBroadcastAddMessage(textList: LanguageText[], startTime: number, endTime: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastAddMessage", c => {
+        c.setTextList(textList);
+        c.setStartTime(startTime);
+        c.setEndTime(endTime);
     });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgBroadcastAddMessage", { msg: res.data });
+    }
+    return res;
 }
-function _onMsgBroadcastAddMessage(data: Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]): void {
+
+export async function reqBroadcastDeleteMessage(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastDeleteMessage", c => {
+        c.setMessageId(messageId);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgBroadcastDeleteMessage", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqBroadcastDoBroadcast(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastDoBroadcast", () => {});
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgBroadcastDoBroadcast", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqBroadcastGetAllMessageIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastGetAllMessageIdArray", () => {});
+    if (res.ok) {
+        _applyMsgBroadcastGetAllMessageIdArray(res.data);
+    }
+    return res;
+}
+function _applyMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]): void {
+    Broadcasts_Provider.setAllMessageIdArray(data.getMessageIdArray());
+    Notifications_Dispatcher.dispatch("MsgBroadcastGetAllMessageIdArray", { msg: data });
+}
+function _onPushMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgBroadcastAddMessage", { msg: data });
+        _applyMsgBroadcastGetAllMessageIdArray(data);
     }
 }
 
-export function reqBroadcastDeleteMessage(messageId: number): void {
-    Networks_Manager.send({
-        MsgBroadcastDeleteMessage : {
-            c : {
-                messageId,
-            }, 
-        },
+export async function reqBroadcastGetMessageData(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastGetMessageData", c => {
+        c.setMessageId(messageId);
     });
-}
-function _onMsgBroadcastDeleteMessage(data: Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgBroadcastDeleteMessage", { msg: data });
+    if (res.ok) {
+        Broadcasts_Provider.updateOnMsgBroadcastGetMessageData(res.data);
+        Notifications_Dispatcher.dispatch("MsgBroadcastGetMessageData", { msg: res.data });
     }
-}
-
-export function reqBroadcastDoBroadcast(): void {
-    Networks_Manager.send({
-        MsgBroadcastDoBroadcast : {
-            c : {
-            }, 
-        },
-    });
-}
-function _onMsgBroadcastDoBroadcast(data: Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgBroadcastDoBroadcast", { msg: data });
-    }
-}
-
-export function reqBroadcastGetAllMessageIdArray(): void {
-    Networks_Manager.send({
-        MsgBroadcastGetAllMessageIdArray : {
-            c : {
-            }, 
-        }, 
-    });
-}
-function _onMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]): void {
-    if (!data.getErrorCode()) {
-        Broadcasts_Provider.setAllMessageIdArray(data.getMessageIdArray());
-        Notifications_Dispatcher.dispatch("MsgBroadcastGetAllMessageIdArray", { msg: data });
-    }
-}
-
-export function reqBroadcastGetMessageData(messageId: number): void {
-    Networks_Manager.send({
-        MsgBroadcastGetMessageData : {
-            c : {
-                messageId,
-            }, 
-        }, 
-    });
-}
-function _onMsgBroadcastGetMessageData(data: Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]): void {
-    if (data.getErrorCode()) {
-        Broadcasts_Provider.updateOnFailedMsgBroadcastGetMessageData(data);
-    } else {
-        Broadcasts_Provider.updateOnMsgBroadcastGetMessageData(data);
-        Notifications_Dispatcher.dispatch("MsgBroadcastGetMessageData", { msg: data });
-    }
+    return res;
 }

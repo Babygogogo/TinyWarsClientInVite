@@ -30,8 +30,6 @@ export interface ReadResourceController<KeyType, DataType, CacheKey extends Read
         options? : { readonly persist?: boolean },
     ) => void;
     readonly setDataAndPersist?    : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => Promise<void>;
-    /** @deprecated Temporary bridge until Phase 5 migrates remaining Models/Providers to fetchData. */
-    readonly updateOnRequestFailed : (key: KeyType, error?: unknown) => void;
     readonly abortPending          : (key?: KeyType, reason?: unknown) => void;
     readonly clearMemory           : (options?: { notify?: boolean }) => void;
     readonly hasKey                : (key: KeyType) => boolean;
@@ -285,10 +283,6 @@ export function createMemoryReadResource<
         accessor.setData(cacheKey, normalized);
     };
 
-    const updateOnRequestFailed = (key: KeyType, error?: unknown): void => {
-        accessor.updateOnRequestFailed(toCacheKey(key), error);
-    };
-
     const abortPending = (key?: KeyType, reason?: unknown): void => {
         if (key === undefined) {
             accessor.abortPending(undefined, reason);
@@ -332,13 +326,12 @@ export function createMemoryReadResource<
     };
 
     return {
-        resource              : resource,
-        setData               : setData,
-        updateOnRequestFailed : updateOnRequestFailed,
-        abortPending          : abortPending,
-        clearMemory           : clearMemory,
-        hasKey                : hasKey,
-        getCachedAccessor     : () => accessor,
+        resource          : resource,
+        setData           : setData,
+        abortPending      : abortPending,
+        clearMemory       : clearMemory,
+        hasKey            : hasKey,
+        getCachedAccessor : () => accessor,
     };
 }
 
@@ -809,10 +802,6 @@ export function createLayeredReadResource<
         return _persistLocal(key, normalized);
     };
 
-    const updateOnRequestFailed = (key: KeyType, error?: unknown): void => {
-        accessor.updateOnRequestFailed(toCacheKey(key), error);
-    };
-
     const _abortSingleKey = (cacheKey: CacheKey, reason?: unknown): void => {
         _generationDict.set(cacheKey, ++_nextGeneration);
         const pipeline = _inFlightDict.get(cacheKey);
@@ -1064,13 +1053,12 @@ export function createLayeredReadResource<
     };
 
     return {
-        resource              : resource,
-        setData               : setData,
-        setDataAndPersist     : setDataAndPersist,
-        updateOnRequestFailed : updateOnRequestFailed,
-        abortPending          : abortPending,
-        clearMemory           : clearMemory,
-        hasKey                : hasKey,
-        getCachedAccessor     : () => accessor,
+        resource          : resource,
+        setData           : setData,
+        setDataAndPersist : setDataAndPersist,
+        abortPending      : abortPending,
+        clearMemory       : clearMemory,
+        hasKey            : hasKey,
+        getCachedAccessor : () => accessor,
     };
 }

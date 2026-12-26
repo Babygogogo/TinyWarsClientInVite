@@ -14,6 +14,7 @@ import {
     Helpers_Misc,
     Lang_TextType,
     LocalData_Storage,
+    Networks_Manager,
     Notifications_Dispatcher,
     Sounds_Constants,
     UiBridges_AppUiBridge,
@@ -68,17 +69,29 @@ let _selfPassword               : string | null = null;
 let _selfSilentLoginToken       : string | null = null;
 const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
-        reqData : (userId: number) => Users_Proxy.reqUserGetPublicInfo(userId),
+        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetPublicInfo(userId),
+            data => data.getUserPublicInfo() ?? null,
+        ),
     }),
 });
 const _userBriefInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserBriefInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
-        reqData : (userId: number) => Users_Proxy.reqUserGetBriefInfo(userId),
+        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetBriefInfo(userId),
+            data => data.getUserBriefInfo() ?? null,
+        ),
     }),
 });
 const _userOnlineStateController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
-        reqData        : userId => Users_Proxy.reqUserGetOnlineState(userId),
+        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetOnlineState(userId),
+            data => ({
+                isOnline              : !!data.getIsOnline(),
+                lastActivityTimestamp : data.getLastActivityTime() ?? 0,
+            }),
+        ),
         dataExpireTime : 5,
     }),
     normalizeData : state => state == null ? null : Object.freeze({ ...state }),
@@ -580,31 +593,13 @@ export function updateOnMsgUserGetOnlineState(data: UserGetOnlineStateResponse):
         },
     );
 }
-export function updateOnFailedMsgUserGetOnlineState(data: UserGetOnlineStateResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userOnlineStateController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
     setUserPublicInfo(data.getUserId() ?? 0, data.getUserPublicInfo());
 }
-export function updateOnFailedMsgUserGetPublicInfo(data: UserGetPublicInfoResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userPublicInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
     setUserBriefInfo(data.getUserId() ?? 0, data.getUserBriefInfo() ?? null);
-}
-export function updateOnFailedMsgUserGetBriefInfo(data: UserGetBriefInfoResponse): void {
-    const userId = data.getUserId();
-    if (userId != null) {
-        _userBriefInfoController.updateOnRequestFailed(userId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export function updateOnMsgUserSetNickname(data: UserSetNicknameResponse): void {

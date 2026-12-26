@@ -2,6 +2,7 @@ import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
     AuxiliaryTypes_ReadResource,
+    Networks_Manager,
     RogueLike_Managements_Gateway,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
@@ -11,13 +12,19 @@ import type { S as RmGetDesigningCampaignIdArrayResponse } from "../../proto/sch
 
 const _allCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => RogueLike_Managements_Gateway.reqRmGetAllCampaignIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await RogueLike_Managements_Gateway.reqRmGetAllCampaignIdArray(),
+            data => data.getRlwCampaignIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _designingCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => RogueLike_Managements_Gateway.reqRmGetDesigningCampaignIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await RogueLike_Managements_Gateway.reqRmGetDesigningCampaignIdArray(),
+            data => data.getRlwCampaignIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -63,13 +70,7 @@ export async function updateOnMsgRmCreateCampaign(data: RmCreateCampaignResponse
 export function updateOnMsgRmGetAllCampaignIdArray(data: RmGetAllCampaignIdArrayResponse): void {
     setAllCampaignIdArray(data.getRlwCampaignIdArray());
 }
-export function updateOnFailedMsgRmGetAllCampaignIdArray(data: RmGetAllCampaignIdArrayResponse): void {
-    _allCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
-}
 
 export function updateOnMsgRmGetDesigningCampaignIdArray(data: RmGetDesigningCampaignIdArrayResponse): void {
     setDesigningCampaignIdArray(data.getRlwCampaignIdArray());
-}
-export function updateOnFailedMsgRmGetDesigningCampaignIdArray(data: RmGetDesigningCampaignIdArrayResponse): void {
-    _designingCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }

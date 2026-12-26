@@ -18,6 +18,7 @@ import {
     CoopCustomRoom_Model_CcrProxy,
     ForceSkins_Constants,
     LocalData_Storage,
+    Networks_Manager,
     BootTimers_Constants,
     UiBridges_AppUiBridge,
     type WarSettings_PageDataTypes,
@@ -36,25 +37,37 @@ export type DataForJoinRoom     = CcrJoinRoomRequest;
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, CcrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomStaticInfo>({
-        reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfo(roomId),
+            data => data.getRoomStaticInfo() ?? null,
+        ),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreCcrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreCcrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, CcrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomPlayerInfo>({
-        reqData : (roomId: number) => CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfo(roomId),
+            data => data.getRoomPlayerInfo() ?? null,
+        ),
     }),
 });
 const _joinableRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinableRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinableRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -215,21 +228,9 @@ export async function checkCanStartGame(roomId: number): Promise<boolean> {
 export function updateOnMsgCcrGetRoomStaticInfo(data: CcrGetRoomStaticInfoResponse): Promise<void> {
     return setRoomStaticInfo(data.getRoomId() ?? 0, data.getRoomStaticInfo() ?? null);
 }
-export function updateOnFailedMsgCcrGetRoomStaticInfo(data: CcrGetRoomStaticInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomStaticInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgCcrGetRoomPlayerInfo(data: CcrGetRoomPlayerInfoResponse): void {
     setRoomPlayerInfo(data.getRoomId() ?? 0, data.getRoomPlayerInfo() ?? null);
-}
-export function updateOnFailedMsgCcrGetRoomPlayerInfo(data: CcrGetRoomPlayerInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomPlayerInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

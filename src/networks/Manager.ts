@@ -10,7 +10,6 @@ import {
     Utils_ServerErrorCode,
 } from "../internal.ts";
 import {
-    type MessageContainerJson,
     MessageContainer,
 } from "../proto/schema/CommonProto/NetMessage/MessageContainer.ts";
 
@@ -97,6 +96,19 @@ export function unwrapRpc<T>(result: RpcResult<T>): T {
         return result.data;
     }
     throw new RpcError(result.reason, result.errorCode);
+}
+
+export function mapRpcResult<T, U>(
+    result : RpcResult<T>,
+    map    : (data: T) => U,
+): RpcResult<U> {
+    if (result.ok) {
+        return { ok : true, data : map(result.data) };
+    }
+    if (result.reason === "serverError") {
+        return { ok : false, reason : "serverError", errorCode : result.errorCode };
+    }
+    return result;
 }
 
 type InternalMsgCallback = (data: unknown) => unknown;
@@ -345,7 +357,7 @@ export function setNextRequestIdForTest(nextId: number): void {
 
 export function request<K extends keyof RequestMapping>(
     msgName  : K,
-    buildC   : (c: RequestMapping[K]) => void,
+    buildC   : RequestMapping[K] | ((c: RequestMapping[K]) => void),
     options? : RpcRequestOptions,
 ): Promise<RpcResult<ResponseMapping[K]>> {
     const connection = _webSocketConnection;
@@ -367,12 +379,15 @@ export function request<K extends keyof RequestMapping>(
         });
     }
 
-    let msg: { createIfNotExistsC(): unknown; toJson?(): unknown };
+    let msg: { createIfNotExistsC(): unknown; setC(value: unknown): void; toJson?(): unknown };
     let encodedData: Uint8Array;
     try {
-        msg = (creator as () => { createIfNotExistsC(): unknown; toJson?(): unknown }).call(container);
-        const c = msg.createIfNotExistsC() as RequestMapping[K];
-        buildC(c);
+        msg = (creator as () => { createIfNotExistsC(): unknown; setC(value: unknown): void; toJson?(): unknown }).call(container);
+        if (typeof buildC === "function") {
+            buildC(msg.createIfNotExistsC() as RequestMapping[K]);
+        } else {
+            msg.setC(buildC);
+        }
         encodedData = container.encode();
     } catch (error) {
         Logger.error(`[NetManager] Failed to build or encode RPC request ${msgName}:`, error);
@@ -466,32 +481,6 @@ export function removePushListeners(listeners: MsgListener[], thisObject?: unkno
     for (const one of listeners) {
         const resolvedThisObject = one.thisObject != null ? one.thisObject : thisObject;
         pushDispatcher.removeListener(Networks_MessageCodes.MessageCodes[one.msgCode], one.callback as InternalMsgCallback, resolvedThisObject);
-    }
-}
-
-/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to addPushListeners. */
-export function addListeners(listeners: MsgListener[], thisObject?: unknown): () => void {
-    return addPushListeners(listeners, thisObject);
-}
-
-/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to removePushListeners. */
-export function removeListeners(listeners: MsgListener[], thisObject?: unknown): void {
-    removePushListeners(listeners, thisObject);
-}
-
-/** @deprecated Temporary bridge until Phase 5 migrates remaining Proxies/Gateways to request(). */
-export function send(containerJson: MessageContainerJson): void {
-    const connection = _webSocketConnection;
-    if ((!connection) || (!connection.isConnected)) {
-        _feedbackHandler?.onSendWhileDisconnected?.();
-    } else {
-        const messageName = getMessageName(containerJson);
-        const encodedData = MessageContainer.fromJson(containerJson).encode();
-        const requestId   = _allocateRequestId();
-        if (Logger.isLogEnabled()) {
-            Logger.log("%cNetManager send: ", "background:#97FF4F;", `reqId=${requestId}`, messageName, ", length: ", encodedData.byteLength, "\n", containerJson[messageName]);
-        }
-        connection.sendFrame(requestId, encodedData);
     }
 }
 
@@ -666,11 +655,4 @@ function _onConnectionData(
     }
 
     pushDispatcher.dispatchWithContainer(container);
-}
-
-function getMessageName(container: MessageContainerJson): keyof MessageContainerJson {
-    for (const k in container) {
-        return k as keyof MessageContainerJson;
-    }
-    throw Helpers_Misc.newError(`Invalid container.`, Utils_ClientErrorCode.ClientErrorCode.Helpers_GetMessageName_00);
 }

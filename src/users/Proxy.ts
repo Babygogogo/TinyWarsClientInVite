@@ -8,89 +8,64 @@ import {
     Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
-import type { UserDiscordInfoJson } from "../proto/schema/CommonProto/User/UserDiscordInfo.ts";
-import type { UserSettingsJson } from "../proto/schema/CommonProto/User/UserSettings.ts";
-import type { SceneBgmSettingsJson } from "../proto/schema/CommonProto/User/UserSettings/SceneBgmSettings.ts";
+import { S as UserSetDiscordInfoResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserSetDiscordInfo/S.ts";
+import { UserDiscordInfo, type UserDiscordInfoJson } from "../proto/schema/CommonProto/User/UserDiscordInfo.ts";
+import { UserSettings, type UserSettingsJson } from "../proto/schema/CommonProto/User/UserSettings.ts";
+import { SceneBgmSettings, type SceneBgmSettingsJson } from "../proto/schema/CommonProto/User/UserSettings/SceneBgmSettings.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserLogin,                            callback : _onMsgUserLogin },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSilentLogin,                      callback : _onMsgUserSilentLogin },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserCompleteAccount,                  callback : _onMsgUserCompleteAccount },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserRegister,                         callback : _onMsgUserRegister },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserLogout,                           callback : _onMsgUserLogout },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetPublicInfo,                    callback : _onMsgUserGetPublicInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetPublicInfoArray,               callback : _onMsgUserGetPublicInfoArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetBriefInfo,                     callback : _onMsgUserGetBriefInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetOnlineState,                   callback : _onMsgUserGetOnlineState },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetUsersByNickname,               callback : _onMsgUserGetUsersByNickname },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetNickname,                      callback : _onMsgUserSetNickname },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetDiscordInfo,                   callback : _onMsgUserSetDiscordInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetOnlineUserIdArray,             callback : _onMsgUserGetOnlineUserIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetPassword,                      callback : _onMsgUserSetPassword },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetSettings,                      callback : _onMsgUserSetSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetMapRating,                     callback : _onMsgUserSetMapRating },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetRelation,                      callback : _onMsgUserSetRelation },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserModifyFavoriteReplayIdArray,      callback : _onMsgUserModifyFavoriteReplayIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserRequestEmailVerificationCode,     callback : _onMsgUserRequestEmailVerificationCode },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserRequestPasswordVerificationCode,  callback : _onMsgUserRequestPasswordVerificationCode },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserResetPasswordWithEmail,           callback : _onMsgUserResetPasswordWithEmail },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetAvatarId,                      callback : _onMsgUserSetAvatarId },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetMapEditorAutoSaveTime,         callback : _onMsgUserSetMapEditorAutoSaveTime },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetCoBgmSettings,                 callback : _onMsgUserSetCoBgmSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetSceneBgmSettings,              callback : _onMsgUserSetSceneBgmSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetShowMedalIdArray,              callback : _onMsgUserSetShowMedalIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserVerifyEmail,                      callback : _onMsgUserVerifyEmail },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserCompleteAccount,                  callback : _onPushMsgUserCompleteAccount },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserLogout,                           callback : _onPushMsgUserLogout },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetPublicInfo,                    callback : _onPushMsgUserGetPublicInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserGetBriefInfo,                     callback : _onPushMsgUserGetBriefInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetNickname,                      callback : _onPushMsgUserSetNickname },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetDiscordInfo,                   callback : _onPushMsgUserSetDiscordInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetSettings,                      callback : _onPushMsgUserSetSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetMapRating,                     callback : _onPushMsgUserSetMapRating },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetRelation,                      callback : _onPushMsgUserSetRelation },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserModifyFavoriteReplayIdArray,      callback : _onPushMsgUserModifyFavoriteReplayIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserRequestEmailVerificationCode,     callback : _onPushMsgUserRequestEmailVerificationCode },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetAvatarId,                      callback : _onPushMsgUserSetAvatarId },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetMapEditorAutoSaveTime,         callback : _onPushMsgUserSetMapEditorAutoSaveTime },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetCoBgmSettings,                 callback : _onPushMsgUserSetCoBgmSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetSceneBgmSettings,              callback : _onPushMsgUserSetSceneBgmSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserSetShowMedalIdArray,              callback : _onPushMsgUserSetShowMedalIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgUserVerifyEmail,                      callback : _onPushMsgUserVerifyEmail },
     ]);
 }
 
-export function reqLogin(account: string, rawPassword: string, isAutoRelogin: boolean): void {
-    Networks_Manager.send({
-        MsgUserLogin : {
-            c : {
-                account       : account,
-                password      : Helpers_Sha1Generator.b64_sha1(rawPassword),
-                isAutoRelogin : isAutoRelogin,
-            },
-        },
+async function _sendUserLogin(account: string, password: string, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
+    const res = await Networks_Manager.request("MsgUserLogin", c => {
+        c.setAccount(account);
+        c.setPassword(password);
+        c.setIsAutoRelogin(isAutoRelogin);
     });
-}
-export function reqRawLogin(account: string, password: string): void {
-    Networks_Manager.send({
-        MsgUserLogin : {
-            c : {
-                account       : account,
-                password      : password,
-                isAutoRelogin : false,
-            },
-        },
-    });
-}
-function _onMsgUserLogin(data: Networks_Manager.ResponseMapping["MsgUserLogin"]): void {
-    if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserLogin(data);
-        Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : data });
-    } else {
-        Notifications_Dispatcher.dispatch("MsgUserLoginFailed", { msg : data });
+    if (res.ok) {
+        Users_Model.updateOnMsgUserLogin(res.data);
+        Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : res.data });
+    } else if ((res.reason === "serverError") && (res.data != null)) {
+        Notifications_Dispatcher.dispatch("MsgUserLoginFailed", { msg : res.data });
     }
+    return res;
+}
+export function reqLogin(account: string, rawPassword: string, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
+    return _sendUserLogin(account, Helpers_Sha1Generator.b64_sha1(rawPassword), isAutoRelogin);
+}
+export function reqRawLogin(account: string, password: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
+    return _sendUserLogin(account, password, false);
 }
 
-export function reqUserSilentLogin(silentToken: string | null, isAutoRelogin: boolean): void {
-    Networks_Manager.send({
-        MsgUserSilentLogin : {
-            c : {
-                silentToken   : silentToken,
-                isAutoRelogin : isAutoRelogin,
-            },
-        },
+export async function reqUserSilentLogin(silentToken: string | null, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSilentLogin"]>> {
+    const res = await Networks_Manager.request("MsgUserSilentLogin", c => {
+        c.setSilentToken(silentToken);
+        c.setIsAutoRelogin(isAutoRelogin);
     });
-}
-function _onMsgUserSilentLogin(data: Networks_Manager.ResponseMapping["MsgUserSilentLogin"]): void {
-    const errorCode = data.getErrorCode();
-    if (!errorCode) {
-        Users_Model.updateOnMsgUserSilentLogin(data);
-        Notifications_Dispatcher.dispatch("MsgUserSilentLogin", { msg : data });
-    } else {
+    if (res.ok) {
+        Users_Model.updateOnMsgUserSilentLogin(res.data);
+        Notifications_Dispatcher.dispatch("MsgUserSilentLogin", { msg : res.data });
+    } else if (res.reason === "serverError") {
+        const errorCode = res.errorCode;
         if (
             (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001)           ||
             (errorCode === Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002)           ||
@@ -101,424 +76,439 @@ function _onMsgUserSilentLogin(data: Networks_Manager.ResponseMapping["MsgUserSi
             LocalData_Storage.clearSilentLoginToken();
             Users_Model.setSelfSilentLoginToken(null);
         }
-        Notifications_Dispatcher.dispatch("MsgUserSilentLoginFailed", { msg : data });
+        if (res.data != null) {
+            Notifications_Dispatcher.dispatch("MsgUserSilentLoginFailed", { msg : res.data });
+        }
     }
+    return res;
 }
 
-export function reqUserCompleteAccount(account: string, rawPassword: string, nickname: string): void {
-    Networks_Manager.send({
-        MsgUserCompleteAccount : {
-            c : {
-                account  : account,
-                password : Helpers_Sha1Generator.b64_sha1(rawPassword),
-                nickname : nickname,
-            },
-        },
+export async function reqUserCompleteAccount(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]>> {
+    const res = await Networks_Manager.request("MsgUserCompleteAccount", c => {
+        c.setAccount(account);
+        c.setPassword(Helpers_Sha1Generator.b64_sha1(rawPassword));
+        c.setNickname(nickname);
     });
+    if (res.ok) {
+        _applyMsgUserCompleteAccount(res.data);
+    }
+    return res;
 }
-function _onMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]): void {
+function _applyMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]): void {
+    Users_Model.updateOnMsgUserCompleteAccount(data);
+    Notifications_Dispatcher.dispatch("MsgUserCompleteAccount", { msg : data });
+}
+function _onPushMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserCompleteAccount(data);
-        Notifications_Dispatcher.dispatch("MsgUserCompleteAccount", { msg : data });
+        _applyMsgUserCompleteAccount(data);
     }
 }
 
-export function reqUserRegister(account: string, rawPassword: string, nickname: string): void {
-    Networks_Manager.send({
-        MsgUserRegister : {
-            c : {
-                account  : account,
-                password : Helpers_Sha1Generator.b64_sha1(rawPassword),
-                nickname : nickname,
-            },
-        },
+export async function reqUserRegister(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRegister"]>> {
+    const res = await Networks_Manager.request("MsgUserRegister", c => {
+        c.setAccount(account);
+        c.setPassword(Helpers_Sha1Generator.b64_sha1(rawPassword));
+        c.setNickname(nickname);
     });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserRegister", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgUserRegister(data: Networks_Manager.ResponseMapping["MsgUserRegister"]): void {
+
+export async function reqLogout(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogout"]>> {
+    const res = await Networks_Manager.request("MsgUserLogout", () => {});
+    if (res.ok) {
+        _applyMsgUserLogout(res.data);
+    }
+    return res;
+}
+function _applyMsgUserLogout(data: Networks_Manager.ResponseMapping["MsgUserLogout"]): void {
+    Notifications_Dispatcher.dispatch("MsgUserLogout", { msg : data });
+}
+function _onPushMsgUserLogout(data: Networks_Manager.ResponseMapping["MsgUserLogout"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserRegister", { msg : data });
+        _applyMsgUserLogout(data);
     }
 }
 
-export function reqLogout(): void {
-    Networks_Manager.send({
-        MsgUserLogout : {
-            c : {
-            },
-        },
+export async function reqUserGetPublicInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]>> {
+    const res = await Networks_Manager.request("MsgUserGetPublicInfo", c => {
+        c.setUserId(userId);
     });
+    if (res.ok) {
+        _applyMsgUserGetPublicInfo(res.data);
+    }
+    return res;
 }
-function _onMsgUserLogout(data: Networks_Manager.ResponseMapping["MsgUserLogout"]): void {
+function _applyMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]): void {
+    Users_Model.updateOnMsgUserGetPublicInfo(data);
+    Notifications_Dispatcher.dispatch("MsgUserGetPublicInfo", { msg : data });
+}
+function _onPushMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserLogout", { msg : data });
+        _applyMsgUserGetPublicInfo(data);
     }
 }
 
-export function reqUserGetPublicInfo(userId: number): void {
-    Networks_Manager.send({
-        MsgUserGetPublicInfo : {
-            c : {
-                userId : userId,
-            },
-        },
+export async function reqUserGetPublicInfoArray(userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>> {
+    const res = await Networks_Manager.request("MsgUserGetPublicInfoArray", c => {
+        c.setUserIdArray(userIdArray);
+    }, {
+        timeoutMs : 60_000,
     });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserGetPublicInfoArray", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]): void {
-    if (data.getErrorCode()) {
-        Users_Model.updateOnFailedMsgUserGetPublicInfo(data);
+
+export async function reqUserGetBriefInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]>> {
+    const res = await Networks_Manager.request("MsgUserGetBriefInfo", c => {
+        c.setUserId(userId);
+    });
+    if (res.ok) {
+        _applyMsgUserGetBriefInfo(res.data);
+    }
+    return res;
+}
+function _applyMsgUserGetBriefInfo(data: Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]): void {
+    Users_Model.updateOnMsgUserGetBriefInfo(data);
+    Notifications_Dispatcher.dispatch("MsgUserGetBriefInfo", { msg : data });
+}
+function _onPushMsgUserGetBriefInfo(data: Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]): void {
+    if (!data.getErrorCode()) {
+        _applyMsgUserGetBriefInfo(data);
+    }
+}
+
+export async function reqUserGetOnlineState(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]>> {
+    const res = await Networks_Manager.request("MsgUserGetOnlineState", c => {
+        c.setUserId(userId);
+    });
+    if (res.ok) {
+        Users_Model.updateOnMsgUserGetOnlineState(res.data);
+        Notifications_Dispatcher.dispatch("MsgUserGetOnlineState", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqUserGetUsersByNickname(nickname: string, isFollowing: boolean | null): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]>> {
+    const res = await Networks_Manager.request("MsgUserGetUsersByNickname", c => {
+        c.setNickname(nickname);
+        c.setIsFollowing(isFollowing);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserGetUsersByNickname", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqSetNickname(nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetNickname"]>> {
+    const res = await Networks_Manager.request("MsgUserSetNickname", c => {
+        c.setNickname(nickname);
+    });
+    if (res.ok) {
+        _applyMsgUserSetNickname(res.data);
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgUserSetNicknameFailed", { msg : res.data });
+    }
+    return res;
+}
+function _applyMsgUserSetNickname(data: Networks_Manager.ResponseMapping["MsgUserSetNickname"]): void {
+    Users_Model.updateOnMsgUserSetNickname(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetNickname", { msg : data });
+}
+function _onPushMsgUserSetNickname(data: Networks_Manager.ResponseMapping["MsgUserSetNickname"]): void {
+    if (!data.getErrorCode()) {
+        _applyMsgUserSetNickname(data);
+    }
+}
+
+export async function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]>> {
+    const res = await Networks_Manager.request("MsgUserSetDiscordInfo", c => {
+        c.setDiscordInfo(UserDiscordInfo.fromJson(discordInfo));
+    });
+    if (res.ok) {
+        _applyMsgUserSetDiscordInfo(res.data);
     } else {
-        Users_Model.updateOnMsgUserGetPublicInfo(data);
-        Notifications_Dispatcher.dispatch("MsgUserGetPublicInfo", { msg : data });
+        Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfoFailed", { msg : res.data ?? new UserSetDiscordInfoResponse() });
     }
+    return res;
 }
-
-export function reqUserGetPublicInfoArray(userIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgUserGetPublicInfoArray : {
-            c : {
-                userIdArray : userIdArray,
-            },
-        },
-    });
+function _applyMsgUserSetDiscordInfo(data: Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]): void {
+    Users_Model.updateOnMsgUserSetDiscordInfo(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfo", { msg : data });
 }
-function _onMsgUserGetPublicInfoArray(data: Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]): void {
+function _onPushMsgUserSetDiscordInfo(data: Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserGetPublicInfoArray", { msg : data });
+        _applyMsgUserSetDiscordInfo(data);
     }
 }
 
-export function reqUserGetBriefInfo(userId: number): void {
-    Networks_Manager.send({
-        MsgUserGetBriefInfo : {
-            c : {
-                userId : userId,
-            },
-        },
-    });
-}
-function _onMsgUserGetBriefInfo(data: Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]): void {
-    if (data.getErrorCode()) {
-        Users_Model.updateOnFailedMsgUserGetBriefInfo(data);
-    } else {
-        Users_Model.updateOnMsgUserGetBriefInfo(data);
-        Notifications_Dispatcher.dispatch("MsgUserGetBriefInfo", { msg : data });
+export async function reqUserGetOnlineUserIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]>> {
+    const res = await Networks_Manager.request("MsgUserGetOnlineUserIdArray", () => {});
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserGetOnlineUserIdArray", { msg : res.data });
     }
+    return res;
 }
 
-export function reqUserGetOnlineState(userId: number): void {
-    Networks_Manager.send({
-        MsgUserGetOnlineState : {
-            c : {
-                userId : userId,
-            },
-        },
+export async function reqUserSetPassword(oldRawPassword: string, newRawPassword: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetPassword"]>> {
+    const res = await Networks_Manager.request("MsgUserSetPassword", c => {
+        c.setOldPassword(Helpers_Sha1Generator.b64_sha1(oldRawPassword));
+        c.setNewPassword(Helpers_Sha1Generator.b64_sha1(newRawPassword));
     });
-}
-function _onMsgUserGetOnlineState(data: Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]): void {
-    if (data.getErrorCode()) {
-        Users_Model.updateOnFailedMsgUserGetOnlineState(data);
-    } else {
-        Users_Model.updateOnMsgUserGetOnlineState(data);
-        Notifications_Dispatcher.dispatch("MsgUserGetOnlineState", { msg : data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserSetPassword", { msg : res.data });
     }
+    return res;
 }
 
-export function reqUserGetUsersByNickname(nickname: string, isFollowing: boolean | null): void {
-    Networks_Manager.send({
-        MsgUserGetUsersByNickname : {
-            c : {
-                nickname    : nickname,
-                isFollowing : isFollowing,
-            },
-        },
+export async function reqUserSetSettings(userSettings: UserSettingsJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSettings"]>> {
+    const res = await Networks_Manager.request("MsgUserSetSettings", c => {
+        c.setUserSettings(UserSettings.fromJson(userSettings));
     });
+    if (res.ok) {
+        _applyMsgUserSetSettings(res.data);
+    }
+    return res;
 }
-function _onMsgUserGetUsersByNickname(data: Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]): void {
+function _applyMsgUserSetSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSettings"]): void {
+    Users_Model.updateOnMsgUserSetSettings(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetSettings", { msg : data });
+}
+function _onPushMsgUserSetSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSettings"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserGetUsersByNickname", { msg : data });
+        _applyMsgUserSetSettings(data);
     }
 }
 
-export function reqSetNickname(nickname: string): void {
-    Networks_Manager.send({
-        MsgUserSetNickname : {
-            c : {
-                nickname : nickname,
-            },
-        },
+export async function reqUserSetMapRating(normalMapId: number, rating: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapRating"]>> {
+    const res = await Networks_Manager.request("MsgUserSetMapRating", c => {
+        c.setNormalMapId(normalMapId);
+        c.setRating(rating);
     });
-}
-async function _onMsgUserSetNickname(data: Networks_Manager.ResponseMapping["MsgUserSetNickname"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserSetNicknameFailed", { msg : data });
-    } else {
-        Users_Model.updateOnMsgUserSetNickname(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetNickname", { msg : data });
+    if (res.ok) {
+        _applyMsgUserSetMapRating(res.data);
     }
+    return res;
 }
-
-export function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): void {
-    Networks_Manager.send({
-        MsgUserSetDiscordInfo : {
-            c : {
-                discordInfo : discordInfo,
-            },
-        },
-    });
+function _applyMsgUserSetMapRating(data: Networks_Manager.ResponseMapping["MsgUserSetMapRating"]): void {
+    Users_Model.updateOnMsgUserSetMapRating(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetMapRating", { msg : data });
 }
-async function _onMsgUserSetDiscordInfo(data: Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfoFailed", { msg : data });
-    } else {
-        Users_Model.updateOnMsgUserSetDiscordInfo(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfo", { msg : data });
-    }
-}
-
-export function reqUserGetOnlineUserIdArray(): void {
-    Networks_Manager.send({
-        MsgUserGetOnlineUserIdArray : { c : {} },
-    });
-}
-function _onMsgUserGetOnlineUserIdArray(data: Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]): void {
+function _onPushMsgUserSetMapRating(data: Networks_Manager.ResponseMapping["MsgUserSetMapRating"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserGetOnlineUserIdArray", { msg : data });
+        _applyMsgUserSetMapRating(data);
     }
 }
 
-export function reqUserSetPassword(oldRawPassword: string, newRawPassword: string): void {
-    Networks_Manager.send({
-        MsgUserSetPassword : {
-            c : {
-                oldPassword : Helpers_Sha1Generator.b64_sha1(oldRawPassword),
-                newPassword : Helpers_Sha1Generator.b64_sha1(newRawPassword),
-            },
-        },
+export async function reqUserSetRelation(targetUserId: number, isFollow: boolean, isBlock: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetRelation"]>> {
+    const res = await Networks_Manager.request("MsgUserSetRelation", c => {
+        c.setTargetUserId(targetUserId);
+        c.setIsFollowing(isFollow);
+        c.setIsBlocking(isBlock);
     });
+    if (res.ok) {
+        _applyMsgUserSetRelation(res.data);
+    }
+    return res;
 }
-function _onMsgUserSetPassword(data: Networks_Manager.ResponseMapping["MsgUserSetPassword"]): void {
+function _applyMsgUserSetRelation(data: Networks_Manager.ResponseMapping["MsgUserSetRelation"]): void {
+    Users_Model.updateOnMsgUserSetRelation(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetRelation", { msg : data });
+}
+function _onPushMsgUserSetRelation(data: Networks_Manager.ResponseMapping["MsgUserSetRelation"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserSetPassword", { msg : data });
+        _applyMsgUserSetRelation(data);
     }
 }
 
-export function reqUserSetSettings(userSettings: UserSettingsJson): void {
-    Networks_Manager.send({
-        MsgUserSetSettings : {
-            c : {
-                userSettings : userSettings,
-            },
-        },
+export async function reqUserModifyFavoriteReplayIdArray(addIdArray: number[], deleteIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]>> {
+    const res = await Networks_Manager.request("MsgUserModifyFavoriteReplayIdArray", c => {
+        c.setAddIdArray(addIdArray);
+        c.setDeleteIdArray(deleteIdArray);
     });
+    if (res.ok) {
+        _applyMsgUserModifyFavoriteReplayIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgUserSetSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSettings"]): void {
+function _applyMsgUserModifyFavoriteReplayIdArray(data: Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]): void {
+    Users_Model.updateOnMsgUserModifyFavoriteReplayIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgUserModifyFavoriteReplayIdArray", { msg : data });
+}
+function _onPushMsgUserModifyFavoriteReplayIdArray(data: Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetSettings(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetSettings", { msg : data });
+        _applyMsgUserModifyFavoriteReplayIdArray(data);
     }
 }
 
-export function reqUserSetMapRating(normalMapId: number, rating: number): void {
-    Networks_Manager.send({
-        MsgUserSetMapRating : {
-            c : {
-                normalMapId : normalMapId,
-                rating      : rating,
-            },
-        },
+export async function reqSetAvatarId(avatarId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]>> {
+    const res = await Networks_Manager.request("MsgUserSetAvatarId", c => {
+        c.setAvatarId(avatarId);
     });
+    if (res.ok) {
+        _applyMsgUserSetAvatarId(res.data);
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgUserSetAvatarIdFailed", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgUserSetMapRating(data: Networks_Manager.ResponseMapping["MsgUserSetMapRating"]): void {
+function _applyMsgUserSetAvatarId(data: Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]): void {
+    Users_Model.updateOnMsgUserSetAvatarId(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetAvatarId", { msg : data });
+}
+function _onPushMsgUserSetAvatarId(data: Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetMapRating(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetMapRating", { msg : data });
+        _applyMsgUserSetAvatarId(data);
     }
 }
 
-export function reqUserSetRelation(targetUserId: number, isFollow: boolean, isBlock: boolean): void {
-    Networks_Manager.send({
-        MsgUserSetRelation : {
-            c : {
-                targetUserId : targetUserId,
-                isFollowing  : isFollow,
-                isBlocking   : isBlock,
-            },
-        },
+export async function reqSetMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]>> {
+    const res = await Networks_Manager.request("MsgUserSetMapEditorAutoSaveTime", c => {
+        c.setTime(time);
     });
+    if (res.ok) {
+        _applyMsgUserSetMapEditorAutoSaveTime(res.data);
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgUserSetMapEditorAutoSaveTimeFailed", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgUserSetRelation(data: Networks_Manager.ResponseMapping["MsgUserSetRelation"]): void {
+function _applyMsgUserSetMapEditorAutoSaveTime(data: Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]): void {
+    Users_Model.updateOnMsgUserSetMapEditorAutoSaveTime(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetMapEditorAutoSaveTime", { msg : data });
+}
+function _onPushMsgUserSetMapEditorAutoSaveTime(data: Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetRelation(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetRelation", { msg : data });
+        _applyMsgUserSetMapEditorAutoSaveTime(data);
     }
 }
 
-export function reqUserModifyFavoriteReplayIdArray(addIdArray: number[], deleteIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgUserModifyFavoriteReplayIdArray : {
-            c : {
-                addIdArray    : addIdArray,
-                deleteIdArray : deleteIdArray,
-            },
-        },
+export async function reqUserSetCoBgmSettings(coCategoryId: number, bgmCodeArray: number[] | null): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]>> {
+    const res = await Networks_Manager.request("MsgUserSetCoBgmSettings", c => {
+        c.setCoCategoryId(coCategoryId);
+        c.setBgmCodeArray(bgmCodeArray ?? []);
     });
+    if (res.ok) {
+        _applyMsgUserSetCoBgmSettings(res.data);
+    }
+    return res;
 }
-function _onMsgUserModifyFavoriteReplayIdArray(data: Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]): void {
+function _applyMsgUserSetCoBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]): void {
+    Users_Model.updateOnMsgUserSetCoBgmSettings(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetCoBgmSettings", { msg : data });
+}
+function _onPushMsgUserSetCoBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserModifyFavoriteReplayIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgUserModifyFavoriteReplayIdArray", { msg : data });
+        _applyMsgUserSetCoBgmSettings(data);
     }
 }
 
-export function reqSetAvatarId(avatarId: number): void {
-    Networks_Manager.send({
-        MsgUserSetAvatarId : {
-            c : {
-                avatarId : avatarId,
-            },
-        },
+export async function reqUserSetSceneBgmSettings(settings: SceneBgmSettingsJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]>> {
+    const res = await Networks_Manager.request("MsgUserSetSceneBgmSettings", c => {
+        c.setSceneBgmSettings(SceneBgmSettings.fromJson(settings));
     });
-}
-async function _onMsgUserSetAvatarId(data: Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]): Promise<void> {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserSetAvatarIdFailed", { msg : data });
-    } else {
-        Users_Model.updateOnMsgUserSetAvatarId(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetAvatarId", { msg : data });
+    if (res.ok) {
+        _applyMsgUserSetSceneBgmSettings(res.data);
     }
+    return res;
 }
-
-export function reqSetMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): void {
-    Networks_Manager.send({
-        MsgUserSetMapEditorAutoSaveTime : {
-            c : {
-                time : time,
-            },
-        },
-    });
+function _applyMsgUserSetSceneBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]): void {
+    Users_Model.updateOnMsgUserSetSceneBgmSettings(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetSceneBgmSettings", { msg : data });
 }
-function _onMsgUserSetMapEditorAutoSaveTime(data: Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]): void {
-    if (data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserSetMapEditorAutoSaveTimeFailed", { msg : data });
-    } else {
-        Users_Model.updateOnMsgUserSetMapEditorAutoSaveTime(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetMapEditorAutoSaveTime", { msg : data });
-    }
-}
-
-export function reqUserSetCoBgmSettings(coCategoryId: number, bgmCodeArray: number[] | null): void {
-    Networks_Manager.send({
-        MsgUserSetCoBgmSettings : {
-            c : {
-                coCategoryId : coCategoryId,
-                bgmCodeArray : bgmCodeArray ?? [],
-            },
-        },
-    });
-}
-function _onMsgUserSetCoBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]): void {
+function _onPushMsgUserSetSceneBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetCoBgmSettings(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetCoBgmSettings", { msg : data });
+        _applyMsgUserSetSceneBgmSettings(data);
     }
 }
 
-export function reqUserSetSceneBgmSettings(settings: SceneBgmSettingsJson): void {
-    Networks_Manager.send({
-        MsgUserSetSceneBgmSettings : {
-            c : {
-                sceneBgmSettings : settings,
-            },
-        },
+export async function reqUserSetShowMedalIdArray(showMedalIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]>> {
+    const res = await Networks_Manager.request("MsgUserSetShowMedalIdArray", c => {
+        c.setShowMedalIdArray(showMedalIdArray);
     });
+    if (res.ok) {
+        _applyMsgUserSetShowMedalIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgUserSetSceneBgmSettings(data: Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]): void {
+function _applyMsgUserSetShowMedalIdArray(data: Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]): void {
+    Users_Model.updateOnMsgUserSetShowMedalIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgUserSetShowMedalIdArray", { msg : data });
+}
+function _onPushMsgUserSetShowMedalIdArray(data: Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetSceneBgmSettings(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetSceneBgmSettings", { msg : data });
+        _applyMsgUserSetShowMedalIdArray(data);
     }
 }
 
-export function reqUserSetShowMedalIdArray(showMedalIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgUserSetShowMedalIdArray : {
-            c : {
-                showMedalIdArray : showMedalIdArray,
-            },
-        },
+export async function reqUserRequestEmailVerificationCode(address: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]>> {
+    const res = await Networks_Manager.request("MsgUserRequestEmailVerificationCode", c => {
+        c.setEmailAddress(address);
+    }, {
+        timeoutMs : 60_000,
     });
+    if (res.ok) {
+        _applyMsgUserRequestEmailVerificationCode(res.data);
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgUserRequestEmailVerificationCodeFailed", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgUserSetShowMedalIdArray(data: Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]): void {
+function _applyMsgUserRequestEmailVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]): void {
+    Users_Model.updateOnMsgUserRequestEmailVerificationCode(data);
+    Notifications_Dispatcher.dispatch("MsgUserRequestEmailVerificationCode", { msg : data });
+}
+function _onPushMsgUserRequestEmailVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserSetShowMedalIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgUserSetShowMedalIdArray", { msg : data });
+        _applyMsgUserRequestEmailVerificationCode(data);
     }
 }
 
-export function reqUserRequestEmailVerificationCode(address: string): void {
-    Networks_Manager.send({
-        MsgUserRequestEmailVerificationCode : {
-            c : {
-                emailAddress : address,
-            },
-        },
+export async function reqUserVerifyEmail(code: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]>> {
+    const res = await Networks_Manager.request("MsgUserVerifyEmail", c => {
+        c.setVerificationCode(code);
     });
+    if (res.ok) {
+        _applyMsgUserVerifyEmail(res.data);
+    }
+    return res;
 }
-function _onMsgUserRequestEmailVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]): void {
+function _applyMsgUserVerifyEmail(data: Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]): void {
+    Users_Model.updateOnMsgUserVerifyEmail(data);
+    Notifications_Dispatcher.dispatch("MsgUserVerifyEmail", { msg : data });
+}
+function _onPushMsgUserVerifyEmail(data: Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserRequestEmailVerificationCode(data);
-        Notifications_Dispatcher.dispatch("MsgUserRequestEmailVerificationCode", { msg : data });
-    } else {
-        Notifications_Dispatcher.dispatch("MsgUserRequestEmailVerificationCodeFailed", { msg : data });
+        _applyMsgUserVerifyEmail(data);
     }
 }
 
-export function reqUserVerifyEmail(code: string): void {
-    Networks_Manager.send({
-        MsgUserVerifyEmail : {
-            c : {
-                verificationCode : code,
-            },
-        },
+export async function reqUserRequestPasswordVerificationCode(account: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]>> {
+    const res = await Networks_Manager.request("MsgUserRequestPasswordVerificationCode", c => {
+        c.setAccount(account);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-function _onMsgUserVerifyEmail(data: Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]): void {
-    if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgUserVerifyEmail(data);
-        Notifications_Dispatcher.dispatch("MsgUserVerifyEmail", { msg : data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCode", { msg : res.data });
+    } else if (res.data != null) {
+        Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCodeFailed", { msg : res.data });
     }
+    return res;
 }
 
-export function reqUserRequestPasswordVerificationCode(account: string): void {
-    Networks_Manager.send({
-        MsgUserRequestPasswordVerificationCode : {
-            c : {
-                account : account,
-            },
-        },
+export async function reqUserResetPasswordWithEmail(code: string, account: string, newRawPassword: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]>> {
+    const res = await Networks_Manager.request("MsgUserResetPasswordWithEmail", c => {
+        c.setVerificationCode(code);
+        c.setAccount(account);
+        c.setNewPassword(Helpers_Sha1Generator.b64_sha1(newRawPassword));
     });
-}
-function _onMsgUserRequestPasswordVerificationCode(data: Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCode", { msg : data });
-    } else {
-        Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCodeFailed", { msg : data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgUserResetPasswordWithEmail", { msg : res.data });
     }
-}
-
-export function reqUserResetPasswordWithEmail(code: string, account: string, newRawPassword: string): void {
-    Networks_Manager.send({
-        MsgUserResetPasswordWithEmail : {
-            c : {
-                verificationCode : code,
-                account          : account,
-                newPassword      : Helpers_Sha1Generator.b64_sha1(newRawPassword),
-            },
-        },
-    });
-}
-function _onMsgUserResetPasswordWithEmail(data: Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgUserResetPasswordWithEmail", { msg : data });
-    }
+    return res;
 }

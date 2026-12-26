@@ -5,6 +5,7 @@ import {
     LocalData_Storage,
     AutoTourneys_Constants,
     AutoTourneys_Mains_Gateway,
+    Networks_Manager,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { FullBracketInfo } from "../../proto/schema/CommonProto/AutoTourney/FullBracketInfo.ts";
@@ -34,13 +35,26 @@ export type RegistrationInfo = Readonly<{
 
 const _globalSettingsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, GlobalSettings>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, GlobalSettings>({
-        reqData : () => AutoTourneys_Mains_Gateway.reqAtGetGlobalSettings(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetGlobalSettings(),
+            msg => {
+                const globalSettings = msg.getGlobalSettings();
+                return {
+                    isEnabled           : !!globalSettings?.getIsEnabled(),
+                    interval            : globalSettings?.getInterval() ?? 0,
+                    lastCreateTimestamp : msg.getLastCreateTimestamp() ?? 0,
+                };
+            },
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze({ ...data }),
 });
 const _phaseInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, PhaseInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, PhaseInfo>({
-        reqData : () => AutoTourneys_Mains_Gateway.reqAtGetPhaseInfo(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetPhaseInfo(),
+            msg => ({ infoArray : msg.getSinglePhaseInfoArray() }),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze({
         infoArray : Object.freeze([...data.infoArray]),
@@ -48,28 +62,48 @@ const _phaseInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResourc
 });
 const _registrationInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, RegistrationInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, RegistrationInfo>({
-        reqData : tourneyId => AutoTourneys_Mains_Gateway.reqAtGetRegistrationInfo(tourneyId),
+        fetchData : async tourneyId => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetRegistrationInfo(tourneyId),
+            msg => ({
+                isRegistered : !!msg.getIsRegistered(),
+                tourneyId    : msg.getTourneyId() ?? 0,
+                playersCount : msg.getPlayersCount() ?? 0,
+                endTimestamp : msg.getEndTimestamp() ?? 0,
+            }),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze({ ...data }),
 });
 const _tourneyInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, TourneyInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, TourneyInfo>({
-        reqData : tourneyId => AutoTourneys_Mains_Gateway.reqAtGetTourneyInfo(tourneyId),
+        fetchData : async tourneyId => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetTourneyInfo(tourneyId),
+            msg => msg.getTourneyInfo() ?? null,
+        ),
     }),
 });
 const _fullMapInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, FullMapInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, FullMapInfo>({
-        reqData : tourneyId => AutoTourneys_Mains_Gateway.reqAtGetFullMapInfo(tourneyId),
+        fetchData : async tourneyId => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetFullMapInfo(tourneyId),
+            msg => msg.getFullMapInfo() ?? null,
+        ),
     }),
 });
 const _fullBracketInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, FullBracketInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, FullBracketInfo>({
-        reqData : tourneyId => AutoTourneys_Mains_Gateway.reqAtGetFullBracketInfo(tourneyId),
+        fetchData : async tourneyId => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetFullBracketInfo(tourneyId),
+            msg => msg.getFullBracketInfo() ?? null,
+        ),
     }),
 });
 const _userArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, readonly number[]>({
-        reqData        : tourneyId => AutoTourneys_Mains_Gateway.reqAtGetUserArray(tourneyId),
+        fetchData : async tourneyId => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Mains_Gateway.reqAtGetUserArray(tourneyId),
+            msg => msg.getUserIdArray(),
+        ),
         dataExpireTime : 30,
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),

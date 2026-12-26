@@ -12,6 +12,7 @@ import {
     GameModes_Constants,
     AutoTourneys_Rooms_Gateway,
     MultiPlayerRooms_SelfSettings,
+    Networks_Manager,
     BootTimers_Constants,
     Logger,
     type WarSettings_PageDataTypes,
@@ -28,12 +29,18 @@ import { DataForPlayerInRoom } from "../../proto/schema/CommonProto/Structure/Da
 const _selfSettingsDict            = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AtrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AtrRoomInfo>({
-        reqData : (roomId: number) => AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfo(roomId),
+            data => data.getRoomInfo() ?? null,
+        ),
     }),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => AutoTourneys_Rooms_Gateway.reqAtrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Rooms_Gateway.reqAtrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -107,12 +114,6 @@ export async function updateOnMsgAtrGetRoomPublicInfo(data: AtrGetRoomPublicInfo
 
     if (roomInfo != null) {
         (await getSelfSettings(roomId))?.resetData(roomInfo);
-    }
-}
-export function updateOnFailedMsgAtrGetRoomPublicInfo(data: AtrGetRoomPublicInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 

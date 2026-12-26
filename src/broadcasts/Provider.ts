@@ -5,6 +5,7 @@ import {
     Broadcasts_Gateway,
     Broadcasts_Store,
     Helpers_Collection,
+    Networks_Manager,
     Timer_TimerModel,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
@@ -13,7 +14,10 @@ import type { S as BroadcastGetMessageDataResponse } from "../proto/schema/Commo
 
 const _messageDataController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, BroadcastMessage>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, BroadcastMessage>({
-        reqData : (messageId: number) => Broadcasts_Gateway.reqBroadcastGetMessageData(messageId),
+        fetchData : async (messageId: number) => Networks_Manager.mapRpcResult(
+            await Broadcasts_Gateway.reqBroadcastGetMessageData(messageId),
+            data => data.getMessageData() ?? null,
+        ),
     }),
 });
 
@@ -60,10 +64,4 @@ export async function getOngoingMessageIdArray(): Promise<number[]> {
 
 export function updateOnMsgBroadcastGetMessageData(data: BroadcastGetMessageDataResponse): void {
     setMessageData(data.getMessageId() ?? 0, data.getMessageData() ?? null);
-}
-export function updateOnFailedMsgBroadcastGetMessageData(data: BroadcastGetMessageDataResponse): void {
-    const messageId = data.getMessageId();
-    if (messageId != null) {
-        _messageDataController.updateOnRequestFailed(messageId, data.getErrorCode() ?? undefined);
-    }
 }

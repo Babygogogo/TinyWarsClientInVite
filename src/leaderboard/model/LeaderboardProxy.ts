@@ -1,69 +1,45 @@
 import {
     Networks_Manager,
     Notifications_Dispatcher,
-    Networks_MessageCodes,
     Leaderboard_Model_LeaderboardModel,
     type WarTypes_Constants,
 } from "../../internal.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgLbSpmOverallGetTopDataArray,  callback : _onMsgLbSpmOverallGetTopDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgLbSpmOverallGetRankInfo,      callback : _onMsgLbSpmOverallGetRankInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgLbMrwGetRankIndex,            callback : _onMsgLbMrwGetRankIndex },
-    ]);
+    // Pure RPC; no push listeners required.
 }
 
-export function reqLbSpmOverallGetTopDataArray(configVersion: string): void {
-    Networks_Manager.send({
-        MsgLbSpmOverallGetTopDataArray : {
-            c : {
-                configVersion : configVersion,
-            }, 
-        }, 
+export async function reqLbSpmOverallGetTopDataArray(configVersion: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbSpmOverallGetTopDataArray"]>> {
+    const res = await Networks_Manager.request("MsgLbSpmOverallGetTopDataArray", c => {
+        c.setConfigVersion(configVersion);
     });
-}
-function _onMsgLbSpmOverallGetTopDataArray(data: Networks_Manager.ResponseMapping["MsgLbSpmOverallGetTopDataArray"]): void {
-    if (!data.getErrorCode()) {
-        Leaderboard_Model_LeaderboardModel.updateOnMsgLbSpmOverallGetTopDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgLbSpmOverallGetTopDataArray", { msg: data });
+    if (res.ok) {
+        Leaderboard_Model_LeaderboardModel.updateOnMsgLbSpmOverallGetTopDataArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgLbSpmOverallGetTopDataArray", { msg: res.data });
     }
+    return res;
 }
 
-export function reqLbSpmOverallGetRankInfo(userId: number): void {
-    Networks_Manager.send({
-        MsgLbSpmOverallGetRankInfo : {
-            c : {
-                userId,
-            }, 
-        }, 
+export async function reqLbSpmOverallGetRankInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbSpmOverallGetRankInfo"]>> {
+    const res = await Networks_Manager.request("MsgLbSpmOverallGetRankInfo", c => {
+        c.setUserId(userId);
     });
-}
-function _onMsgLbSpmOverallGetRankInfo(data: Networks_Manager.ResponseMapping["MsgLbSpmOverallGetRankInfo"]): void {
-    if (data.getErrorCode()) {
-        Leaderboard_Model_LeaderboardModel.updateOnFailedMsgLbSpmOverallGetRankInfo(data);
-    } else {
-        Leaderboard_Model_LeaderboardModel.updateOnMsgLbSpmOverallGetRankInfo(data);
-        Notifications_Dispatcher.dispatch("MsgLbSpmOverallGetRankInfo", { msg: data });
+    if (res.ok) {
+        Leaderboard_Model_LeaderboardModel.updateOnMsgLbSpmOverallGetRankInfo(res.data);
+        Notifications_Dispatcher.dispatch("MsgLbSpmOverallGetRankInfo", { msg: res.data });
     }
+    return res;
 }
 
-export function reqLbMrwGetRankIndex(warType: WarTypes_Constants.WarTypeId, playersCountUnneutral: number, userId: number): void {
-    Networks_Manager.send({
-        MsgLbMrwGetRankIndex : {
-            c : {
-                warType,
-                playersCountUnneutral,
-                userId,
-            }, 
-        }, 
+export async function reqLbMrwGetRankIndex(warType: WarTypes_Constants.WarTypeId, playersCountUnneutral: number, userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbMrwGetRankIndex"]>> {
+    const res = await Networks_Manager.request("MsgLbMrwGetRankIndex", c => {
+        c.setWarType(warType);
+        c.setPlayersCountUnneutral(playersCountUnneutral);
+        c.setUserId(userId);
     });
-}
-function _onMsgLbMrwGetRankIndex(data: Networks_Manager.ResponseMapping["MsgLbMrwGetRankIndex"]): void {
-    if (data.getErrorCode()) {
-        Leaderboard_Model_LeaderboardModel.updateOnFailedMsgLbMrwGetRankIndex(data);
-    } else {
-        Leaderboard_Model_LeaderboardModel.updateOnMsgLbMrwGetRankIndex(data);
-        Notifications_Dispatcher.dispatch("MsgLbMrwGetRankIndex", { msg: data });
+    if (res.ok) {
+        Leaderboard_Model_LeaderboardModel.updateOnMsgLbMrwGetRankIndex(res.data);
+        Notifications_Dispatcher.dispatch("MsgLbMrwGetRankIndex", { msg: res.data });
     }
+    return res;
 }

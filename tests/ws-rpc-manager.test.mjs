@@ -439,3 +439,41 @@ test('CommonProxy and GameConfigs_Gateway/Provider operate via RPC with single-w
     for (const u of unsubs) u()
   }
 })
+
+test('request() accepts a pre-built C message instance and mapRpcResult() preserves ok/error shapes', async () => {
+  const timers = createManualTimers()
+  const env = await createRpcEnv({ timers })
+  const ws = env.openSocket()
+
+  const prebuiltC = env.MessageContainer.fromJson({ MsgCommonHeartbeat: { c: { counter: 42 } } }).getMsgCommonHeartbeat().getC()
+  let toJsonCount = 0
+  const origContainerToJson = env.MessageContainer.prototype.toJson
+  env.MessageContainer.prototype.toJson = function (...args) {
+    ++toJsonCount
+    return origContainerToJson.apply(this, args)
+  }
+
+  try {
+    const p = env.manager.request('MsgCommonHeartbeat', prebuiltC)
+    assert.equal(ws.sent.length, 1)
+    const { requestId, payload } = readFrame(ws.sent[0])
+    const decoded = env.MessageContainer.decode(payload)
+    assert.equal(decoded.getMsgCommonHeartbeat().getC().getCounter(), 42)
+    ws.emit('message', { data: makeFrame(requestId, env.MessageContainer.fromJson({ MsgCommonHeartbeat: { s: { counter: 42, timestamp: 999 } } }).encode()) })
+
+    const res = await p
+    assert.equal(res.ok, true)
+    assert.equal(toJsonCount, 0)
+
+    const mappedOk = env.manager.mapRpcResult(res, data => data.getTimestamp())
+    assert.deepEqual({ ...mappedOk }, { ok: true, data: 999 })
+
+    const mappedServerErr = env.manager.mapRpcResult({ ok: false, reason: 'serverError', errorCode: 123, data: { extra: true } }, () => 1)
+    assert.deepEqual({ ...mappedServerErr }, { ok: false, reason: 'serverError', errorCode: 123 })
+
+    const mappedDisconnect = env.manager.mapRpcResult({ ok: false, reason: 'disconnected' }, () => 1)
+    assert.deepEqual({ ...mappedDisconnect }, { ok: false, reason: 'disconnected' })
+  } finally {
+    env.MessageContainer.prototype.toJson = origContainerToJson
+  }
+})

@@ -13,6 +13,7 @@ import {
     GameModes_Constants,
     MultiRankRoom_Model_MrrProxy,
     MultiPlayerRooms_SelfSettings,
+    Networks_Manager,
     BootTimers_Constants,
     Logger,
     type WarSettings_PageDataTypes,
@@ -41,12 +42,18 @@ let _bootTimerDaysRangeForFog               = [MultiRankedWars_Constants.BootTim
 const _selfSettingsDict                     = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController                   = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MrrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MrrRoomInfo>({
-        reqData : (roomId: number) => MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfo(roomId),
+            data => data.getRoomInfo() ?? null,
+        ),
     }),
 });
 const _joinedRoomIdArrayController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiRankRoom_Model_MrrProxy.reqMrrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiRankRoom_Model_MrrProxy.reqMrrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -204,12 +211,6 @@ export async function updateOnMsgMrrGetRoomPublicInfo(data: MrrGetRoomPublicInfo
 
     if (roomInfo != null) {
         (await getSelfSettings(roomId))?.resetData(roomInfo);
-    }
-}
-export function updateOnFailedMsgMrrGetRoomPublicInfo(data: MrrGetRoomPublicInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 

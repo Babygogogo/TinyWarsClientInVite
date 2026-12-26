@@ -3,6 +3,7 @@ import {
     AuxiliaryTypes_CachedDataAccessor,
     AuxiliaryTypes_ReadResource,
     Campaigns_Managements_Gateway,
+    Networks_Manager,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { S as CmCreateCampaignResponse } from "../../proto/schema/CommonProto/NetMessage/MsgCmCreateCampaign/S.ts";
@@ -11,13 +12,19 @@ import type { S as CmGetDesigningCampaignIdArrayResponse } from "../../proto/sch
 
 const _allCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => Campaigns_Managements_Gateway.reqCmGetAllCampaignIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await Campaigns_Managements_Gateway.reqCmGetAllCampaignIdArray(),
+            data => data.getCampaignIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _designingCampaignIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => Campaigns_Managements_Gateway.reqCmGetDesigningCampaignIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await Campaigns_Managements_Gateway.reqCmGetDesigningCampaignIdArray(),
+            data => data.getCampaignIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -63,13 +70,7 @@ export async function updateOnMsgCmCreateCampaign(data: CmCreateCampaignResponse
 export function updateOnMsgCmGetAllCampaignIdArray(data: CmGetAllCampaignIdArrayResponse): void {
     setAllCampaignIdArray(data.getCampaignIdArray());
 }
-export function updateOnFailedMsgCmGetAllCampaignIdArray(data: CmGetAllCampaignIdArrayResponse): void {
-    _allCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
-}
 
 export function updateOnMsgCmGetDesigningCampaignIdArray(data: CmGetDesigningCampaignIdArrayResponse): void {
     setDesigningCampaignIdArray(data.getCampaignIdArray());
-}
-export function updateOnFailedMsgCmGetDesigningCampaignIdArray(data: CmGetDesigningCampaignIdArrayResponse): void {
-    _designingCampaignIdArrayController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
 }

@@ -5,256 +5,185 @@ import {
     Campaigns_Managements_Provider,
     Campaigns_Mains_Provider,
 } from "../../internal.ts";
-import type { MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
+import { MapExtraText, type MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmCreateCampaign,                 callback : _onMsgCmCreateCampaign },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmCreateCampaignMap,              callback : _onMsgCmCreateCampaignMap },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmGetAllCampaignIdArray,          callback : _onMsgCmGetAllCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmGetDesigningCampaignIdArray,    callback : _onMsgCmGetDesigningCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignDesc,                callback : _onMsgCmSetCampaignDesc },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignName,                callback : _onMsgCmSetCampaignName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignEnabled,             callback : _onMsgCmSetCampaignEnabled },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignMapEnabled,          callback : _onMsgCmSetCampaignMapEnabled },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignMapRawData,          callback : _onMsgCmSetCampaignMapRawData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignMapExtraText,        callback : _onMsgCmSetCampaignMapExtraText },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignMapName,             callback : _onMsgCmSetCampaignMapName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetCampaignMapWarEventAction,   callback : _onMsgCmSetCampaignMapWarEventAction },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmUpdateCampaignDesigners,        callback : _onMsgCmUpdateCampaignDesigners },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmSetExtraLink,                   callback : _onMsgCmSetExtraLink },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCmGetDesigningCampaignIdArray, callback : _onPushMsgCmGetDesigningCampaignIdArray },
     ]);
 }
 
-export function reqCmCreateCampaign(): void {
-    Networks_Manager.send({
-        MsgCmCreateCampaign : { c : {} },
-    });
+export async function reqCmCreateCampaign(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmCreateCampaign"]>> {
+    const res = await Networks_Manager.request("MsgCmCreateCampaign", () => {});
+    if (res.ok) {
+        await Campaigns_Managements_Provider.updateOnMsgCmCreateCampaign(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmCreateCampaign", { msg: res.data });
+    }
+    return res;
 }
-async function _onMsgCmCreateCampaign(data: Networks_Manager.ResponseMapping["MsgCmCreateCampaign"]): Promise<void> {
+
+export async function reqCmCreateCampaignMap(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmCreateCampaignMap"]>> {
+    const res = await Networks_Manager.request("MsgCmCreateCampaignMap", c => {
+        c.setCampaignId(campaignId);
+    });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmCreateCampaignMap(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmCreateCampaignMap", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCmGetAllCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmGetAllCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCmGetAllCampaignIdArray", () => {});
+    if (res.ok) {
+        Campaigns_Managements_Provider.updateOnMsgCmGetAllCampaignIdArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmGetAllCampaignIdArray", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCmGetDesigningCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCmGetDesigningCampaignIdArray", () => {});
+    if (res.ok) {
+        _applyMsgCmGetDesigningCampaignIdArray(res.data);
+    }
+    return res;
+}
+function _applyMsgCmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]): void {
+    Campaigns_Managements_Provider.updateOnMsgCmGetDesigningCampaignIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgCmGetDesigningCampaignIdArray", { msg: data });
+}
+function _onPushMsgCmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]): void {
     if (!data.getErrorCode()) {
-        await Campaigns_Managements_Provider.updateOnMsgCmCreateCampaign(data);
-        Notifications_Dispatcher.dispatch("MsgCmCreateCampaign", { msg: data });
+        _applyMsgCmGetDesigningCampaignIdArray(data);
     }
 }
 
-export function reqCmCreateCampaignMap(campaignId: number): void {
-    Networks_Manager.send({
-        MsgCmCreateCampaignMap : {
-            c : {
-                campaignId : campaignId,
-            }, 
-        },
+export async function reqCmSetCampaignDesc(campaignId: number, descArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignDesc"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignDesc", c => {
+        c.setCampaignId(campaignId);
+        c.setDescArray(descArray);
     });
-}
-async function _onMsgCmCreateCampaignMap(data: Networks_Manager.ResponseMapping["MsgCmCreateCampaignMap"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmCreateCampaignMap(data);
-        Notifications_Dispatcher.dispatch("MsgCmCreateCampaignMap", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignDesc(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignDesc", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmGetAllCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgCmGetAllCampaignIdArray : { c : {} },
+export async function reqCmSetCampaignName(campaignId: number, nameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignName"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignName", c => {
+        c.setCampaignId(campaignId);
+        c.setNameArray(nameArray);
     });
-}
-function _onMsgCmGetAllCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetAllCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Managements_Provider.updateOnFailedMsgCmGetAllCampaignIdArray(data);
-    } else {
-        Campaigns_Managements_Provider.updateOnMsgCmGetAllCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgCmGetAllCampaignIdArray", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignName(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignName", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmGetDesigningCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgCmGetDesigningCampaignIdArray : { c : {} },
+export async function reqCmSetCampaignEnabled(campaignId: number, isEnabled: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignEnabled"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignEnabled", c => {
+        c.setCampaignId(campaignId);
+        c.setIsEnabled(isEnabled);
     });
-}
-function _onMsgCmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgCmGetDesigningCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        Campaigns_Managements_Provider.updateOnFailedMsgCmGetDesigningCampaignIdArray(data);
-    } else {
-        Campaigns_Managements_Provider.updateOnMsgCmGetDesigningCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgCmGetDesigningCampaignIdArray", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignEnabled(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignEnabled", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignDesc(campaignId: number, descArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignDesc : {
-            c : {
-                campaignId : campaignId,
-                descArray  : descArray.map(v => v.toJson()),
-            }, 
-        },
+export async function reqCmSetCampaignMapEnabled(campaignId: number, campaignMapId: number, isEnabled: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapEnabled"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignMapEnabled", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+        c.setIsEnabled(isEnabled);
     });
-}
-async function _onMsgCmSetCampaignDesc(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignDesc"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignDesc(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignDesc", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapEnabled(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapEnabled", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignName(campaignId: number, nameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignName : {
-            c : {
-                campaignId : campaignId,
-                nameArray  : nameArray.map(v => v.toJson()),
-            }, 
-        },
+export async function reqCmSetCampaignMapRawData(mapRawData: MapRawData): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapRawData"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignMapRawData", c => {
+        c.setMapRawData(mapRawData);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgCmSetCampaignName(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignName(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignName", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapRawData(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapRawData", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignEnabled(campaignId: number, isEnabled: boolean): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignEnabled : {
-            c : {
-                campaignId : campaignId,
-                isEnabled  : isEnabled,
-            }, 
-        },
+export async function reqCmSetCampaignMapExtraText(campaignId: number, campaignMapId: number, mapExtraText: MapExtraTextJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapExtraText"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignMapExtraText", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+        c.setMapExtraText(MapExtraText.fromJson(mapExtraText));
     });
-}
-async function _onMsgCmSetCampaignEnabled(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignEnabled"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignEnabled(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignEnabled", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapExtraText(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapExtraText", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignMapEnabled(campaignId: number, campaignMapId: number, isEnabled: boolean): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignMapEnabled : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-                isEnabled     : isEnabled,
-            }, 
-        },
+export async function reqCmSetCampaignMapName(campaignId: number, campaignMapId: number, mapNameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapName"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignMapName", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+        c.setNameArray(mapNameArray);
     });
-}
-async function _onMsgCmSetCampaignMapEnabled(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapEnabled"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapEnabled(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapEnabled", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapName(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapName", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignMapRawData(mapRawData: MapRawData): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignMapRawData : {
-            c : {
-                mapRawData : mapRawData.toJson(),
-            }, 
-        },
+export async function reqCmSetCampaignMapWarEventAction(campaignId: number, campaignMapId: number, action: WarEventAction): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetCampaignMapWarEventAction"]>> {
+    const res = await Networks_Manager.request("MsgCmSetCampaignMapWarEventAction", c => {
+        c.setCampaignId(campaignId);
+        c.setCampaignMapId(campaignMapId);
+        c.setWarEventAction(action);
     });
-}
-async function _onMsgCmSetCampaignMapRawData(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapRawData"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapRawData(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapRawData", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapWarEventAction(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapWarEventAction", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignMapExtraText(campaignId: number, campaignMapId: number, mapExtraText: MapExtraTextJson): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignMapExtraText : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-                mapExtraText  : mapExtraText,
-            }, 
-        },
+export async function reqCmUpdateCampaignDesigners(campaignId: number, addUserIdArray: number[], deleteUserIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmUpdateCampaignDesigners"]>> {
+    const res = await Networks_Manager.request("MsgCmUpdateCampaignDesigners", c => {
+        c.setCampaignId(campaignId);
+        c.setAddUserIdArray(addUserIdArray);
+        c.setDeleteUserIdArray(deleteUserIdArray);
     });
-}
-async function _onMsgCmSetCampaignMapExtraText(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapExtraText"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapExtraText(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapExtraText", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmUpdateCampaignDesigners(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmUpdateCampaignDesigners", { msg: res.data });
     }
+    return res;
 }
 
-export function reqCmSetCampaignMapName(campaignId: number, campaignMapId: number, mapNameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignMapName : {
-            c : {
-                campaignId    : campaignId,
-                campaignMapId : campaignMapId,
-                nameArray     : mapNameArray.map(v => v.toJson()),
-            }, 
-        },
+export async function reqCmSetExtraLink(campaignId: number, extraLink: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCmSetExtraLink"]>> {
+    const res = await Networks_Manager.request("MsgCmSetExtraLink", c => {
+        c.setCampaignId(campaignId);
+        c.setExtraLink(extraLink);
     });
-}
-async function _onMsgCmSetCampaignMapName(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapName(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapName", { msg: data });
+    if (res.ok) {
+        await Campaigns_Mains_Provider.updateOnMsgCmSetExtraLink(res.data);
+        Notifications_Dispatcher.dispatch("MsgCmSetExtraLink", { msg: res.data });
     }
-}
-
-export function reqCmSetCampaignMapWarEventAction(campaignId: number, campaignMapId: number, action: WarEventAction): void {
-    Networks_Manager.send({
-        MsgCmSetCampaignMapWarEventAction : {
-            c : {
-                campaignId     : campaignId,
-                campaignMapId  : campaignMapId,
-                warEventAction : action.toJson(),
-            }, 
-        }, 
-    });
-}
-async function _onMsgCmSetCampaignMapWarEventAction(data: Networks_Manager.ResponseMapping["MsgCmSetCampaignMapWarEventAction"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetCampaignMapWarEventAction(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetCampaignMapWarEventAction", { msg: data });
-    }
-}
-
-export function reqCmUpdateCampaignDesigners(campaignId: number, addUserIdArray: number[], deleteUserIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgCmUpdateCampaignDesigners : {
-            c : {
-                campaignId        : campaignId,
-                addUserIdArray    : addUserIdArray,
-                deleteUserIdArray : deleteUserIdArray,
-            }, 
-        },
-    });
-}
-async function _onMsgCmUpdateCampaignDesigners(data: Networks_Manager.ResponseMapping["MsgCmUpdateCampaignDesigners"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmUpdateCampaignDesigners(data);
-        Notifications_Dispatcher.dispatch("MsgCmUpdateCampaignDesigners", { msg: data });
-    }
-}
-
-export function reqCmSetExtraLink(campaignId: number, extraLink: string): void {
-    Networks_Manager.send({
-        MsgCmSetExtraLink : {
-            c : {
-                campaignId : campaignId,
-                extraLink  : extraLink,
-            }, 
-        },
-    });
-}
-async function _onMsgCmSetExtraLink(data: Networks_Manager.ResponseMapping["MsgCmSetExtraLink"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await Campaigns_Mains_Provider.updateOnMsgCmSetExtraLink(data);
-        Notifications_Dispatcher.dispatch("MsgCmSetExtraLink", { msg: data });
-    }
+    return res;
 }

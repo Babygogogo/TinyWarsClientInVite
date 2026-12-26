@@ -8,254 +8,207 @@ import type { C as CcrCreateRoomRequest } from "../../proto/schema/CommonProto/N
 import type { C as CcrSetSelfSettingsRequest } from "../../proto/schema/CommonProto/NetMessage/MsgCcrSetSelfSettings/C.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrCreateRoom,                callback : _onMsgCcrCreateRoom },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrJoinRoom,                  callback : _onMsgCcrJoinRoom },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrDeleteRoom,                callback : _onMsgCcrDeleteRoom },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrExitRoom,                  callback : _onMsgCcrExitRoom },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrDeletePlayer,              callback : _onMsgCcrDeletePlayer },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrAddDummy,                  callback : _onMsgCcrAddDummy },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrSetDummySettings,          callback : _onMsgCcrSetDummySettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrInvite,                    callback : _onMsgCcrInvite },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrSetReady,                  callback : _onMsgCcrSetReady },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrSetSelfSettings,           callback : _onMsgCcrSetSelfSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetRoomStaticInfo,         callback : _onMsgCcrGetRoomStaticInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetRoomPlayerInfo,         callback : _onMsgCcrGetRoomPlayerInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetJoinableRoomIdArray,    callback : _onMsgCcrGetJoinableRoomIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetJoinedRoomIdArray,      callback : _onMsgCcrGetJoinedRoomIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrStartWar,                  callback : _onMsgCcrStartWar },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrDeleteRoom,           callback : _onPushMsgCcrDeleteRoom },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrExitRoom,             callback : _onPushMsgCcrExitRoom },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetJoinedRoomIdArray, callback : _onPushMsgCcrGetJoinedRoomIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetRoomPlayerInfo,    callback : _onPushMsgCcrGetRoomPlayerInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgCcrGetRoomStaticInfo,    callback : _onPushMsgCcrGetRoomStaticInfo },
     ], null);
 }
 
-export function reqCreateRoom(param: CcrCreateRoomRequest): void {
-    Networks_Manager.send({
-        MsgCcrCreateRoom : { c : param.toJson() },
-    });
+export async function reqCreateRoom(param: CcrCreateRoomRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrCreateRoom"]>> {
+    const res = await Networks_Manager.request("MsgCcrCreateRoom", param);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrCreateRoom", { msg: res.data });
+    }
+    return res;
 }
-function _onMsgCcrCreateRoom(data: Networks_Manager.ResponseMapping["MsgCcrCreateRoom"]): void {
+
+export async function reqCcrJoinRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrJoinRoom"]>> {
+    const res = await Networks_Manager.request("MsgCcrJoinRoom", c => {
+        c.setRoomId(roomId);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrJoinRoom", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrDeleteRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]>> {
+    const res = await Networks_Manager.request("MsgCcrDeleteRoom", c => {
+        c.setRoomId(roomId);
+    });
+    if (res.ok) {
+        _applyMsgCcrDeleteRoom(res.data);
+    }
+    return res;
+}
+function _applyMsgCcrDeleteRoom(data: Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]): void {
+    Notifications_Dispatcher.dispatch("MsgCcrDeleteRoom", { msg: data });
+}
+function _onPushMsgCcrDeleteRoom(data: Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrCreateRoom", { msg: data });
+        _applyMsgCcrDeleteRoom(data);
     }
 }
 
-export function reqCcrJoinRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrJoinRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        },
+export async function reqCcrExitRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrExitRoom"]>> {
+    const res = await Networks_Manager.request("MsgCcrExitRoom", c => {
+        c.setRoomId(roomId);
     });
+    if (res.ok) {
+        _applyMsgCcrExitRoom(res.data);
+    }
+    return res;
 }
-async function _onMsgCcrJoinRoom(data: Networks_Manager.ResponseMapping["MsgCcrJoinRoom"]): Promise<void> {
+function _applyMsgCcrExitRoom(data: Networks_Manager.ResponseMapping["MsgCcrExitRoom"]): void {
+    Notifications_Dispatcher.dispatch("MsgCcrExitRoom", { msg: data });
+}
+function _onPushMsgCcrExitRoom(data: Networks_Manager.ResponseMapping["MsgCcrExitRoom"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrJoinRoom", { msg: data });
+        _applyMsgCcrExitRoom(data);
     }
 }
 
-export function reqCcrDeleteRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrDeleteRoom : {
-            c : {
-                roomId,
-            }, 
-        },
+export async function reqCcrDeletePlayer(roomId: number, playerIndex: number, forbidReentrance: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrDeletePlayer"]>> {
+    const res = await Networks_Manager.request("MsgCcrDeletePlayer", c => {
+        c.setRoomId(roomId);
+        c.setPlayerIndex(playerIndex);
+        c.setForbidReentrance(forbidReentrance);
     });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrDeletePlayer", { msg: res.data });
+    }
+    return res;
 }
-function _onMsgCcrDeleteRoom(data: Networks_Manager.ResponseMapping["MsgCcrDeleteRoom"]): void {
+
+export async function reqCcrAddDummy(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrAddDummy"]>> {
+    const res = await Networks_Manager.request("MsgCcrAddDummy", c => {
+        c.setRoomId(roomId);
+        c.setPlayerIndex(playerIndex);
+        c.setCoId(coId);
+        c.setUnitAndTileSkinId(unitAndTileSkinId);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrAddDummy", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrSetDummySettings(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrSetDummySettings"]>> {
+    const res = await Networks_Manager.request("MsgCcrSetDummySettings", c => {
+        c.setRoomId(roomId);
+        c.setPlayerIndex(playerIndex);
+        c.setCoId(coId);
+        c.setUnitAndTileSkinId(unitAndTileSkinId);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrSetDummySettings", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrInvite(roomId: number, userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrInvite"]>> {
+    const res = await Networks_Manager.request("MsgCcrInvite", c => {
+        c.setRoomId(roomId);
+        c.setUserIdArray(userIdArray);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrInvite", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrSetReady(roomId: number, isReady: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrSetReady"]>> {
+    const res = await Networks_Manager.request("MsgCcrSetReady", c => {
+        c.setRoomId(roomId);
+        c.setIsReady(isReady);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrSetReady", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrSetSelfSettings(data: CcrSetSelfSettingsRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrSetSelfSettings"]>> {
+    const res = await Networks_Manager.request("MsgCcrSetSelfSettings", data);
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrSetSelfSettings", { msg: res.data });
+    }
+    return res;
+}
+
+export async function reqCcrGetRoomStaticInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]>> {
+    const res = await Networks_Manager.request("MsgCcrGetRoomStaticInfo", c => {
+        c.setRoomId(roomId);
+    });
+    if (res.ok) {
+        await _applyMsgCcrGetRoomStaticInfo(res.data);
+    }
+    return res;
+}
+async function _applyMsgCcrGetRoomStaticInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]): Promise<void> {
+    await CoopCustomRoom_Model_CcrModel.updateOnMsgCcrGetRoomStaticInfo(data);
+    Notifications_Dispatcher.dispatch("MsgCcrGetRoomStaticInfo", { msg: data });
+}
+async function _onPushMsgCcrGetRoomStaticInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]): Promise<void> {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrDeleteRoom", { msg: data });
+        await _applyMsgCcrGetRoomStaticInfo(data);
     }
 }
 
-export function reqCcrExitRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrExitRoom : {
-            c : {
-                roomId,
-            }, 
-        },
+export async function reqCcrGetRoomPlayerInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]>> {
+    const res = await Networks_Manager.request("MsgCcrGetRoomPlayerInfo", c => {
+        c.setRoomId(roomId);
     });
+    if (res.ok) {
+        _applyMsgCcrGetRoomPlayerInfo(res.data);
+    }
+    return res;
 }
-async function _onMsgCcrExitRoom(data: Networks_Manager.ResponseMapping["MsgCcrExitRoom"]): Promise<void> {
+function _applyMsgCcrGetRoomPlayerInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]): void {
+    CoopCustomRoom_Model_CcrModel.updateOnMsgCcrGetRoomPlayerInfo(data);
+    Notifications_Dispatcher.dispatch("MsgCcrGetRoomPlayerInfo", { msg: data });
+}
+function _onPushMsgCcrGetRoomPlayerInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrExitRoom", { msg: data });
+        _applyMsgCcrGetRoomPlayerInfo(data);
     }
 }
 
-export function reqCcrDeletePlayer(roomId: number, playerIndex: number, forbidReentrance: boolean): void {
-    Networks_Manager.send({
-        MsgCcrDeletePlayer : {
-            c : {
-                roomId,
-                playerIndex,
-                forbidReentrance,
-            }, 
-        },
-    });
+export async function reqCcrGetJoinableRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrGetJoinableRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCcrGetJoinableRoomIdArray", () => {});
+    if (res.ok) {
+        CoopCustomRoom_Model_CcrModel.setJoinableRoomIdArray(res.data.getRoomIdArray());
+        Notifications_Dispatcher.dispatch("MsgCcrGetJoinableRoomIdArray", { msg: res.data });
+    }
+    return res;
 }
-async function _onMsgCcrDeletePlayer(data: Networks_Manager.ResponseMapping["MsgCcrDeletePlayer"]): Promise<void> {
+
+export async function reqCcrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCcrGetJoinedRoomIdArray", () => {});
+    if (res.ok) {
+        _applyMsgCcrGetJoinedRoomIdArray(res.data);
+    }
+    return res;
+}
+function _applyMsgCcrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]): void {
+    CoopCustomRoom_Model_CcrModel.setJoinedRoomIdArray(data.getRoomIdArray());
+    Notifications_Dispatcher.dispatch("MsgCcrGetJoinedRoomIdArray", { msg: data });
+}
+function _onPushMsgCcrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrDeletePlayer", { msg: data });
+        _applyMsgCcrGetJoinedRoomIdArray(data);
     }
 }
 
-export function reqCcrAddDummy(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): void {
-    Networks_Manager.send({
-        MsgCcrAddDummy : {
-            c : {
-                roomId            : roomId,
-                playerIndex       : playerIndex,
-                coId              : coId,
-                unitAndTileSkinId : unitAndTileSkinId,
-            }, 
-        },
+export async function reqCcrStartWar(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCcrStartWar"]>> {
+    const res = await Networks_Manager.request("MsgCcrStartWar", c => {
+        c.setRoomId(roomId);
     });
-}
-function _onMsgCcrAddDummy(data: Networks_Manager.ResponseMapping["MsgCcrAddDummy"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrAddDummy", { msg: data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgCcrStartWar", { msg: res.data });
     }
-}
-
-export function reqCcrSetDummySettings(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): void {
-    Networks_Manager.send({
-        MsgCcrSetDummySettings : {
-            c : {
-                roomId            : roomId,
-                playerIndex       : playerIndex,
-                coId              : coId,
-                unitAndTileSkinId : unitAndTileSkinId,
-            }, 
-        },
-    });
-}
-function _onMsgCcrSetDummySettings(data: Networks_Manager.ResponseMapping["MsgCcrSetDummySettings"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrSetDummySettings", { msg: data });
-    }
-}
-
-export function reqCcrInvite(roomId: number, userIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgCcrInvite : {
-            c : {
-                roomId      : roomId,
-                userIdArray : userIdArray,
-            }, 
-        },
-    });
-}
-function _onMsgCcrInvite(data: Networks_Manager.ResponseMapping["MsgCcrInvite"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrInvite", { msg: data });
-    }
-}
-
-export function reqCcrSetReady(roomId: number, isReady: boolean): void {
-    Networks_Manager.send({
-        MsgCcrSetReady : {
-            c : {
-                roomId,
-                isReady,
-            }, 
-        },
-    });
-}
-async function _onMsgCcrSetReady(data: Networks_Manager.ResponseMapping["MsgCcrSetReady"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrSetReady", { msg: data });
-    }
-}
-
-export function reqCcrSetSelfSettings(data: CcrSetSelfSettingsRequest): void {
-    Networks_Manager.send({
-        MsgCcrSetSelfSettings : { c : data.toJson() },
-    });
-}
-async function _onMsgCcrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgCcrSetSelfSettings"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrSetSelfSettings", { msg: data });
-    }
-}
-
-export function reqCcrGetRoomStaticInfo(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrGetRoomStaticInfo : {
-            c : {
-                roomId,
-            }, 
-        },
-    });
-}
-async function _onMsgCcrGetRoomStaticInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomStaticInfo"]): Promise<void> {
-    if (data.getErrorCode()) {
-        CoopCustomRoom_Model_CcrModel.updateOnFailedMsgCcrGetRoomStaticInfo(data);
-    } else {
-        await CoopCustomRoom_Model_CcrModel.updateOnMsgCcrGetRoomStaticInfo(data);
-        Notifications_Dispatcher.dispatch("MsgCcrGetRoomStaticInfo", { msg: data });
-    }
-}
-
-export function reqCcrGetRoomPlayerInfo(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrGetRoomPlayerInfo : {
-            c : {
-                roomId,
-            }, 
-        },
-    });
-}
-function _onMsgCcrGetRoomPlayerInfo(data: Networks_Manager.ResponseMapping["MsgCcrGetRoomPlayerInfo"]): void {
-    if (data.getErrorCode()) {
-        CoopCustomRoom_Model_CcrModel.updateOnFailedMsgCcrGetRoomPlayerInfo(data);
-    } else {
-        CoopCustomRoom_Model_CcrModel.updateOnMsgCcrGetRoomPlayerInfo(data);
-        Notifications_Dispatcher.dispatch("MsgCcrGetRoomPlayerInfo", { msg: data });
-    }
-}
-
-export function reqCcrGetJoinableRoomIdArray(): void {
-    Networks_Manager.send({
-        MsgCcrGetJoinableRoomIdArray : {
-            c : {
-            }, 
-        },
-    });
-}
-function _onMsgCcrGetJoinableRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinableRoomIdArray"]): void {
-    if (!data.getErrorCode()) {
-        CoopCustomRoom_Model_CcrModel.setJoinableRoomIdArray(data.getRoomIdArray());
-        Notifications_Dispatcher.dispatch("MsgCcrGetJoinableRoomIdArray", { msg: data });
-    }
-}
-
-export function reqCcrGetJoinedRoomIdArray(): void {
-    Networks_Manager.send({
-        MsgCcrGetJoinedRoomIdArray : {
-            c : {
-            }, 
-        },
-    });
-}
-function _onMsgCcrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgCcrGetJoinedRoomIdArray"]): void {
-    if (!data.getErrorCode()) {
-        CoopCustomRoom_Model_CcrModel.setJoinedRoomIdArray(data.getRoomIdArray());
-        Notifications_Dispatcher.dispatch("MsgCcrGetJoinedRoomIdArray", { msg: data });
-    }
-}
-
-export function reqCcrStartWar(roomId: number): void {
-    Networks_Manager.send({
-        MsgCcrStartWar : {
-            c : {
-                roomId,
-            }, 
-        },
-    });
-}
-function _onMsgCcrStartWar(data: Networks_Manager.ResponseMapping["MsgCcrStartWar"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgCcrStartWar", { msg: data });
-    }
+    return res;
 }

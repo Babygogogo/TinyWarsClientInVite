@@ -9,120 +9,97 @@ import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.t
 import type { GridMarkData } from "../../proto/schema/CommonProto/Structure/GridMarkData.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeGetAllMapDataTimestamps,    callback : _onMsgMeGetAllMapDataTimestamps },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeGetMapDataTimestamp,        callback : _onMsgMeGetMapDataTimestamp },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeGetMapData,                 callback : _onMsgMeGetMapData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeGetMapDataArray,            callback : _onMsgMeGetMapDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeSubmitNormalMap,            callback : _onMsgMeSubmitNormalMap },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeDeleteSlot,                 callback : _onMsgMeDeleteSlot },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMeGetMapDataTimestamp, callback : _onPushMsgMeGetMapDataTimestamp },
     ], null);
 }
 
-export function reqMeGetAllMapDataTimestamps(): void {
-    Networks_Manager.send({
-        MsgMeGetAllMapDataTimestamps : {
-            c : {
-            },
-        },
-    });
-}
-async function _onMsgMeGetAllMapDataTimestamps(data: Networks_Manager.ResponseMapping["MsgMeGetAllMapDataTimestamps"]): Promise<void> {
-    if (data.getErrorCode()) {
-        MapEditor_Models_MeModel.updateOnFailedMsgMeGetAllMapDataTimestamps(data);
-    } else {
-        await MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps(data);
-        Notifications_Dispatcher.dispatch("MsgMeGetAllMapDataTimestamps", { msg: data });
+export async function reqMeGetAllMapDataTimestamps(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetAllMapDataTimestamps"]>> {
+    const res = await Networks_Manager.request("MsgMeGetAllMapDataTimestamps", () => {});
+    if (res.ok) {
+        const syncRes = await MapEditor_Models_MeModel.updateOnMsgMeGetAllMapDataTimestamps(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgMeGetAllMapDataTimestamps", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMeGetMapDataArray(slotIndexArray: number[]): void {
-    Networks_Manager.send({
-        MsgMeGetMapDataArray : {
-            c : {
-                slotIndexArray : slotIndexArray,
-            },
-        },
+export async function reqMeGetMapDataArray(slotIndexArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]>> {
+    const res = await Networks_Manager.request("MsgMeGetMapDataArray", c => {
+        c.setSlotIndexArray(slotIndexArray);
+    }, {
+        timeoutMs : 60_000,
     });
+    if (res.ok) {
+        await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgMeGetMapDataArray", { msg: res.data });
+    }
+    return res;
 }
-async function _onMsgMeGetMapDataArray(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]): Promise<void> {
+
+export async function reqMeGetMapDataTimestamp(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]>> {
+    const res = await Networks_Manager.request("MsgMeGetMapDataTimestamp", c => {
+        c.setSlotIndex(slotIndex);
+    });
+    if (res.ok) {
+        await _applyMsgMeGetMapDataTimestamp(res.data);
+    }
+    return res;
+}
+async function _applyMsgMeGetMapDataTimestamp(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]): Promise<void> {
+    await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataTimestamp(data);
+    Notifications_Dispatcher.dispatch("MsgMeGetMapDataTimestamp", { msg: data });
+}
+async function _onPushMsgMeGetMapDataTimestamp(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]): Promise<void> {
     if (!data.getErrorCode()) {
-        await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgMeGetMapDataArray", { msg: data });
+        await _applyMsgMeGetMapDataTimestamp(data);
     }
 }
 
-export function reqMeGetMapDataTimestamp(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgMeGetMapDataTimestamp : {
-            c : {
-                slotIndex : slotIndex,
-            },
-        },
+export async function reqMeGetMapData(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapData"]>> {
+    const res = await Networks_Manager.request("MsgMeGetMapData", c => {
+        c.setSlotIndex(slotIndex);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgMeGetMapDataTimestamp(data: Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataTimestamp(data);
-        Notifications_Dispatcher.dispatch("MsgMeGetMapDataTimestamp", { msg: data });
+    if (res.ok) {
+        await MapEditor_Models_MeModel.updateOnMsgMeGetMapData(res.data);
+        Notifications_Dispatcher.dispatch("MsgMeGetMapData", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMeGetMapData(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgMeGetMapData : {
-            c : {
-                slotIndex : slotIndex,
-            },
-        },
-    });
-}
-async function _onMsgMeGetMapData(data: Networks_Manager.ResponseMapping["MsgMeGetMapData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        MapEditor_Models_MeModel.updateOnFailedMsgMeGetMapData(data);
-    } else {
-        await MapEditor_Models_MeModel.updateOnMsgMeGetMapData(data);
-        Notifications_Dispatcher.dispatch("MsgMeGetMapData", { msg: data });
-    }
-}
-
-export function reqMeSubmitNormalMap({ slotIndex, mapRawData, needReview, srcNormalMapIdForAddEvent, gridMarkData }: {
+export async function reqMeSubmitNormalMap({ slotIndex, mapRawData, needReview, srcNormalMapIdForAddEvent, gridMarkData }: {
     slotIndex                   : number;
     mapRawData                  : MapRawData;
     needReview                  : boolean;
     srcNormalMapIdForAddEvent   : number | null;
     gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
-}): void {
-    Networks_Manager.send({
-        MsgMeSubmitNormalMap : {
-            c : {
-                slotIndex                 : slotIndex,
-                needReview                : needReview,
-                mapRawData                : mapRawData.toJson(),
-                srcNormalMapIdForAddEvent : srcNormalMapIdForAddEvent,
-                gridMarkData              : gridMarkData?.toJson(),
-            },
-        },
+}): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeSubmitNormalMap"]>> {
+    const res = await Networks_Manager.request("MsgMeSubmitNormalMap", c => {
+        c.setSlotIndex(slotIndex);
+        c.setNeedReview(needReview);
+        c.setMapRawData(mapRawData);
+        c.setSrcNormalMapIdForAddEvent(srcNormalMapIdForAddEvent);
+        c.setGridMarkData(gridMarkData);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-function _onMsgMeSubmitNormalMap(data: Networks_Manager.ResponseMapping["MsgMeSubmitNormalMap"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgMeSubmitNormalMap", { msg: data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgMeSubmitNormalMap", { msg: res.data });
     }
+    return res;
 }
 
-export function reqMeDeleteSlot(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgMeDeleteSlot : {
-            c : {
-                slotIndex,
-            },
-        },
+export async function reqMeDeleteSlot(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeDeleteSlot"]>> {
+    const res = await Networks_Manager.request("MsgMeDeleteSlot", c => {
+        c.setSlotIndex(slotIndex);
     });
-}
-async function _onMsgMeDeleteSlot(data: Networks_Manager.ResponseMapping["MsgMeDeleteSlot"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await MapEditor_Models_MeModel.updateOnMsgMeDeleteSlot(data);
-        Notifications_Dispatcher.dispatch("MsgMeDeleteSlot", { msg: data });
+    if (res.ok) {
+        await MapEditor_Models_MeModel.updateOnMsgMeDeleteSlot(res.data);
+        Notifications_Dispatcher.dispatch("MsgMeDeleteSlot", { msg: res.data });
     }
+    return res;
 }

@@ -13,6 +13,7 @@ import {
     GameModes_Constants,
     MultiMatchRoom_Model_MmrProxy,
     MultiPlayerRooms_SelfSettings,
+    Networks_Manager,
     BootTimers_Constants,
     Logger,
     type WarSettings_PageDataTypes,
@@ -39,12 +40,18 @@ let _bootTimerDaysRangeForFog       = [MultiMatchWars_Constants.BootTimer.Defaul
 const _selfSettingsDict             = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController           = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MmrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MmrRoomInfo>({
-        reqData : (roomId: number) => MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
+            data => data.getRoomInfo() ?? null,
+        ),
     }),
 });
 const _joinedRoomIdArrayController  = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiMatchRoom_Model_MmrProxy.reqMmrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -189,12 +196,6 @@ export async function updateOnMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfo
 
     if (roomInfo != null) {
         (await getSelfSettings(roomId))?.resetData(roomInfo);
-    }
-}
-export function updateOnFailedMsgMmrGetRoomPublicInfo(data: MmrGetRoomPublicInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
     }
 }
 

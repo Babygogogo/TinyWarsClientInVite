@@ -17,6 +17,7 @@ import {
     MultiFreeRoom_Model_MfrProxy,
     ForceSkins_Constants,
     LocalData_Storage,
+    Networks_Manager,
     BootTimers_Constants,
     UiBridges_AppUiBridge,
     type WarSettings_PageDataTypes,
@@ -30,25 +31,37 @@ import type { S as MfrGetRoomStaticInfoResponse } from "../../proto/schema/Commo
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MfrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomStaticInfo>({
-        reqData : (roomId: number) => MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfo(roomId),
+            data => data.getRoomStaticInfo() ?? null,
+        ),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreMfrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreMfrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MfrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomPlayerInfo>({
-        reqData : (roomId: number) => MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfo(roomId),
+        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfo(roomId),
+            data => data.getRoomPlayerInfo() ?? null,
+        ),
     }),
 });
 const _joinableRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinableRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinableRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly number[]>({
-        reqData : () => MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinedRoomIdArray(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetJoinedRoomIdArray(),
+            data => data.getRoomIdArray(),
+        ),
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
@@ -213,21 +226,9 @@ export async function checkCanStartGame(roomId: number): Promise<boolean> {
 export function updateOnMsgMfrGetRoomStaticInfo(data: MfrGetRoomStaticInfoResponse): Promise<void> {
     return setRoomStaticInfo(data.getRoomId() ?? 0, data.getRoomStaticInfo() ?? null);
 }
-export function updateOnFailedMsgMfrGetRoomStaticInfo(data: MfrGetRoomStaticInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomStaticInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMfrGetRoomPlayerInfo(data: MfrGetRoomPlayerInfoResponse): void {
     setRoomPlayerInfo(data.getRoomId() ?? 0, data.getRoomPlayerInfo() ?? null);
-}
-export function updateOnFailedMsgMfrGetRoomPlayerInfo(data: MfrGetRoomPlayerInfoResponse): void {
-    const roomId = data.getRoomId();
-    if (roomId != null) {
-        _roomPlayerInfoController.updateOnRequestFailed(roomId, data.getErrorCode() ?? undefined);
-    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

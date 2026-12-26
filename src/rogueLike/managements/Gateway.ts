@@ -5,294 +5,211 @@ import {
     RogueLike_Mains_Provider,
     RogueLike_Managements_Provider,
 } from "../../internal.ts";
-import type { MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
+import { MapExtraText, type MapExtraTextJson } from "../../proto/schema/CommonProto/Map/MapExtraText.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { RlwCampaignCfg } from "../../proto/schema/CommonProto/RogueLike/RlwCampaignCfg.ts";
 import type { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 import type { WarEventAction } from "../../proto/schema/CommonProto/WarEvent/WarEventAction.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmCreateCampaign,             callback : _onMsgRmCreateCampaign },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmCreateLevel,                callback : _onMsgRmCreateLevel },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmGetAllCampaignIdArray,      callback : _onMsgRmGetAllCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmGetDesigningCampaignIdArray, callback : _onMsgRmGetDesigningCampaignIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignDesc,            callback : _onMsgRmSetCampaignDesc },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignName,            callback : _onMsgRmSetCampaignName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignEnabled,         callback : _onMsgRmSetCampaignEnabled },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelEnabled,            callback : _onMsgRmSetLevelEnabled },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelStageIndex,         callback : _onMsgRmSetLevelStageIndex },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapRawData,         callback : _onMsgRmSetLevelMapRawData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapExtraText,       callback : _onMsgRmSetLevelMapExtraText },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapName,            callback : _onMsgRmSetLevelMapName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetLevelMapWarEventAction,  callback : _onMsgRmSetLevelMapWarEventAction },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmUpdateCampaignDesigners,    callback : _onMsgRmUpdateCampaignDesigners },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetCampaignCfg,             callback : _onMsgRmSetCampaignCfg },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmSetExtraLink,               callback : _onMsgRmSetExtraLink },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgRmGetDesigningCampaignIdArray, callback : _onPushMsgRmGetDesigningCampaignIdArray },
     ]);
 }
 
-export function reqRmCreateCampaign(): void {
-    Networks_Manager.send({
-        MsgRmCreateCampaign : { c : {} },
-    });
+export async function reqRmCreateCampaign(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmCreateCampaign"]>> {
+    const res = await Networks_Manager.request("MsgRmCreateCampaign", () => {});
+    if (res.ok) {
+        RogueLike_Mains_Provider.updateOnMsgRmCreateCampaign(res.data);
+        await RogueLike_Managements_Provider.updateOnMsgRmCreateCampaign(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmCreateCampaign", { msg : res.data });
+    }
+    return res;
 }
-async function _onMsgRmCreateCampaign(data: Networks_Manager.ResponseMapping["MsgRmCreateCampaign"]): Promise<void> {
+
+export async function reqRmCreateLevel(rlwCampaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmCreateLevel"]>> {
+    const res = await Networks_Manager.request("MsgRmCreateLevel", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+    });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmCreateLevel(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmCreateLevel", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqRmGetAllCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmGetAllCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgRmGetAllCampaignIdArray", () => {});
+    if (res.ok) {
+        RogueLike_Managements_Provider.updateOnMsgRmGetAllCampaignIdArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmGetAllCampaignIdArray", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqRmGetDesigningCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgRmGetDesigningCampaignIdArray", () => {});
+    if (res.ok) {
+        _applyMsgRmGetDesigningCampaignIdArray(res.data);
+    }
+    return res;
+}
+function _applyMsgRmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]): void {
+    RogueLike_Managements_Provider.updateOnMsgRmGetDesigningCampaignIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgRmGetDesigningCampaignIdArray", { msg : data });
+}
+function _onPushMsgRmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]): void {
     if (!data.getErrorCode()) {
-        RogueLike_Mains_Provider.updateOnMsgRmCreateCampaign(data);
-        await RogueLike_Managements_Provider.updateOnMsgRmCreateCampaign(data);
-        Notifications_Dispatcher.dispatch("MsgRmCreateCampaign", { msg : data });
+        _applyMsgRmGetDesigningCampaignIdArray(data);
     }
 }
 
-export function reqRmCreateLevel(rlwCampaignId: number): void {
-    Networks_Manager.send({
-        MsgRmCreateLevel : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-            },
-        },
+export async function reqRmSetCampaignDesc(rlwCampaignId: number, descArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetCampaignDesc"]>> {
+    const res = await Networks_Manager.request("MsgRmSetCampaignDesc", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setDescArray(descArray);
     });
-}
-async function _onMsgRmCreateLevel(data: Networks_Manager.ResponseMapping["MsgRmCreateLevel"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmCreateLevel(data);
-        Notifications_Dispatcher.dispatch("MsgRmCreateLevel", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignDesc(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetCampaignDesc", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmGetAllCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgRmGetAllCampaignIdArray : { c : {} },
+export async function reqRmSetCampaignName(rlwCampaignId: number, nameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetCampaignName"]>> {
+    const res = await Networks_Manager.request("MsgRmSetCampaignName", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setNameArray(nameArray);
     });
-}
-function _onMsgRmGetAllCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetAllCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        RogueLike_Managements_Provider.updateOnFailedMsgRmGetAllCampaignIdArray(data);
-    } else {
-        RogueLike_Managements_Provider.updateOnMsgRmGetAllCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgRmGetAllCampaignIdArray", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignName(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetCampaignName", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmGetDesigningCampaignIdArray(): void {
-    Networks_Manager.send({
-        MsgRmGetDesigningCampaignIdArray : { c : {} },
+export async function reqRmSetCampaignEnabled(rlwCampaignId: number, isEnabled: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetCampaignEnabled"]>> {
+    const res = await Networks_Manager.request("MsgRmSetCampaignEnabled", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setIsEnabled(isEnabled);
     });
-}
-function _onMsgRmGetDesigningCampaignIdArray(data: Networks_Manager.ResponseMapping["MsgRmGetDesigningCampaignIdArray"]): void {
-    if (data.getErrorCode()) {
-        RogueLike_Managements_Provider.updateOnFailedMsgRmGetDesigningCampaignIdArray(data);
-    } else {
-        RogueLike_Managements_Provider.updateOnMsgRmGetDesigningCampaignIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgRmGetDesigningCampaignIdArray", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignEnabled(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetCampaignEnabled", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetCampaignDesc(rlwCampaignId: number, descArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgRmSetCampaignDesc : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                descArray     : descArray.map(v => v.toJson()),
-            },
-        },
+export async function reqRmSetLevelEnabled(rlwCampaignId: number, levelId: number, isEnabled: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelEnabled"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelEnabled", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+        c.setIsEnabled(isEnabled);
     });
-}
-async function _onMsgRmSetCampaignDesc(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignDesc"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignDesc(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetCampaignDesc", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelEnabled(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelEnabled", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetCampaignName(rlwCampaignId: number, nameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgRmSetCampaignName : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                nameArray     : nameArray.map(v => v.toJson()),
-            },
-        },
+export async function reqRmSetLevelStageIndex(rlwCampaignId: number, levelId: number, stageIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelStageIndex"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelStageIndex", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+        c.setStageIndex(stageIndex);
     });
-}
-async function _onMsgRmSetCampaignName(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignName(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetCampaignName", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelStageIndex(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelStageIndex", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetCampaignEnabled(rlwCampaignId: number, isEnabled: boolean): void {
-    Networks_Manager.send({
-        MsgRmSetCampaignEnabled : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                isEnabled     : isEnabled,
-            },
-        },
+export async function reqRmSetLevelMapRawData(mapRawData: MapRawData): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelMapRawData"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelMapRawData", c => {
+        c.setMapRawData(mapRawData);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgRmSetCampaignEnabled(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignEnabled"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignEnabled(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetCampaignEnabled", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapRawData(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapRawData", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelEnabled(rlwCampaignId: number, levelId: number, isEnabled: boolean): void {
-    Networks_Manager.send({
-        MsgRmSetLevelEnabled : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-                isEnabled     : isEnabled,
-            },
-        },
+export async function reqRmSetLevelMapExtraText(rlwCampaignId: number, levelId: number, mapExtraText: MapExtraTextJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelMapExtraText"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelMapExtraText", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+        c.setMapExtraText(MapExtraText.fromJson(mapExtraText));
     });
-}
-async function _onMsgRmSetLevelEnabled(data: Networks_Manager.ResponseMapping["MsgRmSetLevelEnabled"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelEnabled(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelEnabled", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapExtraText(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapExtraText", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelStageIndex(rlwCampaignId: number, levelId: number, stageIndex: number): void {
-    Networks_Manager.send({
-        MsgRmSetLevelStageIndex : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-                stageIndex    : stageIndex,
-            },
-        },
+export async function reqRmSetLevelMapName(rlwCampaignId: number, levelId: number, mapNameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelMapName"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelMapName", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+        c.setMapNameArray(mapNameArray);
     });
-}
-async function _onMsgRmSetLevelStageIndex(data: Networks_Manager.ResponseMapping["MsgRmSetLevelStageIndex"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelStageIndex(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelStageIndex", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapName(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapName", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelMapRawData(mapRawData: MapRawData): void {
-    Networks_Manager.send({
-        MsgRmSetLevelMapRawData : {
-            c : {
-                mapRawData : mapRawData.toJson(),
-            },
-        },
+export async function reqRmSetLevelMapWarEventAction(rlwCampaignId: number, levelId: number, action: WarEventAction): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetLevelMapWarEventAction"]>> {
+    const res = await Networks_Manager.request("MsgRmSetLevelMapWarEventAction", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setLevelId(levelId);
+        c.setAction(action);
     });
-}
-async function _onMsgRmSetLevelMapRawData(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapRawData"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapRawData(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapRawData", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapWarEventAction(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapWarEventAction", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelMapExtraText(rlwCampaignId: number, levelId: number, mapExtraText: MapExtraTextJson): void {
-    Networks_Manager.send({
-        MsgRmSetLevelMapExtraText : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-                mapExtraText  : mapExtraText,
-            },
-        },
+export async function reqRmUpdateCampaignDesigners(rlwCampaignId: number, designerUserIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmUpdateCampaignDesigners"]>> {
+    const res = await Networks_Manager.request("MsgRmUpdateCampaignDesigners", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setDesignerUserIdArray(designerUserIdArray);
     });
-}
-async function _onMsgRmSetLevelMapExtraText(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapExtraText"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapExtraText(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapExtraText", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmUpdateCampaignDesigners(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmUpdateCampaignDesigners", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelMapName(rlwCampaignId: number, levelId: number, mapNameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgRmSetLevelMapName : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-                mapNameArray  : mapNameArray.map(v => v.toJson()),
-            },
-        },
+export async function reqRmSetExtraLink(rlwCampaignId: number, extraLink: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetExtraLink"]>> {
+    const res = await Networks_Manager.request("MsgRmSetExtraLink", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setExtraLink(extraLink);
     });
-}
-async function _onMsgRmSetLevelMapName(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapName(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapName", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetExtraLink(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetExtraLink", { msg : res.data });
     }
+    return res;
 }
 
-export function reqRmSetLevelMapWarEventAction(rlwCampaignId: number, levelId: number, action: WarEventAction): void {
-    Networks_Manager.send({
-        MsgRmSetLevelMapWarEventAction : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                levelId       : levelId,
-                action        : action.toJson(),
-            },
-        },
+export async function reqRmSetCampaignCfg(rlwCampaignId: number, rlwCampaignCfg: RlwCampaignCfg): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRmSetCampaignCfg"]>> {
+    const res = await Networks_Manager.request("MsgRmSetCampaignCfg", c => {
+        c.setRlwCampaignId(rlwCampaignId);
+        c.setRlwCampaignCfg(rlwCampaignCfg);
     });
-}
-async function _onMsgRmSetLevelMapWarEventAction(data: Networks_Manager.ResponseMapping["MsgRmSetLevelMapWarEventAction"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetLevelMapWarEventAction(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetLevelMapWarEventAction", { msg : data });
+    if (res.ok) {
+        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignCfg(res.data);
+        Notifications_Dispatcher.dispatch("MsgRmSetCampaignCfg", { msg : res.data });
     }
-}
-
-export function reqRmUpdateCampaignDesigners(rlwCampaignId: number, designerUserIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgRmUpdateCampaignDesigners : {
-            c : {
-                rlwCampaignId       : rlwCampaignId,
-                designerUserIdArray : designerUserIdArray,
-            },
-        },
-    });
-}
-async function _onMsgRmUpdateCampaignDesigners(data: Networks_Manager.ResponseMapping["MsgRmUpdateCampaignDesigners"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmUpdateCampaignDesigners(data);
-        Notifications_Dispatcher.dispatch("MsgRmUpdateCampaignDesigners", { msg : data });
-    }
-}
-
-export function reqRmSetExtraLink(rlwCampaignId: number, extraLink: string): void {
-    Networks_Manager.send({
-        MsgRmSetExtraLink : {
-            c : {
-                rlwCampaignId : rlwCampaignId,
-                extraLink     : extraLink,
-            },
-        },
-    });
-}
-async function _onMsgRmSetExtraLink(data: Networks_Manager.ResponseMapping["MsgRmSetExtraLink"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetExtraLink(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetExtraLink", { msg : data });
-    }
-}
-
-export function reqRmSetCampaignCfg(rlwCampaignId: number, rlwCampaignCfg: RlwCampaignCfg): void {
-    Networks_Manager.send({
-        MsgRmSetCampaignCfg : {
-            c : {
-                rlwCampaignId  : rlwCampaignId,
-                rlwCampaignCfg : rlwCampaignCfg.toJson(),
-            },
-        },
-    });
-}
-async function _onMsgRmSetCampaignCfg(data: Networks_Manager.ResponseMapping["MsgRmSetCampaignCfg"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await RogueLike_Mains_Provider.updateOnMsgRmSetCampaignCfg(data);
-        Notifications_Dispatcher.dispatch("MsgRmSetCampaignCfg", { msg : data });
-    }
+    return res;
 }

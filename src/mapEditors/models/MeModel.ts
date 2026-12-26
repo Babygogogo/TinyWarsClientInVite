@@ -11,6 +11,7 @@ import {
     MapEditor_Models_MeWar,
     MapEditors_Constants,
     Maps_Constants,
+    Networks_Manager,
     NormalMap_Model_NormalMapModel,
     Users_Model,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -28,17 +29,39 @@ import { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEve
 
 const _allDataTimestampsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlyMap<number, number | null>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlyMap<number, number | null>>({
-        reqData : () => MapEditor_Models_MeProxy.reqMeGetAllMapDataTimestamps(),
+        fetchData : async () => {
+            const selfUserId = Users_Model.getSelfUserId();
+            if (selfUserId == null) {
+                return { ok : false, reason : "disconnected" };
+            }
+            const res = await MapEditor_Models_MeProxy.reqMeGetAllMapDataTimestamps();
+            if (Users_Model.getSelfUserId() !== selfUserId) {
+                return { ok : false, reason : "disconnected" };
+            }
+            return Networks_Manager.mapRpcResult(res, data => {
+                const dict = new Map<number, number>();
+                for (const info of data.getInfoArray()) {
+                    dict.set(info.getSlotIndex() ?? 0, info.getDataTimestamp() ?? 0);
+                }
+                return dict;
+            });
+        },
     }),
     normalizeData : data => data == null ? null : new Map(data),
 });
-/** 只用于保证收到过消息 */
-const _dataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
-    reqData : () => { /** nothing to do */},
-});
 const _mapEditorDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>({
-        reqData : slotIndex => MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex),
+        fetchData : async slotIndex => {
+            const selfUserId = Users_Model.getSelfUserId();
+            if (selfUserId == null) {
+                return { ok : false, reason : "disconnected" };
+            }
+            const res = await MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex);
+            if (Users_Model.getSelfUserId() !== selfUserId) {
+                return { ok : false, reason : "disconnected" };
+            }
+            return Networks_Manager.mapRpcResult(res, () => null);
+        },
     }),
     getVersion   : async (slotIndex: number) => (await AllDataTimestampsResource.load(null))?.get(slotIndex) ?? null,
     isLocalFresh : (localData, timestamp) => (localData?.dataTimestamp ?? 0) === timestamp,
@@ -62,11 +85,6 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "MapEditor_Models_MeModel.AllDataTimestampsResource",
     "user",
     _allDataTimestampsController,
-);
-AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
-    "MapEditor_Models_MeModel._dataArrayAccessor",
-    "user",
-    _dataArrayAccessor,
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MapEditor_Models_MeModel.MapEditorDataResource",
@@ -95,14 +113,14 @@ function setMapEditorData(slotIndex: number, data: AuxiliaryTypes_AuxiliaryTypes
     return Helpers_Misc.getExisted(_mapEditorDataController.setDataAndPersist)(slotIndex, data);
 }
 
-export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): Promise<void> {
+export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): Promise<Networks_Manager.RpcResult<ReadonlyMap<number, number | null>>> {
     const selfUserId            = Users_Model.getSelfUserId();
     if (selfUserId == null) {
-        return;
+        return { ok : false, reason : "disconnected" };
     }
     const existingDataDict      = await LocalData_Storage.StoreMeFullData.getAllDataDictForKey1(selfUserId);
     if (Users_Model.getSelfUserId() !== selfUserId) {
-        return;
+        return { ok : false, reason : "disconnected" };
     }
     const infoArray             = data.getInfoArray();
     const neededSlotIndexSet    = new Set<number>();
@@ -125,19 +143,18 @@ export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapData
         }
     }
 
-    _dataArrayAccessor.invalidate(null, { clearData : true });
-    MapEditor_Models_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
-    if (!(await _dataArrayAccessor.getData(null))) {
-        return;
+    if (neededSlotIndexSet.size > 0) {
+        const arrRes = await MapEditor_Models_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
+        if (!arrRes.ok) {
+            return Networks_Manager.mapRpcResult(arrRes, () => new Map<number, number | null>());
+        }
     }
     if (Users_Model.getSelfUserId() !== selfUserId) {
-        return;
+        return { ok : false, reason : "disconnected" };
     }
 
     setAllDataTimestamps(resultDict);
-}
-export function updateOnFailedMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): void {
-    _allDataTimestampsController.updateOnRequestFailed(null, data.getErrorCode() ?? undefined);
+    return { ok : true, data : resultDict };
 }
 
 export async function updateOnMsgMeGetMapDataArray(data: MeGetMapDataArrayResponse): Promise<void> {
@@ -155,11 +172,6 @@ export async function updateOnMsgMeGetMapDataArray(data: MeGetMapDataArrayRespon
         promiseArray.push(setMapEditorData(d.getSlotIndex(), decoded));
     }
     await Promise.all(promiseArray);
-    if (Users_Model.getSelfUserId() !== selfUserId) {
-        return;
-    }
-
-    _dataArrayAccessor.setData(null, true);
 }
 
 export async function updateOnMsgMeGetMapDataTimestamp(data: MeGetMapDataTimestampResponse): Promise<void> {
@@ -190,12 +202,6 @@ export async function updateOnMsgMeGetMapData(msg: MeGetMapDataResponse): Promis
         return;
     }
     await setMapEditorData(msg.getSlotIndex() ?? 0, decoded);
-}
-export function updateOnFailedMsgMeGetMapData(data: MeGetMapDataResponse): void {
-    const slotIndex = data.getSlotIndex();
-    if (slotIndex != null) {
-        _mapEditorDataController.updateOnRequestFailed(slotIndex, data.getErrorCode() ?? undefined);
-    }
 }
 
 export async function updateOnMsgMeDeleteSlot(data: MeDeleteSlotResponse): Promise<void> {

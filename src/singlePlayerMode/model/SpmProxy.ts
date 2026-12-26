@@ -2,7 +2,6 @@ import {
     Helpers_Gzip,
     Helpers_Misc,
     Networks_Manager,
-    Networks_MessageCodes,
     Notifications_Dispatcher,
     SinglePlayerMode_Model_SpmModel,
     SinglePlayerWars_ProviderForDualWars,
@@ -15,236 +14,173 @@ import type { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/Sin
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmCreateScw,                     callback : _onMsgSpmCreateScw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmCreateSfw,                     callback : _onMsgSpmCreateSfw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmCreateSrw,                     callback : _onMsgSpmCreateSrw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmGetAllWarSaveSlotTimestamps,   callback : _onMsgSpmGetAllWarSaveSlotTimestamps },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmGetWarSaveSlotFullData,        callback : _onMsgSpmGetWarSaveSlotFullData },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmGetWarSaveSlotFullDataArray,   callback : _onMsgSpmGetWarSaveSlotFullDataArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmDeleteWarSaveSlot,             callback : _onMsgSpmDeleteWarSaveSlot },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmSaveScw,                       callback : _onMsgSpmSaveScw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmSaveSfw,                       callback : _onMsgSpmSaveSfw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmSaveSrw,                       callback : _onMsgSpmSaveSrw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmGetRankList,                   callback : _onMsgSpmGetRankList },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmValidateSrw,                   callback : _onMsgSpmValidateSrw },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgSpmGetReplayData,                 callback : _onMsgSpmGetReplayData },
-    ], null);
+    // Pure RPC; no push listeners required.
 }
 
-export function reqSpmGetAllWarSaveSlotTimestamps(): void {
-    Networks_Manager.send({
-        MsgSpmGetAllWarSaveSlotTimestamps : {
-            c : {
-            },
-        },
-    });
-}
-async function _onMsgSpmGetAllWarSaveSlotTimestamps(data: Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]): Promise<void> {
-    if (data.getErrorCode()) {
-        SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetAllWarSaveSlotTimestamps(data);
-    } else {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps(data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetAllWarSaveSlotTimestamps", { msg : data });
+export async function reqSpmGetAllWarSaveSlotTimestamps(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetAllWarSaveSlotTimestamps"]>> {
+    const res = await Networks_Manager.request("MsgSpmGetAllWarSaveSlotTimestamps", () => {});
+    if (res.ok) {
+        const syncRes = await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps(res.data);
+        if (!syncRes.ok) {
+            return Networks_Manager.mapRpcResult(syncRes, () => res.data);
+        }
+        Notifications_Dispatcher.dispatch("MsgSpmGetAllWarSaveSlotTimestamps", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmGetWarSaveSlotFullDataArray(slotIndexArray: number[]): void {
-    Networks_Manager.send({
-        MsgSpmGetWarSaveSlotFullDataArray : {
-            c : {
-                slotIndexArray : slotIndexArray,
-            },
-        },
+export async function reqSpmGetWarSaveSlotFullDataArray(slotIndexArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]>> {
+    const res = await Networks_Manager.request("MsgSpmGetWarSaveSlotFullDataArray", c => {
+        c.setSlotIndexArray(slotIndexArray);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmGetWarSaveSlotFullDataArray(data: Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray(data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullDataArray", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullDataArray", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmGetWarSaveSlotFullData(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgSpmGetWarSaveSlotFullData : {
-            c : {
-                slotIndex : slotIndex,
-            },
-        },
+export async function reqSpmGetWarSaveSlotFullData(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullData"]>> {
+    const res = await Networks_Manager.request("MsgSpmGetWarSaveSlotFullData", c => {
+        c.setSlotIndex(slotIndex);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmGetWarSaveSlotFullData(data: Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetWarSaveSlotFullData(data);
-    } else {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullData(data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullData", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullData(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullData", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmCreateScw(param: SpmCreateScwRequest): void {
-    Networks_Manager.send({
-        MsgSpmCreateScw : { c : param.toJson() },
-    });
-}
-async function _onMsgSpmCreateScw(data: Networks_Manager.ResponseMapping["MsgSpmCreateScw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateScw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmCreateScw", { msg : data });
+export async function reqSpmCreateScw(param: SpmCreateScwRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmCreateScw"]>> {
+    const res = await Networks_Manager.request("MsgSpmCreateScw", param);
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateScw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmCreateScw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmCreateSfw({ slotIndex, slotExtraData, warData }: {
+export async function reqSpmCreateSfw({ slotIndex, slotExtraData, warData }: {
     slotIndex       : number;
     slotExtraData   : SpmWarSaveSlotExtraData;
     warData         : SerialWar;
-}): void {
-    Networks_Manager.send({
-        MsgSpmCreateSfw : {
-            c : {
-                slotIndex     : slotIndex,
-                slotExtraData : slotExtraData.toJson(),
-                warData       : warData.toJson(),
-            },
-        },
+}): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmCreateSfw"]>> {
+    const res = await Networks_Manager.request("MsgSpmCreateSfw", c => {
+        c.setSlotIndex(slotIndex);
+        c.setSlotExtraData(slotExtraData);
+        c.setWarData(warData);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmCreateSfw(data: Networks_Manager.ResponseMapping["MsgSpmCreateSfw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSfw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmCreateSfw", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSfw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmCreateSfw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmCreateSrw(data: SpmCreateSrwRequest): void {
-    Networks_Manager.send({
-        MsgSpmCreateSrw : { c : data.toJson() },
-    });
-}
-async function _onMsgSpmCreateSrw(data: Networks_Manager.ResponseMapping["MsgSpmCreateSrw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSrw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmCreateSrw", { msg : data });
+export async function reqSpmCreateSrw(data: SpmCreateSrwRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmCreateSrw"]>> {
+    const res = await Networks_Manager.request("MsgSpmCreateSrw", data);
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmCreateSrw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmCreateSrw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmSaveScw(war: SinglePlayerWars_War.War): void {
-    Networks_Manager.send({
-        MsgSpmSaveScw : {
-            c : {
-                slotIndex         : war.getSaveSlotIndex(),
-                slotExtraData     : war.getSaveSlotExtraData()?.toJson(),
-                compressedWarData : Helpers_Gzip.compress(war.serialize().encode()),
-            },
-        },
+export async function reqSpmSaveScw(war: SinglePlayerWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmSaveScw"]>> {
+    const res = await Networks_Manager.request("MsgSpmSaveScw", c => {
+        c.setSlotIndex(war.getSaveSlotIndex());
+        c.setSlotExtraData(war.getSaveSlotExtraData());
+        c.setCompressedWarData(Helpers_Gzip.compress(war.serialize().encode()));
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmSaveScw(data: Networks_Manager.ResponseMapping["MsgSpmSaveScw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveScw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmSaveScw", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveScw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmSaveScw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmSaveSfw(war: SinglePlayerWars_War.War): void {
-    Networks_Manager.send({
-        MsgSpmSaveSfw : {
-            c : {
-                slotIndex         : war.getSaveSlotIndex(),
-                slotExtraData     : war.getSaveSlotExtraData()?.toJson(),
-                compressedWarData : Helpers_Gzip.compress(war.serialize().encode()),
-            },
-        },
+export async function reqSpmSaveSfw(war: SinglePlayerWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmSaveSfw"]>> {
+    const res = await Networks_Manager.request("MsgSpmSaveSfw", c => {
+        c.setSlotIndex(war.getSaveSlotIndex());
+        c.setSlotExtraData(war.getSaveSlotExtraData());
+        c.setCompressedWarData(Helpers_Gzip.compress(war.serialize().encode()));
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmSaveSfw(data: Networks_Manager.ResponseMapping["MsgSpmSaveSfw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSfw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmSaveSfw", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSfw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmSaveSfw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmSaveSrw(war: SinglePlayerWars_War.War): void {
+export async function reqSpmSaveSrw(war: SinglePlayerWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmSaveSrw"]>> {
     const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war);
-    Networks_Manager.send({
-        MsgSpmSaveSrw : {
-            c : {
-                slotIndex         : war.getSaveSlotIndex(),
-                slotExtraData     : war.getSaveSlotExtraData()?.toJson(),
-                compressedWarData : Helpers_Gzip.compress((innerWar ?? war).serialize().encode()),
-            },
-        },
+    const res = await Networks_Manager.request("MsgSpmSaveSrw", c => {
+        c.setSlotIndex(war.getSaveSlotIndex());
+        c.setSlotExtraData(war.getSaveSlotExtraData());
+        c.setCompressedWarData(Helpers_Gzip.compress((innerWar ?? war).serialize().encode()));
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmSaveSrw(data: Networks_Manager.ResponseMapping["MsgSpmSaveSrw"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSrw(data);
-        Notifications_Dispatcher.dispatch("MsgSpmSaveSrw", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmSaveSrw(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmSaveSrw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmDeleteWarSaveSlot(slotIndex: number): void {
-    Networks_Manager.send({
-        MsgSpmDeleteWarSaveSlot : {
-            c : {
-                slotIndex : slotIndex,
-            },
-        },
+export async function reqSpmDeleteWarSaveSlot(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmDeleteWarSaveSlot"]>> {
+    const res = await Networks_Manager.request("MsgSpmDeleteWarSaveSlot", c => {
+        c.setSlotIndex(slotIndex);
     });
-}
-async function _onMsgSpmDeleteWarSaveSlot(data: Networks_Manager.ResponseMapping["MsgSpmDeleteWarSaveSlot"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmDeleteWarSaveSlot(Helpers_Misc.getExisted(data.getSlotIndex()));
-        Notifications_Dispatcher.dispatch("MsgSpmDeleteWarSaveSlot", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmDeleteWarSaveSlot(Helpers_Misc.getExisted(res.data.getSlotIndex()));
+        Notifications_Dispatcher.dispatch("MsgSpmDeleteWarSaveSlot", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmGetRankList(normalMapId: number): void {
-    Networks_Manager.send({
-        MsgSpmGetRankList : {
-            c : {
-                normalMapId : normalMapId,
-            },
-        },
+export async function reqSpmGetRankList(normalMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetRankList"]>> {
+    const res = await Networks_Manager.request("MsgSpmGetRankList", c => {
+        c.setNormalMapId(normalMapId);
     });
-}
-function _onMsgSpmGetRankList(data: Networks_Manager.ResponseMapping["MsgSpmGetRankList"]): void {
-    if (!data.getErrorCode()) {
-        SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetRankList(data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetRankList", { msg : data });
+    if (res.ok) {
+        SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetRankList(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmGetRankList", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmValidateSrw(war: SingleRankedWars_War.War): void {
-    Networks_Manager.send({
-        MsgSpmValidateSrw : {
-            c : {
-                warData : war.serializeForValidation().toJson(),
-            },
-        },
+export async function reqSpmValidateSrw(war: SingleRankedWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmValidateSrw"]>> {
+    const res = await Networks_Manager.request("MsgSpmValidateSrw", c => {
+        c.setWarData(war.serializeForValidation());
+    }, {
+        timeoutMs : 60_000,
     });
-}
-function _onMsgSpmValidateSrw(data: Networks_Manager.ResponseMapping["MsgSpmValidateSrw"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgSpmValidateSrw", { msg : data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgSpmValidateSrw", { msg : res.data });
     }
+    return res;
 }
 
-export function reqSpmGetReplayData(rankId: number): void {
-    Networks_Manager.send({
-        MsgSpmGetReplayData : {
-            c : {
-                rankId : rankId,
-            },
-        },
+export async function reqSpmGetReplayData(rankId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetReplayData"]>> {
+    const res = await Networks_Manager.request("MsgSpmGetReplayData", c => {
+        c.setRankId(rankId);
+    }, {
+        timeoutMs : 60_000,
     });
-}
-async function _onMsgSpmGetReplayData(data: Networks_Manager.ResponseMapping["MsgSpmGetReplayData"]): Promise<void> {
-    if (data.getErrorCode()) {
-        SinglePlayerMode_Model_SpmModel.updateOnFailedMsgSpmGetReplayData(data);
-    } else {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetReplayData(data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetReplayData", { msg : data });
+    if (res.ok) {
+        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetReplayData(res.data);
+        Notifications_Dispatcher.dispatch("MsgSpmGetReplayData", { msg : res.data });
     }
+    return res;
 }

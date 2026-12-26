@@ -7,176 +7,212 @@ import {
 } from "../../internal.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetMaxConcurrentCount,         callback : _onMsgMmrGetMaxConcurrentCount },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetRoomPublicInfo,             callback : _onMsgMmrGetRoomPublicInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetJoinedRoomIdArray,          callback : _onMsgMmrGetJoinedRoomIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBannedCoIdArray,            callback : _onMsgMmrSetBannedCoIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetMaxConcurrentCount,         callback : _onMsgMmrSetMaxConcurrentCount },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetBannedNormalMapIdArray,     callback : _onMsgMmrGetBannedNormalMapIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBannedNormalMapIdArray,     callback : _onMsgMmrSetBannedNormalMapIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetBootTimerDaysRange,         callback : _onMsgMmrGetBootTimerDaysRange },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBootTimerDaysRange,         callback : _onMsgMmrSetBootTimerDaysRange },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetSelfSettings,               callback : _onMsgMmrSetSelfSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrDeleteRoomByServer,            callback : _onMsgMmrDeleteRoomByServer },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetMaxConcurrentCount,     callback : _onPushMsgMmrGetMaxConcurrentCount },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetRoomPublicInfo,         callback : _onPushMsgMmrGetRoomPublicInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetJoinedRoomIdArray,      callback : _onPushMsgMmrGetJoinedRoomIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBannedCoIdArray,        callback : _onPushMsgMmrSetBannedCoIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetMaxConcurrentCount,     callback : _onPushMsgMmrSetMaxConcurrentCount },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetBannedNormalMapIdArray, callback : _onPushMsgMmrGetBannedNormalMapIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBannedNormalMapIdArray, callback : _onPushMsgMmrSetBannedNormalMapIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrGetBootTimerDaysRange,     callback : _onPushMsgMmrGetBootTimerDaysRange },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetBootTimerDaysRange,     callback : _onPushMsgMmrSetBootTimerDaysRange },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrSetSelfSettings,           callback : _onPushMsgMmrSetSelfSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmrDeleteRoomByServer,        callback : _onPushMsgMmrDeleteRoomByServer },
     ]);
 }
 
-export function reqMmrGetMaxConcurrentCount(): void {
-    Networks_Manager.send({ MsgMmrGetMaxConcurrentCount : { c : {} } });
+export async function reqMmrGetMaxConcurrentCount(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetMaxConcurrentCount", () => {});
+    if (res.ok) {
+        _applyMsgMmrGetMaxConcurrentCount(res.data);
+    }
+    return res;
 }
-function _onMsgMmrGetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]): void {
+function _applyMsgMmrGetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]): void {
+    MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
+    MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
+    Notifications_Dispatcher.dispatch("MsgMmrGetMaxConcurrentCount", { msg: data });
+}
+function _onPushMsgMmrGetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]): void {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
-        MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
-        Notifications_Dispatcher.dispatch("MsgMmrGetMaxConcurrentCount", { msg: data });
+        _applyMsgMmrGetMaxConcurrentCount(data);
     }
 }
 
-export function reqMmrGetBootTimerDaysRange(): void {
-    Networks_Manager.send({ MsgMmrGetBootTimerDaysRange : { c : {} } });
+export async function reqMmrGetBootTimerDaysRange(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetBootTimerDaysRange", () => {});
+    if (res.ok) {
+        _applyMsgMmrGetBootTimerDaysRange(res.data);
+    }
+    return res;
 }
-function _onMsgMmrGetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]): void {
+function _applyMsgMmrGetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]): void {
+    MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBootTimerDaysRange(data);
+    Notifications_Dispatcher.dispatch("MsgMmrGetBootTimerDaysRange", { msg: data });
+}
+function _onPushMsgMmrGetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]): void {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBootTimerDaysRange(data);
-        Notifications_Dispatcher.dispatch("MsgMmrGetBootTimerDaysRange", { msg: data });
+        _applyMsgMmrGetBootTimerDaysRange(data);
     }
 }
 
-export function reqMmrSetBootTimerDaysRange(rangeForStd: number[], rangeForFog: number[]): void {
-    Networks_Manager.send({
-        MsgMmrSetBootTimerDaysRange : {
-            c : {
-                rangeForStd : rangeForStd,
-                rangeForFog : rangeForFog,
-            }, 
-        }, 
+export async function reqMmrSetBootTimerDaysRange(rangeForStd: number[], rangeForFog: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]>> {
+    const res = await Networks_Manager.request("MsgMmrSetBootTimerDaysRange", c => {
+        c.setRangeForStd(rangeForStd);
+        c.setRangeForFog(rangeForFog);
     });
+    if (res.ok) {
+        _applyMsgMmrSetBootTimerDaysRange(res.data);
+    }
+    return res;
 }
-function _onMsgMmrSetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]): void {
+function _applyMsgMmrSetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]): void {
+    MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBootTimerDaysRange(data);
+    Notifications_Dispatcher.dispatch("MsgMmrSetBootTimerDaysRange", { msg: data });
+}
+function _onPushMsgMmrSetBootTimerDaysRange(data: Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]): void {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBootTimerDaysRange(data);
-        Notifications_Dispatcher.dispatch("MsgMmrSetBootTimerDaysRange", { msg: data });
+        _applyMsgMmrSetBootTimerDaysRange(data);
     }
 }
 
-export function reqMmrGetRoomPublicInfo(roomId: number): void {
-    Networks_Manager.send({
-        MsgMmrGetRoomPublicInfo : {
-            c : {
-                roomId,
-            }, 
-        }, 
+export async function reqMmrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetRoomPublicInfo", c => {
+        c.setRoomId(roomId);
     });
+    if (res.ok) {
+        await _applyMsgMmrGetRoomPublicInfo(res.data);
+    }
+    return res;
 }
-async function _onMsgMmrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]): Promise<void> {
-    if (data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.updateOnFailedMsgMmrGetRoomPublicInfo(data);
-    } else {
-        await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetRoomPublicInfo(data);
-        Notifications_Dispatcher.dispatch("MsgMmrGetRoomPublicInfo", { msg: data });
+async function _applyMsgMmrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]): Promise<void> {
+    await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetRoomPublicInfo(data);
+    Notifications_Dispatcher.dispatch("MsgMmrGetRoomPublicInfo", { msg: data });
+}
+async function _onPushMsgMmrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]): Promise<void> {
+    if (!data.getErrorCode()) {
+        await _applyMsgMmrGetRoomPublicInfo(data);
     }
 }
 
-export function reqMmrGetJoinedRoomIdArray(): void {
-    Networks_Manager.send({
-        MsgMmrGetJoinedRoomIdArray : {
-            c : {
-            }, 
-        }, 
-    });
+export async function reqMmrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetJoinedRoomIdArray", () => {});
+    if (res.ok) {
+        _applyMsgMmrGetJoinedRoomIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgMmrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]): void {
+function _applyMsgMmrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]): void {
     MultiMatchRoom_Model_MmrModel.setJoinedRoomIdArray(data.getRoomIdArray());
     Notifications_Dispatcher.dispatch("MsgMmrGetJoinedRoomIdArray", { msg: data });
 }
-
-export function reqMmrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgMmrSetBannedCoIdArray : {
-            c : {
-                roomId          : roomId,
-                bannedCoIdArray : bannedCoIdArray,
-            }, 
-        }, 
-    });
-}
-async function _onMsgMmrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]): Promise<void> {
+function _onPushMsgMmrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]): void {
     if (!data.getErrorCode()) {
-        await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedCoIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgMmrSetBannedCoIdArray", { msg: data });
+        _applyMsgMmrGetJoinedRoomIdArray(data);
     }
 }
 
-export function reqMmrSetMaxConcurrentCount(maxCountForStd: number, maxCountForFog: number): void {
-    Networks_Manager.send({
-        MsgMmrSetMaxConcurrentCount : {
-            c : {
-                maxCountForStd,
-                maxCountForFog,
-            }, 
-        }, 
+export async function reqMmrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrSetBannedCoIdArray", c => {
+        c.setRoomId(roomId);
+        c.setBannedCoIdArray(bannedCoIdArray);
     });
+    if (res.ok) {
+        await _applyMsgMmrSetBannedCoIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgMmrSetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]): void {
+async function _applyMsgMmrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]): Promise<void> {
+    await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedCoIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgMmrSetBannedCoIdArray", { msg: data });
+}
+async function _onPushMsgMmrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]): Promise<void> {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
-        MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
-        Notifications_Dispatcher.dispatch("MsgMmrSetMaxConcurrentCount", { msg: data });
+        await _applyMsgMmrSetBannedCoIdArray(data);
     }
 }
 
-export function reqMmrGetBannedNormalMapIdArray(): void {
-    Networks_Manager.send({
-        MsgMmrGetBannedNormalMapIdArray : {
-            c : {
-            }, 
-        }, 
+export async function reqMmrSetMaxConcurrentCount(maxCountForStd: number, maxCountForFog: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]>> {
+    const res = await Networks_Manager.request("MsgMmrSetMaxConcurrentCount", c => {
+        c.setMaxCountForStd(maxCountForStd);
+        c.setMaxCountForFog(maxCountForFog);
     });
+    if (res.ok) {
+        _applyMsgMmrSetMaxConcurrentCount(res.data);
+    }
+    return res;
 }
-function _onMsgMmrGetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]): void {
+function _applyMsgMmrSetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]): void {
+    MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(false, Helpers_Misc.getExisted(data.getMaxCountForStd()));
+    MultiMatchRoom_Model_MmrModel.setMaxConcurrentCount(true, Helpers_Misc.getExisted(data.getMaxCountForFog()));
+    Notifications_Dispatcher.dispatch("MsgMmrSetMaxConcurrentCount", { msg: data });
+}
+function _onPushMsgMmrSetMaxConcurrentCount(data: Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]): void {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBannedNormalMapIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgMmrGetBannedNormalMapIdArray", { msg: data });
+        _applyMsgMmrSetMaxConcurrentCount(data);
     }
 }
 
-export function reqMmrSetBannedNormalMapIdArray(normalMapIdArrayForStd: number[], normalMapIdArrayForFog: number[]): void {
-    Networks_Manager.send({
-        MsgMmrSetBannedNormalMapIdArray : {
-            c : {
-                bannedNormalMapIdArrayForStd : normalMapIdArrayForStd,
-                bannedNormalMapIdArrayForFog : normalMapIdArrayForFog,
-            }, 
-        }, 
-    });
+export async function reqMmrGetBannedNormalMapIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetBannedNormalMapIdArray", () => {});
+    if (res.ok) {
+        _applyMsgMmrGetBannedNormalMapIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgMmrSetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]): void {
+function _applyMsgMmrGetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]): void {
+    MultiMatchRoom_Model_MmrModel.updateOnMsgMmrGetBannedNormalMapIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgMmrGetBannedNormalMapIdArray", { msg: data });
+}
+function _onPushMsgMmrGetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]): void {
     if (!data.getErrorCode()) {
-        MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedNormalMapIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgMmrSetBannedNormalMapIdArray", { msg: data });
+        _applyMsgMmrGetBannedNormalMapIdArray(data);
     }
 }
 
-export function reqMmrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): void {
-    Networks_Manager.send({
-        MsgMmrSetSelfSettings : {
-            c : {
-                roomId,
-                coId,
-                unitAndTileSkinId,
-            }, 
-        }, 
+export async function reqMmrSetBannedNormalMapIdArray(normalMapIdArrayForStd: number[], normalMapIdArrayForFog: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrSetBannedNormalMapIdArray", c => {
+        c.setBannedNormalMapIdArrayForStd(normalMapIdArrayForStd);
+        c.setBannedNormalMapIdArrayForFog(normalMapIdArrayForFog);
     });
+    if (res.ok) {
+        _applyMsgMmrSetBannedNormalMapIdArray(res.data);
+    }
+    return res;
 }
-async function _onMsgMmrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]): Promise<void> {
+function _applyMsgMmrSetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]): void {
+    MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetBannedNormalMapIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgMmrSetBannedNormalMapIdArray", { msg: data });
+}
+function _onPushMsgMmrSetBannedNormalMapIdArray(data: Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]): void {
     if (!data.getErrorCode()) {
-        await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetSelfSettings(data);
-        Notifications_Dispatcher.dispatch("MsgMmrSetSelfSettings", { msg: data });
+        _applyMsgMmrSetBannedNormalMapIdArray(data);
     }
 }
 
-function _onMsgMmrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgMmrDeleteRoomByServer"]): void {
+export async function reqMmrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]>> {
+    const res = await Networks_Manager.request("MsgMmrSetSelfSettings", c => {
+        c.setRoomId(roomId);
+        c.setCoId(coId);
+        c.setUnitAndTileSkinId(unitAndTileSkinId);
+    });
+    if (res.ok) {
+        await _applyMsgMmrSetSelfSettings(res.data);
+    }
+    return res;
+}
+async function _applyMsgMmrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]): Promise<void> {
+    await MultiMatchRoom_Model_MmrModel.updateOnMsgMmrSetSelfSettings(data);
+    Notifications_Dispatcher.dispatch("MsgMmrSetSelfSettings", { msg: data });
+}
+async function _onPushMsgMmrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]): Promise<void> {
+    if (!data.getErrorCode()) {
+        await _applyMsgMmrSetSelfSettings(data);
+    }
+}
+
+function _onPushMsgMmrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgMmrDeleteRoomByServer"]): void {
     MultiMatchRoom_Model_MmrModel.updateOnMsgMmrDeleteRoomByServer(data);
     Notifications_Dispatcher.dispatch("MsgMmrDeleteRoomByServer", { msg: data });
 }

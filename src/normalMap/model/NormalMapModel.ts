@@ -9,6 +9,7 @@ import {
     NormalMap_Model_NormalMapProxy,
     Maps_Constants,
     LocalData_Storage,
+    Networks_Manager,
     type AuxiliaryTypes_MapFilter,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
@@ -31,34 +32,45 @@ import type { S as NormalMapGetBriefDataVersionResponse } from "../../proto/sche
 
 const _mapTagController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, MapTag>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, MapTag>({
-        reqData : () => NormalMap_Model_NormalMapProxy.reqMapGetMapTag(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqMapGetMapTag(),
+            data => data.getMapTag() ?? null,
+        ),
     }),
 });
 const _reviewingMapsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly MapEditorData[]>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, readonly MapEditorData[]>({
-        reqData        : () => NormalMap_Model_NormalMapProxy.reqMmGetReviewingMaps(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqMmGetReviewingMaps(),
+            data => data.getMaps(),
+        ),
         dataExpireTime : 60,
     }),
     normalizeData : data => data == null ? null : Object.freeze([...data]),
 });
 const _enabledNormalMapIdSetController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlySet<number>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlySet<number>>({
-        reqData : () => NormalMap_Model_NormalMapProxy.reqNormalMapGetAllEnabledBriefDataVersions(),
+        fetchData : async () => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqNormalMapGetAllEnabledBriefDataVersions(),
+            data => new Set(data.getInfoArray().map(v => v.getNormalMapId() ?? 0)),
+        ),
     }),
     normalizeData : data => data == null ? null : new Set(data),
 });
 const _briefDataVersionController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        reqData : (normalMapId: number) => NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataVersion(normalMapId),
+        fetchData : async (normalMapId: number) => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataVersion(normalMapId),
+            data => data.getDataVersion() ?? 0,
+        ),
     }),
-});
-/** 只用于保证收到过消息 */
-const _briefDataArrayAccessor = new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, boolean>({
-    reqData : () => { /** nothing to do */ },
 });
 const _briefDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, NormalMapBriefData, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, NormalMapBriefData>({
-        reqData : (normalMapId: number) => NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefData(normalMapId),
+        fetchData : async (normalMapId: number) => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefData(normalMapId),
+            data => data.getNormalMapBriefData() ?? null,
+        ),
     }),
     getVersion        : (normalMapId: number) => getBriefDataVersion(normalMapId),
     isLocalFresh      : (localData, version) => localData.getDataVersion() === version,
@@ -68,7 +80,10 @@ const _briefDataController = AuxiliaryTypes_ReadResource.createLayeredReadResour
 });
 const _rawDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MapRawData, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MapRawData>({
-        reqData : (normalMapId: number) => NormalMap_Model_NormalMapProxy.reqGetMapRawData(normalMapId),
+        fetchData : async (normalMapId: number) => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqGetMapRawData(normalMapId),
+            data => data.getMapRawData() ?? null,
+        ),
     }),
     getVersion        : async (normalMapId: number) => (await getBriefData(normalMapId))?.getMapModifiedTime() ?? null,
     isLocalFresh      : (localData, version) => localData.getModifiedTime() === version,
@@ -103,11 +118,6 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.BriefDataVersionResource",
     "public",
     _briefDataVersionController,
-);
-AppSessions_DomainReadModelRegistry.registerBarrierAccessor(
-    "NormalMap_Model_NormalMapModel._briefDataArrayAccessor",
-    "public",
-    _briefDataArrayAccessor,
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.BriefDataResource",
@@ -178,7 +188,7 @@ function setRawData(normalMapId: number, mapRawData: MapRawData | null): Promise
     return Helpers_Misc.getExisted(_rawDataController.setDataAndPersist)(normalMapId, mapRawData);
 }
 
-export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: NormalMapGetAllEnabledBriefDataVersionsResponse): Promise<void> {
+export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: NormalMapGetAllEnabledBriefDataVersionsResponse): Promise<Networks_Manager.RpcResult<ReadonlySet<number>>> {
     const existingDataDict      = await LocalData_Storage.StoreNormalMapBriefData.getAllDataDict();
     const neededNormalMapIdSet  = new Set<number>();
     const infoArray             = data.getInfoArray();
@@ -198,13 +208,16 @@ export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: N
         }
     }
 
-    _briefDataArrayAccessor.invalidate(null, { clearData : true });
-    NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray([...neededNormalMapIdSet]);
-    if (!(await _briefDataArrayAccessor.getData(null))) {
-        return;
+    if (neededNormalMapIdSet.size > 0) {
+        const arrRes = await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray([...neededNormalMapIdSet]);
+        if (!arrRes.ok) {
+            return Networks_Manager.mapRpcResult(arrRes, () => new Set<number>());
+        }
     }
 
-    _enabledNormalMapIdSetController.setData(null, new Set(infoArray.map(v => v.getNormalMapId() ?? 0)));
+    const idSet = new Set(infoArray.map(v => v.getNormalMapId() ?? 0));
+    _enabledNormalMapIdSetController.setData(null, idSet);
+    return { ok : true, data : idSet };
 }
 
 export async function updateOnMsgNormalMapGetBriefDataArray(data: NormalMapGetBriefDataArrayResponse): Promise<void> {
@@ -214,8 +227,6 @@ export async function updateOnMsgNormalMapGetBriefDataArray(data: NormalMapGetBr
         promiseArray.push(setBriefData(briefData.getNormalMapExtraData()?.getNormalMapId() ?? 0, briefData));
     }
     await Promise.all(promiseArray);
-
-    _briefDataArrayAccessor.setData(null, true);
 }
 
 export async function updateOnMsgNormalMapGetBriefDataVersion(data: NormalMapGetBriefDataVersionResponse): Promise<void> {
@@ -238,12 +249,6 @@ export async function updateOnMsgNormalMapGetBriefDataVersion(data: NormalMapGet
     }
     _enabledNormalMapIdSetController.setData(null, nextSet);
 }
-export function updateOnFailedMsgNormalMapGetBriefDataVersion(data: NormalMapGetBriefDataVersionResponse): void {
-    const normalMapId = data.getNormalMapId();
-    if (normalMapId != null) {
-        _briefDataVersionController.updateOnRequestFailed(normalMapId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgNormalMapGetBriefData(data: NormalMapGetBriefDataResponse): Promise<void> {
     const normalMapId           = data.getNormalMapId() ?? 0;
@@ -256,21 +261,9 @@ export function updateOnMsgNormalMapGetBriefData(data: NormalMapGetBriefDataResp
 
     return setBriefData(normalMapId, normalMapBriefData);
 }
-export function updateOnFailedMsgNormalMapGetBriefData(data: NormalMapGetBriefDataResponse): void {
-    const normalMapId = data.getNormalMapId();
-    if (normalMapId != null) {
-        _briefDataController.updateOnRequestFailed(normalMapId, data.getErrorCode() ?? undefined);
-    }
-}
 
 export function updateOnMsgMapGetRawData(data: MapGetRawDataResponse): Promise<void> {
     return setRawData(data.getNormalMapId() ?? 0, data.getMapRawData() ?? null);
-}
-export function updateOnFailedMsgMapGetRawData(data: MapGetRawDataResponse): void {
-    const normalMapId = data.getNormalMapId();
-    if (normalMapId != null) {
-        _rawDataController.updateOnRequestFailed(normalMapId, data.getErrorCode() ?? undefined);
-    }
 }
 
 export async function updateOnMsgMmSetMapName(data: MmSetMapNameResponse): Promise<void> {

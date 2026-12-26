@@ -6,82 +6,93 @@ import {
 } from "../../internal.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrGetRoomPublicInfo,             callback : _onMsgAtrGetRoomPublicInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrGetJoinedRoomIdArray,          callback : _onMsgAtrGetJoinedRoomIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrSetBannedCoIdArray,            callback : _onMsgAtrSetBannedCoIdArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrSetSelfSettings,               callback : _onMsgAtrSetSelfSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrDeleteRoomByServer,            callback : _onMsgAtrDeleteRoomByServer },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrGetRoomPublicInfo,    callback : _onPushMsgAtrGetRoomPublicInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrGetJoinedRoomIdArray, callback : _onPushMsgAtrGetJoinedRoomIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrSetBannedCoIdArray,   callback : _onPushMsgAtrSetBannedCoIdArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrSetSelfSettings,      callback : _onPushMsgAtrSetSelfSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtrDeleteRoomByServer,   callback : _onPushMsgAtrDeleteRoomByServer },
     ]);
 }
 
-export function reqAtrGetRoomPublicInfo(roomId: number): void {
-    Networks_Manager.send({
-        MsgAtrGetRoomPublicInfo : {
-            c : {
-                roomId,
-            }, 
-        }, 
+export async function reqAtrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtrGetRoomPublicInfo", c => {
+        c.setRoomId(roomId);
     });
+    if (res.ok) {
+        await _applyMsgAtrGetRoomPublicInfo(res.data);
+    }
+    return res;
 }
-async function _onMsgAtrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]): Promise<void> {
-    if (data.getErrorCode()) {
-        AutoTourneys_Rooms_Provider.updateOnFailedMsgAtrGetRoomPublicInfo(data);
-    } else {
-        await AutoTourneys_Rooms_Provider.updateOnMsgAtrGetRoomPublicInfo(data);
-        Notifications_Dispatcher.dispatch("MsgAtrGetRoomPublicInfo", { msg: data });
+async function _applyMsgAtrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]): Promise<void> {
+    await AutoTourneys_Rooms_Provider.updateOnMsgAtrGetRoomPublicInfo(data);
+    Notifications_Dispatcher.dispatch("MsgAtrGetRoomPublicInfo", { msg: data });
+}
+async function _onPushMsgAtrGetRoomPublicInfo(data: Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]): Promise<void> {
+    if (!data.getErrorCode()) {
+        await _applyMsgAtrGetRoomPublicInfo(data);
     }
 }
 
-export function reqAtrGetJoinedRoomIdArray(): void {
-    Networks_Manager.send({
-        MsgAtrGetJoinedRoomIdArray : {
-            c : {
-            }, 
-        }, 
-    });
+export async function reqAtrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgAtrGetJoinedRoomIdArray", () => {});
+    if (res.ok) {
+        _applyMsgAtrGetJoinedRoomIdArray(res.data);
+    }
+    return res;
 }
-function _onMsgAtrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]): void {
+function _applyMsgAtrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]): void {
     AutoTourneys_Rooms_Provider.setJoinedRoomIdArray(data.getRoomIdArray());
     Notifications_Dispatcher.dispatch("MsgAtrGetJoinedRoomIdArray", { msg: data });
 }
-
-export function reqAtrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgAtrSetBannedCoIdArray : {
-            c : {
-                roomId          : roomId,
-                bannedCoIdArray : bannedCoIdArray,
-            }, 
-        }, 
-    });
-}
-async function _onMsgAtrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]): Promise<void> {
+function _onPushMsgAtrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]): void {
     if (!data.getErrorCode()) {
-        await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetBannedCoIdArray(data);
-        Notifications_Dispatcher.dispatch("MsgAtrSetBannedCoIdArray", { msg: data });
+        _applyMsgAtrGetJoinedRoomIdArray(data);
     }
 }
 
-export function reqAtrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): void {
-    Networks_Manager.send({
-        MsgAtrSetSelfSettings : {
-            c : {
-                roomId,
-                coId,
-                unitAndTileSkinId,
-            }, 
-        }, 
+export async function reqAtrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]>> {
+    const res = await Networks_Manager.request("MsgAtrSetBannedCoIdArray", c => {
+        c.setRoomId(roomId);
+        c.setBannedCoIdArray(bannedCoIdArray);
     });
+    if (res.ok) {
+        await _applyMsgAtrSetBannedCoIdArray(res.data);
+    }
+    return res;
 }
-async function _onMsgAtrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]): Promise<void> {
+async function _applyMsgAtrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]): Promise<void> {
+    await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetBannedCoIdArray(data);
+    Notifications_Dispatcher.dispatch("MsgAtrSetBannedCoIdArray", { msg: data });
+}
+async function _onPushMsgAtrSetBannedCoIdArray(data: Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]): Promise<void> {
     if (!data.getErrorCode()) {
-        await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetSelfSettings(data);
-        Notifications_Dispatcher.dispatch("MsgAtrSetSelfSettings", { msg: data });
+        await _applyMsgAtrSetBannedCoIdArray(data);
     }
 }
 
-function _onMsgAtrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgAtrDeleteRoomByServer"]): void {
+export async function reqAtrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]>> {
+    const res = await Networks_Manager.request("MsgAtrSetSelfSettings", c => {
+        c.setRoomId(roomId);
+        c.setCoId(coId);
+        c.setUnitAndTileSkinId(unitAndTileSkinId);
+    });
+    if (res.ok) {
+        await _applyMsgAtrSetSelfSettings(res.data);
+    }
+    return res;
+}
+async function _applyMsgAtrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]): Promise<void> {
+    await AutoTourneys_Rooms_Provider.updateOnMsgAtrSetSelfSettings(data);
+    Notifications_Dispatcher.dispatch("MsgAtrSetSelfSettings", { msg: data });
+}
+async function _onPushMsgAtrSetSelfSettings(data: Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]): Promise<void> {
+    if (!data.getErrorCode()) {
+        await _applyMsgAtrSetSelfSettings(data);
+    }
+}
+
+function _onPushMsgAtrDeleteRoomByServer(data: Networks_Manager.ResponseMapping["MsgAtrDeleteRoomByServer"]): void {
     AutoTourneys_Rooms_Provider.updateOnMsgAtrDeleteRoomByServer(data);
     Notifications_Dispatcher.dispatch("MsgAtrDeleteRoomByServer", { msg: data });
 }

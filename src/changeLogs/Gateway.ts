@@ -1,61 +1,40 @@
 import {
     Networks_Manager,
     Notifications_Dispatcher,
-    Networks_MessageCodes,
     ChangeLogs_Provider,
 } from "../internal.ts";
 import type { LanguageText } from "../proto/schema/CommonProto/Structure/LanguageText.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgChangeLogAddMessage,         callback : _onMsgChangeLogAddMessage },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgChangeLogModifyMessage,      callback : _onMsgChangeLogModifyMessage },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgChangeLogGetMessageList,     callback : _onMsgChangeLogGetMessageList },
-    ], null);
+    // Pure RPC; no push listeners required.
 }
 
-export function reqChangeLogAddMessage(textList: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgChangeLogAddMessage : {
-            c : {
-                textList : textList.map(v => v.toJson()),
-            },
-        },
+export async function reqChangeLogAddMessage(textList: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChangeLogAddMessage"]>> {
+    const res = await Networks_Manager.request("MsgChangeLogAddMessage", c => {
+        c.setTextList(textList);
     });
-}
-function _onMsgChangeLogAddMessage(data: Networks_Manager.ResponseMapping["MsgChangeLogAddMessage"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgChangeLogAddMessage", { msg: data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgChangeLogAddMessage", { msg: res.data });
     }
+    return res;
 }
 
-export function reqChangeLogModifyMessage(messageId: number, textList: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgChangeLogModifyMessage : {
-            c : {
-                messageId : messageId,
-                textList  : textList.map(v => v.toJson()),
-            },
-        },
+export async function reqChangeLogModifyMessage(messageId: number, textList: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChangeLogModifyMessage"]>> {
+    const res = await Networks_Manager.request("MsgChangeLogModifyMessage", c => {
+        c.setMessageId(messageId);
+        c.setTextList(textList);
     });
-}
-function _onMsgChangeLogModifyMessage(data: Networks_Manager.ResponseMapping["MsgChangeLogModifyMessage"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgChangeLogModifyMessage", { msg: data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgChangeLogModifyMessage", { msg: res.data });
     }
+    return res;
 }
 
-export function reqChangeLogGetMessageList(): void {
-    Networks_Manager.send({
-        MsgChangeLogGetMessageList : {
-            c : {
-            },
-        },
-    });
-}
-function _onMsgChangeLogGetMessageList(data: Networks_Manager.ResponseMapping["MsgChangeLogGetMessageList"]): void {
-    if (!data.getErrorCode()) {
-        ChangeLogs_Provider.setAllMessageList(data.getMessageList());
-        Notifications_Dispatcher.dispatch("MsgChangeLogGetMessageList", { msg: data });
+export async function reqChangeLogGetMessageList(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChangeLogGetMessageList"]>> {
+    const res = await Networks_Manager.request("MsgChangeLogGetMessageList", () => {});
+    if (res.ok) {
+        ChangeLogs_Provider.setAllMessageList(res.data.getMessageList());
+        Notifications_Dispatcher.dispatch("MsgChangeLogGetMessageList", { msg: res.data });
     }
+    return res;
 }

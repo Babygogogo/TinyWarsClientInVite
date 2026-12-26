@@ -9,310 +9,269 @@ import type { SimpleMapInfo } from "../../proto/schema/CommonProto/NetMessage/Ms
 import type { LanguageText } from "../../proto/schema/CommonProto/Structure/LanguageText.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetGlobalSettings,          callback : _onMsgAtGetGlobalSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetGlobalSettings,          callback : _onMsgAtSetGlobalSettings },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtCreateTourney,              callback : _onMsgAtCreateTourney },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtDeleteLastTourney,          callback : _onMsgAtDeleteLastTourney },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetRegistrationDuration,    callback : _onMsgAtSetRegistrationDuration },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetAdjustmentDuration,      callback : _onMsgAtSetAdjustmentDuration },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetInitialBrackets,         callback : _onMsgAtSetInitialBrackets },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtDeleteUser,                 callback : _onMsgAtDeleteUser },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetMapPool,                 callback : _onMsgAtSetMapPool },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetName,                    callback : _onMsgAtSetName },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtSetBootTimer,               callback : _onMsgAtSetBootTimer },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetPhaseInfo,               callback : _onMsgAtGetPhaseInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetRegistrationInfo,        callback : _onMsgAtGetRegistrationInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetTourneyInfo,             callback : _onMsgAtGetTourneyInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetFullMapInfo,             callback : _onMsgAtGetFullMapInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetFullBracketInfo,         callback : _onMsgAtGetFullBracketInfo },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetUserArray,               callback : _onMsgAtGetUserArray },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtRegister,                   callback : _onMsgAtRegister },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetGlobalSettings,   callback : _onPushMsgAtGetGlobalSettings },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetPhaseInfo,        callback : _onPushMsgAtGetPhaseInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetRegistrationInfo, callback : _onPushMsgAtGetRegistrationInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetTourneyInfo,      callback : _onPushMsgAtGetTourneyInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetFullMapInfo,      callback : _onPushMsgAtGetFullMapInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetFullBracketInfo,  callback : _onPushMsgAtGetFullBracketInfo },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtGetUserArray,        callback : _onPushMsgAtGetUserArray },
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgAtRegister,            callback : _onPushMsgAtRegister },
     ]);
 }
 
-export function reqAtGetGlobalSettings(): void {
-    Networks_Manager.send({
-        MsgAtGetGlobalSettings : {
-            c : {
-            },
-        },
-    });
+export async function reqAtGetGlobalSettings(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]>> {
+    const res = await Networks_Manager.request("MsgAtGetGlobalSettings", () => {});
+    if (res.ok) {
+        _applyMsgAtGetGlobalSettings(res.data);
+    }
+    return res;
 }
-function _onMsgAtGetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]): void {
+function _applyMsgAtGetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]): void {
+    AutoTourneys_Mains_Provider.updateOnMsgAtGetGlobalSettings(data);
+    Notifications_Dispatcher.dispatch("MsgAtGetGlobalSettings", { msg : data });
+}
+function _onPushMsgAtGetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]): void {
     if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.updateOnMsgAtGetGlobalSettings(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetGlobalSettings", { msg : data });
+        _applyMsgAtGetGlobalSettings(data);
     }
 }
 
-export function reqAtSetGlobalSettings(isEnabled: boolean, interval: number): void {
-    Networks_Manager.send({
-        MsgAtSetGlobalSettings : {
-            c : {
-                globalSettings : {
-                    isEnabled : isEnabled,
-                    interval  : interval,
-                },
-            },
-        },
+export async function reqAtSetGlobalSettings(isEnabled: boolean, interval: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]>> {
+    const res = await Networks_Manager.request("MsgAtSetGlobalSettings", c => {
+        const globalSettings = c.createIfNotExistsGlobalSettings();
+        globalSettings.setIsEnabled(isEnabled);
+        globalSettings.setInterval(interval);
     });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtSetGlobalSettings", { msg : res.data });
+    }
+    return res;
 }
-function _onMsgAtSetGlobalSettings(data: Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]): void {
+
+export async function reqAtCreateTourney(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtCreateTourney"]>> {
+    const res = await Networks_Manager.request("MsgAtCreateTourney", () => {});
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtCreateTourney", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtDeleteLastTourney(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]>> {
+    const res = await Networks_Manager.request("MsgAtDeleteLastTourney", () => {});
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtDeleteLastTourney", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetRegistrationDuration(tourneyId: number, duration: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]>> {
+    const res = await Networks_Manager.request("MsgAtSetRegistrationDuration", c => {
+        c.setTourneyId(tourneyId);
+        c.setDuration(duration);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtSetRegistrationDuration", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetAdjustmentDuration(tourneyId: number, duration: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]>> {
+    const res = await Networks_Manager.request("MsgAtSetAdjustmentDuration", c => {
+        c.setTourneyId(tourneyId);
+        c.setDuration(duration);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtSetAdjustmentDuration", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetInitialBrackets(tourneyId: number, bracketArray: InitialBracket[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]>> {
+    const res = await Networks_Manager.request("MsgAtSetInitialBrackets", c => {
+        c.setTourneyId(tourneyId);
+        c.setInitialBracketArray(bracketArray);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtSetInitialBrackets", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtDeleteUser(tourneyId: number, userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteUser"]>> {
+    const res = await Networks_Manager.request("MsgAtDeleteUser", c => {
+        c.setTourneyId(tourneyId);
+        c.setUserIdArray(userIdArray);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtDeleteUser", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetMapPool(tourneyId: number, mapInfoArray: SimpleMapInfo[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetMapPool"]>> {
+    const res = await Networks_Manager.request("MsgAtSetMapPool", c => {
+        c.setTourneyId(tourneyId);
+        c.setSimpleMapInfoArray(mapInfoArray);
+    });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgAtSetMapPool", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetName(tourneyId: number, nameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetName"]>> {
+    const res = await Networks_Manager.request("MsgAtSetName", c => {
+        c.setTourneyId(tourneyId);
+        c.setNameArray(nameArray);
+    });
+    if (res.ok) {
+        await AutoTourneys_Mains_Provider.updateOnMsgAtSetName(res.data);
+        Notifications_Dispatcher.dispatch("MsgAtSetName", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtSetBootTimer(tourneyId: number, bootTimerParams: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]>> {
+    const res = await Networks_Manager.request("MsgAtSetBootTimer", c => {
+        c.setTourneyId(tourneyId);
+        c.setBootTimerParams(bootTimerParams);
+    });
+    if (res.ok) {
+        await AutoTourneys_Mains_Provider.updateOnMsgAtSetBootTimer(res.data);
+        Notifications_Dispatcher.dispatch("MsgAtSetBootTimer", { msg : res.data });
+    }
+    return res;
+}
+
+export async function reqAtGetPhaseInfo(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetPhaseInfo", () => {});
+    if (res.ok) {
+        _applyMsgAtGetPhaseInfo(res.data);
+    }
+    return res;
+}
+function _applyMsgAtGetPhaseInfo(data: Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]): void {
+    AutoTourneys_Mains_Provider.updateOnMsgAtGetPhaseInfo(data);
+    Notifications_Dispatcher.dispatch("MsgAtGetPhaseInfo", { msg : data });
+}
+function _onPushMsgAtGetPhaseInfo(data: Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetGlobalSettings", { msg : data });
+        _applyMsgAtGetPhaseInfo(data);
     }
 }
 
-export function reqAtCreateTourney(): void {
-    Networks_Manager.send({
-        MsgAtCreateTourney : {
-            c : {
-            },
-        },
+export async function reqAtGetRegistrationInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetRegistrationInfo", c => {
+        c.setTourneyId(tourneyId);
     });
+    if (res.ok) {
+        _applyMsgAtGetRegistrationInfo(res.data);
+    }
+    return res;
 }
-function _onMsgAtCreateTourney(data: Networks_Manager.ResponseMapping["MsgAtCreateTourney"]): void {
+function _applyMsgAtGetRegistrationInfo(data: Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]): void {
+    AutoTourneys_Mains_Provider.updateOnMsgAtGetRegistrationInfo(data);
+    Notifications_Dispatcher.dispatch("MsgAtGetRegistrationInfo", { msg : data });
+}
+function _onPushMsgAtGetRegistrationInfo(data: Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtCreateTourney", { msg : data });
+        _applyMsgAtGetRegistrationInfo(data);
     }
 }
 
-export function reqAtDeleteLastTourney(): void {
-    Networks_Manager.send({
-        MsgAtDeleteLastTourney : {
-            c : {
-            },
-        },
+export async function reqAtGetTourneyInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetTourneyInfo", c => {
+        c.setTourneyId(tourneyId);
     });
+    if (res.ok) {
+        _applyMsgAtGetTourneyInfo(res.data);
+    }
+    return res;
 }
-function _onMsgAtDeleteLastTourney(data: Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]): void {
+function _applyMsgAtGetTourneyInfo(data: Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]): void {
+    AutoTourneys_Mains_Provider.setAtTourneyInfo(data.getTourneyId() ?? 0, data.getTourneyInfo() ?? null);
+    Notifications_Dispatcher.dispatch("MsgAtGetTourneyInfo", { msg : data });
+}
+function _onPushMsgAtGetTourneyInfo(data: Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtDeleteLastTourney", { msg : data });
+        _applyMsgAtGetTourneyInfo(data);
     }
 }
 
-export function reqAtSetRegistrationDuration(tourneyId: number, duration: number): void {
-    Networks_Manager.send({
-        MsgAtSetRegistrationDuration : {
-            c : {
-                tourneyId : tourneyId,
-                duration  : duration,
-            },
-        },
+export async function reqAtGetFullMapInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetFullMapInfo", c => {
+        c.setTourneyId(tourneyId);
     });
+    if (res.ok) {
+        _applyMsgAtGetFullMapInfo(res.data);
+    }
+    return res;
 }
-function _onMsgAtSetRegistrationDuration(data: Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]): void {
+function _applyMsgAtGetFullMapInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]): void {
+    AutoTourneys_Mains_Provider.setAtFullMapInfo(data.getTourneyId() ?? 0, data.getFullMapInfo() ?? null);
+    Notifications_Dispatcher.dispatch("MsgAtGetFullMapInfo", { msg : data });
+}
+function _onPushMsgAtGetFullMapInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetRegistrationDuration", { msg : data });
+        _applyMsgAtGetFullMapInfo(data);
     }
 }
 
-export function reqAtSetAdjustmentDuration(tourneyId: number, duration: number): void {
-    Networks_Manager.send({
-        MsgAtSetAdjustmentDuration : {
-            c : {
-                tourneyId : tourneyId,
-                duration  : duration,
-            },
-        },
+export async function reqAtGetFullBracketInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetFullBracketInfo", c => {
+        c.setTourneyId(tourneyId);
     });
+    if (res.ok) {
+        _applyMsgAtGetFullBracketInfo(res.data);
+    }
+    return res;
 }
-function _onMsgAtSetAdjustmentDuration(data: Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]): void {
+function _applyMsgAtGetFullBracketInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]): void {
+    AutoTourneys_Mains_Provider.setAtFullBracketInfo(data.getTourneyId() ?? 0, data.getFullBracketInfo() ?? null);
+    Notifications_Dispatcher.dispatch("MsgAtGetFullBracketInfo", { msg : data });
+}
+function _onPushMsgAtGetFullBracketInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetAdjustmentDuration", { msg : data });
+        _applyMsgAtGetFullBracketInfo(data);
     }
 }
 
-export function reqAtSetInitialBrackets(tourneyId: number, bracketArray: InitialBracket[]): void {
-    Networks_Manager.send({
-        MsgAtSetInitialBrackets : {
-            c : {
-                tourneyId           : tourneyId,
-                initialBracketArray : bracketArray.map(v => v.toJson()),
-            },
-        },
+export async function reqAtGetUserArray(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetUserArray"]>> {
+    const res = await Networks_Manager.request("MsgAtGetUserArray", c => {
+        c.setTourneyId(tourneyId);
     });
+    if (res.ok) {
+        _applyMsgAtGetUserArray(res.data);
+    }
+    return res;
 }
-function _onMsgAtSetInitialBrackets(data: Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]): void {
+function _applyMsgAtGetUserArray(data: Networks_Manager.ResponseMapping["MsgAtGetUserArray"]): void {
+    AutoTourneys_Mains_Provider.setAtUserArray(data.getTourneyId() ?? 0, data.getUserIdArray());
+    Notifications_Dispatcher.dispatch("MsgAtGetUserArray", { msg : data });
+}
+function _onPushMsgAtGetUserArray(data: Networks_Manager.ResponseMapping["MsgAtGetUserArray"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetInitialBrackets", { msg : data });
+        _applyMsgAtGetUserArray(data);
     }
 }
 
-export function reqAtDeleteUser(tourneyId: number, userIdArray: number[]): void {
-    Networks_Manager.send({
-        MsgAtDeleteUser : {
-            c : {
-                tourneyId   : tourneyId,
-                userIdArray : userIdArray,
-            },
-        },
+export async function reqAtRegister(tourneyId: number, isRegister: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtRegister"]>> {
+    const res = await Networks_Manager.request("MsgAtRegister", c => {
+        c.setTourneyId(tourneyId);
+        c.setIsRegister(isRegister);
     });
-}
-function _onMsgAtDeleteUser(data: Networks_Manager.ResponseMapping["MsgAtDeleteUser"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtDeleteUser", { msg : data });
+    if (res.ok) {
+        _applyMsgAtRegister(res.data);
     }
+    return res;
 }
-
-export function reqAtSetMapPool(tourneyId: number, mapInfoArray: SimpleMapInfo[]): void {
-    Networks_Manager.send({
-        MsgAtSetMapPool : {
-            c : {
-                tourneyId          : tourneyId,
-                simpleMapInfoArray : mapInfoArray.map(v => v.toJson()),
-            },
-        },
-    });
+function _applyMsgAtRegister(data: Networks_Manager.ResponseMapping["MsgAtRegister"]): void {
+    Notifications_Dispatcher.dispatch("MsgAtRegister", { msg : data });
 }
-function _onMsgAtSetMapPool(data: Networks_Manager.ResponseMapping["MsgAtSetMapPool"]): void {
+function _onPushMsgAtRegister(data: Networks_Manager.ResponseMapping["MsgAtRegister"]): void {
     if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtSetMapPool", { msg : data });
-    }
-}
-
-export function reqAtSetName(tourneyId: number, nameArray: LanguageText[]): void {
-    Networks_Manager.send({
-        MsgAtSetName : {
-            c : {
-                tourneyId : tourneyId,
-                nameArray : nameArray.map(v => v.toJson()),
-            },
-        },
-    });
-}
-async function _onMsgAtSetName(data: Networks_Manager.ResponseMapping["MsgAtSetName"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await AutoTourneys_Mains_Provider.updateOnMsgAtSetName(data);
-        Notifications_Dispatcher.dispatch("MsgAtSetName", { msg : data });
-    }
-}
-
-export function reqAtSetBootTimer(tourneyId: number, bootTimerParams: number[]): void {
-    Networks_Manager.send({
-        MsgAtSetBootTimer : {
-            c : {
-                tourneyId       : tourneyId,
-                bootTimerParams : bootTimerParams,
-            },
-        },
-    });
-}
-async function _onMsgAtSetBootTimer(data: Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]): Promise<void> {
-    if (!data.getErrorCode()) {
-        await AutoTourneys_Mains_Provider.updateOnMsgAtSetBootTimer(data);
-        Notifications_Dispatcher.dispatch("MsgAtSetBootTimer", { msg : data });
-    }
-}
-
-export function reqAtGetPhaseInfo(): void {
-    Networks_Manager.send({
-        MsgAtGetPhaseInfo : {
-            c : {
-            },
-        },
-    });
-}
-function _onMsgAtGetPhaseInfo(data: Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.updateOnMsgAtGetPhaseInfo(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetPhaseInfo", { msg : data });
-    }
-}
-
-export function reqAtGetRegistrationInfo(tourneyId: number): void {
-    Networks_Manager.send({
-        MsgAtGetRegistrationInfo : {
-            c : {
-                tourneyId : tourneyId,
-            },
-        },
-    });
-}
-function _onMsgAtGetRegistrationInfo(data: Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.updateOnMsgAtGetRegistrationInfo(data);
-        Notifications_Dispatcher.dispatch("MsgAtGetRegistrationInfo", { msg : data });
-    }
-}
-
-export function reqAtGetTourneyInfo(tourneyId: number): void {
-    Networks_Manager.send({
-        MsgAtGetTourneyInfo : {
-            c : {
-                tourneyId : tourneyId,
-            },
-        },
-    });
-}
-function _onMsgAtGetTourneyInfo(data: Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.setAtTourneyInfo(data.getTourneyId() ?? 0, data.getTourneyInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetTourneyInfo", { msg : data });
-    }
-}
-
-export function reqAtGetFullMapInfo(tourneyId: number): void {
-    Networks_Manager.send({
-        MsgAtGetFullMapInfo : {
-            c : {
-                tourneyId : tourneyId,
-            },
-        },
-    });
-}
-function _onMsgAtGetFullMapInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.setAtFullMapInfo(data.getTourneyId() ?? 0, data.getFullMapInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetFullMapInfo", { msg : data });
-    }
-}
-
-export function reqAtGetFullBracketInfo(tourneyId: number): void {
-    Networks_Manager.send({
-        MsgAtGetFullBracketInfo : {
-            c : {
-                tourneyId : tourneyId,
-            },
-        },
-    });
-}
-function _onMsgAtGetFullBracketInfo(data: Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.setAtFullBracketInfo(data.getTourneyId() ?? 0, data.getFullBracketInfo() ?? null);
-        Notifications_Dispatcher.dispatch("MsgAtGetFullBracketInfo", { msg : data });
-    }
-}
-
-export function reqAtGetUserArray(tourneyId: number): void {
-    Networks_Manager.send({
-        MsgAtGetUserArray : {
-            c : {
-                tourneyId : tourneyId,
-            },
-        },
-    });
-}
-function _onMsgAtGetUserArray(data: Networks_Manager.ResponseMapping["MsgAtGetUserArray"]): void {
-    if (!data.getErrorCode()) {
-        AutoTourneys_Mains_Provider.setAtUserArray(data.getTourneyId() ?? 0, data.getUserIdArray());
-        Notifications_Dispatcher.dispatch("MsgAtGetUserArray", { msg : data });
-    }
-}
-
-export function reqAtRegister(tourneyId: number, isRegister: boolean): void {
-    Networks_Manager.send({
-        MsgAtRegister : {
-            c : {
-                tourneyId  : tourneyId,
-                isRegister : isRegister,
-            },
-        },
-    });
-}
-function _onMsgAtRegister(data: Networks_Manager.ResponseMapping["MsgAtRegister"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgAtRegister", { msg : data });
+        _applyMsgAtRegister(data);
     }
 }

@@ -7,99 +7,74 @@ import {
 import type { UserPrivilege } from "../../proto/schema/CommonProto/User/UserPrivilege.ts";
 
 export function init(): void {
-    Networks_Manager.addListeners([
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgGmSetUserPrivilege,               callback : _onMsgGmSetUserPrivilege },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgGmAddUserMedal,                   callback : _onMsgGmAddUserMedal },
+    Networks_Manager.addPushListeners([
+        { msgCode : Networks_MessageCodes.MessageCodes.MsgGmSetUserPrivilege, callback : _onPushMsgGmSetUserPrivilege },
     ]);
 }
 
-export function reqGmDeleteMcrRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgGmDeleteMcrRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        }, 
+export function reqGmDeleteMcrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMcrRoom"]>> {
+    return Networks_Manager.request("MsgGmDeleteMcrRoom", c => {
+        c.setRoomId(roomId);
     });
 }
-export function reqGmDeleteMfrRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgGmDeleteMfrRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        }, 
+export function reqGmDeleteMfrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMfrRoom"]>> {
+    return Networks_Manager.request("MsgGmDeleteMfrRoom", c => {
+        c.setRoomId(roomId);
     });
 }
-export function reqGmDeleteMmrRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgGmDeleteMmrRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        }, 
+export function reqGmDeleteMmrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMmrRoom"]>> {
+    return Networks_Manager.request("MsgGmDeleteMmrRoom", c => {
+        c.setRoomId(roomId);
     });
 }
-export function reqGmDeleteMrrRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgGmDeleteMrrRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        }, 
+export function reqGmDeleteMrrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMrrRoom"]>> {
+    return Networks_Manager.request("MsgGmDeleteMrrRoom", c => {
+        c.setRoomId(roomId);
     });
 }
-export function reqGmDeleteCcrRoom(roomId: number): void {
-    Networks_Manager.send({
-        MsgGmDeleteCcrRoom : {
-            c : {
-                roomId : roomId,
-            }, 
-        }, 
+export function reqGmDeleteCcrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteCcrRoom"]>> {
+    return Networks_Manager.request("MsgGmDeleteCcrRoom", c => {
+        c.setRoomId(roomId);
     });
 }
 
-export function reqGmSetUserPrivilege(userId: number, userPrivilege: UserPrivilege): void {
-    Networks_Manager.send({
-        MsgGmSetUserPrivilege : {
-            c : {
-                userId        : userId,
-                userPrivilege : userPrivilege.toJson(),
-            }, 
-        }, 
+export async function reqGmSetUserPrivilege(userId: number, userPrivilege: UserPrivilege): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]>> {
+    const res = await Networks_Manager.request("MsgGmSetUserPrivilege", c => {
+        c.setUserId(userId);
+        c.setUserPrivilege(userPrivilege);
     });
+    if (res.ok) {
+        _applyMsgGmSetUserPrivilege(res.data);
+    }
+    return res;
 }
-async function _onMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]): Promise<void> {
+function _applyMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]): void {
+    Users_Model.updateOnMsgGmSetUserPrivilege(data);
+    Notifications_Dispatcher.dispatch("MsgGmSetUserPrivilege", { msg: data });
+}
+function _onPushMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]): void {
     if (!data.getErrorCode()) {
-        Users_Model.updateOnMsgGmSetUserPrivilege(data);
-        Notifications_Dispatcher.dispatch("MsgGmSetUserPrivilege", { msg: data });
+        _applyMsgGmSetUserPrivilege(data);
     }
 }
 
-export function reqGmAddUserMedal(userId: number, medalId: number, expireTimestamp: number): void {
-    Networks_Manager.send({
-        MsgGmAddUserMedal : {
-            c : {
-                userId          : userId,
-                medalId         : medalId,
-                expireTimestamp : expireTimestamp,
-            }, 
-        },
+export async function reqGmAddUserMedal(userId: number, medalId: number, expireTimestamp: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]>> {
+    const res = await Networks_Manager.request("MsgGmAddUserMedal", c => {
+        c.setUserId(userId);
+        c.setMedalId(medalId);
+        c.setExpireTimestamp(expireTimestamp);
     });
-}
-function _onMsgGmAddUserMedal(data: Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]): void {
-    if (!data.getErrorCode()) {
-        Notifications_Dispatcher.dispatch("MsgGmAddUserMedal", { msg: data });
+    if (res.ok) {
+        Notifications_Dispatcher.dispatch("MsgGmAddUserMedal", { msg: res.data });
     }
+    return res;
 }
 
-export function reqGmUpdateReplayInfo(minReplayId: number, maxReplayId: number): void {
-    Networks_Manager.send({
-        MsgGmUpdateReplayInfo : {
-            c : {
-                minReplayId : minReplayId,
-                maxReplayId : maxReplayId,
-            }, 
-        },
+export function reqGmUpdateReplayInfo(minReplayId: number, maxReplayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmUpdateReplayInfo"]>> {
+    return Networks_Manager.request("MsgGmUpdateReplayInfo", c => {
+        c.setMinReplayId(minReplayId);
+        c.setMaxReplayId(maxReplayId);
+    }, {
+        timeoutMs : 120_000,
     });
 }

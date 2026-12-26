@@ -64,34 +64,6 @@ export function registerReadResource(
     });
 }
 
-/** @deprecated Temporary bridge until Phase 5 deletes the 7 BarrierAccessors. */
-export function registerBarrierAccessor(
-    id       : string,
-    scope    : DomainReadModelScope,
-    accessor : {
-        readonly abortPending  : () => void;
-        readonly invalidateAll : (options?: { clearData?: boolean }) => void;
-    },
-): () => void {
-    return register({
-        id                    : id,
-        scope                 : scope,
-        onNetworkDisconnected : () => accessor.abortPending(),
-        onUserLogout          : scope === "user"
-            ? () => {
-                accessor.abortPending();
-                accessor.invalidateAll({ clearData : true });
-            }
-            : () => {
-                accessor.abortPending();
-            },
-        onResetForTest : () => {
-            accessor.abortPending();
-            accessor.invalidateAll({ clearData : true });
-        },
-    });
-}
-
 export function getRegisteredEntries(): readonly Readonly<{ id: string; scope: DomainReadModelScope }>[] {
     const entries: Readonly<{ id: string; scope: DomainReadModelScope }>[] = [];
     for (const entry of _entryMap.values()) {
