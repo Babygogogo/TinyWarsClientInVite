@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录引入 React + Tailwind 之前全部**确定性高、无需额外架构访谈**的前端运行时加固与双仓 WebSocket 后台保活改造方案、精确文件与行号、关键不变量、分阶段实施清单、自动化测试与真实浏览器手测要点。  
 > **对齐状态**：已于 2026-12-26 完成三仓核查并确认全部 4 项设计决策，可直接进入实施。  
-> **实施进度**：Phase 1、Phase 2、Phase 3 已完成并通过验证（2026-12-26；涉及真实联调服、物理切标签页与非激活按键的补充手测边界见第 8 节验收记录）。
+> **实施进度**：Phase 1、Phase 2、Phase 3 及本地真机 `Twgs.MainServer` + MySQL 联调已全部完成并通过验证（2026-12-26；仅剩物理按键/物理切标签页 2 项桌面手测备注见第 8 节验收记录）。
 
 ---
 
@@ -517,8 +517,15 @@ sequenceDiagram
   - `Keyboard_KbManager` 分级焦点过滤与 `defaultPrevented`：通过（`<button>` 拦截 `Space`/`Enter` 但放行 `W`/`Q`/`E`/`Escape`；`<input>` 拦截 `W`/`A`/`S`/`D`/`Space`/`Enter`；`role="slider"` 拦截 `Space`/`Enter`/`ArrowUp` 但放行 `W`；捕获阶段 `preventDefault()` 拦截 `'j'` 的 `keydown`）。
   - `CanvasSurfaceBridge` Foreground / Modal 拆分 + `InputGate` + `Escape`：通过（`LEGACY_MODAL_EXEMPT_PANEL_IDS` 共 15 项且不含 `BwUnitActionsPanel`/`BwProduceUnitPanel`；常驻 HUD 场景下 `shouldYieldOpaquePage === true`、`shouldYieldOverlayInput === false`，`InputGate` 持有且 `Escape` 关闭 React 覆盖层；叠加真实 `CommonConfirmPanel` 时 `shouldYieldOverlayInput === true`，`InputGate` 释放且 `Escape` 让位于旧弹窗）。
   - `#TransparentTouchLayer` 防卡死：通过（`z-index: 15`、初始 `pointer-events: none`；旧模式下开启后经 `pointercancel` 复位为 `none`；`CommonConfirmPanel` 被 override 时不 arm 且直接执行回调、`pointer-events` 保持 `none`）。
-- **需在真实联调服/桌面环境补充手测的边界项**：
-  - 因当前环境未运行带 MySQL 的本地 `Twgs.MainServer` 且不应对线上 `wss://ws_legacy.tinywars.online` 执行破坏性测试，第 8.3 节第 1、2 项（已登录连接真实切后台 >35 秒无断线且时钟追平、断网/飞行模式约 35 秒内触发服务端踢断与 `updateOnLogout`）以及物理切标签页/物理非激活 `Escape` 按键留作可选的人工预发环境抽测。
+- **本地真机 `Twgs.MainServer` + MySQL 联调验证（2026-12-26，`ws://127.0.0.1:4000` / `DevelopmentA`）**：
+  - **Chrome ⇄ 本地服务**：内存重定向至 `ws://127.0.0.1:4000` 后 `605ms` 完成 `tw-rpc-v1` 握手并同步服务端时钟，游客静默登录成功（`userId: 1000009`，进入 `Lobby`）；真机 `CanvasSurfaceBridge` 快照确认 `LobbyTopPanel`、`LobbyBottomPanel`、`LobbyTopRightPanel`（`Hud0` 层）均已从 `activeLegacyModalPanelIds` 豁免，而主页面 `LobbyPanel`（`Scene` 层）按设计保留非豁免；进入 `GameHidden` 态后 20s 时 `isConnected === true`、`disconnectCount === 0`，且后续数分钟内一直由 Kestrel Ping/Pong 保活至被逐出清理。
+  - **RFC 6455 线级端到端验证（临时脚本执行后已删除）**：
+    - **已登录 38s 零业务帧 Pong 保活**：在 `22.5s` 收到 Kestrel Ping 并回 Pong，38s 全程不断连，恢复后发送 `MsgCommonHeartbeat(101)` 正常回包（`counter: 101`, `timestamp: 1798266939`）。
+    - **真实半开黑洞（停止回 Pong、保持 TCP）与 `updateOnLogout` 落库**：停止回 Pong 后 `21.99s` 收到未应答 Ping，`18.75s` 后被服务端强制断开（`totalBlackholeCloseSec: 40.74s`，`ECONNRESET`）；重连读取 `MsgUserGetPublicInfo`，`onlineTime` 由 `429` 增至 `508`（`+79s`，与 `38s + 40.74s` 吻合），实证 `GrainUser.updateOnLogout` 已持久化至 MySQL。
+    - **未登录静默 Pong 连接空闲兜底**：在 `22.5s`、`45.0s` 收到 Kestrel Ping（`aliveAt25s: true`），于 `60.45s` 被 `runIdleScanLoopAsync` 清理断开。
+    - （注：`MaxConnectionsPerUser = 5`，若同一账号仍存在其他活跃连接，`UserConnectionMap.removeByConnectionId` 按设计仅在最后一条连接断开时才结算 `onlineTime`。）
+- **仅剩的可选桌面手测备注**：
+  - 严格物理非激活 `Escape`/`Shift` 按键后点击音频解锁、以及物理切换浏览器标签页触发原生 `document.hidden = true` 确认 `WakeLockSentinel` 自动重申请。
 
 ---
 
