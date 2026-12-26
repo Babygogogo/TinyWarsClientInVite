@@ -30,6 +30,7 @@ const _configByPanelId  = new Map<string, GamePanels_Types.PanelConfig<any>>();
 const _cachedPanelDict  = new Map<GamePanels_Types.PanelConfig<any>, Ui_Interfaces_IUiPanel.IUiPanel<any>>();
 const _queueDict        = new Map<GamePanels_Types.PanelConfig<any>, (() => Promise<void>)[]>();
 const _yieldExemptPanelIdSet = new Set<string>();
+const _modalExemptPanelIdSet = new Set<string>();
 let _nextOverrideToken  = 0;
 
 export function setYieldExemptPanelIds(panelIds: readonly string[]): void {
@@ -39,15 +40,30 @@ export function setYieldExemptPanelIds(panelIds: readonly string[]): void {
             _yieldExemptPanelIdSet.add(panelId);
         }
     }
-    _syncLegacyForegroundPanelIds();
+    _syncLegacyPanelReport();
+}
+
+export function setModalExemptPanelIds(panelIds: readonly string[]): void {
+    _modalExemptPanelIdSet.clear();
+    for (const panelId of panelIds) {
+        if (panelId) {
+            _modalExemptPanelIdSet.add(panelId);
+        }
+    }
+    _syncLegacyPanelReport();
 }
 
 export function clearLegacyForegroundPanelReport(): void {
-    UiBridges_CanvasSurfaceBridge.setActiveLegacyForegroundPanelIds([]);
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : [],
+        modalPanelIds      : [],
+    });
 }
+export const clearLegacyPanelReports = clearLegacyForegroundPanelReport;
 
-function _syncLegacyForegroundPanelIds(): void {
-    const activeIds: string[] = [];
+function _syncLegacyPanelReport(): void {
+    const foregroundPanelIds: string[] = [];
+    const modalPanelIds: string[] = [];
     for (const [config, entry] of _runningEntryDict) {
         if (entry.kind !== "legacy") {
             continue;
@@ -59,9 +75,15 @@ function _syncLegacyForegroundPanelIds(): void {
         if ((!panelId) || (_yieldExemptPanelIdSet.has(panelId))) {
             continue;
         }
-        activeIds.push(panelId);
+        foregroundPanelIds.push(panelId);
+        if (!_modalExemptPanelIdSet.has(panelId)) {
+            modalPanelIds.push(panelId);
+        }
     }
-    UiBridges_CanvasSurfaceBridge.setActiveLegacyForegroundPanelIds(activeIds);
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : foregroundPanelIds,
+        modalPanelIds      : modalPanelIds,
+    });
 }
 
 /**
@@ -117,7 +139,7 @@ async function doOpen<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): 
             handler : overrideHandler,
             token   : token,
         });
-        _syncLegacyForegroundPanelIds();
+        _syncLegacyPanelReport();
 
         try {
             await overrideHandler.open(openData, {
@@ -129,7 +151,7 @@ async function doOpen<T>(config: GamePanels_Types.PanelConfig<T>, openData: T): 
             const current = _runningEntryDict.get(config);
             if ((current?.kind === "override") && (current.token === token)) {
                 _runningEntryDict.delete(config);
-                _syncLegacyForegroundPanelIds();
+                _syncLegacyPanelReport();
             }
             throw err;
         }
@@ -222,12 +244,12 @@ async function doClose<T>(config: GamePanels_Types.PanelConfig<T>): Promise<void
         Stages_StageManager.getLayer(config.layer).removeUiChild(entry.panel);
         if (_runningEntryDict.get(config) === entry) {
             _runningEntryDict.delete(config);
-            _syncLegacyForegroundPanelIds();
+            _syncLegacyPanelReport();
         }
         Logger.warn(`Panel closed: ${config.skinName}`);
     } else {
         _runningEntryDict.delete(config);
-        _syncLegacyForegroundPanelIds();
+        _syncLegacyPanelReport();
         await entry.handler.close();
         Logger.warn(`Panel closed via override: ${entry.panelId}`);
     }
@@ -255,7 +277,7 @@ function _onOverrideSelfClosed<T>(config: GamePanels_Types.PanelConfig<T>, token
     const entry = _runningEntryDict.get(config);
     if ((entry?.kind === "override") && (entry.token === token)) {
         _runningEntryDict.delete(config);
-        _syncLegacyForegroundPanelIds();
+        _syncLegacyPanelReport();
     }
 }
 export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
@@ -326,7 +348,7 @@ function addRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, panel: Ui_I
         kind  : "legacy",
         panel : panel,
     });
-    _syncLegacyForegroundPanelIds();
+    _syncLegacyPanelReport();
 }
 
 function getCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>): Ui_Interfaces_IUiPanel.IUiPanel<T> | null {

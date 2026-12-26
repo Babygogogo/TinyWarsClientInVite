@@ -58,7 +58,7 @@ let _releaseModalBlocker  : (() => void) | null = null;
 
 function _syncModalBlocker(): void {
     const hasBlockingOverlay = _runtimeAdapter.getNavigationSnapshot().overlayStack.some(entry => entry.blocking);
-    const shouldHold = hasBlockingOverlay && (!_runtimeAdapter.getCanvasSurfaceSnapshot().shouldYieldOpaquePage);
+    const shouldHold = hasBlockingOverlay && (!_runtimeAdapter.getCanvasSurfaceSnapshot().shouldYieldOverlayInput);
 
     if (shouldHold && (_releaseModalBlocker == null)) {
         _releaseModalBlocker = _runtimeAdapter.pushModalBlocker();
@@ -75,7 +75,7 @@ function _onDomKeydown(event: KeyboardEvent): void {
     }
 
     const surface = _runtimeAdapter.getCanvasSurfaceSnapshot();
-    if (surface.activeLegacyForegroundPanelIds.length > 0) {
+    if (surface.activeLegacyModalPanelIds.length > 0) {
         return;
     }
 

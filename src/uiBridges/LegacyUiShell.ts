@@ -2,7 +2,11 @@ import {
     AppSessions_AppCore,
     AppSessions_LocalSettingsController,
     BaseWar_View_BwWarHudCoordinator,
+    Common_Model_CommonModel,
+    GamePanels_Dict,
     GamePanels_Manager,
+    Lang_TextType,
+    Lang_Utils,
     LocalData_Storage,
     Logger,
     Stages_BoardHost,
@@ -13,7 +17,30 @@ import {
     UiBridges_AppUiBridge,
     UiBridges_LegacyScenePanelSync,
     UiBridges_LegacyUiBridgeAdapter,
+    UiBridges_PanelOverrideRegistry,
 } from "../internalLegacy.ts";
+
+export const LEGACY_YIELD_EXEMPT_PANEL_IDS: readonly string[] = Object.freeze([
+    "BroadcastPanel",
+]);
+
+export const LEGACY_MODAL_EXEMPT_PANEL_IDS: readonly string[] = Object.freeze([
+    "MpwTopPanel",
+    "MpwSidePanel",
+    "SpwTopPanel",
+    "SpwSidePanel",
+    "RwTopPanel",
+    "HrwTopPanel",
+    "MeTopPanel",
+    "ActionPlannerPanel",
+    "BwTileBriefPanel",
+    "BwUnitBriefPanel",
+    "BwDamagePreviewPanel",
+    "LobbyTopPanel",
+    "LobbyBottomPanel",
+    "LobbyTopRightPanel",
+    "BroadcastPanel",
+]);
 
 type PromiseResult<T> =
     | { readonly ok: true; readonly value: T }
@@ -33,7 +60,8 @@ export function install(): void {
     _isInstalled = true;
 
     _uninstallDomHost = Stages_DomHost.install();
-    GamePanels_Manager.setYieldExemptPanelIds(["BroadcastPanel"]);
+    GamePanels_Manager.setYieldExemptPanelIds(LEGACY_YIELD_EXEMPT_PANEL_IDS);
+    GamePanels_Manager.setModalExemptPanelIds(LEGACY_MODAL_EXEMPT_PANEL_IDS);
     UiBridges_LegacyUiBridgeAdapter.install();
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
     _unsubscribeBoardHost = Stages_BoardHost.install();
@@ -68,12 +96,51 @@ export function uninstallForTest(): void {
     _unsubscribeSceneSync = null;
     unsubscribeSceneSync?.();
 
+    GamePanels_Manager.setModalExemptPanelIds([]);
     GamePanels_Manager.setYieldExemptPanelIds([]);
     GamePanels_Manager.clearLegacyForegroundPanelReport();
 
     const uninstallDomHost = _uninstallDomHost;
     _uninstallDomHost = null;
     uninstallDomHost?.();
+}
+
+export async function runWithLegacyClipboardGesture(
+    action: () => Promise<void> | void,
+): Promise<void> {
+    if (
+        Common_Model_CommonModel.getIsTransparentTouchLayerTouched()
+        || UiBridges_PanelOverrideRegistry.hasOverride("CommonConfirmPanel")
+    ) {
+        await action();
+        return;
+    }
+
+    Stages_DomHost.armLegacyTransparentTouchLayer();
+    const finish = async (invokeAction: boolean): Promise<void> => {
+        Stages_DomHost.disarmLegacyTransparentTouchLayer();
+        Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
+        if (invokeAction) {
+            await action();
+        }
+    };
+
+    try {
+        await GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
+            getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
+            getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
+            getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
+            showButtonClose   : false,
+            callback          : () => finish(true),
+            callbackOnCancel  : () => finish(true),
+            callbackOnClose   : () => {
+                Stages_DomHost.disarmLegacyTransparentTouchLayer();
+            },
+        });
+    } catch (error) {
+        Stages_DomHost.disarmLegacyTransparentTouchLayer();
+        throw error;
+    }
 }
 
 export async function loadLegacyMainResourcesWithRetry(): Promise<boolean> {

@@ -16,7 +16,7 @@ function isForbiddenHeadlessNamespace(name) {
     || name === 'FloatText'
 }
 
-function createIsolatedAppCore() {
+function createIsolatedAppCore(options = {}) {
   const events = []
   const compatInitCalls = []
   let compatDisableBackCalls = 0
@@ -37,6 +37,8 @@ function createIsolatedAppCore() {
   let isLoggedIn = false
   let activeMpwWar = null
   let netListeners = []
+  let audioUnlockImpl = options.unlockFromUserGesture ?? (async () => true)
+  let audioSupportedImpl = options.isAudioSupported ?? (() => true)
 
   const rawInternal = {
     Helpers_GameFlow: {
@@ -86,6 +88,13 @@ function createIsolatedAppCore() {
         ++compatDisableBackCalls
         events.push('Helpers_Compatibility.disablePreventBrowserBack')
       },
+    },
+    Sounds_SoundPlayer: {
+      unlockFromUserGesture: () => {
+        events.push('Sounds_SoundPlayer.unlockFromUserGesture')
+        return audioUnlockImpl()
+      },
+      isAudioSupported: () => audioSupportedImpl(),
     },
     LocalData_Storage: {
       init: async () => { events.push('LocalData_Storage.init') },
@@ -292,6 +301,7 @@ function createIsolatedAppCore() {
     const ctx = {
       console,
       exports: {},
+      document: options.document,
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
         return guardedInternal
@@ -326,6 +336,8 @@ function createIsolatedAppCore() {
     dispatcher: rawInternal.Notifications_Dispatcher,
     setLoggedIn(v) { isLoggedIn = v },
     setActiveMpwWar(war) { activeMpwWar = war },
+    setAudioUnlockImpl(fn) { audioUnlockImpl = fn },
+    setAudioSupportedImpl(fn) { audioSupportedImpl = fn },
     getNetListenerCount() { return netListeners.length },
   }
 }
@@ -607,6 +619,114 @@ test('AppCore.bootstrap() invokes onLangTextError and aborts before storage/mode
 
   core.resetForTest()
   store.resetForTest()
+})
+
+test('AppCore.bootstrap() manages capture/passive audio gesture unlock listeners with re-entrancy guard and cleanup', async () => {
+  const docListeners = new Map()
+  const addOptions = []
+  const doc = {
+    addEventListener(type, fn, opts) {
+      addOptions.push([type, { capture: Boolean(opts?.capture), passive: Boolean(opts?.passive) }])
+      let list = docListeners.get(type)
+      if (!list) {
+        list = []
+        docListeners.set(type, list)
+      }
+      list.push(fn)
+    },
+    removeEventListener(type, fn) {
+      const list = docListeners.get(type)
+      if (!list) return
+      const idx = list.indexOf(fn)
+      if (idx >= 0) list.splice(idx, 1)
+    },
+  }
+  const listenerCount = () => {
+    let total = 0
+    for (const list of docListeners.values()) total += list.length
+    return total
+  }
+  const emitDoc = type => {
+    for (const fn of (docListeners.get(type) ?? []).slice()) fn({})
+  }
+  const flush = () => new Promise(resolve => setImmediate(resolve))
+
+  const env = createIsolatedAppCore({ document: doc })
+  const { core, events } = env
+
+  // installAudioGestureUnlock: false skips registration.
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    installAudioGestureUnlock: false,
+  })
+  assert.equal(listenerCount(), 0)
+  core.resetForTest()
+
+  // Default installs pointerdown/keydown/touchend with { capture: true, passive: true }.
+  let resolveFirst
+  let isSupported = true
+  let unlockCount = 0
+  env.setAudioSupportedImpl(() => isSupported)
+  env.setAudioUnlockImpl(() => {
+    ++unlockCount
+    return new Promise(resolve => { resolveFirst = resolve })
+  })
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.equal(listenerCount(), 3)
+  assert.deepEqual(addOptions, [
+    ['pointerdown', { capture: true, passive: true }],
+    ['keydown', { capture: true, passive: true }],
+    ['touchend', { capture: true, passive: true }],
+  ])
+
+  // Re-entrant gesture while unlocking is skipped; returning false keeps listeners active.
+  emitDoc('keydown')
+  emitDoc('pointerdown')
+  assert.equal(unlockCount, 1)
+  resolveFirst(false)
+  await flush()
+  assert.equal(listenerCount(), 3)
+
+  // Resolving true removes all listeners.
+  env.setAudioUnlockImpl(async () => {
+    ++unlockCount
+    return true
+  })
+  emitDoc('pointerdown')
+  await flush()
+  assert.equal(unlockCount, 2)
+  assert.equal(listenerCount(), 0)
+
+  // Returning false when unsupported removes all listeners.
+  isSupported = false
+  env.setAudioUnlockImpl(async () => false)
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.equal(listenerCount(), 3)
+  emitDoc('touchend')
+  await flush()
+  assert.equal(listenerCount(), 0)
+
+  // resetForTest removes listeners even if never unlocked.
+  isSupported = true
+  await core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+  })
+  assert.equal(listenerCount(), 3)
+  core.resetForTest()
+  assert.equal(listenerCount(), 0)
+  assert.ok(events.includes('Sounds_SoundPlayer.unlockFromUserGesture'))
 })
 
 test('AppCore.bootstrap() runs against real internal.ts module graph in headless Node VM without Egret/Stage/ResManager', async () => {
@@ -1074,6 +1194,9 @@ function createLegacyShellHarness(overrides = {}) {
       setCanvasActive: () => {},
       setMapPreviewActive: () => {},
     },
+    UiBridges_PanelOverrideRegistry: {
+      hasOverride: () => false,
+    },
   }
   const domHostCompiled = ts.transpileModule(
     readFileSync(new URL('../src/stages/DomHost.ts', import.meta.url), 'utf8'),
@@ -1101,6 +1224,10 @@ function createLegacyShellHarness(overrides = {}) {
         const copy = Array.from(panelIds)
         exemptPanelIdHistory.push(copy)
         calls.push({ type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: copy })
+      },
+      setModalExemptPanelIds: panelIds => {
+        const copy = Array.from(panelIds)
+        calls.push({ type: 'GamePanels_Manager.setModalExemptPanelIds', panelIds: copy })
       },
       clearLegacyForegroundPanelReport: () => {
         calls.push('GamePanels_Manager.clearLegacyForegroundPanelReport')
@@ -1277,6 +1404,26 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.calls, [
     'Stages_DomHost.install',
     { type: 'GamePanels_Manager.setYieldExemptPanelIds', panelIds: ['BroadcastPanel'] },
+    {
+      type: 'GamePanels_Manager.setModalExemptPanelIds',
+      panelIds: [
+        'MpwTopPanel',
+        'MpwSidePanel',
+        'SpwTopPanel',
+        'SpwSidePanel',
+        'RwTopPanel',
+        'HrwTopPanel',
+        'MeTopPanel',
+        'ActionPlannerPanel',
+        'BwTileBriefPanel',
+        'BwUnitBriefPanel',
+        'BwDamagePreviewPanel',
+        'LobbyTopPanel',
+        'LobbyBottomPanel',
+        'LobbyTopRightPanel',
+        'BroadcastPanel',
+      ],
+    },
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
     'Stages_BoardHost.install',
@@ -1308,7 +1455,9 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.equal(h.stageScaleApplierHistory.length, 2)
   assert.ok(h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport') >= 0)
   assert.ok(h.calls.indexOf('Stages_DomHost.unsubscribe') > h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
+  const clearModalExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setModalExemptPanelIds' && c.panelIds.length === 0)
   const clearExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setYieldExemptPanelIds' && c.panelIds.length === 0)
+  assert.ok(clearModalExemptIdx >= 0 && clearModalExemptIdx < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
   assert.ok(clearExemptIdx >= 0 && clearExemptIdx < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
 
   h.shell.install()

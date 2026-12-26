@@ -7,7 +7,9 @@ export type CanvasSurfaceSnapshot = Readonly<{
     isBoardActive                  : boolean;
     isMapPreviewActive             : boolean;
     activeLegacyForegroundPanelIds : readonly string[];
+    activeLegacyModalPanelIds      : readonly string[];
     shouldYieldOpaquePage          : boolean;
+    shouldYieldOverlayInput        : boolean;
     revision                       : number;
 }>;
 
@@ -20,7 +22,9 @@ const _INITIAL_SNAPSHOT: CanvasSurfaceSnapshot = Object.freeze({
     isBoardActive                  : false,
     isMapPreviewActive             : false,
     activeLegacyForegroundPanelIds : _EMPTY_PANEL_IDS,
+    activeLegacyModalPanelIds      : _EMPTY_PANEL_IDS,
     shouldYieldOpaquePage          : false,
+    shouldYieldOverlayInput        : false,
     revision                       : 0,
 });
 
@@ -33,6 +37,13 @@ function _computeShouldYieldOpaquePage(
     activeLegacyForegroundPanelIds : readonly string[],
 ): boolean {
     return isMapPreviewActive || (activeLegacyForegroundPanelIds.length > 0);
+}
+
+function _computeShouldYieldOverlayInput(
+    isMapPreviewActive        : boolean,
+    activeLegacyModalPanelIds : readonly string[],
+): boolean {
+    return isMapPreviewActive || (activeLegacyModalPanelIds.length > 0);
 }
 
 function _normalizePanelIds(panelIds: readonly string[]): readonly string[] {
@@ -80,7 +91,9 @@ export function setCanvasActive(isActive: boolean): CanvasSurfaceSnapshot {
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
+            activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
+            shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
             revision                       : prev.revision + 1,
         });
     });
@@ -97,7 +110,9 @@ export function setBoardActive(isActive: boolean): CanvasSurfaceSnapshot {
             isBoardActive                  : nextValue,
             isMapPreviewActive             : prev.isMapPreviewActive,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
+            activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
+            shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
             revision                       : prev.revision + 1,
         });
     });
@@ -114,7 +129,9 @@ export function setMapPreviewActive(isActive: boolean): CanvasSurfaceSnapshot {
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : nextValue,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
+            activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(nextValue, prev.activeLegacyForegroundPanelIds),
+            shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(nextValue, prev.activeLegacyModalPanelIds),
             revision                       : prev.revision + 1,
         });
     });
@@ -133,7 +150,57 @@ export function setActiveLegacyForegroundPanelIds(
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
             activeLegacyForegroundPanelIds : normalized,
+            activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, normalized),
+            shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            revision                       : prev.revision + 1,
+        });
+    });
+}
+
+export function setActiveLegacyModalPanelIds(
+    panelIds: readonly string[],
+): CanvasSurfaceSnapshot {
+    const normalized = _normalizePanelIds(panelIds);
+    return _store.update((prev) => {
+        if (_areStringArraysEqual(prev.activeLegacyModalPanelIds, normalized)) {
+            return prev;
+        }
+        return Object.freeze({
+            isCanvasActive                 : prev.isCanvasActive,
+            isBoardActive                  : prev.isBoardActive,
+            isMapPreviewActive             : prev.isMapPreviewActive,
+            activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
+            activeLegacyModalPanelIds      : normalized,
+            shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
+            shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, normalized),
+            revision                       : prev.revision + 1,
+        });
+    });
+}
+
+export function setActiveLegacyPanelIds(params: {
+    readonly foregroundPanelIds : readonly string[];
+    readonly modalPanelIds      : readonly string[];
+}): CanvasSurfaceSnapshot {
+    const normalizedForeground = _normalizePanelIds(params.foregroundPanelIds);
+    const normalizedModal      = _normalizePanelIds(params.modalPanelIds);
+    return _store.update((prev) => {
+        const isForegroundSame = _areStringArraysEqual(prev.activeLegacyForegroundPanelIds, normalizedForeground);
+        const isModalSame      = _areStringArraysEqual(prev.activeLegacyModalPanelIds, normalizedModal);
+        if (isForegroundSame && isModalSame) {
+            return prev;
+        }
+        const nextForeground = isForegroundSame ? prev.activeLegacyForegroundPanelIds : normalizedForeground;
+        const nextModal      = isModalSame ? prev.activeLegacyModalPanelIds : normalizedModal;
+        return Object.freeze({
+            isCanvasActive                 : prev.isCanvasActive,
+            isBoardActive                  : prev.isBoardActive,
+            isMapPreviewActive             : prev.isMapPreviewActive,
+            activeLegacyForegroundPanelIds : nextForeground,
+            activeLegacyModalPanelIds      : nextModal,
+            shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, nextForeground),
+            shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, nextModal),
             revision                       : prev.revision + 1,
         });
     });

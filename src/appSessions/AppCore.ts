@@ -60,6 +60,7 @@ import {
     SinglePlayerMode_Model_SpmProxy,
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_ProviderForUnifiedWar,
+    Sounds_SoundPlayer,
     Timer_TimerModel,
     Timer_TimerProxy,
     UiBridges_AppUiBridge,
@@ -89,7 +90,18 @@ export interface AppCoreBootstrapOptions {
      * 默认为 false（适用于未来带 URL 路由的 React-First 壳）。
      */
     preventBrowserBack?         : boolean;
+    /**
+     * 为 true 时在 document 捕获阶段安装一次性首次手势音频解锁钩子。
+     * 默认为 true。
+     */
+    installAudioGestureUnlock?  : boolean;
 }
+
+const _AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
+const _AUDIO_UNLOCK_LISTENER_OPTIONS: AddEventListenerOptions = {
+    capture : true,
+    passive : true,
+};
 
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "NetworkConnected",             callback : _onNotifyNetworkConnected },
@@ -112,6 +124,9 @@ let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
 let _uninstallWarSessionController: (() => void) | null               = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
+let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
+let _isUnlockingAudio                                                 = false;
+let _audioGestureUnlockGeneration                                     = 0;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -223,6 +238,12 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
 
+    if (options.installAudioGestureUnlock !== false) {
+        _installAudioGestureUnlock();
+    } else {
+        _removeAudioGestureUnlock();
+    }
+
     await options.onBeforeFirstLoginScene?.();
     Helpers_GameFlow.gotoLogin();
 }
@@ -260,6 +281,8 @@ export function resetForTest(): void {
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = null;
     AppSessions_NavigationOverlayCoordinator.resetForTest();
+
+    _removeAudioGestureUnlock();
 
     Helpers_Compatibility.disablePreventBrowserBack();
 
@@ -386,6 +409,75 @@ function _resetToLogin(): void {
     AppSessions_DomainReadModelRegistry.handleUserLogout();
     RogueLike_Mains_Provider.resetUserSaveCache();
     Helpers_GameFlow.gotoLogin();
+}
+
+function _removeAudioGestureUnlock(): void {
+    ++_audioGestureUnlockGeneration;
+    _isUnlockingAudio = false;
+    const remove = _removeAudioGestureUnlockListeners;
+    _removeAudioGestureUnlockListeners = null;
+    remove?.();
+}
+
+function _installAudioGestureUnlock(): void {
+    _removeAudioGestureUnlock();
+    if ((typeof document === "undefined") || (typeof document.addEventListener !== "function")) {
+        return;
+    }
+
+    const generation = _audioGestureUnlockGeneration;
+    const onGesture = (): void => {
+        if (_isUnlockingAudio || (generation !== _audioGestureUnlockGeneration)) {
+            return;
+        }
+        _isUnlockingAudio = true;
+
+        let unlockPromise: Promise<boolean>;
+        try {
+            unlockPromise = Sounds_SoundPlayer.unlockFromUserGesture();
+        } catch {
+            if (generation !== _audioGestureUnlockGeneration) {
+                return;
+            }
+            _isUnlockingAudio = false;
+            if (!Sounds_SoundPlayer.isAudioSupported()) {
+                _removeAudioGestureUnlock();
+            }
+            return;
+        }
+
+        void unlockPromise.then(
+            (unlocked) => {
+                if (generation !== _audioGestureUnlockGeneration) {
+                    return;
+                }
+                _isUnlockingAudio = false;
+                if (unlocked || (!Sounds_SoundPlayer.isAudioSupported())) {
+                    _removeAudioGestureUnlock();
+                }
+            },
+            () => {
+                if (generation !== _audioGestureUnlockGeneration) {
+                    return;
+                }
+                _isUnlockingAudio = false;
+                if (!Sounds_SoundPlayer.isAudioSupported()) {
+                    _removeAudioGestureUnlock();
+                }
+            },
+        );
+    };
+
+    for (const eventName of _AUDIO_UNLOCK_EVENTS) {
+        document.addEventListener(eventName, onGesture, _AUDIO_UNLOCK_LISTENER_OPTIONS);
+    }
+    _removeAudioGestureUnlockListeners = () => {
+        if (typeof document.removeEventListener === "function") {
+            for (const eventName of _AUDIO_UNLOCK_EVENTS) {
+                document.removeEventListener(eventName, onGesture, _AUDIO_UNLOCK_LISTENER_OPTIONS);
+            }
+        }
+    };
 }
 
 function _onMsgCommonLatestConfigVersion(): void {

@@ -119,10 +119,13 @@ test("CanvasSurfaceBridge initializes with a frozen stable snapshot", async () =
     assert.equal(Object.isFrozen(s0), true);
     assert.equal(Object.isFrozen(s0.activeLegacyForegroundPanelIds), true);
     assert.deepEqual(Array.from(s0.activeLegacyForegroundPanelIds), []);
+    assert.equal(Object.isFrozen(s0.activeLegacyModalPanelIds), true);
+    assert.deepEqual(Array.from(s0.activeLegacyModalPanelIds), []);
     assert.equal(s0.isCanvasActive, false);
     assert.equal(s0.isBoardActive, false);
     assert.equal(s0.isMapPreviewActive, false);
     assert.equal(s0.shouldYieldOpaquePage, false);
+    assert.equal(s0.shouldYieldOverlayInput, false);
     assert.equal(s0.revision, 0);
 
     bridge.resetForTest();
@@ -144,10 +147,12 @@ test("shouldYieldOpaquePage ignores isBoardActive alone and tracks map preview a
     const sPreviewOn = bridge.setMapPreviewActive(true);
     assert.equal(sPreviewOn.isMapPreviewActive, true);
     assert.equal(sPreviewOn.shouldYieldOpaquePage, true);
+    assert.equal(sPreviewOn.shouldYieldOverlayInput, true);
 
     const sPreviewOff = bridge.setMapPreviewActive(false);
     assert.equal(sPreviewOff.isMapPreviewActive, false);
     assert.equal(sPreviewOff.shouldYieldOpaquePage, false);
+    assert.equal(sPreviewOff.shouldYieldOverlayInput, false);
 
     // Legacy foreground panels are filtered, deduplicated, sorted, frozen, and isolated from caller mutation.
     const callerInput = ["PanelZ", "", "PanelA", "PanelB", "PanelA"];
@@ -157,20 +162,51 @@ test("shouldYieldOpaquePage ignores isBoardActive alone and tracks map preview a
     assert.equal(Object.isFrozen(sPanels.activeLegacyForegroundPanelIds), true);
     assert.deepEqual(Array.from(sPanels.activeLegacyForegroundPanelIds), ["PanelA", "PanelB", "PanelZ"]);
     assert.equal(sPanels.shouldYieldOpaquePage, true);
+    assert.deepEqual(Array.from(sPanels.activeLegacyModalPanelIds), []);
+    assert.equal(sPanels.shouldYieldOverlayInput, false);
 
-    // Combined: disabling only one source keeps shouldYieldOpaquePage === true.
+    // Combined: disabling only one source keeps shouldYieldOpaquePage === true while modal stays orthogonal.
     const sBoth = bridge.setMapPreviewActive(true);
     assert.equal(sBoth.shouldYieldOpaquePage, true);
+    assert.equal(sBoth.shouldYieldOverlayInput, true);
     assert.equal(Object.is(sBoth.activeLegacyForegroundPanelIds, sPanels.activeLegacyForegroundPanelIds), true);
 
     const sOnlyPreview = bridge.setActiveLegacyForegroundPanelIds([]);
     assert.deepEqual(Array.from(sOnlyPreview.activeLegacyForegroundPanelIds), []);
     assert.equal(sOnlyPreview.shouldYieldOpaquePage, true);
+    assert.equal(sOnlyPreview.shouldYieldOverlayInput, true);
 
     const sNeither = bridge.setMapPreviewActive(false);
     assert.equal(sNeither.shouldYieldOpaquePage, false);
+    assert.equal(sNeither.shouldYieldOverlayInput, false);
     assert.equal(sNeither.isBoardActive, true);
     assert.equal(sNeither.isCanvasActive, true);
+
+    // Modal-only update drives shouldYieldOverlayInput without affecting shouldYieldOpaquePage.
+    const sModalOnly = bridge.setActiveLegacyModalPanelIds(["ModalB", "", "ModalA", "ModalB"]);
+    assert.equal(Object.isFrozen(sModalOnly.activeLegacyModalPanelIds), true);
+    assert.deepEqual(Array.from(sModalOnly.activeLegacyModalPanelIds), ["ModalA", "ModalB"]);
+    assert.equal(sModalOnly.shouldYieldOverlayInput, true);
+    assert.deepEqual(Array.from(sModalOnly.activeLegacyForegroundPanelIds), []);
+    assert.equal(sModalOnly.shouldYieldOpaquePage, false);
+
+    // Atomic dual update bumps revision once and preserves unchanged array references.
+    const revBeforeAtomic = sModalOnly.revision;
+    const sAtomic = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["MpwTopPanel"],
+        modalPanelIds      : ["ModalA", "ModalB"],
+    });
+    assert.equal(sAtomic.revision, revBeforeAtomic + 1);
+    assert.deepEqual(Array.from(sAtomic.activeLegacyForegroundPanelIds), ["MpwTopPanel"]);
+    assert.equal(Object.is(sAtomic.activeLegacyModalPanelIds, sModalOnly.activeLegacyModalPanelIds), true);
+    assert.equal(sAtomic.shouldYieldOpaquePage, true);
+    assert.equal(sAtomic.shouldYieldOverlayInput, true);
+
+    const sAtomicNoop = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["MpwTopPanel", ""],
+        modalPanelIds      : ["ModalB", "ModalA"],
+    });
+    assert.equal(Object.is(sAtomicNoop, sAtomic), true);
 
     bridge.resetForTest();
 });
@@ -233,7 +269,9 @@ test("CanvasSurfaceBridge suppresses no-op updates, preserves array references, 
     assert.equal(resetSnap.isBoardActive, false);
     assert.equal(resetSnap.isMapPreviewActive, false);
     assert.equal(resetSnap.shouldYieldOpaquePage, false);
+    assert.equal(resetSnap.shouldYieldOverlayInput, false);
     assert.deepEqual(Array.from(resetSnap.activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(resetSnap.activeLegacyModalPanelIds), []);
     bridge.setCanvasActive(true);
     assert.equal(notifiedAfterReset, false);
 

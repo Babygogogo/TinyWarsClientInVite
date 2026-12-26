@@ -4,7 +4,6 @@ import {
     GamePanels_Manager,
     Graphics_Constants,
     Helpers_NoSleep,
-    Helpers_PointerInput,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -54,7 +53,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserSilentLogin",  callback : this._onMsgUserSilentLogin },
         ]);
         this._setUiListenerArray([
-            { ui : this._groupLogin,             callback : this._onTouchedGroupLogin,            mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
             { ui : this._btnGuest,               callback : this._onTouchedBtnGuest },
             { ui : this._btnLogin,               callback : this._onTouchedBtnLogin },
             { ui : this._btnRegister,            callback : this._onTouchedBtnRegister },
@@ -100,10 +98,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
-    }
-
-    private _onTouchedGroupLogin(): void {
-        Sounds_SoundPlayer.init();
     }
 
     private _onTouchedBtnGuest(): void {

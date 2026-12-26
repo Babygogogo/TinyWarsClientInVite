@@ -33,6 +33,7 @@ const BOUNDARY_EXACT = new Set([
   'src/warEvents/actions/utils/SetViewpointExpr.ts',
   'src/helpers/GameFlow.ts',
   'src/helpers/Compatibility.ts',
+  'src/helpers/NoSleep.ts',
   'src/helpers/FrameScheduler.ts',
   'src/helpers/InputGate.ts',
   'src/tween/Executor.ts',

@@ -1,22 +1,20 @@
 import {
-    Common_Model_CommonModel,
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
     Helpers_Compatibility,
     Helpers_Gzip,
-    Helpers_PointerInput,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
     LocalData_DeprecatedStorage,
     LocalData_Storage,
-    Sounds_SoundPlayer,
     Stages_EgretHost,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_LegacyUiShell,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -60,7 +58,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgCommonLatestConfigVersion",   callback : this._onMsgCommonLatestConfigVersion },
         ]);
         this._setUiListenerArray([
-            { ui : this._group,              callback : this._onTouchedSelf,          mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
             { ui : this._btnTutorial,        callback : this._onTouchedBtnTutorial },
             { ui : this._btnLandscape,       callback : this._onTouchedBtnLandscape },
             { ui : this._btnExportMapCache,  callback : this._onTouchedBtnExportMapCache },
@@ -109,9 +106,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onMsgCommonLatestConfigVersion(): void {
         // this._initGroupUnits();
-    }
-    private _onTouchedSelf(): void {
-        Sounds_SoundPlayer.init();
     }
     private _onTouchedBtnTutorial(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonTutorialPanel, void 0);
@@ -418,26 +412,7 @@ async function openPanelForExportMapCache(): Promise<void> {
             LocalData_Storage.setShowExportMapCachePopup(false);
         };
 
-        if (Common_Model_CommonModel.getIsTransparentTouchLayerTouched()) {
-            await cb();
-        } else {
-            window.TRANSPARENT_TOUCH_LAYER.style.pointerEvents = "auto";
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
-                getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A0979),
-                getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B0026),
-                showButtonClose   : false,
-                callback          : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await cb();
-                },
-                callbackOnCancel : async () => {
-                    Common_Model_CommonModel.setIsTransparentTouchLayerTouched(true);
-                    await cb();
-                },
-            });
-        }
+        await UiBridges_LegacyUiShell.runWithLegacyClipboardGesture(cb);
     };
 
     await callback();

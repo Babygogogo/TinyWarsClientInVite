@@ -448,6 +448,12 @@ test("GamePanels_Manager reports only non-Bottom, non-exempt legacy foreground p
         skinName : "BroadcastPanel.exml",
         layer    : DisplayLayerId.Notify0,
     };
+    const hudBarCfg = {
+        panelId  : "MpwTopPanel",
+        cls      : createPanelClass(),
+        skinName : "MpwTopPanel.exml",
+        layer    : DisplayLayerId.Hud0,
+    };
     const hudCfg = {
         panelId  : "CommonConfirmPanel",
         cls      : createPanelClass(),
@@ -462,42 +468,65 @@ test("GamePanels_Manager reports only non-Bottom, non-exempt legacy foreground p
     };
 
     manager.setYieldExemptPanelIds(["BroadcastPanel"]);
+    manager.setModalExemptPanelIds(["MpwTopPanel", "BroadcastPanel"]);
 
     // Bottom layer and exempt BroadcastPanel never trigger yield.
     await manager.openPanel(bottomCfg, undefined);
     await manager.openPanel(broadcastCfg, undefined);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 
-    // Non-exempt foreground legacy panel triggers yield.
-    await manager.openPanel(hudCfg, undefined);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["CommonConfirmPanel"]);
+    // Persistent HUD bar triggers foreground yield ONLY (not modal yield).
+    await manager.openPanel(hudBarCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, true);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 
-    // Updating exempt list live updates already-open panels.
+    // Non-exempt modal legacy panel triggers both foreground and modal yield.
+    await manager.openPanel(hudCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["CommonConfirmPanel", "MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["CommonConfirmPanel"]);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, true);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, true);
+
+    // Updating exempt lists live updates already-open panels.
     manager.setYieldExemptPanelIds([]);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel", "CommonConfirmPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel", "CommonConfirmPanel", "MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["CommonConfirmPanel"]);
+    manager.setModalExemptPanelIds([]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BroadcastPanel", "CommonConfirmPanel", "MpwTopPanel"]);
 
-    // Override-handled panel is excluded from legacy foreground list.
+    // Override-handled panel is excluded from both legacy lists.
     registry.registerOverride("MigratedPanel", { open() {}, close() {} });
     await manager.openPanel(overrideCfg, undefined);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel", "CommonConfirmPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel", "CommonConfirmPanel", "MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BroadcastPanel", "CommonConfirmPanel", "MpwTopPanel"]);
 
-    // Live-switching an open legacy panel to override removes it from activeLegacyForegroundPanelIds.
+    // Live-switching an open legacy panel to override removes it from both lists.
     registry.registerOverride("CommonConfirmPanel", { open() {}, close() {} });
     await flushAsync();
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel", "MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BroadcastPanel", "MpwTopPanel"]);
 
-    // Closing remaining legacy panel or clearing report restores empty list.
+    // Closing remaining legacy panels or clearing report restores empty lists.
     await manager.closePanel(broadcastCfg);
+    await manager.closePanel(hudBarCfg);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 
     await manager.openPanel(broadcastCfg, undefined);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BroadcastPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BroadcastPanel"]);
     manager.clearLegacyForegroundPanelReport();
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 });
 
 test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, cleanup, and no-DOM error rethrow", async () => {
@@ -641,11 +670,22 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
         async close() {}
     }
     const broadcastCfg = { panelId : "BroadcastPanel", cls : FakePanel, skinName : "b.exml", layer : 3 };
+    const hudBarCfg = { panelId : "MpwTopPanel", cls : FakePanel, skinName : "hud.exml", layer : 7 };
     const modalCfg = { panelId : "SomeModal", cls : FakePanel, skinName : "m.exml", layer : 2 };
+    const unitActionsCfg = { panelId : "BwUnitActionsPanel", cls : FakePanel, skinName : "u.exml", layer : 6 };
     await manager.openPanel(broadcastCfg, undefined);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
+    await manager.openPanel(hudBarCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     await manager.openPanel(modalCfg, undefined);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["SomeModal"]);
+    await manager.openPanel(unitActionsCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BwUnitActionsPanel", "MpwTopPanel", "SomeModal"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BwUnitActionsPanel", "SomeModal"]);
+    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.length, 15);
+    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwUnitActionsPanel"), false);
+    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwProduceUnitPanel"), false);
 
     // Uninstall releases lease (canvas hidden), clears report & exemptions, uninstalls DomHost.
     shell.uninstallForTest();
@@ -653,7 +693,9 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     assert.equal(container.rawStyle.visibility, "hidden");
     assert.equal(container.rawStyle.pointerEvents, "none");
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 
     // No-DOM error paths rethrow the original error.
     await assert.rejects(() => shell.startLegacyApp(), /lang-boom/);
@@ -664,4 +706,178 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     await assert.rejects(() => shell.startLegacyApp(), /ui-boom/);
     shell.uninstallForTest();
     domHost.resetForTest();
+});
+
+test("DomHost TransparentTouchLayer arm/disarm prevents stuck overlay across override, pointercancel, blur, keydown, pointerup, and uninstall", async () => {
+    const internal = await loadCoreModules();
+    const domHost = internal.Stages_DomHost;
+    const registry = internal.UiBridges_PanelOverrideRegistry;
+
+    const layer = createNoDisplayContainer();
+    layer.rawStyle.pointerEvents = "none";
+    const captureListeners = new Map();
+    const activeListenerCount = () => {
+        let count = 0;
+        for (const set of captureListeners.values()) {
+            count += set.size;
+        }
+        return count;
+    };
+    const emitCapture = eventType => {
+        for (const fn of Array.from(captureListeners.get(eventType) ?? [])) {
+            fn();
+        }
+    };
+
+    domHost.setRuntimeAdapterForTest({
+        getTransparentTouchLayer : () => layer,
+        addWindowCaptureListener : (type, listener) => {
+            if (!captureListeners.has(type)) {
+                captureListeners.set(type, new Set());
+            }
+            captureListeners.get(type).add(listener);
+            return () => {
+                captureListeners.get(type)?.delete(listener);
+            };
+        },
+    });
+
+    try {
+        // Override on CommonConfirmPanel skips arming and keeps pointerEvents = "none".
+        const unregister = registry.registerOverride("CommonConfirmPanel", { open() {}, close() {} });
+        assert.equal(domHost.armLegacyTransparentTouchLayer(), false);
+        assert.equal(layer.rawStyle.pointerEvents, "none");
+        assert.equal(activeListenerCount(), 0);
+        unregister();
+
+        // Normal arm sets pointerEvents = "auto" and attaches 4 fallback listeners idempotently.
+        assert.equal(domHost.armLegacyTransparentTouchLayer(), true);
+        assert.equal(layer.rawStyle.pointerEvents, "auto");
+        assert.equal(activeListenerCount(), 4);
+        assert.equal(domHost.armLegacyTransparentTouchLayer(), true);
+        assert.equal(activeListenerCount(), 4);
+
+        // pointerup disarms on microtask so current pointerup can still hit the layer first.
+        emitCapture("pointerup");
+        assert.equal(layer.rawStyle.pointerEvents, "auto");
+        await Promise.resolve();
+        assert.equal(layer.rawStyle.pointerEvents, "none");
+        assert.equal(activeListenerCount(), 0);
+
+        // pointercancel, blur, keydown disarm synchronously.
+        for (const eventType of ["pointercancel", "blur", "keydown"]) {
+            assert.equal(domHost.armLegacyTransparentTouchLayer(), true);
+            assert.equal(layer.rawStyle.pointerEvents, "auto");
+            emitCapture(eventType);
+            assert.equal(layer.rawStyle.pointerEvents, "none");
+            assert.equal(activeListenerCount(), 0);
+        }
+
+        // uninstall() disarms an armed layer.
+        const uninstall = domHost.install();
+        assert.equal(domHost.armLegacyTransparentTouchLayer(), true);
+        assert.equal(layer.rawStyle.pointerEvents, "auto");
+        uninstall();
+        assert.equal(layer.rawStyle.pointerEvents, "none");
+        assert.equal(activeListenerCount(), 0);
+    } finally {
+        registry.resetForTest();
+        domHost.resetForTest();
+    }
+});
+
+test("LegacyUiShell.runWithLegacyClipboardGesture handles touched, override, confirm, cancel, close, and openPanel rejection", async () => {
+    let isTouched = false;
+    let hasOverride = false;
+    let lastConfirmData = null;
+    let shouldOpenReject = false;
+    const events = [];
+
+    const internal = {
+        Common_Model_CommonModel : {
+            getIsTransparentTouchLayerTouched : () => isTouched,
+            setIsTransparentTouchLayerTouched : value => {
+                isTouched = value;
+                events.push(["setTouched", value]);
+            },
+        },
+        UiBridges_PanelOverrideRegistry : {
+            hasOverride : panelId => hasOverride && panelId === "CommonConfirmPanel",
+        },
+        GamePanels_Dict : {
+            getDict : () => ({ CommonConfirmPanel : { panelId : "CommonConfirmPanel" } }),
+        },
+        GamePanels_Manager : {
+            openPanel : async (_cfg, openData) => {
+                lastConfirmData = openData;
+                events.push(["openConfirm"]);
+                if (shouldOpenReject) {
+                    throw new Error("open-failed");
+                }
+            },
+        },
+        Lang_TextType : { TextType : { A0979 : 1, B0026 : 2 } },
+        Lang_Utils    : { getText : code => `text-${code}` },
+        Stages_DomHost : {
+            armLegacyTransparentTouchLayer    : () => events.push(["arm"]),
+            disarmLegacyTransparentTouchLayer : () => events.push(["disarm"]),
+        },
+    };
+
+    const compiled = ts.transpileModule(
+        readFileSync(new URL("../src/uiBridges/LegacyUiShell.ts", import.meta.url), "utf8"),
+        { compilerOptions : { target : ts.ScriptTarget.ES2023, module : ts.ModuleKind.CommonJS } },
+    ).outputText;
+    const ctx = {
+        exports : {},
+        console,
+        Error,
+        Object,
+        Promise,
+        require(specifier) {
+            assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
+            return internal;
+        },
+    };
+    vm.runInNewContext(compiled, ctx);
+    const shell = ctx.exports;
+
+    // 1. Override active bypasses arm & confirm panel entirely.
+    hasOverride = true;
+    await shell.runWithLegacyClipboardGesture(() => events.push(["action:override"]));
+    assert.deepEqual(events, [["action:override"]]);
+
+    // 2. Confirm path disarms, marks touched, and runs action.
+    events.length = 0;
+    hasOverride = false;
+    await shell.runWithLegacyClipboardGesture(() => events.push(["action:confirm"]));
+    assert.deepEqual(events, [["arm"], ["openConfirm"]]);
+    await lastConfirmData.callback();
+    assert.deepEqual(events, [["arm"], ["openConfirm"], ["disarm"], ["setTouched", true], ["action:confirm"]]);
+
+    // 3. Already touched runs action directly.
+    events.length = 0;
+    await shell.runWithLegacyClipboardGesture(() => events.push(["action:touched"]));
+    assert.deepEqual(events, [["action:touched"]]);
+
+    // 4. Close path disarms without marking touched or running action.
+    isTouched = false;
+    events.length = 0;
+    await shell.runWithLegacyClipboardGesture(() => events.push(["action:close"]));
+    lastConfirmData.callbackOnClose();
+    assert.deepEqual(events, [["arm"], ["openConfirm"], ["disarm"]]);
+    assert.equal(isTouched, false);
+
+    // 5. Cancel path disarms, marks touched, and runs action.
+    events.length = 0;
+    await shell.runWithLegacyClipboardGesture(() => events.push(["action:cancel"]));
+    await lastConfirmData.callbackOnCancel();
+    assert.deepEqual(events, [["arm"], ["openConfirm"], ["disarm"], ["setTouched", true], ["action:cancel"]]);
+
+    // 6. openPanel rejection disarms and rethrows.
+    isTouched = false;
+    shouldOpenReject = true;
+    events.length = 0;
+    await assert.rejects(() => shell.runWithLegacyClipboardGesture(() => {}), /open-failed/);
+    assert.deepEqual(events, [["arm"], ["openConfirm"], ["disarm"]]);
 });

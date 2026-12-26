@@ -2,6 +2,7 @@ import {
     Stages_EgretHost,
     UiBridges_CanvasSurfaceBridge,
     UiBridges_MapPreviewBridge,
+    UiBridges_PanelOverrideRegistry,
 } from "../internal.ts";
 
 export const DOM_IDS = Object.freeze({
@@ -30,24 +31,44 @@ export interface DomHostElementLike {
     };
 }
 
+export type TransparentTouchLayerFallbackEventType =
+    | "pointerup"
+    | "pointercancel"
+    | "blur"
+    | "keydown";
+
 export interface DomHostRuntimeAdapter {
-    getEgretContainer     : () => DomHostElementLike | null;
-    getUiRoot             : () => HTMLElement | null;
-    getModalRoot          : () => HTMLElement | null;
-    getLoadingLayer       : () => HTMLElement | null;
-    getLoadingText        : () => HTMLElement | null;
-    createButton          : (label: string) => HTMLButtonElement | null;
-    reloadPage            : () => void;
-    getEgretHostSnapshot  : () => Stages_EgretHost.EgretHostSnapshot;
-    subscribeEgretHost    : (listener: Stages_EgretHost.EgretHostListener) => () => void;
-    getMapPreviewSnapshot : () => UiBridges_MapPreviewBridge.MapPreviewSnapshot;
-    subscribeMapPreview   : (listener: UiBridges_MapPreviewBridge.MapPreviewListener) => () => void;
+    getEgretContainer        : () => DomHostElementLike | null;
+    getTransparentTouchLayer : () => DomHostElementLike | null;
+    getUiRoot                : () => HTMLElement | null;
+    getModalRoot             : () => HTMLElement | null;
+    getLoadingLayer          : () => HTMLElement | null;
+    getLoadingText           : () => HTMLElement | null;
+    createButton             : (label: string) => HTMLButtonElement | null;
+    reloadPage               : () => void;
+    addWindowCaptureListener : (type: TransparentTouchLayerFallbackEventType, listener: () => void) => () => void;
+    getEgretHostSnapshot     : () => Stages_EgretHost.EgretHostSnapshot;
+    subscribeEgretHost       : (listener: Stages_EgretHost.EgretHostListener) => () => void;
+    getMapPreviewSnapshot    : () => UiBridges_MapPreviewBridge.MapPreviewSnapshot;
+    subscribeMapPreview      : (listener: UiBridges_MapPreviewBridge.MapPreviewListener) => () => void;
 }
+
+const _TRANSPARENT_TOUCH_FALLBACK_EVENTS: readonly TransparentTouchLayerFallbackEventType[] = [
+    "pointerup",
+    "pointercancel",
+    "blur",
+    "keydown",
+];
 
 const _defaultRuntimeAdapter: DomHostRuntimeAdapter = {
     getEgretContainer : () => (
         (typeof document !== "undefined") && (typeof document.querySelector === "function")
             ? (document.querySelector(`.${DOM_IDS.egretPlayerClass}`) as DomHostElementLike | null)
+            : null
+    ),
+    getTransparentTouchLayer : () => (
+        (typeof document !== "undefined") && (typeof document.getElementById === "function")
+            ? (document.getElementById(DOM_IDS.transparentTouchLayer) as DomHostElementLike | null)
             : null
     ),
     getUiRoot : () => (
@@ -83,14 +104,32 @@ const _defaultRuntimeAdapter: DomHostRuntimeAdapter = {
             window.location?.reload();
         }
     },
+    addWindowCaptureListener : (type, listener) => {
+        if ((typeof window === "undefined") || (typeof window.addEventListener !== "function")) {
+            return () => {};
+        }
+        window.addEventListener(type, listener, true);
+        let isRemoved = false;
+        return () => {
+            if (isRemoved) {
+                return;
+            }
+            isRemoved = true;
+            if (typeof window.removeEventListener === "function") {
+                window.removeEventListener(type, listener, true);
+            }
+        };
+    },
     getEgretHostSnapshot  : () => Stages_EgretHost.getSnapshot(),
     subscribeEgretHost    : listener => Stages_EgretHost.subscribe(listener),
     getMapPreviewSnapshot : () => UiBridges_MapPreviewBridge.getSnapshot(),
     subscribeMapPreview   : listener => UiBridges_MapPreviewBridge.subscribe(listener),
 };
 
-let _runtimeAdapter : DomHostRuntimeAdapter = _defaultRuntimeAdapter;
-let _uninstall      : (() => void) | null = null;
+let _runtimeAdapter                 : DomHostRuntimeAdapter = _defaultRuntimeAdapter;
+let _uninstall                      : (() => void) | null = null;
+const _transparentTouchCleanups     : Array<() => void> = [];
+let _transparentTouchGeneration     = 0;
 
 function _syncCanvasActive(snapshot: Stages_EgretHost.EgretHostSnapshot): void {
     const isActive = snapshot.activeRenderLeaseCount > 0;
@@ -126,6 +165,7 @@ export function install(): () => void {
         }
         isActive   = false;
         _uninstall = null;
+        disarmLegacyTransparentTouchLayer();
         unsubscribeEgretHost();
         unsubscribeMapPreview();
     };
@@ -134,6 +174,56 @@ export function install(): () => void {
     _syncCanvasActive(adapter.getEgretHostSnapshot());
     _syncMapPreviewActive(adapter.getMapPreviewSnapshot());
     return uninstall;
+}
+
+function _clearTransparentTouchFallbackListeners(): void {
+    ++_transparentTouchGeneration;
+    while (_transparentTouchCleanups.length > 0) {
+        _transparentTouchCleanups.pop()?.();
+    }
+}
+
+export function armLegacyTransparentTouchLayer(): boolean {
+    _clearTransparentTouchFallbackListeners();
+    if (UiBridges_PanelOverrideRegistry.hasOverride("CommonConfirmPanel")) {
+        disarmLegacyTransparentTouchLayer();
+        return false;
+    }
+
+    const layer = _runtimeAdapter.getTransparentTouchLayer();
+    if (layer == null) {
+        disarmLegacyTransparentTouchLayer();
+        return false;
+    }
+
+    layer.style.pointerEvents = "auto";
+    const generation = _transparentTouchGeneration;
+    for (const eventType of _TRANSPARENT_TOUCH_FALLBACK_EVENTS) {
+        const listener = (): void => {
+            if (eventType === "pointerup") {
+                void Promise.resolve().then(() => {
+                    if (generation === _transparentTouchGeneration) {
+                        disarmLegacyTransparentTouchLayer();
+                    }
+                });
+                return;
+            }
+            if (generation === _transparentTouchGeneration) {
+                disarmLegacyTransparentTouchLayer();
+            }
+        };
+        _transparentTouchCleanups.push(_runtimeAdapter.addWindowCaptureListener(eventType, listener));
+    }
+
+    return true;
+}
+
+export function disarmLegacyTransparentTouchLayer(): void {
+    _clearTransparentTouchFallbackListeners();
+    const layer = _runtimeAdapter.getTransparentTouchLayer();
+    if (layer != null) {
+        layer.style.pointerEvents = "none";
+    }
 }
 
 export function getEgretContainer(): DomHostElementLike | null {
@@ -222,5 +312,6 @@ export function setRuntimeAdapterForTest(
 export function resetForTest(): void {
     const uninstall = _uninstall;
     uninstall?.();
+    disarmLegacyTransparentTouchLayer();
     _runtimeAdapter = _defaultRuntimeAdapter;
 }

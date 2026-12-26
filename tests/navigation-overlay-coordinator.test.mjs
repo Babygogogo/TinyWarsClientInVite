@@ -101,14 +101,20 @@ test('NavigationOverlayCoordinator.install is idempotent and enforces InputGate 
     env.nav.pushOverlay({ overlayId: 'b2', panelId: 'Modal2', blocking: true })
     assert.equal(env.inputGate.getPointerBlockerCount(), 1)
 
-    // Legacy foreground panel triggers yield -> lock released immediately.
-    env.surface.setActiveLegacyForegroundPanelIds(['CommonConfirmPanel'])
+    // Legacy persistent HUD panel triggers foreground yield ONLY (not modal yield).
+    env.surface.setActiveLegacyForegroundPanelIds(['MpwTopPanel'])
+    assert.equal(env.coordinator.isModalBlockerHeld(), true)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 1)
+    assert.equal(env.kbManager.isBlocked(), true)
+
+    // Legacy modal panel triggers yield -> lock released immediately.
+    env.surface.setActiveLegacyModalPanelIds(['CommonConfirmPanel'])
     assert.equal(env.coordinator.isModalBlockerHeld(), false)
     assert.equal(env.inputGate.getPointerBlockerCount(), 0)
     assert.equal(env.kbManager.isBlocked(), false)
 
-    // Legacy panel closes -> lock automatically restored.
-    env.surface.setActiveLegacyForegroundPanelIds([])
+    // Legacy modal panel closes (persistent HUD stays open) -> lock automatically restored.
+    env.surface.setActiveLegacyModalPanelIds([])
     assert.equal(env.coordinator.isModalBlockerHeld(), true)
     assert.equal(env.inputGate.getPointerBlockerCount(), 1)
     assert.equal(env.kbManager.isBlocked(), true)
@@ -121,6 +127,8 @@ test('NavigationOverlayCoordinator.install is idempotent and enforces InputGate 
     env.surface.setMapPreviewActive(false)
     assert.equal(env.coordinator.isModalBlockerHeld(), true)
     assert.equal(env.inputGate.getPointerBlockerCount(), 1)
+
+    env.surface.setActiveLegacyForegroundPanelIds([])
 
     // Uninstall cleans up DOM listener and releases held lock.
     u1()
@@ -187,14 +195,33 @@ test('NavigationOverlayCoordinator arbitrates Escape across IME, input focus, le
     assert.equal(env.getMapPreviewCloseCount(), 1)
     assert.deepEqual(Array.from(env.nav.getOverlayStack(), e => e.overlayId), ['lower'])
 
-    // Legacy foreground panel yields completely (does not close MapPreview or overlay).
-    env.surface.setActiveLegacyForegroundPanelIds(['LegacyConfirmPanel'])
-    assert.deepEqual(env.dispatchKeydown(), { prevented: false, stopped: false })
-    assert.equal(env.getMapPreviewCloseCount(), 1)
+    // Persistent legacy HUD alone does NOT yield Escape; MapPreview still handles Escape.
+    env.surface.setActiveLegacyForegroundPanelIds(['MpwTopPanel'])
+    assert.deepEqual(env.dispatchKeydown(), { prevented: true, stopped: true })
+    assert.equal(env.getMapPreviewCloseCount(), 2)
     assert.deepEqual(Array.from(env.nav.getOverlayStack(), e => e.overlayId), ['lower'])
+
+    // Persistent legacy HUD without MapPreview still allows Escape to close React overlay.
+    env.surface.setMapPreviewActive(false)
+    assert.deepEqual(env.dispatchKeydown(), { prevented: true, stopped: true })
+    assert.equal(env.nav.getOverlayStack().length, 0)
+    assert.deepEqual(dismissed, [['m1', 'escape'], ['lower', 'escape']])
+
+    // Legacy modal panel yields Escape completely (does not close MapPreview or overlay).
+    env.nav.pushOverlay({
+      overlayId: 'lower2',
+      panelId: 'Lower2',
+      onDismiss: r => dismissed.push(['lower2', r]),
+    })
+    env.surface.setMapPreviewActive(true)
+    env.surface.setActiveLegacyModalPanelIds(['BwUnitActionsPanel'])
+    assert.deepEqual(env.dispatchKeydown(), { prevented: false, stopped: false })
+    assert.equal(env.getMapPreviewCloseCount(), 2)
+    assert.deepEqual(Array.from(env.nav.getOverlayStack(), e => e.overlayId), ['lower2'])
 
     // Clear yield flags; non-blocking non-dismissible overlay skips down to dismissible lower.
     env.surface.setActiveLegacyForegroundPanelIds([])
+    env.surface.setActiveLegacyModalPanelIds([])
     env.surface.setMapPreviewActive(false)
     env.nav.pushOverlay({
       overlayId: 'float',
@@ -204,7 +231,7 @@ test('NavigationOverlayCoordinator arbitrates Escape across IME, input focus, le
     })
     assert.deepEqual(env.dispatchKeydown(), { prevented: true, stopped: true })
     assert.deepEqual(Array.from(env.nav.getOverlayStack(), e => e.overlayId), ['float'])
-    assert.deepEqual(dismissed, [['m1', 'escape'], ['lower', 'escape']])
+    assert.deepEqual(dismissed, [['m1', 'escape'], ['lower', 'escape'], ['lower2', 'escape']])
 
     // Only non-blocking non-dismissible left -> passthrough.
     assert.deepEqual(env.dispatchKeydown(), { prevented: false, stopped: false })

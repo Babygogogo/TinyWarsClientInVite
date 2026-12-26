@@ -302,6 +302,10 @@
       layer.addEventListener("pointerdown", function (e) {
         isDown = true;
       });
+      layer.addEventListener("pointercancel", function (e) {
+        isDown = false;
+        layer.style.pointerEvents = "none";
+      });
     }
 
     {
