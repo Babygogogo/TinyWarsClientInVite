@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录引入 React + Tailwind 之前全部**确定性高、无需额外架构访谈**的前端运行时加固与双仓 WebSocket 后台保活改造方案、精确文件与行号、关键不变量、分阶段实施清单、自动化测试与真实浏览器手测要点。  
 > **对齐状态**：已于 2026-12-26 完成三仓核查并确认全部 4 项设计决策，可直接进入实施。  
-> **实施进度**：Phase 1、Phase 2 已完成并通过验证（2026-12-26）；Phase 3 待推进。
+> **实施进度**：Phase 1、Phase 2、Phase 3 已完成并通过验证（2026-12-26；涉及真实联调服、物理切标签页与非激活按键的补充手测边界见第 8 节验收记录）。
 
 ---
 
@@ -498,6 +498,27 @@ sequenceDiagram
    - 战局内聚焦一个 `<button>`（如 HUD 按钮）后按 `Space` / `Enter` 不穿透触发棋盘操作，但按 `WASD` / `Q` / `E` 仍能正常移动光标与缩放。
    - 混跑态战局内（旧常驻 HUD 打开）通过 `NavigationStore.pushOverlay` 模拟打开阻塞 React 弹窗：底层棋盘点击被 `InputGate` 拦截，按 `Escape` 可直接关闭 React 弹窗；打开旧 `BwUnitActionsPanel` 或菜单时仍交由旧面板处理。
    - 触发旧剪贴板导入/导出操作：在 `pointercancel` 或 `CommonConfirmPanel` 被 override 时，`#TransparentTouchLayer` 的 `pointer-events` 始终回到 `none`，不阻塞棋盘交互。
+
+#### Phase 3 验收记录（2026-12-26）
+- **客户端自动化全量验证**（`TinyWarsClientInVite`，基于提交 `67482a2a` / `589f06e8`）：
+  - `npm run check` (`tsc --noEmit`)：exit 0。
+  - Phase 0A 聚焦测试（12 个测试文件）：**73 / 73 pass**。
+  - `npm test`：**698 / 698 pass**。
+  - `npm run testEgretCircleRef`：**7 / 7 pass**。
+  - `npm run build` (`tsc && vite build`)：exit 0。
+  - ESLint 检查 14 个 Phase 0A 改动 TS 文件：0 新增错误（仅既有未触碰项）。
+- **服务端自动化全量验证**（`TinyWarsGameServerCs`，基于提交 `6d6e4919`）：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit 0（0 警告，0 错误）。
+  - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**65 / 65 pass**（含 `LimiterAndIdleTimeoutTests` 真实 Kestrel RFC 6455 Ping/Pong 保活、失联踢断 + `updateOnLogout` 与仅未登录空闲兜底）。
+- **Chrome DevTools 联调验证**（`http://127.0.0.1:5173`，未登录或向线上 `wss://ws_legacy.tinywars.online` 发业务流量，无应用侧 `pageerror` / `unhandledrejection`）：
+  - 启动与控制台卫生：通过（`#outLoadingLayer` 移除、Egret 登录画布正常渲染；仅预期中的离线 `wss://ws_legacy.tinywars.online/` 连接失败日志）。
+  - 音频解锁与 BGM 续播：手势前 `{ isInitialized: false, isUnlocked: false, playingBgmCode: 0, desiredBgmCode: 10000 }`；经 `Escape` 按键及鼠标点击后达到 `{ isInitialized: true, isUnlocked: true, playingBgmCode: 10000, desiredBgmCode: 10000 }`，未复现挂死（注：自动化派发 `Escape` 会置位 `userActivation.hasBeenActive = true`，严格“非激活物理按键”场景仍建议人工按真实键盘复测）。
+  - 原生 Screen Wake Lock 与显隐管线：`enable()` 后 `isEnabled() === true`、`isActive() === true`、页面 `<video>` 数量为 `0`，`disable()` 后均复位为 `false`；合成 `visibilitychange` 正确按序派发 `["GameHidden", "GameShown"]`（注：自动化切到 `about:blank` 标签页时 Chrome 未触发原生 `document.hidden = true`，物理切标签页自动重申请 Wake Lock 建议人工手测）。
+  - `Keyboard_KbManager` 分级焦点过滤与 `defaultPrevented`：通过（`<button>` 拦截 `Space`/`Enter` 但放行 `W`/`Q`/`E`/`Escape`；`<input>` 拦截 `W`/`A`/`S`/`D`/`Space`/`Enter`；`role="slider"` 拦截 `Space`/`Enter`/`ArrowUp` 但放行 `W`；捕获阶段 `preventDefault()` 拦截 `'j'` 的 `keydown`）。
+  - `CanvasSurfaceBridge` Foreground / Modal 拆分 + `InputGate` + `Escape`：通过（`LEGACY_MODAL_EXEMPT_PANEL_IDS` 共 15 项且不含 `BwUnitActionsPanel`/`BwProduceUnitPanel`；常驻 HUD 场景下 `shouldYieldOpaquePage === true`、`shouldYieldOverlayInput === false`，`InputGate` 持有且 `Escape` 关闭 React 覆盖层；叠加真实 `CommonConfirmPanel` 时 `shouldYieldOverlayInput === true`，`InputGate` 释放且 `Escape` 让位于旧弹窗）。
+  - `#TransparentTouchLayer` 防卡死：通过（`z-index: 15`、初始 `pointer-events: none`；旧模式下开启后经 `pointercancel` 复位为 `none`；`CommonConfirmPanel` 被 override 时不 arm 且直接执行回调、`pointer-events` 保持 `none`）。
+- **需在真实联调服/桌面环境补充手测的边界项**：
+  - 因当前环境未运行带 MySQL 的本地 `Twgs.MainServer` 且不应对线上 `wss://ws_legacy.tinywars.online` 执行破坏性测试，第 8.3 节第 1、2 项（已登录连接真实切后台 >35 秒无断线且时钟追平、断网/飞行模式约 35 秒内触发服务端踢断与 `updateOnLogout`）以及物理切标签页/物理非激活 `Escape` 按键留作可选的人工预发环境抽测。
 
 ---
 
