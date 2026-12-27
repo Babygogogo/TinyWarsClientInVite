@@ -1,26 +1,38 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface CJson extends $ProtoSchemaJsonBase {
+    sinceMessageId?: number | null | undefined;
 }
 
 export class C extends $ProtoSchemaBase {
-    // No member data.
+    private _sinceMessageId?: number | null | undefined;
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     public static fromJson(obj: CJson): C {
         return new C().loadJson(obj);
     }
-    public override loadJson(_obj: CJson): this {
+    public override loadJson(obj: CJson): this {
+        this.setSinceMessageId(obj.sinceMessageId);
         return this;
     }
     public override toJson(obj?: CJson): CJson {
         obj ??= ({} as CJson);
+
+        {
+            const value = this.getSinceMessageId();
+            (value != null) && (obj.sinceMessageId = value);
+        }
         return obj;
     }
 
     public override toWriter(writer = protobuf.Writer.create()): protobuf.Writer {
+        {
+            const value = this.getSinceMessageId();
+            if (value != null) {
+                writer.uint32(8).int32(value);
+            }
+        }
+
         return writer;
     }
 
@@ -34,6 +46,10 @@ export class C extends $ProtoSchemaBase {
         while (reader.pos < end) {
             const tag = reader.uint32();
             switch (tag >>> 3) {
+                case 1:
+                    msg.setSinceMessageId(reader.int32());
+                    break;
+
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -51,5 +67,13 @@ export class C extends $ProtoSchemaBase {
         return "C";
     }
 
-    // No member data accessors.
+    public checkHasSinceMessageId(): boolean {
+        return this._sinceMessageId != null;
+    }
+    public getSinceMessageId(): number | null | undefined {
+        return this._sinceMessageId;
+    }
+    public setSinceMessageId(value: number | null | undefined): void {
+        this._sinceMessageId = value;
+    }
 }
