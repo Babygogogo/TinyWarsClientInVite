@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -967,13 +968,24 @@ test('Egret_Res.ResourceConfig dynamic subkey fallback guards empty config, skip
     assert.equal(egretRes.hasRes(unregisteredKey), false)
 
     // Explicit '#' syntax resolves directly when sheet exists, and skips dynamic resolver when missing
-    assert.deepEqual({ ...config.getResourceWithSubkey(`unit_res01_ver01_json#${unitKey}`) }, {
-      r: unitRes,
-      key: 'unit_res01_ver01_json',
-      subkey: unitKey,
+    const originalResolver = config.getDynamicSubkeyResolver()
+    let dynamicResolverCalls = 0
+    config.setDynamicSubkeyResolver(key => {
+      ++dynamicResolverCalls
+      return originalResolver ? originalResolver(key) : null
     })
-    assert.equal(egretRes.hasRes(`missing_sheet#${unitKey}`), false)
-    assert.equal(config.getResourceWithSubkey(`missing_sheet#${unitKey}`), null)
+    try {
+      assert.deepEqual({ ...config.getResourceWithSubkey(`unit_res01_ver01_json#${unitKey}`) }, {
+        r: unitRes,
+        key: 'unit_res01_ver01_json',
+        subkey: unitKey,
+      })
+      assert.equal(egretRes.hasRes(`missing_sheet#${unitKey}`), false)
+      assert.equal(config.getResourceWithSubkey(`missing_sheet#${unitKey}`), null)
+      assert.equal(dynamicResolverCalls, 0)
+    } finally {
+      config.setDynamicSubkeyResolver(originalResolver)
+    }
 
     // getRes delegates subkey lookup through SheetProcessor.getData using dynamic resolution
     const fakeTexture = { id: 'tex-unit-0' }
@@ -1010,6 +1022,103 @@ test('Egret_Res.ResourceConfig dynamic subkey fallback guards empty config, skip
     resManager.resetForTest()
     config.setDynamicSubkeyResolver(null)
     egretRes.getHost().remove(unitRes)
+    config.config = undefined
+  }
+})
+
+test('Egret_Res + ResManager parse real slim default.res.json via LegacyResourceConfigProcessor and resolve board, distinct res02_ver00, and AllSkins static keys', async () => {
+  const load = await loadBoardInternalModules()
+  const [egretRes, egretProcessor, resManager] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Res.ts')),
+    load(path.join(srcDir, 'egret', 'Processor.ts')),
+    load(path.join(srcDir, 'ResManager.ts')),
+  ])
+  const config = egretRes.getConfig()
+  const realDefaultResData = JSON.parse(
+    readFileSync(path.join(srcDir, 'assets', 'resource', 'default.res.json'), 'utf8'),
+  )
+
+  resManager.setRuntimeAdapterForTest({
+    registerVersionController: () => {},
+    loadConfig: async () => {
+      config.config = {
+        alias: {},
+        groups: {},
+        resourceRoot: 'resource/',
+        mergeSelector: null,
+        fileSystem: null,
+        loadGroup: [],
+      }
+      await egretProcessor.ResProcessorHelper.getLegacyResourceConfigProcessor().onLoadStart(
+        {
+          load: async () => realDefaultResData,
+          save: () => {},
+        },
+        {
+          name: 'default.res.json',
+          url: 'default.res.json',
+          type: 'legacyResourceConfig',
+          root: 'resource/',
+        },
+      )
+    },
+  })
+
+  try {
+    await resManager.ensureConfigLoaded()
+    assert.equal(typeof config.getDynamicSubkeyResolver(), 'function')
+
+    assert.equal(
+      config.config.fileSystem.getFile('tileObject_res02_ver00_json')?.url,
+      'assets/texture/tileObject/tileObject_res02_ver00.json',
+    )
+    assert.equal(
+      config.config.fileSystem.getFile('tileDecoration_res02_ver00_json')?.url,
+      'assets/texture/tileDecoration/tileDecoration_res02_ver00.json',
+    )
+
+    const expectedCases = [
+      // All 10 standard board prefixes across res01/res02 x ver00/ver01 (including distinct res02_ver00 sheets)
+      ['tileBase_res01_ver00_theme00_type01_state00_shape00_skin00_frame00', 'tileBase_res01_ver00_json'],
+      ['tileDecoration_res02_ver00_theme00_type01_state00_shape01_skin00_frame00', 'tileDecoration_res02_ver00_json'],
+      ['tileObject_res02_ver00_theme00_type15_state00_shape00_skin01_frame00', 'tileObject_res02_ver00_json'],
+      ['tileBuff_res02_ver00_type0001_state00', 'tileObject_res02_ver00_json'],
+      ['unit_res01_ver01_type00_state00_act00_skin01_frame00', 'unit_res01_ver01_json'],
+      ['unitBuff_res02_ver01_type01_state00', 'unit_res02_ver01_json'],
+      ['unitHp_res01_ver00_type05_state00', 'unit_res01_ver00_json'],
+      ['unitYellowHp_res02_ver01_type05_state00', 'unit_res02_ver01_json'],
+      ['unitPromotion_res01_ver01_type02_state00_skin01', 'unit_res01_ver01_json'],
+      ['unitState_res02_ver00_type01_state00_skin01', 'unit_res02_ver00_json'],
+      // AllSkins.json cross-version & legacy static references
+      ['v01_c03_t99_s02_f01', 'unit_res01_ver01_json'],
+      ['v01_c03_t99_s02_f02', 'unit_res01_ver01_json'],
+      ['v01_c03_t99_s02_f03', 'unit_res01_ver01_json'],
+      ['tileObject_res01_ver00_theme00_type17_state00_shape00_skin00_frame00', 'tileObject_res01_ver00_json'],
+      ['unit_res01_ver00_type01_state00_act00_skin01_frame01', 'unit_res01_ver00_json'],
+      ['unit_res01_ver01_type06_state00_act00_skin01_frame00', 'unit_res01_ver01_json'],
+      ['tileObject_res01_ver01_theme00_type16_state00_shape00_skin01_frame01', 'tileObject_res01_ver01_json'],
+      // Legacy v00_* and non-board UI assets
+      ['v00_c03_t99_s02_f01', 'unit_res01_ver00_json'],
+      ['c04_t03_s01_f01', 'common_json'],
+      ['coHead0000', 'coHead_json'],
+      ['bg_002', 'bg_002'],
+    ]
+
+    for (const [key, expectedResourceKey] of expectedCases) {
+      assert.equal(egretRes.hasRes(key), true, `Expected Egret_Res.hasRes(${key}) to be true`)
+      const resolved = config.getResourceWithSubkey(key)
+      assert.ok(resolved, `Expected getResourceWithSubkey(${key}) to resolve`)
+      assert.equal(resolved.key, expectedResourceKey, `Unexpected resource key for ${key}`)
+      assert.equal(resolved.subkey, expectedResourceKey === key ? '' : key, `Unexpected subkey for ${key}`)
+    }
+
+    resManager.resetForTest()
+    assert.equal(config.getDynamicSubkeyResolver(), null)
+    assert.equal(egretRes.hasRes('tileObject_res02_ver00_theme00_type15_state00_shape00_skin01_frame00'), false)
+    assert.equal(egretRes.hasRes('tileDecoration_res02_ver00_theme00_type01_state00_shape01_skin00_frame00'), false)
+  } finally {
+    resManager.resetForTest()
+    config.setDynamicSubkeyResolver(null)
     config.config = undefined
   }
 })

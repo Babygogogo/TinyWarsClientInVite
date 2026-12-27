@@ -390,3 +390,29 @@ function _resolveSheetTargetForKey(key: string): ResolvedSheetTarget | null {
    - 分别验证 `Legacy`（`res01`）与 `Modern`（`res02`）以及 `V0` / `V1` 纹理版本切换下的战局棋盘渲染（重点确认 `Modern + V0` 的 `tileObject` 与 `tileDecoration` 均正常显示、零丢失）；
    - 打开 `BwUnitListPanel`（校验静态引用的 `v01_c03_t99_s02_f01..03`）与 `BwDamagePreviewPanel`（校验静态引用的 `tileObject_res01_ver00_*`）；
    - 验证 `MapThumbnailRenderer` 缩略图与全屏交互式地图预览（`MapPreviewHost`）渲染正常且控制台零报错。
+
+---
+
+### Phase 3 验收记录（2026-12-27）
+
+- **前置基线提交**：Phase 1 `5390c259`、Phase 2 `ac0a19a5`（`TinyWarsClientInVite`）与 `d795bbefb`（`TinyWarsExternals`），`src/assets/resource/default.res.json` 已瘦身为 **47,512 B**（118 条资源、116 张图集、磁盘共 74,882 帧）。
+- **Phase 3 落地文件**：
+  - [tests/visual-assets-sprite-manifest.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/visual-assets-sprite-manifest.test.mjs)：新增瘦身清单全量防漂移守卫（`< 100 KiB`、唯一非空 `name`、`tileObject_res02_ver00_json` / `tileDecoration_res02_ver00_json` 路径核验、零显式标准棋盘 `subkeys`、16 张棋盘图集仅 `unit_res01_ver00_json` / `unit_res01_ver01_json` 各保留 96 个 `v00_`/`v01_` 键、磁盘 116 张图集 1:1 对齐及 74,882 帧 100% 精确解析零重名、`AllSkins.json` 7 个跨版本/遗留静态引用解析、真实清单脏 key 警告并返回 `null`）与跨仓 `BOARD_SPRITE_KEY_REGEX` / `STANDARD_BOARD_KEY_REGEX` 源码一致性守卫。
+  - [tests/visual-assets-icon-layers.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/visual-assets-icon-layers.test.mjs)：更新 L548 测试标题与注释，补齐 `res02_ver00` 5 层 `sheetName` 精确断言（`base` → `tileBase_res02_ver00_json`、`decoration` → `tileDecoration_res02_ver00_json`、`object`/`buff` → `tileObject_res02_ver00_json`、`highlight` → `uncompressed_json`）。
+  - [tests/egret-host.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/egret-host.test.mjs)：补充显式 `#` 语法跳过动态 resolver（调用次数 `0`）断言，并新增真实瘦身 `default.res.json` 经 `LegacyResourceConfigProcessor` 解析后配合 `ResManager` 校验 10 个标准棋盘前缀、区分 `tileObject_res02_ver00_json` 与 `tileDecoration_res02_ver00_json`、`AllSkins.json` 静态引用、`v00_c03_t99_s02_f01`、非棋盘 UI 资源及 `resetForTest()` 清理单测。
+  - 规则与技能文档：[TinyWarsExternals/AGENTS.md](file:///d:/Project/TinyWars/TinyWarsExternals/AGENTS.md)、[TinyWarsClientInVite/AGENTS.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/AGENTS.md) 与 [SKILL.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/.agents/skills/tinywars-proto-config-pipeline/SKILL.md)（未修改任何根 `README.md`）。
+- **全量自动化验证**：
+  - `npm run check` (`tsc --noEmit`)：exit `0`。
+  - `npm test`：首轮 729 / 731 通过（新加测试的两处 fixture 预期笔误：`v00_c03_t99_s01_f00` → `v00_c03_t99_s02_f01`、`common_json` → `uncompressed_json`；116 张图集 74,882 帧防漂移守卫与跨仓正则同步守卫首轮即通过）；修正后复跑 `tests/egret-host.test.mjs` 与 `tests/visual-assets-icon-layers.test.mjs` **14 / 14 pass**（合计 **731 / 731 pass**，0 fail / 0 skipped）。
+  - `npm run testEgretCircleRef`：**7 / 7 pass**。
+  - ESLint：`src/visualAssets/SpriteManifest.ts` 与 `src/ResManager.ts` 零报错零告警；`src/egret/Res.ts` 存在 5 处**存量** `object-shorthand` 报错（L1126–1141 `ResHelper.getHost()`，非 Phase 1 改动范围，未修改 `src/`）。
+  - `npm run build`（Vite `8.3.4`，耗时 `1.40s`，零循环 chunk 告警）：产出 `dist/assets/default.res-Bs0kwCB1.json` **47,512 B 原始 / 5,335 B gzip**。
+- **真实浏览器验收**（`chrome-devtools-local` MCP）：
+  - **Production Preview (`http://127.0.0.1:4173/`)**：`default.res-Bs0kwCB1.json` 仅请求 **1 次**（HTTP `200`，`decodedBodySize: 47,512 B`，`encodedBodySize: 5,335 B`，`transferSize: 5,635 B`，`duration: 3 ms`）；`#outLoadingLayer` 正常移除，登录页截图渲染完整；控制台仅预期离线 `wss://ws_legacy.tinywars.online/` 握手失败。
+  - **Dev (`http://127.0.0.1:5173/`)**：
+    1. **Legacy (`res01`) + `V0`/`V1` 实时切换**：`default.res.json` 由 `ResManager` 加载一次；`MeWar` 挂载后 `V0`（`unitVer00: 2`, `tileObjVer00: 5`, `tileBaseVer00: 300`, `tileDecoVer00: 20`, `brokenCount: 0`）与切换 `V1` 后（`unitVer01: 2`, `tileObjVer01: 5`, `tileBaseVer01: 300`, `tileDecoVer01: 20`, `brokenCount: 0`）均正常加载并经截图确认棋盘锐利无丢失。
+    2. **`BwUnitListPanel`、`BwDamagePreviewPanel` 与 `AllSkins.json` 静态引用**：两面板均正常打开（`panelBrokenCount: 0` / `dmgBrokenCount: 0`）并经截图检查；全部 7 个静态引用（`v01_c03_t99_s02_f01..03` `10×12`、`tileObject_res01_ver00_theme00_type17_state00_shape00_skin00_frame00` `24×48`、`unit_res01_ver00_type01_state00_act00_skin01_frame01` `36×36`、`unit_res01_ver01_type06_state00_act00_skin01_frame00` `36×36`、`tileObject_res01_ver01_theme00_type16_state00_shape00_skin01_frame01` `24×48`）经 `Egret_Res.getResAsync` 全部命中有效纹理。
+    3. **`MapThumbnailRenderer` 与 `MapPreviewHost`**：`(Dor/res01, V0/V1)` 与 `(Trilogy/res02, V0/V1)` 全部 4 组缩略图均返回 `300×240` blob URL，Network 确认 `tileObject_res02_ver00.json` 与 `tileDecoration_res02_ver00.json`（含 `.webp`）各自 HTTP `200`；`MapPreviewHost` 打开（`isOpen: true, isReady: true`）、旋转（`0 -> 1`）、复位（`1 -> 0`）与关闭（`isOpen: false`）均正常并经截图确认。
+    4. **Modern / Trilogy (`res02`) 棋盘与显式 `Modern + V0 (res02 + ver00)`**：`48×48` 网格 `res02_ver01` 棋盘正常渲染（含 `8` HP 徽章、建筑、海岸、单位，截图已确认）；`Egret_Res.getConfig().config.fileSystem` 中 `tileObject_res02_ver00_json` 与 `tileDecoration_res02_ver00_json` 指向各自独立路径；5 组 `res02_ver00` key（`tileObject`/`tileBuff`/`tileDecoration`/`tileBase`/`unit`）经 `Egret_Res.getResAsync` 与真实 `Ui_Components_UiImage.UiImage.loadSource` 全部解析为有效且尺寸完全一致的纹理（`48×96`、`14×14`、`48×48`、`48×48`、`72×72`）。
+    5. **备注**：测试脚本初次构建 `Trilogy` 单位时漏设 `currentHp`（默认 `0`），产生预期的 `unitHp_res02_ver01_type00_state00` 报错（该图集仅含 HP `1..9`）；补设 `currentHp`（`100`/`80`）后 `res02_ver01` 全部贴图与截图均正常（仅复用池中残留上次 `0` HP 调试用 `_source` 字段）。业务链路无任何新增运行时错误。
+- **清理与卫生**：已关闭测试标签页并停止 `vite preview`、`vite` 后台进程；未改动 `src/` 或根 `README.md`；未在仓库内遗留临时文件；未执行 `git stage` / `git commit`。

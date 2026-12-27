@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -657,4 +657,158 @@ test('slim manifest falls back to board rules, enforces explicit precedence, iso
   } finally {
     manifest.resetForTest()
   }
+})
+
+function collectJsonFilesRelativeToResource(resourceRoot, currentDir = path.join(resourceRoot, 'assets', 'texture')) {
+  const results = []
+  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+    const fullPath = path.join(currentDir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...collectJsonFilesRelativeToResource(resourceRoot, fullPath))
+    } else if (entry.name.endsWith('.json')) {
+      results.push(path.relative(resourceRoot, fullPath).split(path.sep).join('/'))
+    }
+  }
+  return results.sort()
+}
+
+test('real slim default.res.json passes size/uniqueness/drift guards across all 116 sheets and 74,882 frames', async () => {
+  const resourceRoot = path.join(assetsDir, 'resource')
+  const defaultResPath = path.join(resourceRoot, 'default.res.json')
+  const rawText = readFileSync(defaultResPath, 'utf8')
+  const bytes = Buffer.byteLength(rawText, 'utf8')
+  assert.ok(bytes > 0 && bytes < 100 * 1024, `Expected slim default.res.json < 100 KiB, got ${bytes} bytes`)
+
+  const defaultResConfig = JSON.parse(rawText)
+  assert.ok(Array.isArray(defaultResConfig.resources) && defaultResConfig.resources.length > 0)
+
+  const seenNames = new Map()
+  for (let i = 0; i < defaultResConfig.resources.length; ++i) {
+    const entry = defaultResConfig.resources[i]
+    assert.ok(entry && typeof entry.name === 'string' && entry.name.length > 0 && entry.name === entry.name.trim(), `Invalid name at index ${i}`)
+    assert.equal(seenNames.has(entry.name), false, `Duplicate resource name "${entry.name}" for "${entry.url}" (already used by "${seenNames.get(entry.name)}")`)
+    seenNames.set(entry.name, entry.url)
+  }
+
+  assert.equal(seenNames.get('tileObject_res02_ver00_json'), 'assets/texture/tileObject/tileObject_res02_ver00.json')
+  assert.equal(seenNames.get('tileDecoration_res02_ver00_json'), 'assets/texture/tileDecoration/tileDecoration_res02_ver00.json')
+
+  const { manifest, warnings } = await loadManifestWithSpy()
+  const { transport } = createFsTransport()
+  manifest.setAssetTransport(transport)
+
+  try {
+    assert.equal(await manifest.ensureInitialized(), true)
+
+    // Zero explicit standard board subkeys anywhere in the slim manifest
+    const explicitStandardBoardKeys = []
+    for (const entry of defaultResConfig.resources) {
+      if (typeof entry.subkeys === 'string') {
+        for (const rawKey of entry.subkeys.split(',')) {
+          const subkey = rawKey.trim()
+          if (subkey.length > 0 && manifest.isStandardBoardSpriteKey(subkey)) {
+            explicitStandardBoardKeys.push(`${entry.name}:${subkey}`)
+          }
+        }
+      }
+    }
+    assert.deepEqual(explicitStandardBoardKeys, [], `Found explicit standard board subkeys:\n${explicitStandardBoardKeys.slice(0, 20).join('\n')}`)
+
+    // Exactly 16 board sheets; only unit_res01_ver00_json (96 v00_*) and unit_res01_ver01_json (96 v01_*) keep non-standard subkeys
+    const boardSheetRegex = /^assets\/texture\/(unit|tileBase|tileObject|tileDecoration)\//
+    const boardEntries = defaultResConfig.resources.filter(entry => boardSheetRegex.test(entry.url))
+    assert.equal(boardEntries.length, 16)
+    for (const entry of boardEntries) {
+      if (entry.name === 'unit_res01_ver00_json' || entry.name === 'unit_res01_ver01_json') {
+        const expectedPrefix = entry.name === 'unit_res01_ver00_json' ? 'v00_' : 'v01_'
+        const subkeys = typeof entry.subkeys === 'string'
+          ? entry.subkeys.split(',').map(k => k.trim()).filter(Boolean)
+          : []
+        assert.equal(subkeys.length, 96, `Expected 96 legacy subkeys in ${entry.name}, got ${subkeys.length}`)
+        assert.ok(subkeys.every(k => k.startsWith(expectedPrefix)), `Expected all legacy subkeys in ${entry.name} to start with ${expectedPrefix}`)
+      } else {
+        assert.equal(entry.subkeys, undefined, `Expected board sheet ${entry.name} to omit subkeys`)
+      }
+    }
+
+    // 1:1 set equality between manifest sheet entries and disk JSON files under assets/texture
+    const sheetEntries = defaultResConfig.resources.filter(entry => entry.type === 'sheet')
+    assert.ok(sheetEntries.length >= 116, `Expected at least 116 sheets, got ${sheetEntries.length}`)
+    const diskJsonUrls = collectJsonFilesRelativeToResource(resourceRoot)
+    const manifestSheetUrls = sheetEntries.map(entry => entry.url).sort()
+    assert.deepEqual(manifestSheetUrls, diskJsonUrls)
+
+    // Full scan across all 116 sheet JSONs and 74,882 frames
+    let totalFrames = 0
+    const seenFrameOwner = new Map()
+    const dupFrames = []
+    const mismatches = []
+    for (const entry of sheetEntries) {
+      const sheetJson = JSON.parse(readFileSync(path.join(resourceRoot, entry.url), 'utf8'))
+      const frameKeys = Object.keys(sheetJson.frames || {})
+      totalFrames += frameKeys.length
+      for (const frameKey of frameKeys) {
+        const previousOwner = seenFrameOwner.get(frameKey)
+        if (previousOwner !== undefined) {
+          dupFrames.push(`${frameKey} (${previousOwner} vs ${entry.name})`)
+        } else {
+          seenFrameOwner.set(frameKey, entry.name)
+        }
+        const exists = manifest.hasKey(frameKey)
+        const resolvedSheet = manifest.getSheetNameForKey(frameKey)
+        if (!exists || resolvedSheet !== entry.name) {
+          mismatches.push(`${frameKey}: expected=${entry.name}, hasKey=${exists}, actual=${resolvedSheet}`)
+        }
+      }
+    }
+    assert.ok(totalFrames >= 74882, `Expected at least 74,882 frames, got ${totalFrames}`)
+    assert.deepEqual(dupFrames, [], `Duplicate frame keys:\n${dupFrames.slice(0, 20).join('\n')}`)
+    assert.deepEqual(mismatches, [], `Manifest resolution mismatches:\n${mismatches.slice(0, 20).join('\n')}`)
+
+    // AllSkins.json cross-version and legacy static references resolve to frozen sheetFrame descriptors
+    const allSkinsStaticRefs = [
+      ['v01_c03_t99_s02_f01', 'unit_res01_ver01_json'],
+      ['v01_c03_t99_s02_f02', 'unit_res01_ver01_json'],
+      ['v01_c03_t99_s02_f03', 'unit_res01_ver01_json'],
+      ['tileObject_res01_ver00_theme00_type17_state00_shape00_skin00_frame00', 'tileObject_res01_ver00_json'],
+      ['unit_res01_ver00_type01_state00_act00_skin01_frame01', 'unit_res01_ver00_json'],
+      ['unit_res01_ver01_type06_state00_act00_skin01_frame00', 'unit_res01_ver01_json'],
+      ['tileObject_res01_ver01_theme00_type16_state00_shape00_skin01_frame01', 'tileObject_res01_ver01_json'],
+    ]
+    for (const [key, expectedSheet] of allSkinsStaticRefs) {
+      assert.equal(manifest.hasKey(key), true, `Expected AllSkins ref ${key} to exist`)
+      assert.equal(manifest.getSheetNameForKey(key), expectedSheet)
+      const descriptor = await manifest.resolveSpriteAsync(key)
+      assert.ok(descriptor, `Expected descriptor for ${key}`)
+      assert.equal(descriptor.kind, 'sheetFrame')
+      assert.equal(descriptor.sheetName, expectedSheet)
+      assert.equal(Object.isFrozen(descriptor), true)
+    }
+
+    // Dirty board key on real manifest reports hit via rule, then warns and returns null after loading sheet
+    const dirtyKey = 'unit_res01_ver01_nonexistent_frame'
+    assert.equal(manifest.hasKey(dirtyKey), true)
+    assert.equal(manifest.getSheetNameForKey(dirtyKey), 'unit_res01_ver01_json')
+    const warningsBeforeDirty = warnings.length
+    assert.equal(await manifest.resolveSpriteAsync(dirtyKey), null)
+    assert.ok(warnings.length > warningsBeforeDirty)
+  } finally {
+    manifest.resetForTest()
+  }
+})
+
+test('BOARD_SPRITE_KEY_REGEX stays in sync with upstream defaultResUpdater STANDARD_BOARD_KEY_REGEX', () => {
+  const clientSource = readFileSync(path.join(srcDir, 'visualAssets', 'SpriteManifest.ts'), 'utf8')
+  const clientMatch = /const\s+BOARD_SPRITE_KEY_REGEX\s*=\s*(\/[^\r\n]+\/[gimsuy]*)\s*;/.exec(clientSource)
+  assert.ok(clientMatch, 'Failed to locate BOARD_SPRITE_KEY_REGEX in SpriteManifest.ts')
+
+  const upstreamPath = path.resolve(root, '..', 'TinyWarsExternals', 'utils', 'UiSkinGenerator', 'utils', 'defaultResUpdater', 'index.js')
+  if (!existsSync(upstreamPath)) {
+    return
+  }
+
+  const upstreamSource = readFileSync(upstreamPath, 'utf8')
+  const upstreamMatch = /const\s+STANDARD_BOARD_KEY_REGEX\s*=\s*(\/[^\r\n]+\/[gimsuy]*)\s*;/.exec(upstreamSource)
+  assert.ok(upstreamMatch, 'Failed to locate STANDARD_BOARD_KEY_REGEX in defaultResUpdater/index.js')
+  assert.equal(upstreamMatch[1], clientMatch[1])
 })

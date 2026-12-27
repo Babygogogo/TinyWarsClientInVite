@@ -545,7 +545,7 @@ test('VisualAssets_UnitIconLayers builds exact 4-layer geometry, flip rules, fla
   assert.equal(fromCurrent.layers[0].spriteKey, 'unit_res02_ver01_type01_state00_act00_skin01_frame00')
 })
 
-test('IconLayerResolver batches sheet loads and EVERY generated tile/unit key exists in real default.res.json and sheet JSONs (including res02_ver00 duplicate name)', async () => {
+test('IconLayerResolver batches sheet loads and EVERY generated tile/unit key resolves via slim default.res.json and sheet JSONs (with distinct res02_ver00 sheets)', async () => {
   const {
     manifest,
     tileLayers,
@@ -578,7 +578,7 @@ test('IconLayerResolver batches sheet loads and EVERY generated tile/unit key ex
   const unloaded = layerResolver.getLoadedSpriteLayers(sampleTile.layers)
   assert.ok(unloaded.every(entry => entry.sprite === null))
 
-  // Resolve real res02_ver00 tile layers (exercises duplicate sheet name tileObject_res02_ver00_json!)
+  // Resolve real res02_ver00 tile layers (tileObject_res02_ver00_json and tileDecoration_res02_ver00_json are distinct sheets via board rules)
   const resolvedTile = await layerResolver.resolveSpriteLayersAsync(sampleTile.layers)
   assert.equal(resolvedTile.length, 5)
   for (const entry of resolvedTile) {
@@ -593,6 +593,16 @@ test('IconLayerResolver batches sheet loads and EVERY generated tile/unit key ex
   // Confirm BOTH tileObject_res02_ver00.json AND tileDecoration_res02_ver00.json were fetched once each
   assert.equal(fetchCounts.get('/virtual/resource/assets/texture/tileObject/tileObject_res02_ver00.json'), 1)
   assert.equal(fetchCounts.get('/virtual/resource/assets/texture/tileDecoration/tileDecoration_res02_ver00.json'), 1)
+  const expectedRes02Ver00Sheets = {
+    base: 'tileBase_res02_ver00_json',
+    decoration: 'tileDecoration_res02_ver00_json',
+    object: 'tileObject_res02_ver00_json',
+    buff: 'tileObject_res02_ver00_json',
+    highlight: 'uncompressed_json',
+  }
+  for (const entry of resolvedTile) {
+    assert.equal(entry.sprite.sheetName, expectedRes02Ver00Sheets[entry.layer.kind], `Unexpected sheetName for layer ${entry.layer.kind}`)
+  }
 
   // Unknown key degrades to sprite: null without throwing
   const withUnknown = await layerResolver.resolveSpriteLayersAsync([{ spriteKey: 'definitely_nonexistent_key_xyz' }])
