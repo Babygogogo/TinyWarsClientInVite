@@ -42,6 +42,7 @@ const BOUNDARY_EXACT = new Set([
   'src/replayWar/Types.ts',
   'src/uiBridges/AppUiBridge.ts',
   'src/uiBridges/WarUiBridge.ts',
+  'src/uiBridges/PanelOpenDataMap.ts',
   'src/uiBridges/PanelOverrideRegistry.ts',
   'src/uiBridges/BoardCameraBridge.ts',
   'src/uiBridges/BoardViewFactory.ts',
@@ -82,6 +83,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
     'showFloatText',
     'UiBridges_AppUiBridge',
     'UiBridges_WarUiBridge',
+    'UiBridges_PanelOpenDataMap',
     'UiBridges_PanelOverrideRegistry',
     'UiBridges_BoardCameraBridge',
     'UiBridges_BoardViewFactory',
@@ -207,6 +209,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/visualAssets/IconLayerResolver.ts'), 'Expected src/visualAssets/IconLayerResolver.ts to be scanned')
   assert.ok(matchedFiles.has('src/visualAssets/MapThumbnailRenderer.ts'), 'Expected src/visualAssets/MapThumbnailRenderer.ts to be scanned')
   assert.ok(matchedFiles.has('src/uiBridges/CanvasSurfaceBridge.ts'), 'Expected src/uiBridges/CanvasSurfaceBridge.ts to be scanned')
+  assert.ok(matchedFiles.has('src/uiBridges/PanelOpenDataMap.ts'), 'Expected src/uiBridges/PanelOpenDataMap.ts to be scanned')
   assert.ok(matchedFiles.has('src/uiBridges/BoardViewFactory.ts'), 'Expected src/uiBridges/BoardViewFactory.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationTypes.ts'), 'Expected src/appSessions/NavigationTypes.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/SessionDraftStore.ts'), 'Expected src/appSessions/SessionDraftStore.ts to be scanned')

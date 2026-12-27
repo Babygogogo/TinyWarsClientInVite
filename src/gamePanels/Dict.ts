@@ -366,6 +366,7 @@ import {
     WatchWar_View_WwOngoingWarsPanel,
     WatchWar_View_WwSearchWarPanel,
     UiBridges_PanelOverrideRegistry,
+    type UiBridges_PanelOpenDataMap,
     type GamePanels_Types,
 } from "../internalLegacy.ts";
 
@@ -772,11 +773,37 @@ export type PanelOpenDataMap = {
     [K in PanelId]: DictType[K] extends GamePanels_Types.PanelConfig<infer T> ? T : never;
 };
 
+type _PanelConfigData<C> = C extends GamePanels_Types.PanelConfig<infer T> ? T : never;
+type _NonVoidKeys<T> = keyof Exclude<T, void>;
+type _AreMutuallyAssignable<A, B> =
+    [A] extends [B]
+        ? ([B] extends [A]
+            ? ([_NonVoidKeys<A>] extends [_NonVoidKeys<B>]
+                ? ([_NonVoidKeys<B>] extends [_NonVoidKeys<A>] ? true : false)
+                : false)
+            : false)
+        : false;
+type _CheckKnownPanelIdsInDict<T extends PanelId> = T;
+type _MismatchedKnownPanels = {
+    [K in UiBridges_PanelOpenDataMap.KnownPanelId]:
+        _AreMutuallyAssignable<_PanelConfigData<DictType[K]>, UiBridges_PanelOpenDataMap.KnownPanelOpenDataMap[K]> extends true
+            ? never
+            : K;
+}[UiBridges_PanelOpenDataMap.KnownPanelId];
+type _AssertNoKnownPanelMismatch<T extends never> = T;
+export type KnownPanelOpenDataDriftGuard = [
+    _CheckKnownPanelIdsInDict<UiBridges_PanelOpenDataMap.KnownPanelId>,
+    _AssertNoKnownPanelMismatch<_MismatchedKnownPanels>,
+];
+
 export function registerPanelOverride<K extends PanelId>(
     panelId : K,
     handler : UiBridges_PanelOverrideRegistry.PanelOverrideHandler<PanelOpenDataMap[K]>,
 ): () => void {
-    return UiBridges_PanelOverrideRegistry.registerOverride(panelId, handler);
+    return UiBridges_PanelOverrideRegistry.registerOverride(
+        panelId as string,
+        handler as UiBridges_PanelOverrideRegistry.PanelOverrideHandler<unknown>,
+    );
 }
 
 let _dict: DictType;

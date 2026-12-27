@@ -1,3 +1,7 @@
+import type { UiBridges_PanelOpenDataMap } from "../internal.ts";
+
+export type AnyPanelId = UiBridges_PanelOpenDataMap.KnownPanelId | (string & {});
+
 export interface PanelOverrideContext {
     panelId      : string;
     layer        : number;
@@ -34,9 +38,17 @@ function _emitChange(event: PanelOverrideChangeEvent): void {
     }
 }
 
-export function registerOverride<T = unknown>(
-    panelId : string,
+export function registerOverride<K extends UiBridges_PanelOpenDataMap.KnownPanelId>(
+    panelId : K,
+    handler : PanelOverrideHandler<UiBridges_PanelOpenDataMap.KnownPanelOpenDataMap[K]>,
+): () => void;
+export function registerOverride<T = unknown, P extends string = string>(
+    panelId : P extends UiBridges_PanelOpenDataMap.KnownPanelId ? never : P,
     handler : PanelOverrideHandler<T>,
+): () => void;
+export function registerOverride(
+    panelId : string,
+    handler : PanelOverrideHandler<never>,
 ): () => void {
     if (_overrideMap.has(panelId)) {
         throw new Error(`PanelOverrideRegistry.registerOverride() duplicate override for panelId: ${panelId}.`);
@@ -66,7 +78,7 @@ export function registerOverride<T = unknown>(
     };
 }
 
-export function unregisterOverride(panelId: string): boolean {
+export function unregisterOverride(panelId: AnyPanelId): boolean {
     if (!_overrideMap.has(panelId)) {
         return false;
     }
@@ -79,11 +91,11 @@ export function unregisterOverride(panelId: string): boolean {
     return true;
 }
 
-export function getOverride(panelId: string): PanelOverrideHandler<unknown> | null {
+export function getOverride(panelId: AnyPanelId): PanelOverrideHandler<unknown> | null {
     return _overrideMap.get(panelId)?.handler ?? null;
 }
 
-export function hasOverride(panelId: string): boolean {
+export function hasOverride(panelId: AnyPanelId): boolean {
     return _overrideMap.has(panelId);
 }
 
