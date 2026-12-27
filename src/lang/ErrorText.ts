@@ -782,4 +782,8 @@ export const ErrorText: { [errorCode: number]: string[] } = {
         `无法获取该天赋：额外 CO 技能数量将超出上限（100）。`,
         `Cannot acquire this talent: additional CO skills would exceed the limit (100).`,
     ],
+    [Utils_ServerErrorCode.ServerErrorCode.Common_BatchRequestInvalid_0000] : [
+        `批量请求参数无效或超出单次上限。`,
+        `Invalid batch request parameters or batch size limit exceeded.`,
+    ],
 };

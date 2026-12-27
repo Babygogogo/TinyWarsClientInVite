@@ -18477,6 +18477,7 @@ export const ServerErrorCode = {
     ExeUserLoginBySessionToken_0001 : 18474,
     ExeUserLoginBySessionToken_0002 : 18475,
     GrainUser_ExeUserLoginBySessionToken_0000 : 18476,
+    Common_BatchRequestInvalid_0000 : 18477,
 } as const;
 
 export type ServerErrorCode = typeof ServerErrorCode[keyof typeof ServerErrorCode];

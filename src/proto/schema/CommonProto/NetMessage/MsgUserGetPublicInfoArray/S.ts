@@ -1,21 +1,22 @@
 import protobuf from "protobufjs/minimal.js";
 import { ProtoSchemaBase as $ProtoSchemaBase, type ProtoSchemaJsonBase as $ProtoSchemaJsonBase } from "../../../$runtime.js";
+import { UserPublicInfo as $Message$CommonProto$User$UserPublicInfo, type UserPublicInfoJson as $Json$CommonProto$User$UserPublicInfo } from "../../User/UserPublicInfo.js";
 
 export interface SJson extends $ProtoSchemaJsonBase {
     errorCode?: number | null | undefined;
-    userIdArray: number[];
+    infoArray: $Json$CommonProto$User$UserPublicInfo[];
 }
 
 export class S extends $ProtoSchemaBase {
     private _errorCode?: number | null | undefined;
-    private _userIdArray: number[] = [];
+    private _infoArray: $Message$CommonProto$User$UserPublicInfo[] = [];
 
     public static fromJson(obj: SJson): S {
         return new S().loadJson(obj);
     }
     public override loadJson(obj: SJson): this {
         this.setErrorCode(obj.errorCode);
-        this.setUserIdArray(obj.userIdArray?.concat() ?? []);
+        this.setInfoArray(obj.infoArray?.map(v => $Message$CommonProto$User$UserPublicInfo.fromJson(v)) ?? []);
         return this;
     }
     public override toJson(obj?: SJson): SJson {
@@ -27,7 +28,7 @@ export class S extends $ProtoSchemaBase {
         }
 
         {
-            obj.userIdArray = this.getUserIdArray().concat();
+            obj.infoArray = this.getInfoArray().map(v => v.toJson());
         }
         return obj;
     }
@@ -41,14 +42,12 @@ export class S extends $ProtoSchemaBase {
         }
 
         {
-            const value = this.getUserIdArray();
+            const value = this.getInfoArray();
             const length = value.length;
             if (length) {
-                writer.uint32(18).fork();
                 for (let i = 0; i < length; ++i) {
-                    writer.int32(value[i]!);
+                    value[i]!.toWriter(writer.uint32(18).fork()).ldelim();
                 }
-                writer.ldelim();
             }
         }
 
@@ -71,15 +70,8 @@ export class S extends $ProtoSchemaBase {
 
                 case 2:
                     {
-                        const arr = msg._userIdArray;
-                        if ((tag & 7) === 2) {
-                            const end2 = reader.uint32() + reader.pos;
-                            while (reader.pos < end2) {
-                                arr.push(reader.int32());
-                            }
-                        } else {
-                            arr.push(reader.int32());
-                        }
+                        const arr = msg._infoArray;
+                        arr.push($Message$CommonProto$User$UserPublicInfo.decode(reader, reader.uint32()));
                     }
                     break;
 
@@ -110,10 +102,10 @@ export class S extends $ProtoSchemaBase {
         this._errorCode = value;
     }
 
-    public getUserIdArray(): number[] {
-        return this._userIdArray;
+    public getInfoArray(): $Message$CommonProto$User$UserPublicInfo[] {
+        return this._infoArray;
     }
-    public setUserIdArray(value: number[]): void {
-        this._userIdArray = value;
+    public setInfoArray(value: $Message$CommonProto$User$UserPublicInfo[]): void {
+        this._infoArray = value;
     }
 }
