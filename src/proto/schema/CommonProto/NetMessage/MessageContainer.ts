@@ -97,6 +97,7 @@ import { MsgGmUpdateReplayInfo as $Message$CommonProto$NetMessage$MsgGmUpdateRep
 import { MsgLbMrwGetRankIndex as $Message$CommonProto$NetMessage$MsgLbMrwGetRankIndex, type MsgLbMrwGetRankIndexJson as $Json$CommonProto$NetMessage$MsgLbMrwGetRankIndex } from "./MsgLbMrwGetRankIndex.js";
 import { MsgLbSpmOverallGetRankInfo as $Message$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo, type MsgLbSpmOverallGetRankInfoJson as $Json$CommonProto$NetMessage$MsgLbSpmOverallGetRankInfo } from "./MsgLbSpmOverallGetRankInfo.js";
 import { MsgLbSpmOverallGetTopDataArray as $Message$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray, type MsgLbSpmOverallGetTopDataArrayJson as $Json$CommonProto$NetMessage$MsgLbSpmOverallGetTopDataArray } from "./MsgLbSpmOverallGetTopDataArray.js";
+import { MsgLobbyGetBadgeSummary as $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary, type MsgLobbyGetBadgeSummaryJson as $Json$CommonProto$NetMessage$MsgLobbyGetBadgeSummary } from "./MsgLobbyGetBadgeSummary.js";
 import { MsgMailDeleteMail as $Message$CommonProto$NetMessage$MsgMailDeleteMail, type MsgMailDeleteMailJson as $Json$CommonProto$NetMessage$MsgMailDeleteMail } from "./MsgMailDeleteMail.js";
 import { MsgMailGetAllMailArray as $Message$CommonProto$NetMessage$MsgMailGetAllMailArray, type MsgMailGetAllMailArrayJson as $Json$CommonProto$NetMessage$MsgMailGetAllMailArray } from "./MsgMailGetAllMailArray.js";
 import { MsgMailGetMail as $Message$CommonProto$NetMessage$MsgMailGetMail, type MsgMailGetMailJson as $Json$CommonProto$NetMessage$MsgMailGetMail } from "./MsgMailGetMail.js";
@@ -300,6 +301,7 @@ export interface MessageContainerJson extends $ProtoSchemaJsonBase {
     MsgCommonGetServerStatus?: $Json$CommonProto$NetMessage$MsgCommonGetServerStatus | null | undefined;
     MsgCommonGetRankList?: $Json$CommonProto$NetMessage$MsgCommonGetRankList | null | undefined;
     MsgCommonGetCoStatistics?: $Json$CommonProto$NetMessage$MsgCommonGetCoStatistics | null | undefined;
+    MsgLobbyGetBadgeSummary?: $Json$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined;
     MsgUserRegister?: $Json$CommonProto$NetMessage$MsgUserRegister | null | undefined;
     MsgUserLogin?: $Json$CommonProto$NetMessage$MsgUserLogin | null | undefined;
     MsgUserLogout?: $Json$CommonProto$NetMessage$MsgUserLogout | null | undefined;
@@ -594,6 +596,7 @@ export class MessageContainer extends $ProtoSchemaBase {
     private _MsgCommonGetServerStatus?: $Message$CommonProto$NetMessage$MsgCommonGetServerStatus | null | undefined;
     private _MsgCommonGetRankList?: $Message$CommonProto$NetMessage$MsgCommonGetRankList | null | undefined;
     private _MsgCommonGetCoStatistics?: $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics | null | undefined;
+    private _MsgLobbyGetBadgeSummary?: $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined;
     private _MsgUserRegister?: $Message$CommonProto$NetMessage$MsgUserRegister | null | undefined;
     private _MsgUserLogin?: $Message$CommonProto$NetMessage$MsgUserLogin | null | undefined;
     private _MsgUserLogout?: $Message$CommonProto$NetMessage$MsgUserLogout | null | undefined;
@@ -890,6 +893,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         this.setMsgCommonGetServerStatus(obj.MsgCommonGetServerStatus != null ? $Message$CommonProto$NetMessage$MsgCommonGetServerStatus.fromJson(obj.MsgCommonGetServerStatus) : null);
         this.setMsgCommonGetRankList(obj.MsgCommonGetRankList != null ? $Message$CommonProto$NetMessage$MsgCommonGetRankList.fromJson(obj.MsgCommonGetRankList) : null);
         this.setMsgCommonGetCoStatistics(obj.MsgCommonGetCoStatistics != null ? $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics.fromJson(obj.MsgCommonGetCoStatistics) : null);
+        this.setMsgLobbyGetBadgeSummary(obj.MsgLobbyGetBadgeSummary != null ? $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary.fromJson(obj.MsgLobbyGetBadgeSummary) : null);
         this.setMsgUserRegister(obj.MsgUserRegister != null ? $Message$CommonProto$NetMessage$MsgUserRegister.fromJson(obj.MsgUserRegister) : null);
         this.setMsgUserLogin(obj.MsgUserLogin != null ? $Message$CommonProto$NetMessage$MsgUserLogin.fromJson(obj.MsgUserLogin) : null);
         this.setMsgUserLogout(obj.MsgUserLogout != null ? $Message$CommonProto$NetMessage$MsgUserLogout.fromJson(obj.MsgUserLogout) : null);
@@ -1212,6 +1216,11 @@ export class MessageContainer extends $ProtoSchemaBase {
         {
             const value = this.getMsgCommonGetCoStatistics();
             (value != null) && (obj.MsgCommonGetCoStatistics = value.toJson());
+        }
+
+        {
+            const value = this.getMsgLobbyGetBadgeSummary();
+            (value != null) && (obj.MsgLobbyGetBadgeSummary = value.toJson());
         }
 
         {
@@ -2683,6 +2692,13 @@ export class MessageContainer extends $ProtoSchemaBase {
             const value = this.getMsgCommonGetCoStatistics();
             if (value != null) {
                 value.toWriter(writer.uint32(58).fork()).ldelim();
+            }
+        }
+
+        {
+            const value = this.getMsgLobbyGetBadgeSummary();
+            if (value != null) {
+                value.toWriter(writer.uint32(66).fork()).ldelim();
             }
         }
 
@@ -4715,6 +4731,10 @@ export class MessageContainer extends $ProtoSchemaBase {
                     msg.setMsgCommonGetCoStatistics($Message$CommonProto$NetMessage$MsgCommonGetCoStatistics.decode(reader, reader.uint32()));
                     break;
 
+                case 8:
+                    msg.setMsgLobbyGetBadgeSummary($Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary.decode(reader, reader.uint32()));
+                    break;
+
                 case 20:
                     msg.setMsgUserRegister($Message$CommonProto$NetMessage$MsgUserRegister.decode(reader, reader.uint32()));
                     break;
@@ -5878,6 +5898,7 @@ export class MessageContainer extends $ProtoSchemaBase {
         $Message$CommonProto$NetMessage$MsgCommonGetServerStatus |
         $Message$CommonProto$NetMessage$MsgCommonGetRankList |
         $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics |
+        $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary |
         $Message$CommonProto$NetMessage$MsgUserRegister |
         $Message$CommonProto$NetMessage$MsgUserLogin |
         $Message$CommonProto$NetMessage$MsgUserLogout |
@@ -6170,6 +6191,7 @@ export class MessageContainer extends $ProtoSchemaBase {
             ?? this._MsgCommonGetServerStatus
             ?? this._MsgCommonGetRankList
             ?? this._MsgCommonGetCoStatistics
+            ?? this._MsgLobbyGetBadgeSummary
             ?? this._MsgUserRegister
             ?? this._MsgUserLogin
             ?? this._MsgUserLogout
@@ -6545,6 +6567,19 @@ export class MessageContainer extends $ProtoSchemaBase {
     }
     public createIfNotExistsMsgCommonGetCoStatistics(): $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics {
         return this._MsgCommonGetCoStatistics ??= new $Message$CommonProto$NetMessage$MsgCommonGetCoStatistics();
+    }
+
+    public checkHasMsgLobbyGetBadgeSummary(): boolean {
+        return this._MsgLobbyGetBadgeSummary != null;
+    }
+    public getMsgLobbyGetBadgeSummary(): $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined {
+        return this._MsgLobbyGetBadgeSummary;
+    }
+    public setMsgLobbyGetBadgeSummary(value: $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary | null | undefined): void {
+        this._MsgLobbyGetBadgeSummary = value;
+    }
+    public createIfNotExistsMsgLobbyGetBadgeSummary(): $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary {
+        return this._MsgLobbyGetBadgeSummary ??= new $Message$CommonProto$NetMessage$MsgLobbyGetBadgeSummary();
     }
 
     public checkHasMsgUserRegister(): boolean {

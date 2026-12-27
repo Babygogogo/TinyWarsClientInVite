@@ -7,6 +7,7 @@ export enum MessageCodes {
     MsgCommonGetServerStatus = 5,
     MsgCommonGetRankList = 6,
     MsgCommonGetCoStatistics = 7,
+    MsgLobbyGetBadgeSummary = 8,
     MsgUserRegister = 20,
     MsgUserLogin = 21,
     MsgUserLogout = 22,
