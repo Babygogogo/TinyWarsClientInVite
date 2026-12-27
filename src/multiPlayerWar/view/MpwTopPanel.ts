@@ -78,6 +78,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnExpand!            : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnNarrow!            : Ui_Interfaces_IUiButton.IUiButton;
 
+    private _unsubUserOnlineState           : (() => void) | null = null;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
@@ -94,7 +96,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgChatUpdateReadProgress",       callback : this._onNotifyMsgChatUpdateReadProgress },
             { type : "MsgChatGetAllMessages",           callback : this._onNotifyMsgChatGetAllMessages },
             { type : "MsgChatAddMessage",               callback : this._onNotifyMsgChatAddMessage },
-            { type : "MsgUserGetOnlineState",           callback : this._onNotifyMsgUserGetOnlineState },
         ]);
         this._setUiListenerArray([
             { ui : this._groupTimer,         callback : this._onTouchedGroupTimer },
@@ -110,14 +111,34 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._listPlayer.setItemRendererClass(PlayerRenderer);
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        this._subscribeUserOnlineState();
         this._setPanelSkinState(PanelSkinState.Normal);
 
         this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        this._unsubscribeUserOnlineState();
         await this._listPlayer.removeAllItems();
 
         await super._onClosed();
+    }
+
+    private _subscribeUserOnlineState(): void {
+        this._unsubscribeUserOnlineState();
+        this._unsubUserOnlineState = Users_Model.UserOnlineStateResource.subscribeAll(cacheKey => {
+            if ((typeof cacheKey === "number") && (cacheKey === this.getOpenData()?.war.getPlayerInTurn().getUserId())) {
+                const snap = Users_Model.UserOnlineStateResource.getSnapshot(cacheKey);
+                if ((!snap.isFetching) && (snap.status === "ready")) {
+                    this._updateLabelPlayerState();
+                }
+            }
+        });
+    }
+    private _unsubscribeUserOnlineState(): void {
+        if (this._unsubUserOnlineState != null) {
+            this._unsubUserOnlineState();
+            this._unsubUserOnlineState = null;
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -187,12 +208,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyMsgChatAddMessage(): void {
         this._updateBtnChat();
-    }
-    private _onNotifyMsgUserGetOnlineState(payload: Notifications_Mapping.Mapping["MsgUserGetOnlineState"]): void {
-        const data = payload.msg;
-        if (data.getUserId() === this.getOpenData()?.war.getPlayerInTurn().getUserId()) {
-            this._updateLabelPlayerState();
-        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -542,9 +557,10 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
     private readonly _labelFund!        : Ui_Interfaces_IUiLabel.IUiLabel;
     private readonly _labelAddFund!     : Ui_Interfaces_IUiLabel.IUiLabel;
 
+    private _unsubUserOnlineState       : (() => void) | null = null;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "MsgUserGetOnlineState",       callback : this._onNotifyMsgUserGetOnlineState },
             { type : "TimeTick",                    callback : this._onNotifyTimeTick },
             { type : "BwPlayerFundChanged",         callback : this._onNotifyBwPlayerFundChanged },
             { type : "WarOperationNormalExecuted",  callback : this._onNotifyWarOperationNormalExecuted },
@@ -556,11 +572,33 @@ class PlayerRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
     }
 
     protected override _doApplyOpenData(): void {
+        const openData = this.getOpenData();
+        const userId   = openData == null ? null : openData.war.getPlayer(openData.playerIndex).getUserId();
+        this._subscribeUserOnlineState(userId);
         this._updateView();
     }
 
-    private _onNotifyMsgUserGetOnlineState(): void {
-        this._updateImgOnlineState();
+    protected override async _onClosed(): Promise<void> {
+        this._unsubscribeUserOnlineState();
+        await super._onClosed();
+    }
+
+    private _subscribeUserOnlineState(userId: number | null): void {
+        this._unsubscribeUserOnlineState();
+        if ((userId != null) && (userId !== Users_Model.getSelfUserId())) {
+            this._unsubUserOnlineState = Users_Model.UserOnlineStateResource.subscribe(userId, () => {
+                const snap = Users_Model.UserOnlineStateResource.getSnapshot(userId);
+                if ((!snap.isFetching) && (snap.status === "ready")) {
+                    this._updateImgOnlineState();
+                }
+            });
+        }
+    }
+    private _unsubscribeUserOnlineState(): void {
+        if (this._unsubUserOnlineState != null) {
+            this._unsubUserOnlineState();
+            this._unsubUserOnlineState = null;
+        }
     }
 
     private _onNotifyTimeTick(): void {

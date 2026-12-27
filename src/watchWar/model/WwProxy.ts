@@ -109,6 +109,18 @@ export async function reqWatchContinueWar(warId: number): Promise<Networks_Manag
     return res;
 }
 
+export async function reqMpwWatchGetIncomingInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfoArray"]>> {
+    return Networks_Manager.request("MsgMpwWatchGetIncomingInfoArray", c => {
+        c.setWarIdArray([...warIdArray]);
+    });
+}
+
+export async function reqMpwWatchGetOutgoingInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfoArray"]>> {
+    return Networks_Manager.request("MsgMpwWatchGetOutgoingInfoArray", c => {
+        c.setWarIdArray([...warIdArray]);
+    });
+}
+
 export async function reqMpwWatchGetIncomingInfo(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfo"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchGetIncomingInfo", c => {
         c.setWarId(warId);

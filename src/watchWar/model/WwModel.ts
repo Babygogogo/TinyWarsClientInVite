@@ -129,9 +129,19 @@ export async function checkIsRed(): Promise<boolean> {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 const _watchIncomingInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MpwWatchIncomingInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchIncomingInfo>({
-        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
-            await WatchWar_Model_WwProxy.reqMpwWatchGetIncomingInfo(warId),
-            data => data.getIncomingInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (warIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await WatchWar_Model_WwProxy.reqMpwWatchGetIncomingInfoArray(warIdArray),
+            data => {
+                const map = new Map<number, MpwWatchIncomingInfo>();
+                for (const info of data.getInfoArray()) {
+                    const warId = info.getWarId();
+                    if (warId != null) {
+                        map.set(warId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });
@@ -161,9 +171,19 @@ export function updateOnMsgMpwWatchGetIncomingInfo(data: MpwWatchGetIncomingInfo
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 const _watchOutgoingInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MpwWatchOutgoingInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWatchOutgoingInfo>({
-        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
-            await WatchWar_Model_WwProxy.reqMpwWatchGetOutgoingInfo(warId),
-            data => data.getOutgoingInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (warIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await WatchWar_Model_WwProxy.reqMpwWatchGetOutgoingInfoArray(warIdArray),
+            data => {
+                const map = new Map<number, MpwWatchOutgoingInfo>();
+                for (const info of data.getInfoArray()) {
+                    const warId = info.getWarId();
+                    if (warId != null) {
+                        map.set(warId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

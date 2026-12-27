@@ -174,9 +174,9 @@ function _onPushMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["Msg
     }
 }
 
-export async function reqUserGetPublicInfoArray(userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>> {
+export async function reqUserGetPublicInfoArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>> {
     const res = await Networks_Manager.request("MsgUserGetPublicInfoArray", c => {
-        c.setUserIdArray(userIdArray);
+        c.setUserIdArray([...userIdArray]);
     }, {
         timeoutMs : 60_000,
     });
@@ -184,6 +184,18 @@ export async function reqUserGetPublicInfoArray(userIdArray: number[]): Promise<
         Notifications_Dispatcher.dispatch("MsgUserGetPublicInfoArray", { msg : res.data });
     }
     return res;
+}
+
+export async function reqUserGetBriefInfoArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfoArray"]>> {
+    return Networks_Manager.request("MsgUserGetBriefInfoArray", c => {
+        c.setUserIdArray([...userIdArray]);
+    });
+}
+
+export async function reqUserGetOnlineStateArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineStateArray"]>> {
+    return Networks_Manager.request("MsgUserGetOnlineStateArray", c => {
+        c.setUserIdArray([...userIdArray]);
+    });
 }
 
 export async function reqUserGetBriefInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]>> {

@@ -53,9 +53,19 @@ function _parseCampaignMapKey(cacheKey: string): CampaignMapKey {
 
 const _campaignInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, CampaignInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CampaignInfo>({
-        fetchData : async (campaignId: number) => Networks_Manager.mapRpcResult(
-            await Campaigns_Mains_Gateway.reqCampaignGetCampaignInfo(campaignId),
-            data => data.getCampaignInfo() ?? null,
+        maxBatchSize : 16,
+        fetchBatch   : async (campaignIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Campaigns_Mains_Gateway.reqCampaignGetCampaignInfoArray(campaignIdArray),
+            data => {
+                const map = new Map<number, CampaignInfo>();
+                for (const info of data.getInfoArray()) {
+                    const campaignId = info.getCampaignId();
+                    if (campaignId != null) {
+                        map.set(campaignId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

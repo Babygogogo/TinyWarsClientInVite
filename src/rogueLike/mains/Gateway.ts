@@ -19,6 +19,12 @@ export function init(): void {
     ]);
 }
 
+export async function reqRlwGetCampaignInfoArray(rlwCampaignIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfoArray"]>> {
+    return Networks_Manager.request("MsgRlwGetCampaignInfoArray", c => {
+        c.setRlwCampaignIdArray([...rlwCampaignIdArray]);
+    });
+}
+
 export async function reqRlwGetCampaignInfo(rlwCampaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetCampaignInfo"]>> {
     const res = await Networks_Manager.request("MsgRlwGetCampaignInfo", c => {
         c.setRlwCampaignId(rlwCampaignId);

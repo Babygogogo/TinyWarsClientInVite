@@ -33,19 +33,41 @@ import type { S as McrGetRoomStaticInfoResponse } from "../../proto/schema/Commo
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, McrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomStaticInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiCustomRoom_Model_McrProxy.reqMcrGetRoomStaticInfo(roomId),
-            data => data.getRoomStaticInfo() ?? null,
+        maxBatchSize  : 64,
+        batchWindowMs : 12,
+        fetchBatch    : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiCustomRoom_Model_McrProxy.reqMcrGetRoomStaticInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, McrRoomStaticInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, data) => LocalData_Storage.StoreMcrRoomStaticInfo.setData(roomId, data),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreMcrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreMcrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, McrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, McrRoomPlayerInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiCustomRoom_Model_McrProxy.reqMcrGetRoomPlayerInfo(roomId),
-            data => data.getRoomPlayerInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiCustomRoom_Model_McrProxy.reqMcrGetRoomPlayerInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, McrRoomPlayerInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

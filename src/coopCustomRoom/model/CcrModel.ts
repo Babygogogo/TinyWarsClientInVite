@@ -38,19 +38,41 @@ export type DataForJoinRoom     = CcrJoinRoomRequest;
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, CcrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomStaticInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfo(roomId),
-            data => data.getRoomStaticInfo() ?? null,
+        maxBatchSize  : 64,
+        batchWindowMs : 12,
+        fetchBatch    : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomStaticInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, CcrRoomStaticInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, data) => LocalData_Storage.StoreCcrRoomStaticInfo.setData(roomId, data),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreCcrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreCcrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, CcrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, CcrRoomPlayerInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfo(roomId),
-            data => data.getRoomPlayerInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await CoopCustomRoom_Model_CcrProxy.reqCcrGetRoomPlayerInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, CcrRoomPlayerInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

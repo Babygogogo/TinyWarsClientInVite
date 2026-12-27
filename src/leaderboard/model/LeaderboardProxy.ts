@@ -20,6 +20,24 @@ export async function reqLbSpmOverallGetTopDataArray(configVersion: string): Pro
     return res;
 }
 
+export async function reqLbSpmOverallGetRankInfoArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbSpmOverallGetRankInfoArray"]>> {
+    return Networks_Manager.request("MsgLbSpmOverallGetRankInfoArray", c => {
+        c.setUserIdArray([...userIdArray]);
+    });
+}
+
+export async function reqLbMrwGetRankIndexArray(
+    warType               : WarTypes_Constants.WarTypeId,
+    playersCountUnneutral : number,
+    userIdArray           : readonly number[],
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbMrwGetRankIndexArray"]>> {
+    return Networks_Manager.request("MsgLbMrwGetRankIndexArray", c => {
+        c.setWarType(warType);
+        c.setPlayersCountUnneutral(playersCountUnneutral);
+        c.setUserIdArray([...userIdArray]);
+    });
+}
+
 export async function reqLbSpmOverallGetRankInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgLbSpmOverallGetRankInfo"]>> {
     const res = await Networks_Manager.request("MsgLbSpmOverallGetRankInfo", c => {
         c.setUserId(userId);

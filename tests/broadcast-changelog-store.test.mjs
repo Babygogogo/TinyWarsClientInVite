@@ -52,10 +52,10 @@ test('Broadcasts_Store and Broadcasts_Provider.MessageDataResource obey immutabl
       ServerErrorCode: { Common_RequestTooFrequent_0001: 3 },
     },
     Broadcasts_Gateway: {
-      reqBroadcastGetMessageData: (id) => {
-        if (id === 40) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 1234 })
-        if (id === 41) return Promise.resolve({ ok: false, reason: 'timeout' })
-        requestedIds.push(id)
+      reqBroadcastGetMessageDataArray: (ids) => {
+        if (ids.includes(40)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 1234 })
+        if (ids.includes(41)) return Promise.resolve({ ok: false, reason: 'timeout' })
+        requestedIds.push(...ids)
         return new Promise(() => {})
       },
     },
@@ -131,6 +131,7 @@ test('Broadcasts_Store and Broadcasts_Provider.MessageDataResource obey immutabl
   // Load message 10 (ongoing) and 20 (expired).
   const p10 = Broadcasts_Provider.getMessageData(10)
   const p20 = Broadcasts_Provider.getMessageData(20)
+  await Promise.resolve()
   assert.deepEqual(requestedIds, [10, 20])
   assert.equal(Broadcasts_Provider.MessageDataResource.getSnapshot(10).status, 'loading')
 

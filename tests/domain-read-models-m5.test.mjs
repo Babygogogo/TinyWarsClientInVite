@@ -428,6 +428,7 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
   internal.LocalData_Storage = { StoreCampaignMapRawData: storeRaw }
   internal.Campaigns_Mains_Gateway = {
     reqCampaignGetCampaignInfo: id => { requests.push(['info', id]); return new Promise(() => {}) },
+    reqCampaignGetCampaignInfoArray: ids => { requests.push(['infoArray', ids]); return new Promise(() => {}) },
     reqCampaignGetEnabledCampaignIdArray: () => { requests.push(['enabled']); return new Promise(() => {}) },
     reqCampaignGetCampaignLeaderboard: id => { requests.push(['lb', id]); return new Promise(() => {}) },
     reqCampaignGetCampaignMapLeaderboard: (cid, mid) => { requests.push(['mapLb', cid, mid]); return new Promise(() => {}) },
@@ -672,6 +673,7 @@ test('RogueLike_Mains_Provider supports composite level map keys, UserSaveResour
   const fullSaveDeferreds = []
   internal.RogueLike_Mains_Gateway = {
     reqRlwGetCampaignInfo: id => { requests.push(['info', id]); return new Promise(() => {}) },
+    reqRlwGetCampaignInfoArray: ids => { requests.push(['infoArray', ids]); return new Promise(() => {}) },
     reqRlwGetEnabledCampaignIdArray: () => { requests.push(['enabled']); return new Promise(() => {}) },
     reqRlwGetLeaderboard: id => { requests.push(['lb', id]); return new Promise(() => {}) },
     reqRlwGetAllMapTimestampArray: id => { requests.push(['ts', id]); return new Promise(() => {}) },
@@ -1017,7 +1019,13 @@ test('LeaderboardModel routes MrwStd/MrwFog, freezes SpmOverallRankInfo, forward
       if (u === 99) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 404 })
       return new Promise(() => {})
     },
+    reqLbSpmOverallGetRankInfoArray: us => {
+      requests.push(['spmRankArray', us])
+      if (us.includes(99)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 404 })
+      return new Promise(() => {})
+    },
     reqLbMrwGetRankIndex: (wt, pc, u) => { requests.push(['mrw', wt, pc, u]); return new Promise(() => {}) },
+    reqLbMrwGetRankIndexArray: (wt, pc, us) => { requests.push(['mrw', wt, pc, ...us]); return new Promise(() => {}) },
   }
   const run = createVmRunner(internal)
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
@@ -1029,6 +1037,7 @@ test('LeaderboardModel routes MrwStd/MrwFog, freezes SpmOverallRankInfo, forward
   const stdP = lb.getMrwRankIndex(1, 10)
   const fogP = lb.getMrwRankIndex(2, 10)
   assert.throws(() => lb.getMrwRankIndex(99, 10))
+  await flushMicrotasks()
   assert.deepEqual(requests, [
     ['mrw', 1, 2, 10],
     ['mrw', 2, 2, 10],

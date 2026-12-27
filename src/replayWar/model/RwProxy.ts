@@ -49,6 +49,12 @@ export async function reqReplayGetReplayInfoArray(replayIdArray: number[]): Prom
     return res;
 }
 
+export async function reqReplayGetSelfRatingArray(replayIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRatingArray"]>> {
+    return Networks_Manager.request("MsgReplayGetSelfRatingArray", c => {
+        c.setReplayIdArray([...replayIdArray]);
+    });
+}
+
 export async function reqReplayGetSelfRating(replayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRating"]>> {
     const res = await Networks_Manager.request("MsgReplayGetSelfRating", c => {
         c.setReplayId(replayId);

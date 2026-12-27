@@ -18,6 +18,11 @@ export type SpmOverallRankInfo = Readonly<{
     score     : number | null;
 }>;
 
+const _EMPTY_SPM_OVERALL_RANK_INFO: SpmOverallRankInfo = Object.freeze({
+    rankIndex : null,
+    score     : null,
+});
+
 const _spmOverallTopDataArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<string, LbSpmOverall>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, LbSpmOverall>({
         fetchData : async (configVersion: string) => Networks_Manager.mapRpcResult(
@@ -28,29 +33,64 @@ const _spmOverallTopDataArrayController = AuxiliaryTypes_ReadResource.createMemo
 });
 const _spmOverallRankInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, SpmOverallRankInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, SpmOverallRankInfo>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetRankInfo(userId),
-            data => ({
-                rankIndex : data.getRankIndex() ?? null,
-                score     : data.getScore() ?? null,
-            }),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbSpmOverallGetRankInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, SpmOverallRankInfo>();
+                for (const userId of userIdArray) {
+                    map.set(userId, _EMPTY_SPM_OVERALL_RANK_INFO);
+                }
+                for (const item of data.getInfoArray()) {
+                    const userId = item.getUserId();
+                    if (userId != null) {
+                        map.set(userId, Object.freeze({
+                            rankIndex : item.getRankIndex() ?? null,
+                            score     : item.getScore() ?? null,
+                        }));
+                    }
+                }
+                return map;
+            },
         ),
     }),
     normalizeData : data => data == null ? null : Object.freeze({ ...data }),
 });
 const _mrwStdRankIndexController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndex(WarTypes_Constants.WarTypeId.MrwStd, 2, userId),
-            data => data.getRankIndex() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndexArray(WarTypes_Constants.WarTypeId.MrwStd, 2, userIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const userId    = item.getUserId();
+                    const rankIndex = item.getRankIndex();
+                    if ((userId != null) && (rankIndex != null)) {
+                        map.set(userId, rankIndex);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });
 const _mrwFogRankIndexController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndex(WarTypes_Constants.WarTypeId.MrwFog, 2, userId),
-            data => data.getRankIndex() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Leaderboard_Model_LeaderboardProxy.reqLbMrwGetRankIndexArray(WarTypes_Constants.WarTypeId.MrwFog, 2, userIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const userId    = item.getUserId();
+                    const rankIndex = item.getRankIndex();
+                    if ((userId != null) && (rankIndex != null)) {
+                        map.set(userId, rankIndex);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

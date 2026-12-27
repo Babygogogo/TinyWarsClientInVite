@@ -244,8 +244,8 @@ for (const cfg of [
     relPath: 'multiCustomRoom/model/McrModel.ts',
     proxyAlias: 'MultiCustomRoom_Model_McrProxy',
     storeName: 'StoreMcrRoomStaticInfo',
-    reqStatic: 'reqMcrGetRoomStaticInfo',
-    reqPlayer: 'reqMcrGetRoomPlayerInfo',
+    reqStatic: 'reqMcrGetRoomStaticInfoArray',
+    reqPlayer: 'reqMcrGetRoomPlayerInfoArray',
     reqJoinable: 'reqMcrGetJoinableRoomIdArray',
     reqJoined: 'reqMcrGetJoinedRoomIdArray',
     onStatic: 'updateOnMsgMcrGetRoomStaticInfo',
@@ -258,8 +258,8 @@ for (const cfg of [
     relPath: 'coopCustomRoom/model/CcrModel.ts',
     proxyAlias: 'CoopCustomRoom_Model_CcrProxy',
     storeName: 'StoreCcrRoomStaticInfo',
-    reqStatic: 'reqCcrGetRoomStaticInfo',
-    reqPlayer: 'reqCcrGetRoomPlayerInfo',
+    reqStatic: 'reqCcrGetRoomStaticInfoArray',
+    reqPlayer: 'reqCcrGetRoomPlayerInfoArray',
     reqJoinable: 'reqCcrGetJoinableRoomIdArray',
     reqJoined: 'reqCcrGetJoinedRoomIdArray',
     onStatic: 'updateOnMsgCcrGetRoomStaticInfo',
@@ -272,8 +272,8 @@ for (const cfg of [
     relPath: 'multiFreeRoom/model/MfrModel.ts',
     proxyAlias: 'MultiFreeRoom_Model_MfrProxy',
     storeName: 'StoreMfrRoomStaticInfo',
-    reqStatic: 'reqMfrGetRoomStaticInfo',
-    reqPlayer: 'reqMfrGetRoomPlayerInfo',
+    reqStatic: 'reqMfrGetRoomStaticInfoArray',
+    reqPlayer: 'reqMfrGetRoomPlayerInfoArray',
     reqJoinable: 'reqMfrGetJoinableRoomIdArray',
     reqJoined: 'reqMfrGetJoinedRoomIdArray',
     onStatic: 'updateOnMsgMfrGetRoomStaticInfo',
@@ -305,14 +305,14 @@ for (const cfg of [
       Logger: { warn: () => {}, error: () => {}, assert: () => {} },
       LocalData_Storage: { [cfg.storeName]: store },
       [cfg.proxyAlias]: {
-        [cfg.reqStatic]: (roomId) => {
-          calls.static.push(roomId)
-          if (roomId === 30) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 777 })
+        [cfg.reqStatic]: (roomIds) => {
+          calls.static.push(...roomIds)
+          if (roomIds.includes(30)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 777 })
           return new Promise(() => {})
         },
-        [cfg.reqPlayer]: (roomId) => {
-          calls.player.push(roomId)
-          if (roomId === 31) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 888 })
+        [cfg.reqPlayer]: (roomIds) => {
+          calls.player.push(...roomIds)
+          if (roomIds.includes(31)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 888 })
           return new Promise(() => {})
         },
         [cfg.reqJoinable]: () => { ++calls.joinable; return new Promise(() => {}) },
@@ -351,7 +351,7 @@ for (const cfg of [
     // 2. Network miss persists to IDB
     const netStatic = { id: 'static-20' }
     const staticPromise = model.getRoomStaticInfo(20)
-    await flushMicrotasks()
+    await new Promise(resolve => setTimeout(resolve, 25))
     assert.deepEqual(calls.static, [20])
     await model[cfg.onStatic]({ getRoomId: () => 20, getRoomStaticInfo: () => netStatic })
     assert.equal(await staticPromise, netStatic)
@@ -418,7 +418,7 @@ for (const cfg of [
     proxyAlias: 'MultiMatchRoom_Model_MmrProxy',
     settingsField: 'getSettingsForMmw',
     constantsAlias: 'MultiMatchWars_Constants',
-    reqRoom: 'reqMmrGetRoomPublicInfo',
+    reqRoom: 'reqMmrGetRoomPublicInfoArray',
     reqJoined: 'reqMmrGetJoinedRoomIdArray',
     onRoom: 'updateOnMsgMmrGetRoomPublicInfo',
     onRoomFail: 'updateOnFailedMsgMmrGetRoomPublicInfo',
@@ -435,7 +435,7 @@ for (const cfg of [
     proxyAlias: 'MultiRankRoom_Model_MrrProxy',
     settingsField: 'getSettingsForMrw',
     constantsAlias: 'MultiRankedWars_Constants',
-    reqRoom: 'reqMrrGetRoomPublicInfo',
+    reqRoom: 'reqMrrGetRoomPublicInfoArray',
     reqJoined: 'reqMrrGetJoinedRoomIdArray',
     onRoom: 'updateOnMsgMrrGetRoomPublicInfo',
     onRoomFail: 'updateOnFailedMsgMrrGetRoomPublicInfo',
@@ -452,7 +452,7 @@ for (const cfg of [
     proxyAlias: 'AutoTourneys_Rooms_Gateway',
     settingsField: 'getSettingsForAtw',
     constantsAlias: null,
-    reqRoom: 'reqAtrGetRoomPublicInfo',
+    reqRoom: 'reqAtrGetRoomPublicInfoArray',
     reqJoined: 'reqAtrGetJoinedRoomIdArray',
     onRoom: 'updateOnMsgAtrGetRoomPublicInfo',
     onRoomFail: 'updateOnFailedMsgAtrGetRoomPublicInfo',
@@ -497,8 +497,8 @@ for (const cfg of [
       MultiPlayerRooms_SelfSettings: { SelfSettings: FakeSelfSettings },
       BootTimers_Constants: {},
       [cfg.proxyAlias]: {
-        [cfg.reqRoom]: (roomId) => {
-          if (roomId === 99) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 555 })
+        [cfg.reqRoom]: (roomIds) => {
+          if (roomIds.includes(99)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 555 })
           return new Promise(() => {})
         },
         [cfg.reqJoined]: () => new Promise(() => {}),

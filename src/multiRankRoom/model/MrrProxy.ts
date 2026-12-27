@@ -79,6 +79,12 @@ function _onPushMsgMrrSetBootTimerDaysRange(data: Networks_Manager.ResponseMappi
     }
 }
 
+export async function reqMrrGetRoomPublicInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMrrGetRoomPublicInfoArray"]>> {
+    return Networks_Manager.request("MsgMrrGetRoomPublicInfoArray", c => {
+        c.setRoomIdArray([...roomIdArray]);
+    });
+}
+
 export async function reqMrrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMrrGetRoomPublicInfo"]>> {
     const res = await Networks_Manager.request("MsgMrrGetRoomPublicInfo", c => {
         c.setRoomId(roomId);

@@ -1,5 +1,6 @@
 import {
     Helpers_Misc,
+    Logger,
     Networks_Manager,
     Timer_TimerModel,
     Utils_ServerErrorCode,
@@ -27,10 +28,19 @@ export interface CachedInvalidateOptions {
 }
 
 export type CachedDataAccessorOptions<KeyType, DataType = unknown> = {
-    fetchData       : (key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
+    fetchData?      : (key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
+    fetchBatch?     : (keys: readonly KeyType[]) => Promise<Networks_Manager.RpcResult<ReadonlyMap<KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>>;
+    maxBatchSize?   : number;
+    batchWindowMs?  : number;
+    onDataFetched?  : (key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => void | Promise<void>;
     dataExpireTime? : number;
     maxRetryCount?  : number;
     retryDelayMs?   : number;
+};
+
+type BatchRetryRecord<KeyType> = {
+    timeoutId        : ReturnType<typeof setTimeout>;
+    readonly entries : Map<KeyType, number>;
 };
 
 const _IDLE_ENTRY_SNAPSHOT = Object.freeze<CachedEntrySnapshot<unknown>>({
@@ -51,6 +61,8 @@ export class CachedDataAccessor<KeyType, DataType> {
     private readonly _activeFetchTokenDict       = new Map<KeyType, number>();
     private readonly _requestRetryCountDict      = new Map<KeyType, number>();
     private readonly _requestRetryTimeoutDict    = new Map<KeyType, ReturnType<typeof setTimeout>>();
+    private readonly _pendingBatchKeyMap         = new Map<KeyType, number>();
+    private readonly _batchRetryRecordSet        = new Set<BatchRetryRecord<KeyType>>();
     private readonly _entrySnapshotDict          = new Map<KeyType, CachedEntrySnapshot<DataType>>();
     private readonly _keyListenerDict            = new Map<KeyType, Set<() => void>>();
     private readonly _allListeners               = new Set<(key: KeyType) => void>();
@@ -58,14 +70,32 @@ export class CachedDataAccessor<KeyType, DataType> {
     private readonly _dataExpireTime : number;
     private readonly _maxRetryCount  : number;
     private readonly _retryDelayMs   : number;
-    private readonly _fetchData      : (key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
+    private readonly _fetchData      : ((key: KeyType) => Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>) | null;
+    private readonly _fetchBatch     : ((keys: readonly KeyType[]) => Promise<Networks_Manager.RpcResult<ReadonlyMap<KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>>) | null;
+    private readonly _maxBatchSize   : number;
+    private readonly _batchWindowMs  : number;
+    private readonly _onDataFetched  : ((key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>) => void | Promise<void>) | null;
+    private _batchFlushScheduled     = false;
+    private _batchFlushTimeoutId     : ReturnType<typeof setTimeout> | null = null;
     private _nextFetchToken          = 0;
 
     public constructor(options: CachedDataAccessorOptions<KeyType, DataType>) {
+        if ((options.fetchData == null) && (options.fetchBatch == null)) {
+            throw Helpers_Misc.newError("CachedDataAccessor requires fetchData or fetchBatch.");
+        }
+        const maxBatchSize = options.maxBatchSize ?? 64;
+        if ((!Number.isInteger(maxBatchSize)) || (maxBatchSize <= 0)) {
+            throw Helpers_Misc.newError(`CachedDataAccessor invalid maxBatchSize: ${maxBatchSize}`);
+        }
+
         this._dataExpireTime = options.dataExpireTime ?? 999999;
         this._maxRetryCount  = options.maxRetryCount ?? 5;
         this._retryDelayMs   = options.retryDelayMs ?? 1000;
-        this._fetchData      = options.fetchData;
+        this._fetchData      = options.fetchData ?? null;
+        this._fetchBatch     = options.fetchBatch ?? null;
+        this._maxBatchSize   = maxBatchSize;
+        this._batchWindowMs  = Math.max(0, options.batchWindowMs ?? 0);
+        this._onDataFetched  = options.onDataFetched ?? null;
     }
 
     public getEntrySnapshot(key: KeyType): CachedEntrySnapshot<DataType> {
@@ -165,6 +195,7 @@ export class CachedDataAccessor<KeyType, DataType> {
 
     public setData(key: KeyType, data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>): void {
         this._activeFetchTokenDict.delete(key);
+        this._removePendingBatchKey(key);
         this.cancelRequestRetry(key);
 
         const serverTimestamp = Timer_TimerModel.getServerTimestamp();
@@ -274,6 +305,14 @@ export class CachedDataAccessor<KeyType, DataType> {
             for (const retryKey of this._requestRetryTimeoutDict.keys()) {
                 keys.add(retryKey);
             }
+            for (const batchKey of this._pendingBatchKeyMap.keys()) {
+                keys.add(batchKey);
+            }
+            for (const record of this._batchRetryRecordSet) {
+                for (const retryKey of record.entries.keys()) {
+                    keys.add(retryKey);
+                }
+            }
             for (const tokenKey of this._activeFetchTokenDict.keys()) {
                 keys.add(tokenKey);
             }
@@ -282,6 +321,9 @@ export class CachedDataAccessor<KeyType, DataType> {
                     keys.add(snapshotKey);
                 }
             }
+            this._pendingBatchKeyMap.clear();
+            this._clearBatchFlushTimer();
+            this._clearAllBatchRetryTimers();
             for (const pendingKey of keys) {
                 this._abortPendingForKey(pendingKey, reason);
             }
@@ -293,14 +335,16 @@ export class CachedDataAccessor<KeyType, DataType> {
 
     private _abortPendingForKey(key: KeyType, reason?: unknown): void {
         const hasPendingRequest = this._requestDict.has(key);
-        const hasPendingRetry   = this._requestRetryTimeoutDict.has(key);
+        const hasPendingRetry   = this._requestRetryTimeoutDict.has(key) || this._hasBatchRetryForKey(key);
+        const hasPendingBatch   = this._pendingBatchKeyMap.has(key);
         const hasActiveFetch    = this._activeFetchTokenDict.has(key);
         const prevSnapshot      = this.getEntrySnapshot(key);
-        if (!hasPendingRequest && !hasPendingRetry && !hasActiveFetch && !prevSnapshot.isFetching) {
+        if (!hasPendingRequest && !hasPendingRetry && !hasPendingBatch && !hasActiveFetch && !prevSnapshot.isFetching) {
             return;
         }
 
         this._activeFetchTokenDict.delete(key);
+        this._removePendingBatchKey(key);
         this.cancelRequestRetry(key);
 
         const hasReason = reason != null;
@@ -331,9 +375,15 @@ export class CachedDataAccessor<KeyType, DataType> {
         const token = ++this._nextFetchToken;
         this._activeFetchTokenDict.set(key, token);
 
+        if (this._fetchBatch != null) {
+            this._enqueueBatchKey(key, token);
+            return;
+        }
+
+        const fetchData = this._fetchData!;
         let resultPromise: Promise<Networks_Manager.RpcResult<AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>;
         try {
-            resultPromise = this._fetchData(key);
+            resultPromise = fetchData(key);
         } catch (error) {
             this._onFetchException(key, token, error);
             return;
@@ -343,6 +393,195 @@ export class CachedDataAccessor<KeyType, DataType> {
             res => this._onFetchResolved(key, token, res),
             error => this._onFetchException(key, token, error),
         );
+    }
+
+    private _enqueueBatchKey(key: KeyType, token: number): void {
+        this._pendingBatchKeyMap.set(key, token);
+        if (this._pendingBatchKeyMap.size >= this._maxBatchSize) {
+            this._flushPendingBatch();
+            return;
+        }
+
+        if (this._batchWindowMs <= 0) {
+            if (!this._batchFlushScheduled) {
+                this._batchFlushScheduled = true;
+                Promise.resolve().then(() => {
+                    this._batchFlushScheduled = false;
+                    this._flushPendingBatch();
+                });
+            }
+        } else if (this._batchFlushTimeoutId == null) {
+            this._batchFlushTimeoutId = globalThis.setTimeout(() => {
+                this._batchFlushTimeoutId = null;
+                this._flushPendingBatch();
+            }, this._batchWindowMs);
+        }
+    }
+
+    private _flushPendingBatch(): void {
+        this._clearBatchFlushTimer();
+        if (this._pendingBatchKeyMap.size === 0) {
+            return;
+        }
+
+        const entries: [KeyType, number][] = [];
+        for (const [key, token] of this._pendingBatchKeyMap) {
+            if ((this._activeFetchTokenDict.get(key) === token) && this._requestDict.has(key)) {
+                entries.push([key, token]);
+            }
+        }
+        this._pendingBatchKeyMap.clear();
+
+        if (entries.length === 0) {
+            return;
+        }
+
+        const maxBatchSize = this._maxBatchSize;
+        for (let i = 0; i < entries.length; i += maxBatchSize) {
+            this._dispatchBatch(entries.slice(i, i + maxBatchSize));
+        }
+    }
+
+    private _dispatchBatch(entries: [KeyType, number][]): void {
+        const fetchBatch = this._fetchBatch;
+        if ((fetchBatch == null) || (entries.length === 0)) {
+            return;
+        }
+
+        const keys = entries.map(([key]) => key);
+        let resultPromise: Promise<Networks_Manager.RpcResult<ReadonlyMap<KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>>;
+        try {
+            resultPromise = fetchBatch(keys);
+        } catch (error) {
+            this._onBatchException(entries, error);
+            return;
+        }
+
+        Promise.resolve(resultPromise).then(
+            res => this._onBatchResolved(entries, res),
+            error => this._onBatchException(entries, error),
+        );
+    }
+
+    private _onBatchResolved(
+        entries : [KeyType, number][],
+        res     : Networks_Manager.RpcResult<ReadonlyMap<KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>>>,
+    ): void {
+        const surviving: [KeyType, number][] = [];
+        for (const entry of entries) {
+            if (this._activeFetchTokenDict.get(entry[0]) === entry[1]) {
+                surviving.push(entry);
+            }
+        }
+        if (surviving.length === 0) {
+            return;
+        }
+
+        if (res.ok) {
+            for (const [key, token] of surviving) {
+                if (this._activeFetchTokenDict.get(key) !== token) {
+                    continue;
+                }
+                const value = res.data.get(key) ?? null;
+                this._activeFetchTokenDict.delete(key);
+                this.setData(key, value);
+                this._invokeOnDataFetched(key, value);
+            }
+            return;
+        }
+
+        const error = new Networks_Manager.RpcError(res.reason, res.errorCode);
+        const isRateLimited = (res.reason === "serverError")
+            && (res.errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001);
+        if (isRateLimited && Networks_Manager.isConnected()) {
+            const retryEntries     = new Map<KeyType, number>();
+            const exhaustedEntries : [KeyType, number][] = [];
+            for (const [key, token] of surviving) {
+                const failCount = (this._requestRetryCountDict.get(key) ?? 0) + 1;
+                if (failCount <= this._maxRetryCount) {
+                    this._requestRetryCountDict.set(key, failCount);
+                    retryEntries.set(key, token);
+                } else {
+                    exhaustedEntries.push([key, token]);
+                }
+            }
+
+            for (const [key, token] of exhaustedEntries) {
+                this._failActiveFetch(key, token, error);
+            }
+
+            for (const [key, token] of Array.from(retryEntries)) {
+                if ((this._activeFetchTokenDict.get(key) !== token) || (!this._requestDict.has(key))) {
+                    retryEntries.delete(key);
+                }
+            }
+
+            if (retryEntries.size > 0) {
+                for (const key of retryEntries.keys()) {
+                    const prevSnapshot = this.getEntrySnapshot(key);
+                    this._setEntrySnapshot(key, {
+                        status     : prevSnapshot.status,
+                        data       : prevSnapshot.data,
+                        hasData    : prevSnapshot.hasData,
+                        isFetching : prevSnapshot.isFetching,
+                        isStale    : prevSnapshot.isStale,
+                        error      : error,
+                        updatedAt  : prevSnapshot.updatedAt,
+                        revision   : prevSnapshot.revision + 1,
+                    });
+                }
+
+                const batchRetryRecordSet = this._batchRetryRecordSet;
+                const record: BatchRetryRecord<KeyType> = {
+                    timeoutId : null as unknown as ReturnType<typeof setTimeout>,
+                    entries   : retryEntries,
+                };
+                record.timeoutId = globalThis.setTimeout(() => {
+                    batchRetryRecordSet.delete(record);
+                    const nextEntries: [KeyType, number][] = [];
+                    for (const [key, token] of record.entries) {
+                        if ((this._activeFetchTokenDict.get(key) === token) && this._requestDict.has(key)) {
+                            nextEntries.push([key, token]);
+                        }
+                    }
+                    if (nextEntries.length === 0) {
+                        return;
+                    }
+                    if (!Networks_Manager.isConnected()) {
+                        const disconnectError = new Networks_Manager.RpcError("disconnected");
+                        for (const [key, token] of nextEntries) {
+                            this._failActiveFetch(key, token, disconnectError);
+                        }
+                        return;
+                    }
+                    for (const entry of nextEntries) {
+                        const nextToken = ++this._nextFetchToken;
+                        this._activeFetchTokenDict.set(entry[0], nextToken);
+                        entry[1] = nextToken;
+                    }
+                    this._dispatchBatch(nextEntries);
+                }, this._retryDelayMs);
+                batchRetryRecordSet.add(record);
+
+                for (const key of Array.from(retryEntries.keys())) {
+                    if (record.entries.has(key)) {
+                        this._notifyListeners(key);
+                    }
+                }
+            }
+            return;
+        }
+
+        for (const [key, token] of surviving) {
+            this._failActiveFetch(key, token, error);
+        }
+    }
+
+    private _onBatchException(entries: [KeyType, number][], error: unknown): void {
+        const finalError = error ?? new Error("CachedDataAccessor fetchBatch failed");
+        for (const [key, token] of entries) {
+            this._failActiveFetch(key, token, finalError);
+        }
     }
 
     private _onFetchResolved(
@@ -357,6 +596,7 @@ export class CachedDataAccessor<KeyType, DataType> {
         if (res.ok) {
             this._activeFetchTokenDict.delete(key);
             this.setData(key, res.data);
+            this._invokeOnDataFetched(key, res.data ?? null);
             return;
         }
 
@@ -416,6 +656,7 @@ export class CachedDataAccessor<KeyType, DataType> {
             return;
         }
         this._activeFetchTokenDict.delete(key);
+        this._removePendingBatchKey(key);
         this.cancelRequestRetry(key);
 
         const prevSnapshot = this.getEntrySnapshot(key);
@@ -466,6 +707,65 @@ export class CachedDataAccessor<KeyType, DataType> {
         }
     }
 
+    private _invokeOnDataFetched(
+        key   : KeyType,
+        value : AuxiliaryTypes_AuxiliaryTypes.Undefinable<DataType>,
+    ): void {
+        const onDataFetched = this._onDataFetched;
+        if (onDataFetched == null) {
+            return;
+        }
+        try {
+            const ret = onDataFetched(key, value);
+            if (ret != null) {
+                Promise.resolve(ret).catch(err => {
+                    Logger.warn("[CachedDataAccessor] onDataFetched rejected:", err);
+                });
+            }
+        } catch (err) {
+            Logger.warn("[CachedDataAccessor] onDataFetched threw:", err);
+        }
+    }
+
+    private _removePendingBatchKey(key: KeyType): void {
+        if (this._pendingBatchKeyMap.delete(key) && (this._pendingBatchKeyMap.size === 0)) {
+            this._clearBatchFlushTimer();
+        }
+    }
+
+    private _clearBatchFlushTimer(): void {
+        if (this._batchFlushTimeoutId != null) {
+            const timeoutId = this._batchFlushTimeoutId;
+            this._batchFlushTimeoutId = null;
+            globalThis.clearTimeout(timeoutId);
+        }
+    }
+
+    private _hasBatchRetryForKey(key: KeyType): boolean {
+        for (const record of this._batchRetryRecordSet) {
+            if (record.entries.has(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private _removeKeyFromBatchRetries(key: KeyType): void {
+        for (const record of Array.from(this._batchRetryRecordSet)) {
+            if (record.entries.delete(key) && (record.entries.size === 0)) {
+                this._batchRetryRecordSet.delete(record);
+                globalThis.clearTimeout(record.timeoutId);
+            }
+        }
+    }
+
+    private _clearAllBatchRetryTimers(): void {
+        for (const record of Array.from(this._batchRetryRecordSet)) {
+            this._batchRetryRecordSet.delete(record);
+            globalThis.clearTimeout(record.timeoutId);
+        }
+    }
+
     private _clearRetryTimeout(key: KeyType): void {
         const requestRetryTimeoutDict = this._requestRetryTimeoutDict;
         const timeoutId = requestRetryTimeoutDict.get(key);
@@ -478,5 +778,6 @@ export class CachedDataAccessor<KeyType, DataType> {
     private cancelRequestRetry(key: KeyType): void {
         this._requestRetryCountDict.set(key, 0);
         this._clearRetryTimeout(key);
+        this._removeKeyFromBatchRetries(key);
     }
 }

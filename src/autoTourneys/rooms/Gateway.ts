@@ -15,6 +15,12 @@ export function init(): void {
     ]);
 }
 
+export async function reqAtrGetRoomPublicInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfoArray"]>> {
+    return Networks_Manager.request("MsgAtrGetRoomPublicInfoArray", c => {
+        c.setRoomIdArray([...roomIdArray]);
+    });
+}
+
 export async function reqAtrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]>> {
     const res = await Networks_Manager.request("MsgAtrGetRoomPublicInfo", c => {
         c.setRoomId(roomId);

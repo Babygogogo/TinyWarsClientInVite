@@ -59,6 +59,12 @@ function _onPushMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.Response
     }
 }
 
+export async function reqBroadcastGetMessageDataArray(messageIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageDataArray"]>> {
+    return Networks_Manager.request("MsgBroadcastGetMessageDataArray", c => {
+        c.setMessageIdArray([...messageIdArray]);
+    });
+}
+
 export async function reqBroadcastGetMessageData(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]>> {
     const res = await Networks_Manager.request("MsgBroadcastGetMessageData", c => {
         c.setMessageId(messageId);

@@ -81,19 +81,42 @@ const _joinedMpwIdArrayController = AuxiliaryTypes_ReadResource.createMemoryRead
 });
 const _warTimestampController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        fetchData : async warId => Networks_Manager.mapRpcResult(
-            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestamp(warId),
-            data => data.getTimestamp() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (warIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarTimestampArray(warIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const warId     = item.getWarId();
+                    const timestamp = item.getTimestamp();
+                    if ((warId != null) && (timestamp != null)) {
+                        map.set(warId, timestamp);
+                    }
+                }
+                return map;
+            },
         ),
         dataExpireTime : 30,
     }),
 });
 const _warProgressInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarProgressInfo, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarProgressInfo>({
-        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
-            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfo(warId),
-            data => data.getWarProgressInfo() ?? null,
+        maxBatchSize  : 64,
+        batchWindowMs : 12,
+        fetchBatch    : async (warIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarProgressInfoArray(warIdArray),
+            data => {
+                const map = new Map<number, MpwWarProgressInfo>();
+                for (const info of data.getInfoArray()) {
+                    const warId = info.getWarId();
+                    if (warId != null) {
+                        map.set(warId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (warId, data) => LocalData_Storage.StoreMpwWarProgressInfo.setData(warId, data),
     }),
     getVersion        : (warId: number) => getWarTimestamp(warId),
     isLocalFresh      : (localData, timestamp) => (localData.getModifiedTime() ?? 0) >= timestamp,
@@ -374,10 +397,22 @@ export async function checkIsRedForAllMyWars(ignoreWarIdArray?: number[]): Promi
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 const _warSettingsController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MpwWarSettings>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MpwWarSettings>({
-        fetchData : async (warId: number) => Networks_Manager.mapRpcResult(
-            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettings(warId),
-            data => data.getWarSettings() ?? null,
+        maxBatchSize  : 16,
+        batchWindowMs : 12,
+        fetchBatch    : async (warIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiPlayerWar_Model_MpwProxy.reqMpwCommonGetWarSettingsArray(warIdArray),
+            data => {
+                const map = new Map<number, MpwWarSettings>();
+                for (const info of data.getInfoArray()) {
+                    const warId = info.getWarId();
+                    if (warId != null) {
+                        map.set(warId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (warId, data) => LocalData_Storage.StoreMpwWarSettings.setData(warId, data),
     }),
     readLocal  : (warId: number) => LocalData_Storage.StoreMpwWarSettings.getData(warId),
     writeLocal : (warId: number, data) => LocalData_Storage.StoreMpwWarSettings.setData(warId, data),

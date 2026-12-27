@@ -14,9 +14,19 @@ import type { S as BroadcastGetMessageDataResponse } from "../proto/schema/Commo
 
 const _messageDataController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, BroadcastMessage>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, BroadcastMessage>({
-        fetchData : async (messageId: number) => Networks_Manager.mapRpcResult(
-            await Broadcasts_Gateway.reqBroadcastGetMessageData(messageId),
-            data => data.getMessageData() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (messageIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Broadcasts_Gateway.reqBroadcastGetMessageDataArray(messageIdArray),
+            data => {
+                const map = new Map<number, BroadcastMessage>();
+                for (const info of data.getInfoArray()) {
+                    const messageId = info.getMessageId();
+                    if (messageId != null) {
+                        map.set(messageId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

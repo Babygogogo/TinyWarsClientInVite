@@ -141,6 +141,18 @@ export async function reqMcrSetSelfSettings(data: McrSetSelfSettingsRequest): Pr
     return res;
 }
 
+export async function reqMcrGetRoomStaticInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMcrGetRoomStaticInfoArray"]>> {
+    return Networks_Manager.request("MsgMcrGetRoomStaticInfoArray", c => {
+        c.setRoomIdArray([...roomIdArray]);
+    });
+}
+
+export async function reqMcrGetRoomPlayerInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMcrGetRoomPlayerInfoArray"]>> {
+    return Networks_Manager.request("MsgMcrGetRoomPlayerInfoArray", c => {
+        c.setRoomIdArray([...roomIdArray]);
+    });
+}
+
 export async function reqMcrGetRoomStaticInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMcrGetRoomStaticInfo"]>> {
     const res = await Networks_Manager.request("MsgMcrGetRoomStaticInfo", c => {
         c.setRoomId(roomId);

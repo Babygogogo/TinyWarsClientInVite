@@ -30,9 +30,20 @@ let _war                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayWar_Mo
 
 const _replaySelfRatingController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, number>({
-        fetchData : async (replayId: number) => Networks_Manager.mapRpcResult(
-            await ReplayWar_Model_RwProxy.reqReplayGetSelfRating(replayId),
-            data => data.getRating() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (replayIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await ReplayWar_Model_RwProxy.reqReplayGetSelfRatingArray(replayIdArray),
+            data => {
+                const map = new Map<number, number>();
+                for (const item of data.getInfoArray()) {
+                    const replayId = item.getReplayId();
+                    const rating   = item.getRating();
+                    if ((replayId != null) && (rating != null)) {
+                        map.set(replayId, rating);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

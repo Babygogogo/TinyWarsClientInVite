@@ -443,19 +443,19 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       getServerTimestamp: () => 1000,
     },
     Users_Proxy: {
-      reqUserGetPublicInfo: userId => {
+      reqUserGetPublicInfoArray: userIds => {
         ++publicInfoReqCount
-        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 401 })
+        if (userIds.includes(91)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 401 })
         return new Promise(() => {})
       },
-      reqUserGetBriefInfo: userId => {
+      reqUserGetBriefInfoArray: userIds => {
         ++briefInfoReqCount
-        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 402 })
+        if (userIds.includes(91)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 402 })
         return new Promise(() => {})
       },
-      reqUserGetOnlineState: userId => {
+      reqUserGetOnlineStateArray: userIds => {
         ++onlineStateReqCount
-        if (userId === 91) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 403 })
+        if (userIds.includes(91)) return Promise.resolve({ ok: false, reason: 'serverError', errorCode: 403 })
         return new Promise(() => {})
       },
     },
@@ -895,6 +895,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     const pub1 = usersModel.getUserPublicInfo(77)
     const brief1 = usersModel.getUserBriefInfo(77)
     const online1 = usersModel.getUserOnlineState(77)
+    await Promise.resolve()
     assert.equal(publicInfoReqCount, 1)
     assert.equal(briefInfoReqCount, 1)
     assert.equal(onlineStateReqCount, 1)
@@ -914,6 +915,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     const pub2 = usersModel.getUserPublicInfo(77)
     const brief2 = usersModel.getUserBriefInfo(77)
     const online2 = usersModel.getUserOnlineState(77)
+    await Promise.resolve()
     assert.equal(publicInfoReqCount, 2)
     assert.equal(briefInfoReqCount, 2)
     assert.equal(onlineStateReqCount, 2)

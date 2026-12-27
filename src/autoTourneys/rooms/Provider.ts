@@ -30,10 +30,27 @@ import { DataForPlayerInRoom } from "../../proto/schema/CommonProto/Structure/Da
 const _selfSettingsDict            = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AtrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AtrRoomInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfo(roomId),
-            data => data.getRoomInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await AutoTourneys_Rooms_Gateway.reqAtrGetRoomPublicInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, AtrRoomInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, info) => {
+            if (info == null) {
+                _selfSettingsDict.delete(roomId);
+            } else {
+                _selfSettingsDict.get(roomId)?.resetData(info);
+            }
+        },
     }),
 });
 const _joinedRoomIdArrayController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({

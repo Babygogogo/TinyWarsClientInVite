@@ -54,6 +54,24 @@ async function _onPushMsgMpwCommonBroadcastGameStart(data: Networks_Manager.Resp
     await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonBroadcastGameStart(data);
 }
 
+export async function reqMpwCommonGetWarTimestampArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestampArray"]>> {
+    return Networks_Manager.request("MsgMpwCommonGetWarTimestampArray", c => {
+        c.setWarIdArray([...warIdArray]);
+    });
+}
+
+export async function reqMpwCommonGetWarSettingsArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettingsArray"]>> {
+    return Networks_Manager.request("MsgMpwCommonGetWarSettingsArray", c => {
+        c.setWarIdArray([...warIdArray]);
+    });
+}
+
+export async function reqMpwCommonGetWarProgressInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfoArray"]>> {
+    return Networks_Manager.request("MsgMpwCommonGetWarProgressInfoArray", c => {
+        c.setWarIdArray([...warIdArray]);
+    });
+}
+
 export async function reqMpwCommonContinueWar(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonContinueWar"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonContinueWar", c => {
         c.setWarId(warId);

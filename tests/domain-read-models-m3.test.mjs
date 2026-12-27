@@ -663,7 +663,9 @@ test('MpwModel: hydrateStaleLocal false on ongoing/halfway wars, UnitStatistics 
     MultiPlayerWar_Model_MpwProxy: {
       reqMpwCommonGetJoinedMpwIdArray: () => { ++reqs.joined; return new Promise(() => {}) },
       reqMpwCommonGetWarTimestamp: (id) => { reqs.timestamps.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetWarTimestampArray: (ids) => { reqs.timestamps.push(...ids); return new Promise(() => {}) },
       reqMpwCommonGetWarProgressInfo: (id) => { reqs.progress.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetWarProgressInfoArray: (ids) => { reqs.progress.push(...ids); return new Promise(() => {}) },
       reqMpwCommonContinueWar: (id) => { reqs.ongoing.push(id); return new Promise(() => {}) },
       reqMpwCommonGetHalfwayReplayData: (id) => { reqs.halfway.push(id); return new Promise(() => {}) },
       reqMpwCommonGetUnitStatistics: (id) => {
@@ -672,6 +674,7 @@ test('MpwModel: hydrateStaleLocal false on ongoing/halfway wars, UnitStatistics 
         return new Promise(() => {})
       },
       reqMpwCommonGetWarSettings: (id) => { reqs.settings.push(id); return new Promise(() => {}) },
+      reqMpwCommonGetWarSettingsArray: (ids) => { reqs.settings.push(...ids); return new Promise(() => {}) },
     },
     CoopCustomWar_Model_CcwWar: {},
     BootTimers_Constants: {},
@@ -807,7 +810,9 @@ test('WwModel: hydrateStaleLocal false on WatchWarDataResource and legacy war ID
     WatchWar_Model_WwProxy: {
       reqWatchContinueWar: (id) => { reqs.watch.push(id); return new Promise(() => {}) },
       reqMpwWatchGetIncomingInfo: (id) => { reqs.incoming.push(id); return new Promise(() => {}) },
+      reqMpwWatchGetIncomingInfoArray: (ids) => { reqs.incoming.push(...ids); return new Promise(() => {}) },
       reqMpwWatchGetOutgoingInfo: (id) => { reqs.outgoing.push(id); return new Promise(() => {}) },
+      reqMpwWatchGetOutgoingInfoArray: (ids) => { reqs.outgoing.push(...ids); return new Promise(() => {}) },
     },
     Wars_Constants: {},
     Utils_ClientErrorCode: { ClientErrorCode: {} },
@@ -902,6 +907,7 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
     NormalMap_Model_NormalMapModel: {},
     ReplayWar_Model_RwProxy: {
       reqReplayGetSelfRating: (id) => { reqs.rating.push(id); return new Promise(() => {}) },
+      reqReplayGetSelfRatingArray: (ids) => { reqs.rating.push(...ids); return new Promise(() => {}) },
       reqReplayGetAllInfoVersions: () => { ++reqs.allVersions; return new Promise(() => {}) },
       reqMsgReplayGetInfoVersion: (id) => { reqs.infoVersion.push(id); return new Promise(() => {}) },
       reqReplayGetReplayInfoArray: (ids) => {

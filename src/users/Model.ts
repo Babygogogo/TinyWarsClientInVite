@@ -73,28 +73,58 @@ let _activeSessionExpireTime    : number | null = null;
 let _activeSessionIsPersistent  = false;
 const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Users_Proxy.reqUserGetPublicInfo(userId),
-            data => data.getUserPublicInfo() ?? null,
+        maxBatchSize : 16,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetPublicInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, UserPublicInfo>();
+                for (const info of data.getInfoArray()) {
+                    const userId = info.getUserId();
+                    if (userId != null) {
+                        map.set(userId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });
 const _userBriefInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserBriefInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserBriefInfo>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Users_Proxy.reqUserGetBriefInfo(userId),
-            data => data.getUserBriefInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetBriefInfoArray(userIdArray),
+            data => {
+                const map = new Map<number, UserBriefInfo>();
+                for (const info of data.getInfoArray()) {
+                    const userId = info.getUserId();
+                    if (userId != null) {
+                        map.set(userId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });
 const _userOnlineStateController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>({
-        fetchData : async (userId: number) => Networks_Manager.mapRpcResult(
-            await Users_Proxy.reqUserGetOnlineState(userId),
-            data => ({
-                isOnline              : !!data.getIsOnline(),
-                lastActivityTimestamp : data.getLastActivityTime() ?? 0,
-            }),
+        maxBatchSize : 64,
+        fetchBatch   : async (userIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await Users_Proxy.reqUserGetOnlineStateArray(userIdArray),
+            data => {
+                const map = new Map<number, AuxiliaryTypes_AuxiliaryTypes.UserOnlineState>();
+                for (const item of data.getInfoArray()) {
+                    const userId = item.getUserId();
+                    if (userId != null) {
+                        map.set(userId, Object.freeze({
+                            isOnline              : !!item.getIsOnline(),
+                            lastActivityTimestamp : item.getLastActivityTime() ?? 0,
+                        }));
+                    }
+                }
+                return map;
+            },
         ),
         dataExpireTime : 5,
     }),

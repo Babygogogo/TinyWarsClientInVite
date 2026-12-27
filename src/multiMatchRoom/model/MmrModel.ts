@@ -41,10 +41,27 @@ let _bootTimerDaysRangeForFog       = [MultiMatchWars_Constants.BootTimer.Defaul
 const _selfSettingsDict             = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController           = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MmrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MmrRoomInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfo(roomId),
-            data => data.getRoomInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiMatchRoom_Model_MmrProxy.reqMmrGetRoomPublicInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MmrRoomInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, info) => {
+            if (info == null) {
+                _selfSettingsDict.delete(roomId);
+            } else {
+                _selfSettingsDict.get(roomId)?.resetData(info);
+            }
+        },
     }),
 });
 const _joinedRoomIdArrayController  = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({

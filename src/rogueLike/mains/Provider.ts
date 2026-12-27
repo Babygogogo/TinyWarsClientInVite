@@ -77,9 +77,19 @@ function _parseLevelMapKey(cacheKey: string): RogueLikeLevelMapKey {
 
 const _campaignInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, RlwCampaignInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, RlwCampaignInfo>({
-        fetchData : async (rlwCampaignId: number) => Networks_Manager.mapRpcResult(
-            await RogueLike_Mains_Gateway.reqRlwGetCampaignInfo(rlwCampaignId),
-            data => data.getCampaignInfo() ?? null,
+        maxBatchSize : 16,
+        fetchBatch   : async (rlwCampaignIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await RogueLike_Mains_Gateway.reqRlwGetCampaignInfoArray(rlwCampaignIdArray),
+            data => {
+                const map = new Map<number, RlwCampaignInfo>();
+                for (const info of data.getInfoArray()) {
+                    const rlwCampaignId = info.getRlwCampaignId();
+                    if (rlwCampaignId != null) {
+                        map.set(rlwCampaignId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

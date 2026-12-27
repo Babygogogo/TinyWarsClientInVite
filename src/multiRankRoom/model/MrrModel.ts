@@ -43,10 +43,27 @@ let _bootTimerDaysRangeForFog               = [MultiRankedWars_Constants.BootTim
 const _selfSettingsDict                     = new Map<number, MultiPlayerRooms_SelfSettings.SelfSettings>();
 const _roomInfoController                   = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MrrRoomInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MrrRoomInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfo(roomId),
-            data => data.getRoomInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiRankRoom_Model_MrrProxy.reqMrrGetRoomPublicInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MrrRoomInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, info) => {
+            if (info == null) {
+                _selfSettingsDict.delete(roomId);
+            } else {
+                _selfSettingsDict.get(roomId)?.resetData(info);
+            }
+        },
     }),
 });
 const _joinedRoomIdArrayController          = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, readonly number[]>({

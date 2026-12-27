@@ -82,6 +82,12 @@ function _onPushMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["M
     }
 }
 
+export async function reqCampaignGetCampaignInfoArray(campaignIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfoArray"]>> {
+    return Networks_Manager.request("MsgCampaignGetCampaignInfoArray", c => {
+        c.setCampaignIdArray([...campaignIdArray]);
+    });
+}
+
 export async function reqCampaignGetCampaignInfo(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetCampaignInfo", c => {
         c.setCampaignId(campaignId);

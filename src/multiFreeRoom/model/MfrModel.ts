@@ -32,19 +32,41 @@ import type { S as MfrGetRoomStaticInfoResponse } from "../../proto/schema/Commo
 
 const _roomStaticInfoController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, MfrRoomStaticInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomStaticInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfo(roomId),
-            data => data.getRoomStaticInfo() ?? null,
+        maxBatchSize  : 16,
+        batchWindowMs : 12,
+        fetchBatch    : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomStaticInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MfrRoomStaticInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (roomId, data) => LocalData_Storage.StoreMfrRoomStaticInfo.setData(roomId, data),
     }),
     readLocal  : (roomId: number) => LocalData_Storage.StoreMfrRoomStaticInfo.getData(roomId),
     writeLocal : (roomId: number, data) => LocalData_Storage.StoreMfrRoomStaticInfo.setData(roomId, data),
 });
 const _roomPlayerInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, MfrRoomPlayerInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, MfrRoomPlayerInfo>({
-        fetchData : async (roomId: number) => Networks_Manager.mapRpcResult(
-            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfo(roomId),
-            data => data.getRoomPlayerInfo() ?? null,
+        maxBatchSize : 64,
+        fetchBatch   : async (roomIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await MultiFreeRoom_Model_MfrProxy.reqMfrGetRoomPlayerInfoArray(roomIdArray),
+            data => {
+                const map = new Map<number, MfrRoomPlayerInfo>();
+                for (const info of data.getInfoArray()) {
+                    const roomId = info.getRoomId();
+                    if (roomId != null) {
+                        map.set(roomId, info);
+                    }
+                }
+                return map;
+            },
         ),
     }),
 });

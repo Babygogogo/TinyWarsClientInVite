@@ -32,7 +32,7 @@ import {
     Ui_Components_UiTabItemRenderer,
 } from "../../internalLegacy.ts";
 
-const MAX_COUNTDOWN_FOR_AUTO_UPDATE = 30;
+const WAR_LIST_REFRESH_DEBOUNCE_MS = 150;
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -53,12 +53,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _labelLoading!     : Ui_Interfaces_IUiLabel.IUiLabel;
 
     private _isTabInitialized           = false;
-    private _countdownForAutoUpdate     = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
+    private _warListRefreshTimerId      : ReturnType<typeof setTimeout> | null = null;
+    private _isUpdatingWarList          = false;
+    private _hasPendingWarListSync      = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",     callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",            callback : this._onNotifyTimeTick },
+            { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated",              callback : this._onNotifyWarListRefreshTrigger },
+            { type : "MsgMpwCommonBroadcastGameStart", callback : this._onNotifyWarListRefreshTrigger },
         ]);
         this._setUiListenerArray([
             { ui : this._btnBack,                    callback : this._onTouchedBtnBack },
@@ -81,12 +84,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        this._countdownForAutoUpdate = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
-
-        this._updateGroupWarList();
+        void this._refreshGroupWarListCoalesced(true);
     }
     protected override async _onClosed(): Promise<void> {
-        this._isTabInitialized = false;
+        this._clearWarListRefreshTimer();
+        this._hasPendingWarListSync = false;
+        this._isTabInitialized      = false;
         await Promise.all([
             this._tabSettings.clear(),
             this._listWar.removeAllItems(),
@@ -118,13 +121,43 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private async _onNotifyTimeTick(): Promise<void> {
-        if ((--this._countdownForAutoUpdate) <= 0) {
-            this._countdownForAutoUpdate = MAX_COUNTDOWN_FOR_AUTO_UPDATE;
+    private _onNotifyWarListRefreshTrigger(): void {
+        this._scheduleWarListRefresh();
+    }
 
-            const warId = this._getSelectedWarId();
-            await this._updateGroupWarList();
-            this.setAndReviseSelectedWarId(warId, false);
+    private _clearWarListRefreshTimer(): void {
+        if (this._warListRefreshTimerId != null) {
+            globalThis.clearTimeout(this._warListRefreshTimerId);
+            this._warListRefreshTimerId = null;
+        }
+    }
+    private _scheduleWarListRefresh(): void {
+        if (this._warListRefreshTimerId != null) {
+            return;
+        }
+        this._warListRefreshTimerId = globalThis.setTimeout(() => {
+            this._warListRefreshTimerId = null;
+            if (this._getIsOpened()) {
+                void this._refreshGroupWarListCoalesced(false);
+            }
+        }, WAR_LIST_REFRESH_DEBOUNCE_MS);
+    }
+    private async _refreshGroupWarListCoalesced(needScroll: boolean): Promise<void> {
+        if (this._isUpdatingWarList) {
+            this._hasPendingWarListSync = true;
+            return;
+        }
+
+        this._isUpdatingWarList = true;
+        try {
+            let scroll = needScroll;
+            do {
+                this._hasPendingWarListSync = false;
+                await this._updateGroupWarList(scroll);
+                scroll = false;
+            } while (this._hasPendingWarListSync && this._getIsOpened());
+        } finally {
+            this._isUpdatingWarList = false;
         }
     }
 
@@ -196,7 +229,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._groupNavigator.arrangeItems();
     }
 
-    private async _updateGroupWarList(): Promise<void> {
+    private async _updateGroupWarList(needScroll = true): Promise<void> {
         const labelLoading  = this._labelLoading;
         const labelNoWar    = this._labelNoWar;
         const listWar       = this._listWar;
@@ -205,12 +238,18 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             labelNoWar.setIsVisible(false);
         }
 
-        const dataArray     = await this._createDataForListWar();
+        const dataArray = await this._createDataForListWar();
+        if (!this._getIsOpened()) {
+            return;
+        }
         const selectedWarId = this._getSelectedWarId();
         labelLoading.setIsVisible(false);
         labelNoWar.setIsVisible(!dataArray.length);
         await listWar.bindData(dataArray);
-        await this.setAndReviseSelectedWarId(selectedWarId ?? dataArray[0]?.warId ?? -1, true);
+        if (!this._getIsOpened()) {
+            return;
+        }
+        await this.setAndReviseSelectedWarId(selectedWarId ?? dataArray[0]?.warId ?? -1, needScroll);
     }
 
     private async _updateGroupTab(): Promise<void> {
