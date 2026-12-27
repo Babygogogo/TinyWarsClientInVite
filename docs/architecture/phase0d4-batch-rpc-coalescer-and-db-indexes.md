@@ -807,32 +807,80 @@ export type CachedDataAccessorOptions<KeyType, DataType = unknown> = {
 ## 7. 分阶段实施清单与全量验收方案
 
 ### Phase 1：协议与错误码增量及双端生成（`TinyWarsExternals`）
-- [ ] 在 `utils/ErrorCodeGenerator/src/SrcServerErrorCode.ts` 末尾追加 `Common_BatchRequestInvalid_0000`，运行 `ErrorCodeGenerator\publish.bat`。
-- [ ] 在 `utils/ProtoGenerator/protoSrc/CommonProto.proto` 中升级 `MsgUserGetPublicInfoArray`（Tag `24`）并新增 22 个批量消息与 `MessageContainer` Tag，运行 `ProtoGenerator\publish.bat`。
-- [ ] 在客户端 `src/lang/ErrorText.ts` 末尾补齐 `Common_BatchRequestInvalid_0000` 中英双语文案。
-- [ ] 校验双端生成产物与 `git diff`，确认未手改任何生成文件。
+- [x] 在 `utils/ErrorCodeGenerator/src/SrcServerErrorCode.ts` 末尾追加 `Common_BatchRequestInvalid_0000`，运行 `ErrorCodeGenerator\publish.bat`。
+- [x] 在 `utils/ProtoGenerator/protoSrc/CommonProto.proto` 中升级 `MsgUserGetPublicInfoArray`（Tag `24`）并新增 22 个批量消息与 `MessageContainer` Tag，运行 `ProtoGenerator\publish.bat`。
+- [x] 在客户端 `src/lang/ErrorText.ts` 末尾补齐 `Common_BatchRequestInvalid_0000` 中英双语文案。
+- [x] 校验双端生成产物与 `git diff`，确认未手改任何生成文件。
 
 ### Phase 2：服务端索引迁移、Grain 方法、23 个 Handler、限流与单测（`TinyWarsGameServerCs`）
-- [ ] 在 `StoreManager.cs` 抽取 `ensureIndexesAsync(...)`，同步接入 `StoreForChatMessage` 与 7 个目标 Store（`MapEditorData`、`User`、`SpmRank`、`CawValidation`、`SpwValidation`、`ChatReadProgress`、`Mail`）。
-- [ ] 实现 `StoreForUser.filterExistingUserIds`、`StoreForReplayRating.getRatingDict`（含 `IReplayRatingRepository` 测试接缝）。
-- [ ] 实现 9 个 Manager Grain 批量存在性过滤方法、13 组 Entity Grain 纯只读方法与 3 个 Singleton Grain 批量方法。
-- [ ] 新增 `NmhBatchHelper.cs`、重写 `NmhUserGetPublicInfoArray.cs`、新增 22 个 Handler、注册至 `NmhPublics.cs`、更新 `NetRequestLimiter.cs`。
-- [ ] 编写并跑通 `Twgs.MainServer.Tests/BatchRpcAndIndexTests.cs`。
-- [ ] 执行 `dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` 与 `dotnet test Twgs.MainServer.Tests --no-build`。
+- [x] 在 `StoreManager.cs` 抽取 `ensureIndexesAsync(...)`，同步接入 `StoreForChatMessage` 与 7 个目标 Store（`MapEditorData`、`User`、`SpmRank`、`CawValidation`、`SpwValidation`、`ChatReadProgress`、`Mail`）。
+- [x] 实现 `StoreForUser.filterExistingUserIds`、`StoreForReplayRating.getRatingDict`（含 `IReplayRatingRepository` 测试接缝）。
+- [x] 实现 9 个 Manager Grain 批量存在性过滤方法、13 组 Entity Grain 纯只读方法与 3 个 Singleton Grain 批量方法。
+- [x] 新增 `NmhBatchHelper.cs`、重写 `NmhUserGetPublicInfoArray.cs`、新增 22 个 Handler、注册至 `NmhPublics.cs`、更新 `NetRequestLimiter.cs`。
+- [x] 编写并跑通 `Twgs.MainServer.Tests/BatchRpcAndIndexTests.cs`。
+- [x] 执行 `dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` 与 `dotnet test Twgs.MainServer.Tests --no-build`。
 
 ### Phase 3：客户端合批引擎、24 个 `ReadResource` 接入、3 个旧面板适配与单测（`TinyWarsClientInVite`）
-- [ ] 升级 `src/auxiliaryTypes/CachedDataAccessor.ts` 支持 `fetchBatch`、`maxBatchSize`、`batchWindowMs`、`onDataFetched` 与全部 7 条状态机不变量。
-- [ ] 改造 14 个 Proxy/Gateway 与 14 个 Model/Provider 接入全部 24 个 `ReadResource`（保持 `Users_Proxy.reqUserGetPublicInfoArray` 的 `timeoutMs : 60_000`）。
-- [ ] 定向适配 `MpwTopPanel.ts`、`AtSetInitialBracketsPanel.ts`、`MpwMyWarListPanel.ts`。
-- [ ] 扩充/新增 `cached-data-accessor-batch.test.mjs` 与 `batch-rpc-domains.test.mjs`。
-- [ ] 执行 `npm run check`（`tsc --noEmit`）与全部受影响/新增 Node 测试（含 `ws-rpc-manager.test.mjs`、`read-resource.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`internal-modules.test.mjs`）。
+- [x] 升级 `src/auxiliaryTypes/CachedDataAccessor.ts` 支持 `fetchBatch`、`maxBatchSize`、`batchWindowMs`、`onDataFetched` 与全部 7 条状态机不变量。
+- [x] 改造 14 个 Proxy/Gateway 与 14 个 Model/Provider 接入全部 24 个 `ReadResource`（保持 `Users_Proxy.reqUserGetPublicInfoArray` 的 `timeoutMs : 60_000`）。
+- [x] 定向适配 `MpwTopPanel.ts`、`AtSetInitialBracketsPanel.ts`、`MpwMyWarListPanel.ts`。
+- [x] 扩充/新增 `cached-data-accessor-batch.test.mjs` 与 `batch-rpc-domains.test.mjs`。
+- [x] 执行 `npm run check`（`tsc --noEmit`）与全部受影响/新增 Node 测试（含 `ws-rpc-manager.test.mjs`、`read-resource.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`internal-modules.test.mjs`）。
 
 ### Phase 4：全量自动化回归与本地真机 `Twgs.MainServer` + MySQL E2E 验收
-- [ ] 启动本地 `Twgs.MainServer` + MySQL，验证启动日志输出 7 张表的索引幂等检查/添加成功，并执行 `SHOW INDEX` 确认全部 7 个二级索引存在。
-- [ ] 在浏览器 DevTools（`chrome-devtools-local`）验证以下场景的 WebSocket 帧合批效果：
+- [x] 启动本地 `Twgs.MainServer` + MySQL，验证启动日志输出 7 张表的索引幂等检查/添加成功，并执行 `SHOW INDEX` 确认全部 7 个二级索引存在。
+- [x] 在浏览器 DevTools（`chrome-devtools-local`）验证以下场景的 WebSocket 帧合批效果：
   - `MpwMyWarListPanel`（20+ 战局）：收敛为 1 条 `MsgMpwCommonGetWarTimestampArray` + 1 条 `MsgMpwCommonGetWarProgressInfoArray` + 分片 `MsgMpwCommonGetWarSettingsArray`（每片 ≤ 16），且无 30s 盲轮询风暴；
   - `MpwJoinRoomListPanel` / `MpwMyRoomListPanel`：房间静态/玩家/公开信息按批合并，无单 ID 通知重绘风暴；
   - `UserOnlineUsersPanel` / `MpwTopPanel`：`UserOnlineState` 自动合批且在线状态实时刷新；
   - `AtSetInitialBracketsPanel`：去掉 2s 盲等后精准加载全员 `UserPublicInfo`；
   - 正常浏览全程零 `Common_RequestTooFrequent_0001` 突发报错。
-- [ ] 确认三仓无遗留临时脚本/调试文件，更新本章节验收记录（若需提交，等待用户明确指令）。
+- [x] 确认三仓无遗留临时脚本/调试文件，更新本章节验收记录（若需提交，等待用户明确指令）。
+
+---
+
+### Phase 4 验收记录（2026-12-28）
+
+- **三仓基线提交**：
+  - `TinyWarsExternals`: `ab98fca52`（Phase 1：批量 RPC 协议、`Common_BatchRequestInvalid_0000` 并重编 `CommonProto.dll`）
+  - `TinyWarsGameServerCs`: `603ba3a6`（Phase 2：7 处 MySQL 二级索引幂等迁移、防幽灵 Grain 批量方法、23 个批量 Handler、分级限流与单测）
+  - `TinyWarsClientInVite`: `72b9bad9`（Phase 3：`CachedDataAccessor` 原生合批引擎、24 个 `ReadResource` 单轨接入、3 个旧面板定向适配与单测）
+- **全量自动化回归**：
+  - **服务端**（`TinyWarsGameServerCs`）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**142 / 142 pass**（`0` 失败，`0` 跳过，`6 s`；含 `BatchRpcAndIndexTests` 全部 `11` 个测试，已通过 `--list-tests` 核验。注：首次与 `npm test` 并发运行时 `OutboundChannel_ConcurrentProducersAcrossMultipleWaves_PreservesOrderWithoutLossOrDuplicates` 出现一次瞬时超时，单独重跑 `660 ms` 通过，随后无并发全量重跑 `142 / 142` 全绿）。
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check`（`tsc --noEmit`）：exit `0`。
+    - `npm test`：**758 / 758 pass**（`0` 失败，`0` 跳过；含 `cached-data-accessor-batch.test.mjs`、`batch-rpc-domains.test.mjs`、`cached-data-accessor.test.mjs`、`read-resource.test.mjs`、`ws-rpc-manager.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`internal-modules.test.mjs`、`app-core-bootstrap.test.mjs`）。
+    - `npm run testEgretCircleRef`：**7 / 7 pass**。
+    - `npm run build`（`tsc && vite build`）：exit `0`（`1.33s`）。
+    - ESLint：`npx eslint` 检查核心重构文件（`CachedDataAccessor.ts`、`MpwMyWarListPanel.ts`、`MpwTopPanel.ts`、`users/Proxy.ts`、`watchWar/model/Ww{Model,Proxy}.ts`、`campaigns/mains/{Gateway,Provider}.ts`、`rogueLike/mains/{Gateway,Provider}.ts`）exit `0`（`0` 错误，`0` 警告）；其余旧文件存量 `key-spacing` / `object-shorthand` / `unused-*` 风格提示未作无关改动。
+- **本地真机 `Twgs.MainServer`（`DevelopmentA`, `ws://127.0.0.1:4000`）+ MySQL（`TinywarsLegacy`）+ Chrome（`chrome-devtools-local` MCP，复用预存 Vite PID `34116` `http://127.0.0.1:5173`）验收**：
+  1. **MySQL 7 处二级索引迁移与重启幂等**：
+     - 迁移前 `INFORMATION_SCHEMA.STATISTICS` 确认 7 张表均无对应新二级索引；
+     - 首次启动（Run 1）：依次输出 `Adding index` 日志，全部 7 处二级索引创建成功（`ChatReadProgress.idx_target (toCategory, toTarget)`、`Mail.idx_createTimestamp (createTimestamp)`、`MapEditorData.idx_reviewStatus (reviewStatus)`、`SpmRank.idx_map_cfg_rule (mapId, configVersion, ruleId)`、`SpwValidation.idx_userId (userId)`、`CawValidation.idx_userId (userId)`、`User.idx_emailAddress (emailAddress)`），零 `Error` / `Exception`；
+     - 重启验证（Run 2）：日志 **0** 条 `Adding index`、**0** 条 `Error` / `Exception`，`INFORMATION_SCHEMA.STATISTICS` 结果完全一致无重复。
+  2. **Scenario 1 — `MpwMyWarListPanel`（20 场真实进行中 MCW 战局，清空内存与 IDB 缓存）**：
+     - 冷开全量合批（`preIdb: 0/0` → `ready: 20/20` → `idb: 20/20`）：
+       - `MsgMpwCommonGetJoinedMpwIdArray`: **1** 次；
+       - `MsgMpwCommonGetWarTimestampArray`: **1** 次（`reqCount=20, 31 B` → `respCount=20, err=0, 133 B`, `2 ms` RTT，零 `SerialWar` 反序列化）；
+       - `MsgMpwCommonGetWarSettingsArray`: 分片 **2** 次（`16` + `4`，每片 ≤ 16；`2630 B` + `667 B`）；
+       - `MsgMpwCommonGetWarProgressInfoArray`: **1** 次（`reqCount=20, 31 B` → `respCount=20, err=0, 775 B`）；
+       - 全流程约 `39 ms`，**0** 单 ID 请求、**0** 单 ID 通知、**0** `Common_RequestTooFrequent_0001`。
+     - **36s 保持打开窗口**：**0** 次 `MsgMpwCommonGetJoinedMpwIdArray`（30s 盲轮询彻底消除）；30s `WarTimestamp` 过期后 20 行合批为 **1** 次 `MsgMpwCommonGetWarTimestampArray(20)`（`0` 次 `WarProgressInfoArray` / `WarSettingsArray` 重拉）；**0** 单 ID 通知、**0** `0001`。
+     - **事件驱动防抖刷新 + 选中保留**：选中 `warId=6` 后间隔 `40 ms` 连续派发 2 次 `LobbyBadgeUpdated`，收敛为 **1** 次 `MsgMpwCommonGetJoinedMpwIdArray`，`selectedWarId` 保持 `6`。
+  3. **Scenario 2 — `MpwJoinRoomListPanel` / `MpwMyRoomListPanel`（4 MCR + 2 CCR + 2 MFR 真实房间）**：
+     - `MpwJoinRoomListPanel`（`tabB`）：`MsgMcrGetRoomStaticInfoArray(3→3, 404 B)`、`MsgCcrGetRoomStaticInfoArray(2→2, 381 B)`、`MsgMfrGetRoomStaticInfoArray(2→2, 22665 B)`、`MsgMcrGetRoomPlayerInfoArray(1→1, 29 B)`；**0** 单 ID 房间请求、**0** 单 ID 通知、**0** `0001`。
+     - `MpwMyRoomListPanel`（`tabA`）：`MsgMcrGetRoomStaticInfoArray(4→4, 535 B)`、`MsgCcrGetRoomStaticInfoArray(2→2, 381 B)`、`MsgMfrGetRoomStaticInfoArray(2→2, 22665 B)`、`MsgMcrGetRoomPlayerInfoArray`（2 批：`1` + `3`，均走批量接口）、`MsgCcrGetRoomPlayerInfoArray(2→2, 93 B)`、`MsgMfrGetRoomPlayerInfoArray(2→2, 49 B)`；**0** 单 ID 房间请求、**0** 单 ID 通知、**0** `0001`。
+  4. **Scenario 3 — `UserOnlineUsersPanel` / `MpwTopPanel`**：
+     - `UserOnlineUsersPanel`：`MsgUserGetBriefInfoArray` **1** 次（`2→2, 41 B`），**0** 单 ID 通知、**0** `0001`。
+     - `MpwTopPanel`（进入真实战局 `warId=4`）：首次获取对手在线态走 `MsgUserGetOnlineStateArray(1→1, 23 B)`（`isOnline: true`）；4 用户并发 `Promise.all` 合批为 **1** 次 `MsgUserGetOnlineStateArray(4→4, 65 B)`；`p0d4_b` 登出并等待过 `5s` TTL 刷新后，`PlayerRenderer` 实时切换为 `uncompressedColorRed0000`；重登并等待过 `5s` TTL 刷新后切回 `uncompressedColorGreen0000`；全程 **0** 条 `MsgUserGetOnlineState` 单 ID 通知；`gotoLobby()` 退出后面板与行内 `_unsubUserOnlineState` 均置 `null`（零泄漏）。
+  5. **Scenario 4 — `AtSetInitialBracketsPanel`（20 真实用户合成首轮 10 场对阵）**：
+     - 全量加载完成耗时 **`202 ms`**（显著快于原 `2000 ms` 盲等），`boundRows: 10`，`loadedCount: 20`；
+     - `MsgUserGetPublicInfoArray` 分片 **3** 批（`16` + `2` + `2`，每片 ≤ 16；纯 `Promise.all(20)` 核验为 `16` + `4`）；
+     - **0** 条服务端单 ID `MsgUserGetPublicInfo` 推送、**0** 单 ID 通知、**0** `0001`。
+  6. **Scenario 5 — 其余 10 域批量 RPC 冒烟、缺席值语义与边界防绕过**：
+     - `WatchIncoming`/`WatchOutgoing`（`3→2`, 缺席 `999999999` 落盘 `null`）、`Broadcast`/`ReplaySelfRating`/`Mrr`/`Mmr`/`Atr`（`2→0`, 均落盘 `null`）、`Campaign`（`2→1`, `24 B`）、`RogueLike`（`2→1`, `81 B`）、`SpmOverall`（`2→0`, 未上榜与缺席均映射 `{ rankIndex: null, score: null }`）、`MrwStd`+`MrwFog`（共用 `MsgLbMrwGetRankIndexArray`, `2→0`）；全部 `err: 0, notifs: 0`。
+     - 边界校验：空数组 `[]`、轻量 `65` ID、重载去重前 `17` 个重复 ID 均返回 `Common_BatchRequestInvalid_0000`（`18477`）。
+  - **控制台卫生**：`tabA` 与 `tabB` 均 `window.__pageErrors: []`；`list_console_messages(types: ["error"])` 仅含改写本地 `serverUrl` 前连接默认远端 `wss://ws_legacy.tinywars.online/` 的预期握手失败日志，E2E 全程零业务错误/异常。
+- **清理确认**：已关闭 `tabA`（`12`）/ `tabB`（`13`）（保留原始标签页 `4`），停止本次启动的 `Twgs.MainServer` 守护进程（保留预存 Vite PID `34116`、MySQL PID `6756` 与调试 Chrome PID `35712`），确认端口 `4000` 已释放，删除 `scratch/` 全部临时文件，并在停服后清理测试战局/房间/账号/会话行且恢复 `BasicInfo` 计数器（MySQL 恢复基线：`User=211`、`UserSession=1`、`MpwOngoingWar=0`、`MpwActionResult=0`、`McrRoom=0`、`CcrRoom=0`、`MfrRoom=0`、`AutoTourney=0`、`nextMpwId=4`、`nextMcrId=6`、`nextMfrId=2`、`nextCcrId=0`、`lastOnlineTimestamp=1798378444`；7 处新二级索引全部完好）。未在仓库或文档写入任何密码或 Token；未改动根 `README.md`；未执行 `git stage` / `git commit`。
