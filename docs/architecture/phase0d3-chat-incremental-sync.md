@@ -499,3 +499,47 @@ sequenceDiagram
    - **断连期间新增与删帖对账**：账号 B 离线期间，账号 A 发送新消息并删除一条账号 B 已缓存的旧消息；B 重连后确认只收到新消息正文（无 Toast 刷屏）、被删旧消息精确消失、大厅 `hasUnreadChat` 红点同步校准；再次确认服务端所属 Grain 的 `getChatMessageIdArray` 不再含被删 ID。
    - **历史缺口单次回退自愈**：在账号 B 的会话中人为移除 1 条本地已知旧消息后触发增量重连（或新加入已有历史消息的房间后重连），确认先收到增量、再自动发起且仅发起 **1 次** `sinceMessageId = 0` 全量回退并成功补齐缺失消息。
    - **手动刷新逃生阀与切号隔离**：打开 `ChatPanel` 点击刷新按钮确认发出 `sinceMessageId = 0` 强制全量校准（30s 冷却不变）；登出并切换至另一账号，确认旧账号聊天记录与 `lastSyncedMessageId` 彻底清空且新账号从 `sinceMessageId = 0` 起步。
+
+---
+
+### Phase 4 验收记录（2026-12-27）
+
+- **三仓基线提交**：
+  - `TinyWarsExternals`: `458461a94`（Phase 1：扩展 `MsgChatGetAllMessages` 协议并重编 `CommonProto.dll`）
+  - `TinyWarsGameServerCs`: `2368e19d`（Phase 2：三组二级索引幂等迁移、Grain 内存漂移修复、增量 Handler 与单测）
+  - `TinyWarsClientInVite`: `8b1c6d5c`（Phase 3：客户端增量同步、水位线、单飞/防乱序/缺口回退网关与单测）
+- **全量自动化回归**：
+  - **服务端**（`TinyWarsGameServerCs`）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**131 / 131 pass**（`0` 失败，`0` 跳过；含 `ChatIncrementalSyncTests` 全部 `15` 个测试，已通过 `--list-tests` 核验）。
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check`（`tsc --noEmit`）：exit `0`。
+    - `npm test`：**745 / 745 pass**（`0` 失败，`0` 跳过；含 `chat-store.test.mjs`、`chat-gateway-sync.test.mjs`、`ws-rpc-manager.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`app-core-bootstrap.test.mjs`、`auth-user-store.test.mjs`）。
+    - `npm run testEgretCircleRef`：**7 / 7 pass**。
+    - `npm run build`（`tsc && vite build`）：exit `0`（`1.39s`）。
+    - `npx eslint src/chat/Constants.ts src/chat/Store.ts src/chat/Provider.ts src/chat/Gateway.ts`：exit `0`（`0` 错误，`0` 警告）。
+- **本地真机 `Twgs.MainServer`（`DevelopmentA`, `ws://127.0.0.1:4000`）+ MySQL（`TinywarsLegacy`）+ Chrome（`chrome-devtools-local` MCP，复用预存 Vite PID `34116` `http://127.0.0.1:5173`）6 项 E2E 验收**：
+  1. **数据库索引迁移与重启幂等**：
+     - 迁移前 `SHOW INDEX FROM ChatMessage;` 仅存在 `PRIMARY (messageId)`；
+     - 首次启动（run 1）：`StoreForChatMessage` 日志依次输出 `Adding index 'idx_cat_target_msg' (toCategory, toTarget, messageId)`、`Adding index 'idx_cat_from_target_msg' (toCategory, fromUserId, toTarget, messageId)`、`Adding index 'idx_timestamp' (timestamp)`，随后 `SHOW INDEX` 确认 3 组二级索引全部存在且列顺序准确；
+     - 重启验证（run 2）：日志无任何 `Adding index`、`ERROR`、`Exception`，直接输出 `Initialization succeeded.`，`SHOW INDEX` 结果一致无重复。
+  2. **冷登录全量基线**：
+     - 零消息新账号（`p0d3_a` / `1000021`、`p0d3_b` / `1000022`）：双方均发出 `sinceMessageId: 0`（`7 bytes`），收到 `isIncremental: false, messageList: [], activeMessageIdList: []`（`7 bytes`），`hasSyncedMessages === true`、`lastSyncedMessageId === 0`、`hasUnreadChat === false`。
+     - 非空历史基线（`p0d3_a` 发送 `messageId=14` `"p0d3_base"`，`p0d3_b` 标记已读并登出重登）：发出 `reqId=12` `sinceMessageId: 0`（`7 bytes`），收到 `isIncremental: false, messageList: [14], activeMessageIdList: [14]`（`41 bytes`, `5ms`），升序对齐，`hasSyncedMessages === true`、`syncedUserId === 1000022`、`lastSyncedMessageId === 14`、`hasAnyUnread === false`、`hasUnreadChat === false`。
+  3. **断连重连无新消息增量（0 DB 短路）**：
+     - 触发 `tabB` 真实 `ws.close()` 自动重连（`MsgUserLoginBySessionToken` `isAutoRelogin: true`）；
+     - 发出 `reqId=3` `sinceMessageId: 14`（`7 bytes`），收到 `isIncremental: true, messageList: [], activeMessageIdList: [14]`（`10 bytes`, `3ms`）；
+     - 本地消息保持 `[14]` 无重复/无缺失，`Chat_Store.hasAnyUnread` 恒为 `false`，`Lobby_BadgeStore` 零通知/零红点闪烁，`chatToasts: []`（仅正常网络重连/已连接系统 Toast）。
+  4. **离线期间新增与删帖对账 + Grain 内存验证 + 无聊天 Toast 刷屏**：
+     - **4A（离线删除未读消息）**：`p0d3_a` 发送 `messageId=15` `"p0d3_old_1"`，`p0d3_b` 收到并点亮 `hasAnyUnread: true` / `hasUnreadChat: true` 后保持离线；`p0d3_a` 删除 `15`；`p0d3_b` 解除离线自动重连，发出 `sinceMessageId: 15`（`7 bytes`），收到 `isIncremental: true, messageList: [], activeMessageIdList: [14]`（`10 bytes`, `2ms`，0 DB 查询直接证明 `IGrainChatPrivate` 内存列表已移除 `15`）；本地 `15` 精确消失、保留 `14`，`hasAnyUnread` / `hasUnreadChat` 校准回 `false`，`chatToasts: []`。
+     - **4B（离线同时新增 + 删旧）**：`p0d3_a` 发送 `messageId=16` `"p0d3_old_2"`，`p0d3_b` 收到标记已读后保持离线；`p0d3_a` 发送 `messageId=17` `"p0d3_new_offline"` 并删除 `16`；`p0d3_b` 自动重连发出 `sinceMessageId: 16`（`7 bytes`），收到 `isIncremental: true, messageList: [17], activeMessageIdList: [14, 17]`（`49 bytes`, `3ms`，仅下发新消息正文 `17`）；本地为 `[14, 17]`、`lastSyncedMessageId: 17`、`hasAnyUnread: true`、`hasUnreadChat: true`，`chatToasts: []`；MySQL `ChatMessage` 实测仅存 `12`（既有 MapReview）、`14`、`17`（`15`/`16` 已删除）。
+  5. **历史缺口单次回退自愈**：
+     - 在 `tabB` 人为调用 `Chat_Store.deleteMessage(14)`（保持 `lastSyncedMessageId: 17`）后断连重连；
+     - 实测本次重连周期恰好发出且仅发出 **2 次** `MsgChatGetAllMessages`（共 4 帧，无第 3 次请求）：第 1 次 `reqId=3` `sinceMessageId: 17` → `isIncremental: true, messageList: [], activeMessageIdList: [14, 17]`（`11 bytes`, `2ms`）；第 2 次 `reqId=5` `sinceMessageId: 0` → `isIncremental: false, messageList: [14, 17], activeMessageIdList: [14, 17]`（`80 bytes`, `1ms`）；本地 `messageId=14`（`"p0d3_base"`）完整恢复。
+  6. **手动刷新逃生阀（30s 冷却）与登出切号隔离**：
+     - 打开 `ChatPanel` 对 `_btnRefresh` 派发真实 `"PointerTap"` 事件：发出 `reqId=13` `sinceMessageId: 0`（`7 bytes`），收到 `isIncremental: false, messageList: [14, 17], activeMessageIdList: [14, 17]`（`80 bytes`, `3ms`）；
+     - 30s 冷却内再次派发 `"PointerTap"`：新增 `MsgChatGetAllMessages` 请求数为 **`0`**，弹出冷却提示 Toast `"Now loading, please wait 30s and retry."`；
+     - 登出 `p0d3_b` 后 `Chat_Store` 清零（`categoryCount: 0`, `hasSyncedMessages: false`, `syncedUserId: null`, `lastSyncedMessageId: 0`, `hasAnyUnread: false`, `hasUnreadChat: false`）；
+     - 同标签页切换登录 `p0d3_c`（`1000023`）：发出 `reqId=16` `sinceMessageId: 0`（`7 bytes`），收到 `isIncremental: false, messageList: [], activeMessageIdList: []`（`7 bytes`, `6ms`），`syncedUserId: 1000023`、`hasSyncedMessages: true`、不含 `p0d3_b` 的 `14`/`17`。
+  - **控制台卫生**：`tabA` 与 `tabB` 均 `window.__pageErrors: []`；`list_console_messages(types: ["error"])` 仅见各 1 条改写本地 `serverUrl` 前连接默认远端 `wss://ws_legacy.tinywars.online/` 的预期握手失败日志，E2E 期间零业务错误/异常。
+- **清理确认**：已关闭 `tabA` / `tabB`（仅保留原始标签页 `4`），停止本次启动的 `Twgs.MainServer` 守护进程（保留预存 Vite PID `34116` 与 MySQL PID `6756` 未动），删除临时脚本 `seed-p0d3-users.mjs`，并在停服后清理测试账号 `p0d3_a` / `p0d3_b` / `p0d3_c` 及相关测试聊天/已读/会话行（MySQL 恢复基线：`User=211`、`UserSession=1`、`ChatMessage=1`、`ChatReadProgress=3`、`McrRoom=0`、`MpwOngoingWar=0`；`ChatMessage` 3 组新二级索引与 `babygogogo`、`babytest1..4` 均完好）。未在仓库或文档写入任何密码或 Token；未改动根 `README.md`；未执行 `git stage` / `git commit`。
