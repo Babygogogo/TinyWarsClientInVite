@@ -316,6 +316,7 @@ function createIsolatedAppCore(options = {}) {
 
   const moduleList = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['Helpers_AppEnv', 'helpers/AppEnv'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
@@ -1202,18 +1203,6 @@ function createLegacyShellHarness(overrides = {}) {
   let isBooted = false
 
   const domHostDeps = {
-    Stages_EgretHost: {
-      getSnapshot: () => ({
-        isBooted,
-        isConfigLoaded: false,
-        isLegacySkinsLoaded: false,
-        isLegacyMainLoaded: false,
-        activeRenderLeaseCount: 0,
-        isRenderLoopAttached: false,
-        revision: 0,
-      }),
-      subscribe: () => () => {},
-    },
     UiBridges_MapPreviewBridge: {
       getSnapshot: () => ({
         isOpen: false,
@@ -1226,6 +1215,17 @@ function createLegacyShellHarness(overrides = {}) {
       subscribe: () => () => {},
     },
     UiBridges_CanvasSurfaceBridge: {
+      getSnapshot: () => ({
+        isCanvasActive: false,
+        isBoardActive: false,
+        isMapPreviewActive: false,
+        activeLegacyForegroundPanelIds: [],
+        activeLegacyModalPanelIds: [],
+        shouldYieldOpaquePage: false,
+        shouldYieldOverlayInput: false,
+        revision: 0,
+      }),
+      subscribe: () => () => {},
       setCanvasActive: () => {},
       setMapPreviewActive: () => {},
     },

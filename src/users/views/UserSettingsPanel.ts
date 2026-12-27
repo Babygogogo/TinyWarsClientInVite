@@ -4,6 +4,7 @@ import {
     Campaigns_Managements_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_AppEnv,
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
@@ -159,7 +160,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnSoundSettings.setLangText(Lang_TextType.TextType.B0540);
         this._btnMiscSettings.setLangText(Lang_TextType.TextType.B1278);
         this._btnGraphicSettings.setLangText(Lang_TextType.TextType.B0984);
-        this._btnChangeGameVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(window.GAME_VERSION)}`);
+        this._btnChangeGameVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion())}`);
         this._btnGameChart.setLangText(Lang_TextType.TextType.B0900);
         this._btnGameManagement.setLangText(Lang_TextType.TextType.B0878);
         this._btnComplaint.setLangText(Lang_TextType.TextType.B0453);

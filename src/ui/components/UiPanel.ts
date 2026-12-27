@@ -3,6 +3,7 @@ import {
     GamePanels_Manager,
     Keyboard_KbTypes,
     Tween_Executor,
+    Helpers_AppEnv,
     Helpers_Misc,
     Stages_StageManager,
     type Ui_Interfaces_IUiContainer,
@@ -253,7 +254,7 @@ export abstract class UiPanel<OpenData> extends Ui_Components_UiOpenableComponen
                 if (on) {
                     group.setIsTouchEnabled(true);
 
-                    if (window.CLIENT_VERSION === "DEVELOP") {
+                    if (Helpers_AppEnv.isDevelopClient()) {
                         const agent = group.getEventAgent();
                         const dict  = this._boundedGroupTouchCallbacks ??= new Map<string, () => void>();
                         if (dict.has(name)) {
@@ -267,7 +268,7 @@ export abstract class UiPanel<OpenData> extends Ui_Components_UiOpenableComponen
                 } else {
                     group.setIsTouchEnabled(false);
 
-                    if (window.CLIENT_VERSION === "DEVELOP") {
+                    if (Helpers_AppEnv.isDevelopClient()) {
                         const dict = this._boundedGroupTouchCallbacks;
                         if (dict?.has(name)) {
                             group.getEventAgent().removePointerEventListener(Helpers_PointerInput.PointerEventType.Press, Helpers_Misc.getExisted(dict.get(name)), undefined);

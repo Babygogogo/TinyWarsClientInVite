@@ -428,6 +428,12 @@ async function createUiTextInputEnv({
       getWorldVisible: () => worldVisible,
       getWorldAlpha: () => worldAlpha,
     },
+    Helpers_AppEnv: {
+      getApkBridge: () => (hasApkInject ? {} : null),
+    },
+    Stages_DomHost: {
+      getTextInputContainer: () => container,
+    },
   }
 
   const context = vm.createContext({
@@ -436,8 +442,6 @@ async function createUiTextInputEnv({
     scrollTo() {
       scrollCount += 1
     },
-    TEXT_INPUT_CONTAINER: container,
-    TW_APK_INJECT: hasApkInject ? {} : undefined,
     visualViewport,
     document: {
       createElement(tag) {

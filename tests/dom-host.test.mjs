@@ -217,14 +217,18 @@ test("Stages_DomHost exports frozen DOM_IDS/DOM_Z_INDEX matching index.html and 
     assert.match(html, new RegExp(`--tw-z-loading\\s*:\\s*${z.loading}\\s*;`));
 
     const fakeEgret = createNoDisplayContainer();
+    const fakeTextInput = { id : "TextInputContainer" };
     const fakeUiRoot = { id : "tw-ui-root" };
     const fakeModalRoot = { id : "tw-modal-root" };
+    assert.equal(domHost.getTextInputContainer(), null);
     domHost.setRuntimeAdapterForTest({
-        getEgretContainer : () => fakeEgret,
-        getUiRoot         : () => fakeUiRoot,
-        getModalRoot      : () => fakeModalRoot,
+        getEgretContainer     : () => fakeEgret,
+        getTextInputContainer : () => fakeTextInput,
+        getUiRoot             : () => fakeUiRoot,
+        getModalRoot          : () => fakeModalRoot,
     });
     assert.equal(domHost.getEgretContainer(), fakeEgret);
+    assert.equal(domHost.getTextInputContainer(), fakeTextInput);
     assert.equal(domHost.getUiRoot(), fakeUiRoot);
     assert.equal(domHost.getModalRoot(), fakeModalRoot);
 
@@ -283,11 +287,13 @@ test("DomHost drives visibility/pointer-events from EgretHost render leases with
         uninstall1();
         uninstall1();
         const releaseC = egretHost.acquireRenderLease("lease-c");
-        assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
+        assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true);
         assert.equal(surfaceBridge.getSnapshot().isBoardActive, true);
         assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["PanelX"]);
         assert.equal(container.rawStyle.visibility, "hidden");
+        assert.equal(container.rawStyle.pointerEvents, "none");
         releaseC();
+        assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
     } finally {
         domHost.resetForTest();
         egretHost.resetForTest();
@@ -300,14 +306,15 @@ test("DomHost syncs MapPreviewBridge open/close state on install and live transi
     const domHost = internal.Stages_DomHost;
     const surfaceBridge = internal.UiBridges_CanvasSurfaceBridge;
 
-    const egretStore = createFakeStore({
-        isBooted               : true,
-        isConfigLoaded         : true,
-        isLegacySkinsLoaded    : false,
-        isLegacyMainLoaded     : false,
-        activeRenderLeaseCount : 1,
-        isRenderLoopAttached   : true,
-        revision               : 1,
+    const canvasStore = createFakeStore({
+        isCanvasActive                 : true,
+        isBoardActive                  : false,
+        isMapPreviewActive             : false,
+        activeLegacyForegroundPanelIds : [],
+        activeLegacyModalPanelIds      : [],
+        shouldYieldOpaquePage          : false,
+        shouldYieldOverlayInput        : false,
+        revision                       : 1,
     });
     const previewStore = createFakeStore({
         isOpen          : true,
@@ -320,20 +327,29 @@ test("DomHost syncs MapPreviewBridge open/close state on install and live transi
     const container = createNoDisplayContainer();
 
     domHost.setRuntimeAdapterForTest({
-        getEgretContainer     : () => container,
-        getEgretHostSnapshot  : () => egretStore.getSnapshot(),
-        subscribeEgretHost    : listener => egretStore.subscribe(listener),
-        getMapPreviewSnapshot : () => previewStore.getSnapshot(),
-        subscribeMapPreview   : listener => previewStore.subscribe(listener),
+        getEgretContainer        : () => container,
+        getCanvasSurfaceSnapshot : () => canvasStore.getSnapshot(),
+        subscribeCanvasSurface   : listener => canvasStore.subscribe(listener),
+        getMapPreviewSnapshot    : () => previewStore.getSnapshot(),
+        subscribeMapPreview      : listener => previewStore.subscribe(listener),
     });
 
     try {
         const uninstall = domHost.install();
-        assert.equal(egretStore.getListenerCount(), 1);
+        assert.equal(canvasStore.getListenerCount(), 1);
         assert.equal(previewStore.getListenerCount(), 1);
-        assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true);
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
         assert.equal(surfaceBridge.getSnapshot().isMapPreviewActive, true);
         assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, true);
+
+        canvasStore.emit({ ...canvasStore.getSnapshot(), isCanvasActive : false, revision : 2 });
+        assert.equal(container.rawStyle.visibility, "hidden");
+        assert.equal(container.rawStyle.pointerEvents, "none");
+
+        canvasStore.emit({ ...canvasStore.getSnapshot(), isCanvasActive : true, revision : 3 });
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
 
         previewStore.emit({ ...previewStore.getSnapshot(), isOpen : false, revision : 2 });
         assert.equal(surfaceBridge.getSnapshot().isMapPreviewActive, false);
@@ -344,8 +360,12 @@ test("DomHost syncs MapPreviewBridge open/close state on install and live transi
         assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, true);
 
         uninstall();
-        assert.equal(egretStore.getListenerCount(), 0);
+        assert.equal(canvasStore.getListenerCount(), 0);
         assert.equal(previewStore.getListenerCount(), 0);
+
+        canvasStore.emit({ ...canvasStore.getSnapshot(), isCanvasActive : false, revision : 4 });
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
 
         previewStore.emit({ ...previewStore.getSnapshot(), isOpen : false, revision : 4 });
         assert.equal(surfaceBridge.getSnapshot().isMapPreviewActive, true);
@@ -561,30 +581,14 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
         Stages_MapPreviewHost               : { install : () => () => {} },
     };
 
-    const leaseListeners = new Set();
     let leaseCount = 0;
     internal.Stages_EgretHost = {
-        getSnapshot : () => ({
-            isBooted               : false,
-            isConfigLoaded         : false,
-            isLegacySkinsLoaded    : false,
-            isLegacyMainLoaded     : false,
-            activeRenderLeaseCount : leaseCount,
-            isRenderLoopAttached   : false,
-            revision               : leaseCount,
-        }),
-        subscribe(listener) {
-            leaseListeners.add(listener);
-            return () => leaseListeners.delete(listener);
-        },
         acquireRenderLease() {
             ++leaseCount;
-            const snap = internal.Stages_EgretHost.getSnapshot();
-            for (const l of leaseListeners) l(snap);
+            internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(leaseCount > 0);
             return () => {
                 --leaseCount;
-                const next = internal.Stages_EgretHost.getSnapshot();
-                for (const l of leaseListeners) l(next);
+                internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(leaseCount > 0);
             };
         },
         isBooted                       : () => false,

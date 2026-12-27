@@ -5,6 +5,7 @@ import {
     Urls_Constants,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_AppEnv,
     Lang_Utils,
     Users_Model,
     GamePanels_Manager,
@@ -272,7 +273,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         // }];
         this._labelTips7.setText(Urls_Constants.Constants.GithubUrl);
 
-        this._btnSwitchVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(window.GAME_VERSION)}`);
+        this._btnSwitchVersion.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1277)}: ${Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion())}`);
 
         this._groupWelcome.arrangeItems();
         this._groupQq.arrangeItems();

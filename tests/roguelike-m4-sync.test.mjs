@@ -168,6 +168,7 @@ const runtime = (async () => {
 
   const files = [
     ['Networks_MessageCodes', 'networks/MessageCodes'],
+    ['Helpers_AppEnv', 'helpers/AppEnv'],
     ['LocalData_Utils', 'localData/Utils'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
     ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],

@@ -497,6 +497,7 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
   internal.AppSessions_DomainReadModelRegistry = runTsModule('appSessions/DomainReadModelRegistry.ts')
   internal.Notifications_Dispatcher = runTsModule('notifications/Dispatcher.ts')
   internal.GameVersions_Constants = runTsModule('gameVersions/Constants.ts')
+  internal.Helpers_AppEnv = runTsModule('helpers/AppEnv.ts')
   internal.GameVersions_Utils = runTsModule('gameVersions/Utils.ts')
   internal.AppSessions_AuthUserStore = runTsModule('appSessions/AuthUserStore.ts')
   const usersModel = runTsModule('users/Model.ts')

@@ -29,6 +29,7 @@ import {
     GameConfigs_Provider,
     Gm_Model_GmProxy,
     HalfwayReplayWar_Model_HrwModel,
+    Helpers_AppEnv,
     Helpers_Compatibility,
     Helpers_GameFlow,
     Keyboard_KbManager,
@@ -178,9 +179,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
 
     if (options.applyScreenOrientation !== false) {
         try {
-            if (typeof window !== "undefined") {
-                window.TW_APK_INJECT?.setScreenOrientation(LocalData_Storage.getScreenOrientation());
-            }
+            Helpers_AppEnv.getApkBridge()?.setScreenOrientation(LocalData_Storage.getScreenOrientation());
         } catch {
             // nothing to do
         }

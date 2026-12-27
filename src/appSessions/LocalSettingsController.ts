@@ -1,6 +1,7 @@
 import {
     AppSessions_LocalSettingsStore,
     Common_Model_CommonModel,
+    Helpers_AppEnv,
     LocalData_Storage,
     Notifications_Dispatcher,
     Sounds_SoundPlayer,
@@ -73,9 +74,7 @@ const _defaultRuntimeAdapter: LocalSettingsControllerRuntimeAdapter = {
     setShowExportMapCachePopupStore  : show => LocalData_Storage.setShowExportMapCachePopup(show),
     setScreenOrientationStore        : orientation => LocalData_Storage.setScreenRotation(orientation),
     applyApkScreenOrientation        : orientation => {
-        if (typeof window !== "undefined") {
-            window.TW_APK_INJECT?.setScreenOrientation(orientation);
-        }
+        Helpers_AppEnv.getApkBridge()?.setScreenOrientation(orientation);
     },
     setStageScaleStore     : scale => LocalData_Storage.setStageScale(scale),
     getConfirmedStageScale : () => AppSessions_LocalSettingsStore.getSnapshot().display.stageScale,

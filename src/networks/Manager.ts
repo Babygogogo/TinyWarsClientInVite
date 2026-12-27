@@ -1,6 +1,7 @@
 import {
     AppSessions_NetworkStore,
     GameVersions_Utils,
+    Helpers_AppEnv,
     Helpers_Misc,
     Logger,
     Networks_MessageCodes,
@@ -22,8 +23,8 @@ const DEFAULT_RPC_TIMEOUT_MS      = 15_000;
 
 // 此函数严格来说不应该放在这里，但目前放在这里比较方便
 export function checkAndOverrideGameVersion(): void {
-    if ((typeof window !== "undefined") && (window.CLIENT_VERSION === "DEVELOP")) {
-        // window.GAME_VERSION = GameVersions.Constants.GameVersionType.Test;
+    if (Helpers_AppEnv.isDevelopClient()) {
+        // Helpers_AppEnv.setEnvForTest({ gameVersion : GameVersions_Constants.TypeName.Test });
     }
 }
 function getFullUrl(): string {

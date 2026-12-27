@@ -5,6 +5,7 @@ import {
     GamePanels_Manager,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_AppEnv,
     Helpers_Misc,
     Lang_Utils,
     Helpers_Compatibility,
@@ -120,7 +121,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelMapEditor2.setLangText(Lang_TextType.TextType.B1377, languageType2);
         this._labelGameChart1.setLangText(Lang_TextType.TextType.B0900);
         this._labelGameChart2.setLangText(Lang_TextType.TextType.B0900, languageType2);
-        this._labelVersion.setText(Lang_Utils.getGameVersionName(window.GAME_VERSION) ?? Lang_Constants.UndefinedError);
+        this._labelVersion.setText(Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion()) ?? Lang_Constants.UndefinedError);
 
         this._imgProfileRed.setX(this._layoutProfile.getX() + this._labelProfile1.getScaledWidth());
         this._imgChatRed.setX(this._layoutChat.getX() + this._labelChat1.getScaledWidth());

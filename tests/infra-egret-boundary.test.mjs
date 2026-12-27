@@ -47,7 +47,9 @@ const BOUNDARY_EXACT = new Set([
   'src/uiBridges/MapPreviewBridge.ts',
   'src/uiBridges/MapPreviewActions.ts',
   'src/uiBridges/CanvasSurfaceBridge.ts',
+  'src/helpers/AppEnv.ts',
   'src/helpers/ImageSource.ts',
+  'src/stages/DomHost.ts',
 ])
 
 // Legacy UiPanel views living under src/sounds/panels/ that legitimately handle PointerUnifiedEventData via Egret events.
@@ -212,4 +214,67 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
 
   assert.deepEqual(egretViolations, [], `Unexpected Egret_* references in cleaned modules:\n${egretViolations.join('\n')}`)
   assert.deepEqual(uiOrHostViolations, [], `Unexpected UI/host references in cleaned modules:\n${uiOrHostViolations.join('\n')}`)
+})
+
+test('business source files never access window/globalThis env or legacy DOM globals directly', () => {
+  const FORBIDDEN_GLOBALS = new Set([
+    'CLIENT_VERSION',
+    'GAME_VERSION',
+    'TW_APK_INJECT',
+    'TEXT_INPUT_CONTAINER',
+    'TRANSPARENT_TOUCH_LAYER',
+  ])
+  const ALLOWLIST = new Set([
+    'src/helpers/AppEnv.ts',
+    'src/global.d.ts',
+  ])
+
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  let scannedFileCount = 0
+  let sawAppEnv = false
+  const violations = []
+
+  for (const sourceFile of program.getSourceFiles()) {
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!rel.startsWith('src/') || rel.startsWith('src/proto/')) continue
+    if (rel === 'src/helpers/AppEnv.ts') {
+      sawAppEnv = true
+      continue
+    }
+    if (sourceFile.isDeclarationFile || ALLOWLIST.has(rel)) continue
+    ++scannedFileCount
+
+    function scan(node) {
+      if (
+        ts.isPropertyAccessExpression(node)
+        && ts.isIdentifier(node.expression)
+        && (node.expression.text === 'window' || node.expression.text === 'globalThis')
+        && FORBIDDEN_GLOBALS.has(node.name.text)
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> ${node.expression.text}.${node.name.text}`)
+      }
+      if (
+        ts.isElementAccessExpression(node)
+        && ts.isIdentifier(node.expression)
+        && (node.expression.text === 'window' || node.expression.text === 'globalThis')
+        && ts.isStringLiteral(node.argumentExpression)
+        && FORBIDDEN_GLOBALS.has(node.argumentExpression.text)
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> ${node.expression.text}["${node.argumentExpression.text}"]`)
+      }
+      ts.forEachChild(node, scan)
+    }
+
+    scan(sourceFile)
+  }
+
+  assert.ok(scannedFileCount > 500, `Expected >500 scanned src files, got ${scannedFileCount}`)
+  assert.equal(sawAppEnv, true, 'Expected src/helpers/AppEnv.ts in TS program')
+  assert.deepEqual(violations, [], `Direct global env/DOM accesses found:\n${violations.join('\n')}`)
 })

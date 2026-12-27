@@ -1,4 +1,5 @@
 import {
+    Helpers_AppEnv,
     Helpers_Misc,
 } from "./internal.ts";
 
@@ -14,7 +15,7 @@ const LogLevel = {
 } as const;
 
 const CONSOLE           = typeof window === "undefined" ? globalThis.console : window.console;
-const LOG_LEVEL: number = typeof window === "undefined" || window.CLIENT_VERSION === "DEVELOP" ? LogLevel.All : LogLevel.Off;
+const LOG_LEVEL: number = (typeof window === "undefined") || Helpers_AppEnv.isDevelopClient() ? LogLevel.All : LogLevel.Off;
 const IS_ASSERT_ENABLED = true;
 
 export function trace(...rest: unknown[]): void {

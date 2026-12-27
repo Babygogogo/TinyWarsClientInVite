@@ -201,6 +201,7 @@ function createRuntime({ failLocalStorage = false } = {}) {
 
     internal.Geometries_Constants = loadSource("geometries/Constants.ts", internal, { windowObj, protoStub });
     internal.Geometries_Utils_BoardViewTransform = loadSource("geometries/utils/BoardViewTransform.ts", internal, { windowObj, protoStub });
+    internal.Helpers_AppEnv = loadSource("helpers/AppEnv.ts", internal, { windowObj, protoStub });
     internal.LocalData_Utils = loadSource("localData/Utils.ts", internal, { windowObj, protoStub });
     internal.Egret_LocalStorage = loadSource("egret/LocalStorage.ts", internal, { windowObj, protoStub });
     internal.LocalData_Storage = loadSource("localData/Storage.ts", internal, { windowObj, protoStub });

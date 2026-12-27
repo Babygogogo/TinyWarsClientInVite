@@ -5,6 +5,7 @@ import {
     Helpers_FrameScheduler,
     ResManager,
     Stages_StageManager,
+    UiBridges_CanvasSurfaceBridge,
 } from "../internal.ts";
 
 export type WebPlayer = {
@@ -43,6 +44,7 @@ export interface EgretHostRuntimeAdapter {
     checkIsLegacySkinsLoaded    : () => boolean;
     checkIsLoadedMainResource   : () => boolean;
     getDevicePixelRatio         : () => number;
+    setCanvasActive?            : (isActive: boolean) => void;
 }
 
 type EgretPlayerContainer = Element & {
@@ -79,6 +81,9 @@ const _defaultRuntimeAdapter: EgretHostRuntimeAdapter = {
     checkIsLegacySkinsLoaded    : () => ResManager.checkIsLegacySkinsLoaded(),
     checkIsLoadedMainResource   : () => ResManager.checkIsLoadedMainResource(),
     getDevicePixelRatio         : () => ((typeof window !== "undefined") && window.devicePixelRatio) || 1,
+    setCanvasActive             : isActive => {
+        UiBridges_CanvasSurfaceBridge.setCanvasActive(isActive);
+    },
 };
 
 let _runtimeAdapter             : EgretHostRuntimeAdapter = _defaultRuntimeAdapter;
@@ -145,19 +150,25 @@ function _createSnapshot(revision: number): EgretHostSnapshot {
 }
 
 function _publishSnapshotIfChanged(): EgretHostSnapshot {
-    const next = _createSnapshot(_snapshot.revision + 1);
+    const prev = _snapshot;
+    const next = _createSnapshot(prev.revision + 1);
     if (
-        (next.isBooted === _snapshot.isBooted)
-        && (next.isConfigLoaded === _snapshot.isConfigLoaded)
-        && (next.isLegacySkinsLoaded === _snapshot.isLegacySkinsLoaded)
-        && (next.isLegacyMainLoaded === _snapshot.isLegacyMainLoaded)
-        && (next.activeRenderLeaseCount === _snapshot.activeRenderLeaseCount)
-        && (next.isRenderLoopAttached === _snapshot.isRenderLoopAttached)
+        (next.isBooted === prev.isBooted)
+        && (next.isConfigLoaded === prev.isConfigLoaded)
+        && (next.isLegacySkinsLoaded === prev.isLegacySkinsLoaded)
+        && (next.isLegacyMainLoaded === prev.isLegacyMainLoaded)
+        && (next.activeRenderLeaseCount === prev.activeRenderLeaseCount)
+        && (next.isRenderLoopAttached === prev.isRenderLoopAttached)
     ) {
-        return _snapshot;
+        return prev;
     }
 
     _snapshot = next;
+    const prevCanvasActive = prev.activeRenderLeaseCount > 0;
+    const nextCanvasActive = next.activeRenderLeaseCount > 0;
+    if (nextCanvasActive !== prevCanvasActive) {
+        _runtimeAdapter.setCanvasActive?.(nextCanvasActive);
+    }
     for (const listener of Array.from(_listeners)) {
         if (_listeners.has(listener)) {
             listener(next);
@@ -437,6 +448,7 @@ export function setRuntimeAdapterForTest(adapter: Partial<EgretHostRuntimeAdapte
 
 export function resetForTest(): void {
     ++_resetGeneration;
+    const previousAdapter = _runtimeAdapter;
     const handle = _renderLoopHandle;
     _renderLoopHandle = null;
     handle?.cancel();
@@ -453,4 +465,5 @@ export function resetForTest(): void {
     _webPlayer                    = null;
     _runtimeAdapter             = _defaultRuntimeAdapter;
     _snapshot                   = _createSnapshot(0);
+    previousAdapter.setCanvasActive?.(false);
 }

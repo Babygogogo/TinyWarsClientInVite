@@ -1,5 +1,4 @@
 import {
-    Stages_EgretHost,
     UiBridges_CanvasSurfaceBridge,
     UiBridges_MapPreviewBridge,
     UiBridges_PanelOverrideRegistry,
@@ -39,6 +38,7 @@ export type TransparentTouchLayerFallbackEventType =
 
 export interface DomHostRuntimeAdapter {
     getEgretContainer        : () => DomHostElementLike | null;
+    getTextInputContainer    : () => HTMLDivElement | null;
     getTransparentTouchLayer : () => DomHostElementLike | null;
     getUiRoot                : () => HTMLElement | null;
     getModalRoot             : () => HTMLElement | null;
@@ -47,8 +47,8 @@ export interface DomHostRuntimeAdapter {
     createButton             : (label: string) => HTMLButtonElement | null;
     reloadPage               : () => void;
     addWindowCaptureListener : (type: TransparentTouchLayerFallbackEventType, listener: () => void) => () => void;
-    getEgretHostSnapshot     : () => Stages_EgretHost.EgretHostSnapshot;
-    subscribeEgretHost       : (listener: Stages_EgretHost.EgretHostListener) => () => void;
+    getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot;
+    subscribeCanvasSurface   : (listener: UiBridges_CanvasSurfaceBridge.CanvasSurfaceListener) => () => void;
     getMapPreviewSnapshot    : () => UiBridges_MapPreviewBridge.MapPreviewSnapshot;
     subscribeMapPreview      : (listener: UiBridges_MapPreviewBridge.MapPreviewListener) => () => void;
 }
@@ -64,6 +64,11 @@ const _defaultRuntimeAdapter: DomHostRuntimeAdapter = {
     getEgretContainer : () => (
         (typeof document !== "undefined") && (typeof document.querySelector === "function")
             ? (document.querySelector(`.${DOM_IDS.egretPlayerClass}`) as DomHostElementLike | null)
+            : null
+    ),
+    getTextInputContainer : () => (
+        (typeof document !== "undefined") && (typeof document.getElementById === "function")
+            ? (document.getElementById(DOM_IDS.textInputContainer) as HTMLDivElement | null)
             : null
     ),
     getTransparentTouchLayer : () => (
@@ -120,10 +125,10 @@ const _defaultRuntimeAdapter: DomHostRuntimeAdapter = {
             }
         };
     },
-    getEgretHostSnapshot  : () => Stages_EgretHost.getSnapshot(),
-    subscribeEgretHost    : listener => Stages_EgretHost.subscribe(listener),
-    getMapPreviewSnapshot : () => UiBridges_MapPreviewBridge.getSnapshot(),
-    subscribeMapPreview   : listener => UiBridges_MapPreviewBridge.subscribe(listener),
+    getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.getSnapshot(),
+    subscribeCanvasSurface   : listener => UiBridges_CanvasSurfaceBridge.subscribe(listener),
+    getMapPreviewSnapshot    : () => UiBridges_MapPreviewBridge.getSnapshot(),
+    subscribeMapPreview      : listener => UiBridges_MapPreviewBridge.subscribe(listener),
 };
 
 let _runtimeAdapter                 : DomHostRuntimeAdapter = _defaultRuntimeAdapter;
@@ -131,10 +136,8 @@ let _uninstall                      : (() => void) | null = null;
 const _transparentTouchCleanups     : Array<() => void> = [];
 let _transparentTouchGeneration     = 0;
 
-function _syncCanvasActive(snapshot: Stages_EgretHost.EgretHostSnapshot): void {
-    const isActive = snapshot.activeRenderLeaseCount > 0;
-    UiBridges_CanvasSurfaceBridge.setCanvasActive(isActive);
-    applyCanvasVisibility(isActive);
+function _syncCanvasActive(snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot): void {
+    applyCanvasVisibility(snapshot.isCanvasActive);
 }
 
 function _syncMapPreviewActive(snapshot: UiBridges_MapPreviewBridge.MapPreviewSnapshot): void {
@@ -148,7 +151,7 @@ export function install(): () => void {
 
     const adapter = _runtimeAdapter;
     let isActive = true;
-    const unsubscribeEgretHost = adapter.subscribeEgretHost(snapshot => {
+    const unsubscribeCanvasSurface = adapter.subscribeCanvasSurface(snapshot => {
         if (isActive) {
             _syncCanvasActive(snapshot);
         }
@@ -166,12 +169,12 @@ export function install(): () => void {
         isActive   = false;
         _uninstall = null;
         disarmLegacyTransparentTouchLayer();
-        unsubscribeEgretHost();
+        unsubscribeCanvasSurface();
         unsubscribeMapPreview();
     };
     _uninstall = uninstall;
 
-    _syncCanvasActive(adapter.getEgretHostSnapshot());
+    _syncCanvasActive(adapter.getCanvasSurfaceSnapshot());
     _syncMapPreviewActive(adapter.getMapPreviewSnapshot());
     return uninstall;
 }
@@ -228,6 +231,10 @@ export function disarmLegacyTransparentTouchLayer(): void {
 
 export function getEgretContainer(): DomHostElementLike | null {
     return _runtimeAdapter.getEgretContainer();
+}
+
+export function getTextInputContainer(): HTMLDivElement | null {
+    return _runtimeAdapter.getTextInputContainer();
 }
 
 export function getUiRoot(): HTMLElement | null {

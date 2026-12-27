@@ -5,6 +5,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     GameVersions_Constants,
+    Helpers_AppEnv,
     Helpers_Collection,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
@@ -325,7 +326,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         };
     }
     private _createInfoEnergyPerNormalizedHp(unitTemplateCfg: UnitTemplateCfg, gameConfig: GameConfigs_GameConfig.GameConfig): DataForInfoRenderer | null {
-        const gameVersion = window.GAME_VERSION;
+        const gameVersion = Helpers_AppEnv.getGameVersion();
         if ((gameVersion !== GameVersions_Constants.TypeName.Test) &&
             (gameVersion !== GameVersions_Constants.TypeName.Trilogy)
         ) {

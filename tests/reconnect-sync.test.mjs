@@ -220,6 +220,7 @@ function createReconnectAppCoreHarness() {
 
   for (const [name, filename] of [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['Helpers_AppEnv', 'helpers/AppEnv'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],

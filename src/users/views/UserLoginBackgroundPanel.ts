@@ -3,6 +3,7 @@ import {
     GamePanels_Dict,
     GamePanels_Manager,
     Graphics_Constants,
+    Helpers_AppEnv,
     Helpers_Compatibility,
     Helpers_Gzip,
     Lang_Constants, Lang_TextType,
@@ -111,7 +112,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonTutorialPanel, void 0);
     }
     private _onTouchedBtnLandscape(): void {
-        const inject = window.TW_APK_INJECT;
+        const inject = Helpers_AppEnv.getApkBridge();
         if (inject == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
                 getContent : () => Lang_Utils.getText(Helpers_Compatibility.isPc ? Lang_TextType.TextType.A0416 : Lang_TextType.TextType.A0417),
@@ -169,7 +170,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelPrivacy.setLangText(Lang_TextType.TextType.A0733);
         this._labelCopyright0.setLangText(Lang_TextType.TextType.A0734);
         this._labelCopyright1.setLangText(Lang_TextType.TextType.A0735);
-        this._labelVersion.setText(`${Lang_Utils.getGameVersionName(window.GAME_VERSION)}\nv.${window.CLIENT_VERSION}`);
+        this._labelVersion.setText(`${Lang_Utils.getGameVersionName(Helpers_AppEnv.getGameVersion())}\nv.${Helpers_AppEnv.getClientVersion()}`);
         this._groupCopyright1.arrangeItems();
         this._groupCopyright.arrangeItems();
     }

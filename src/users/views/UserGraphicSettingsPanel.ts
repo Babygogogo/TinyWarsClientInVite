@@ -5,6 +5,7 @@ import {
     Users_Model,
     LocalData_Storage,
     Lang_Utils,
+    Helpers_AppEnv,
     Helpers_Compatibility,
     GamePanels_Manager,
     Users_Proxy,
@@ -148,7 +149,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserSetOpacityPanel, void 0);
     }
     private _onTouchedBtnSetOrientation(): void {
-        const inject = window.TW_APK_INJECT;
+        const inject = Helpers_AppEnv.getApkBridge();
         if (inject == null) {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonHelpPanel, {
                 getContent : () => Lang_Utils.getText(Helpers_Compatibility.isPc ? Lang_TextType.TextType.A0416 : Lang_TextType.TextType.A0417),

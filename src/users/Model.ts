@@ -9,6 +9,7 @@ import {
     GameVersions_Constants,
     GameVersions_Utils,
     Graphics_Constants,
+    Helpers_AppEnv,
     Helpers_Collection,
     Helpers_Compatibility,
     Helpers_Misc,
@@ -130,7 +131,7 @@ export function init(): void {
 }
 
 function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
-    if ((typeof window !== "undefined") && (GameVersions_Utils.getGameEssentialConfig(window.GAME_VERSION) != null)) {
+    if (GameVersions_Utils.getGameEssentialConfig(Helpers_AppEnv.getGameVersion()) != null) {
         return getSelfSettingsTextureVersion();
     }
     return getSelfSettings()?.getUnitAndTileTextureVersion() ?? Graphics_Constants.TextureVersionId.V0;
@@ -933,7 +934,7 @@ function _updateDocumentTitle(): void {
     Helpers_Compatibility.setDocumentTitle(nickname == null ? prefix : `${prefix} - ${nickname}`);
 }
 function _getDocumentTitlePrefix(): string {
-    switch (window.GAME_VERSION) {
+    switch (Helpers_AppEnv.getGameVersion()) {
         case GameVersions_Constants.TypeName.Legacy       : return `TW Classic`;
         case GameVersions_Constants.TypeName.Trilogy      : return `TW Tri.`;
         case GameVersions_Constants.TypeName.Test         : return `TW Exp.`;

@@ -806,3 +806,56 @@ test('EgretHost forwards boot screenAdapterMode options, coalesces concurrent bo
     stageManager.resetForTest()
   }
 })
+
+test('EgretHost writes isCanvasActive directly to CanvasSurfaceBridge on lease transitions and resetForTest', async () => {
+  const load = await loadInternalModules()
+  const [egretHost, surfaceBridge] = await Promise.all([
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'uiBridges', 'CanvasSurfaceBridge.ts')),
+  ])
+
+  egretHost.resetForTest()
+  surfaceBridge.resetForTest()
+
+  try {
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false)
+
+    // First lease activates CanvasSurfaceBridge without DomHost installed.
+    const releaseA = egretHost.acquireRenderLease('board')
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+
+    // Second lease keeps it active; releasing first keeps it active.
+    const releaseB = egretHost.acquireRenderLease('map-preview')
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    releaseA()
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+
+    // Releasing final lease deactivates it.
+    releaseB()
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false)
+
+    // resetForTest() clears active lease state on CanvasSurfaceBridge even if unreleased.
+    egretHost.acquireRenderLease('unreleased')
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    egretHost.resetForTest()
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false)
+
+    // Custom setCanvasActive hook receives only edge transitions plus false on resetForTest().
+    const calls = []
+    egretHost.setRuntimeAdapterForTest({
+      setCanvasActive: isActive => calls.push(isActive),
+    })
+    const release1 = egretHost.acquireRenderLease('one')
+    const release2 = egretHost.acquireRenderLease('two')
+    release1()
+    release2()
+    assert.deepEqual(calls, [true, false])
+
+    egretHost.acquireRenderLease('three')
+    egretHost.resetForTest()
+    assert.deepEqual(calls, [true, false, true, false])
+  } finally {
+    egretHost.resetForTest()
+    surfaceBridge.resetForTest()
+  }
+})
