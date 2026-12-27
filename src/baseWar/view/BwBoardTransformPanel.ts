@@ -2,6 +2,7 @@ import {
     FloatText,
     Lang_TextType,
     Lang_Utils,
+    Stages_BoardRuntime,
     Ui_Components_UiPanel,
     type BaseWar_Model_War,
     type Ui_Interfaces_IUiButton,
@@ -57,7 +58,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.resetBoardViewTransform();
+        const warView = war.getView();
+        if (warView != null) {
+            Stages_BoardRuntime.asConcreteWarView(warView).resetBoardViewTransform();
+        }
     }
     private _onTouchedBtnRotate1(): void {
         const war = this.getOpenData()?.war;
@@ -66,7 +70,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.rotateBoardClockwise90();
+        const warView = war.getView();
+        if (warView != null) {
+            Stages_BoardRuntime.asConcreteWarView(warView).rotateBoardClockwise90();
+        }
     }
     private _onTouchedBtnRotate2(): void {
         const war = this.getOpenData()?.war;
@@ -75,7 +82,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.rotateBoardCounterClockwise90();
+        const warView = war.getView();
+        if (warView != null) {
+            Stages_BoardRuntime.asConcreteWarView(warView).rotateBoardCounterClockwise90();
+        }
     }
     private _onTouchedBtnFlipH(): void {
         const war = this.getOpenData()?.war;
@@ -84,7 +94,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.flipBoardHorizontal();
+        const warView = war.getView();
+        if (warView != null) {
+            Stages_BoardRuntime.asConcreteWarView(warView).flipBoardHorizontal();
+        }
     }
     private _onTouchedBtnFipV(): void {
         const war = this.getOpenData()?.war;
@@ -93,7 +106,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        war.getView()?.flipBoardVertical();
+        const warView = war.getView();
+        if (warView != null) {
+            Stages_BoardRuntime.asConcreteWarView(warView).flipBoardVertical();
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////

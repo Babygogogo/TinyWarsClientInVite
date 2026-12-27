@@ -3,10 +3,10 @@ import {
     AuxiliaryTypes_MapSize,
     BaseWar_Model_BwCursor,
     BaseWar_Model_BwGridVisualEffect,
-    Fields_FieldView,
     FogMaps_FogMap,
     Helpers_Misc,
     Tiles_TileMap,
+    UiBridges_BoardViewFactory,
     Units_UnitMap,
     Utils_ClientErrorCode,
     type ActionPlanners_IActionPlanner,
@@ -17,7 +17,7 @@ import {
 import { SerialField } from "../proto/schema/CommonProto/WarSerialization/SerialField.ts";
 
 export class Field {
-    private readonly _view              : Fields_FieldView.FieldView | undefined;
+    private readonly _view              : UiBridges_BoardViewFactory.IBoardFieldView | undefined;
     private readonly _cursor            : BaseWar_Model_BwCursor.BwCursor | undefined;
     private readonly _gridVisualEffect  : BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect | undefined;
     private readonly _actionPlanner     : ActionPlanners_ActionPlanner.ActionPlanner | undefined;
@@ -30,7 +30,7 @@ export class Field {
         this._unitMap = new Units_UnitMap.UnitMap(isNeedView);
 
         if (isNeedView) {
-            this._view              = new Fields_FieldView.FieldView();
+            this._view              = UiBridges_BoardViewFactory.requireFactory().createFieldView();
             this._cursor            = new BaseWar_Model_BwCursor.BwCursor();
             this._gridVisualEffect  = new BaseWar_Model_BwGridVisualEffect.BwGridVisualEffect();
             this._actionPlanner     = new ActionPlanners_ActionPlanner.ActionPlanner();
@@ -178,7 +178,7 @@ export class Field {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // The other functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    public getView(): Fields_FieldView.FieldView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardFieldView | undefined {
         return this._view;
     }
 

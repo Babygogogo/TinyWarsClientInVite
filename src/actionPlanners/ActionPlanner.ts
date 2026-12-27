@@ -1,5 +1,4 @@
 import {
-    ActionPlanners_ActionPlannerView,
     ActionPlanners_Constants,
     ActionPlanners_States_ChoosingCoActiveSkillTarget,
     ActionPlanners_States_ChoosingTileProductionTarget,
@@ -59,6 +58,7 @@ import {
     SinglePlayerWars_War,
     TestWar_Model_TwWar,
     UiBridges_AppUiBridge,
+    UiBridges_BoardViewFactory,
     Units_Constants,
     Users_Model,
     Utils_ClientErrorCode,
@@ -81,7 +81,7 @@ import {
 import { MovePath } from "../proto/schema/CommonProto/Structure/MovePath.ts";
 
 export class ActionPlanner implements ActionPlanners_IActionPlanner.IActionPlanner {
-    private readonly _view                      = new ActionPlanners_ActionPlannerView.ActionPlannerView();
+    private readonly _view                      : ActionPlanners_IActionPlannerView.IActionPlannerView = UiBridges_BoardViewFactory.requireFactory().createActionPlannerView();
 
     private _war?                               : BaseWar_Model_War.War;
     private _mapSize?                           : AuxiliaryTypes_MapSize.MapSize;

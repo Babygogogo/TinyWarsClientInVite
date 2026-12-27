@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -233,7 +233,7 @@ function createIsolatedPreviewHarness() {
       exports: {},
       console,
       require(specifier) {
-        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        assert.match(specifier, /\/internal(?:Board)?(?:\.ts)?$/)
         return internal
       },
     }
@@ -243,6 +243,8 @@ function createIsolatedPreviewHarness() {
 
   const boardCameraBridge = loadModule('uiBridges/BoardCameraBridge.ts')
   internal.UiBridges_BoardCameraBridge = boardCameraBridge
+  const boardViewFactory = loadModule('uiBridges/BoardViewFactory.ts')
+  internal.UiBridges_BoardViewFactory = boardViewFactory
   const bridge = loadModule('uiBridges/MapPreviewBridge.ts')
   internal.UiBridges_MapPreviewBridge = bridge
   const host = loadModule('stages/MapPreviewHost.ts')
@@ -768,9 +770,9 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
   }
 })
 
-test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge integrate cleanly in real internal.ts module graph', async () => {
-  const load = await loadInternalModules({ window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console } })
-  const internal = await load(path.join(srcDir, 'internal.ts'))
+test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge integrate cleanly in real internalBoard.ts module graph', async () => {
+  const load = await loadBoardInternalModules({ window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console } })
+  const internal = await load(path.join(srcDir, 'internalBoard.ts'))
 
   const bridge = internal.UiBridges_MapPreviewBridge
   const host = internal.Stages_MapPreviewHost

@@ -1,7 +1,7 @@
 import {
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface UiSkin {
     id?             : string;

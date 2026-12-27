@@ -14,6 +14,7 @@ import {
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
+    Stages_BoardRuntime,
     Stages_StageManager,
     Tiles_Constants_Common,
     Ui_Components_UiPanel,
@@ -476,10 +477,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const warView = war.getView();
-        if (warView == null) {
+        const rawWarView = war.getView();
+        if (rawWarView == null) {
             return;
         }
+        const warView = Stages_BoardRuntime.asConcreteWarView(rawWarView);
 
         const gridIndex = war.getCursor()?.getGridIndex();
         if (gridIndex == null) {

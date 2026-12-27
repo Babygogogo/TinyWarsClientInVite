@@ -1,7 +1,7 @@
 import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiContainerBase,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiContainer extends Ui_Interfaces_IUiContainerBase.IUiContainerBase {
     getUiChildAt(index: number): Ui_Interfaces_IUiComponent.IUiComponent | undefined;

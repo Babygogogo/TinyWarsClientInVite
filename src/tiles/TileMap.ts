@@ -9,8 +9,8 @@ import {
     Players_Constants,
     Tiles_Constants_Common,
     Tiles_Tile,
-    Tiles_TileMapView,
     Tiles_Utils_CustomName,
+    UiBridges_BoardViewFactory,
     Utils_ClientErrorCode,
     Visibilities_Utils,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -30,11 +30,11 @@ export class TileMap {
     private _visibleGroupedLocationIdArray  : number[] = [];
     private _war?                           : BaseWar_Model_War.War;
 
-    private _view                           : Tiles_TileMapView.TileMapView | undefined;
+    private _view                           : UiBridges_BoardViewFactory.IBoardTileMapView | undefined;
 
     public constructor(isNeedView: boolean) {
         if (isNeedView) {
-            this._setView(new Tiles_TileMapView.TileMapView());
+            this._setView(UiBridges_BoardViewFactory.requireFactory().createTileMapView());
         }
     }
 
@@ -231,10 +231,10 @@ export class TileMap {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other public functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    public getView(): Tiles_TileMapView.TileMapView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardTileMapView | undefined {
         return this._view;
     }
-    private _setView(view: Tiles_TileMapView.TileMapView | undefined): void {
+    private _setView(view: UiBridges_BoardViewFactory.IBoardTileMapView | undefined): void {
         this._view = view;
     }
 

@@ -1,6 +1,6 @@
 // Legacy UI barrel: re-exports core + board modules and adds all legacy panels/widgets.
 // Export order is significant: eager dependencies must precede their consumers.
-export * from "./internal.ts";
+export * from "./internalBoard.ts";
 
 export * as FloatText from "./FloatText.ts";
 export * as Ui_Components_UiOpenableComponent from "./ui/components/UiOpenableComponent.ts";

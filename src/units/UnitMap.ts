@@ -2,8 +2,8 @@ import {
     AuxiliaryTypes_MapSize,
     Helpers_Collection,
     Helpers_Misc,
+    UiBridges_BoardViewFactory,
     Units_Unit,
-    Units_UnitMapView,
     Units_Utils_CustomName,
     Utils_ClientErrorCode,
     Visibilities_Utils,
@@ -27,11 +27,11 @@ export class UnitMap {
     private _mapSize?               : AuxiliaryTypes_MapSize.MapSize;
     private _unitCustomNameArray?   : AuxiliaryTypes_AuxiliaryTypes.Undefinable<UnitCustomName[]>;
 
-    private _view                   : Units_UnitMapView.UnitMapView | undefined;
+    private _view                   : UiBridges_BoardViewFactory.IBoardUnitMapView | undefined;
 
     public constructor(isNeedView: boolean) {
         if (isNeedView) {
-            this._setView(new Units_UnitMapView.UnitMapView());
+            this._setView(UiBridges_BoardViewFactory.requireFactory().createUnitMapView());
         }
     }
 
@@ -312,10 +312,10 @@ export class UnitMap {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Other public functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
-    public getView(): Units_UnitMapView.UnitMapView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardUnitMapView | undefined {
         return this._view;
     }
-    private _setView(view: Units_UnitMapView.UnitMapView | undefined): void {
+    private _setView(view: UiBridges_BoardViewFactory.IBoardUnitMapView | undefined): void {
         this._view = view;
     }
 

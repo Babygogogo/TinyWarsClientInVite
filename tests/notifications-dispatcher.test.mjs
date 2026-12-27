@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import ts from 'typescript'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules, loadInternalModules } from './helpers/load-modules.mjs'
 import { collectEventListeners } from './helpers/collect-event-listeners.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -65,14 +65,16 @@ test('notification interfaces enforce Mapping keys and bare payload types', () =
 import {
     Notifications_Dispatcher as dispatcher,
     type Notifications_Types,
+    Networks_Manager,
+    Networks_MessageCodes,
+} from "./internal.ts";
+import {
     type Egret_Egret,
     Helpers_PointerInput,
     type Ui_Interfaces_IUiEventAgent,
-    Networks_Manager,
-    Networks_MessageCodes,
     Ui_Types_UiInputEventType,
     Ui_Types_UiCommonEventType,
-} from "./internal.ts";
+} from "./internalBoard.ts";
 import type {
     Ui_Types_UiPointerEventListener,
     Ui_Types_UiInputEventListener,
@@ -416,8 +418,8 @@ agent.dispatchUiCommonEvent(Ui_Types_UiCommonEventType.UiCommonEventType.SkinLoa
 })
 
 test('notification keys are used directly as event types and preserve bare payloads', async () => {
-  const load = await loadInternalModules()
-  const internal = await load(path.join(root, 'src', 'internal.ts'))
+  const load = await loadBoardInternalModules()
+  const internal = await load(path.join(root, 'src', 'internalBoard.ts'))
   assert.equal('Notifications_TypeId' in internal, false)
   assert.equal(existsSync(path.join(root, 'src', 'notifications', 'TypeId.ts')), false)
   assert.equal('Notifications_DataTypes' in internal, false)

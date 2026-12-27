@@ -4,7 +4,7 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Types_UiHorizontalAlign,
     type Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiLabel extends Ui_Interfaces_IUiComponent.IUiComponent {
     getText(): string;

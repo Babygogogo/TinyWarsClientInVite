@@ -16,7 +16,7 @@ import {
     type Ui_Interfaces_IUiEventAgent,
     type Ui_Interfaces_IUiImage,
     type Ui_Types_UiSkinAttrs,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 // const obj = new egret.DisplayObject;
 // obj.x;

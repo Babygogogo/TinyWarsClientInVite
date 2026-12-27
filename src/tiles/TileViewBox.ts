@@ -4,7 +4,7 @@ import {
     Tiles_TileView,
     Tiles_TileViewPool,
     Ui_Components_UiContainer,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 const getGridHeight = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
 

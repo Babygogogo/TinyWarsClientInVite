@@ -6,7 +6,7 @@ import {
     ResManager,
     Stages_StageManager,
     UiBridges_CanvasSurfaceBridge,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type WebPlayer = {
     canvas          : HTMLCanvasElement;

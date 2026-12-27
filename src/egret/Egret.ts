@@ -1,7 +1,7 @@
 import {
     Egret_Web,
     Egret_Sys,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 // window.isNaN = (value: unknown): boolean => {
 //     const numericValue: number = +(value as number);

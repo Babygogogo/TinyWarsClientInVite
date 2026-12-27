@@ -27,6 +27,7 @@ import {
     SingleRankedWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
+    Stages_BoardRuntime,
     Turns_Constants,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -212,7 +213,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const data = payload.msg;
         if (war.getSaveSlotIndex() == null) {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
-            war.getView()?.saveBoardViewTransformId();
+            const warView = war.getView();
+            if (warView != null) {
+                Stages_BoardRuntime.asConcreteWarView(warView).saveBoardViewTransformId();
+            }
 
             if (war.getSaveSlotExtraData() == null) {
                 war.setSaveSlotExtraData(data.getExtraData() ?? null);

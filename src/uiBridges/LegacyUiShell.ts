@@ -9,10 +9,9 @@ import {
     Lang_Utils,
     LocalData_Storage,
     Logger,
-    Stages_BoardHost,
+    Stages_BoardRuntime,
     Stages_DomHost,
     Stages_EgretHost,
-    Stages_MapPreviewHost,
     Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
     UiBridges_LegacyScenePanelSync,
@@ -50,8 +49,6 @@ let _isInstalled = false;
 let _uninstallDomHost: (() => void) | null = null;
 let _releaseRenderLease: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
-let _unsubscribeBoardHost: (() => void) | null = null;
-let _unsubscribeMapPreviewHost: (() => void) | null = null;
 
 export function install(): void {
     if (_isInstalled) {
@@ -64,8 +61,7 @@ export function install(): void {
     GamePanels_Manager.setModalExemptPanelIds(LEGACY_MODAL_EXEMPT_PANEL_IDS);
     UiBridges_LegacyUiBridgeAdapter.install();
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
-    _unsubscribeBoardHost = Stages_BoardHost.install();
-    _unsubscribeMapPreviewHost = Stages_MapPreviewHost.install();
+    Stages_BoardRuntime.install();
     AppSessions_LocalSettingsController.setStageScaleApplier(scale => Stages_EgretHost.applyStageScale(scale));
     BaseWar_View_BwWarHudCoordinator.init();
     Ui_Utils_UiSizerHelpers.init();
@@ -82,15 +78,9 @@ export function uninstallForTest(): void {
     _releaseRenderLease = null;
     releaseRenderLease?.();
 
-    const unsubscribeMapPreviewHost = _unsubscribeMapPreviewHost;
-    _unsubscribeMapPreviewHost = null;
-    unsubscribeMapPreviewHost?.();
-
     AppSessions_LocalSettingsController.setStageScaleApplier(null);
 
-    const unsubscribeBoardHost = _unsubscribeBoardHost;
-    _unsubscribeBoardHost = null;
-    unsubscribeBoardHost?.();
+    Stages_BoardRuntime.uninstallForTest();
 
     const unsubscribeSceneSync = _unsubscribeSceneSync;
     _unsubscribeSceneSync = null;

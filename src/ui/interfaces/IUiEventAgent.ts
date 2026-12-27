@@ -3,7 +3,7 @@ import {
     type Helpers_PointerInput,
     type Ui_Types_UiCommonEventType,
     type Ui_Types_UiInputEventType,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface IUiEventAgent {
     addUiCommonEventListener<T extends Ui_Types_UiCommonEventType.UiCommonEventType>(eventType: T, callback: (e: Egret_Egret.Event<Ui_Types_UiCommonEventType.Mapping[NoInfer<T>]>) => void, thisObject: unknown): void;

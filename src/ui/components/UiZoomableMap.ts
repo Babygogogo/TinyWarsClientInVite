@@ -13,7 +13,7 @@ import {
     type GameConfigs_GameConfig,
     type Helpers_PointerInput,
     type Ui_Interfaces_IUiZoomableMap,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import type { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";

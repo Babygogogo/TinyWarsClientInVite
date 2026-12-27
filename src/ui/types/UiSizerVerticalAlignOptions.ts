@@ -1,6 +1,6 @@
 import {
     type Ui_Types_UiVerticalAlign,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface UiSizerVerticalAlignOptions {
     align?  : Ui_Types_UiVerticalAlign.UiVerticalAlign;  // default: Top

@@ -15,7 +15,7 @@ import {
     type Ui_Types_UiSizerVerticalAlignOptions,
     type Ui_Types_UiSkinAttrs,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export function init(): void {
     Timer_TimerModel.addTickCallback(applyAutoSizerInfoDict, -1);

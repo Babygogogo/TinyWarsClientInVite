@@ -47,6 +47,20 @@ const runtime = (async () => {
     TestWar_Model_TwWar: { TwWar: class {} },
     Visibilities_Utils: { getObserverTeamIndexListForUnitOnMap: () => null },
     Units_UnitViewData: { UnitViewData: { generateFromSerialUnit: () => ({}) } },
+    UiBridges_BoardViewFactory: {
+      requireFactory: () => ({
+        acquireUnitView: () => ({
+          dispose() {},
+          loadViewData() { return false },
+          loadViewDataFromUnit() { return false },
+          refreshAllViews() {},
+          setIsVisible() {},
+          moveAlongPath: async () => {},
+          moveAlongExtraPath: async () => {},
+        }),
+        releaseUnitView(view) { view.dispose() },
+      }),
+    },
     Units_UnitViewPool: {
       UnitViewPool: {
         getInstance: () => ({

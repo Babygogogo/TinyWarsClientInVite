@@ -4,7 +4,7 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiSizerInfo,
     type Ui_Types_UiSizerOptions,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export class UiSizerInfo implements Ui_Interfaces_IUiSizerInfo.IUiSizerInfo {
     private readonly _target             : Ui_Interfaces_IUiComponent.IUiComponent;

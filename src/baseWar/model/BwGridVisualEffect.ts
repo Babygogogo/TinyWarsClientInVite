@@ -1,5 +1,5 @@
 import {
-    BaseWar_View_BwGridVisualEffectView,
+    UiBridges_BoardViewFactory,
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_War,
     Notifications_Dispatcher,
@@ -7,7 +7,7 @@ import {
 } from "../../internal.ts";
 
 export class BwGridVisualEffect {
-    private readonly _view = new BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView();
+    private readonly _view : UiBridges_BoardViewFactory.IBoardGridVisualEffectView = UiBridges_BoardViewFactory.requireFactory().createGridVisualEffectView();
     private _war? : BaseWar_Model_War.War;
 
     private readonly _notifyListeners: Notifications_Types.Listener[] = [
@@ -43,7 +43,7 @@ export class BwGridVisualEffect {
     public getWar(): BaseWar_Model_War.War | undefined {
         return this._war;
     }
-    public getView(): BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView {
+    public getView(): UiBridges_BoardViewFactory.IBoardGridVisualEffectView {
         return this._view;
     }
 

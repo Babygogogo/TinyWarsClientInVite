@@ -20,7 +20,7 @@ function loadTsModule(relPath, internal) {
       if (specifier.includes('/proto/schema/CommonProto/Structure/GridIndex')) {
         return { GridIndex: { fromJson: raw => raw } }
       }
-      assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+      assert.match(specifier, /\/internal(?:Board|Legacy)?(?:\.ts)?$/)
       return internal
     },
   }
@@ -488,6 +488,9 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
     Stages_EgretHost: {
       ensureBoardReady: async () => undefined,
       acquireRenderLease: () => () => {},
+    },
+    Stages_BoardRuntime: {
+      asConcreteWarView: v => v,
     },
     Stages_StageManager: {
       getLayer: () => layer,

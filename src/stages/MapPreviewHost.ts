@@ -15,7 +15,7 @@ import {
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiLayer,
     type Ui_Interfaces_IUiZoomableMap,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export interface MapPreviewBackdropHandle {
     readonly displayObject : Ui_Interfaces_IUiComponent.IUiComponent;

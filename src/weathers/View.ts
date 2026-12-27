@@ -15,7 +15,7 @@ import {
     type Notifications_Types,
     type Ui_Interfaces_IUiComponent,
     type Ui_Interfaces_IUiImage,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 const RAIN_DENSITY      = 0.15;
 const RAIN_ANGLE        = 20;

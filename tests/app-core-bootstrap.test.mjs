@@ -860,8 +860,6 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const authUserStore = internal.AppSessions_AuthUserStore
   const localSettingsStore = internal.AppSessions_LocalSettingsStore
   const domainRegistry = internal.AppSessions_DomainReadModelRegistry
-  const resManager = internal.ResManager
-  const egretHost = internal.Stages_EgretHost
   const pubCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
     accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
   })
@@ -877,14 +875,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     draftStore.resetForTest()
     overlayCoordinator.resetForTest()
     core.resetForTest()
-    assert.equal(egretHost.isBooted(), false)
-    assert.equal('installFrameDriver' in egretHost, false)
-    assert.equal('initStage' in egretHost, false)
-    assert.equal('loadMainResources' in egretHost, false)
-    assert.equal('initWebPlayer' in egretHost, false)
-    assert.equal(resManager.checkIsConfigLoaded(), false)
-    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
-    assert.equal(resManager.checkIsLoadedMainResource(), false)
+    assert.equal('ResManager' in internal, false)
+    assert.equal('Stages_EgretHost' in internal, false)
+    assert.equal('Egret_Egret' in internal, false)
+    assert.equal('Stages_BoardRuntime' in internal, false)
 
     // Default mode (requireUiReadyForLobby omitted -> false): enters Lobby immediately on login.
     let stageScaleDuringStorageReady = null
@@ -914,14 +908,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(pushStateCalls.length, 0)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
-    assert.equal(egretHost.isBooted(), false)
-    assert.equal('installFrameDriver' in egretHost, false)
-    assert.equal('initStage' in egretHost, false)
-    assert.equal('loadMainResources' in egretHost, false)
-    assert.equal('initWebPlayer' in egretHost, false)
-    assert.equal(resManager.checkIsConfigLoaded(), false)
-    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
-    assert.equal(resManager.checkIsLoadedMainResource(), false)
+    assert.equal('ResManager' in internal, false)
+    assert.equal('Stages_EgretHost' in internal, false)
+    assert.equal('Egret_Egret' in internal, false)
+    assert.equal('Stages_BoardRuntime' in internal, false)
 
     // Verify NavigationOverlayCoordinator is installed and active after bootstrap.
     const probeOverlayId = store.pushOverlay({ panelId: 'TestBlockingModal', blocking: true })
@@ -933,14 +923,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     dispatcher.dispatch('MsgUserLogin')
     assert.equal(store.getCurrentRoute().type, 'Lobby')
     assert.equal(core.getIsUiReady(), false)
-    assert.equal(egretHost.isBooted(), false)
-    assert.equal('installFrameDriver' in egretHost, false)
-    assert.equal('initStage' in egretHost, false)
-    assert.equal('loadMainResources' in egretHost, false)
-    assert.equal('initWebPlayer' in egretHost, false)
-    assert.equal(resManager.checkIsConfigLoaded(), false)
-    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
-    assert.equal(resManager.checkIsLoadedMainResource(), false)
+    assert.equal('ResManager' in internal, false)
+    assert.equal('Stages_EgretHost' in internal, false)
+    assert.equal('Egret_Egret' in internal, false)
+    assert.equal('Stages_BoardRuntime' in internal, false)
 
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
     assert.equal(store.getCurrentRoute().type, 'Login')
@@ -973,14 +959,10 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
 
     core.setUiReady(true)
     assert.equal(store.getCurrentRoute().type, 'Lobby')
-    assert.equal(egretHost.isBooted(), false)
-    assert.equal('installFrameDriver' in egretHost, false)
-    assert.equal('initStage' in egretHost, false)
-    assert.equal('loadMainResources' in egretHost, false)
-    assert.equal('initWebPlayer' in egretHost, false)
-    assert.equal(resManager.checkIsConfigLoaded(), false)
-    assert.equal(resManager.checkIsLegacySkinsLoaded(), false)
-    assert.equal(resManager.checkIsLoadedMainResource(), false)
+    assert.equal('ResManager' in internal, false)
+    assert.equal('Stages_EgretHost' in internal, false)
+    assert.equal('Egret_Egret' in internal, false)
+    assert.equal('Stages_BoardRuntime' in internal, false)
 
     dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 0 } })
     assert.equal(store.getCurrentRoute().type, 'Login')
@@ -1195,8 +1177,7 @@ function createLegacyShellHarness(overrides = {}) {
   const domHostUnsubscribeCount = []
   const leaseReleaseCount = []
   const sceneSyncUnsubscribeCount = []
-  const boardHostUnsubscribeCount = []
-  const mapPreviewHostUnsubscribeCount = []
+  const boardRuntimeUninstallCount = []
   const exemptPanelIdHistory = []
   let registeredStageScaleApplier = null
   const stageScaleApplierHistory = []
@@ -1296,26 +1277,17 @@ function createLegacyShellHarness(overrides = {}) {
         }
       },
     },
-    Stages_BoardHost: {
+    Stages_BoardRuntime: {
       install: () => {
-        calls.push('Stages_BoardHost.install')
-        const idx = boardHostUnsubscribeCount.length
-        boardHostUnsubscribeCount.push(0)
-        return () => {
-          ++boardHostUnsubscribeCount[idx]
-          calls.push('Stages_BoardHost.unsubscribe')
-        }
+        calls.push('Stages_BoardRuntime.install')
+        boardRuntimeUninstallCount.push(0)
       },
-    },
-    Stages_MapPreviewHost: {
-      install: () => {
-        calls.push('Stages_MapPreviewHost.install')
-        const idx = mapPreviewHostUnsubscribeCount.length
-        mapPreviewHostUnsubscribeCount.push(0)
-        return () => {
-          ++mapPreviewHostUnsubscribeCount[idx]
-          calls.push('Stages_MapPreviewHost.unsubscribe')
+      uninstallForTest: () => {
+        const idx = boardRuntimeUninstallCount.length - 1
+        if (idx >= 0) {
+          ++boardRuntimeUninstallCount[idx]
         }
+        calls.push('Stages_BoardRuntime.uninstallForTest')
       },
     },
     AppSessions_LocalSettingsController: {
@@ -1420,8 +1392,7 @@ function createLegacyShellHarness(overrides = {}) {
     domHostUnsubscribeCount,
     leaseReleaseCount,
     sceneSyncUnsubscribeCount,
-    boardHostUnsubscribeCount,
-    mapPreviewHostUnsubscribeCount,
+    boardRuntimeUninstallCount,
     exemptPanelIdHistory,
     getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
     stageScaleApplierHistory,
@@ -1461,8 +1432,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     },
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
-    'Stages_BoardHost.install',
-    'Stages_MapPreviewHost.install',
+    'Stages_BoardRuntime.install',
     'LocalSettingsController.setStageScaleApplier:fn',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
@@ -1471,8 +1441,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.domHostUnsubscribeCount, [0])
   assert.deepEqual(h.leaseReleaseCount, [0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
-  assert.deepEqual(h.boardHostUnsubscribeCount, [0])
-  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [0])
+  assert.deepEqual(h.boardRuntimeUninstallCount, [0])
   assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 
   h.getRegisteredStageScaleApplier()(175)
@@ -1483,8 +1452,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.domHostUnsubscribeCount, [1])
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
-  assert.deepEqual(h.boardHostUnsubscribeCount, [1])
-  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1])
+  assert.deepEqual(h.boardRuntimeUninstallCount, [1])
   assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
   assert.equal(h.getRegisteredStageScaleApplier(), null)
   assert.equal(h.stageScaleApplierHistory.length, 2)
@@ -1499,8 +1467,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.domHostUnsubscribeCount, [1, 0])
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
-  assert.deepEqual(h.boardHostUnsubscribeCount, [1, 0])
-  assert.deepEqual(h.mapPreviewHostUnsubscribeCount, [1, 0])
+  assert.deepEqual(h.boardRuntimeUninstallCount, [1, 0])
   assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 })
 

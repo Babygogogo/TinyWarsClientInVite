@@ -2,7 +2,7 @@ import {
     Egret_Egret,
     Egret_Web,
     Egret_Lifecycle,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type RenderContext = CanvasRenderingContext2D | WebGLRenderingContext;
 export type PathCommand = 1 | 2 | 3 | 4;

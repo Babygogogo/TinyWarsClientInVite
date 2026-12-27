@@ -4,7 +4,7 @@ import {
     Helpers_Misc,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
-} from "../../internal";
+} from "../../internalBoard.ts";
 
 const getGridWidth  = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
 const getGridHeight = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);

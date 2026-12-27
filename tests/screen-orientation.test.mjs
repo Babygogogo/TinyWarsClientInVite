@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import { loadModules, sourceFor } from './module-loader.mjs'
 
-const load = await loadModules('internal.ts')
+const load = await loadModules('internalBoard.ts')
 const egret = await load('egret/Egret.ts')
 const sys = await load('egret/Sys.ts')
 const web = await load('egret/Web.ts')

@@ -1,19 +1,20 @@
 import {
     Fields_Field,
     Helpers_Misc,
+    Stages_BoardRuntime,
     Ui_Components_UiContainer,
-    type ActionPlanners_IActionPlannerView,
+    type ActionPlanners_ActionPlannerView,
     type BaseWar_View_BwCursorView,
     type BaseWar_View_BwGridVisualEffectView,
     type Tiles_TileMapView,
     type Units_UnitMapView,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export class FieldView extends Ui_Components_UiContainer.UiContainer {
     private _field?                 : Fields_Field.Field;
 
     private _tileMapView?           : Tiles_TileMapView.TileMapView;
-    private _actionPlannerView?     : ActionPlanners_IActionPlannerView.IActionPlannerView;
+    private _actionPlannerView?     : ActionPlanners_ActionPlannerView.ActionPlannerView;
     private _unitMapView?           : Units_UnitMapView.UnitMapView;
     private _cursorView?            : BaseWar_View_BwCursorView.BwCursorView;
     private _gridVisualEffectView?  : BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView;
@@ -23,7 +24,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
             this._field = field;
 
             {
-                const view          = field.getTileMap().getView();
+                const rawView       = field.getTileMap().getView();
+                const view          = rawView != null ? Stages_BoardRuntime.asConcreteTileMapView(rawView) : undefined;
                 this._tileMapView   = view;
 
                 if (view) {
@@ -32,7 +34,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
             }
 
             {
-                const view              = field.getActionPlanner()?.getView();
+                const rawView           = field.getActionPlanner()?.getView();
+                const view              = rawView != null ? Stages_BoardRuntime.asConcreteActionPlannerView(rawView) : undefined;
                 this._actionPlannerView = view;
 
                 if (view) {
@@ -41,7 +44,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
             }
 
             {
-                const view          = field.getUnitMap().getView();
+                const rawView       = field.getUnitMap().getView();
+                const view          = rawView != null ? Stages_BoardRuntime.asConcreteUnitMapView(rawView) : undefined;
                 this._unitMapView   = view;
 
                 if (view) {
@@ -57,7 +61,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
             }
 
             {
-                const view          = field.getCursor()?.getView();
+                const rawView       = field.getCursor()?.getView();
+                const view          = rawView != null ? Stages_BoardRuntime.asConcreteCursorView(rawView) : undefined;
                 this._cursorView    = view;
 
                 if (view) {
@@ -66,7 +71,8 @@ export class FieldView extends Ui_Components_UiContainer.UiContainer {
             }
 
             {
-                const view                  = field.getGridVisualEffect()?.getView();
+                const rawView               = field.getGridVisualEffect()?.getView();
+                const view                  = rawView != null ? Stages_BoardRuntime.asConcreteGridVisualEffectView(rawView) : undefined;
                 this._gridVisualEffectView  = view;
 
                 if (view) {

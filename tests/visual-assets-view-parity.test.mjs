@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import ts from 'typescript'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -41,12 +41,12 @@ async function createViewHarness(gameVersion) {
   }
 
   const win = { URL, Number, CLIENT_VERSION: 'DEVELOP', GAME_VERSION: gameVersion, console }
-  const load = await loadInternalModules({
+  const load = await loadBoardInternalModules({
     window: win,
     setInterval: fakeSetInterval,
     clearInterval: fakeClearInterval,
   })
-  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const internal = await load(path.join(srcDir, 'internalBoard.ts'))
 
   // Patch mutable UiImage prototype to avoid Egret_Res fetches during view construction/refresh.
   const uiImageProto = internal.Ui_Components_UiImage.UiImage.prototype

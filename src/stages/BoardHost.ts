@@ -9,13 +9,14 @@ import {
     Graphics_Utils,
     Logger,
     Notifications_Dispatcher,
+    Stages_BoardRuntime,
     Stages_EgretHost,
     Stages_StageManager,
     Tween_Executor,
     type Ui_Interfaces_IUiLayer,
     UiBridges_BoardCameraBridge,
     UiBridges_CanvasSurfaceBridge,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export interface BoardHostRuntimeAdapter {
     ensureBoardReady            : () => Promise<unknown>;
@@ -304,7 +305,8 @@ async function _mountWarAsync(war: BaseWar_Model_War.War, generation: number): P
         return;
     }
 
-    const warView    = war.getView();
+    const rawWarView = war.getView();
+    const warView    = rawWarView != null ? Stages_BoardRuntime.asConcreteWarView(rawWarView) : null;
     const sceneLayer = _runtimeAdapter.getSceneLayer();
     if ((warView == null) || (sceneLayer == null)) {
         _targetWar = null;

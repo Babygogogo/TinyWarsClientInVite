@@ -1,6 +1,6 @@
 import type {
     Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface UiListener<TData = undefined> {
     ui          : Egret_Egret.DisplayObject;

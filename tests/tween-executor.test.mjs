@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -47,7 +47,7 @@ function createManualClock(initialNow = 1000) {
 }
 
 async function loadM2Modules(globals = {}) {
-  const load = await loadInternalModules(globals)
+  const load = await loadBoardInternalModules(globals)
   const [
     frameScheduler,
     timerModel,

@@ -4,7 +4,7 @@ import {
     type Ui_Interfaces_IUiEventAgent,
     type Helpers_PointerInput,
     type Ui_Types_UiInputEventType,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 type EnterFrameListener = {
     callback    : (e: Egret_Egret.Event<undefined>) => void;

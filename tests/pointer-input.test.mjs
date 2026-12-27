@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -45,7 +45,7 @@ function createEventTarget() {
 }
 
 async function createPointerHarness({ isPc = true, capture = null } = {}) {
-  const load = await loadInternalModules()
+  const load = await loadBoardInternalModules()
   const [egret, pointerInput, inputGate, dispatcher, kbManager] = await Promise.all([
     load(path.join(srcDir, 'egret', 'Egret.ts')),
     load(path.join(srcDir, 'helpers', 'PointerInput.ts')),

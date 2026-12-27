@@ -29,6 +29,7 @@ import {
     Sounds_SoundPlayer,
     TestWar_Model_TwWar,
     UiBridges_AppUiBridge,
+    UiBridges_BoardViewFactory,
     Users_Model,
     Utils_ClientErrorCode,
     WarOperations_AutoWarOpManager,
@@ -57,6 +58,7 @@ export function gotoLobby(): void {
 }
 
 export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
+    await UiBridges_BoardViewFactory.ensureBoardLoaded();
     const war = await MultiPlayerWar_Model_MpwModel.loadWar(data);
     ReplayWar_Model_RwModel.unloadWar();
     HalfwayReplayWar_Model_HrwModel.unloadWar();
@@ -80,6 +82,7 @@ export async function gotoMultiPlayerWar(data: SerialWar): Promise<void> {
     });
 }
 export async function gotoReplayWar(warData: SerialWar, replayId: number): Promise<void> {
+    await UiBridges_BoardViewFactory.ensureBoardLoaded();
     const war = await ReplayWar_Model_RwModel.loadWar(warData, replayId);
     HalfwayReplayWar_Model_HrwModel.unloadWar();
     MultiPlayerWar_Model_MpwModel.unloadWar();
@@ -103,6 +106,7 @@ export async function gotoReplayWar(warData: SerialWar, replayId: number): Promi
     });
 }
 export async function gotoHalfwayReplayWar(warData: SerialWar): Promise<void> {
+    await UiBridges_BoardViewFactory.ensureBoardLoaded();
     const war = await HalfwayReplayWar_Model_HrwModel.loadWar(warData);
     ReplayWar_Model_RwModel.unloadWar();
     MultiPlayerWar_Model_MpwModel.unloadWar();
@@ -132,6 +136,7 @@ export async function gotoSinglePlayerWar({ warData, slotIndex, slotExtraData, o
     overridingBgmCode?              : number | null;
     initialBoardViewTransformId?    : Geometries_Constants.BoardViewTransformId | null;
 }): Promise<void> {
+    await UiBridges_BoardViewFactory.ensureBoardLoaded();
     SinglePlayerWars_ProviderForDualWars.unloadWar();
     SinglePlayerWars_ProviderForUnifiedWar.unloadWar();
     const war = (warData.getSettingsForSrw() || warData.getSettingsForCaw() || warData.getSettingsForRlw())
@@ -178,6 +183,7 @@ export async function gotoMapEditorWar({ mapRawData, slotIndex, isReview, srcNor
     srcNormalMapIdForAddEvent   : number | null;
     gridMarkData                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<GridMarkData>;
  }): Promise<void> {
+    await UiBridges_BoardViewFactory.ensureBoardLoaded();
     const war = await MapEditor_Models_MeModel.loadWar({
         mapRawData                : mapRawData,
         slotIndex                 : slotIndex,

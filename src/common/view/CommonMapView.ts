@@ -30,7 +30,7 @@ import {
     type GameConfigs_GameConfig,
     type Notifications_Types,
     type Ui_Interfaces_IUiContainer,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 import type { MapRawData } from "../../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { SerialPlayer } from "../../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
 import type { SerialTile } from "../../proto/schema/CommonProto/WarSerialization/SerialTile.ts";

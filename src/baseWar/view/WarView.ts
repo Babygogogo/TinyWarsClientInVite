@@ -19,6 +19,7 @@ import {
     Notifications_Dispatcher,
     Numbers_Utils,
     ReplayWar_Model_RwWarBase,
+    Stages_BoardRuntime,
     Stages_StageManager,
     Tween_Executor,
     Ui_Components_UiContainer,
@@ -27,7 +28,7 @@ import {
     Ui_Types_UiHorizontalAlign,
     Ui_Types_UiVerticalAlign,
     Users_Model,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 const getGridWidth      = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
 const getGridHeight     = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
@@ -155,14 +156,14 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
 
         const fieldView = war.getField().getView();
         if (fieldView) {
-            fieldContainer.addContent(fieldView);
+            fieldContainer.addContent(Stages_BoardRuntime.asConcreteFieldView(fieldView));
         }
         fieldContainer.setContentScale(0, true);
 
         {
             const view = war.getWeatherManager().getView();
             if (view) {
-                this._weatherContainer.addUiChild(view);
+                this._weatherContainer.addUiChild(Stages_BoardRuntime.asConcreteWeatherView(view));
             }
         }
     }

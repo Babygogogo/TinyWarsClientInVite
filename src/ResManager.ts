@@ -5,7 +5,7 @@ import {
     type Ui_Types_UiSkin,
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
-} from "./internal.ts";
+} from "./internalBoard.ts";
 
 export type UiComponentType = Ui_Types_UiComponentType.UiComponentType;
 export type UiSkin = Ui_Types_UiSkin.UiSkin;

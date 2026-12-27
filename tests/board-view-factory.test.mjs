@@ -1,0 +1,474 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { loadBoardInternalModules, loadInternalModules } from './helpers/load-modules.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const srcDir = path.join(root, 'src')
+
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createStubFactory(calls = []) {
+  const mk = name => () => {
+    calls.push(name)
+    return {
+      kind: name,
+      dispose() {
+        calls.push(`${name}.dispose`)
+      },
+    }
+  }
+  return {
+    createWarView: mk('warView'),
+    createFieldView: mk('fieldView'),
+    createTileMapView: mk('tileMapView'),
+    acquireTileView: mk('tileView'),
+    releaseTileView(view) {
+      calls.push('releaseTileView')
+      view.dispose()
+    },
+    createUnitMapView: mk('unitMapView'),
+    acquireUnitView: mk('unitView'),
+    releaseUnitView(view) {
+      calls.push('releaseUnitView')
+      view.dispose()
+    },
+    createActionPlannerView: mk('actionPlannerView'),
+    createCursorView: mk('cursorView'),
+    createGridVisualEffectView: mk('gridVisualEffectView'),
+    createWeatherView: mk('weatherView'),
+  }
+}
+
+test('BoardViewFactory handles unregistered errors, token-safe unregister, and concurrent/retryable ensureBoardLoaded', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bvf = internal.UiBridges_BoardViewFactory
+
+  try {
+    bvf.resetForTest()
+    assert.equal(bvf.hasFactory(), false)
+    assert.throws(() => bvf.requireFactory(), /Board view factory is not registered/)
+
+    // Safe resolve when no loader is registered
+    await bvf.ensureBoardLoaded()
+    assert.equal(bvf.hasFactory(), false)
+
+    // Token-protected unregister prevents stale callback from clearing newer factory
+    const factoryA = createStubFactory()
+    const factoryB = createStubFactory()
+    const unregA = bvf.registerFactory(factoryA)
+    assert.equal(bvf.hasFactory(), true)
+    assert.equal(bvf.requireFactory(), factoryA)
+
+    const unregB = bvf.registerFactory(factoryB)
+    unregA()
+    assert.equal(bvf.hasFactory(), true)
+    assert.equal(bvf.requireFactory(), factoryB)
+
+    unregB()
+    unregB()
+    assert.equal(bvf.hasFactory(), false)
+
+    // Fast-path when factory is already registered skips loader
+    let loaderCalls = 0
+    bvf.registerBoardLoader(async () => { ++loaderCalls })
+    const unregFast = bvf.registerFactory(factoryA)
+    await bvf.ensureBoardLoaded()
+    assert.equal(loaderCalls, 0)
+    unregFast()
+
+    // Concurrent calls share the exact same Promise
+    const d1 = createDeferred()
+    bvf.registerBoardLoader(() => {
+      ++loaderCalls
+      return d1.promise
+    })
+    const p1 = bvf.ensureBoardLoaded()
+    const p2 = bvf.ensureBoardLoaded()
+    assert.equal(p1, p2)
+    assert.equal(loaderCalls, 1)
+    d1.resolve()
+    await Promise.all([p1, p2])
+
+    // Async rejection preserves original error, clears in-flight slot, and allows retry
+    const boomAsync = new Error('board chunk failed')
+    const d2 = createDeferred()
+    bvf.registerBoardLoader(() => {
+      ++loaderCalls
+      return d2.promise
+    })
+    const pFail = bvf.ensureBoardLoaded()
+    const pFail2 = bvf.ensureBoardLoaded()
+    assert.equal(pFail, pFail2)
+    d2.reject(boomAsync)
+    await assert.rejects(() => pFail, err => err === boomAsync)
+
+    const d3 = createDeferred()
+    bvf.registerBoardLoader(() => {
+      ++loaderCalls
+      bvf.registerFactory(factoryA)
+      return d3.promise
+    })
+    const pRetry = bvf.ensureBoardLoaded()
+    assert.equal(loaderCalls, 3)
+    d3.resolve()
+    await pRetry
+    assert.equal(bvf.hasFactory(), true)
+
+    // Sync throw returns rejected Promise without sticking in-flight slot
+    bvf.resetForTest()
+    const boomSync = new Error('sync loader error')
+    let syncAttempts = 0
+    bvf.registerBoardLoader(() => {
+      ++syncAttempts
+      if (syncAttempts === 1) {
+        throw boomSync
+      }
+      bvf.registerFactory(factoryB)
+      return Promise.resolve()
+    })
+    await assert.rejects(() => bvf.ensureBoardLoaded(), err => err === boomSync)
+    await bvf.ensureBoardLoaded()
+    assert.equal(syncAttempts, 2)
+    assert.equal(bvf.requireFactory(), factoryB)
+
+    // resetForTest() prevents stale in-flight completion from clobbering a new loader
+    bvf.resetForTest()
+    const staleDeferred = createDeferred()
+    const freshDeferred = createDeferred()
+    bvf.registerBoardLoader(() => staleDeferred.promise)
+    const stalePromise = bvf.ensureBoardLoaded()
+
+    bvf.resetForTest()
+    bvf.registerBoardLoader(() => {
+      bvf.registerFactory(factoryA)
+      return freshDeferred.promise
+    })
+    const freshPromise = bvf.ensureBoardLoaded()
+    assert.notEqual(stalePromise, freshPromise)
+
+    staleDeferred.resolve()
+    await stalePromise
+    freshDeferred.resolve()
+    await freshPromise
+    assert.equal(bvf.requireFactory(), factoryA)
+  } finally {
+    bvf.resetForTest()
+  }
+})
+
+test('Core models construct with isNeedView=false without factory, throw when true without factory, and delegate when registered', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bvf = internal.UiBridges_BoardViewFactory
+
+  class DummyWar extends internal.BaseWar_Model_War.War {
+    constructor(isNeedView) { super(isNeedView) }
+    init() {}
+    getNormalMapId() { return null }
+    getCanCheat() { return false }
+    getShouldSerializeFullInfoForFreeModeGames() { return false }
+    getWarEventManager() { return {} }
+    getBootRestTime() { return null }
+    getSettingsBootTimerParams() { return [] }
+    updateTilesAndUnitsOnVisibilityChanged() {}
+  }
+
+  try {
+    bvf.resetForTest()
+
+    // isNeedView=false succeeds with no factory registered
+    assert.doesNotThrow(() => new DummyWar(false))
+    assert.doesNotThrow(() => new internal.Fields_Field.Field(false))
+    assert.doesNotThrow(() => new internal.Tiles_TileMap.TileMap(false))
+    assert.doesNotThrow(() => new internal.Tiles_Tile.Tile(false))
+    assert.doesNotThrow(() => new internal.Units_UnitMap.UnitMap(false))
+    assert.doesNotThrow(() => new internal.Units_Unit.Unit(false))
+    assert.doesNotThrow(() => new internal.Weathers_Manager.Manager(false))
+
+    // isNeedView=true throws clearly when unregistered
+    assert.throws(() => new DummyWar(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Fields_Field.Field(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Tiles_TileMap.TileMap(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Tiles_Tile.Tile(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Units_UnitMap.UnitMap(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Units_Unit.Unit(true), /Board view factory is not registered/)
+    assert.throws(() => new internal.Weathers_Manager.Manager(true), /Board view factory is not registered/)
+
+    // When registered, models delegate creation and disposal/release cleanly (single dispose)
+    const calls = []
+    bvf.registerFactory(createStubFactory(calls))
+
+    const war = new DummyWar(true)
+    assert.equal(war.getView().kind, 'warView')
+
+    const tile = new internal.Tiles_Tile.Tile(true)
+    assert.equal(tile.getView().kind, 'tileView')
+    calls.length = 0
+    tile.dispose()
+    assert.deepEqual(calls, ['releaseTileView', 'tileView.dispose'])
+
+    const unit = new internal.Units_Unit.Unit(true)
+    assert.equal(unit.getView().kind, 'unitView')
+    calls.length = 0
+    unit.dispose()
+    assert.deepEqual(calls, ['releaseUnitView', 'unitView.dispose'])
+  } finally {
+    bvf.resetForTest()
+  }
+})
+
+test('Stages_BoardRuntime installs idempotently, preserves dispose-before-release pool order, narrows concretely, and tears down cleanly', async () => {
+  const load = await loadBoardInternalModules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      GAME_VERSION: 'Legacy',
+      console,
+    },
+  })
+  const board = await load(path.join(srcDir, 'internalBoard.ts'))
+  const origLoadSource = board.Ui_Components_UiImage.UiImage.prototype.loadSource
+  board.Ui_Components_UiImage.UiImage.prototype.loadSource = function () {
+    return Promise.resolve()
+  }
+  const bvf = board.UiBridges_BoardViewFactory
+  const runtime = board.Stages_BoardRuntime
+  const tilePool = board.Tiles_TileViewPool.TileViewPool.getInstance()
+  const unitPool = board.Units_UnitViewPool.UnitViewPool.getInstance()
+
+  try {
+    runtime.uninstallForTest()
+    bvf.resetForTest()
+    assert.equal(runtime.isInstalled(), false)
+    assert.equal(bvf.hasFactory(), false)
+
+    runtime.install()
+    runtime.install()
+    assert.equal(runtime.isInstalled(), true)
+    assert.equal(bvf.hasFactory(), true)
+
+    const factory = bvf.requireFactory()
+
+    // TileView dispose strictly precedes pool release
+    const tileOrder = []
+    const tileView = factory.acquireTileView()
+    const origTileDispose = tileView.dispose.bind(tileView)
+    const origTileRelease = tilePool.release.bind(tilePool)
+    tileView.dispose = () => {
+      tileOrder.push('dispose')
+      origTileDispose()
+    }
+    tilePool.release = v => {
+      tileOrder.push('release')
+      origTileRelease(v)
+    }
+    try {
+      factory.releaseTileView(tileView)
+    } finally {
+      tileView.dispose = origTileDispose
+      tilePool.release = origTileRelease
+    }
+    assert.deepEqual(tileOrder, ['dispose', 'release'])
+
+    // UnitView dispose strictly precedes pool release
+    const unitOrder = []
+    const unitView = factory.acquireUnitView()
+    const origUnitDispose = unitView.dispose.bind(unitView)
+    const origUnitRelease = unitPool.release.bind(unitPool)
+    unitView.dispose = () => {
+      unitOrder.push('dispose')
+      origUnitDispose()
+    }
+    unitPool.release = v => {
+      unitOrder.push('release')
+      origUnitRelease(v)
+    }
+    try {
+      factory.releaseUnitView(unitView)
+    } finally {
+      unitView.dispose = origUnitDispose
+      unitPool.release = origUnitRelease
+    }
+    assert.deepEqual(unitOrder, ['dispose', 'release'])
+
+    // Concrete narrowing helpers accept real instances and reject fakes
+    assert.equal(runtime.asConcreteWarView(factory.createWarView()) instanceof board.BaseWar_View_WarView.WarView, true)
+    assert.equal(runtime.asConcreteFieldView(factory.createFieldView()) instanceof board.Fields_FieldView.FieldView, true)
+    assert.equal(runtime.asConcreteTileMapView(factory.createTileMapView()) instanceof board.Tiles_TileMapView.TileMapView, true)
+    assert.equal(runtime.asConcreteTileView(tileView) instanceof board.Tiles_TileView.TileView, true)
+    assert.equal(runtime.asConcreteUnitMapView(factory.createUnitMapView()) instanceof board.Units_UnitMapView.UnitMapView, true)
+    assert.equal(runtime.asConcreteUnitView(unitView) instanceof board.Units_UnitView.UnitView, true)
+    assert.equal(runtime.asConcreteActionPlannerView(factory.createActionPlannerView()) instanceof board.ActionPlanners_ActionPlannerView.ActionPlannerView, true)
+    assert.equal(runtime.asConcreteCursorView(factory.createCursorView()) instanceof board.BaseWar_View_BwCursorView.BwCursorView, true)
+    assert.equal(runtime.asConcreteGridVisualEffectView(factory.createGridVisualEffectView()) instanceof board.BaseWar_View_BwGridVisualEffectView.BwGridVisualEffectView, true)
+    assert.equal(runtime.asConcreteWeatherView(factory.createWeatherView()) instanceof board.Weathers_View.View, true)
+
+    assert.throws(() => runtime.asConcreteWarView({}), /Expected concrete WarView/)
+    assert.throws(() => runtime.asConcreteFieldView({}), /Expected concrete FieldView/)
+    assert.throws(() => runtime.asConcreteTileView({}), /Expected concrete TileView/)
+    assert.throws(() => runtime.asConcreteUnitView({}), /Expected concrete UnitView/)
+
+    runtime.uninstallForTest()
+    runtime.uninstallForTest()
+    assert.equal(runtime.isInstalled(), false)
+    assert.equal(bvf.hasFactory(), false)
+  } finally {
+    board.Ui_Components_UiImage.UiImage.prototype.loadSource = origLoadSource
+    runtime.uninstallForTest()
+    bvf.resetForTest()
+    board.Stages_BoardHost.resetForTest()
+    board.Stages_MapPreviewHost.resetForTest()
+  }
+})
+
+test('MapPreviewBridge.open awaits ensureBoardLoaded when unbound and proceeds if loader binds adapter', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bvf = internal.UiBridges_BoardViewFactory
+  const bridge = internal.UiBridges_MapPreviewBridge
+
+  try {
+    bvf.resetForTest()
+    bridge.resetForTest()
+
+    const events = []
+    // Unbound with no loader resolves safely as no-op
+    await bridge.open({ source: { kind: 'mapData', mapRawData: {}, gameConfig: {} } })
+    assert.deepEqual(events, [])
+
+    // Loader binds adapter asynchronously before _adapter.open runs
+    bvf.registerBoardLoader(async () => {
+      events.push('ensureBoardLoaded')
+      bridge.bindAdapter({
+        open: async () => { events.push('adapter.open') },
+        close() {},
+        setBoardViewTransform: () => false,
+        rotateClockwise90: () => false,
+        rotateCounterClockwise90: () => false,
+        flipHorizontal: () => false,
+        flipVertical: () => false,
+        resetTransform: () => false,
+        applyStagePadding() {},
+        getSnapshot: () => ({
+          isOpen: false,
+          isReady: false,
+          transformId: 0,
+          safeAreaStage: { left: 0, right: 0, top: 0, bottom: 0 },
+          backdropEnabled: false,
+          revision: 0,
+        }),
+        subscribe: () => () => {},
+      })
+    })
+    await bridge.open({ source: { kind: 'mapData', mapRawData: {}, gameConfig: {} } })
+    assert.deepEqual(events, ['ensureBoardLoaded', 'adapter.open'])
+  } finally {
+    bridge.resetForTest()
+    bvf.resetForTest()
+  }
+})
+
+test('Helpers_GameFlow awaits ensureBoardLoaded before loadWar across all 5 goto*War functions', async () => {
+  const calls = []
+  const fakeWar = {
+    getWarId: () => 99,
+    getPlayerInTurn: () => ({ getCoCategoryId: () => 1 }),
+    setOverridingBgmCode() {},
+  }
+  const internal = {
+    UiBridges_BoardViewFactory: {
+      ensureBoardLoaded: async () => { calls.push('ensureBoardLoaded') },
+    },
+    MultiPlayerWar_Model_MpwModel: {
+      loadWar: async () => { calls.push('MpwModel.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    ReplayWar_Model_RwModel: {
+      loadWar: async () => { calls.push('RwModel.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    HalfwayReplayWar_Model_HrwModel: {
+      loadWar: async () => { calls.push('HrwModel.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    SinglePlayerWars_ProviderForDualWars: {
+      loadWar: async () => { calls.push('DualWars.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    SinglePlayerWars_ProviderForUnifiedWar: {
+      loadWar: async () => { calls.push('UnifiedWar.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    MapEditor_Models_MeModel: {
+      loadWar: async () => { calls.push('MeModel.loadWar'); return fakeWar },
+      unloadWar() {},
+    },
+    AppSessions_ActiveWarStore: { setActiveWar() {}, clearActiveWar() {} },
+    AppSessions_NavigationStore: { resetRoute() {} },
+    Sounds_SoundPlayer: { playCoBgmWithWar() {}, playBgm() {} },
+    Users_Model: {
+      getSelfSettingsCoBgmCodeArray: () => [],
+      getSelfSettingsBgmCodeForMapEditor: () => 0,
+    },
+    WarOperations_AutoWarOpManager: { generateAndRunAutoOps: async () => {} },
+  }
+
+  const compiled = ts.transpileModule(
+    readFileSync(path.join(srcDir, 'helpers', 'GameFlow.ts'), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const ctx = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) return internal
+      return { SpmWarSaveSlotExtraData: { fromJson: v => v } }
+    },
+  }
+  vm.runInNewContext(compiled, ctx)
+  const gameFlow = ctx.exports
+
+  calls.length = 0
+  await gameFlow.gotoMultiPlayerWar({})
+  assert.deepEqual(calls, ['ensureBoardLoaded', 'MpwModel.loadWar'])
+
+  calls.length = 0
+  await gameFlow.gotoReplayWar({}, 1)
+  assert.deepEqual(calls, ['ensureBoardLoaded', 'RwModel.loadWar'])
+
+  calls.length = 0
+  await gameFlow.gotoHalfwayReplayWar({})
+  assert.deepEqual(calls, ['ensureBoardLoaded', 'HrwModel.loadWar'])
+
+  calls.length = 0
+  await gameFlow.gotoSinglePlayerWar({
+    warData: { getSettingsForSrw: () => false, getSettingsForCaw: () => false, getSettingsForRlw: () => false },
+    slotIndex: null,
+    slotExtraData: null,
+  })
+  assert.deepEqual(calls, ['ensureBoardLoaded', 'UnifiedWar.loadWar'])
+
+  calls.length = 0
+  await gameFlow.gotoMapEditorWar({
+    mapRawData: undefined,
+    slotIndex: 0,
+    isReview: false,
+    srcNormalMapIdForAddEvent: null,
+    gridMarkData: undefined,
+  })
+  assert.deepEqual(calls, ['ensureBoardLoaded', 'MeModel.loadWar'])
+})

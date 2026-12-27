@@ -3,13 +3,14 @@ import {
     Tween_Executor,
     Helpers_ImageSource,
     Graphics_Utils,
+    Stages_BoardRuntime,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwGridVisualEffect,
     type Ui_Interfaces_IUiComponent,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 const getGridWidth                      = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
 const getGridHeight                     = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
@@ -82,8 +83,11 @@ export class BwGridVisualEffectView extends Ui_Components_UiContainer.UiContaine
     // The public functions.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _getVisualGridIndex(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): AuxiliaryTypes_GridIndex.GridIndex {
-        const war = this._gridVisualEffect?.getWar();
-        return war?.getView()?.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize()) ?? gridIndex;
+        const war     = this._gridVisualEffect?.getWar();
+        const warView = war?.getView();
+        return (war && warView)
+            ? Stages_BoardRuntime.asConcreteWarView(warView).getVisualGridIndex(gridIndex, war.getTileMap().getMapSize())
+            : gridIndex;
     }
 
     public showEffectBlock(gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {

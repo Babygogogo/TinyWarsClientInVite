@@ -377,7 +377,7 @@ const runtime = (async () => {
         const context = {
             exports : {},
             require(specifier) {
-                if (/\/internal(?:\.ts)?$/.test(specifier)) {
+                if (/\/internal(?:Board)?(?:\.ts)?$/.test(specifier)) {
                     return internal;
                 }
                 if (/\/proto\//.test(specifier)) {

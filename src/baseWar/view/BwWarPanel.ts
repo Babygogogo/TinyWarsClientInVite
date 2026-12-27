@@ -1,4 +1,5 @@
 import {
+    Stages_BoardRuntime,
     Tween_Executor,
     Ui_Components_UiPanel,
     Timer_TimerModel,
@@ -14,10 +15,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _groupAll! : Ui_Interfaces_IUiContainer.IUiContainer;
 
     protected override async _doApplyOpenData(): Promise<void> {
-        const warView = this.getOpenData()?.war.getView();
-        if (warView == null) {
+        const rawWarView = this.getOpenData()?.war.getView();
+        if (rawWarView == null) {
             return;
         }
+        const warView = Stages_BoardRuntime.asConcreteWarView(rawWarView);
 
         const groupAll = this._groupAll;
         groupAll.removeUiChildren();

@@ -10,7 +10,7 @@ import {
     Stages_StageManager,
     Ui_Utils_UiHelpers,
     type AuxiliaryTypes_AuxiliaryTypes,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 /**
  * 已知的egret事件相关信息：

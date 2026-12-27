@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { loadInternalModules } from "./helpers/load-modules.mjs";
+import { loadBoardInternalModules } from "./helpers/load-modules.mjs";
 
-const internalPath = new URL("../src/internal.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const internalBoardPath = new URL("../src/internalBoard.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 
 function createNoDisplayContainer() {
     const rawStyle = {
@@ -173,8 +173,8 @@ async function flushAsync() {
 }
 
 async function loadCoreModules() {
-    const load = await loadInternalModules();
-    const internal = await load(internalPath);
+    const load = await loadBoardInternalModules();
+    const internal = await load(internalBoardPath);
     internal.Stages_DomHost.resetForTest();
     internal.Stages_EgretHost.resetForTest();
     internal.UiBridges_MapPreviewBridge.resetForTest();
@@ -577,8 +577,7 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
         Ui_Utils_UiSizerHelpers             : { init() {} },
         UiBridges_LegacyUiBridgeAdapter     : { install() {} },
         UiBridges_LegacyScenePanelSync      : { install : () => () => {} },
-        Stages_BoardHost                    : { install : () => () => {} },
-        Stages_MapPreviewHost               : { install : () => () => {} },
+        Stages_BoardRuntime                 : { install() {}, uninstallForTest() {} },
     };
 
     let leaseCount = 0;

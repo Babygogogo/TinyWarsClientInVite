@@ -12,9 +12,9 @@ import {
     Units_Constants,
     Units_Unit,
     Units_Utils_Common,
-} from "../internal";
-import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer";
-import type { SerialUnit } from "../proto/schema/CommonProto/WarSerialization/SerialUnit";
+} from "../internal.ts";
+import type { SerialPlayer } from "../proto/schema/CommonProto/WarSerialization/SerialPlayer.ts";
+import type { SerialUnit } from "../proto/schema/CommonProto/WarSerialization/SerialUnit.ts";
 
 export interface IUnitViewData {
     unitTypeId              : number;

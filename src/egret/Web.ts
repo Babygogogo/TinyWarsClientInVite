@@ -2,7 +2,7 @@ import {
     Egret_Egret,
     Egret_Sys,
     Egret_Lifecycle,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type InputElement = HTMLInputElement | (HTMLTextAreaElement & { type: string });
 export type DrawCommandType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;

@@ -4,7 +4,6 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwCursor,
     type BaseWar_Model_War,
-    type Helpers_PointerInput,
     type PlayerRules_Constants,
     type Players_Player,
     type Tiles_Tile,
@@ -290,6 +289,19 @@ import type { S as MsgUserSetShowMedalIdArrayS } from "../proto/schema/CommonPro
 import type { S as MsgUserSilentLoginS } from "../proto/schema/CommonProto/NetMessage/MsgUserSilentLogin/S.ts";
 import type { S as MsgUserVerifyEmailS } from "../proto/schema/CommonProto/NetMessage/MsgUserVerifyEmail/S.ts";
 
+export type PointerGlobalMovePayload = {
+    pointerId    : number;
+    stageX       : number;
+    stageY       : number;
+    wheelValue   : number | undefined;
+    lastHover    : unknown;
+    currentHover : unknown;
+    lastPress    : unknown;
+    currentPress : unknown;
+    rawEvent     : PointerEvent | WheelEvent | undefined;
+    dispatcher   : unknown;
+};
+
 export type Mapping = {
     GameShown: undefined;
     GameHidden: undefined;
@@ -315,7 +327,7 @@ export type Mapping = {
     UserSettingsIsSetPathModeChanged: undefined;
     UserSettingsCanAcceptNotFollowingMessagesChanged: undefined;
 
-    PointerGlobalMove: Helpers_PointerInput.PointerUnifiedEventData;
+    PointerGlobalMove: PointerGlobalMovePayload;
     MouseWheel: { num: number };
     MouseRightButtonClicked: PointerEvent;
     ZoomableContentsMoved: undefined;

@@ -2,7 +2,7 @@ import {
     type Ui_Types_UiSizerDimensionOptions,
     type Ui_Types_UiSizerHorizontalAlignOptions,
     type Ui_Types_UiSizerVerticalAlignOptions,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 export interface UiSizerOptions {
     width?              : Ui_Types_UiSizerDimensionOptions.UiSizerDimensionOptions;

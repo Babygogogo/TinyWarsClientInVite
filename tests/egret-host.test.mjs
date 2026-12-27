@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { loadInternalModules } from './helpers/load-modules.mjs'
+import { loadBoardInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -108,7 +108,7 @@ function createWebRunEgretGlobals() {
 }
 
 async function loadM3Modules(globals = {}) {
-  const load = await loadInternalModules(globals)
+  const load = await loadBoardInternalModules(globals)
   const [
     egret,
     egretWeb,
@@ -676,7 +676,7 @@ test('EgretHost snapshots are frozen, revisions increment monotonically, and sub
 })
 
 test('EgretHost forwards boot screenAdapterMode options, coalesces concurrent boot mode, and forwards setScreenAdapterMode', async () => {
-  const load = await loadInternalModules()
+  const load = await loadBoardInternalModules()
   const [egret, egretHost, stageManager] = await Promise.all([
     load(path.join(srcDir, 'egret', 'Egret.ts')),
     load(path.join(srcDir, 'stages', 'EgretHost.ts')),
@@ -808,7 +808,7 @@ test('EgretHost forwards boot screenAdapterMode options, coalesces concurrent bo
 })
 
 test('EgretHost writes isCanvasActive directly to CanvasSurfaceBridge on lease transitions and resetForTest', async () => {
-  const load = await loadInternalModules()
+  const load = await loadBoardInternalModules()
   const [egretHost, surfaceBridge] = await Promise.all([
     load(path.join(srcDir, 'stages', 'EgretHost.ts')),
     load(path.join(srcDir, 'uiBridges', 'CanvasSurfaceBridge.ts')),

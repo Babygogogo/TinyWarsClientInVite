@@ -40,7 +40,7 @@ function loadSource(filename, internal, { windowObj = {}, protoStub = {} } = {})
         exports: {},
         window: windowObj,
         require(specifier) {
-            if (/\/internal(?:\.ts)?$/.test(specifier)) {
+            if (/\/internal(?:Board)?(?:\.ts)?$/.test(specifier)) {
                 return internal;
             }
             if (/\/proto\//.test(specifier)) {
@@ -141,6 +141,10 @@ function createRuntime({ failLocalStorage = false } = {}) {
         Lang_Utils: {},
         Lang_TextType: {},
         Stages_Constants: {},
+        Stages_BoardRuntime: {
+            asConcreteFieldView: v => v,
+            asConcreteWeatherView: v => v,
+        },
         Stages_StageManager: {
             getStage: () => ({ stageWidth: 960, stageHeight: 540 }),
         },

@@ -38,13 +38,12 @@ import {
     Players_Player,
     type Tiles_Tile,
     Tiles_Utils_Common,
+    UiBridges_BoardViewFactory,
     UnitBuffs_Constants,
     UnitBuffs_Utils_Common,
     Units_Constants,
     Units_Unit,
-    Units_UnitView,
     Units_UnitViewData,
-    Units_UnitViewPool,
     Units_Utils_Common,
     Units_Utils_CustomName,
     Units_Utils_Serialization,
@@ -86,7 +85,7 @@ export class Unit {
     private _buffArray                          : UnitBuff[] = [];
     private _customNameId                       : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>;
 
-    private _view                               : Units_UnitView.UnitView | undefined;
+    private _view                               : UiBridges_BoardViewFactory.IBoardUnitView | undefined;
     private _war?                               : BaseWar_Model_War.War;
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -94,7 +93,7 @@ export class Unit {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     public constructor(needView: boolean) {
         if (needView) {
-            this._setView(Units_UnitViewPool.UnitViewPool.getInstance().acquire());
+            this._setView(UiBridges_BoardViewFactory.requireFactory().acquireUnitView());
         }
     }
 
@@ -152,8 +151,7 @@ export class Unit {
 
         const view = this.getView();
         if (view) {
-            view.dispose();
-            Units_UnitViewPool.UnitViewPool.getInstance().release(view);
+            UiBridges_BoardViewFactory.requireFactory().releaseUnitView(view);
             this._setView(undefined);
         }
     }
@@ -243,10 +241,10 @@ export class Unit {
     ////////////////////////////////////////////////////////////////////////////////
     // Functions for view.
     ////////////////////////////////////////////////////////////////////////////////
-    public getView(): Units_UnitView.UnitView | undefined {
+    public getView(): UiBridges_BoardViewFactory.IBoardUnitView | undefined {
         return this._view;
     }
-    private _setView(view: Units_UnitView.UnitView | undefined): void {
+    private _setView(view: UiBridges_BoardViewFactory.IBoardUnitView | undefined): void {
         this._view = view;
     }
     public flushDataToView(): void {

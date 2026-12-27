@@ -11,7 +11,7 @@ import {
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiZoomableComponent,
     type Egret_Egret,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 const MAX_CONTENT_SCALE = 6;
 

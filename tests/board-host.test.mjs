@@ -127,6 +127,9 @@ function createIsolatedBoardHost() {
         }
       },
     },
+    Stages_BoardRuntime: {
+      asConcreteWarView: v => v,
+    },
     Stages_StageManager: {
       getLayer: () => layer,
       getStage: () => ({ stageWidth: 1280, stageHeight: 720, addEventListener() {}, removeEventListener() {} }),
@@ -153,7 +156,7 @@ function createIsolatedBoardHost() {
     const ctx = {
       exports: {},
       require(specifier) {
-        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        assert.match(specifier, /\/internal(?:Board)?(?:\.ts)?$/)
         return internal
       },
     }
@@ -557,6 +560,10 @@ test('WarView supports dynamic safe area padding (with clamp and null reset), de
       },
     },
     ReplayWar_Model_RwWarBase: { RwWarBase: FakeRwWarBase },
+    Stages_BoardRuntime: {
+      asConcreteFieldView: v => v,
+      asConcreteWeatherView: v => v,
+    },
     Stages_StageManager: {
       getStage: () => fakeStage,
     },
@@ -578,7 +585,7 @@ test('WarView supports dynamic safe area padding (with clamp and null reset), de
   const ctx = {
     exports: {},
     require(specifier) {
-      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      assert.match(specifier, /\/internal(?:Board)?(?:\.ts)?$/)
       return fakeDeps
     },
   }

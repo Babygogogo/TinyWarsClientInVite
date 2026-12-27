@@ -3,7 +3,7 @@ import {
     Egret_Egret,
     Egret_Path,
     Egret_Sys,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type ResourceCallback<T = unknown> = (this: unknown, data: T | null, key: string) => void;
 export type ResourceErrorCode = 1001 | 1002 | 2001 | 2002 | 2003 | 2004 | 2005 | 2006;

@@ -22,6 +22,7 @@ import {
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
+    Stages_BoardRuntime,
     Tween_Executor,
     Ui_Components_UiContainer,
     Ui_Components_UiImage,
@@ -29,10 +30,12 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type AuxiliaryTypes_MapSize,
     type BaseWar_Model_BwCursor,
+    type BaseWar_Model_War,
+    type BaseWar_View_WarView,
     type Egret_Egret,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiImage,
-} from "../../internal.ts";
+} from "../../internalBoard.ts";
 
 const _PULSE_IN_DURATION                    = 150;
 const _PULSE_OUT_DURATION                   = 150;
@@ -492,7 +495,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
                 }
 
                 const mapSize           = war.getTileMap().getMapSize();
-                const warView           = war.getView();
+                const warView           = this._getWarView(war);
                 const visualMapSize     = warView?.getVisualMapSize(mapSize) ?? mapSize;
                 const visualCursor      = warView?.getVisualGridIndex(cursorGridIndex, mapSize) ?? cursorGridIndex;
                 const keys              = hasNewDirectionKey ? newKeys : allKeys;
@@ -525,7 +528,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updatePos(): void {
         const cursor            = this._getCursor();
-        const warView           = cursor.getRawWar()?.getView();
+        const warView           = this._getWarView(cursor.getRawWar());
         const visualGridIndex   = warView ? warView.getVisualGridIndex(cursor.getGridIndex(), cursor.getMapSize()) : cursor.getGridIndex();
         this._conForAll.setX(visualGridIndex.getX() * getGridWidth());
         this._conForAll.setY(visualGridIndex.getY() * getGridHeight());
@@ -783,7 +786,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
 
         const cursor                    = this._getCursor();
         const mapSize                   = cursor.getMapSize();
-        const warView                   = cursor.getRawWar()?.getView();
+        const warView                   = this._getWarView(cursor.getRawWar());
         const gridIndex                 = cursor.getGridIndex();
         const visualCursor              = warView ? warView.getVisualGridIndex(gridIndex, mapSize) : gridIndex;
         const { x: gridX, y: gridY }    = visualCursor.getXY();
@@ -894,10 +897,14 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Utils.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    private _getWarView(war: BaseWar_Model_War.War | undefined): BaseWar_View_WarView.WarView | undefined {
+        const rawView = war?.getView();
+        return rawView != null ? Stages_BoardRuntime.asConcreteWarView(rawView) : undefined;
+    }
     private _getVisualMapSize(): AuxiliaryTypes_MapSize.MapSize {
         const cursor    = this._getCursor();
         const mapSize   = cursor.getMapSize();
-        return cursor.getRawWar()?.getView()?.getVisualMapSize(mapSize) ?? mapSize;
+        return this._getWarView(cursor.getRawWar())?.getVisualMapSize(mapSize) ?? mapSize;
     }
     private _updateHitAreaSize(): void {
         const visualMapSize = this._getVisualMapSize();
@@ -920,7 +927,7 @@ export class BwCursorView extends Ui_Components_UiContainer.UiContainer {
     private _getGridIndexByLocalXY(localX: number, localY: number): AuxiliaryTypes_GridIndex.GridIndex {
         const cursor            = this._getCursor();
         const visualGridIndex   = new AuxiliaryTypes_GridIndex.GridIndex(this._getGridXByLocalX(localX), this._getGridYByLocalY(localY));
-        return cursor.getRawWar()?.getView()?.getLogicalGridIndex(visualGridIndex, cursor.getMapSize()) ?? visualGridIndex;
+        return this._getWarView(cursor.getRawWar())?.getLogicalGridIndex(visualGridIndex, cursor.getMapSize()) ?? visualGridIndex;
     }
     private _getGridIndexByGlobalXY(globalX: number, globalY: number): AuxiliaryTypes_GridIndex.GridIndex {
         const point = this.globalToLocal(globalX, globalY);

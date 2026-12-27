@@ -32,6 +32,7 @@ import {
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
+    Stages_BoardRuntime,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
     Ui_Components_UiListItemRenderer,
@@ -372,11 +373,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onEnterFrame(): void {
-        const war       = this._getWar();
-        const warView   = war.getView();
-        if (warView == null) {
+        const war        = this._getWar();
+        const rawWarView = war.getView();
+        if (rawWarView == null) {
             return;
         }
+        const warView = Stages_BoardRuntime.asConcreteWarView(rawWarView);
 
         const label = this._labelMouseHover;
         if (!Helpers_Compatibility.isPc) {

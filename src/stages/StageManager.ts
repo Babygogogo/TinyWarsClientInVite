@@ -9,7 +9,7 @@ import {
     Egret_Egret,
     Utils_ClientErrorCode,
     Egret_Sys,
-} from "../internal.ts";
+} from "../internalBoard.ts";
 
 export type ScreenAdapterMode = "legacyScaled" | "viewport";
 
