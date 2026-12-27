@@ -332,6 +332,10 @@ const LIST_STORE_MANIFEST = [
   ['ChangeLogs_Store', 'public'],
 ]
 
+const CONTROLLER_MANIFEST = [
+  ['Lobby_BadgeController', 'user'],
+]
+
 const EXPECTED_ACCESSOR_FILES = new Set([
   'src/autoTourneys/mains/Provider.ts',
   'src/autoTourneys/rooms/Provider.ts',
@@ -360,6 +364,7 @@ const EXPECTED_ACCESSOR_FILES = new Set([
 const EXPECTED_ENTRY_MAP = new Map([
   ...READ_RESOURCE_MANIFEST.map(([ns, name, scope]) => [`${ns}.${name}`, scope]),
   ...LIST_STORE_MANIFEST,
+  ...CONTROLLER_MANIFEST,
 ])
 
 async function flushMicrotasks(count = 10) {
@@ -458,15 +463,16 @@ function seedPublicListStores() {
   }])
 }
 
-test('full registry inventory (83 entries), read-only ReadResources (79), list stores (4), and static CachedDataAccessor audit (79 across 22 files)', () => {
+test('full registry inventory (84 entries), read-only ReadResources (79), list stores (4), controller (1), and static CachedDataAccessor audit (79 across 22 files)', () => {
   assert.equal(READ_RESOURCE_MANIFEST.length, 79)
   assert.equal(LIST_STORE_MANIFEST.length, 4)
-  assert.equal(EXPECTED_ENTRY_MAP.size, 83)
+  assert.equal(CONTROLLER_MANIFEST.length, 1)
+  assert.equal(EXPECTED_ENTRY_MAP.size, 84)
   assert.equal(EXPECTED_ACCESSOR_FILES.size, 22)
 
   const entries = internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries()
   assert.equal(Object.isFrozen(entries), true)
-  assert.equal(entries.length, 83)
+  assert.equal(entries.length, 84)
 
   const actualMap = new Map()
   let publicCount = 0
@@ -481,7 +487,7 @@ test('full registry inventory (83 entries), read-only ReadResources (79), list s
   }
 
   assert.equal(publicCount, 58)
-  assert.equal(userCount, 25)
+  assert.equal(userCount, 26)
 
   const expectedInvalidateIds = new Set([
     'MultiCustomRoom_Model_McrModel.JoinableRoomIdArrayResource',
@@ -527,7 +533,7 @@ test('full registry inventory (83 entries), read-only ReadResources (79), list s
     else ++noneCount
   }
   assert.equal(invalidateCount, 31)
-  assert.equal(noneCount, 52)
+  assert.equal(noneCount, 53)
 
   for (const [id, scope] of EXPECTED_ENTRY_MAP) {
     assert.equal(actualMap.get(id), scope, `Registry entry/scope mismatch for ${id}`)
@@ -652,9 +658,23 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
 
     loginUser(2002, [7], [8], [9])
 
-    // Seed all 4 list stores
+    // Seed all 4 list stores and Lobby_BadgeStore
     seedChatAndMailStores(2002)
     seedPublicListStores()
+    internal.Lobby_BadgeStore.applyServerSummary({
+      myTurnWarArray: [{ warId: 10, warType: 1 }],
+      mcrActionableRoomIdArray: [],
+      ccrActionableRoomIdArray: [],
+      mfrActionableRoomIdArray: [],
+      mrrActionableRoomIdArray: [],
+      mmrActionableRoomIdArray: [],
+      atrActionableRoomIdArray: [],
+      watchRequestedWarIdArray: [],
+      registrationTourneyIdArray: [],
+      reviewingMapCount: 0,
+    }, 1000)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().isHydrated, true)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().hasStartButtonRed, true)
 
     // Seed user-scoped ReadResources across every domain with user resources
     internal.NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps([MapEditorData.fromJson({})])
@@ -857,10 +877,12 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
     assert.deepEqual([...authSnap.relations.blockingUserIdArray], [])
     assert.deepEqual([...authSnap.relations.favoriteReplayIdArray], [])
 
-    // User list stores cleared
+    // User list stores and Lobby_BadgeStore cleared
     assert.equal(internal.Chat_Store.getSnapshot().messagesByCategory.size, 0)
     assert.equal(internal.Mail_Model_MailStore.getSnapshot().isLoaded, false)
     assert.equal(internal.Mail_Model_MailStore.getSnapshot().mailList.length, 0)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().isHydrated, false)
+    assert.equal(internal.Lobby_BadgeStore.getSnapshot().hasStartButtonRed, false)
 
     // User legacy arrays in WwModel cleared
     assert.equal(internal.WatchWar_Model_WwModel.getRequestableWarIdArray(), null)
@@ -903,7 +925,7 @@ test('AppCore MsgUserLogout clears user scope while preserving public scope; res
       assert.equal(snap.hasData, false, `Expected ${label} hasData false after resetForTest`)
     }
 
-    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 83)
+    assert.equal(internal.AppSessions_DomainReadModelRegistry.getRegisteredEntries().length, 84)
 
     // Post-reset reusability: subscribers receive fresh notifications
     let pubNotified = 0

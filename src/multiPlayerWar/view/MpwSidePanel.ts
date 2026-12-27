@@ -9,17 +9,16 @@ import {
     FloatText,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
-    MultiPlayerWar_Model_MpwModel,
+    Lobby_BadgeController,
+    Lobby_BadgeStore,
     MultiPlayerWar_Model_MpwProxy,
     MultiPlayerWar_Model_MpwWar,
     Players_Constants,
     RogueLike_Utils,
     Sounds_Constants,
     Sounds_SoundPlayer,
-    Timer_TimerModel,
     Turns_Constants,
     Ui_Components_UiContainer,
     Ui_Components_UiLabel,
@@ -27,7 +26,6 @@ import {
     Ui_Utils_UiSkinHelpers,
     Units_Constants,
     Users_Model,
-    WatchWar_Model_WwModel,
     type BaseWar_Model_War,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
@@ -71,17 +69,16 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",                        callback : this._onNotifyTimeTick },
+            { type : "LanguageChanged",            callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated",          callback : this._onNotifyLobbyBadgeUpdated },
 
-            { type : "BwTurnPhaseCodeChanged",          callback : this._onNotifyBwTurnPhaseCodeChanged },
-            { type : "BwPlayerIndexInTurnChanged",      callback : this._onNotifyBwPlayerIndexInTurnChanged },
-            { type : "BwCoEnergyChanged",               callback : this._onNotifyBwCoEnergyChanged },
-            { type : "BwCoUsingSkillTypeChanged",       callback : this._onNotifyBwCoUsingSkillChanged },
-            { type : "ActionPlannerStateSet",           callback : this._onNotifyActionPlannerStateSet },
-            { type : "MsgMpwWatchGetIncomingInfo",      callback : this._onNotifyMsgMpwWatchGetIncomingInfo },
-            { type : "WarOperationNormalExecuted",      callback : this._onNotifyWarOperationNormalExecuted },
-            { type : "BwPlayerTalentDrawChanged",       callback : this._onNotifyBwPlayerTalentDrawChanged },
+            { type : "BwTurnPhaseCodeChanged",     callback : this._onNotifyBwTurnPhaseCodeChanged },
+            { type : "BwPlayerIndexInTurnChanged", callback : this._onNotifyBwPlayerIndexInTurnChanged },
+            { type : "BwCoEnergyChanged",          callback : this._onNotifyBwCoEnergyChanged },
+            { type : "BwCoUsingSkillTypeChanged",  callback : this._onNotifyBwCoUsingSkillChanged },
+            { type : "ActionPlannerStateSet",      callback : this._onNotifyActionPlannerStateSet },
+            { type : "WarOperationNormalExecuted", callback : this._onNotifyWarOperationNormalExecuted },
+            { type : "BwPlayerTalentDrawChanged",  callback : this._onNotifyBwPlayerTalentDrawChanged },
         ]);
         this._setUiListenerArray([
             { ui : this._btnCop,                 callback : this._onTouchedBtnCop },
@@ -117,10 +114,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyTimeTick(): void {
-        if (Timer_TimerModel.getServerTimestamp() % 30 == 0) {
-            this._updateBtnMenu();
-        }
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._updateBtnMenu();
     }
     private _onNotifyBwTurnPhaseCodeChanged(): void {
         this._isWaitingOpenTalentDrawPanel = false;
@@ -142,9 +137,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         if ((data.war === this.getOpenData()?.war) && (data.prevStateId !== data.stateId)) {
             this._updateDynamicButtons();
         }
-    }
-    private _onNotifyMsgMpwWatchGetIncomingInfo(): void {
-        this._updateBtnMenu();
     }
     private _onNotifyWarOperationNormalExecuted(): void {
         this._updateComponentsForTaskObjective();
@@ -672,10 +664,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private async _updateBtnMenu(): Promise<void> {
         const warId = this.getOpenData()?.war.getWarId() ?? 0;
-        this._btnMenu.setRedVisible(await Helpers_Misc.checkIsAnyPromiseTrue([
-            MultiPlayerWar_Model_MpwModel.checkIsRedForAllMyWars([warId]),
-            !!(await WatchWar_Model_WwModel.getWatchIncomingInfo(warId))?.getRequestSrcUserIdArray()?.length,
-        ]));
+        const snapshot = await Lobby_BadgeController.ensureHydrated();
+        if ((this.getOpenData()?.war.getWarId() ?? 0) !== warId) {
+            return;
+        }
+        this._btnMenu.setRedVisible(
+            Lobby_BadgeStore.selectIsRedForAllMyWars(snapshot, [warId])
+            || snapshot.server.watchRequestedWarIdArray.includes(warId),
+        );
     }
 }
 

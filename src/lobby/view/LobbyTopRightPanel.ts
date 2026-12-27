@@ -16,12 +16,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",           callback : this._onMsgUserLogout },
-            { type : "MsgMailGetAllMailArray",  callback : this._onNotifyMsgMailGetAllMailArray },
-            { type : "MsgMailGetMail",          callback : this._onNotifyMsgMailGetMail },
-            { type : "MsgMailDeleteMail",       callback : this._onNotifyMsgMailDeleteMail },
-            { type : "MsgMailSetIsNew",         callback : this._onNotifyMsgMailSetIsNew },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._btnSettings,    callback : this._onTouchedBtnSettings },
@@ -34,16 +31,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onNotifyMsgMailGetAllMailArray(): void {
-        this._updateRedForBtnSettings();
-    }
-    private _onNotifyMsgMailGetMail(): void {
-        this._updateRedForBtnSettings();
-    }
-    private _onNotifyMsgMailDeleteMail(): void {
-        this._updateRedForBtnSettings();
-    }
-    private _onNotifyMsgMailSetIsNew(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateRedForBtnSettings();
     }
 

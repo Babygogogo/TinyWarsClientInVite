@@ -587,7 +587,7 @@ test('Client registers exact 97 unique push listeners matching server push/broad
   }
 
   const clientPushSet = new Set(clientPushMessages.map(x => x.msg))
-  assert.equal(clientPushFiles.size, 22, 'Expected push listeners across exactly 22 client files')
+  assert.equal(clientPushFiles.size, 23, 'Expected push listeners across exactly 23 client files')
   assert.equal(clientPushMessages.length, 97, 'Expected zero duplicate push message registrations')
   assert.equal(clientPushSet.size, 97, 'Expected exact 97 unique push messages')
 
@@ -609,7 +609,7 @@ test('Client registers exact 97 unique push listeners matching server push/broad
     'MsgMrrGetBannedNormalMapIdArray',
     'MsgMrrGetBootTimerDaysRange',
     'MsgBroadcastGetAllMessageIdArray',
-    'MsgMmGetReviewingMaps',
+    'MsgLobbyGetBadgeSummary',
   ]) {
     assert.ok(clientPushSet.has(required), `Missing required push listener: ${required}`)
   }

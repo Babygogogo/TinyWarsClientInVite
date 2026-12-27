@@ -1,94 +1,40 @@
 import {
-    AutoTourneys_Rooms_Provider,
-    CoopCustomRoom_Model_CcrModel,
-    Chat_Provider,
-    Helpers_Misc,
-    NormalMap_Model_NormalMapModel,
-    MultiPlayerWar_Model_MpwModel,
-    AutoTourneys_Mains_Provider,
-    Mail_Model_MailModel,
-    MultiCustomRoom_Model_McrModel,
-    MultiFreeRoom_Model_MfrModel,
-    MultiMatchRoom_Model_MmrModel,
-    MultiRankRoom_Model_MrrModel,
-    WatchWar_Model_WwModel,
+    Lobby_BadgeController,
 } from "../../internal.ts";
 
 export async function checkIsRedForStartButton(): Promise<boolean> {
-    if (Chat_Provider.checkHasUnreadMessage()) {
-        return true;
-    }
-
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        checkIsRedForMultiPlayer(true),
-        checkIsRedForGameSettings(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasStartButtonRed;
 }
 
 export async function checkIsRedForGameSettings(): Promise<boolean> {
-    if (Mail_Model_MailModel.checkIsRed()) {
-        return true;
-    }
-
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        NormalMap_Model_NormalMapModel.checkIsRedForMapManagement(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasGameSettingsRed;
 }
 
 export async function checkIsRedForMultiPlayer(includeRanked = false): Promise<boolean> {
-    const promiseArray = [
-        checkIsRedForMultiCustomMode(),
-        checkIsRedForMultiFreeMode(),
-        checkIsRedForMultiCoopMode(),
-        checkIsRedForMultiMatchMode(),
-        checkIsRedForAutoTourneyMode(),
-    ];
-    if (includeRanked) {
-        promiseArray.push(checkIsRedForRankedMode());
-    }
-    return Helpers_Misc.checkIsAnyPromiseTrue(promiseArray);
+    const snapshot = await Lobby_BadgeController.ensureHydrated();
+    return includeRanked ? snapshot.hasMultiPlayerRedWithRanked : snapshot.hasMultiPlayerRedWithoutRanked;
 }
 
 export async function checkIsRedForRankedMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyMrwWars(),
-        MultiRankRoom_Model_MrrModel.checkIsRed(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasRankedModeRed;
 }
 
 export async function checkIsRedForMultiCustomMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyMcwWars(),
-        MultiCustomRoom_Model_McrModel.checkIsRed(),
-        WatchWar_Model_WwModel.checkIsRed(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMultiCustomModeRed;
 }
 
 export async function checkIsRedForMultiFreeMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyMfwWars(),
-        MultiFreeRoom_Model_MfrModel.checkIsRed(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMultiFreeModeRed;
 }
 
 export async function checkIsRedForMultiCoopMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyCcwWars(),
-        CoopCustomRoom_Model_CcrModel.checkIsRed(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMultiCoopModeRed;
 }
 
 export async function checkIsRedForMultiMatchMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyMmwWars(),
-        MultiMatchRoom_Model_MmrModel.checkIsRed(),
-    ]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMultiMatchModeRed;
 }
 
-export function checkIsRedForAutoTourneyMode(): Promise<boolean> {
-    return Helpers_Misc.checkIsAnyPromiseTrue([
-        MultiPlayerWar_Model_MpwModel.checkIsRedForMyAtwWars(),
-        AutoTourneys_Rooms_Provider.checkIsRed(),
-        AutoTourneys_Mains_Provider.checkIsRedForRegistration(),
-    ]);
+export async function checkIsRedForAutoTourneyMode(): Promise<boolean> {
+    return (await Lobby_BadgeController.ensureHydrated()).hasAutoTourneyModeRed;
 }

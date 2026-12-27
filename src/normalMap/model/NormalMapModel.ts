@@ -8,6 +8,7 @@ import {
     Lang_Utils,
     NormalMap_Model_NormalMapProxy,
     Maps_Constants,
+    Lobby_BadgeController,
     LocalData_Storage,
     Networks_Manager,
     type AuxiliaryTypes_MapFilter,
@@ -559,5 +560,5 @@ export function checkIsRedForMapManagement(): Promise<boolean> {
     return checkIsRedForMmReviewingMaps();
 }
 export async function checkIsRedForMmReviewingMaps(): Promise<boolean> {
-    return (await getMmReviewingMaps()).length > 0;
+    return (await Lobby_BadgeController.ensureHydrated()).hasReviewingMaps;
 }

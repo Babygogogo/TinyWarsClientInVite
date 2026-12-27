@@ -61,10 +61,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._btnRanking,         callback : this._onTouchedBtnRanking },
@@ -131,14 +130,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnContinueWar();
         this._updateBtnMode();
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
+        this._updateBtnMyRoom();
     }
 
     ////////////////////////////////////////////////////////////////////////////////
@@ -242,15 +239,14 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         await Timer_TimerModel.wait();
     }
 
-    private async _updateView(): Promise<void> {
+    private _updateView(): void {
         this._updateComponentsForLanguage();
 
         this._updateBtnContinueWar();
         this._updateBtnMode();
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-
-        this._btnMyRoom.setRedVisible(await CoopCustomRoom_Model_CcrModel.checkIsRed());
+        this._updateBtnMyRoom();
     }
     private _updateComponentsForLanguage(): void {
         const languageType2 = Lang_Utils.getSecondaryLanguageType();
@@ -287,5 +283,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private async _updateBtnRanking(): Promise<void> {
         this._btnRanking.setRedVisible(await Lobby_Model_LobbyModel.checkIsRedForRankedMode());
+    }
+    private async _updateBtnMyRoom(): Promise<void> {
+        this._btnMyRoom.setRedVisible(await CoopCustomRoom_Model_CcrModel.checkIsRed());
     }
 }

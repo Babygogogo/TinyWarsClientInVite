@@ -69,15 +69,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnContinueWar,     callback : this._onTouchedBtnContinueWar },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetCreateCustomWarPublicInfoList },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
-            { type : "MsgRlwGetUserSaveTimestamps",         callback : this._onNotifyRlwSaveChanged },
+            { type : "LanguageChanged",                callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",                  callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated",              callback : this._onNotifyLobbyBadgeUpdated },
+            { type : "MsgRlwGetUserSaveTimestamps",    callback : this._onNotifyRlwSaveChanged },
             { type : "MsgRlwStartRun",                      callback : this._onNotifyRlwSaveChanged },
             { type : "MsgRlwAbandonRun",                    callback : this._onNotifyRlwSaveChanged },
             { type : "MsgRlwConfirmLevelClear",             callback : this._onNotifyRlwSaveChanged },
@@ -149,24 +144,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmWarListPanel, void 0);
     }
 
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMrrGetCreateCustomWarPublicInfoList(): void {
-        this._updateBtnRanking();
-    }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
     }
     private _onNotifyRlwSaveChanged(): void {
         this._updateBtnRogueLike();

@@ -68,10 +68,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,            callback : this._onTouchedBtnBack },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._enableKeyEscapeToClosePanel(() => {
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
@@ -134,11 +133,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
         this._updateBtnHandleRequest();
     }
 
@@ -183,8 +180,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         );
     }
 
-    private _updateBtnHandleRequest(): void {
-        this._btnHandleRequest.setRedVisible(!!WatchWar_Model_WwModel.getRequestedWarIdArray()?.length);
+    private async _updateBtnHandleRequest(): Promise<void> {
+        this._btnHandleRequest.setRedVisible(await WatchWar_Model_WwModel.checkIsRed());
     }
 
     protected async _showOpenAnimation(): Promise<void> {

@@ -44,13 +44,11 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserGetPublicInfo",    callback : this._onMsgUserGetPublicInfo },
-            { type : "MsgUserSetNickname",      callback : this._onMsgUserSetNickname },
-            { type : "MsgUserSetDiscordInfo",   callback : this._onMsgUserSetDiscordId },
-            { type : "MsgMailSetIsNew",         callback : this._onMsgMailSetIsNew },
-            { type : "MsgMailGetAllMailArray",  callback : this._onMsgMailGetAllMailArray },
-            { type : "MsgMmGetReviewingMaps",   callback : this._onMsgMmGetReviewingMaps },
+            { type : "LanguageChanged",       callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated",     callback : this._onNotifyLobbyBadgeUpdated },
+            { type : "MsgUserGetPublicInfo",  callback : this._onMsgUserGetPublicInfo },
+            { type : "MsgUserSetNickname",    callback : this._onMsgUserSetNickname },
+            { type : "MsgUserSetDiscordInfo", callback : this._onMsgUserSetDiscordId },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,                   callback : this.closePanel },
@@ -91,13 +89,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const selfUserId = Helpers_Misc.getExisted(Users_Model.getSelfUserId(), Utils_ClientErrorCode.ClientErrorCode.UserSettingsPanel_OnMsgUserSetDiscordId_00);
         Users_Proxy.reqUserGetPublicInfo(selfUserId);
     }
-    private _onMsgMailSetIsNew(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateRedForBtnMail();
-    }
-    private _onMsgMailGetAllMailArray(): void {
-        this._updateRedForBtnMail();
-    }
-    private _onMsgMmGetReviewingMaps(): void {
         this._updateRedForBtnGameManagement();
     }
 

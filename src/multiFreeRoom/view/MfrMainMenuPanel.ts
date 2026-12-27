@@ -72,11 +72,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMode,            callback : this._onTouchedBtnMode },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onMsgMfrGetRoomPlayerInfo },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -132,18 +130,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnContinueWar();
         this._updateBtnMode();
         this._updateBtnRanking();
         this._updateBtnMultiPlayer();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMfrGetRoomPlayerInfo(): void {
         this._updateBtnMyRoom();
-        this._updateBtnMultiPlayer();
     }
 
     ////////////////////////////////////////////////////////////////////////////////

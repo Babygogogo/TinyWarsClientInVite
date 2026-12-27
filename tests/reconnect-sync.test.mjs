@@ -147,6 +147,14 @@ function createReconnectAppCoreHarness() {
       init: () => {},
       reqMpwWatchGetOngoingWarIdArray: async () => { calls.push('WwProxy.reqMpwWatchGetOngoingWarIdArray') },
     },
+    Lobby_BadgeGateway: {
+      init: () => {},
+      resetForTest: () => {},
+    },
+    Lobby_BadgeController: {
+      init: () => {},
+      resetForTest: () => {},
+    },
     SinglePlayerMode_Model_SpmModel: {
       init: () => {},
       AllSlotTimestampsResource: {

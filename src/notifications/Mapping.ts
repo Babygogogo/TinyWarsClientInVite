@@ -164,6 +164,7 @@ import type { S as MsgMmSetWarRuleAvailabilityS } from "../proto/schema/CommonPr
 import type { S as MsgMmSetWarRuleFixedTileThemeS } from "../proto/schema/CommonProto/NetMessage/MsgMmSetWarRuleFixedTileTheme/S.ts";
 import type { S as MsgMmSetWarRuleNameS } from "../proto/schema/CommonProto/NetMessage/MsgMmSetWarRuleName/S.ts";
 import type { S as MsgMmSubmitMapSimpleDialogueS } from "../proto/schema/CommonProto/NetMessage/MsgMmSubmitMapSimpleDialogue/S.ts";
+import type { S as MsgMpwCommonBroadcastGameStartS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonBroadcastGameStart/S.ts";
 import type { S as MsgMpwCommonContinueWarS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonContinueWar/S.ts";
 import type { S as MsgMpwCommonGetHalfwayReplayDataS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetHalfwayReplayData/S.ts";
 import type { S as MsgMpwCommonGetJoinedMpwIdArrayS } from "../proto/schema/CommonProto/NetMessage/MsgMpwCommonGetJoinedMpwIdArray/S.ts";
@@ -305,6 +306,9 @@ export type PointerGlobalMovePayload = {
 export type Mapping = {
     GameShown: undefined;
     GameHidden: undefined;
+
+    LobbyBadgeUpdated: undefined;
+    AutoTourneyRegistrationNotifiedChanged: undefined;
 
     NetworkConnected: undefined;
     NetworkDisconnected: undefined;
@@ -709,6 +713,7 @@ export type Mapping = {
 
     MsgMpwCommonGetJoinedMpwIdArray: { msg: MsgMpwCommonGetJoinedMpwIdArrayS };
     MsgMpwCommonGetWarTimestamp: { msg: MsgMpwCommonGetWarTimestampS };
+    MsgMpwCommonBroadcastGameStart: { msg: MsgMpwCommonBroadcastGameStartS };
     MsgMpwCommonContinueWarFailed: { msg: MsgMpwCommonContinueWarS };
     MsgMpwCommonContinueWar: { msg: MsgMpwCommonContinueWarS };
     MsgMpwCommonSyncWar: { msg: MsgMpwCommonSyncWarS };

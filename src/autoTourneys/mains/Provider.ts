@@ -5,7 +5,9 @@ import {
     LocalData_Storage,
     AutoTourneys_Constants,
     AutoTourneys_Mains_Gateway,
+    Lobby_BadgeController,
     Networks_Manager,
+    Notifications_Dispatcher,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 import type { FullBracketInfo } from "../../proto/schema/CommonProto/AutoTourney/FullBracketInfo.ts";
@@ -217,6 +219,7 @@ export function getIsNotifiedForRegistration(tourneyId: number): boolean {
 }
 export function setIsNotifiedForRegistration(tourneyId: number, isNotified: boolean): void {
     LocalData_Storage.setIsAutoTourneyNotified(tourneyId, isNotified);
+    Notifications_Dispatcher.dispatch("AutoTourneyRegistrationNotifiedChanged");
 }
 
 export function updateOnMsgAtGetGlobalSettings(msg: AtGetGlobalSettingsResponse): void {
@@ -277,6 +280,5 @@ export function getTourneyInfoPhase(tourneyInfo: TourneyInfo): number {
 }
 
 export async function checkIsRedForRegistration(): Promise<boolean> {
-    const tourneyIdArray = (await getAtPhaseInfo())?.infoArray.filter(v => v.getPhase() === AutoTourneys_Constants.PhaseId.Registration).map(v => v.getTourneyId()) ?? [];
-    return tourneyIdArray.some(v => !getIsNotifiedForRegistration(v));
+    return (await Lobby_BadgeController.ensureHydrated()).hasAutoTourneyRegistrationRed;
 }

@@ -37,6 +37,8 @@ import {
     Lang_TextType,
     Lang_Utils,
     Leaderboard_Model_LeaderboardProxy,
+    Lobby_BadgeController,
+    Lobby_BadgeGateway,
     LocalData_DeprecatedStorage,
     LocalData_Storage,
     Mail_Model_MailProxy,
@@ -214,6 +216,8 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     MultiFreeRoom_Model_MfrProxy.init();
     CoopCustomRoom_Model_CcrProxy.init();
     WatchWar_Model_WwProxy.init();
+    Lobby_BadgeGateway.init();
+    Lobby_BadgeController.init();
     ReplayWar_Model_RwProxy.init();
     ReplayWar_Model_RwModel.init();
     HalfwayReplayWar_Model_HrwModel.init();
@@ -318,6 +322,8 @@ export function resetForTest(): void {
     AppSessions_SessionDraftStore.resetForTest();
     AppSessions_NavigationStore.resetForTest();
     AppSessions_ActiveWarStore.reset();
+    Lobby_BadgeController.resetForTest();
+    Lobby_BadgeGateway.resetForTest();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 

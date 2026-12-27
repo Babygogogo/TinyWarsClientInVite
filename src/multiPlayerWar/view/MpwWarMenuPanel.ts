@@ -47,8 +47,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgMpwWatchGetIncomingInfo",          callback : this._onNotifyMsgMpwWatchGetIncomingInfo },
+            { type : "LanguageChanged",            callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated",          callback : this._onNotifyLobbyBadgeUpdated },
+            { type : "MsgMpwWatchGetIncomingInfo", callback : this._onNotifyMsgMpwWatchGetIncomingInfo },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,                                   callback : this.closePanel },
@@ -79,6 +80,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
+    }
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._updateBtnGotoWarList();
     }
     private _onNotifyMsgMpwWatchGetIncomingInfo(): void {
         this._updateBtnSpectate();

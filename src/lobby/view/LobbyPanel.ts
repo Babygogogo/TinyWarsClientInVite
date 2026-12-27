@@ -58,14 +58,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnRanking,         callback : this._onTouchedBtnRanking },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetJoinedRoomIdArray },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
     }
     protected _doApplyOpenData(): void {
@@ -126,29 +121,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this.closePanel();
     }
 
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-
-    private _onMsgMrrGetJoinedRoomIdArray(): void {
-        this._updateBtnRanking();
-    }
-
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
         this._updateBtnRanking();
-    }
-
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
     }
 
     private _onNotifyLanguageChanged(): void {

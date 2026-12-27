@@ -24,8 +24,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
-            { type : "MsgMmGetReviewingMaps",   callback : this._onMsgMmGetReviewingMaps },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._btnClose,           callback : this.closePanel },
@@ -51,7 +51,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateComponentsForLanguage();
     }
 
-    private _onMsgMmGetReviewingMaps(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateRedForBtnReviewMap();
     }
 

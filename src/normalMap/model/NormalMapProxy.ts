@@ -17,7 +17,6 @@ export function init(): void {
     Networks_Manager.addPushListeners([
         { msgCode : Networks_MessageCodes.MessageCodes.MsgMapGetMapTag,                 callback : _onPushMsgMapGetMapTag },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgNormalMapGetBriefDataVersion, callback : _onPushMsgNormalMapGetBriefDataVersion },
-        { msgCode : Networks_MessageCodes.MessageCodes.MsgMmGetReviewingMaps,           callback : _onPushMsgMmGetReviewingMaps },
     ], null);
 }
 
@@ -158,11 +157,6 @@ export async function reqMmGetReviewingMaps(): Promise<Networks_Manager.RpcResul
 function _applyMsgMmGetReviewingMaps(data: Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]): void {
     NormalMap_Model_NormalMapModel.updateOnMsgMmGetReviewingMaps(data.getMaps());
     Notifications_Dispatcher.dispatch("MsgMmGetReviewingMaps", { msg: data });
-}
-function _onPushMsgMmGetReviewingMaps(data: Networks_Manager.ResponseMapping["MsgMmGetReviewingMaps"]): void {
-    if (!data.getErrorCode()) {
-        _applyMsgMmGetReviewingMaps(data);
-    }
 }
 
 export async function reqMmReviewMap({ designerUserId, slotIndex, modifiedTime, isAccept, reviewComment }: {

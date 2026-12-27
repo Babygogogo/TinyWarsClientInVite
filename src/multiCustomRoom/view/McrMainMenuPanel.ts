@@ -79,14 +79,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onNotifyMsgUserLogout },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMrrGetJoinedRoomIdArray",          callback : this._onMsgMrrGetJoinedRoomIdArray },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onNotifyMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._btnRanking,                 callback : this._onTouchedBtnRanking },
@@ -169,28 +164,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateBtnMultiPlayer();
+        this._updateBtnRanking();
         this._updateBtnMyRoom();
-    }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnMode();
-    }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMrrGetJoinedRoomIdArray(): void {
-        this._updateBtnRanking();
-    }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnRanking();
         this._updateBtnContinueWar();
         this._updateBtnMode();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
         this._updateBtnWatchWar();
     }
 

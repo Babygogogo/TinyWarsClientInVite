@@ -449,6 +449,7 @@ export * as Networks_WebsocketConnection from "./networks/WebsocketConnection.ts
 export * as NormalMap_Model_NormalMapModel from "./normalMap/model/NormalMapModel.ts";
 export * as NormalMap_Model_NormalMapProxy from "./normalMap/model/NormalMapProxy.ts";
 export * as Notifications_Dispatcher from "./notifications/Dispatcher.ts";
+export * as Lobby_BadgeStore from "./lobby/model/LobbyBadgeStore.ts";
 export * as Notifications_Mapping from "./notifications/Mapping.ts";
 export * as Notifications_Types from "./notifications/Types.ts";
 export * as Numbers_Constants from "./numbers/Constants.ts";
@@ -773,6 +774,8 @@ export * as WarTypes_Utils from "./warTypes/Utils.ts";
 export * as Wars_Constants from "./wars/Constants.ts";
 export * as WatchWar_Model_WwModel from "./watchWar/model/WwModel.ts";
 export * as WatchWar_Model_WwProxy from "./watchWar/model/WwProxy.ts";
+export * as Lobby_BadgeGateway from "./lobby/model/LobbyBadgeGateway.ts";
+export * as Lobby_BadgeController from "./lobby/model/LobbyBadgeController.ts";
 export * as Weathers_Constants from "./weathers/Constants.ts";
 export * as Weathers_Manager from "./weathers/Manager.ts";
 export * as WeightedGridIndexes_Utils from "./weightedGridIndexes/Utils.ts";

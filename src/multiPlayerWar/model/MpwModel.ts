@@ -20,6 +20,8 @@ import {
     Helpers_Misc,
     HalfwayReplayWar_Model_HrwModel,
     Lang_Utils,
+    Lobby_BadgeController,
+    Lobby_BadgeStore,
     GameModes_Utils,
     NormalMap_Model_NormalMapModel,
     WarRules_Utils_CommonData,
@@ -332,22 +334,22 @@ export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroa
 }
 
 export async function checkIsRedForMyMcwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.McwFog, WarTypes_Constants.WarTypeId.McwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnMcwWar;
 }
 export async function checkIsRedForMyMrwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.MrwFog, WarTypes_Constants.WarTypeId.MrwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnMrwWar;
 }
 export async function checkIsRedForMyMmwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.MmwFog, WarTypes_Constants.WarTypeId.MmwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnMmwWar;
 }
 export async function checkIsRedForMyAtwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.AtwFog, WarTypes_Constants.WarTypeId.AtwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnAtwWar;
 }
 export async function checkIsRedForMyMfwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.MfwFog, WarTypes_Constants.WarTypeId.MfwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnMfwWar;
 }
 export async function checkIsRedForMyCcwWars(): Promise<boolean> {
-    return checkIsRedForMyWars(await getJoinedMpwIdArray(), [WarTypes_Constants.WarTypeId.CcwFog, WarTypes_Constants.WarTypeId.CcwStd]);
+    return (await Lobby_BadgeController.ensureHydrated()).hasMyTurnCcwWar;
 }
 export async function checkIsRedForMyWar(progressInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<MpwWarProgressInfo>): Promise<boolean> {
     if (progressInfo == null) {
@@ -364,30 +366,7 @@ export async function checkIsRedForMyWar(progressInfo: AuxiliaryTypes_AuxiliaryT
     return warSettings.getPlayerInfoArray().some(v => (v.getPlayerIndex() === playerIndexInTurn) && (v.getUserId() === selfUserId));
 }
 export async function checkIsRedForAllMyWars(ignoreWarIdArray?: number[]): Promise<boolean> {
-    const warIdSet = new Set(await getJoinedMpwIdArray());
-    for (const warId of ignoreWarIdArray ?? []) {
-        warIdSet.delete(warId);
-    }
-
-    return checkIsRedForMyWars([...warIdSet], [
-        WarTypes_Constants.WarTypeId.McwFog, WarTypes_Constants.WarTypeId.McwStd,
-        WarTypes_Constants.WarTypeId.MrwFog, WarTypes_Constants.WarTypeId.MrwStd,
-        WarTypes_Constants.WarTypeId.MmwFog, WarTypes_Constants.WarTypeId.MmwStd,
-        WarTypes_Constants.WarTypeId.AtwFog, WarTypes_Constants.WarTypeId.AtwStd,
-        WarTypes_Constants.WarTypeId.MfwFog, WarTypes_Constants.WarTypeId.MfwStd,
-        WarTypes_Constants.WarTypeId.CcwFog, WarTypes_Constants.WarTypeId.CcwStd,
-    ]);
-}
-async function checkIsRedForMyWars(warIdArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number[]>, warTypeArray: WarTypes_Constants.WarTypeId[]): Promise<boolean> {
-    if (!warIdArray?.length) {
-        return false;
-    }
-    return Helpers_Misc.checkIsAnyPromiseTrue(warIdArray.map(async v => {
-        const warType = await getWarType(v);
-        return (warType != null)
-            && (warTypeArray.indexOf(warType) >= 0)
-            && (await checkIsRedForMyWar(await getWarProgressInfo(v)));
-    }));
+    return Lobby_BadgeStore.selectIsRedForAllMyWars(await Lobby_BadgeController.ensureHydrated(), ignoreWarIdArray);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

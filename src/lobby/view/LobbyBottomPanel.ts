@@ -8,7 +8,6 @@ import {
     Helpers_AppEnv,
     Helpers_Misc,
     Lang_Utils,
-    Helpers_Compatibility,
     Users_Model,
     Timer_TimerModel,
     Helpers_GameFlow,
@@ -70,14 +69,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._groupVersion,       callback : this._onTouchedGroupVersion },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                 callback : this._onNotifyLanguageChanged },
-            { type : "TimeTick",                        callback : this._onNotifyTimeTick },
-            { type : "MsgUserLogout",                   callback : this._onMsgUserLogout },
-            { type : "MsgUserCompleteAccount",          callback : this._onMsgUserCompleteAccount },
-            { type : "MsgChatGetAllReadProgressList",   callback : this._onMsgChatGetAllReadProgressList },
-            { type : "MsgChatUpdateReadProgress",       callback : this._onMsgChatUpdateReadProgress },
-            { type : "MsgChatGetAllMessages",           callback : this._onMsgChatGetAllMessages },
-            { type : "MsgChatAddMessage",               callback : this._onMsgChatAddMessages },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
 
         applyTouchEnabled(this._groupProfile);
@@ -179,30 +173,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
     }
-    private _onNotifyTimeTick(): void {
-        if ((Timer_TimerModel.getServerTimestamp() % 10 === 0)                                 &&
-            (!Helpers_Compatibility.getIsGameHidden())                               &&
-            (!GamePanels_Manager.checkIsPanelOpen(GamePanels_Dict.getDict().LobbyStartPanel))
-        ) {
-            this._updateImgStart();
-        }
-    }
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgUserCompleteAccount(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._updateImgStart();
         this._updateImgProfileRed();
-    }
-    private _onMsgChatGetAllReadProgressList(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatUpdateReadProgress(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatGetAllMessages(): void {
-        this._updateBtnChat();
-    }
-    private _onMsgChatAddMessages(): void {
         this._updateBtnChat();
     }
 

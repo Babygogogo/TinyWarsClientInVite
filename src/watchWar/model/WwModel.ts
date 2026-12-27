@@ -15,6 +15,7 @@ import {
     MultiPlayerWar_Model_MpwModel,
     Players_Constants,
     WatchWar_Model_WwProxy,
+    Lobby_BadgeController,
     LocalData_Storage,
     Networks_Manager,
     type WarSettings_PageDataTypes,
@@ -120,12 +121,7 @@ export function getWatchedWarIdArray(): number[] | null {
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    const warIdArray = getRequestedWarIdArray();
-    if (!warIdArray?.length) {
-        return false;
-    }
-
-    return Helpers_Misc.checkIsAnyPromiseTrue(warIdArray.map(async v => (await MultiPlayerWar_Model_MpwModel.getWarProgressInfo(v))?.getIsEnded() == false));
+    return (await Lobby_BadgeController.ensureHydrated()).hasWatchRequest;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -12,6 +12,7 @@ import {
     GameModes_Constants,
     AutoTourneys_Rooms_Gateway,
     MultiPlayerRooms_SelfSettings,
+    Lobby_BadgeController,
     Networks_Manager,
     BootTimers_Constants,
     Logger,
@@ -182,11 +183,7 @@ export function updateOnMsgAtrDeleteRoomByServer(data: AtrDeleteRoomByServerResp
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    const promiseArray: Promise<boolean>[] = [];
-    for (const roomId of await getJoinedRoomIdArray() ?? []) {
-        promiseArray.push(checkIsRedForRoom(roomId));
-    }
-    return Helpers_Misc.checkIsAnyPromiseTrue(promiseArray);
+    return (await Lobby_BadgeController.ensureHydrated()).hasAtrActionableRoom;
 }
 export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     const roomInfo = await getRoomInfo(roomId);

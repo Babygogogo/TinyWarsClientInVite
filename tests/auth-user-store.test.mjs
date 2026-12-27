@@ -459,9 +459,6 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
         return new Promise(() => {})
       },
     },
-    WatchWar_Model_WwProxy: {
-      reqMpwWatchRequestedWarIdArray: () => {},
-    },
   }
 
   const runTsModule = (relPath) => {

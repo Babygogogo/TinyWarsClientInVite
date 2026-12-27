@@ -31,6 +31,8 @@ function createIsolatedAppCore(options = {}) {
   let authUserStoreResetCalls = 0
   let localSettingsStoreResetCalls = 0
   let localSettingsControllerResetCalls = 0
+  let lobbyBadgeGatewayResetCalls = 0
+  let lobbyBadgeControllerResetCalls = 0
   let registryDisconnectCalls = 0
   let registryLogoutCalls = 0
   let registryResetCalls = 0
@@ -153,6 +155,20 @@ function createIsolatedAppCore(options = {}) {
     WatchWar_Model_WwModel: {
       WatchIncomingInfoResource: { invalidateAll: () => {} },
       WatchOutgoingInfoResource: { invalidateAll: () => {} },
+    },
+    Lobby_BadgeGateway: {
+      init: () => { events.push('Lobby_BadgeGateway.init') },
+      resetForTest: () => {
+        ++lobbyBadgeGatewayResetCalls
+        events.push('Lobby_BadgeGateway.resetForTest')
+      },
+    },
+    Lobby_BadgeController: {
+      init: () => { events.push('Lobby_BadgeController.init') },
+      resetForTest: () => {
+        ++lobbyBadgeControllerResetCalls
+        events.push('Lobby_BadgeController.resetForTest')
+      },
     },
     MultiPlayerWar_Model_MpwProxy: {
       init: () => { events.push('MultiPlayerWar_Model_MpwProxy.init') },
@@ -357,6 +373,8 @@ function createIsolatedAppCore(options = {}) {
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
     getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
+    getLobbyBadgeGatewayResetCalls() { return lobbyBadgeGatewayResetCalls },
+    getLobbyBadgeControllerResetCalls() { return lobbyBadgeControllerResetCalls },
     getRegistryDisconnectCalls() { return registryDisconnectCalls },
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
@@ -403,6 +421,11 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.indexOf('LocalData_Storage.syncGlobalSettingsToStore') < events.indexOf('gotoLogin'))
   assert.ok(events.includes('AppSessions_AuthController.init'))
   assert.ok(events.indexOf('Users_Model.init') < events.indexOf('AppSessions_AuthController.init'))
+  assert.ok(events.includes('Lobby_BadgeGateway.init'))
+  assert.ok(events.includes('Lobby_BadgeController.init'))
+  assert.ok(events.indexOf('Users_Model.init') < events.indexOf('Lobby_BadgeGateway.init'))
+  assert.ok(events.indexOf('WatchWar_Model_WwProxy.init') < events.indexOf('Lobby_BadgeGateway.init'))
+  assert.ok(events.indexOf('Lobby_BadgeGateway.init') < events.indexOf('Lobby_BadgeController.init'))
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
   assert.ok(events.includes('AppSessions_WarSessionController.install'))
   assert.equal(env.getWarSessionInstallCalls(), 1)
@@ -441,6 +464,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
   assert.equal(env.getLocalSettingsStoreResetCalls(), 1)
   assert.equal(env.getLocalSettingsControllerResetCalls(), 1)
+  assert.equal(env.getLobbyBadgeControllerResetCalls(), 1)
+  assert.equal(env.getLobbyBadgeGatewayResetCalls(), 1)
   assert.equal(env.getRegistryResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
@@ -859,6 +884,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
   const langStore = internal.AppSessions_LangStore
   const authUserStore = internal.AppSessions_AuthUserStore
   const localSettingsStore = internal.AppSessions_LocalSettingsStore
+  const lobbyBadgeStore = internal.Lobby_BadgeStore
   const domainRegistry = internal.AppSessions_DomainReadModelRegistry
   const pubCtrl = internal.AuxiliaryTypes_ReadResource.createMemoryReadResource({
     accessor: new internal.AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor({ fetchData: () => new Promise(() => {}) }),
@@ -994,10 +1020,12 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     let navCalled = false
     let activeWarCalled = false
     let draftCalled = false
+    let lobbyBadgeCalled = false
     networkStore.subscribe(() => { networkCalled = true })
     langStore.subscribe(() => { langCalled = true })
     authUserStore.subscribe(() => { authCalled = true })
     localSettingsStore.subscribe(() => { localSettingsCalled = true })
+    lobbyBadgeStore.subscribe(() => { lobbyBadgeCalled = true })
     store.subscribe(() => { navCalled = true })
     activeWarStore.subscribe(() => { activeWarCalled = true })
     draftStore.subscribe(() => { draftCalled = true })
@@ -1006,6 +1034,18 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     langStore.setTextLoaded(true)
     usersModel.setSelfAccount('dirty-account')
     localSettingsStore.updateSlices({ display: { stageScale: 180 } })
+    lobbyBadgeStore.applyServerSummary({
+      myTurnWarArray: [{ warId: 1, warType: 1 }],
+      mcrActionableRoomIdArray: [],
+      ccrActionableRoomIdArray: [],
+      mfrActionableRoomIdArray: [],
+      mrrActionableRoomIdArray: [],
+      mmrActionableRoomIdArray: [],
+      atrActionableRoomIdArray: [],
+      watchRequestedWarIdArray: [],
+      registrationTourneyIdArray: [],
+      reviewingMapCount: 0,
+    }, 1000)
     store.pushOverlay({ panelId: 'DirtyBlockingModal', blocking: true })
     activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: { id: 'dirty-war' } })
     draftStore.putDraft({ dirty: true }, { prefix: 'dirty' })
@@ -1014,6 +1054,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.ok(langStore.getSnapshot().revision > 0)
     assert.ok(authUserStore.getSnapshot().revision > 0)
     assert.ok(localSettingsStore.getSnapshot().revision > 0)
+    assert.ok(lobbyBadgeStore.getSnapshot().revision > 0)
     assert.ok(store.getSnapshot().revision > 0)
     assert.ok(activeWarStore.getSnapshot().revision > 0)
     assert.ok(draftStore.getSnapshot().revision > 0)
@@ -1022,6 +1063,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     langCalled = false
     authCalled = false
     localSettingsCalled = false
+    lobbyBadgeCalled = false
     navCalled = false
     activeWarCalled = false
     draftCalled = false
@@ -1037,6 +1079,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(authUserStore.getSnapshot().auth.account, null)
     assert.equal(localSettingsStore.getSnapshot().revision, 0)
     assert.equal(localSettingsStore.getSnapshot().display.stageScale, 100)
+    assert.equal(lobbyBadgeStore.getSnapshot().revision, 0)
+    assert.equal(lobbyBadgeStore.getSnapshot().isHydrated, false)
     assert.equal(store.getSnapshot().revision, 0)
     assert.equal(store.getCurrentRoute().type, 'Boot')
     assert.equal(store.getOverlayStack().length, 0)
@@ -1048,6 +1092,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
     assert.equal(localSettingsCalled, false)
+    assert.equal(lobbyBadgeCalled, false)
     assert.equal(navCalled, false)
     assert.equal(activeWarCalled, false)
     assert.equal(draftCalled, false)
@@ -1055,6 +1100,18 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     langStore.setTextLoaded(true)
     authUserStore.applyProjection({ ...authUserStore.getSnapshot(), forceBumpRevision: true })
     localSettingsStore.updateSlices({ display: { stageScale: 120 } })
+    lobbyBadgeStore.applyServerSummary({
+      myTurnWarArray: [{ warId: 2, warType: 1 }],
+      mcrActionableRoomIdArray: [],
+      ccrActionableRoomIdArray: [],
+      mfrActionableRoomIdArray: [],
+      mrrActionableRoomIdArray: [],
+      mmrActionableRoomIdArray: [],
+      atrActionableRoomIdArray: [],
+      watchRequestedWarIdArray: [],
+      registrationTourneyIdArray: [],
+      reviewingMapCount: 0,
+    }, 2000)
     store.pushRoute({ type: 'Lobby' })
     activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: { id: 'post-reset' } })
     draftStore.putDraft({ postReset: true })
@@ -1062,6 +1119,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(langCalled, false)
     assert.equal(authCalled, false)
     assert.equal(localSettingsCalled, false)
+    assert.equal(lobbyBadgeCalled, false)
     assert.equal(navCalled, false)
     assert.equal(activeWarCalled, false)
     assert.equal(draftCalled, false)

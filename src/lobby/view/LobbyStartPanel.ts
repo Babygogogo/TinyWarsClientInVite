@@ -110,7 +110,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
-            { type : "LanguageChanged", callback : this._onNotifyLanguageChanged },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
         this._setUiListenerArray([
             { ui : this._group,          callback : this._onTouchedGroup,  mouseStyle : Helpers_PointerInput.MouseStyleType.Default },
@@ -145,6 +146,22 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onNotifyLanguageChanged(): void {
         this._updateComponentsForLanguage();
+    }
+
+    private _onNotifyLobbyBadgeUpdated(): void {
+        this._refreshListCommandRed(this._listCommand0);
+        if (this._group1.getIsVisible()) {
+            this._refreshListCommandRed(this._listCommand1);
+        }
+        if (this._group2.getIsVisible()) {
+            this._refreshListCommandRed(this._listCommand2);
+        }
+    }
+
+    private _refreshListCommandRed(list: Ui_Interfaces_IUiScrollList.IUiScrollList<DataForCommandRenderer>): void {
+        for (const item of list.getAllItems() ?? []) {
+            (item as CommandRenderer).updateImgRed();
+        }
     }
 
     private _onTouchedGroup(): void {
@@ -484,7 +501,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                                             Helpers_GameFlow.unloadAllWarsAndOpenCommonPanels();
                                             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwHandleRequestWarsPanel, void 0);
                                         },
-                                        checkIsRed : async () => !!WatchWar_Model_WwModel.getRequestedWarIdArray()?.length,
+                                        checkIsRed : () => WatchWar_Model_WwModel.checkIsRed(),
                                     },
                                     {
                                         commandType     : CommandType.C2_Mp_Spectate_DeleteSpectator,
@@ -711,7 +728,7 @@ class CommandRenderer extends Ui_Components_UiListItemRenderer.UiListItemRendere
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _updateView(): void {
         this._imgExpand.setIsVisible(!!this.getOpenData()?.isExpandVisible);
-        this._updateImgRed();
+        this.updateImgRed();
         this._updateLabelName();
     }
 
@@ -724,7 +741,7 @@ class CommandRenderer extends Ui_Components_UiListItemRenderer.UiListItemRendere
         this._labelName.setText(getCommandName(commandType) ?? Lang_Constants.UndefinedError);
     }
 
-    private async _updateImgRed(): Promise<void> {
+    public async updateImgRed(): Promise<void> {
         const func  = this.getOpenData()?.checkIsRed;
         const img   = this._imgRed;
         if (!func) {

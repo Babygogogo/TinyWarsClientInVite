@@ -50,6 +50,7 @@ function _onPushMsgMpwCommonGetWarTimestamp(data: Networks_Manager.ResponseMappi
 }
 
 async function _onPushMsgMpwCommonBroadcastGameStart(data: Networks_Manager.ResponseMapping["MsgMpwCommonBroadcastGameStart"]): Promise<void> {
+    Notifications_Dispatcher.dispatch("MsgMpwCommonBroadcastGameStart", { msg : data });
     await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonBroadcastGameStart(data);
 }
 

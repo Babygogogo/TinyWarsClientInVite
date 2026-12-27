@@ -79,15 +79,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMode,            callback : this._onTouchedBtnMode },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onNotifyMsgUserLogout },
-            { type : "MsgAtrGetRoomPublicInfo",             callback : this._onNotifyMsgAtrGetRoomPublicInfo },
-            { type : "MsgAtrGetJoinedRoomIdArray",          callback : this._onNotifyMsgAtrGetJoinedRoomIdArray },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onNotifyMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onNotifyMsgMpwWatchGetRequestedWarIdArray },
+            { type : "LanguageChanged",   callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",     callback : this._onNotifyMsgUserLogout },
+            { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -159,28 +153,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onNotifyMsgAtrGetRoomPublicInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateComponentsForRed();
-    }
-    private _onNotifyMsgAtrGetJoinedRoomIdArray(): void {
-        this._updateComponentsForRed();
-    }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgMpwCommonGetWarProgressInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnRanking();
-        this._updateBtnContinueWar();
-    }
-    private _onNotifyMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
     }
 
     ////////////////////////////////////////////////////////////////////////////////

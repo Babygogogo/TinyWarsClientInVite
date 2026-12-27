@@ -23,7 +23,6 @@ import {
     Users_Proxy,
     Utils_ClientErrorCode,
     WarTypes_Constants,
-    WatchWar_Model_WwProxy,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Notifications_Mapping,
 } from "../internal.ts";
@@ -553,7 +552,6 @@ function _applyLoginSuccessCommon(userSelfInfo: AuxiliaryTypes_AuxiliaryTypes.Un
     _updateDocumentTitle();
     Chat_Gateway.reqGetAllMessages();
     Chat_Gateway.reqGetAllReadProgressList();
-    WatchWar_Model_WwProxy.reqMpwWatchRequestedWarIdArray();
 }
 
 export function updateOnMsgUserLogin(data: UserLoginResponse, isPersistent = false): void {

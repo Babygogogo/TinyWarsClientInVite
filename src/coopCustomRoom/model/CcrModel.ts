@@ -17,6 +17,7 @@ import {
     Players_Constants,
     CoopCustomRoom_Model_CcrProxy,
     ForceSkins_Constants,
+    Lobby_BadgeController,
     LocalData_Storage,
     Networks_Manager,
     BootTimers_Constants,
@@ -178,12 +179,7 @@ async function getFilteredRoomIdSet(roomIdArray: number[], filter: AuxiliaryType
 }
 
 export async function checkIsRed(): Promise<boolean> {
-    for (const roomId of await getJoinedRoomIdSetWithFilter(null)) {
-        if (await checkIsRedForRoom(roomId)) {
-            return true;
-        }
-    }
-    return false;
+    return (await Lobby_BadgeController.ensureHydrated()).hasCcrActionableRoom;
 }
 export async function checkIsRedForRoom(roomId: number): Promise<boolean> {
     const [roomStaticInfo, roomPlayerInfo] = await Promise.all([

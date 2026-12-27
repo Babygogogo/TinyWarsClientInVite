@@ -85,16 +85,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnMode,            callback : this._onTouchedBtnMode },
         ]);
         this._setNotifyListenerArray([
-            { type : "LanguageChanged",                     callback : this._onNotifyLanguageChanged },
-            { type : "MsgUserLogout",                       callback : this._onMsgUserLogout },
-            { type : "MsgMmrGetRoomPublicInfo",             callback : this._onMsgMmrGetRoomPublicInfo },
-            { type : "MsgMmrGetJoinedRoomIdArray",          callback : this._onMsgMmrGetJoinedRoomIdArray },
-            { type : "MsgMcrGetRoomPlayerInfo",             callback : this._onNotifyMsgMcrGetRoomPlayerInfo },
-            { type : "MsgMfrGetRoomPlayerInfo",             callback : this._onNotifyMsgMfrGetRoomPlayerInfo },
-            { type : "MsgCcrGetRoomPlayerInfo",             callback : this._onNotifyMsgCcrGetRoomPlayerInfo },
-            { type : "MsgMpwCommonGetWarProgressInfo",      callback : this._onMsgMpwCommonGetWarProgressInfo },
-            { type : "MsgMpwWatchGetRequestedWarIdArray",   callback : this._onMsgMpwWatchGetRequestedWarIdArray },
-            { type : "MsgMmrSetBootTimerDaysRange",         callback : this._onMsgMmrSetBootTimerDaysRange },
+            { type : "LanguageChanged",            callback : this._onNotifyLanguageChanged },
+            { type : "MsgUserLogout",              callback : this._onMsgUserLogout },
+            { type : "LobbyBadgeUpdated",          callback : this._onNotifyLobbyBadgeUpdated },
+            { type : "MsgMmrSetBootTimerDaysRange", callback : this._onMsgMmrSetBootTimerDaysRange },
         ]);
     }
     protected override async _doApplyOpenData(): Promise<void> {
@@ -149,28 +143,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onMsgUserLogout(): void {
         this.closePanel();
     }
-    private _onMsgMmrGetRoomPublicInfo(): void {
+    private _onNotifyLobbyBadgeUpdated(): void {
         this._updateComponentsForRed();
-    }
-    private _onMsgMmrGetJoinedRoomIdArray(): void {
-        this._updateComponentsForRed();
-    }
-    private _onNotifyMsgMcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgMfrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onNotifyMsgCcrGetRoomPlayerInfo(): void {
-        this._updateBtnMultiPlayer();
-    }
-    private _onMsgMpwCommonGetWarProgressInfo(): void {
-        this._updateBtnMultiPlayer();
-        this._updateBtnRanking();
-        this._updateBtnContinueWar();
-    }
-    private _onMsgMpwWatchGetRequestedWarIdArray(): void {
-        this._updateBtnMultiPlayer();
     }
     private _onMsgMmrSetBootTimerDaysRange(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
