@@ -38,8 +38,23 @@ export type ChatStoreSnapshot = Readonly<{
     readProgressByCategory : ChatReadProgressByCategoryMap;
     unreadByCategory       : ChatUnreadByCategoryMap;
     hasAnyUnread           : boolean;
+    hasSyncedMessages      : boolean;
+    syncedUserId           : number | null;
+    lastSyncedMessageId    : number;
     revision               : number;
 }>;
+
+export interface ChatSetAllMessagesOptions {
+    readonly syncedUserId?       : number | null;
+    readonly watermarkMessageId? : number;
+}
+
+export interface ChatIncrementalSyncParams {
+    readonly entries          : readonly ChatMessageBucketEntry[];
+    readonly activeMessageIds : readonly number[];
+    readonly sinceMessageId   : number;
+    readonly syncedUserId     : number | null;
+}
 
 export type ChatStoreListener = AuxiliaryTypes_ExternalStore.StoreListener<ChatStoreSnapshot>;
 
@@ -52,6 +67,9 @@ const _INITIAL_SNAPSHOT: ChatStoreSnapshot = Object.freeze({
     readProgressByCategory : _EMPTY_READ_PROGRESS_BY_CATEGORY,
     unreadByCategory       : _EMPTY_UNREAD_BY_CATEGORY,
     hasAnyUnread           : false,
+    hasSyncedMessages      : false,
+    syncedUserId           : null,
+    lastSyncedMessageId    : 0,
     revision               : 0,
 });
 
@@ -66,6 +84,94 @@ function _freezeMessage(message: ChatMessageSnapshot): ChatMessageSnapshot {
         content    : message.content,
         timestamp  : message.timestamp,
     });
+}
+
+function _insertSortedCapped(
+    prevMessages : readonly ChatMessageSnapshot[] | undefined,
+    newMessage   : ChatMessageSnapshot,
+): readonly ChatMessageSnapshot[] {
+    const maxCount = Chat_Constants.Common.HistoryMessageCount;
+    if ((prevMessages == null) || (prevMessages.length === 0)) {
+        return Object.freeze([_freezeMessage(newMessage)]);
+    }
+
+    for (let i = 0; i < prevMessages.length; ++i) {
+        if (prevMessages[i].messageId === newMessage.messageId) {
+            return prevMessages;
+        }
+    }
+
+    if ((prevMessages.length >= maxCount) && (newMessage.messageId < prevMessages[0].messageId)) {
+        return prevMessages;
+    }
+
+    const frozenMessage = _freezeMessage(newMessage);
+    let next: ChatMessageSnapshot[];
+    if (frozenMessage.messageId > prevMessages[prevMessages.length - 1].messageId) {
+        next = [...prevMessages, frozenMessage];
+    } else {
+        let insertIndex = prevMessages.length;
+        for (let i = 0; i < prevMessages.length; ++i) {
+            if (prevMessages[i].messageId > frozenMessage.messageId) {
+                insertIndex = i;
+                break;
+            }
+        }
+        next = prevMessages.slice();
+        next.splice(insertIndex, 0, frozenMessage);
+    }
+
+    if (next.length > maxCount) {
+        next = next.slice(next.length - maxCount);
+    }
+
+    return Object.freeze(next);
+}
+
+function _normalizeBucketEntries(entries: readonly ChatMessageBucketEntry[]): {
+    readonly messagesByCategory : ChatMessagesByCategoryMap;
+    readonly maxMessageId       : number;
+} {
+    const maxCount = Chat_Constants.Common.HistoryMessageCount;
+    const mutableByCategory = new Map<Chat_Constants.ToCategoryId, Map<number, Map<number, ChatMessageSnapshot>>>();
+    let maxMessageId = 0;
+
+    for (let i = 0; i < entries.length; ++i) {
+        const entry = entries[i];
+        if (entry.message.messageId > maxMessageId) {
+            maxMessageId = entry.message.messageId;
+        }
+
+        let targetMap = mutableByCategory.get(entry.toCategory);
+        if (targetMap == null) {
+            targetMap = new Map<number, Map<number, ChatMessageSnapshot>>();
+            mutableByCategory.set(entry.toCategory, targetMap);
+        }
+        let messageMap = targetMap.get(entry.bucketTarget);
+        if (messageMap == null) {
+            messageMap = new Map<number, ChatMessageSnapshot>();
+            targetMap.set(entry.bucketTarget, messageMap);
+        }
+        messageMap.set(entry.message.messageId, _freezeMessage(entry.message));
+    }
+
+    const nextByCategory = new Map<Chat_Constants.ToCategoryId, ChatMessagesByTargetMap>();
+    for (const [toCategory, targetMap] of mutableByCategory) {
+        const frozenTargetMap = new Map<number, readonly ChatMessageSnapshot[]>();
+        for (const [toTarget, messageMap] of targetMap) {
+            let sorted = Array.from(messageMap.values()).sort((a, b) => a.messageId - b.messageId);
+            if (sorted.length > maxCount) {
+                sorted = sorted.slice(sorted.length - maxCount);
+            }
+            frozenTargetMap.set(toTarget, Object.freeze(sorted));
+        }
+        nextByCategory.set(toCategory, Object.freeze(frozenTargetMap));
+    }
+
+    return {
+        messagesByCategory : nextByCategory.size === 0 ? _EMPTY_MESSAGES_BY_CATEGORY : Object.freeze(nextByCategory),
+        maxMessageId       : maxMessageId,
+    };
 }
 
 function _computeUnreadState(
@@ -116,39 +222,25 @@ export function subscribe(listener: ChatStoreListener): () => void {
     return _store.subscribe(listener);
 }
 
-export function setAllMessages(entries: readonly ChatMessageBucketEntry[]): ChatStoreSnapshot {
+export function setAllMessages(
+    entries  : readonly ChatMessageBucketEntry[],
+    options? : ChatSetAllMessagesOptions,
+): ChatStoreSnapshot {
     return _store.update((prev) => {
-        if ((entries.length === 0) && (prev.messagesByCategory.size === 0)) {
+        const nextSyncedUserId = options?.syncedUserId !== undefined ? options.syncedUserId : prev.syncedUserId;
+        const { messagesByCategory, maxMessageId } = _normalizeBucketEntries(entries);
+        const nextLastSyncedMessageId = Math.max(0, options?.watermarkMessageId ?? 0, maxMessageId);
+
+        if (
+            (entries.length === 0)
+            && (prev.messagesByCategory.size === 0)
+            && prev.hasSyncedMessages
+            && (nextSyncedUserId === prev.syncedUserId)
+            && (nextLastSyncedMessageId === prev.lastSyncedMessageId)
+        ) {
             return prev;
         }
 
-        const mutableByCategory = new Map<Chat_Constants.ToCategoryId, Map<number, ChatMessageSnapshot[]>>();
-        for (const entry of entries) {
-            let targetMap = mutableByCategory.get(entry.toCategory);
-            if (targetMap == null) {
-                targetMap = new Map<number, ChatMessageSnapshot[]>();
-                mutableByCategory.set(entry.toCategory, targetMap);
-            }
-            let messageList = targetMap.get(entry.bucketTarget);
-            if (messageList == null) {
-                messageList = [];
-                targetMap.set(entry.bucketTarget, messageList);
-            }
-            messageList.push(_freezeMessage(entry.message));
-        }
-
-        const nextByCategory = new Map<Chat_Constants.ToCategoryId, ChatMessagesByTargetMap>();
-        for (const [toCategory, targetMap] of mutableByCategory) {
-            const frozenTargetMap = new Map<number, readonly ChatMessageSnapshot[]>();
-            for (const [toTarget, messageList] of targetMap) {
-                frozenTargetMap.set(toTarget, Object.freeze(messageList));
-            }
-            nextByCategory.set(toCategory, Object.freeze(frozenTargetMap));
-        }
-
-        const messagesByCategory = nextByCategory.size === 0
-            ? _EMPTY_MESSAGES_BY_CATEGORY
-            : Object.freeze(nextByCategory);
         const { unreadByCategory, hasAnyUnread } = _computeUnreadState(messagesByCategory, prev.readProgressByCategory);
 
         return Object.freeze({
@@ -156,6 +248,9 @@ export function setAllMessages(entries: readonly ChatMessageBucketEntry[]): Chat
             readProgressByCategory : prev.readProgressByCategory,
             unreadByCategory       : unreadByCategory,
             hasAnyUnread           : hasAnyUnread,
+            hasSyncedMessages      : true,
+            syncedUserId           : nextSyncedUserId,
+            lastSyncedMessageId    : nextLastSyncedMessageId,
             revision               : prev.revision + 1,
         });
     });
@@ -167,13 +262,29 @@ export function addMessage(
     message      : ChatMessageSnapshot,
 ): ChatStoreSnapshot {
     return _store.update((prev) => {
-        const frozenMessage = _freezeMessage(message);
         const prevTargetMap = prev.messagesByCategory.get(toCategory);
         const prevMessages = prevTargetMap?.get(bucketTarget);
+        const nextMessages = _insertSortedCapped(prevMessages, message);
+        const nextLastSyncedMessageId = prev.hasSyncedMessages
+            ? Math.max(prev.lastSyncedMessageId, message.messageId)
+            : prev.lastSyncedMessageId;
 
-        const nextMessages = prevMessages == null
-            ? Object.freeze([frozenMessage])
-            : Object.freeze([...prevMessages, frozenMessage]);
+        if ((nextMessages === prevMessages) && (nextLastSyncedMessageId === prev.lastSyncedMessageId)) {
+            return prev;
+        }
+
+        if (nextMessages === prevMessages) {
+            return Object.freeze({
+                messagesByCategory     : prev.messagesByCategory,
+                readProgressByCategory : prev.readProgressByCategory,
+                unreadByCategory       : prev.unreadByCategory,
+                hasAnyUnread           : prev.hasAnyUnread,
+                hasSyncedMessages      : prev.hasSyncedMessages,
+                syncedUserId           : prev.syncedUserId,
+                lastSyncedMessageId    : nextLastSyncedMessageId,
+                revision               : prev.revision + 1,
+            });
+        }
 
         const nextTargetMap = new Map<number, readonly ChatMessageSnapshot[]>(prevTargetMap ?? undefined);
         nextTargetMap.set(bucketTarget, nextMessages);
@@ -189,6 +300,145 @@ export function addMessage(
             readProgressByCategory : prev.readProgressByCategory,
             unreadByCategory       : unreadByCategory,
             hasAnyUnread           : hasAnyUnread,
+            hasSyncedMessages      : prev.hasSyncedMessages,
+            syncedUserId           : prev.syncedUserId,
+            lastSyncedMessageId    : nextLastSyncedMessageId,
+            revision               : prev.revision + 1,
+        });
+    });
+}
+
+export function applyIncrementalSync(params: ChatIncrementalSyncParams): ChatStoreSnapshot {
+    return _store.update((prev) => {
+        let serverWatermark = Math.max(0, params.sinceMessageId);
+        for (let i = 0; i < params.activeMessageIds.length; ++i) {
+            const id = params.activeMessageIds[i];
+            if (id > serverWatermark) {
+                serverWatermark = id;
+            }
+        }
+        for (let i = 0; i < params.entries.length; ++i) {
+            const id = params.entries[i].message.messageId;
+            if (id > serverWatermark) {
+                serverWatermark = id;
+            }
+        }
+
+        const activeSet = new Set<number>(params.activeMessageIds);
+        let messagesChanged = false;
+        const workingByCategory = new Map<Chat_Constants.ToCategoryId, ChatMessagesByTargetMap | Map<number, readonly ChatMessageSnapshot[]>>();
+        const modifiedCategories = new Set<Chat_Constants.ToCategoryId>();
+
+        // Phase A: Prune missing messages <= serverWatermark before merging incoming entries
+        // so simultaneous delete + add on a 50-item bucket does not evict a surviving active message.
+        for (const [toCategory, prevTargetMap] of prev.messagesByCategory) {
+            let categoryChanged = false;
+            const nextTargetMap = new Map<number, readonly ChatMessageSnapshot[]>();
+
+            for (const [toTarget, prevMessages] of prevTargetMap) {
+                let targetChanged = false;
+                let kept: ChatMessageSnapshot[] | null = null;
+
+                for (let i = 0; i < prevMessages.length; ++i) {
+                    const msg = prevMessages[i];
+                    const shouldKeep = (msg.messageId > serverWatermark) || activeSet.has(msg.messageId);
+                    if (shouldKeep) {
+                        if (kept != null) {
+                            kept.push(msg);
+                        }
+                    } else {
+                        if (kept == null) {
+                            kept = prevMessages.slice(0, i);
+                        }
+                        targetChanged = true;
+                    }
+                }
+
+                if (!targetChanged) {
+                    nextTargetMap.set(toTarget, prevMessages);
+                } else {
+                    categoryChanged = true;
+                    messagesChanged = true;
+                    if ((kept != null) && (kept.length > 0)) {
+                        nextTargetMap.set(toTarget, Object.freeze(kept));
+                    }
+                }
+            }
+
+            if (!categoryChanged) {
+                workingByCategory.set(toCategory, prevTargetMap);
+            } else {
+                modifiedCategories.add(toCategory);
+                if (nextTargetMap.size > 0) {
+                    workingByCategory.set(toCategory, nextTargetMap);
+                }
+            }
+        }
+
+        // Phase B: Merge new entries sorted ascending and capped at HistoryMessageCount.
+        for (let i = 0; i < params.entries.length; ++i) {
+            const entry = params.entries[i];
+            const existingTargetMap = workingByCategory.get(entry.toCategory);
+            const prevMessages = existingTargetMap?.get(entry.bucketTarget);
+            const nextMessages = _insertSortedCapped(prevMessages, entry.message);
+            if (nextMessages === prevMessages) {
+                continue;
+            }
+
+            messagesChanged = true;
+            let mutableTargetMap: Map<number, readonly ChatMessageSnapshot[]>;
+            if ((existingTargetMap != null) && modifiedCategories.has(entry.toCategory)) {
+                mutableTargetMap = existingTargetMap as Map<number, readonly ChatMessageSnapshot[]>;
+            } else {
+                mutableTargetMap = new Map<number, readonly ChatMessageSnapshot[]>(existingTargetMap ?? undefined);
+                workingByCategory.set(entry.toCategory, mutableTargetMap);
+                modifiedCategories.add(entry.toCategory);
+            }
+            mutableTargetMap.set(entry.bucketTarget, nextMessages);
+        }
+
+        const nextHasSyncedMessages = true;
+        const nextSyncedUserId = params.syncedUserId ?? prev.syncedUserId;
+        const nextLastSyncedMessageId = Math.max(prev.lastSyncedMessageId, serverWatermark);
+
+        if (
+            (!messagesChanged)
+            && (prev.hasSyncedMessages === nextHasSyncedMessages)
+            && (prev.syncedUserId === nextSyncedUserId)
+            && (prev.lastSyncedMessageId === nextLastSyncedMessageId)
+        ) {
+            return prev;
+        }
+
+        let messagesByCategory: ChatMessagesByCategoryMap;
+        if (!messagesChanged) {
+            messagesByCategory = prev.messagesByCategory;
+        } else if (workingByCategory.size === 0) {
+            messagesByCategory = _EMPTY_MESSAGES_BY_CATEGORY;
+        } else {
+            const frozenByCategory = new Map<Chat_Constants.ToCategoryId, ChatMessagesByTargetMap>();
+            for (const [toCategory, targetMap] of workingByCategory) {
+                if (modifiedCategories.has(toCategory)) {
+                    frozenByCategory.set(toCategory, Object.freeze(targetMap as Map<number, readonly ChatMessageSnapshot[]>));
+                } else {
+                    frozenByCategory.set(toCategory, targetMap as ChatMessagesByTargetMap);
+                }
+            }
+            messagesByCategory = Object.freeze(frozenByCategory);
+        }
+
+        const unreadState = messagesChanged
+            ? _computeUnreadState(messagesByCategory, prev.readProgressByCategory)
+            : { unreadByCategory : prev.unreadByCategory, hasAnyUnread : prev.hasAnyUnread };
+
+        return Object.freeze({
+            messagesByCategory     : messagesByCategory,
+            readProgressByCategory : prev.readProgressByCategory,
+            unreadByCategory       : unreadState.unreadByCategory,
+            hasAnyUnread           : unreadState.hasAnyUnread,
+            hasSyncedMessages      : nextHasSyncedMessages,
+            syncedUserId           : nextSyncedUserId,
+            lastSyncedMessageId    : nextLastSyncedMessageId,
             revision               : prev.revision + 1,
         });
     });
@@ -241,6 +491,9 @@ export function deleteMessage(messageId: number): ChatStoreSnapshot {
             readProgressByCategory : prev.readProgressByCategory,
             unreadByCategory       : unreadByCategory,
             hasAnyUnread           : hasAnyUnread,
+            hasSyncedMessages      : prev.hasSyncedMessages,
+            syncedUserId           : prev.syncedUserId,
+            lastSyncedMessageId    : prev.lastSyncedMessageId,
             revision               : prev.revision + 1,
         });
     });
@@ -277,6 +530,9 @@ export function resetAllReadProgress(entries: readonly ChatReadProgressEntry[]):
             readProgressByCategory : readProgressByCategory,
             unreadByCategory       : unreadByCategory,
             hasAnyUnread           : hasAnyUnread,
+            hasSyncedMessages      : prev.hasSyncedMessages,
+            syncedUserId           : prev.syncedUserId,
+            lastSyncedMessageId    : prev.lastSyncedMessageId,
             revision               : prev.revision + 1,
         });
     });
@@ -303,6 +559,9 @@ export function setReadProgress(entry: ChatReadProgressEntry): ChatStoreSnapshot
             readProgressByCategory : readProgressByCategory,
             unreadByCategory       : unreadByCategory,
             hasAnyUnread           : hasAnyUnread,
+            hasSyncedMessages      : prev.hasSyncedMessages,
+            syncedUserId           : prev.syncedUserId,
+            lastSyncedMessageId    : prev.lastSyncedMessageId,
             revision               : prev.revision + 1,
         });
     });
@@ -318,6 +577,34 @@ export function reset(clearListeners = true): ChatStoreSnapshot {
 
 export function resetForTest(): ChatStoreSnapshot {
     return _store.reset(true);
+}
+
+export function selectMissingMessageIds(
+    snapshot         : ChatStoreSnapshot,
+    activeMessageIds : readonly number[],
+): number[] {
+    if (activeMessageIds.length === 0) {
+        return [];
+    }
+
+    const localIds = new Set<number>();
+    for (const [, targetMap] of snapshot.messagesByCategory) {
+        for (const [, messages] of targetMap) {
+            for (let i = 0; i < messages.length; ++i) {
+                localIds.add(messages[i].messageId);
+            }
+        }
+    }
+
+    const missingSet = new Set<number>();
+    for (let i = 0; i < activeMessageIds.length; ++i) {
+        const id = activeMessageIds[i];
+        if (!localIds.has(id)) {
+            missingSet.add(id);
+        }
+    }
+
+    return Array.from(missingSet).sort((a, b) => a - b);
 }
 
 export function selectMessageById(

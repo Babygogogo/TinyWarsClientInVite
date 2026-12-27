@@ -22,15 +22,43 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
   assert.equal(Object.isFrozen(s0.readProgressByCategory), true)
   assert.equal(Object.isFrozen(s0.unreadByCategory), true)
   assert.equal(s0.hasAnyUnread, false)
+  assert.equal(s0.hasSyncedMessages, false)
+  assert.equal(s0.syncedUserId, null)
+  assert.equal(s0.lastSyncedMessageId, 0)
   assert.equal(s0.revision, 0)
 
   const seen = []
   const unsub = Chat_Store.subscribe(snap => seen.push(snap))
 
-  // Empty setAllMessages & empty resetAllReadProgress on empty state are no-ops.
-  assert.equal(Chat_Store.setAllMessages([]), s0)
+  // Empty resetAllReadProgress on empty state is a no-op.
   assert.equal(Chat_Store.resetAllReadProgress([]), s0)
   assert.equal(seen.length, 0)
+
+  // Calling addMessage while hasSyncedMessages === false does NOT advance lastSyncedMessageId.
+  const sPreSync = Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, {
+    messageId: 500,
+    fromUserId: 10,
+    toCategory: Chat_Constants.ToCategoryId.PublicChannel,
+    toTarget: 3,
+    content: 'early push',
+    timestamp: 50,
+  })
+  assert.equal(sPreSync.hasSyncedMessages, false)
+  assert.equal(sPreSync.lastSyncedMessageId, 0)
+  Chat_Store.clear()
+  seen.length = 0
+
+  // Empty setAllMessages on unsynced empty store commits hasSyncedMessages=true (zero-message account).
+  const sEmptySynced = Chat_Store.setAllMessages([], { syncedUserId: 100, watermarkMessageId: 0 })
+  assert.notEqual(sEmptySynced, s0)
+  assert.equal(sEmptySynced.hasSyncedMessages, true)
+  assert.equal(sEmptySynced.syncedUserId, 100)
+  assert.equal(sEmptySynced.lastSyncedMessageId, 0)
+  assert.equal(seen.length, 1)
+  // Repeated identical empty setAllMessages is a no-op.
+  assert.equal(Chat_Store.setAllMessages([], { syncedUserId: 100, watermarkMessageId: 0 }), sEmptySynced)
+  assert.equal(seen.length, 1)
+  seen.length = 0
 
   // Batch setAllMessages notifies exactly once and protects against caller mutation.
   const mutableMsg = {
@@ -71,7 +99,7 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
   ])
   mutableMsg.content = 'mutated'
   assert.equal(seen.length, 1)
-  assert.equal(s1.revision, 1)
+  assert.equal(s1.revision, sEmptySynced.revision + 1)
   assert.equal(s1.hasAnyUnread, true)
   const stored1 = Chat_Store.selectMessageById(s1, 1)
   assert.equal(stored1.content, 'hello')
@@ -97,7 +125,7 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
     content: 'world',
     timestamp: 300,
   })
-  assert.equal(s2.revision, 2)
+  assert.equal(s2.revision, s1.revision + 1)
   assert.notEqual(
     s2.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel),
     s1.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel),
@@ -146,7 +174,7 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
   ])
   assert.equal(s6.hasAnyUnread, false)
 
-  // Deleting a duplicate messageId removes all matching entries and drops empty target/category buckets.
+  // Adding a duplicate messageId is an idempotent no-op (length stays 1, revision unchanged, no notify).
   const sDup1 = Chat_Store.addMessage(Chat_Constants.ToCategoryId.WarAndSelf, 888, {
     messageId: 777,
     fromUserId: 10,
@@ -155,6 +183,7 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
     content: 'dup-1',
     timestamp: 400,
   })
+  const seenBeforeDup = seen.length
   const sDup2 = Chat_Store.addMessage(Chat_Constants.ToCategoryId.WarAndSelf, 888, {
     messageId: 777,
     fromUserId: 10,
@@ -163,13 +192,165 @@ test('Chat_Store enforces deep immutability, structural sharing, atomic batching
     content: 'dup-2',
     timestamp: 401,
   })
-  assert.equal(sDup2.messagesByCategory.get(Chat_Constants.ToCategoryId.WarAndSelf).get(888).length, 2)
+  assert.equal(sDup2, sDup1)
+  assert.equal(sDup2.revision, sDup1.revision)
+  assert.equal(seen.length, seenBeforeDup)
+  assert.equal(sDup2.messagesByCategory.get(Chat_Constants.ToCategoryId.WarAndSelf).get(888).length, 1)
+  assert.equal(sDup2.lastSyncedMessageId, 777)
   const sDupCleared = Chat_Store.deleteMessage(777)
   assert.equal(sDupCleared.revision, sDup2.revision + 1)
   assert.equal(sDupCleared.messagesByCategory.has(Chat_Constants.ToCategoryId.WarAndSelf), false)
   assert.equal(sDupCleared.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel), sDup1.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel))
 
   unsub()
+  Chat_Store.resetForTest()
+})
+
+test('Chat_Store sorts ascending, deduplicates keeping latest in setAllMessages, caps at 50 per bucket, prunes accurately, and tracks watermarks', async () => {
+  const load = await loadInternalModules()
+  const Chat_Constants = await load(path.join(srcDir, 'chat', 'Constants.ts'))
+  const Chat_Store = await load(path.join(srcDir, 'chat', 'Store.ts'))
+
+  assert.equal(Chat_Constants.Common.HistoryMessageCount, 50)
+  Chat_Store.resetForTest()
+
+  const makeEntry = (messageId, content = `m${messageId}`, timestamp = messageId * 10, toCategory = Chat_Constants.ToCategoryId.PublicChannel, bucketTarget = 3) => ({
+    toCategory,
+    bucketTarget,
+    message: {
+      messageId,
+      fromUserId: 1,
+      toCategory,
+      toTarget: bucketTarget,
+      content,
+      timestamp,
+    },
+  })
+
+  // setAllMessages deduplicates keeping latest, sorts ascending, and caps at 50 newest.
+  const bulk = []
+  for (let id = 60; id >= 1; --id) {
+    bulk.push(makeEntry(id, `first-${id}`))
+  }
+  bulk.push(makeEntry(55, 'latest-55'))
+  const sBulk = Chat_Store.setAllMessages(bulk, { syncedUserId: 42, watermarkMessageId: 58 })
+  const bucket = sBulk.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3)
+  assert.equal(bucket.length, 50)
+  assert.equal(bucket[0].messageId, 11)
+  assert.equal(bucket[49].messageId, 60)
+  assert.equal(bucket.find(m => m.messageId === 55).content, 'latest-55')
+  assert.equal(sBulk.hasSyncedMessages, true)
+  assert.equal(sBulk.syncedUserId, 42)
+  assert.equal(sBulk.lastSyncedMessageId, 60)
+
+  // Out-of-order message older than all 50 retained entries is a no-op.
+  assert.equal(Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, makeEntry(5).message), sBulk)
+
+  // Out-of-order message inside range inserts sorted ascending and evicts oldest (11).
+  const sMid = Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, {
+    messageId: 12,
+    fromUserId: 1,
+    toCategory: Chat_Constants.ToCategoryId.PublicChannel,
+    toTarget: 3,
+    content: 'dup-check',
+    timestamp: 120,
+  })
+  assert.equal(sMid, sBulk)
+
+  // Delete 12 then re-insert out of order -> lands between 11 and 13, keeping cap at 50.
+  const sDel12 = Chat_Store.deleteMessage(12)
+  assert.equal(sDel12.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3).length, 49)
+  const sReadd12 = Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, makeEntry(12).message)
+  const readdBucket = sReadd12.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3)
+  assert.equal(readdBucket.length, 50)
+  assert.equal(readdBucket[0].messageId, 11)
+  assert.equal(readdBucket[1].messageId, 12)
+  assert.equal(readdBucket[2].messageId, 13)
+
+  // Adding 51st message at tail pushes out oldest (11) and advances lastSyncedMessageId.
+  const s61 = Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, makeEntry(61).message)
+  const b61 = s61.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3)
+  assert.equal(b61.length, 50)
+  assert.equal(b61[0].messageId, 12)
+  assert.equal(b61[49].messageId, 61)
+  assert.equal(s61.lastSyncedMessageId, 61)
+
+  // Clean 50-item bucket test: IDs 1..50, delete 2, add 51 -> must retain 1, 3..51 (50 items).
+  const initial50 = []
+  for (let id = 1; id <= 50; ++id) {
+    initial50.push(makeEntry(id))
+  }
+  Chat_Store.setAllMessages(initial50, { syncedUserId: 7, watermarkMessageId: 50 })
+  const activeFor50 = [1]
+  for (let id = 3; id <= 51; ++id) {
+    activeFor50.push(id)
+  }
+  const sPrunedBeforeMerge = Chat_Store.applyIncrementalSync({
+    entries: [makeEntry(51)],
+    activeMessageIds: activeFor50,
+    sinceMessageId: 50,
+    syncedUserId: 7,
+  })
+  const b50 = sPrunedBeforeMerge.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3)
+  assert.equal(b50.length, 50)
+  assert.equal(b50[0].messageId, 1)
+  assert.equal(b50[1].messageId, 3)
+  assert.equal(b50[49].messageId, 51)
+  assert.equal(sPrunedBeforeMerge.lastSyncedMessageId, 51)
+
+  // Semantic no-op incremental sync returns exact same snapshot reference.
+  assert.equal(Chat_Store.applyIncrementalSync({
+    entries: [],
+    activeMessageIds: activeFor50,
+    sinceMessageId: 51,
+    syncedUserId: 7,
+  }), sPrunedBeforeMerge)
+
+  // In-flight push > serverWatermark is preserved when pruning missing ids <= serverWatermark.
+  const sBase = Chat_Store.setAllMessages([
+    makeEntry(10, 'keep', 100),
+    makeEntry(11, 'deleted-offline', 110),
+  ], { syncedUserId: 7, watermarkMessageId: 11 })
+  Chat_Store.setReadProgress({ toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, timestamp: 100 })
+  assert.equal(Chat_Store.getSnapshot().hasAnyUnread, true)
+  const sInFlight = Chat_Store.addMessage(Chat_Constants.ToCategoryId.PublicChannel, 3, makeEntry(20, 'inflight', 200).message)
+  const sAfterPrune = Chat_Store.applyIncrementalSync({
+    entries: [],
+    activeMessageIds: [10],
+    sinceMessageId: 11,
+    syncedUserId: 7,
+  })
+  const prunedIds = sAfterPrune.messagesByCategory.get(Chat_Constants.ToCategoryId.PublicChannel).get(3).map(m => m.messageId)
+  assert.deepEqual(Array.from(prunedIds), [10, 20])
+  assert.equal(sAfterPrune.lastSyncedMessageId, 20)
+  assert.ok(sAfterPrune.revision > sInFlight.revision)
+  assert.ok(sBase.revision < sInFlight.revision)
+
+  // Pruning the sole unread message recalculates hasAnyUnread -> false.
+  Chat_Store.setAllMessages([
+    makeEntry(10, 'read', 100),
+    makeEntry(12, 'unread-deleted', 120),
+  ], { syncedUserId: 7, watermarkMessageId: 12 })
+  Chat_Store.setReadProgress({ toCategory: Chat_Constants.ToCategoryId.PublicChannel, toTarget: 3, timestamp: 100 })
+  assert.equal(Chat_Store.getSnapshot().hasAnyUnread, true)
+  const sUnreadCleared = Chat_Store.applyIncrementalSync({
+    entries: [],
+    activeMessageIds: [10],
+    sinceMessageId: 12,
+    syncedUserId: 7,
+  })
+  assert.equal(sUnreadCleared.hasAnyUnread, false)
+
+  // selectMissingMessageIds returns sorted deduplicated missing IDs.
+  assert.deepEqual(Array.from(Chat_Store.selectMissingMessageIds(sUnreadCleared, [10, 5, 8, 5, 2])), [2, 5, 8])
+
+  // clear() resets sync watermark & syncedUserId.
+  const sCleared = Chat_Store.clear()
+  assert.equal(sCleared.hasSyncedMessages, false)
+  assert.equal(sCleared.syncedUserId, null)
+  assert.equal(sCleared.lastSyncedMessageId, 0)
+  assert.equal(sCleared.messagesByCategory.size, 0)
+
   Chat_Store.resetForTest()
 })
 
@@ -292,13 +473,56 @@ test('Chat_Provider delegates to Chat_Store, keeps toast side effects out of sto
   registry.handleNetworkDisconnected()
   assert.equal(Chat_Provider.getMessage(4)?.getContent(), 'quiet')
 
+  // Provider.setAllMessages records syncedUserId & watermarkMessageId without emitting toasts.
+  Chat_Provider.setAllMessages([
+    ChatMessage.fromJson({
+      messageId: 10,
+      fromUserId: 200,
+      toCategory: Chat_Constants.ToCategoryId.Private,
+      toTarget: 100,
+      content: 'baseline-10',
+      timestamp: 100,
+    }),
+    ChatMessage.fromJson({
+      messageId: 11,
+      fromUserId: 200,
+      toCategory: Chat_Constants.ToCategoryId.Private,
+      toTarget: 100,
+      content: 'baseline-11',
+      timestamp: 110,
+    }),
+  ], { watermarkMessageId: 15 })
+  assert.equal(Chat_Store.getSnapshot().hasSyncedMessages, true)
+  assert.equal(Chat_Store.getSnapshot().syncedUserId, 100)
+  assert.equal(Chat_Store.getSnapshot().lastSyncedMessageId, 15)
+
+  // Provider.applyIncrementalMessages merges/prunes silently (zero toasts) and returns missing IDs.
+  const missing = Chat_Provider.applyIncrementalMessages([
+    ChatMessage.fromJson({
+      messageId: 16,
+      fromUserId: 200,
+      toCategory: Chat_Constants.ToCategoryId.Private,
+      toTarget: 100,
+      content: 'inc-16',
+      timestamp: 160,
+    }),
+  ], [8, 10, 16], 15)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(toasts.length, 1)
+  assert.deepEqual(Array.from(missing), [8])
+  assert.equal(Chat_Provider.getMessage(11), null)
+  assert.equal(Chat_Provider.getMessage(16)?.getContent(), 'inc-16')
+
   // Logout clears user chat state AND notifies active subscribers without dropping them.
   const countBeforeLogout = observed.length
   registry.handleUserLogout()
   assert.equal(observed.length, countBeforeLogout + 1)
   assert.equal(Chat_Store.getSnapshot().revision, 0)
+  assert.equal(Chat_Store.getSnapshot().hasSyncedMessages, false)
+  assert.equal(Chat_Store.getSnapshot().syncedUserId, null)
+  assert.equal(Chat_Store.getSnapshot().lastSyncedMessageId, 0)
   assert.equal(Chat_Store.getSnapshot().messagesByCategory.size, 0)
-  assert.equal(Chat_Provider.getMessage(4), null)
+  assert.equal(Chat_Provider.getMessage(16), null)
   assert.equal(Chat_Provider.checkHasUnreadMessage(), false)
 
   // Active subscriber still receives future updates after logout.

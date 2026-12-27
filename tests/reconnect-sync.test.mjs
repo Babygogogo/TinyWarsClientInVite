@@ -87,7 +87,7 @@ function createReconnectAppCoreHarness() {
     GameConfigs_Gateway: { init: () => {} },
     GameConfigs_Provider: { init: () => {} },
     Chat_Constants: { Common: { MaxErrorLength: 1000 }, ToCategoryId: { Private: 1 } },
-    Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {} },
+    Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {}, resetForTest: () => {} },
     Users_Constants: { Common: { AdminUserId: 1 } },
     Users_Model: {
       init: () => {},

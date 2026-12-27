@@ -33,6 +33,7 @@ function createIsolatedAppCore(options = {}) {
   let localSettingsControllerResetCalls = 0
   let lobbyBadgeGatewayResetCalls = 0
   let lobbyBadgeControllerResetCalls = 0
+  let chatGatewayResetCalls = 0
   let registryDisconnectCalls = 0
   let registryLogoutCalls = 0
   let registryResetCalls = 0
@@ -117,6 +118,10 @@ function createIsolatedAppCore(options = {}) {
     Chat_Gateway: {
       init: () => { events.push('Chat_Gateway.init') },
       reqChatAddMessage: () => {},
+      resetForTest: () => {
+        ++chatGatewayResetCalls
+        events.push('Chat_Gateway.resetForTest')
+      },
     },
     Users_Constants: { Common: { AdminUserId: 1 } },
     Users_Model: {
@@ -375,6 +380,7 @@ function createIsolatedAppCore(options = {}) {
     getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
     getLobbyBadgeGatewayResetCalls() { return lobbyBadgeGatewayResetCalls },
     getLobbyBadgeControllerResetCalls() { return lobbyBadgeControllerResetCalls },
+    getChatGatewayResetCalls() { return chatGatewayResetCalls },
     getRegistryDisconnectCalls() { return registryDisconnectCalls },
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
@@ -466,6 +472,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getLocalSettingsControllerResetCalls(), 1)
   assert.equal(env.getLobbyBadgeControllerResetCalls(), 1)
   assert.equal(env.getLobbyBadgeGatewayResetCalls(), 1)
+  assert.equal(env.getChatGatewayResetCalls(), 1)
   assert.equal(env.getRegistryResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.

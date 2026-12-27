@@ -92,7 +92,7 @@ function _toMessageBucketEntry(msg: ChatMessage): (Chat_Store.ChatMessageBucketE
     };
 }
 
-export function setAllMessages(msgList: ChatMessage[]): void {
+function _toBucketEntries(msgList: ChatMessage[]): Chat_Store.ChatMessageBucketEntry[] {
     const entries: Chat_Store.ChatMessageBucketEntry[] = [];
     for (const msg of msgList || []) {
         const entry = _toMessageBucketEntry(msg);
@@ -104,7 +104,31 @@ export function setAllMessages(msgList: ChatMessage[]): void {
             });
         }
     }
-    Chat_Store.setAllMessages(entries);
+    return entries;
+}
+
+export function setAllMessages(
+    msgList  : ChatMessage[],
+    options? : { readonly watermarkMessageId?: number },
+): void {
+    Chat_Store.setAllMessages(_toBucketEntries(msgList), {
+        syncedUserId       : Users_Model.getSelfUserId() ?? null,
+        watermarkMessageId : options?.watermarkMessageId,
+    });
+}
+
+export function applyIncrementalMessages(
+    msgList          : ChatMessage[],
+    activeMessageIds : readonly number[],
+    sinceMessageId   : number,
+): readonly number[] {
+    const nextSnapshot = Chat_Store.applyIncrementalSync({
+        entries          : _toBucketEntries(msgList),
+        activeMessageIds : activeMessageIds,
+        sinceMessageId   : sinceMessageId,
+        syncedUserId     : Users_Model.getSelfUserId() ?? null,
+    });
+    return Chat_Store.selectMissingMessageIds(nextSnapshot, activeMessageIds);
 }
 
 export function getMessage(messageId: number): ChatMessage | null {

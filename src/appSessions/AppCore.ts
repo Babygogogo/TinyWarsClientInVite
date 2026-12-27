@@ -324,6 +324,7 @@ export function resetForTest(): void {
     AppSessions_ActiveWarStore.reset();
     Lobby_BadgeController.resetForTest();
     Lobby_BadgeGateway.resetForTest();
+    Chat_Gateway.resetForTest();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 

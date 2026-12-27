@@ -238,7 +238,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             FloatText.show(Lang_Utils.getFormattedText(Lang_TextType.TextType.F0026, cdTime));
         } else {
             Chat_Provider.setTimestampForNextReqAllMessages(currTime + 30);
-            Chat_Gateway.reqGetAllMessages();
+            Chat_Gateway.reqGetAllMessages({ forceFull : true });
         }
     }
 

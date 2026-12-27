@@ -1,19 +1,61 @@
 import {
     Chat_Provider,
+    Chat_Store,
     Helpers_Misc,
     Networks_Manager,
     Networks_MessageCodes,
     Notifications_Dispatcher,
     Timer_TimerModel,
+    Users_Model,
     type Chat_Constants,
 } from "../internal.ts";
 
+type GetAllMessagesRpcResult = Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatGetAllMessages"]>;
+type InFlightSyncEntry = {
+    promise                : Promise<GetAllMessagesRpcResult>;
+    isFull                 : boolean;
+    readonly requestUserId : number | null;
+};
+
+export interface ReqGetAllMessagesOptions {
+    readonly forceFull? : boolean;
+}
+
+let _syncGeneration = 0;
+let _inFlightSync: InFlightSyncEntry | null = null;
+let _pendingForceFull = false;
+let _pendingForceFullPromise: Promise<GetAllMessagesRpcResult> | null = null;
+let _removePushListeners: (() => void) | null = null;
+let _removeNotifyListeners: (() => void) | null = null;
+
+function _onSessionInterrupted(): void {
+    ++_syncGeneration;
+    _inFlightSync = null;
+    _pendingForceFull = false;
+    _pendingForceFullPromise = null;
+}
+
 export function init(): void {
-    Networks_Manager.addPushListeners([
+    _removePushListeners?.();
+    _removePushListeners = Networks_Manager.addPushListeners([
         { msgCode : Networks_MessageCodes.MessageCodes.MsgChatAddMessage,         callback : _onPushMsgChatAddMessage },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgChatDeleteMessage,      callback : _onPushMsgChatDeleteMessage },
         { msgCode : Networks_MessageCodes.MessageCodes.MsgChatUpdateReadProgress, callback : _onPushMsgChatUpdateReadProgress },
     ], null);
+
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = Notifications_Dispatcher.addEventListeners([
+        { type : "NetworkDisconnected", callback : _onSessionInterrupted },
+        { type : "MsgUserLogout",       callback : _onSessionInterrupted },
+    ], null);
+}
+
+export function resetForTest(): void {
+    _onSessionInterrupted();
+    _removePushListeners?.();
+    _removePushListeners = null;
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = null;
 }
 
 export async function reqChatAddMessage(
@@ -41,14 +83,120 @@ function _onPushMsgChatAddMessage(data: Networks_Manager.ResponseMapping["MsgCha
     }
 }
 
-export async function reqGetAllMessages(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatGetAllMessages"]>> {
-    const res = await Networks_Manager.request("MsgChatGetAllMessages", () => {}, {
+export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Promise<GetAllMessagesRpcResult> {
+    const forceFull = options?.forceFull === true;
+    const selfUserId = Users_Model.getSelfUserId() ?? null;
+
+    if (_inFlightSync != null) {
+        if (_inFlightSync.requestUserId !== selfUserId) {
+            _onSessionInterrupted();
+        } else if (forceFull && (!_inFlightSync.isFull)) {
+            _pendingForceFull = true;
+            if (_pendingForceFullPromise == null) {
+                const queuedGeneration = _syncGeneration;
+                const basePromise = _inFlightSync.promise;
+                _pendingForceFullPromise = basePromise.then(async (baseRes) => {
+                    if ((queuedGeneration !== _syncGeneration) || (!_pendingForceFull)) {
+                        return baseRes;
+                    }
+                    _pendingForceFull = false;
+                    _pendingForceFullPromise = null;
+                    return await reqGetAllMessages({ forceFull : true });
+                });
+            }
+            return _pendingForceFullPromise;
+        } else {
+            return _inFlightSync.promise;
+        }
+    }
+
+    const snap = Chat_Store.getSnapshot();
+    const canUseIncremental = (!forceFull) && snap.hasSyncedMessages && (snap.syncedUserId === selfUserId);
+    if ((!canUseIncremental) && (snap.syncedUserId != null) && (snap.syncedUserId !== selfUserId)) {
+        Chat_Store.clear();
+    }
+
+    const sinceMessageId = canUseIncremental ? snap.lastSyncedMessageId : 0;
+    const isFull = forceFull || (sinceMessageId <= 0);
+    const generation = _syncGeneration;
+
+    const inFlightEntry: InFlightSyncEntry = {
+        promise       : null as unknown as Promise<GetAllMessagesRpcResult>,
+        isFull        : isFull,
+        requestUserId : selfUserId,
+    };
+    const promise = _executeGetAllMessagesSync({
+        sinceMessageId   : sinceMessageId,
+        requestUserId    : selfUserId,
+        generation       : generation,
+        allowGapFallback : true,
+        inFlightEntry    : inFlightEntry,
+    }).finally(() => {
+        if ((generation === _syncGeneration) && (_inFlightSync === inFlightEntry)) {
+            _inFlightSync = null;
+        }
+    });
+    inFlightEntry.promise = promise;
+    _inFlightSync = inFlightEntry;
+    return promise;
+}
+async function _executeGetAllMessagesSync(params: {
+    readonly sinceMessageId   : number;
+    readonly requestUserId    : number | null;
+    readonly generation       : number;
+    readonly allowGapFallback : boolean;
+    readonly inFlightEntry    : InFlightSyncEntry;
+}): Promise<GetAllMessagesRpcResult> {
+    const { sinceMessageId, requestUserId, generation, allowGapFallback, inFlightEntry } = params;
+    const res = await Networks_Manager.request("MsgChatGetAllMessages", c => {
+        c.setSinceMessageId(sinceMessageId);
+    }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        Chat_Provider.setAllMessages(res.data.getMessageList());
-        Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg : res.data });
+    if ((generation !== _syncGeneration) || ((Users_Model.getSelfUserId() ?? null) !== requestUserId)) {
+        return res;
     }
+    if (!res.ok) {
+        return res;
+    }
+
+    const msgList = res.data.getMessageList();
+    const activeIds = res.data.getActiveMessageIdList?.() ?? [];
+    const isIncremental = (res.data.getIsIncremental?.() === true) && (sinceMessageId > 0);
+
+    if (!isIncremental) {
+        let watermark = 0;
+        for (let i = 0; i < activeIds.length; ++i) {
+            if (activeIds[i] > watermark) {
+                watermark = activeIds[i];
+            }
+        }
+        for (let i = 0; i < msgList.length; ++i) {
+            const messageId = msgList[i].getMessageId();
+            if (messageId > watermark) {
+                watermark = messageId;
+            }
+        }
+        Chat_Provider.setAllMessages(msgList, { watermarkMessageId : watermark });
+        Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg : res.data });
+        return res;
+    }
+
+    const missingIds = Chat_Provider.applyIncrementalMessages(msgList, activeIds, sinceMessageId);
+    if ((missingIds.length > 0) && allowGapFallback) {
+        inFlightEntry.isFull = true;
+        _pendingForceFull = false;
+        _pendingForceFullPromise = null;
+        return await _executeGetAllMessagesSync({
+            sinceMessageId   : 0,
+            requestUserId    : requestUserId,
+            generation       : generation,
+            allowGapFallback : false,
+            inFlightEntry    : inFlightEntry,
+        });
+    }
+
+    Notifications_Dispatcher.dispatch("MsgChatGetAllMessages", { msg : res.data });
     return res;
 }
 
