@@ -562,3 +562,31 @@ sequenceDiagram
 6. **邮箱重置密码安全修复**：对绑定邮箱账号用错误验证码调用重置接口，无论新密码是否与旧密码相同均返回验证码错误；正确重置后验证全部设备被踢且旧 Token 全失效。
 7. **游客登录 / 登出 / 转正**：先登录正式账号并勾选记住，登出后点游客登录再登出，确认正式账号本地 `SavedSessionToken` 未被覆盖、游客 `SilentLoginToken` 仍在；再次进游客并转正，确认老 `silentToken` 失效且旧游客端被踢。
 8. **断线重连状态追平**：停留在房间或大厅页，断网期间另一账号变更房间准备状态/发送邮件/发广播，恢复网络后客户端自动重连并无感更新 `UserSelfInfo`、邮件/广播红点与当前房间成员状态（旧画面不白屏闪烁）。
+
+#### Phase 4 验收记录（2026-12-27）
+- **三仓基线提交**：
+  - `TinyWarsExternals`: `7fa9953e3`（Phase 1：Proto 与错误码）
+  - `TinyWarsGameServerCs`: `9f034d94`（Phase 2：PBKDF2、`UserSession`、Session Token 鉴权与 `isAutoRelogin` 轻量全补）
+  - `TinyWarsClientInVite`: `17c2f316`（Phase 3：无头 `AuthController`、移除明文密码与 `Sha1Generator`、断线重连标脏同步）
+- **全量自动化验证**：
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check` (`tsc --noEmit`)：exit 0。
+    - `npm test`：**709 / 709 pass**（含 `tests/auth-controller.test.mjs`、`tests/reconnect-sync.test.mjs`、Push 数量守卫 `97` 及零 `Sha1Generator`/`b64_sha1`/`reqRawLogin`/`KEY_PASSWORD` 守卫）。
+    - `npm run testEgretCircleRef`：**7 / 7 pass**。
+    - `npm run build` (`tsc && vite build`)：exit 0（`3145 modules transformed`）。
+    - ESLint 检查 Phase 3 修改的 26 个 `src/*.ts` 文件：**0 新增错误**（23 处报错均位于既有未触碰代码行）。
+  - **服务端**（`TinyWarsGameServerCs`）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit 0（0 警告，0 错误）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**103 / 103 pass**。
+- **本地真机 `Twgs.MainServer`（`DevelopmentA`, `ws://127.0.0.1:4000`）+ MySQL（`TinywarsLegacy`）+ Chrome（`http://127.0.0.1:5173`）8 项 E2E 验收**：
+  - **启动自动迁移**：在 `User.password` 仍为 `varchar(27)`、`UserSession` 不存在时预置隔离测试账号（未触碰 `babygogogo` 与 `babytest1..5`）；首次启动 `Twgs.MainServer` 日志确认 `[Init] Expanding User.password from VARCHAR(27) to VARCHAR(255).` 与 `Table UserSession exists or is created successfully.`，MySQL 核实 `User.password` 为 `varchar(255) NOT NULL` 且 `usersession` 具备 `PRIMARY KEY`、`uk_tokenHash`、`idx_userId_lastUsed`、`idx_idleExpire`、`idx_absExpire` 全部索引。
+  - **1. 存量账号透明升级与遗留明文清理**：预置旧版 `TinyWarsStorage_Legacy_Password` 与 `TinyWarsStorage_Legacy_RememberPassword` 刷新后在登录前即被自动清除；经实时 `UserLoginPanel` 登录 `p0b_legacy1` 进入 `Lobby`，MySQL `password` 原地从 27 字符升级为 93 字符 `$pbkdf2-sha256$i=600000$...`，`UserSession` 新增 `isPersistent=1` 会话（`idle_ttl=2592000`, `abs_ttl=7776000`）；`localStorage` 含 43 字符 `SavedSessionToken`、`SavedSessionAccount`，无 `Password` / `RememberPassword`。
+  - **2. 刷新停留在登录页 + 一键快速登录**：刷新后未操作前停留在 `Login`（`isLoggedIn=false`），`UserLoginPanel` 自动预填 `p0b_legacy1`、密码框为空、记住勾选框可见；不输入密码直接点击登录仅发送 `MsgUserLoginBySessionToken`（未发送 `MsgUserLogin`）并成功进入 `Lobby`。
+  - **3. 取消记住不落盘 + 真重启服务端自动重连 + 刷新不再免密**：取消勾选记住立即清除 `localStorage` 中 `SavedSessionToken`；以 `remember=false` 登录时 `localStorage` 无 `SavedSessionToken`，内存持有 43 字符临时会话（MySQL `isPersistent=0`, `idle_ttl=86400`, `abs_ttl=604800`, `loginCount=5`）；强杀并重启 `Twgs.MainServer` 后客户端自动发送 `MsgUserLoginBySessionToken` 无感恢复 `Lobby` 在线态且 `loginCount` 维持 `5` 未自增；随后 F5 刷新停留在 `Login` 且 `hasSavedSession=false`。
+  - **4. 多标签页并发与单端登出**：Tab A（`remember=true`）与 Tab B（`remember=false`）并发登录同一账号；Tab A 主动 `logout()` 回到 `Login` 且其 Token 复验报 `18475`（`ExeUserLoginBySessionToken_0002`），Tab B 仍保持在线且 `reqUserGetOnlineUserIdArray()` 返回 `ok: true`。
+  - **5. 自助改密踢他端保本端**：双端在线时 Tab A 调用 `changePassword` 成功；Tab B 立即收到 `MsgUserLogout`（`reason=0`）被踢回 `Login` 且旧 Token 报 `18475`；Tab A 保持在线并原地轮换为新 43 字符 Token 且同步写入 `localStorage`；MySQL 核实该账号仅保留 1 条新持久会话。
+  - **6. 邮箱重置密码安全修复 + GM 改密 / 注册回包零密码**（协议级真机脚本验证）：对预置验证码的 `p0b_email1` 传入错误验证码，无论新密码是否与旧密码一致均返回 `6970`（`GrainUser_ExeUserResetPasswordWithEmail_0000`，消除 oracle）；正确验证码重置后双端均收到 `MsgUserLogout`（`reason=0`），旧 Token 均报 `18475`，旧密码报 `6930`，新密码登录成功；`MsgGmSetUserPassword.S` 与 `MsgUserRegister.S` 均未回传密码（注册入库为 93 字符 `$pbkdf2-sha256$i=600000$`），GM 改密后目标端被踢且旧 Token 报 `18475`。
+  - **7. 游客登录 / 登出 / 转正**：保留正式账号 `SavedSessionToken` 刷新后进行游客登录与游客登出，正式账号 `SavedSessionToken` / `SavedSessionAccount` 与游客 `SilentLoginToken` 均完好未覆盖；MySQL 确认老游客密钥透明升级为 93 字符 `$pbkdf2-sha256$i=600000$`；浏览器端转正为 `p0b_upgraded` 后 `SilentLoginToken` 被清空，MySQL `password` 为 93 字符，旧游客会话 Token 报 `18475`，旧 `silentToken` 报 `18101`（`ExeUserSilentLogin_0003`）；*(注：浏览器转正时原并发 `guest_hold` 脚本因合并脚本抛错已提前达 60s 超时退出，随后补跑协议级双端游客 `completeAccount` 验证确认：主端保持在线并返回新 43 字符会话 Token，另一在线游客端立即收到 `MsgUserLogout` (`reason=0`)，旧双端 Token 均报 `18475`、旧 `silentToken` 报 `18101`、新 Token 登录成功。)*
+  - **8. 断线重连状态追平 + SWR 无白屏**：`p0b_user2` 停留在 `McrRoomInfo(2)`（`p0b_legacy1` 已入房且 `isReady=false`，未读邮件 `0`，广播 `[]`，基线 `loginCount=2`）并预加载 `UserOnlineStateResource` 与 `UserPublicInfoResource`；断网期间由 `p0b_legacy1` 将房间成员切为已准备、创建 `room2` 发送真实邀请邮件并新增活跃广播；恢复连接后 `160ms` 内自动重连恢复登录且 `loginCount` 维持 `2` 未自增，`MailStore.unreadCount=1`（`checkIsRed()=true`），`Broadcasts_Store` 包含新广播 ID，`RoomPlayerInfoResource(2)` 更新为 `isReady=true` 且全程 `nullDataTransitions=0`（无白屏清空），`UserOnlineStateResource` 标脏（`isStale=true, hasData=true`）而 `UserPublicInfoResource` 未标脏（`isStale=false, hasData=true`）。
+  - **控制台卫生**：全流程零 `pageerror`、零 `unhandledrejection`、零应用侧意外 `console.error`（仅存在刷新重定向前预期的 `wss://ws_legacy.tinywars.online/`、刻意断网 `ws://127.0.0.1:1/` 及服务端重启停机窗 `ws://127.0.0.1:4000/` 连接错误）。
+- **环境清理确认**：已删除全部测试房间、测试广播、测试邮件、`UserSession` 测试行及临时测试账号（`userId >= 1000010`），核实 `mcrroom=0`、`mail=3`、`usersession=0`、`babygogogo` 与 `babytest1..5` 完好且保留升级后的 `User.password VARCHAR(255)` 列与 `UserSession` 表结构；已停止本地 `Twgs.MainServer` 与 Vite 守护进程，并删除全部 scratch 临时脚本与中间文件。
