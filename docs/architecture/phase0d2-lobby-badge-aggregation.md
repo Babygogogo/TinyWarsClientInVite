@@ -574,3 +574,36 @@ sequenceDiagram
    - 房间与观战：A 创建房间邀请/满人准备、发起观战申请，B 红点实时点亮；B 准备/处理观战后立即熄灭。
    - 自动锦标赛：触发创建锦标赛，在线玩家实时收到 `MsgAtGetPhaseInfo` 并点亮报名红点；点击报名菜单后红点立即熄灭（本地已读联动）。
    - 图委按需审图：新图提审后图委切回大厅（超过 15s 冷却）红点亮起；打开 `MmReviewListPanel` 才触发 `MsgMmGetReviewingMaps` RPC 拉取列表。
+
+---
+
+### Phase 4 验收记录（2026-12-27）
+
+- **三仓基线提交**：
+  - `TinyWarsExternals`: `3c893f05c`（Phase 1：`MsgLobbyGetBadgeSummary` 协议与 `CommonProto.dll`）
+  - `TinyWarsGameServerCs`: `8b1e3b80`（Phase 2：无状态 `LobbyBadgeAggregator`、锦标赛阶段全服广播、图委登录去大包与单测）
+  - `TinyWarsClientInVite`: `6d761305`（Phase 3：`LobbyBadgeStore` / `Gateway` / `Controller`、汇总型 `checkIsRed` 收口与 17 个旧面板接线）
+- **全量自动化回归**：
+  - **服务端**（`TinyWarsGameServerCs`）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（0 警告，0 错误）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**116 / 116 pass**（0 失败，0 跳过）。
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check` (`tsc --noEmit`)：exit `0`。
+    - `npm test`：**736 / 736 pass**（0 失败，0 跳过；含 `lobby-badge-store.test.mjs`、`lobby-badge-controller.test.mjs`、`ws-rpc-manager.test.mjs`、`auth-user-store.test.mjs`、`infra-egret-boundary.test.mjs`、`internal-modules.test.mjs`、`app-core-bootstrap.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`reconnect-sync.test.mjs`）。
+    - `npm run testEgretCircleRef`：**7 / 7 pass**。
+    - `npm run build` (`tsc && vite build`)：exit `0`（`1.44s`）。
+    - `npx eslint`（20 个 Phase 3 Core 文件）：新增文件（`LobbyBadgeStore.ts`、`LobbyBadgeGateway.ts`、`LobbyBadgeController.ts`、`LobbyModel.ts`）与所有 Phase 3 改动行 **0 错误 / 0 警告**；其余 10 个老文件未触碰行存在 60 处存量 lint 错误（未改动无关代码）。
+- **本地真机 `Twgs.MainServer`（`DevelopmentA`, `ws://127.0.0.1:4000`）+ MySQL（`TinywarsLegacy`）+ Chrome（`chrome-devtools-local` MCP，复用既有 Vite `http://127.0.0.1:5173`）6 项 E2E 验收**：
+  1. **登录 WS 抓包（普通账号 `p0d2_a` + 图委账号 `p0d2_mc`）**：双账号登录进入 `Lobby`（`LobbyPanel`/`LobbyBottomPanel`/`LobbyTopRightPanel`）均收到服务端主推 `MsgLobbyGetBadgeSummary`（`dir=in, requestId=0`）；**0** 条 `MsgMpwWatchGetRequestedWarIdArray`；图委账号登录期间 **0** 条 `MsgMmGetReviewingMaps`（`reviewingMapCount=0`）。*(实测记录：登录切大厅瞬间面板调用 `ensureHydrated()` 抢跑了异步 `Task.Run` 推送，两端各合并发起 1 次单飞 `MsgLobbyGetBadgeSummary` RPC `requestId=6` 并于 `20–30ms` 内返回，无多余扇出。)*
+  2. **大厅驻留 31 秒**：共 8 帧（4 组 `MsgCommonHeartbeat` 请求/回包），**0** 条 `MsgLobbyGetBadgeSummary`，**0** 条 N+1 扇出消息（`MsgMpwCommonGetWarProgressInfo` / `MsgMcrGetRoomPlayerInfo` 等）。
+  3. **双账号联机回合切换与战局内排除 `currentWarId`**：
+     - 局 1（`warId=2`）：`p0d2_a` 结束 P1 回合（`t0=1798366151177`），`p0d2_b` 于 `1798366151623`（**446ms**，`< 1s`）收到 `MsgLobbyGetBadgeSummary` 返回 `myTurnWars=[{warId:2,warType:1}]`，`LobbyBottomPanel._imgStart` 与 `McrMainMenuPanel._btnContinueWar` 均点亮；
+     - `p0d2_b` 进入 `warId=2` 后：`myTurnWarArray` 仍含 `warId=2`，`selectIsRedForAllMyWars(snap, [2]) === false`，`MpwSidePanel._btnMenu` 红点精确不亮；
+     - 保持 `p0d2_b` 在 `warId=2` 内，`p0d2_a` 创建并开局 `warId=3` 后结束 P1 回合（`t1=1798366196318`），`p0d2_b` 于 `1798366196742`（**424ms**，`< 1s`）更新 `myTurnWars=[{warId:2,warType:1},{warId:3,warType:1}]`，`selectIsRedForAllMyWars(snap, [2]) === true`，`MpwSidePanel._btnMenu` 红点立即点亮。
+  4. **房间与观战红点**：
+     - 房间（`roomId=4`）：`p0d2_b` 加入后 `mcrActionableRoomIdArray=[4]`、`McrMainMenuPanel._btnMyRoom` 点亮；`p0d2_b` 准备后自身 `mcrActionableRoomIdArray=[]`（红点熄灭），房主 `p0d2_a` 变为 `mcrActionableRoomIdArray=[4]`（满人全准备可开局）。
+     - 观战：`p0d2_mc` 对 `warId=2` 的 `p0d2_b` 发起观战申请后，`p0d2_b` 收到 `MsgMpwWatchGetIncomingInfo` 推送并触发防抖 `MsgLobbyGetBadgeSummary` 返回 `watch=[2]`、`WwModel.getRequestedWarIdArray()=[2]`、`WwMainMenuPanel._btnHandleRequest` 点亮；拒绝申请后 `watch=[]`、`WwModel.getRequestedWarIdArray()=[]`、红点熄灭。
+  5. **自动锦标赛全服广播与本地已读联动**：`p0d2_mc` 调用 `reqAtCreateTourney()` 成功后，`p0d2_b` 实时收到广播 `MsgAtGetPhaseInfo`（`dir=in, requestId=0, phases=[{id:1,phase:1}]`），经防抖拉取 `MsgLobbyGetBadgeSummary` 得到 `regTourneys=[1]`、`unnotified=[1]`、`AtrMainMenuPanel._btnRegister` 点亮；执行 `setIsNotifiedForRegistration(1, true)` 后 `unnotified` 与 `hasAutoTourneyRegistrationRed` **同步**置空/置 `false`、按钮红点熄灭，且后续 **0** 条 `MsgLobbyGetBadgeSummary` RPC；随后 `reqAtDeleteLastTourney()` 成功，`p0d2_b` 实时收到 `MsgAtGetPhaseInfo`（`phases=[]`）并同步清空 `regTourneys=[]`。*(实测备注：调用 `setIsNotifiedForRegistration` 的同步微任务内 `_updateBtnRegister` 为 `async`，下一 tick 完成置 `false` 并已实测确认 `btnRegRedAfterTick=false`。)*
+  6. **图委 15 秒冷却按需审图**：`p0d2_mc` 离开 `Lobby` 路由至 `SpmWarList`，`p0d2_a` 提交有效新图（`mapRawDataErrorCode=0, needReview=true`）后，`p0d2_mc` 收到的 `MsgMmGetReviewingMaps` 帧数仍为 **0**；等待 `23,080ms`（`> 15,000ms` 冷却）后 `gotoLobby()` 触发 1 次 `MsgLobbyGetBadgeSummary` RPC 并返回 `reviewingMapCount=1`，`LobbyTopRightPanel._btnSettings`、`UserSettingsPanel._btnGameManagement`、`UserGameManagementPanel._btnMapManagement`、`MmMainMenuPanel._btnReviewMap` 全部点亮且此时 `MsgMmGetReviewingMaps` 总帧数仍为 **0**；最后打开 `MmReviewListPanel` 才按需发出并收到 **1** 对 `MsgMmGetReviewingMaps` RPC（`requestId=51`），列表渲染 `1` 条且匹配提审者 `p0d2_a`。
+  - **控制台卫生**：`tabB` 与 `tabMc` 零 `pageerror` / 零 `unhandledrejection` / 零 `console.error`；`tabA` 仅产生 2 条因测试脚本在 `reqMcrStartWar` 后缓存旧 `getJoinedMpwIdArray()` 导致误调 `gotoMultiPlayerWar(undefined)` 与重复打开面板触发的脚本级 rejection（与红点链路无关）。
+- **清理确认**：已关闭全部 3 个测试标签页、停止本次启动的 `Twgs.MainServer` 守护进程（保留预存 Vite PID `34116` 未动）、删除临时脚本 `seed-p0d2-users.mjs`，并清理 MySQL 中测试行（恢复至基线：`User=211`、`UserSession=1`、`McrRoom=0`、`MpwOngoingWar=0`、`AutoTourney=0`、`MapEditorData=17` / 待审 `0`、`Mail=3`，`babygogogo` 与 `babytest1..4` 完好）。未在仓库或文档写入任何密码或 Token；未改动根 `README.md`；未执行 `git stage` / `git commit`。
