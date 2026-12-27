@@ -859,3 +859,157 @@ test('EgretHost writes isCanvasActive directly to CanvasSurfaceBridge on lease t
     surfaceBridge.resetForTest()
   }
 })
+
+test('Egret_Res.ResourceConfig dynamic subkey fallback guards empty config, skips explicit #, and is wired/cleared by ResManager', async () => {
+  const load = await loadBoardInternalModules()
+  const [egretRes, resManager] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Res.ts')),
+    load(path.join(srcDir, 'ResManager.ts')),
+  ])
+  const config = egretRes.getConfig()
+  const unitKey = 'unit_res01_ver01_type00_state00_act00_skin01_frame00'
+  const tileBuffKey = 'tileBuff_res02_ver00_type0001_state00'
+  const tileDecoKey = 'tileDecoration_res02_ver00_theme00_type00_state00_shape00_skin00_frame00'
+  const legacyKey = 'v01_c03_t99_s02_f01'
+  const unregisteredKey = 'tileBase_res99_ver99_theme00_type00_state00_shape00_skin00_frame00'
+
+  const unitRes = { name: 'unit_res01_ver01_json', type: 'sheet', url: 'assets/texture/unit/unit_res01_ver01.json', root: 'resource/' }
+  const tileObjRes = { name: 'tileObject_res02_ver00_json', type: 'sheet', url: 'assets/texture/tileObject/tileObject_res02_ver00.json', root: 'resource/' }
+  const tileDecoRes = { name: 'tileDecoration_res02_ver00_json', type: 'sheet', url: 'assets/texture/tileDecoration/tileDecoration_res02_ver00.json', root: 'resource/' }
+  const fsMap = {
+    unit_res01_ver01_json: unitRes,
+    tileObject_res02_ver00_json: tileObjRes,
+    tileDecoration_res02_ver00_json: tileDecoRes,
+  }
+  const populateConfig = () => {
+    config.config = {
+      alias: {
+        [legacyKey]: `unit_res01_ver01_json#${legacyKey}`,
+      },
+      groups: {},
+      resourceRoot: 'resource/',
+      mergeSelector: null,
+      fileSystem: {
+        getFile: filename => fsMap[filename],
+        addFile: () => {},
+        removeFile: () => {},
+        profile: () => {},
+      },
+      loadGroup: [],
+    }
+  }
+
+  try {
+    // 1. Null-config guard before loadConfig (both config undefined and fileSystem null)
+    config.config = undefined
+    assert.equal(egretRes.hasRes(unitKey), false)
+    assert.equal(config.getResourceWithSubkey(unitKey), null)
+    config.config = {
+      alias: {},
+      groups: {},
+      resourceRoot: 'resource/',
+      mergeSelector: null,
+      fileSystem: null,
+      loadGroup: [],
+    }
+    assert.equal(egretRes.hasRes(unitKey), false)
+    assert.equal(config.getResourceWithSubkey(unitKey), null)
+
+    // 2. setDynamicSubkeyResolver / getDynamicSubkeyResolver round-trip
+    const dummyResolver = () => null
+    config.setDynamicSubkeyResolver(dummyResolver)
+    assert.equal(config.getDynamicSubkeyResolver(), dummyResolver)
+    config.setDynamicSubkeyResolver(null)
+    assert.equal(config.getDynamicSubkeyResolver(), null)
+
+    // 3. Failed ensureConfigLoaded() must not register the dynamic resolver
+    resManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {
+        throw new Error('config failed')
+      },
+    })
+    await assert.rejects(() => resManager.ensureConfigLoaded(), /config failed/)
+    assert.equal(config.getDynamicSubkeyResolver(), null)
+
+    // 4. Successful ensureConfigLoaded() wires VisualAssets_SpriteManifest.resolveBoardSheetName into Egret_Res
+    resManager.resetForTest()
+    resManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {
+        populateConfig()
+      },
+    })
+    await resManager.ensureConfigLoaded()
+    assert.equal(typeof config.getDynamicSubkeyResolver(), 'function')
+
+    assert.equal(egretRes.hasRes(unitKey), true)
+    assert.deepEqual({ ...config.getResourceWithSubkey(unitKey) }, {
+      r: unitRes,
+      key: 'unit_res01_ver01_json',
+      subkey: unitKey,
+    })
+    assert.deepEqual({ ...config.getResourceWithSubkey(tileBuffKey) }, {
+      r: tileObjRes,
+      key: 'tileObject_res02_ver00_json',
+      subkey: tileBuffKey,
+    })
+    assert.deepEqual({ ...config.getResourceWithSubkey(tileDecoKey) }, {
+      r: tileDecoRes,
+      key: 'tileDecoration_res02_ver00_json',
+      subkey: tileDecoKey,
+    })
+    assert.deepEqual({ ...config.getResourceWithSubkey(legacyKey) }, {
+      r: unitRes,
+      key: 'unit_res01_ver01_json',
+      subkey: legacyKey,
+    })
+    assert.equal(egretRes.hasRes(unregisteredKey), false)
+
+    // Explicit '#' syntax resolves directly when sheet exists, and skips dynamic resolver when missing
+    assert.deepEqual({ ...config.getResourceWithSubkey(`unit_res01_ver01_json#${unitKey}`) }, {
+      r: unitRes,
+      key: 'unit_res01_ver01_json',
+      subkey: unitKey,
+    })
+    assert.equal(egretRes.hasRes(`missing_sheet#${unitKey}`), false)
+    assert.equal(config.getResourceWithSubkey(`missing_sheet#${unitKey}`), null)
+
+    // getRes delegates subkey lookup through SheetProcessor.getData using dynamic resolution
+    const fakeTexture = { id: 'tex-unit-0' }
+    const requestedSubkeys = []
+    egretRes.getHost().save(unitRes, {
+      getTexture: subkey => {
+        requestedSubkeys.push(subkey)
+        return fakeTexture
+      },
+    })
+    assert.equal(egretRes.getRes(unitKey), fakeTexture)
+    assert.deepEqual(requestedSubkeys, [unitKey])
+
+    // 5. resetForTest() clears the registered resolver
+    resManager.resetForTest()
+    assert.equal(config.getDynamicSubkeyResolver(), null)
+    assert.equal(egretRes.hasRes(unitKey), false)
+
+    // 6. Stale in-flight ensureConfigLoaded() interrupted by resetForTest() never re-registers resolver
+    const resolverCalls = []
+    const loadDeferred = createDeferred()
+    resManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: () => loadDeferred.promise,
+      setDynamicSubkeyResolver: resolver => resolverCalls.push(resolver),
+    })
+    const staleLoad = resManager.ensureConfigLoaded()
+    resManager.resetForTest()
+    assert.deepEqual(resolverCalls, [null])
+    loadDeferred.resolve()
+    await staleLoad
+    assert.deepEqual(resolverCalls, [null])
+  } finally {
+    resManager.resetForTest()
+    config.setDynamicSubkeyResolver(null)
+    egretRes.getHost().remove(unitRes)
+    config.config = undefined
+  }
+})

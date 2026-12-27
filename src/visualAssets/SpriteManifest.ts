@@ -63,6 +63,29 @@ const DEFAULT_RES_VIRTUAL_PATH = "resource/default.res.json";
 const RES_ROOT_PREFIX          = "resource/";
 const DIRECT_IMAGE_PATH_REGEX  = /\.(png|webp|jpg)$/i;
 
+type BoardSheetCategory = "tileBase" | "tileDecoration" | "tileObject" | "unit";
+
+interface ResolvedSheetTarget {
+    readonly sheetName        : string;
+    readonly sheetVirtualPath : string;
+}
+
+const BOARD_SPRITE_KEY_REGEX =
+    /^(tileBase|tileDecoration|tileObject|tileBuff|unit|unitBuff|unitHp|unitYellowHp|unitPromotion|unitState)_(res\d+)_(ver\d+)_/;
+
+const BOARD_PREFIX_TO_CATEGORY: Readonly<Record<string, BoardSheetCategory>> = {
+    tileBase       : "tileBase",
+    tileDecoration : "tileDecoration",
+    tileObject     : "tileObject",
+    tileBuff       : "tileObject",
+    unit           : "unit",
+    unitBuff       : "unit",
+    unitHp         : "unit",
+    unitYellowHp   : "unit",
+    unitPromotion  : "unit",
+    unitState      : "unit",
+};
+
 const _defaultTransport: SpriteAssetTransport = {
     resolveAssetUrl : (virtualPath: string): string => {
         return Helpers_AssetLoader.getAssetUrl(virtualPath);
@@ -124,6 +147,53 @@ function _getDirectoryPrefix(virtualPath: string): string {
 
 function _isDirectImagePath(key: string): boolean {
     return key.includes("/") || DIRECT_IMAGE_PATH_REGEX.test(key);
+}
+
+function _resolveSheetTargetForKey(key: string): ResolvedSheetTarget | null {
+    if (!key) {
+        return null;
+    }
+
+    const explicitSheetName = _sheetNameByKey.get(key);
+    const explicitSheetPath = _sheetVirtualPathByKey.get(key);
+    if ((explicitSheetName != null) && (explicitSheetPath != null)) {
+        return {
+            sheetName        : explicitSheetName,
+            sheetVirtualPath : explicitSheetPath,
+        };
+    }
+
+    const inferredSheetName = resolveBoardSheetName(key);
+    if (inferredSheetName == null) {
+        return null;
+    }
+    const paths = _sheetVirtualPathsByName.get(inferredSheetName);
+    if ((paths == null) || (paths.length === 0)) {
+        return null;
+    }
+    return {
+        sheetName        : inferredSheetName,
+        sheetVirtualPath : paths[0]!,
+    };
+}
+
+export function resolveBoardSheetName(key: string): string | null {
+    if (!key) {
+        return null;
+    }
+    const match = BOARD_SPRITE_KEY_REGEX.exec(key);
+    if (match == null) {
+        return null;
+    }
+    const category = BOARD_PREFIX_TO_CATEGORY[match[1]!];
+    if (category == null) {
+        return null;
+    }
+    return `${category}_${match[2]}_${match[3]}_json`;
+}
+
+export function isStandardBoardSpriteKey(key: string): boolean {
+    return resolveBoardSheetName(key) !== null;
 }
 
 function _resolveStandaloneImage(
@@ -371,7 +441,7 @@ export function hasKey(key: string): boolean {
     if (!key) {
         return false;
     }
-    if (_sheetNameByKey.has(key) || _imageVirtualPathByName.has(key)) {
+    if ((_resolveSheetTargetForKey(key) != null) || _imageVirtualPathByName.has(key)) {
         return true;
     }
     if (_isDirectImagePath(key)) {
@@ -381,10 +451,7 @@ export function hasKey(key: string): boolean {
 }
 
 export function getSheetNameForKey(key: string): string | null {
-    if (!key) {
-        return null;
-    }
-    return _sheetNameByKey.get(key) ?? null;
+    return _resolveSheetTargetForKey(key)?.sheetName ?? null;
 }
 
 export function getLoadedSprite(key: string): SpriteDescriptor | null {
@@ -424,16 +491,15 @@ export async function resolveSpriteAsync(key: string): Promise<SpriteDescriptor 
         return _resolveStandaloneImage(key, imageVirtualPath, true);
     }
 
-    const sheetName        = _sheetNameByKey.get(key);
-    const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
-    if ((sheetName != null) && (sheetVirtualPath != null)) {
-        const loaded = await _loadSheetByPath(sheetName, sheetVirtualPath);
+    const sheetTarget = _resolveSheetTargetForKey(key);
+    if (sheetTarget != null) {
+        const loaded = await _loadSheetByPath(sheetTarget.sheetName, sheetTarget.sheetVirtualPath);
         if (!loaded) {
             return null;
         }
         const frame = _frameByKey.get(key) ?? null;
         if (frame == null) {
-            Logger.warn(`VisualAssets_SpriteManifest: key "${key}" missing from loaded sheet "${sheetName}" (${sheetVirtualPath})`);
+            Logger.warn(`VisualAssets_SpriteManifest: key "${key}" missing from loaded sheet "${sheetTarget.sheetName}" (${sheetTarget.sheetVirtualPath})`);
         }
         return frame;
     }
@@ -486,10 +552,9 @@ export async function preloadSpriteKeys(keys: readonly string[]): Promise<void> 
         if (!key) {
             continue;
         }
-        const sheetName        = _sheetNameByKey.get(key);
-        const sheetVirtualPath = _sheetVirtualPathByKey.get(key);
-        if ((sheetName != null) && (sheetVirtualPath != null) && !pathToName.has(sheetVirtualPath)) {
-            pathToName.set(sheetVirtualPath, sheetName);
+        const sheetTarget = _resolveSheetTargetForKey(key);
+        if ((sheetTarget != null) && !pathToName.has(sheetTarget.sheetVirtualPath)) {
+            pathToName.set(sheetTarget.sheetVirtualPath, sheetTarget.sheetName);
         }
     }
 

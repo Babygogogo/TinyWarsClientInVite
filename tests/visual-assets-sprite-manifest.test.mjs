@@ -511,3 +511,150 @@ test('resetForTest and setAssetTransport isolate state and ignore stale in-fligh
   assert.equal(manifest.getLoadedSprite('c04_t03_s01_f01'), null)
   assert.equal(await manifest.ensureInitialized(), false)
 })
+
+test('resolveBoardSheetName and isStandardBoardSpriteKey cover all 10 standard prefixes, non-standard keys, and uninitialized invariant', async () => {
+  const { manifest } = await loadManifestWithSpy()
+
+  assert.equal(manifest.isInitialized(), false)
+
+  const standardCases = [
+    ['tileBase_res01_ver00_theme00_type00_state00_shape00_skin00_frame00', 'tileBase_res01_ver00_json'],
+    ['tileDecoration_res02_ver01_theme00_type00_state00_shape00_skin00_frame00', 'tileDecoration_res02_ver01_json'],
+    ['tileObject_res01_ver01_theme00_type00_state00_shape00_skin00_frame00', 'tileObject_res01_ver01_json'],
+    ['tileBuff_res02_ver00_type0001_state00', 'tileObject_res02_ver00_json'],
+    ['unit_res01_ver01_type00_state00_act00_skin01_frame00', 'unit_res01_ver01_json'],
+    ['unitBuff_res02_ver00_type01_state00', 'unit_res02_ver00_json'],
+    ['unitHp_res01_ver01_type00_state00', 'unit_res01_ver01_json'],
+    ['unitYellowHp_res02_ver01_type00_state00', 'unit_res02_ver01_json'],
+    ['unitPromotion_res01_ver00_type01_state00_skin01', 'unit_res01_ver00_json'],
+    ['unitState_res02_ver00_type01_state00_skin01', 'unit_res02_ver00_json'],
+  ]
+  for (const [key, expectedSheet] of standardCases) {
+    assert.equal(manifest.resolveBoardSheetName(key), expectedSheet, `Unexpected sheet for ${key}`)
+    assert.equal(manifest.isStandardBoardSpriteKey(key), true, `Expected standard board key: ${key}`)
+  }
+
+  const nonStandardKeys = [
+    '',
+    'v00_c03_t99_s01_f00',
+    'v01_c03_t99_s02_f01',
+    'c04_t03_s01_f01',
+    'coHead0000',
+    'bg_001',
+    'tileBase_res01_ver01',
+    'unknownPrefix_res01_ver01_foo',
+  ]
+  for (const key of nonStandardKeys) {
+    assert.equal(manifest.resolveBoardSheetName(key), null, `Expected null sheet for ${key}`)
+    assert.equal(manifest.isStandardBoardSpriteKey(key), false, `Expected non-standard key: ${key}`)
+  }
+
+  // Uninitialized invariant: pure rule alone must not make hasKey/getSheetNameForKey claim a hit
+  const sampleBoardKey = 'unit_res01_ver01_type00_state00_act00_skin01_frame00'
+  assert.equal(manifest.hasKey(sampleBoardKey), false)
+  assert.equal(manifest.getSheetNameForKey(sampleBoardKey), null)
+})
+
+test('slim manifest falls back to board rules, enforces explicit precedence, isolates unregistered sheets, handles dirty keys, and deduplicates preloadSpriteKeys', async () => {
+  const { manifest, warnings } = await loadManifestWithSpy()
+  const slimConfig = {
+    resources: [
+      {
+        name: 'unit_res01_ver01_json',
+        type: 'sheet',
+        url: 'assets/texture/unit/unit_res01_ver01.json',
+        subkeys: 'v01_c03_t99_s02_f01',
+      },
+      {
+        name: 'tileObject_res02_ver00_json',
+        type: 'sheet',
+        url: 'assets/texture/tileObject/tileObject_res02_ver00.json',
+      },
+      {
+        name: 'tileDecoration_res02_ver00_json',
+        type: 'sheet',
+        url: 'assets/texture/tileDecoration/tileDecoration_res02_ver00.json',
+      },
+      {
+        name: 'common_json',
+        type: 'sheet',
+        url: 'assets/texture/common/common.json',
+        subkeys: 'c04_t03_s01_f01,unit_res01_ver01_explicit_override',
+      },
+    ],
+  }
+
+  const { transport, fetchCounts } = createFsTransport({
+    async onFetchJson(url) {
+      if (url.endsWith('default.res.json')) {
+        return slimConfig
+      }
+      return undefined
+    },
+  })
+  manifest.setAssetTransport(transport)
+
+  try {
+    assert.equal(await manifest.ensureInitialized(), true)
+
+    // Standard board keys for registered sheets resolve via rule without explicit subkeys
+    const ruleCases = [
+      ['unit_res01_ver01_type00_state00_act00_skin01_frame00', 'unit_res01_ver01_json'],
+      ['unitHp_res01_ver01_type00_state00', 'unit_res01_ver01_json'],
+      ['tileBuff_res02_ver00_type0001_state00', 'tileObject_res02_ver00_json'],
+      ['tileDecoration_res02_ver00_theme00_type00_state00_shape00_skin00_frame00', 'tileDecoration_res02_ver00_json'],
+    ]
+    for (const [key, expectedSheet] of ruleCases) {
+      assert.equal(manifest.hasKey(key), true, `Expected hasKey true for ${key}`)
+      assert.equal(manifest.getSheetNameForKey(key), expectedSheet)
+      const frame = await manifest.resolveSpriteAsync(key)
+      assert.ok(frame, `Expected resolved frame for ${key}`)
+      assert.equal(frame.kind, 'sheetFrame')
+      assert.equal(frame.sheetName, expectedSheet)
+      assert.equal(Object.isFrozen(frame), true)
+    }
+
+    // Legacy explicit key resolves through explicit subkeys
+    const legacyKey = 'v01_c03_t99_s02_f01'
+    assert.equal(manifest.hasKey(legacyKey), true)
+    assert.equal(manifest.getSheetNameForKey(legacyKey), 'unit_res01_ver01_json')
+    const legacyFrame = await manifest.resolveSpriteAsync(legacyKey)
+    assert.ok(legacyFrame)
+    assert.equal(legacyFrame.kind, 'sheetFrame')
+    assert.equal(legacyFrame.sheetName, 'unit_res01_ver01_json')
+
+    // Explicit subkeys take precedence over dynamic rule
+    assert.equal(manifest.hasKey('unit_res01_ver01_explicit_override'), true)
+    assert.equal(manifest.getSheetNameForKey('unit_res01_ver01_explicit_override'), 'common_json')
+
+    // Unregistered board sheet key returns false/null and warns
+    const unregisteredKey = 'tileBase_res01_ver00_theme00_type00_state00_shape00_skin00_frame00'
+    assert.equal(manifest.hasKey(unregisteredKey), false)
+    assert.equal(manifest.getSheetNameForKey(unregisteredKey), null)
+    const warningsBeforeUnreg = warnings.length
+    assert.equal(await manifest.resolveSpriteAsync(unregisteredKey), null)
+    assert.ok(warnings.length > warningsBeforeUnreg)
+
+    // Dirty key on a registered sheet reports hit via rule, then warns and returns null after sheet load
+    const dirtyKey = 'unit_res01_ver01_nonexistent_frame'
+    assert.equal(manifest.hasKey(dirtyKey), true)
+    assert.equal(manifest.getSheetNameForKey(dirtyKey), 'unit_res01_ver01_json')
+    const warningsBeforeDirty = warnings.length
+    assert.equal(await manifest.resolveSpriteAsync(dirtyKey), null)
+    assert.ok(warnings.length > warningsBeforeDirty)
+
+    // preloadSpriteKeys deduplicates multiple standard board keys targeting tileObject_res02_ver00_json
+    const tileObjKey = 'tileObject_res02_ver00_theme00_type00_state00_shape00_skin00_frame00'
+    const tileBuffKey = 'tileBuff_res02_ver00_type0001_state00'
+    fetchCounts.delete('/virtual/resource/assets/texture/tileObject/tileObject_res02_ver00.json')
+    manifest.resetForTest()
+    manifest.setAssetTransport(transport)
+    assert.equal(await manifest.ensureInitialized(), true)
+    await manifest.preloadSpriteKeys([tileObjKey, tileBuffKey])
+    assert.equal(fetchCounts.get('/virtual/resource/assets/texture/tileObject/tileObject_res02_ver00.json'), 1)
+    assert.equal(manifest.getLoadedSprite(tileObjKey)?.kind, 'sheetFrame')
+    assert.equal(manifest.getLoadedSprite(tileBuffKey)?.kind, 'sheetFrame')
+  } finally {
+    manifest.resetForTest()
+  }
+})

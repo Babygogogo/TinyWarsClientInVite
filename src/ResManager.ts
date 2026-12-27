@@ -2,6 +2,7 @@ import {
     Egret_Res,
     Helpers_AssetLoader,
     Logger,
+    VisualAssets_SpriteManifest,
     type Ui_Types_UiSkin,
     type Ui_Types_UiComponentType,
     type Ui_Types_UiSkinAttrs,
@@ -16,6 +17,7 @@ export interface ResManagerRuntimeAdapter {
     loadConfig                : (url: string, resourceRoot: string) => Promise<void> | null | undefined;
     getResByUrl               : <T = unknown>(url: string) => Promise<T> | null | undefined;
     loadGroup                 : (name: string) => Promise<void> | null | undefined;
+    setDynamicSubkeyResolver? : (resolver: Egret_Res.DynamicSubkeyResolver | null) => void;
 }
 
 const DEFAULT_RES_CONFIG_FILENAME = "default.res.json";
@@ -28,7 +30,15 @@ const _defaultRuntimeAdapter: ResManagerRuntimeAdapter = {
     loadConfig                : (url, resourceRoot) => Egret_Res.loadConfig(url, resourceRoot),
     getResByUrl               : url => Egret_Res.getResByUrl(url),
     loadGroup                 : name => Egret_Res.loadGroup(name),
+    setDynamicSubkeyResolver  : resolver => Egret_Res.getConfig().setDynamicSubkeyResolver(resolver),
 };
+
+function _resolveBoardSubkey(key: string): Egret_Res.DynamicSubkeyResolution | null {
+    const sheetName = VisualAssets_SpriteManifest.resolveBoardSheetName(key);
+    return sheetName != null
+        ? { sheetName : sheetName, subkey : key }
+        : null;
+}
 
 let _runtimeAdapter                : ResManagerRuntimeAdapter = _defaultRuntimeAdapter;
 let _resetGeneration               = 0;
@@ -62,6 +72,7 @@ export function ensureConfigLoaded(): Promise<void> {
             }
             await adapter.loadConfig(DEFAULT_RES_CONFIG_FILENAME, DEFAULT_RES_ROOT);
             if (generation === _resetGeneration) {
+                adapter.setDynamicSubkeyResolver?.(_resolveBoardSubkey);
                 _isConfigLoaded = true;
             }
         } catch (reason) {
@@ -191,6 +202,7 @@ export function setRuntimeAdapterForTest(adapter: Partial<ResManagerRuntimeAdapt
 }
 
 export function resetForTest(): void {
+    const previousAdapter = _runtimeAdapter;
     ++_resetGeneration;
     _runtimeAdapter                = _defaultRuntimeAdapter;
     _isVersionControllerRegistered = false;
@@ -201,6 +213,7 @@ export function resetForTest(): void {
     _legacySkinsPromise            = null;
     _legacyMainGroupPromise        = null;
     _skinDict.clear();
+    previousAdapter.setDynamicSubkeyResolver?.(null);
 }
 
 class VersionController implements Egret_Res.IVersionController {
