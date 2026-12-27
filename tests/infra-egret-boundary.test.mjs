@@ -1,10 +1,58 @@
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import ts from 'typescript'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const FORBIDDEN_GLOBALS = new Set([
+  'CLIENT_VERSION',
+  'GAME_VERSION',
+  'TW_APK_INJECT',
+  'TEXT_INPUT_CONTAINER',
+  'TRANSPARENT_TOUCH_LAYER',
+])
+
+function listReactSourceFiles(dir) {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) return listReactSourceFiles(full)
+    if (entry.name.endsWith('.d.ts')) return []
+    return (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) ? [full] : []
+  })
+}
+
+function findForbiddenGlobalAccesses(sourceFile, rel) {
+  const violations = []
+
+  function scan(node) {
+    if (
+      ts.isPropertyAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && (node.expression.text === 'window' || node.expression.text === 'globalThis')
+      && FORBIDDEN_GLOBALS.has(node.name.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.expression.text}.${node.name.text}`)
+    }
+    if (
+      ts.isElementAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && (node.expression.text === 'window' || node.expression.text === 'globalThis')
+      && ts.isStringLiteral(node.argumentExpression)
+      && FORBIDDEN_GLOBALS.has(node.argumentExpression.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.expression.text}["${node.argumentExpression.text}"]`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
 
 const BOUNDARY_PREFIXES = [
   'src/networks/',
@@ -223,13 +271,6 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
 })
 
 test('business source files never access window/globalThis env or legacy DOM globals directly', () => {
-  const FORBIDDEN_GLOBALS = new Set([
-    'CLIENT_VERSION',
-    'GAME_VERSION',
-    'TW_APK_INJECT',
-    'TEXT_INPUT_CONTAINER',
-    'TRANSPARENT_TOUCH_LAYER',
-  ])
   const ALLOWLIST = new Set([
     'src/helpers/AppEnv.ts',
     'src/global.d.ts',
@@ -240,7 +281,7 @@ test('business source files never access window/globalThis env or legacy DOM glo
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const program = ts.createProgram(parsed.fileNames, parsed.options)
 
-  let scannedFileCount = 0
+  const scannedFiles = new Set()
   let sawAppEnv = false
   const violations = []
 
@@ -252,35 +293,53 @@ test('business source files never access window/globalThis env or legacy DOM glo
       continue
     }
     if (sourceFile.isDeclarationFile || ALLOWLIST.has(rel)) continue
-    ++scannedFileCount
-
-    function scan(node) {
-      if (
-        ts.isPropertyAccessExpression(node)
-        && ts.isIdentifier(node.expression)
-        && (node.expression.text === 'window' || node.expression.text === 'globalThis')
-        && FORBIDDEN_GLOBALS.has(node.name.text)
-      ) {
-        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-        violations.push(`${rel}:${line + 1} -> ${node.expression.text}.${node.name.text}`)
-      }
-      if (
-        ts.isElementAccessExpression(node)
-        && ts.isIdentifier(node.expression)
-        && (node.expression.text === 'window' || node.expression.text === 'globalThis')
-        && ts.isStringLiteral(node.argumentExpression)
-        && FORBIDDEN_GLOBALS.has(node.argumentExpression.text)
-      ) {
-        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-        violations.push(`${rel}:${line + 1} -> ${node.expression.text}["${node.argumentExpression.text}"]`)
-      }
-      ts.forEachChild(node, scan)
-    }
-
-    scan(sourceFile)
+    scannedFiles.add(rel)
+    violations.push(...findForbiddenGlobalAccesses(sourceFile, rel))
   }
 
-  assert.ok(scannedFileCount > 500, `Expected >500 scanned src files, got ${scannedFileCount}`)
+  for (const file of listReactSourceFiles(path.join(root, 'src', 'react'))) {
+    const rel = toPosixRelative(file)
+    if (scannedFiles.has(rel) || ALLOWLIST.has(rel)) continue
+    scannedFiles.add(rel)
+    const scriptKind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
+    violations.push(...findForbiddenGlobalAccesses(sourceFile, rel))
+  }
+
+  assert.ok(scannedFiles.size > 500, `Expected >500 scanned src files, got ${scannedFiles.size}`)
   assert.equal(sawAppEnv, true, 'Expected src/helpers/AppEnv.ts in TS program')
   assert.deepEqual(violations, [], `Direct global env/DOM accesses found:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenGlobalAccesses catches forbidden globals in synthetic src/react TSX and allows Helpers_AppEnv', () => {
+  const sampleFile = path.join(root, 'src', 'react', 'Sample.tsx')
+  const badSource = `
+export function Bad() {
+  const a = window.CLIENT_VERSION;
+  const b = window.GAME_VERSION;
+  const c = window.TW_APK_INJECT;
+  const d = window.TEXT_INPUT_CONTAINER;
+  const e = window.TRANSPARENT_TOUCH_LAYER;
+  const f = globalThis["GAME_VERSION"];
+  return <div>{a}{b}{c}{d}{e}{f}</div>;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const badViolations = findForbiddenGlobalAccesses(badSf, 'src/react/Sample.tsx')
+  assert.equal(badViolations.length, 6)
+  assert.match(badViolations.join('\n'), /window\.CLIENT_VERSION/)
+  assert.match(badViolations.join('\n'), /window\.GAME_VERSION/)
+  assert.match(badViolations.join('\n'), /window\.TW_APK_INJECT/)
+  assert.match(badViolations.join('\n'), /window\.TEXT_INPUT_CONTAINER/)
+  assert.match(badViolations.join('\n'), /window\.TRANSPARENT_TOUCH_LAYER/)
+  assert.match(badViolations.join('\n'), /globalThis\["GAME_VERSION"\]/)
+
+  const goodSource = `
+import { Helpers_AppEnv } from "../internal.ts";
+export function Good() {
+  return <div>{Helpers_AppEnv.getGameVersion()}</div>;
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  assert.deepEqual(findForbiddenGlobalAccesses(goodSf, 'src/react/Sample.tsx'), [])
 })

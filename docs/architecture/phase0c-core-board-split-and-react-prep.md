@@ -597,3 +597,38 @@ Phase 4 结束时将 `AGENTS.md` 中的“dual barrels”规范更新为“tri-b
    - 进入任意战局（单人沙盒/回放/多人）棋盘正常挂载、操作与对象池回收无报错；
    - 打开全屏交互式地图预览（`MapPreviewHost`）并旋转/缩放正常；
    - 聚焦输入框验证 `#TextInputContainer`（`DomHost.getTextInputContainer()`）正常工作且控制台零报错。
+
+---
+
+### Phase 4 验收记录（2026-12-27）
+
+- **前置基线提交**：Phase 1 `809df8df`、Phase 2 `3841bc5b`、Phase 3 `bfa00176`（均已落地，`tests/helpers/load-modules.mjs` 的 `loadBoardInternalModules`、`tests/app-env.test.mjs`、`tests/board-view-factory.test.mjs`、`tests/panel-open-data-map.test.mjs` 及第 7.1 节受影响测试均已就位）。
+- **Phase 4 落地文件**：
+  - [tests/internal-modules.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/internal-modules.test.mjs)：升级 `src/react/**/*.{ts,tsx}` 免登记/禁用三层 Barrel、仅静态导入 `src/react/**` / `src/internal.ts` / `src/proto/**` / 裸 npm 包、零 `Egret_*` 标识符、允许按需动态 `import("../internalBoard.ts")` / `import("../internalLegacy.ts")` 校验，补充 Core/Board/Legacy 禁止静态导入 `.tsx` 与非空转正/反例单测。
+  - [tests/infra-egret-boundary.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/infra-egret-boundary.test.mjs)：扩展 `window` / `globalThis` 全局变量禁令扫描磁盘上的 `src/react/**/*.{ts,tsx}`（含 `.tsx`），并补充非空转单测。
+  - [eslint.config.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/eslint.config.ts)：扩展匹配至 `tsx`，新增 `src/react/**/*.{ts,tsx}` 独立分区关闭 `indent`、`key-spacing`、`object-shorthand`、`object-curly-newline`、`object-property-newline`（老代码规则零变动）。
+  - [vite.config.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/vite.config.ts)：采用 Vite `8.3.4`（Rolldown）原生 `build.rolldownOptions.output.codeSplitting.groups`，从三层 Barrel 自动派生 `core`（priority `30`，含 `src/proto/`）、`board`（priority `20`）、`legacy`（priority `10`）分组。
+  - [AGENTS.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/AGENTS.md) 与 [.agents/skills/tinywars-local-dev/SKILL.md](file:///d:/Project/TinyWars/TinyWarsClientInVite/.agents/skills/tinywars-local-dev/SKILL.md)：更新为三层 Barrel、`loadBoardInternalModules()` 与 `src/react/` 规范说明。
+- **全量自动化验证**：
+  - `npm run check` (`tsc --noEmit`)：exit `0`。
+  - `npm test`：**725 / 725 pass**（0 fail / 0 skipped）。
+  - `npm run testEgretCircleRef`：**7 / 7 pass**。
+  - ESLint：7 个目标文件（`AppEnv.ts`、`BoardViewFactory.ts`、`PanelOpenDataMap.ts`、`BoardRuntime.ts`、`DomHost.ts`、`eslint.config.ts`、`vite.config.ts`）exit `0`；分区 stdin 校验 `src/react/Demo.tsx`（2 空格缩进 + 对象简写 + JSX）exit `0`，`src/Outside.ts` exit `1`（5 errors，含 `indent`、`object-shorthand`、`key-spacing`）。
+- **生产构建与分包审计**（`npm run build`，Vite `8.3.4`，耗时 `1.30s`，零弃用告警、零循环 chunk 告警）：
+  - `dist/assets/rolldown-runtime-XKyaHtl9.js`（`726 B`）：static `[]`。
+  - `dist/assets/core-DveHFmNm.js`（`5,771,207 B` / `gzip 817.35 kB`）：static `['./rolldown-runtime-XKyaHtl9.js']`。
+  - `dist/assets/board-D-hoB9U4.js`（`457,160 B` / `gzip 122.69 kB`）：static `['./core-DveHFmNm.js']`（含 `DisplayObjectContainer`，不含 `GamePanels_Dict` / `UiPanel`）。
+  - `dist/assets/legacy-jiuIyw26.js`（`2,726,553 B` / `gzip 404.10 kB`）：static `['./rolldown-runtime-XKyaHtl9.js', './core-DveHFmNm.js', './board-D-hoB9U4.js']`。
+  - `dist/assets/index-BGoreNDm.js`（`3,051 B` / `gzip 1.47 kB`）：static `[]`，仅通过动态 `import('./legacy-jiuIyw26.js')` 引导。
+  - `core` 产物零 Egret/Board/Legacy 实现代码：`DisplayObjectContainer` / `WebGLRenderContext` / `WebTouchHandler` / `Stages_EgretHost` / `GamePanels_Dict` / `UiZoomableMap` / `Egret_Egret` / `Egret_Web` / `TileViewPool` / `UnitViewPool` 均为 `0`（仅存 `ClientErrorCode.StageManager_AddLayer_*` 枚举字符串、`BoardViewFactory` 报错提示字符串 `"Stages_BoardRuntime.install()"` 及 `Stages_DomHost` CSS 类名字符串 `"egret-player"`）。
+  - `dist/index.html` 完整保留 `window.CLIENT_VERSION = "DEVELOP";`、`window.GAME_VERSION = "Legacy";` 与 `<title>TinyWars</title>`（兼容 `utils/publisher/index.js`）。
+- **真实浏览器冒烟验收**（`chrome-devtools-local` MCP）：
+  - **Dev (`http://127.0.0.1:5173/` + 本地 `Twgs.MainServer` `ws://127.0.0.1:4000` / MySQL `3306`)**：
+    1. **登录 / 大厅 / 版本切换**：`#outLoadingLayer` 正常移除，`Helpers_AppEnv` 返回 `DEVELOP` / `Legacy`，`Stages_BoardRuntime.isInstalled() === true`，`UiBridges_BoardViewFactory.hasFactory() === true`，`GamePanels_Dict` 含 `362` 个面板；`CommonChangeVersionPanel` 正常打开（5 项、当前选中 `Legacy`）并关闭；游客登录（`userId=1000017`）成功进入大厅，`LobbyPanel` / `LobbyTopPanel` / `LobbyTopRightPanel` / `LobbyBottomPanel` 均正常打开。
+    2. **输入框挂载**：`Stages_DomHost.getTextInputContainer() === document.getElementById("TextInputContainer")`，聚焦 `UserLoginPanel` 账号输入框后 `<input>` 正确挂载至 `#TextInputContainer` 且输入事件同步更新组件文本 `"phase0c_smoke"`。
+    3. **战局挂载与对象池回收**：进入 20×15（300 格）`MeWar` 确认 `WarView`/`FieldView`/`TileMapView`/`UnitMapView` 均为具体 Egret 实例、`isBoardActive === true`、`rotateBoardClockwise90` (`0 -> 1`) 与 `resetBoardViewTransform` (`1 -> 0`) 正常；退出回大厅后 `TileViewPool` (`_acquiredViews: 302 -> 2`, `_availableViews: 0 -> 300`) 与 `UnitViewPool` (`_acquiredViews: 1 -> 0`, `_availableViews: 0 -> 1`) 正确回收，`isBoardActive === false`。
+    4. **全屏地图预览**：以真实 `await war.serializeForMap()` 与 `war._gameConfig` 调用 `UiBridges_MapPreviewBridge.open`，确认 `isOpen: true, isReady: true, isMapPreviewActive: true`，`rotateClockwise90()` (`0 -> 1`)、`resetTransform()` (`1 -> 0`) 与 `close()` (`isOpen: false, isMapPreviewActive: false`) 均正常。
+    5. **控制台检查**：除重定向前预期的 `wss://ws_legacy.tinywars.online/` 握手失败与一次测试脚本误传普通对象引发的 `TypeError` 外，业务链路零未捕获异常。
+  - **Production Preview (`http://127.0.0.1:4173/`)**：
+    - `index-BGoreNDm.js`、`legacy-jiuIyw26.js`、`rolldown-runtime-XKyaHtl9.js`、`core-DveHFmNm.js`、`board-D-hoB9U4.js` 全部 HTTP `200` 加载；`#outLoadingLayer` 正常移除、Canvas 与 `#TextInputContainer`/`#tw-ui-root`/`#tw-modal-root` 就绪、`BroadcastPanel`/`UserLoginPanel`/`UserLoginBackgroundPanel` 正常打开并经截图肉眼确认 UI 完整（显示 `Classic` / `v.DEVELOP`）；零 TDZ 或运行时异常（仅预期生产 WSS 握手报错）。
+- **清理与卫生**：已关闭测试标签页并停止 `vite`、`vite preview`、`Twgs.MainServer` 后台进程；未在仓库内遗留任何临时文件（本次冒烟会话复用/产生 1 条本地开发库游客会话记录 `userId=1000017`）；未执行 `git stage` / `git commit`。

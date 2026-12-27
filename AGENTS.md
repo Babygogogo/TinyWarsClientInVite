@@ -13,9 +13,11 @@
 - **Git & docs hygiene**: Inspect touched worktrees before editing and preserve unrelated staged/unstaged changes. Never edit root `README.md` or stage/commit unless explicitly requested. Keep temporary scripts, snapshots, and harnesses outside all repos and delete task-created temp files after validation. Update `AGENTS.md` or `.agents/skills/` when architecture or pipelines change.
 
 ## Client Conventions
-- Application implementation imports use the dual barrels (export order is significant in both: eager dependencies precede consumers), enforced by `tests/internal-modules.test.mjs`:
-  - Core and board modules import only from `src/internal.ts` (never `src/internalLegacy.ts`, including `import type`).
-  - Legacy UI panels, widgets, and shell modules import only from `src/internalLegacy.ts` (which starts with `export * from "./internal.ts";`). Never add new legacy panels or widgets back into `src/internal.ts`.
+- Application implementation imports use the tri-barrels (`Core ← Board ← Legacy`; export order is significant in all three: eager dependencies precede consumers), enforced by `tests/internal-modules.test.mjs`:
+  - Core modules import only from `src/internal.ts` (never `src/internalBoard.ts` or `src/internalLegacy.ts`, including `import type`).
+  - Board modules (Egret, stage hosts, base UI, board views/pools) import only from `src/internalBoard.ts` (starts with `export * from "./internal.ts";`; never `src/internalLegacy.ts`).
+  - Legacy UI panels, widgets, and shell modules import only from `src/internalLegacy.ts` (starts with `export * from "./internalBoard.ts";`). Never add legacy panels or widgets back into `src/internal.ts` or `src/internalBoard.ts`.
+  - Future React modules under `src/react/**/*.{ts,tsx}` are exempt from (and forbidden inside) all three barrels: they use standard ESM, may statically import only `src/react/**`, `src/internal.ts`, `src/proto/**`, or bare npm packages, must contain zero `Egret_*` identifiers, and may use dynamic `import("../internalBoard.ts")` / `import("../internalLegacy.ts")` for lazy bootstrap.
 - Never hand-edit `src/assets/resource/AllSkins.json`. To modify a client UI skin, locate the target `.exml` path via `src/gamePanels/Dict.ts` (or `Ui_Utils_UiSkinHelpers.loadSkinByPath` for non-panel pages/renderers), edit the corresponding file under `../TinyWarsExternals/utils/UiSkinGenerator/resource/skins/`, and run `../TinyWarsExternals/utils/UiSkinGenerator/publish.bat` to regenerate `src/assets/resource/AllSkins.json`.
 - Verify changes with `npm run check` (`tsc --noEmit`) and focused tests (`node --experimental-vm-modules --test tests/<file>.test.mjs`).
 

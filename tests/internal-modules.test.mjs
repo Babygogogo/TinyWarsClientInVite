@@ -12,18 +12,120 @@ const internalBoardFile = path.join(sourceDirectory, "internalBoard.ts");
 const internalLegacyFile = path.join(sourceDirectory, "internalLegacy.ts");
 const mainFile = path.join(sourceDirectory, "Main.ts");
 const protoDirectory = path.join(sourceDirectory, "proto") + path.sep;
+const protoDirectoryBare = path.join(sourceDirectory, "proto");
+const reactDirectory = path.join(sourceDirectory, "react") + path.sep;
+const reactDirectoryBare = path.join(sourceDirectory, "react");
+const REACT_CODE_EXTENSIONS = new Set(["", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+
+function stripQueryAndHash(specifier) {
+    const queryIndex = specifier.indexOf("?");
+    const hashIndex = specifier.indexOf("#");
+    let end = specifier.length;
+    if (queryIndex >= 0 && queryIndex < end) {
+        end = queryIndex;
+    }
+    if (hashIndex >= 0 && hashIndex < end) {
+        end = hashIndex;
+    }
+    return specifier.slice(0, end);
+}
 
 function filesIn(directory) {
     return readdirSync(directory, { withFileTypes : true }).flatMap(entry => {
-        if (entry.name === "proto") {
-            return [];
-        }
         const filename = path.join(directory, entry.name);
         if (entry.isDirectory()) {
+            if (filename === protoDirectoryBare || filename === reactDirectoryBare) {
+                return [];
+            }
             return filesIn(filename);
         }
         return filename.endsWith(".ts") ? [filename] : [];
     });
+}
+
+function reactFilesIn(directory) {
+    if (!existsSync(directory)) {
+        return [];
+    }
+    return readdirSync(directory, { withFileTypes : true }).flatMap(entry => {
+        const filename = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            return reactFilesIn(filename);
+        }
+        if (filename.endsWith(".d.ts")) {
+            return [];
+        }
+        return (filename.endsWith(".ts") || filename.endsWith(".tsx")) ? [filename] : [];
+    });
+}
+
+function validateReactModuleSource(filePath, sourceText) {
+    const scriptKind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    const source = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, scriptKind);
+    const violations = [];
+
+    for (const statement of source.statements) {
+        if ((!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) || !statement.moduleSpecifier) {
+            continue;
+        }
+        if (!ts.isStringLiteral(statement.moduleSpecifier)) {
+            continue;
+        }
+        const specifier = statement.moduleSpecifier.text;
+        if (!specifier.startsWith(".")) {
+            continue;
+        }
+        const cleanSpecifier = stripQueryAndHash(specifier);
+        const resolved = path.resolve(path.dirname(filePath), cleanSpecifier);
+        if (resolved === internalBoardFile) {
+            violations.push(`${filePath}: forbidden static import/export of internalBoard.ts (${specifier})`);
+            continue;
+        }
+        if (resolved === internalLegacyFile) {
+            violations.push(`${filePath}: forbidden static import/export of internalLegacy.ts (${specifier})`);
+            continue;
+        }
+        if (REACT_CODE_EXTENSIONS.has(path.extname(resolved).toLowerCase())) {
+            const isAllowed = resolved === internalFile
+                || resolved.startsWith(reactDirectory)
+                || resolved.startsWith(protoDirectory);
+            if (!isAllowed) {
+                violations.push(`${filePath}: src/react module may only statically import internal.ts, src/react/**, proto/**, or bare packages (${specifier})`);
+            }
+        }
+    }
+
+    function scan(node) {
+        if (
+            ts.isCallExpression(node)
+            && node.expression.kind === ts.SyntaxKind.ImportKeyword
+            && node.arguments.length > 0
+            && ts.isStringLiteral(node.arguments[0])
+        ) {
+            const specifier = node.arguments[0].text;
+            if (specifier.startsWith(".")) {
+                const resolved = path.resolve(path.dirname(filePath), stripQueryAndHash(specifier));
+                const isAllowed = resolved === internalBoardFile
+                    || resolved === internalLegacyFile
+                    || resolved === internalFile
+                    || resolved.startsWith(reactDirectory)
+                    || resolved.startsWith(protoDirectory);
+                if (!isAllowed) {
+                    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+                    violations.push(`${filePath}:${line}: forbidden dynamic import bypassing barrels (${specifier})`);
+                }
+            }
+        }
+
+        if (ts.isIdentifier(node) && node.text.startsWith("Egret_")) {
+            const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+            violations.push(`${filePath}:${line}: forbidden Egret_* identifier (${node.text})`);
+        }
+        ts.forEachChild(node, scan);
+    }
+
+    scan(source);
+    return violations;
 }
 
 function assertNamespaceExportStatement(statement, label) {
@@ -157,12 +259,15 @@ test("tri-barrels cleanly partition all implementation modules without overlap o
     }
 
     for (const file of coreFiles) {
+        assert.equal(file.startsWith(reactDirectory), false, `src/react module must not be registered in internal.ts: ${file}`);
         assert.ok(expectedFiles.has(file), `Stale or unexpected entry in internal.ts: ${file}`);
     }
     for (const file of boardFiles) {
+        assert.equal(file.startsWith(reactDirectory), false, `src/react module must not be registered in internalBoard.ts: ${file}`);
         assert.ok(expectedFiles.has(file), `Stale or unexpected entry in internalBoard.ts: ${file}`);
     }
     for (const file of legacyFiles) {
+        assert.equal(file.startsWith(reactDirectory), false, `src/react module must not be registered in internalLegacy.ts: ${file}`);
         assert.ok(expectedFiles.has(file), `Stale or unexpected entry in internalLegacy.ts: ${file}`);
     }
 });
@@ -179,7 +284,7 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
                 continue;
             }
             const specifier = node.moduleSpecifier.text;
-            if (!specifier.endsWith(".ts")) {
+            if (!specifier.endsWith(".ts") && !specifier.endsWith(".tsx")) {
                 continue;
             }
             const dependency = path.resolve(path.dirname(file), specifier);
@@ -237,7 +342,7 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
                 continue;
             }
             const specifier = node.moduleSpecifier.text;
-            if (!specifier.endsWith(".ts")) {
+            if (!specifier.endsWith(".ts") && !specifier.endsWith(".tsx")) {
                 continue;
             }
             const dependency = path.resolve(path.dirname(file), specifier);
@@ -284,7 +389,7 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
                 continue;
             }
             const specifier = node.moduleSpecifier.text;
-            if (!specifier.endsWith(".ts")) {
+            if (!specifier.endsWith(".ts") && !specifier.endsWith(".tsx")) {
                 continue;
             }
             const dependency = path.resolve(path.dirname(file), specifier);
@@ -330,6 +435,76 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
 
     assert.equal(existsSync(path.join(sourceDirectory, "gameHelpers", "GhFactory.ts")), false);
     assert.equal(existsSync(path.join(sourceDirectory, "ui", "utils", "UiFactory.ts")), false);
+});
+
+test("src/react boundary rules exempt files from barrels and enforce Core-only static imports and zero Egret_* references", () => {
+    const violations = [];
+    for (const file of reactFilesIn(reactDirectoryBare)) {
+        violations.push(...validateReactModuleSource(file, readFileSync(file, "utf8")));
+    }
+    assert.deepEqual(violations, [], `Unexpected src/react boundary violations:\n${violations.join("\n")}`);
+
+    const samplePath = path.join(reactDirectoryBare, "AppShell.tsx");
+    const validSample = `
+import React from "react";
+import { Helpers_AppEnv, type UiBridges_PanelOpenDataMap } from "../internal.ts";
+import { Button } from "./components/Button.tsx";
+import type { CommonProto } from "../proto/schema/CommonProto.ts";
+import icon from "../assets/foo.png";
+
+export async function loadLazy() {
+    const { Stages_BoardRuntime } = await import("../internalBoard.ts");
+    const { UiBridges_LegacyUiShell } = await import("../internalLegacy.ts");
+    const page = await import("./LazyPage.tsx");
+    return { Stages_BoardRuntime, UiBridges_LegacyUiShell, page, icon };
+}
+
+export function AppShell(props: { data?: UiBridges_PanelOpenDataMap.KnownPanelId; proto?: CommonProto.IUserBriefInfo }) {
+    void Helpers_AppEnv.getGameVersion();
+    void props;
+    return <div className="x"><Button /></div>;
+}
+`;
+    assert.deepEqual(validateReactModuleSource(samplePath, validSample), []);
+
+    const invalidCases = [
+        {
+            name : "static import from internalBoard.ts",
+            code : `import { Stages_BoardRuntime } from "../internalBoard.ts"; void Stages_BoardRuntime;`,
+        },
+        {
+            name : "static type import from internalLegacy.ts",
+            code : `import type { GamePanels_Dict } from "../internalLegacy.ts"; export type T = typeof GamePanels_Dict;`,
+        },
+        {
+            name : "static re-export from internalBoard.ts",
+            code : `export * from "../internalBoard.ts";`,
+        },
+        {
+            name : "static import bypassing Core barrel",
+            code : `import { War } from "../baseWar/model/War.ts"; void War;`,
+        },
+        {
+            name : "dynamic import bypassing Board barrel",
+            code : `export const load = () => import("../stages/EgretHost.ts");`,
+        },
+        {
+            name : "destructured Egret_Egret identifier",
+            code : `export async function f() { const { Egret_Egret } = await import("../internalBoard.ts"); return Egret_Egret; }`,
+        },
+        {
+            name : "property access board.Egret_Web",
+            code : `export async function f() { const board = await import("../internalBoard.ts"); void board.Egret_Web; }`,
+        },
+    ];
+
+    for (const testCase of invalidCases) {
+        const caseViolations = validateReactModuleSource(samplePath, testCase.code);
+        assert.ok(
+            caseViolations.length > 0,
+            `Expected src/react boundary violation for "${testCase.name}", got 0`,
+        );
+    }
 });
 
 test("tile modules expose concrete classes without the removed interfaces", () => {

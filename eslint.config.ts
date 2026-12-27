@@ -6,7 +6,7 @@ import stylistic from '@stylistic/eslint-plugin';
 
 export default defineConfig([
     {
-        files   : ["**/*.{js,mjs,cjs,ts,mts,cts}"],
+        files   : ["**/*.{js,mjs,cjs,ts,mts,cts,tsx}"],
         plugins : {
             js           : js,
             "@stylistic" : stylistic,
@@ -51,6 +51,16 @@ export default defineConfig([
             'max-statements-per-line' : ['error', {
                 'max' : 1,
             }],
+        },
+    },
+    {
+        files : ["src/react/**/*.{ts,tsx}"],
+        rules : {
+            "indent"                  : "off",
+            "key-spacing"             : "off",
+            "object-shorthand"        : "off",
+            "object-curly-newline"    : "off",
+            "object-property-newline" : "off",
         },
     },
 ]);
