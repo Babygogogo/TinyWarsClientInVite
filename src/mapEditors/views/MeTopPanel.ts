@@ -8,12 +8,12 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
+    AppSessions_MeEditorStore,
     AuxiliaryTypes_ChatToTarget,
     FloatText,
     ForceSkins_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Helpers_Collection,
     Helpers_Compatibility,
     Helpers_Misc,
     Lang_TextType,
@@ -37,8 +37,6 @@ import {
     Units_UnitViewPool,
     Users_Model,
 } from "../../internalLegacy.ts";
-
-const MaxLengthForListRecent = 30;
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -118,6 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _unitView                               : Units_UnitView.UnitView | undefined;
     private _tileView                               : Tiles_TileViewBox.TileViewBox | undefined;
     private _unsubscribeHover                       : (() => void) | null = null;
+    private _unsubscribeRecentBrushes               : (() => void) | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -189,10 +188,13 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     protected override async _doApplyOpenData(): Promise<void> {
         this._subscribeHover();
+        this._subscribeRecentBrushes();
         this._updateView();
+        await this._syncListRecent(AppSessions_MeEditorStore.getSnapshot().recentBrushes);
     }
     protected override async _onClosed(): Promise<void> {
         this._clearHoverSubscription();
+        this._clearRecentBrushesSubscription();
 
         if (this._unitView) {
             const view = this._unitView;
@@ -238,6 +240,20 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._unsubscribeHover = null;
         unsubscribe?.();
     }
+    private _subscribeRecentBrushes(): void {
+        this._clearRecentBrushesSubscription();
+        this._unsubscribeRecentBrushes = AppSessions_MeEditorStore.subscribeSelector(
+            snapshot => snapshot.recentBrushes,
+            recentBrushes => {
+                void this._syncListRecent(recentBrushes);
+            },
+        );
+    }
+    private _clearRecentBrushesSubscription(): void {
+        const unsubscribe = this._unsubscribeRecentBrushes;
+        this._unsubscribeRecentBrushes = null;
+        unsubscribe?.();
+    }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     // Callbacks.
@@ -245,87 +261,57 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyLanguageChanged(): void  {
         this._updateComponentsForLanguage();
     }
-    private async _onNotifyMeDrawerModeChanged(): Promise<void> {
+    private _onNotifyMeDrawerModeChanged(): void {
         this._updateGroupRight();
-
-        const war       = this._getWar();
-        const drawer    = war.getDrawer();
-        const mode      = drawer.getMode();
-        const list      = this._listRecent;
-        const dataArray = Helpers_Collection.getNonNullElements(list.getBoundDataArray() ?? []);
-        if (mode === MapEditors_Constants.DrawerMode.DrawTileBase) {
-            const dataForDrawTileBase   = Helpers_Misc.getExisted(drawer.getDrawTargetTileBaseData());
-            const newDataArray          = dataArray?.filter(v => {
-                const existingData = v?.dataForDrawTileBase;
-                return (existingData == null) || (existingData.baseType !== dataForDrawTileBase.baseType) || (existingData.shapeId !== dataForDrawTileBase.shapeId);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : dataForDrawTileBase,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawTileDecoration) {
-            const dataForDrawTileDecoration = Helpers_Misc.getExisted(drawer.getDrawTargetTileDecorationData());
-            const newDataArray              = dataArray?.filter(v => {
-                const existingData  = v.dataForDrawTileDecoration;
-                return (existingData == null) || (existingData.decorationType !== dataForDrawTileDecoration.decorationType) || (existingData.shapeId !== dataForDrawTileDecoration.shapeId);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : dataForDrawTileDecoration,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawTileObject) {
-            const dataForDrawTileObject = Helpers_Misc.getExisted(drawer.getDrawTargetTileObjectData());
-            const newDataArray          = dataArray?.filter(v => {
-                const existingData = v.dataForDrawTileObject;
-                return (existingData == null)
-                    || (existingData.objectType !== dataForDrawTileObject.objectType)
-                    || (existingData.shapeId !== dataForDrawTileObject.shapeId)
-                    || (existingData.playerIndex !== dataForDrawTileObject.playerIndex);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : dataForDrawTileObject,
-                dataForDrawUnit           : null,
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
-
-        } else if (mode === MapEditors_Constants.DrawerMode.DrawUnit) {
-            const targetUnit    = Helpers_Misc.getExisted(drawer.getDrawTargetUnit());
-            const unitType      = targetUnit.getUnitTypeId();
-            const playerIndex   = targetUnit.getPlayerIndex();
-            const newDataArray  = dataArray?.filter(v => {
-                const existingData = v.dataForDrawUnit;
-                return (existingData == null) || (existingData.playerIndex !== playerIndex) || (existingData.unitType !== unitType);
-            });
-            newDataArray.splice(0, 0, {
-                war                       : war,
-                dataForDrawTileBase       : null,
-                dataForDrawTileDecoration : null,
-                dataForDrawTileObject     : null,
-                dataForDrawUnit           : { playerIndex : playerIndex, unitType : unitType },
-                panel                     : this,
-            });
-            newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
-            await list.bindData(newDataArray);
+    }
+    private async _syncListRecent(recentBrushes: readonly AppSessions_MeEditorStore.MeRecentBrushEntry[]): Promise<void> {
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            await this._listRecent.removeAllItems();
+            return;
         }
+
+        const dataArray: DataForRecentRenderer[] = recentBrushes.map(brush => {
+            if (brush.kind === "tileBase") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : { baseType : brush.baseType, shapeId : brush.shapeId },
+                    dataForDrawTileDecoration : null,
+                    dataForDrawTileObject     : null,
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            if (brush.kind === "tileDecoration") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : null,
+                    dataForDrawTileDecoration : { decorationType : brush.decorationType, shapeId : brush.shapeId },
+                    dataForDrawTileObject     : null,
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            if (brush.kind === "tileObject") {
+                return {
+                    war                       : war,
+                    dataForDrawTileBase       : null,
+                    dataForDrawTileDecoration : null,
+                    dataForDrawTileObject     : { objectType : brush.objectType, shapeId : brush.shapeId, playerIndex : brush.playerIndex },
+                    dataForDrawUnit           : null,
+                    panel                     : this,
+                };
+            }
+            return {
+                war                       : war,
+                dataForDrawTileBase       : null,
+                dataForDrawTileDecoration : null,
+                dataForDrawTileObject     : null,
+                dataForDrawUnit           : { playerIndex : brush.playerIndex, unitType : brush.unitType },
+                panel                     : this,
+            };
+        });
+        await this._listRecent.bindData(dataArray);
     }
     private _onNotifyMeAutoAdjustToggleVisibilityChanged(): void {
         this._updateGroupAutoAdjust();

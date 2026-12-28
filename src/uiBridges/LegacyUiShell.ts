@@ -84,6 +84,8 @@ export function uninstallForTest(): void {
     _releaseRenderLease = null;
     releaseRenderLease?.();
 
+    BaseWar_View_BwWarHudCoordinator.uninstallForTest();
+
     AppSessions_LocalSettingsController.setStageScaleApplier(null);
 
     Stages_BoardRuntime.uninstallForTest();

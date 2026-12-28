@@ -637,6 +637,7 @@ test("GamePanels_Manager.triggerTopLegacyModalBack respects inverted DisplayLaye
 });
 
 test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, cleanup, and no-DOM error rethrow", async () => {
+    let coordinatorUninstallCount = 0;
     const internal = {
         Graphics_Constants : { DisplayLayerId : { Bottom : 9, Scene : 8, Hud1 : 6, Notify0 : 3, Notify1 : 2 } },
         Utils_ClientErrorCode : {
@@ -660,7 +661,12 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
         Logger                 : { warn() {}, error() {} },
         LocalData_Storage      : { getStageScale : () => 100 },
         AppSessions_LocalSettingsController : { setStageScaleApplier() {} },
-        BaseWar_View_BwWarHudCoordinator    : { init() {} },
+        BaseWar_View_BwWarHudCoordinator    : {
+            init() {},
+            uninstallForTest() {
+                ++coordinatorUninstallCount;
+            },
+        },
         Ui_Utils_UiSizerHelpers             : { init() {} },
         UiBridges_LegacyUiBridgeAdapter     : { install() {} },
         UiBridges_LegacyScenePanelSync      : { install : () => () => {} },
@@ -809,6 +815,7 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
 
     // Uninstall releases lease (canvas hidden), clears report & exemptions, uninstalls DomHost.
     shell.uninstallForTest();
+    assert.equal(coordinatorUninstallCount, 1);
     assert.equal(registeredLegacyModalBackHandler, null);
     assert.equal(legacyModalBackReleaseCount, 1);
     assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);

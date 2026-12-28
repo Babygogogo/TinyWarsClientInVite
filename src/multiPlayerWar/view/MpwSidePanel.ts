@@ -4,6 +4,7 @@ import {
     ActionPlanners_States_Idle,
     ActionPlanners_States_RequestingPlayerEndTurn,
     ActionPlanners_States_RequestingPlayerUseCoActiveSkill,
+    BaseWar_Model_BwHudHelpers,
     Cos_Constants,
     CoSkills_Constants,
     FloatText,
@@ -26,7 +27,6 @@ import {
     Ui_Utils_UiSkinHelpers,
     Units_Constants,
     Users_Model,
-    type BaseWar_Model_War,
     type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -36,8 +36,6 @@ import {
     type Ui_Interfaces_IUiScroller,
 } from "../../internalLegacy.ts";
 
-import type { TaskObjective } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjective.ts";
-import type { TaskObjectiveState } from "../../proto/schema/CommonProto/TaskObjectives/TaskObjectiveState.ts";
 import { WoContainer } from "../../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 
 let _showTaskObjective = false;
@@ -384,10 +382,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const allTaskObjectiveArray = war.getInstanceWarRule().getTaskObjectiveFullData()?.getTaskObjectiveArray() ?? [];
-        const stateArray            = war.getTaskObjectiveManager().getStateArray();
-        const mainDataArray         = getDataArrayForTaskObjectiveRenderer(war, allTaskObjectiveArray, stateArray, true);
-        const subDataArray          = getDataArrayForTaskObjectiveRenderer(war, allTaskObjectiveArray, stateArray, false);
+        const mainDataArray = BaseWar_Model_BwHudHelpers.getVisibleTaskObjectives(war, true);
+        const subDataArray  = BaseWar_Model_BwHudHelpers.getVisibleTaskObjectives(war, false);
         if (mainDataArray.length + subDataArray.length <= 0) {
             btnTaskObjective.setIsVisible(false);
             groupWindow.setIsVisible(false);
@@ -683,35 +679,18 @@ function createLabelForTaskObjectiveCategory(text: string): Ui_Interfaces_IUiLab
     label.setTextColor(0xC9D3DF);
     return label;
 }
-function createTaskObjectiveRenderer(data: DataForTaskObjectiveRenderer): TaskObjectiveRenderer {
+function createTaskObjectiveRenderer(data: BaseWar_Model_BwHudHelpers.VisibleTaskObjectiveItem): TaskObjectiveRenderer {
     const renderer = new TaskObjectiveRenderer();
     renderer.setData(data);
     return renderer;
 }
-function getDataArrayForTaskObjectiveRenderer(war: BaseWar_Model_War.War, allTaskObjectiveArray: TaskObjective[], stateArray: TaskObjectiveState[], isMain: boolean): DataForTaskObjectiveRenderer[] {
-    const dataArray: DataForTaskObjectiveRenderer[] = [];
-    for (const taskObjective of allTaskObjectiveArray.filter(v => isMain === !!v.getIsMain())) {
-        const objectiveId = taskObjective.getObjectiveId();
-        if (!stateArray.find(v => (v.getObjectiveId()) === objectiveId)?.getIsHidden()) {
-            dataArray.push({
-                war           : war,
-                taskObjective : taskObjective,
-            });
-        }
-    }
-    return dataArray;
-}
 
-interface DataForTaskObjectiveRenderer {
-    taskObjective   : TaskObjective;
-    war             : BaseWar_Model_War.War;
-}
 class TaskObjectiveRenderer extends Ui_Components_UiContainer.UiContainer {
     private readonly _groupCompleted!   : Ui_Interfaces_IUiContainer.IUiContainer;
     private readonly _imgCompleted!     : Ui_Interfaces_IUiImage.IUiImage;
     private readonly _labelDesc!        : Ui_Interfaces_IUiLabel.IUiLabel;
 
-    private _data           : DataForTaskObjectiveRenderer | null = null;
+    private _data           : BaseWar_Model_BwHudHelpers.VisibleTaskObjectiveItem | null = null;
 
     public constructor() {
         super();
@@ -723,11 +702,11 @@ class TaskObjectiveRenderer extends Ui_Components_UiContainer.UiContainer {
         this._updateView();
     }
 
-    public setData(data: DataForTaskObjectiveRenderer): void {
+    public setData(data: BaseWar_Model_BwHudHelpers.VisibleTaskObjectiveItem): void {
         this._data = data;
         this._updateView();
     }
-    public getData(): DataForTaskObjectiveRenderer | null {
+    public getData(): BaseWar_Model_BwHudHelpers.VisibleTaskObjectiveItem | null {
         return this._data;
     }
 
@@ -740,12 +719,10 @@ class TaskObjectiveRenderer extends Ui_Components_UiContainer.UiContainer {
             this.setIsVisible(true);
         }
 
-        const taskObjective     = data.taskObjective;
-        const objectiveId       = taskObjective.getObjectiveId();
-        const maxProgress       = taskObjective.getMaxProgress();
-        const currentProgress   = data.war.getTaskObjectiveManager().getStateArray().find(v => (v.getObjectiveId()) == objectiveId)?.getCurrentProgress() ?? 0;
-        const labelDesc         = this._labelDesc;
-        labelDesc.setText(`(${currentProgress}${maxProgress == null ? `` : ` / ${maxProgress}`}) ${Lang_Utils.getLanguageText({ textArray : taskObjective.getDesc() })}`);
+        const maxProgress     = data.maxProgress;
+        const currentProgress = data.currentProgress;
+        const labelDesc       = this._labelDesc;
+        labelDesc.setText(`(${currentProgress}${maxProgress == null ? `` : ` / ${maxProgress}`}) ${Lang_Utils.getLanguageText({ textArray : data.taskObjective.getDesc() })}`);
         this.setUnscaledManualHeight(labelDesc.getScaledHeight());
 
         const groupCompleted = this._groupCompleted;
@@ -753,7 +730,7 @@ class TaskObjectiveRenderer extends Ui_Components_UiContainer.UiContainer {
             groupCompleted.setIsVisible(false);
         } else {
             groupCompleted.setIsVisible(true);
-            this._imgCompleted.setIsVisible(currentProgress >= maxProgress);
+            this._imgCompleted.setIsVisible(data.isCompleted);
         }
     }
 }

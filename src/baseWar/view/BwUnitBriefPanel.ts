@@ -1,5 +1,6 @@
 import {
     ActionPlanners_Constants,
+    BaseWar_Model_BwHudHelpers,
     GamePanels_Dict,
     GamePanels_Manager,
     GameVersions_Utils,
@@ -20,7 +21,6 @@ import {
     Ui_Components_UiPanel,
     Ui_Utils_UiSkinHelpers,
     Units_UnitViewPool,
-    Visibilities_Utils,
     type BaseWar_Model_War,
     type Egret_Egret,
     type Notifications_Mapping,
@@ -188,28 +188,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const unitList  = this._unitList;
         unitList.length = 0;
-
-        const unitMap       = war.getUnitMap();
-        const unitOnMap     = unitMap.getUnitOnMap(gridIndex);
-        const teamIndexes   = war.getPlayerManager().getWatcherTeamIndexesForSelf();
-
-        if ((unitOnMap)                                         &&
-            (Visibilities_Utils.checkIsUnitOnMapVisibleToTeams({
-                war                 : war,
-                gridIndex           : gridIndex,
-                unitType            : unitOnMap.getUnitTypeId(),
-                isDiving            : unitOnMap.getIsDiving(),
-                isInvisible         : unitOnMap.checkIsInvisible(gridIndex),
-                unitPlayerIndex     : unitOnMap.getPlayerIndex(),
-                observerTeamIndexes : teamIndexes,
-            }))
-        ) {
-            unitList.push(unitOnMap);
-
-            for (const loadedUnit of unitMap.getUnitsLoadedByLoader(unitOnMap, true)) {
-                unitList.push(loadedUnit);
-            }
-        }
+        unitList.push(...BaseWar_Model_BwHudHelpers.getVisibleUnitsOnGrid(war, gridIndex));
 
         this._group.removeUiChildren();
         const cellList  = this._cellList;
@@ -420,53 +399,11 @@ class BwUnitBriefCell extends Ui_Components_UiContainer.UiContainer {
             return;
         }
 
-        const war                   = unit.getWar();
-        const unitPlayerIndex       = unit.getPlayerIndex();
-        const tileMap               = war.getTileMap();
-        const gridIndex             = unit.getGridIndex();
-        const playerRule            = war.getCommonSettingManager().getPlayerRule(unitPlayerIndex);
-        const observerTeamIndexSet  = getObserverTeamIndexSet(war);
-
-        const attackBonusFromCommonSettings = playerRule.getAttackPowerModifier();
-        const attackBonusFromGlobalTiles    = war.getTileMap().getTotalGlobalAttackBonus(unitPlayerIndex, observerTeamIndexSet, false);
-        const attackBonusFromPromotion      = unit.getPromotionAttackBonus();
-        const attackBonusFromOpa            = war.getWarEventManager().getOpaAttackPowerModifier(unit, gridIndex);
-        const attackBonusFromWeather        = unit.getAttackModifierByWeather(gridIndex, observerTeamIndexSet, false);
-        const attackBonusFromCo             = unit.getAttackModifierByCo({
-            selfGridIndex            : gridIndex,
-            isCounter                : false,
-            observerTeamIndexSet     : observerTeamIndexSet,
-            useDamagePreviewSettings : false,
-        });
-        const totalAttackBonus              = Math.floor(attackBonusFromCommonSettings + attackBonusFromGlobalTiles + attackBonusFromPromotion + attackBonusFromOpa + attackBonusFromWeather + attackBonusFromCo);
-
-        const defenseBonusFromTile          = tileMap.getTile(gridIndex).getDefenseAmountForUnit(unit, observerTeamIndexSet, false);
-        const defenseBonusFromPromotion     = unit.getPromotionDefenseBonus();
-        const defenseBonusFromRule          = playerRule.getDefenseModifier();
-        const defenseBonusFromOpa           = war.getWarEventManager().getOpaDefenseModifier(unit, gridIndex);
-        const defenseBonusFromGlobalTiles   = tileMap.getTotalGlobalDefenseBonus(unitPlayerIndex, observerTeamIndexSet, false);
-        const defenseBonusFromCo            = unit.getDefenseModifierByCo({
-            selfGridIndex            : gridIndex,
-            attackerUnitTypeId       : null,
-            observerTeamIndexSet     : observerTeamIndexSet,
-            useDamagePreviewSettings : false,
-        });
-        const totalDefenseBonus             = Math.floor(defenseBonusFromTile + defenseBonusFromPromotion + defenseBonusFromRule + defenseBonusFromOpa + defenseBonusFromGlobalTiles + defenseBonusFromCo);
+        const {
+            totalAttackBonus,
+            totalDefenseBonus,
+        } = BaseWar_Model_BwHudHelpers.calculateUnitCombatBonuses(unit);
 
         label.setText(`A ${Helpers_Text.getSignedNumText(totalAttackBonus)}%\nD ${Helpers_Text.getSignedNumText(totalDefenseBonus)}%`);
     }
-}
-
-function getObserverTeamIndexSet(war: BaseWar_Model_War.War): Set<number> | null {
-    if (war instanceof SinglePlayerWars_War.War) {
-        const set           = new Set<number>();
-        const playerInTurn  = war.getPlayerInTurn();
-        if (playerInTurn.getUserId() != null) {
-            set.add(playerInTurn.getTeamIndex());
-        }
-
-        return set;
-    }
-
-    return null;
 }

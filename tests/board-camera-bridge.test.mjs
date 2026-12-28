@@ -1202,13 +1202,29 @@ test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFram
     }),
   }
 
+  const recentBrushes = []
+  let recentBrushListener = null
+  let recentBrushUnsubscribeCount = 0
+
   Object.assign(internal, {
+    AppSessions_MeEditorStore: {
+      getSnapshot: () => ({ recentBrushes }),
+      subscribeSelector: (selector, cb) => {
+        assert.deepEqual(selector({ recentBrushes }), recentBrushes)
+        recentBrushListener = cb
+        return () => {
+          ++recentBrushUnsubscribeCount
+          if (recentBrushListener === cb) {
+            recentBrushListener = null
+          }
+        }
+      },
+    },
     AuxiliaryTypes_ChatToTarget: {},
     FloatText: {},
     ForceSkins_Utils: {},
     GamePanels_Dict: {},
     GamePanels_Manager: {},
-    Helpers_Collection: {},
     Helpers_Compatibility: { isPc: true },
     Helpers_GameFlow: {},
     Lang_TextType: { TextType: { B1112: 'B1112', Location: 'Location' } },
@@ -1239,11 +1255,31 @@ test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFram
     setText: t => { labelState.text = t },
   }
   panel._labelLocation = { setText: () => {} }
-  panel._listRecent = { removeAllItems: async () => {} }
+  let boundRecent = null
+  let removeAllItemsCount = 0
+  panel._listRecent = {
+    bindData: async data => { boundRecent = data },
+    removeAllItems: async () => { ++removeAllItemsCount; boundRecent = [] },
+  }
   panel._updateView = () => { panel._updateLabelMouseHover() }
 
   try {
     await panel._doApplyOpenData()
+    assert.deepEqual(boundRecent, [])
+    assert.equal(typeof recentBrushListener, 'function')
+
+    recentBrushListener([
+      { kind: 'tileBase', baseType: 1, shapeId: 2 },
+      { kind: 'unit', unitType: 3, playerIndex: 1 },
+    ])
+    await Promise.resolve()
+    assert.equal(boundRecent.length, 2)
+    assert.equal(boundRecent[0].dataForDrawTileBase.baseType, 1)
+    assert.equal(boundRecent[0].dataForDrawTileBase.shapeId, 2)
+    assert.equal(boundRecent[0].dataForDrawUnit, null)
+    assert.equal(boundRecent[1].dataForDrawUnit.playerIndex, 1)
+    assert.equal(boundRecent[1].dataForDrawUnit.unitType, 3)
+    assert.equal(boundRecent[1].dataForDrawTileBase, null)
 
     // 1. Initially null -> hidden
     assert.equal(labelState.visible, false)
@@ -1285,15 +1321,21 @@ test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFram
     assert.equal(labelState.visible, false)
     internal.Helpers_Compatibility.isPc = true
 
-    // 9. Missing war hides label without throwing
+    // 9. Missing war hides label without throwing (and clears recent list safely)
     const savedWar = currentWar
     currentWar = null
+    const prevRemoveAllItemsCount = removeAllItemsCount
+    recentBrushListener([])
+    await Promise.resolve()
+    assert.equal(removeAllItemsCount, prevRemoveAllItemsCount + 1)
     bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
     assert.equal(labelState.visible, false)
     currentWar = savedWar
 
-    // 10. Closing panel unsubscribes hover listener
+    // 10. Closing panel unsubscribes hover and recent-brush listeners
     await panel._onClosed()
+    assert.equal(recentBrushUnsubscribeCount, 1)
+    assert.equal(recentBrushListener, null)
     labelState.visible = false
     labelState.text = 'stale'
     bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))

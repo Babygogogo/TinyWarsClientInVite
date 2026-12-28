@@ -1603,6 +1603,7 @@ function createLegacyShellHarness(overrides = {}) {
     },
     BaseWar_View_BwWarHudCoordinator: {
       init: () => calls.push('BwWarHudCoordinator.init'),
+      uninstallForTest: () => calls.push('BwWarHudCoordinator.uninstallForTest'),
     },
     Ui_Utils_UiSizerHelpers: {
       init: () => calls.push('UiSizerHelpers.init'),
@@ -1770,6 +1771,11 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
   assert.equal(h.getRegisteredStageScaleApplier(), null)
   assert.equal(h.stageScaleApplierHistory.length, 2)
+  assert.equal(h.calls.filter(c => c === 'BwWarHudCoordinator.uninstallForTest').length, 1)
+  const releaseLeaseIdx = h.calls.indexOf('Stages_EgretHost.releaseRenderLease:legacy-ui-shell')
+  const uninstallCoordinatorIdx = h.calls.indexOf('BwWarHudCoordinator.uninstallForTest')
+  const clearStageScaleIdx = h.calls.indexOf('LocalSettingsController.setStageScaleApplier:null')
+  assert.ok(releaseLeaseIdx >= 0 && uninstallCoordinatorIdx > releaseLeaseIdx && uninstallCoordinatorIdx < clearStageScaleIdx)
   assert.ok(h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport') >= 0)
   assert.ok(h.calls.indexOf('Stages_DomHost.unsubscribe') > h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
   const clearModalExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setModalExemptPanelIds' && c.panelIds.length === 0)

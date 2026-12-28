@@ -21,40 +21,6 @@ function loadModule(filename, dependencies, proto = {}) {
   return ctx.exports
 }
 
-function createDispatcher() {
-  const listeners = new Map()
-  return {
-    addEventListener(type, callback) {
-      let list = listeners.get(type)
-      if (!list) {
-        list = []
-        listeners.set(type, list)
-      }
-      list.push(callback)
-      return () => {
-        const idx = list.indexOf(callback)
-        if (idx >= 0) list.splice(idx, 1)
-      }
-    },
-    addEventListeners(listenerArray) {
-      const unsubscribers = listenerArray.map(({ type, callback }) => this.addEventListener(type, callback))
-      return () => {
-        for (const unsubscribe of unsubscribers) {
-          unsubscribe()
-        }
-      }
-    },
-    dispatch(type, data) {
-      for (const cb of (listeners.get(type) ?? []).slice()) {
-        cb(data)
-      }
-    },
-    listenerCount(type) {
-      return (listeners.get(type) ?? []).length
-    },
-  }
-}
-
 const StateId = {
   Idle: 0,
   ChoosingUnitMovePath: 1,
@@ -68,40 +34,70 @@ const StateId = {
   PreviewingUnitVisibleArea: 9,
 }
 
-function createCoordinatorFixture() {
-  class HrwWar {}
-  class MpwWar {}
-  class RwWar {}
-  class SpwWar {}
-  class MeWar {}
-  class TwWar {}
+function createWarHudStoreMock(initialOverlays) {
+  let snapshot = {
+    overlays: initialOverlays ?? {
+      unitActions: null,
+      damagePreview: null,
+      produceUnit: null,
+    },
+    revision: 0,
+  }
+  const subscribers = new Set()
 
+  return {
+    getSnapshot: () => snapshot,
+    subscribeSelector(selector, listener) {
+      let lastSelected = selector(snapshot)
+      const entry = () => {
+        const nextSelected = selector(snapshot)
+        if (!Object.is(lastSelected, nextSelected)) {
+          lastSelected = nextSelected
+          listener(nextSelected)
+        }
+      }
+      subscribers.add(entry)
+      return () => {
+        subscribers.delete(entry)
+      }
+    },
+    setSnapshot(nextSnapshot) {
+      snapshot = nextSnapshot
+      for (const entry of Array.from(subscribers)) {
+        entry()
+      }
+    },
+    setOverlays(nextOverlays) {
+      this.setSnapshot({
+        overlays: nextOverlays,
+        revision: snapshot.revision + 1,
+      })
+    },
+    subscriberCount: () => subscribers.size,
+  }
+}
+
+function createCoordinatorFixture(initialOverlays) {
   const calls = []
   const panelDict = {
     BwUnitActionsPanel: 'BwUnitActionsPanel',
     BwDamagePreviewPanel: 'BwDamagePreviewPanel',
     BwProduceUnitPanel: 'BwProduceUnitPanel',
   }
-  const dispatcher = createDispatcher()
+  const store = createWarHudStoreMock(initialOverlays)
   const deps = {
-    ActionPlanners_Constants: { StateId },
+    AppSessions_WarHudStore: store,
     GamePanels_Dict: { getDict: () => panelDict },
     GamePanels_Manager: {
       openPanel: (panel, data) => calls.push(['open', panel, data]),
       closePanel: panel => calls.push(['close', panel]),
     },
-    HalfwayReplayWar_Model_HrwWar: { HrwWar },
-    MultiPlayerWar_Model_MpwWar: { MpwWar },
-    Notifications_Dispatcher: dispatcher,
-    ReplayWar_Model_RwWar: { RwWar },
-    SinglePlayerWars_War: { War: SpwWar },
   }
   const coordinator = loadModule('baseWar/view/BwWarHudCoordinator.ts', deps)
   return {
     coordinator,
-    dispatcher,
+    store,
     calls,
-    classes: { HrwWar, MpwWar, RwWar, SpwWar, MeWar, TwWar },
   }
 }
 
@@ -122,116 +118,153 @@ function assertCallList(actual, expected) {
   }
 }
 
-test('BwWarHudCoordinator toggles HUD panels across transitions including same-state re-entry', () => {
-  const { coordinator, dispatcher, calls, classes } = createCoordinatorFixture()
+test('BwWarHudCoordinator subscribes to WarHudStore.overlays, diffs per entry, and handles same-state re-entry via revision', () => {
+  const { coordinator, store, calls } = createCoordinatorFixture()
   coordinator.init()
   coordinator.init() // idempotent
-  assert.equal(dispatcher.listenerCount('ActionPlannerStateSet'), 1)
+  assert.equal(store.subscriberCount(), 1)
+  assert.deepEqual(calls, [])
 
+  const war = { id: 'spw-1' }
+  const unitActionData = { war, destination: { x: 1, y: 2 }, actionList: [{ actionType: 1 }] }
+  const unitActionData2 = { war, destination: { x: 1, y: 2 }, actionList: [{ actionType: 2 }] }
+  const damagePreviewData = { war }
   const gridA = { x: 2, y: 3 }
   const gridB = { x: 5, y: 6 }
-  let productionGrid = null
-  const unitActionData = { actionList: [{ actionType: 1 }] }
-  const war = Object.assign(new classes.SpwWar(), {
-    getActionPlanner: () => ({
-      getDataForUnitActionsPanel: () => unitActionData,
-      getTileProductionGridIndex: () => productionGrid,
-    }),
+  const produceDataA = { gridIndex: gridA, war }
+  const produceDataB = { gridIndex: gridB, war }
+
+  // Open damagePreview only
+  const damageEntry1 = { openData: damagePreviewData, revision: 1 }
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: damageEntry1,
+    produceUnit: null,
   })
-
-  // MovePath -> opens DamagePreview, closes UnitActions & ProduceUnit
-  calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.Idle, stateId: StateId.ChoosingUnitMovePath })
   assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['open', 'BwDamagePreviewPanel', { war }],
-    ['close', 'BwProduceUnitPanel'],
+    ['open', 'BwDamagePreviewPanel', damagePreviewData],
   ])
 
-  // AttackTarget -> keeps DamagePreview open
+  // Unrelated snapshot update reusing the exact same overlays reference -> zero calls
   calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.ChoosingUnitMovePath, stateId: StateId.ChoosingUnitAttackTarget })
+  store.setSnapshot({
+    overlays: store.getSnapshot().overlays,
+    revision: 99,
+  })
+  assert.deepEqual(calls, [])
+
+  // Same-state re-entry on damagePreview (new entry ref / incremented revision) -> reopens damagePreview only
+  calls.length = 0
+  const damageEntry2 = { openData: damagePreviewData, revision: 2 }
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: damageEntry2,
+    produceUnit: null,
+  })
   assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['open', 'BwDamagePreviewPanel', { war }],
-    ['close', 'BwProduceUnitPanel'],
+    ['open', 'BwDamagePreviewPanel', damagePreviewData],
   ])
 
-  // UnitAction (and same-state re-entry) -> opens UnitActions with domain data
+  // Transition to unitActions -> opens unitActions and closes damagePreview; produceUnit stays untouched
   calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.ChoosingUnitAction, stateId: StateId.ChoosingUnitAction })
+  const unitActionsEntry1 = { openData: unitActionData, revision: 1 }
+  store.setOverlays({
+    unitActions: unitActionsEntry1,
+    damagePreview: null,
+    produceUnit: null,
+  })
   assertCallList(calls, [
     ['open', 'BwUnitActionsPanel', unitActionData],
     ['close', 'BwDamagePreviewPanel'],
+  ])
+
+  // Same-state re-entry on unitActions (new entry ref / incremented revision)
+  calls.length = 0
+  store.setOverlays({
+    unitActions: { openData: unitActionData2, revision: 2 },
+    damagePreview: null,
+    produceUnit: null,
+  })
+  assertCallList(calls, [
+    ['open', 'BwUnitActionsPanel', unitActionData2],
+  ])
+
+  // Transition to produceUnit gridA -> closes unitActions, opens produceUnit
+  calls.length = 0
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: null,
+    produceUnit: { openData: produceDataA, revision: 1 },
+  })
+  assertCallList(calls, [
+    ['close', 'BwUnitActionsPanel'],
+    ['open', 'BwProduceUnitPanel', produceDataA],
+  ])
+
+  // Same-state re-entry on produceUnit gridA -> gridB
+  calls.length = 0
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: null,
+    produceUnit: { openData: produceDataB, revision: 2 },
+  })
+  assertCallList(calls, [
+    ['open', 'BwProduceUnitPanel', produceDataB],
+  ])
+
+  // Closing produceUnit -> closes only produceUnit
+  calls.length = 0
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: null,
+    produceUnit: null,
+  })
+  assertCallList(calls, [
     ['close', 'BwProduceUnitPanel'],
   ])
-
-  // TileProductionTarget with gridA then re-entry with gridB
-  productionGrid = gridA
-  calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.Idle, stateId: StateId.ChoosingTileProductionTarget })
-  assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['close', 'BwDamagePreviewPanel'],
-    ['open', 'BwProduceUnitPanel', { gridIndex: gridA, war }],
-  ])
-
-  productionGrid = gridB
-  calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.ChoosingTileProductionTarget, stateId: StateId.ChoosingTileProductionTarget })
-  assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['close', 'BwDamagePreviewPanel'],
-    ['open', 'BwProduceUnitPanel', { gridIndex: gridB, war }],
-  ])
-
-  // TileProductionTarget with null gridIndex closes panel instead of opening with undefined
-  productionGrid = null
-  calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.ChoosingTileProductionTarget, stateId: StateId.ChoosingTileProductionTarget })
-  assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['close', 'BwDamagePreviewPanel'],
-    ['close', 'BwProduceUnitPanel'],
-  ])
-
-  // Leaving to Idle closes all 3 panels
-  calls.length = 0
-  dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.ChoosingTileProductionTarget, stateId: StateId.Idle })
-  assertCallList(calls, [
-    ['close', 'BwUnitActionsPanel'],
-    ['close', 'BwDamagePreviewPanel'],
-    ['close', 'BwProduceUnitPanel'],
-  ])
-
-  // All other supported war classes also work
-  for (const WarCls of [classes.HrwWar, classes.MpwWar, classes.RwWar]) {
-    const supportedWar = Object.assign(new WarCls(), {
-      getActionPlanner: () => ({
-        getDataForUnitActionsPanel: () => unitActionData,
-        getTileProductionGridIndex: () => null,
-      }),
-    })
-    calls.length = 0
-    dispatcher.dispatch('ActionPlannerStateSet', { war: supportedWar, prevStateId: StateId.Idle, stateId: StateId.ChoosingUnitAction })
-    assertCallList([calls[0]], [['open', 'BwUnitActionsPanel', unitActionData]])
-  }
 })
 
-test('BwWarHudCoordinator ignores MeWar and TwWar so HUD panels are never opened', () => {
-  const { coordinator, dispatcher, calls, classes } = createCoordinatorFixture()
-  coordinator.init()
-
-  for (const WarCls of [classes.MeWar, classes.TwWar]) {
-    const war = Object.assign(new WarCls(), {
-      getActionPlanner: () => { throw new Error('Should not query action planner for MeWar/TwWar') },
-    })
-    for (const stateId of [StateId.ChoosingUnitAction, StateId.ChoosingUnitMovePath, StateId.ChoosingUnitAttackTarget, StateId.ChoosingTileProductionTarget]) {
-      dispatcher.dispatch('ActionPlannerStateSet', { war, prevStateId: StateId.Idle, stateId })
-    }
+test('BwWarHudCoordinator syncs pre-existing overlays on init, unsubscribes cleanly on uninstallForTest, and resets cached refs', () => {
+  const war = { id: 'mpw-1' }
+  const initialDamageData = { war }
+  const initialProduceData = { gridIndex: { x: 3, y: 4 }, war }
+  const initialOverlays = {
+    unitActions: null,
+    damagePreview: { openData: initialDamageData, revision: 1 },
+    produceUnit: { openData: initialProduceData, revision: 1 },
   }
+  const { coordinator, store, calls } = createCoordinatorFixture(initialOverlays)
 
+  // Immediate sync on init() for pre-existing non-null overlays
+  coordinator.init()
+  assert.equal(store.subscriberCount(), 1)
+  assertCallList(calls, [
+    ['open', 'BwDamagePreviewPanel', initialDamageData],
+    ['open', 'BwProduceUnitPanel', initialProduceData],
+  ])
+
+  // uninstallForTest() unsubscribes and is idempotent
+  calls.length = 0
+  coordinator.uninstallForTest()
+  coordinator.uninstallForTest()
+  assert.equal(store.subscriberCount(), 0)
+
+  // Updates while uninstalled are ignored
+  store.setOverlays({
+    unitActions: null,
+    damagePreview: null,
+    produceUnit: null,
+  })
+  store.setOverlays(initialOverlays)
   assert.deepEqual(calls, [])
+
+  // Re-init after uninstallForTest() re-opens panels because cached refs were cleared
+  coordinator.init()
+  assert.equal(store.subscriberCount(), 1)
+  assertCallList(calls, [
+    ['open', 'BwDamagePreviewPanel', initialDamageData],
+    ['open', 'BwProduceUnitPanel', initialProduceData],
+  ])
 })
 
 test('ChoosingTileProductionTarget sets production gridIndex before setStateId and ChoosingUnitAction.cancel transitions state', () => {
