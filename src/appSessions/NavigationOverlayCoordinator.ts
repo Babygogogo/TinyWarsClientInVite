@@ -1,4 +1,5 @@
 import {
+    AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
     AppSessions_SessionDraftStore,
     Helpers_InputGate,
@@ -70,41 +71,17 @@ function _syncModalBlocker(): void {
 }
 
 function _onDomKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.isComposing || (event.key === "Process") || (event.key !== "Escape")) {
-        return;
-    }
-
-    const surface = _runtimeAdapter.getCanvasSurfaceSnapshot();
-    if (surface.activeLegacyModalPanelIds.length > 0) {
-        return;
-    }
-
-    const overlayStack = _runtimeAdapter.getNavigationSnapshot().overlayStack;
-    if (surface.isMapPreviewActive) {
-        const topOverlay = overlayStack.length > 0 ? overlayStack[overlayStack.length - 1] : null;
-        event.preventDefault();
-        event.stopPropagation();
-        if ((topOverlay != null) && topOverlay.blocking && (!topOverlay.dismissibleByEscape)) {
-            return;
-        }
-        _runtimeAdapter.closeMapPreview();
-        return;
-    }
-
-    for (let i = overlayStack.length - 1; i >= 0; --i) {
-        const entry = overlayStack[i];
-        if ((!entry.dismissibleByEscape) && entry.blocking) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-        if (entry.dismissibleByEscape) {
-            event.preventDefault();
-            event.stopPropagation();
-            AppSessions_NavigationStore.closeOverlay(entry.overlayId, "escape");
-            return;
-        }
-    }
+    const adapter = _runtimeAdapter;
+    AppSessions_NavigationBackController.handleDomEscape(
+        event,
+        adapter === _defaultRuntimeAdapter
+            ? undefined
+            : {
+                closeMapPreview          : adapter.closeMapPreview,
+                getNavigationSnapshot    : adapter.getNavigationSnapshot,
+                getCanvasSurfaceSnapshot : adapter.getCanvasSurfaceSnapshot,
+            },
+    );
 }
 
 export function install(): () => void {

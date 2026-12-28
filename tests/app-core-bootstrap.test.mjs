@@ -26,7 +26,12 @@ function createIsolatedAppCore(options = {}) {
   let overlayCoordinatorInstallCalls = 0
   let overlayCoordinatorUninstallCalls = 0
   let overlayCoordinatorResetCalls = 0
+  let backControllerInstallCalls = 0
+  let backControllerUninstallCalls = 0
+  let backControllerResetCalls = 0
+  const backControllerInstallOptions = []
   let networkStoreResetCalls = 0
+  let networkStatus = options.networkStatus ?? 'connected'
   let langStoreResetCalls = 0
   let authUserStoreResetCalls = 0
   let localSettingsStoreResetCalls = 0
@@ -34,6 +39,8 @@ function createIsolatedAppCore(options = {}) {
   let lobbyBadgeGatewayResetCalls = 0
   let lobbyBadgeControllerResetCalls = 0
   let chatGatewayResetCalls = 0
+  const chatMessages = []
+  const consoleWarns = []
   let registryDisconnectCalls = 0
   let registryLogoutCalls = 0
   let registryResetCalls = 0
@@ -117,7 +124,10 @@ function createIsolatedAppCore(options = {}) {
     },
     Chat_Gateway: {
       init: () => { events.push('Chat_Gateway.init') },
-      reqChatAddMessage: () => {},
+      reqChatAddMessage: (content, toCategory, toTarget) => {
+        chatMessages.push({ content, toCategory, toTarget })
+        events.push('Chat_Gateway.reqChatAddMessage')
+      },
       resetForTest: () => {
         ++chatGatewayResetCalls
         events.push('Chat_Gateway.resetForTest')
@@ -150,12 +160,30 @@ function createIsolatedAppCore(options = {}) {
     },
     MultiCustomRoom_Model_McrModel: {
       RoomPlayerInfoResource: { load: async () => null },
+      JoinableRoomIdArrayResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
     },
     CoopCustomRoom_Model_CcrModel: {
       RoomPlayerInfoResource: { load: async () => null },
+      JoinableRoomIdArrayResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
     },
     MultiFreeRoom_Model_MfrModel: {
       RoomPlayerInfoResource: { load: async () => null },
+      JoinableRoomIdArrayResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
+    },
+    MultiRankRoom_Model_MrrModel: {
+      RoomInfoResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
+    },
+    MultiMatchRoom_Model_MmrModel: {
+      RoomInfoResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
+    },
+    AutoTourneys_Rooms_Provider: {
+      RoomInfoResource: { load: async () => null },
+      JoinedRoomIdArrayResource: { load: async () => null },
     },
     WatchWar_Model_WwModel: {
       WatchIncomingInfoResource: { invalidateAll: () => {} },
@@ -239,7 +267,26 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_NavigationOverlayCoordinator.resetForTest')
       },
     },
+    AppSessions_NavigationBackController: {
+      install: opts => {
+        ++backControllerInstallCalls
+        backControllerInstallOptions.push(opts)
+        events.push('AppSessions_NavigationBackController.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++backControllerUninstallCalls
+          events.push('AppSessions_NavigationBackController.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++backControllerResetCalls
+        events.push('AppSessions_NavigationBackController.resetForTest')
+      },
+    },
     AppSessions_NetworkStore: {
+      getSnapshot: () => ({ status: networkStatus }),
       reset: () => {
         ++networkStoreResetCalls
         events.push('AppSessions_NetworkStore.reset')
@@ -351,9 +398,14 @@ function createIsolatedAppCore(options = {}) {
       { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
     ).outputText
     const ctx = {
-      console,
+      console: options.console ?? {
+        ...console,
+        warn: (...args) => consoleWarns.push(args),
+      },
       exports: {},
       document: options.document,
+      window: options.window,
+      Date: options.Date ?? Date,
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
         return guardedInternal
@@ -373,6 +425,15 @@ function createIsolatedAppCore(options = {}) {
     getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
     getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
     getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
+    getBackControllerInstallCalls() { return backControllerInstallCalls },
+    getBackControllerUninstallCalls() { return backControllerUninstallCalls },
+    getBackControllerResetCalls() { return backControllerResetCalls },
+    backControllerInstallOptions,
+    chatMessages,
+    consoleWarns,
+    setNetworkStatus(v) { networkStatus = v },
+    appEnv: rawInternal.Helpers_AppEnv,
+    uiBridge: rawInternal.UiBridges_AppUiBridge,
     getNetworkStoreResetCalls() { return networkStoreResetCalls },
     getLangStoreResetCalls() { return langStoreResetCalls },
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
@@ -437,9 +498,16 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getWarSessionInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationOverlayCoordinator.install'))
   assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_NavigationBackController.install'))
+  assert.equal(env.getBackControllerInstallCalls(), 1)
+  assert.deepEqual(
+    env.backControllerInstallOptions.map(c => ({ enableBrowserBackSentinel: c?.enableBrowserBackSentinel })),
+    [{ enableBrowserBackSentinel: true }],
+  )
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
   assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_NavigationOverlayCoordinator.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.ok(events.indexOf('AppSessions_NavigationBackController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.equal(events.includes('Networks_Manager.init'), false)
 
   // Login succeeds without setUiReady(true) -> immediately enters Lobby once.
@@ -465,6 +533,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getWarSessionResetCalls(), 1)
   assert.equal(env.getOverlayCoordinatorUninstallCalls(), 1)
   assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
+  assert.equal(env.getBackControllerUninstallCalls(), 1)
+  assert.equal(env.getBackControllerResetCalls(), 1)
   assert.equal(env.getNetworkStoreResetCalls(), 1)
   assert.equal(env.getLangStoreResetCalls(), 1)
   assert.equal(env.getAuthUserStoreResetCalls(), 1)
@@ -475,7 +545,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getChatGatewayResetCalls(), 1)
   assert.equal(env.getRegistryResetCalls(), 1)
 
-  // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init.
+  // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init and disables back sentinel to avoid double popstate.
   await core.bootstrap({
     preventBrowserBack: true,
     requireUiReadyForLobby: false,
@@ -488,6 +558,13 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
     [
       { preventBrowserBack: false },
       { preventBrowserBack: true },
+    ],
+  )
+  assert.deepEqual(
+    env.backControllerInstallOptions.map(c => ({ enableBrowserBackSentinel: c?.enableBrowserBackSentinel })),
+    [
+      { enableBrowserBackSentinel: true },
+      { enableBrowserBackSentinel: false },
     ],
   )
   core.setUiReady(false)
@@ -939,8 +1016,12 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
-    assert.equal(pushStateCalls.length, 0)
-    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
+    assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), true)
+    assert.equal(internal.AppSessions_NavigationBackController.getSentinelState(), 'armed')
+    assert.equal(typeof trackedGlobals.window.TW_HANDLE_BACK_BUTTON, 'function')
+    assert.equal(pushStateCalls.length, 1)
+    assert.deepEqual({ ...pushStateCalls[0].state }, { __twBackSentinel: true })
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 1)
     assert.equal('ResManager' in internal, false)
     assert.equal('Stages_EgretHost' in internal, false)
     assert.equal('Egret_Egret' in internal, false)
@@ -965,9 +1046,12 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(usersModel.getIsLoggedIn(), false)
 
-    // Gated mode (requireUiReadyForLobby: true): waits for setUiReady(true).
+    // Gated mode (requireUiReadyForLobby: true) with explicit enableBrowserBackSentinel: false skips sentinel while keeping legacy opt-in.
     core.resetForTest()
     store.resetForTest()
+    assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), false)
+    assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
+    pushStateCalls.length = 0
 
     await core.bootstrap({
       requireUiReadyForLobby: true,
@@ -983,6 +1067,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(store.getCurrentRoute().type, 'Login')
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), true)
+    assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), false)
     assert.equal(pushStateCalls.length, 1)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 1)
 
@@ -1242,6 +1327,8 @@ function createLegacyShellHarness(overrides = {}) {
   const domHostUnsubscribeCount = []
   const leaseReleaseCount = []
   const sceneSyncUnsubscribeCount = []
+  const legacyModalBackReleaseCount = []
+  let registeredLegacyModalBackHandler = null
   const boardRuntimeUninstallCount = []
   const exemptPanelIdHistory = []
   let registeredStageScaleApplier = null
@@ -1312,6 +1399,25 @@ function createLegacyShellHarness(overrides = {}) {
       },
       clearLegacyForegroundPanelReport: () => {
         calls.push('GamePanels_Manager.clearLegacyForegroundPanelReport')
+      },
+      triggerTopLegacyModalBack: () => {
+        calls.push('GamePanels_Manager.triggerTopLegacyModalBack')
+        return 'none'
+      },
+    },
+    AppSessions_NavigationBackController: {
+      setLegacyModalBackHandler: handler => {
+        registeredLegacyModalBackHandler = handler
+        calls.push('NavigationBackController.setLegacyModalBackHandler:fn')
+        const idx = legacyModalBackReleaseCount.length
+        legacyModalBackReleaseCount.push(0)
+        return () => {
+          ++legacyModalBackReleaseCount[idx]
+          if (registeredLegacyModalBackHandler === handler) {
+            registeredLegacyModalBackHandler = null
+          }
+          calls.push('NavigationBackController.releaseLegacyModalBackHandler')
+        }
       },
     },
     Stages_DomHost: {
@@ -1411,6 +1517,7 @@ function createLegacyShellHarness(overrides = {}) {
           type: 'AppCore.bootstrap',
           requireUiReadyForLobby: options.requireUiReadyForLobby,
           preventBrowserBack: options.preventBrowserBack,
+          enableBrowserBackSentinel: options.enableBrowserBackSentinel,
         })
         if (overrides.bootstrap) {
           return overrides.bootstrap(options, calls)
@@ -1457,6 +1564,8 @@ function createLegacyShellHarness(overrides = {}) {
     domHostUnsubscribeCount,
     leaseReleaseCount,
     sceneSyncUnsubscribeCount,
+    legacyModalBackReleaseCount,
+    getRegisteredLegacyModalBackHandler: () => registeredLegacyModalBackHandler,
     boardRuntimeUninstallCount,
     exemptPanelIdHistory,
     getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
@@ -1497,6 +1606,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     },
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
+    'NavigationBackController.setLegacyModalBackHandler:fn',
     'Stages_BoardRuntime.install',
     'LocalSettingsController.setStageScaleApplier:fn',
     'BwWarHudCoordinator.init',
@@ -1506,6 +1616,9 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.domHostUnsubscribeCount, [0])
   assert.deepEqual(h.leaseReleaseCount, [0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [0])
+  assert.deepEqual(h.legacyModalBackReleaseCount, [0])
+  assert.equal(typeof h.getRegisteredLegacyModalBackHandler(), 'function')
+  assert.equal(h.getRegisteredLegacyModalBackHandler()(), 'none')
   assert.deepEqual(h.boardRuntimeUninstallCount, [0])
   assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 
@@ -1517,6 +1630,8 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.domHostUnsubscribeCount, [1])
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
+  assert.deepEqual(h.legacyModalBackReleaseCount, [1])
+  assert.equal(h.getRegisteredLegacyModalBackHandler(), null)
   assert.deepEqual(h.boardRuntimeUninstallCount, [1])
   assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
   assert.equal(h.getRegisteredStageScaleApplier(), null)
@@ -1559,7 +1674,8 @@ test('LegacyUiShell.startLegacyApp() runs happy path with non-blocking bg_002 do
   assert.ok(installIdx >= 0 && installIdx < uiReadyIdx)
   assert.ok(installIdx < bootstrapIdx)
   assert.equal(h.calls[bootstrapIdx].requireUiReadyForLobby, true)
-  assert.equal(h.calls[bootstrapIdx].preventBrowserBack, true)
+  assert.equal(h.calls[bootstrapIdx].preventBrowserBack, undefined)
+  assert.equal(h.calls[bootstrapIdx].enableBrowserBackSentinel, undefined)
   assert.ok(bootIdx < scaleIdx)
   assert.ok(removeDomIdx < gotoLoginIdx)
   assert.ok(gotoLoginIdx < mainLoadIdx)
@@ -1949,4 +2065,100 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
 
   assert.equal(importAttempts, 2)
   assert.equal(startCalls, 1)
+})
+
+test('AppCore._showErrorText enforces 4 admin-chat guards while always warning and showing error UI', async () => {
+  let fakeNow = 1000
+  const fakeWin = {
+    onerror: null,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const shownErrors = []
+  const env = createIsolatedAppCore({
+    window: fakeWin,
+    Date: { now: () => fakeNow },
+  })
+  env.uiBridge.setHandler({
+    showError: text => shownErrors.push(text),
+  })
+
+  try {
+    // 1. reportErrorsToAdmin: false skips admin chat even in prod + logged-in + connected.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+      reportErrorsToAdmin: false,
+    })
+    env.appEnv.setEnvForTest({ clientVersion: 'PROD' })
+    env.setLoggedIn(true)
+    env.setNetworkStatus('connected')
+    fakeWin.onerror('Boom A', 'a.js', 1, 2, new Error('Boom A'))
+    assert.equal(shownErrors.length, 1)
+    assert.equal(env.consoleWarns.length, 1)
+    assert.equal(env.chatMessages.length, 0)
+
+    // 2. Develop client skips admin chat.
+    env.core.resetForTest()
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+      reportErrorsToAdmin: true,
+    })
+    env.appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
+    env.setLoggedIn(true)
+    env.setNetworkStatus('connected')
+    fakeWin.onerror('Boom Dev', 'a.js', 1, 2, new Error('Boom Dev'))
+    assert.equal(shownErrors.length, 2)
+    assert.equal(env.chatMessages.length, 0)
+
+    // 3. Logged out or disconnected skips admin chat.
+    env.appEnv.setEnvForTest({ clientVersion: 'PROD' })
+    env.setLoggedIn(false)
+    fakeWin.onerror('Boom LoggedOut', 'a.js', 1, 2, new Error('Boom LoggedOut'))
+    env.setLoggedIn(true)
+    env.setNetworkStatus('reconnecting')
+    fakeWin.onerror('Boom Reconnecting', 'a.js', 1, 2, new Error('Boom Reconnecting'))
+    assert.equal(shownErrors.length, 4)
+    assert.equal(env.chatMessages.length, 0)
+
+    // 4. Connected + logged-in + prod reports once, deduplicates normalized :line:col within 60s, and re-reports after 60s.
+    env.setNetworkStatus('connected')
+    const err1 = Object.assign(new Error('Crash'), { stack: 'Error: Crash\n  at foo (app.js:12:34)' })
+    const err2 = Object.assign(new Error('Crash'), { stack: 'Error: Crash\n  at foo (app.js:99:88)' })
+    fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
+    assert.equal(env.chatMessages.length, 1)
+
+    fakeNow += 30_000
+    fakeWin.onerror('Crash', 'app.js', 99, 88, err2)
+    assert.equal(env.chatMessages.length, 1)
+
+    fakeNow += 31_000
+    fakeWin.onerror('Crash', 'app.js', 99, 88, err2)
+    assert.equal(env.chatMessages.length, 2)
+
+    // 5. Cache capped at 64 entries: pushing 64 new signatures evicts the oldest so it can be reported again.
+    for (let i = 0; i < 64; ++i) {
+      const e = Object.assign(new Error(`Unique ${i}`), { stack: `Error: Unique ${i}` })
+      fakeWin.onerror(`Unique ${i}`, 'app.js', 1, 1, e)
+    }
+    assert.equal(env.chatMessages.length, 66)
+    fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
+    assert.equal(env.chatMessages.length, 67)
+
+    // 6. resetForTest clears cooldown cache so repeating immediately reports again.
+    env.core.resetForTest()
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+    })
+    fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
+    assert.equal(env.chatMessages.length, 68)
+  } finally {
+    env.appEnv.resetForTest()
+    env.core.resetForTest()
+  }
 })

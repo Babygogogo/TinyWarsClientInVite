@@ -1,6 +1,7 @@
 import {
     AppSessions_AppCore,
     AppSessions_LocalSettingsController,
+    AppSessions_NavigationBackController,
     BaseWar_View_BwWarHudCoordinator,
     Common_Model_CommonModel,
     GamePanels_Dict,
@@ -49,6 +50,7 @@ let _isInstalled = false;
 let _uninstallDomHost: (() => void) | null = null;
 let _releaseRenderLease: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
+let _releaseLegacyModalBackHandler: (() => void) | null = null;
 
 export function install(): void {
     if (_isInstalled) {
@@ -61,6 +63,9 @@ export function install(): void {
     GamePanels_Manager.setModalExemptPanelIds(LEGACY_MODAL_EXEMPT_PANEL_IDS);
     UiBridges_LegacyUiBridgeAdapter.install();
     _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
+    _releaseLegacyModalBackHandler = AppSessions_NavigationBackController.setLegacyModalBackHandler(
+        () => GamePanels_Manager.triggerTopLegacyModalBack(),
+    );
     Stages_BoardRuntime.install();
     AppSessions_LocalSettingsController.setStageScaleApplier(scale => Stages_EgretHost.applyStageScale(scale));
     BaseWar_View_BwWarHudCoordinator.init();
@@ -81,6 +86,10 @@ export function uninstallForTest(): void {
     AppSessions_LocalSettingsController.setStageScaleApplier(null);
 
     Stages_BoardRuntime.uninstallForTest();
+
+    const releaseLegacyModalBackHandler = _releaseLegacyModalBackHandler;
+    _releaseLegacyModalBackHandler = null;
+    releaseLegacyModalBackHandler?.();
 
     const unsubscribeSceneSync = _unsubscribeSceneSync;
     _unsubscribeSceneSync = null;
@@ -165,7 +174,6 @@ export async function startLegacyApp(): Promise<void> {
 
     await AppSessions_AppCore.bootstrap({
         requireUiReadyForLobby : true,
-        preventBrowserBack     : true,
         onLangTextError        : error => {
             didLangTextFail = true;
             _handleLangTextError(error);

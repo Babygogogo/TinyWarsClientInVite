@@ -235,6 +235,13 @@ test('NavigationOverlayCoordinator arbitrates Escape across IME, input focus, le
 
     // Only non-blocking non-dismissible left -> passthrough.
     assert.deepEqual(env.dispatchKeydown(), { prevented: false, stopped: false })
+
+    // Single delegated Escape listener also pops non-root route via NavigationBackController.
+    assert.equal(env.getDomListenerCount(), 1)
+    env.nav.clearOverlays()
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    assert.deepEqual(env.dispatchKeydown(), { prevented: true, stopped: true })
+    assert.equal(env.nav.getCurrentRoute().type, 'Lobby')
   } finally {
     env.cleanup()
   }

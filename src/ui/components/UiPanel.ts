@@ -212,6 +212,31 @@ export abstract class UiPanel<OpenData> extends Ui_Components_UiOpenableComponen
         this._shouldListenKeyEscape = true;
         this._callbackOnKeyEscape   = callback;
     }
+    public triggerBackAsEscape(): "consumed" | "blocked" {
+        if (this._getIsShowingCloseAnimation()) {
+            return "blocked";
+        }
+        if (this._shouldListenKeyEscape) {
+            if (this._callbackOnKeyEscape) {
+                this._callbackOnKeyEscape();
+            } else {
+                Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
+                this.closePanel();
+            }
+            return "consumed";
+        }
+        const kb = this._getKeyboardListener();
+        if (kb != null) {
+            const eventData: Keyboard_KbTypes.EventData = {
+                newKeys   : new Set([Keyboard_KbTypes.KeyCode.Escape]),
+                allKeys   : new Set([Keyboard_KbTypes.KeyCode.Escape]),
+                isHandled : false,
+            };
+            kb.callback.call(kb.thisObject, eventData);
+            return eventData.isHandled ? "consumed" : "blocked";
+        }
+        return "blocked";
+    }
     private _onKeyEscape(data: Keyboard_KbTypes.EventData): void {
         if (data.isHandled) {
             return;

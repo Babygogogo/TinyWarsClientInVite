@@ -9,5 +9,7 @@ export interface IUiPanel<OpenData> extends Ui_Interfaces_IUiOpenableComponent.I
 
     closePanel(): void;
 
+    triggerBackAsEscape(): "consumed" | "blocked";
+
     resize(stageWidth: number, stageHeight: number): void;
 }

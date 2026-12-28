@@ -267,6 +267,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/appSessions/ActiveWarStore.ts'), 'Expected src/appSessions/ActiveWarStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationStore.ts'), 'Expected src/appSessions/NavigationStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationOverlayCoordinator.ts'), 'Expected src/appSessions/NavigationOverlayCoordinator.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/NavigationBackController.ts'), 'Expected src/appSessions/NavigationBackController.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/AuthController.ts'), 'Expected src/appSessions/AuthController.ts to be scanned')
   assert.ok(matchedFiles.has('src/lobby/model/LobbyBadgeStore.ts'), 'Expected src/lobby/model/LobbyBadgeStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/lobby/model/LobbyBadgeGateway.ts'), 'Expected src/lobby/model/LobbyBadgeGateway.ts to be scanned')

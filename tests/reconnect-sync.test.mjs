@@ -124,15 +124,57 @@ function createReconnectAppCoreHarness() {
       RoomPlayerInfoResource: {
         load: async (key, force) => { calls.push(`Mcr.RoomPlayerInfo.load:${key}:${force}`) },
       },
+      JoinableRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mcr.JoinableRoomIdArray.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mcr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
     },
     CoopCustomRoom_Model_CcrModel: {
       RoomPlayerInfoResource: {
         load: async (key, force) => { calls.push(`Ccr.RoomPlayerInfo.load:${key}:${force}`) },
       },
+      JoinableRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Ccr.JoinableRoomIdArray.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Ccr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
     },
     MultiFreeRoom_Model_MfrModel: {
       RoomPlayerInfoResource: {
         load: async (key, force) => { calls.push(`Mfr.RoomPlayerInfo.load:${key}:${force}`) },
+      },
+      JoinableRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mfr.JoinableRoomIdArray.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mfr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
+    },
+    MultiRankRoom_Model_MrrModel: {
+      RoomInfoResource: {
+        load: async (key, force) => { calls.push(`Mrr.RoomInfo.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mrr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
+    },
+    MultiMatchRoom_Model_MmrModel: {
+      RoomInfoResource: {
+        load: async (key, force) => { calls.push(`Mmr.RoomInfo.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Mmr.JoinedRoomIdArray.load:${key}:${force}`) },
+      },
+    },
+    AutoTourneys_Rooms_Provider: {
+      RoomInfoResource: {
+        load: async (key, force) => { calls.push(`Atr.RoomInfo.load:${key}:${force}`) },
+      },
+      JoinedRoomIdArrayResource: {
+        load: async (key, force) => { calls.push(`Atr.JoinedRoomIdArray.load:${key}:${force}`) },
       },
     },
     WatchWar_Model_WwModel: {
@@ -178,7 +220,8 @@ function createReconnectAppCoreHarness() {
     },
     AppSessions_WarSessionController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
-    AppSessions_NetworkStore: { reset: () => {} },
+    AppSessions_NavigationBackController: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_NetworkStore: { getSnapshot: () => ({ status: 'disconnected' }), reset: () => {} },
     AppSessions_LangStore: { reset: () => {} },
     AppSessions_AuthUserStore: { reset: () => {} },
     AppSessions_LocalSettingsStore: { reset: () => {} },
@@ -328,6 +371,29 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mpw.JoinedMpwIdArray.load:null:true'],
     },
     {
+      route: { type: 'MpwJoinRoomList', preferredRoomType: 'Mcr' },
+      expected: [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Mcr.JoinableRoomIdArray.load:null:true',
+        'Ccr.JoinableRoomIdArray.load:null:true',
+        'Mfr.JoinableRoomIdArray.load:null:true',
+      ],
+    },
+    {
+      route: { type: 'MpwMyRoomList' },
+      expected: [
+        'Rlw.recoverOnReconnect',
+        'Registry.handleReconnected',
+        'Mcr.JoinedRoomIdArray.load:null:true',
+        'Ccr.JoinedRoomIdArray.load:null:true',
+        'Mfr.JoinedRoomIdArray.load:null:true',
+        'Mrr.JoinedRoomIdArray.load:null:true',
+        'Mmr.JoinedRoomIdArray.load:null:true',
+        'Atr.JoinedRoomIdArray.load:null:true',
+      ],
+    },
+    {
       route: { type: 'RoomInfo', roomType: 'Mcr', roomId: 11 },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mcr.RoomPlayerInfo.load:11:true'],
     },
@@ -338,6 +404,18 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
     {
       route: { type: 'RoomInfo', roomType: 'Mfr', roomId: 33 },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mfr.RoomPlayerInfo.load:33:true'],
+    },
+    {
+      route: { type: 'RoomInfo', roomType: 'Mrr', roomId: 44 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mrr.RoomInfo.load:44:true'],
+    },
+    {
+      route: { type: 'RoomInfo', roomType: 'Mmr', roomId: 55 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mmr.RoomInfo.load:55:true'],
+    },
+    {
+      route: { type: 'RoomInfo', roomType: 'Atr', roomId: 66 },
+      expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Atr.RoomInfo.load:66:true'],
     },
     {
       route: { type: 'WatchWar', tab: 'Ongoing' },

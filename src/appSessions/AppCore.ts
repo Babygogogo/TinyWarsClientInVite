@@ -6,6 +6,7 @@ import {
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
     AppSessions_LocalSettingsStore,
+    AppSessions_NavigationBackController,
     AppSessions_NavigationOverlayCoordinator,
     AppSessions_NavigationStore,
     type AppSessions_NavigationTypes,
@@ -14,6 +15,7 @@ import {
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
+    AutoTourneys_Rooms_Provider,
     type AuxiliaryTypes_AuxiliaryTypes,
     Broadcasts_Gateway,
     Campaigns_Mains_Gateway,
@@ -48,9 +50,11 @@ import {
     MultiCustomRoom_Model_McrProxy,
     MultiFreeRoom_Model_MfrModel,
     MultiFreeRoom_Model_MfrProxy,
+    MultiMatchRoom_Model_MmrModel,
     MultiMatchRoom_Model_MmrProxy,
     MultiPlayerWar_Model_MpwModel,
     MultiPlayerWar_Model_MpwProxy,
+    MultiRankRoom_Model_MrrModel,
     MultiRankRoom_Model_MrrProxy,
     Networks_Manager,
     Networks_MessageCodes,
@@ -100,11 +104,25 @@ export interface AppCoreBootstrapOptions {
      */
     preventBrowserBack?         : boolean;
     /**
+     * 为 true 时安装无 URL 路由的 NavigationBackController 单哨兵 popstate 状态机。
+     * 默认为 true（当显式传入 preventBrowserBack: true 时自动跳过以避免双重 popstate 监听）。
+     */
+    enableBrowserBackSentinel?  : boolean;
+    /**
+     * 为 true 时在生产环境已登录状态下将未捕获异常摘要去重上报至管理员私聊。
+     * 默认为 true（开发态 isDevelopClient() 下自动跳过）。
+     */
+    reportErrorsToAdmin?        : boolean;
+    /**
      * 为 true 时在 document 捕获阶段安装一次性首次手势音频解锁钩子。
      * 默认为 true。
      */
     installAudioGestureUnlock?  : boolean;
 }
+
+const _ERROR_REPORT_COOLDOWN_MS = 60_000;
+const _ERROR_REPORT_CACHE_LIMIT = 64;
+const _ERROR_SIGNATURE_MAX_LEN = 160;
 
 const _AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 const _AUDIO_UNLOCK_LISTENER_OPTIONS: AddEventListenerOptions = {
@@ -133,6 +151,9 @@ let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
 let _uninstallWarSessionController: (() => void) | null               = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
+let _uninstallBackController: (() => void) | null                     = null;
+let _reportErrorsToAdmin                                              = true;
+const _recentErrorReportTimes                                         = new Map<string, number>();
 let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
@@ -145,6 +166,7 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
     _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
+    _reportErrorsToAdmin = options.reportErrorsToAdmin !== false;
     const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
     try {
         await initLangText();
@@ -249,6 +271,12 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
 
+    const shouldEnableBackSentinel = options.enableBrowserBackSentinel ?? (options.preventBrowserBack !== true);
+    _uninstallBackController?.();
+    _uninstallBackController = AppSessions_NavigationBackController.install({
+        enableBrowserBackSentinel : shouldEnableBackSentinel,
+    });
+
     if (options.installAudioGestureUnlock !== false) {
         _installAudioGestureUnlock();
     } else {
@@ -292,6 +320,13 @@ export function resetForTest(): void {
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = null;
     AppSessions_NavigationOverlayCoordinator.resetForTest();
+
+    _uninstallBackController?.();
+    _uninstallBackController = null;
+    AppSessions_NavigationBackController.resetForTest();
+
+    _reportErrorsToAdmin = true;
+    _recentErrorReportTimes.clear();
 
     _removeAudioGestureUnlock();
 
@@ -386,6 +421,19 @@ function _refreshActiveRouteHotResources(route: AppSessions_NavigationTypes.Main
         case "MpwMyWarList":
             void MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource.load(null, true);
             break;
+        case "MpwJoinRoomList":
+            void MultiCustomRoom_Model_McrModel.JoinableRoomIdArrayResource.load(null, true);
+            void CoopCustomRoom_Model_CcrModel.JoinableRoomIdArrayResource.load(null, true);
+            void MultiFreeRoom_Model_MfrModel.JoinableRoomIdArrayResource.load(null, true);
+            break;
+        case "MpwMyRoomList":
+            void MultiCustomRoom_Model_McrModel.JoinedRoomIdArrayResource.load(null, true);
+            void CoopCustomRoom_Model_CcrModel.JoinedRoomIdArrayResource.load(null, true);
+            void MultiFreeRoom_Model_MfrModel.JoinedRoomIdArrayResource.load(null, true);
+            void MultiRankRoom_Model_MrrModel.JoinedRoomIdArrayResource.load(null, true);
+            void MultiMatchRoom_Model_MmrModel.JoinedRoomIdArrayResource.load(null, true);
+            void AutoTourneys_Rooms_Provider.JoinedRoomIdArrayResource.load(null, true);
+            break;
         case "RoomInfo":
             switch (route.roomType) {
                 case "Mcr":
@@ -396,6 +444,15 @@ function _refreshActiveRouteHotResources(route: AppSessions_NavigationTypes.Main
                     break;
                 case "Mfr":
                     void MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource.load(route.roomId, true);
+                    break;
+                case "Mrr":
+                    void MultiRankRoom_Model_MrrModel.RoomInfoResource.load(route.roomId, true);
+                    break;
+                case "Mmr":
+                    void MultiMatchRoom_Model_MmrModel.RoomInfoResource.load(route.roomId, true);
+                    break;
+                case "Atr":
+                    void AutoTourneys_Rooms_Provider.RoomInfoResource.load(route.roomId, true);
                     break;
                 default:
                     break;
@@ -570,6 +627,35 @@ function _initListenerForWindowOnError(): void {
 function _showErrorText(text: string): void {
     console.warn(text);
     UiBridges_AppUiBridge.showError(text);
+    if (!_reportErrorsToAdmin) {
+        return;
+    }
+    if (Helpers_AppEnv.isDevelopClient()) {
+        return;
+    }
+    if ((!Users_Model.getIsLoggedIn()) || (AppSessions_NetworkStore.getSnapshot().status !== "connected")) {
+        return;
+    }
+
+    const signature = text
+        .slice(0, _ERROR_SIGNATURE_MAX_LEN * 2)
+        .replace(/:\d+:\d+/g, ":0:0")
+        .slice(0, _ERROR_SIGNATURE_MAX_LEN);
+    const now = Date.now();
+    const lastReportedAt = _recentErrorReportTimes.get(signature);
+    if ((lastReportedAt != null) && ((now - lastReportedAt) < _ERROR_REPORT_COOLDOWN_MS)) {
+        return;
+    }
+    if (_recentErrorReportTimes.has(signature)) {
+        _recentErrorReportTimes.delete(signature);
+    } else if (_recentErrorReportTimes.size >= _ERROR_REPORT_CACHE_LIMIT) {
+        const oldestKey = _recentErrorReportTimes.keys().next().value;
+        if (oldestKey !== undefined) {
+            _recentErrorReportTimes.delete(oldestKey);
+        }
+    }
+    _recentErrorReportTimes.set(signature, now);
+
     Chat_Gateway.reqChatAddMessage(
         text.substring(0, Chat_Constants.Common.MaxErrorLength),
         Chat_Constants.ToCategoryId.Private,

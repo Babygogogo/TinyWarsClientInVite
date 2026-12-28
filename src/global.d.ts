@@ -11,6 +11,7 @@ declare global {
             getScreenOrientation    : () => number;
             setScreenOrientation    : (orientation: number) => void;
         };
+        TW_HANDLE_BACK_BUTTON?              : () => boolean;
         browser?                            : any;
         readonly JSONParseClass             : {
             setData : (data: any) => void;

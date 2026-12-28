@@ -487,6 +487,7 @@ export * as SinglePlayerWars_ProviderForDualWars from "./singlePlayerWars/Provid
 export * as Sounds_Constants from "./sounds/Constants.ts";
 export * as Sounds_SoundPlayer from "./sounds/SoundPlayer.ts";
 export * as AppSessions_LocalSettingsController from "./appSessions/LocalSettingsController.ts";
+export * as AppSessions_NavigationBackController from "./appSessions/NavigationBackController.ts";
 export * as Sounds_Types from "./sounds/Types.ts";
 export * as Sounds_Utils from "./sounds/Utils.ts";
 export * as Stages_DomHost from "./stages/DomHost.ts";

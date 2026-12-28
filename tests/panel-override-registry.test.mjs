@@ -876,6 +876,21 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
     UiBridges_MapPreviewBridge: {
       close() {},
     },
+    UiBridges_AppUiBridge: {
+      showToast() {},
+    },
+    Lang_TextType: {
+      TextType: { A0194: 194 },
+    },
+    Lang_Utils: {
+      getText: () => 'Press back again to exit',
+    },
+    Sounds_Constants: {
+      ShortSfxCode: { ButtonCancel01: 100008 },
+    },
+    Sounds_SoundPlayer: {
+      playShortSfx() {},
+    },
   }
 
   const files = [
@@ -884,6 +899,7 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
     ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['AppSessions_NavigationBackController', 'appSessions/NavigationBackController'],
     ['AppSessions_NavigationOverlayCoordinator', 'appSessions/NavigationOverlayCoordinator'],
     ['GamePanels_Manager', 'gamePanels/Manager'],
   ]

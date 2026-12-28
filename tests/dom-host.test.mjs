@@ -76,10 +76,17 @@ function createFakePanelManagerHarness() {
         return layers.get(layerId);
     }
 
-    function createPanelClass() {
+    function createPanelClass(backResult = "consumed") {
         return class FakePanel {
+            constructor() {
+                this.backCalls = 0;
+            }
             setPanelConfig(config) { this.panelConfig = config; }
             setOpenData(data) { this.openData = data; }
+            triggerBackAsEscape() {
+                ++this.backCalls;
+                return typeof backResult === "function" ? backResult(this) : backResult;
+            }
             async open() {}
             async applyOpenData() {}
             async close() {}
@@ -127,6 +134,20 @@ function createFakePanelManagerHarness() {
         Ui_Utils_UiSkinHelpers : { loadSkin() {} },
         Logger              : { warn() {}, error() {} },
         Graphics_Constants  : { DisplayLayerId },
+    };
+
+    let registeredLegacyModalBackHandler = null;
+    let legacyModalBackReleaseCount = 0;
+    internal.AppSessions_NavigationBackController = {
+        setLegacyModalBackHandler(handler) {
+            registeredLegacyModalBackHandler = handler;
+            return () => {
+                ++legacyModalBackReleaseCount;
+                if (registeredLegacyModalBackHandler === handler) {
+                    registeredLegacyModalBackHandler = null;
+                }
+            };
+        },
     };
 
     for (const [name, filename] of [
@@ -462,6 +483,12 @@ test("GamePanels_Manager reports only non-Bottom, non-exempt legacy foreground p
         skinName : "LobbyBackgroundPanel.exml",
         layer    : DisplayLayerId.Bottom,
     };
+    const sceneCfg = {
+        panelId  : "MpwMyRoomListPanel",
+        cls      : createPanelClass(),
+        skinName : "MpwMyRoomListPanel.exml",
+        layer    : DisplayLayerId.Scene,
+    };
     const broadcastCfg = {
         panelId  : "BroadcastPanel",
         cls      : createPanelClass(),
@@ -497,6 +524,14 @@ test("GamePanels_Manager reports only non-Bottom, non-exempt legacy foreground p
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, false);
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
+
+    // Scene layer panel triggers foreground yield ONLY (excluded from modalPanelIds).
+    await manager.openPanel(sceneCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOpaquePage, true);
+    assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
+    await manager.closePanel(sceneCfg);
 
     // Persistent HUD bar triggers foreground yield ONLY (not modal yield).
     await manager.openPanel(hudBarCfg, undefined);
@@ -549,9 +584,58 @@ test("GamePanels_Manager reports only non-Bottom, non-exempt legacy foreground p
     assert.equal(surfaceBridge.getSnapshot().shouldYieldOverlayInput, false);
 });
 
+test("GamePanels_Manager.triggerTopLegacyModalBack respects inverted DisplayLayerId, openSeq, refresh stability, exemptions, and non-penetration", async () => {
+    const { DisplayLayerId, manager, registry, createPanelClass } = createFakePanelManagerHarness();
+    const order = [];
+
+    // Empty / Bottom / Scene / exempt / override -> "none".
+    assert.equal(manager.triggerTopLegacyModalBack(), "none");
+
+    manager.setYieldExemptPanelIds(["BroadcastPanel"]);
+    manager.setModalExemptPanelIds(["MpwTopPanel", "BroadcastPanel"]);
+
+    const bottomCfg = { panelId : "BottomBg", cls : createPanelClass(() => { order.push("BottomBg"); return "consumed"; }), skinName : "b.exml", layer : DisplayLayerId.Bottom };
+    const sceneCfg = { panelId : "ScenePanel", cls : createPanelClass(() => { order.push("ScenePanel"); return "consumed"; }), skinName : "s.exml", layer : DisplayLayerId.Scene };
+    const exemptCfg = { panelId : "MpwTopPanel", cls : createPanelClass(() => { order.push("MpwTopPanel"); return "consumed"; }), skinName : "t.exml", layer : DisplayLayerId.Hud0 };
+    const overrideCfg = { panelId : "OverrideModal", cls : createPanelClass(() => { order.push("OverrideModal"); return "consumed"; }), skinName : "o.exml", layer : DisplayLayerId.Notify1 };
+
+    await manager.openPanel(bottomCfg, undefined);
+    await manager.openPanel(sceneCfg, undefined);
+    await manager.openPanel(exemptCfg, undefined);
+    registry.registerOverride("OverrideModal", { open() {}, close() {} });
+    await manager.openPanel(overrideCfg, undefined);
+    assert.equal(manager.triggerTopLegacyModalBack(), "none");
+
+    // Visual layer order: Notify1 (2) > Notify0 (3) > Hud1 (6) > Hud0 (7), even when lower layer opened later.
+    const hud0ACfg = { panelId : "Hud0A", cls : createPanelClass(() => { order.push("Hud0A"); return "consumed"; }), skinName : "h0a.exml", layer : DisplayLayerId.Hud0 };
+    const hud0BCfg = { panelId : "Hud0B", cls : createPanelClass(() => { order.push("Hud0B"); return "consumed"; }), skinName : "h0b.exml", layer : DisplayLayerId.Hud0 };
+    const notify0Cfg = { panelId : "Notify0Block", cls : createPanelClass(() => { order.push("Notify0Block"); return "blocked"; }), skinName : "n0.exml", layer : DisplayLayerId.Notify0 };
+    const notify1Cfg = { panelId : "Notify1Top", cls : createPanelClass(() => { order.push("Notify1Top"); return "consumed"; }), skinName : "n1.exml", layer : DisplayLayerId.Notify1 };
+    const hud1LaterCfg = { panelId : "Hud1Later", cls : createPanelClass(() => { order.push("Hud1Later"); return "consumed"; }), skinName : "h1.exml", layer : DisplayLayerId.Hud1 };
+
+    await manager.openPanel(hud0ACfg, undefined);
+    await manager.openPanel(hud0BCfg, undefined);
+    // Refreshing running Hud0A must NOT bump its openSeq above Hud0B.
+    await manager.openPanel(hud0ACfg, { refreshed : true });
+    assert.equal(manager.triggerTopLegacyModalBack(), "consumed");
+    assert.deepEqual(order, ["Hud0B"]);
+
+    // Open Notify0 (blocked), Notify1 (consumed), and later Hud1 (must NOT beat Notify1/Notify0).
+    await manager.openPanel(notify0Cfg, undefined);
+    await manager.openPanel(notify1Cfg, undefined);
+    await manager.openPanel(hud1LaterCfg, undefined);
+    assert.equal(manager.triggerTopLegacyModalBack(), "consumed");
+    assert.deepEqual(order, ["Hud0B", "Notify1Top"]);
+
+    // After Notify1 closes, Notify0 returning "blocked" must NOT penetrate to Hud1/Hud0.
+    await manager.closePanel(notify1Cfg);
+    assert.equal(manager.triggerTopLegacyModalBack(), "blocked");
+    assert.deepEqual(order, ["Hud0B", "Notify1Top", "Notify0Block"]);
+});
+
 test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, cleanup, and no-DOM error rethrow", async () => {
     const internal = {
-        Graphics_Constants : { DisplayLayerId : { Bottom : 9, Hud1 : 6, Notify0 : 3, Notify1 : 2 } },
+        Graphics_Constants : { DisplayLayerId : { Bottom : 9, Scene : 8, Hud1 : 6, Notify0 : 3, Notify1 : 2 } },
         Utils_ClientErrorCode : {
             ClientErrorCode : {
                 PanelManager_OpenViaRunningPanel_00 : 1,
@@ -617,6 +701,20 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     };
     internal.UiBridges_AppUiBridge = { confirmAsync : async () => false };
 
+    let registeredLegacyModalBackHandler = null;
+    let legacyModalBackReleaseCount = 0;
+    internal.AppSessions_NavigationBackController = {
+        setLegacyModalBackHandler(handler) {
+            registeredLegacyModalBackHandler = handler;
+            return () => {
+                ++legacyModalBackReleaseCount;
+                if (registeredLegacyModalBackHandler === handler) {
+                    registeredLegacyModalBackHandler = null;
+                }
+            };
+        },
+    };
+
     for (const [name, filename] of [
         ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
         ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
@@ -664,34 +762,45 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     assert.equal(container.rawStyle.visibility, "visible");
     assert.equal(container.rawStyle.pointerEvents, "auto");
 
+    assert.equal(typeof registeredLegacyModalBackHandler, "function");
+
     // BroadcastPanel is exempt by default after LegacyUiShell.install().
     class FakePanel {
         setPanelConfig() {}
         setOpenData() {}
+        triggerBackAsEscape() { return "blocked"; }
         async open() {}
         async applyOpenData() {}
         async close() {}
     }
     const broadcastCfg = { panelId : "BroadcastPanel", cls : FakePanel, skinName : "b.exml", layer : 3 };
+    const sceneCfg = { panelId : "MpwMyRoomListPanel", cls : FakePanel, skinName : "scene.exml", layer : 8 };
     const hudBarCfg = { panelId : "MpwTopPanel", cls : FakePanel, skinName : "hud.exml", layer : 7 };
     const modalCfg = { panelId : "SomeModal", cls : FakePanel, skinName : "m.exml", layer : 2 };
     const unitActionsCfg = { panelId : "BwUnitActionsPanel", cls : FakePanel, skinName : "u.exml", layer : 6 };
     await manager.openPanel(broadcastCfg, undefined);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), []);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
+    await manager.openPanel(sceneCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
+    assert.equal(registeredLegacyModalBackHandler(), "none");
     await manager.openPanel(hudBarCfg, undefined);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwTopPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel", "MpwTopPanel"]);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     await manager.openPanel(modalCfg, undefined);
     await manager.openPanel(unitActionsCfg, undefined);
-    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BwUnitActionsPanel", "MpwTopPanel", "SomeModal"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BwUnitActionsPanel", "MpwMyRoomListPanel", "MpwTopPanel", "SomeModal"]);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BwUnitActionsPanel", "SomeModal"]);
+    assert.equal(registeredLegacyModalBackHandler(), "blocked");
     assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.length, 15);
     assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwUnitActionsPanel"), false);
     assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwProduceUnitPanel"), false);
 
     // Uninstall releases lease (canvas hidden), clears report & exemptions, uninstalls DomHost.
     shell.uninstallForTest();
+    assert.equal(registeredLegacyModalBackHandler, null);
+    assert.equal(legacyModalBackReleaseCount, 1);
     assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
     assert.equal(container.rawStyle.visibility, "hidden");
     assert.equal(container.rawStyle.pointerEvents, "none");
