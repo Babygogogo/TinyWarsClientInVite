@@ -300,6 +300,7 @@ test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotentl
 
     // Restored while already ok is a no-op.
     assert.equal(Object.is(bridge.reportWebGlContextRestored(), sBase), true);
+    assert.equal(bridge.getSnapshot().revision, revBase);
     assert.equal(received.length, 0);
 
     // Cycle 1: ok -> lost (duplicate lost is a no-op).
@@ -311,6 +312,7 @@ test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotentl
     assert.equal(Object.is(sLost1.activeLegacyForegroundPanelIds, sBase.activeLegacyForegroundPanelIds), true);
     assert.equal(Object.is(sLost1.activeLegacyModalPanelIds, sBase.activeLegacyModalPanelIds), true);
     assert.equal(Object.is(bridge.reportWebGlContextLost(), sLost1), true);
+    assert.equal(bridge.getSnapshot().revision, sLost1.revision);
     assert.equal(received.length, 1);
 
     // Existing setters preserve WebGL context state and counts.
@@ -347,7 +349,10 @@ test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotentl
     assert.equal(sRestored1.contextRestoredCount, 1);
     assert.equal(Object.is(sRestored1.activeLegacyForegroundPanelIds, sBothDuringLost.activeLegacyForegroundPanelIds), true);
     assert.equal(Object.is(sRestored1.activeLegacyModalPanelIds, sBothDuringLost.activeLegacyModalPanelIds), true);
+    const countBeforeRestoredNoop = received.length;
     assert.equal(Object.is(bridge.reportWebGlContextRestored(), sRestored1), true);
+    assert.equal(bridge.getSnapshot().revision, sRestored1.revision);
+    assert.equal(received.length, countBeforeRestoredNoop);
 
     // Cycle 2: ok -> lost -> unrecoverable (lost/unrecoverable duplicates are no-ops) -> late restored -> ok.
     const sLost2 = bridge.reportWebGlContextLost();
@@ -359,19 +364,26 @@ test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotentl
     assert.equal(sUnrec.webglContextState, "unrecoverable");
     assert.equal(sUnrec.contextLostCount, 2);
     assert.equal(sUnrec.contextRestoredCount, 1);
+    const countBeforeUnrecNoop = received.length;
     assert.equal(Object.is(bridge.reportWebGlContextUnrecoverable(), sUnrec), true);
     assert.equal(Object.is(bridge.reportWebGlContextLost(), sUnrec), true);
+    assert.equal(bridge.getSnapshot().revision, sUnrec.revision);
+    assert.equal(received.length, countBeforeUnrecNoop);
 
     const sRestored2 = bridge.reportWebGlContextRestored();
     assert.equal(sRestored2.webglContextState, "ok");
     assert.equal(sRestored2.contextLostCount, 2);
     assert.equal(sRestored2.contextRestoredCount, 2);
 
-    // Direct ok -> unrecoverable transition is supported without incrementing lost count.
+    // Direct ok -> unrecoverable -> ok transition leaves contextLostCount unchanged and increments contextRestoredCount.
     const sDirectUnrec = bridge.reportWebGlContextUnrecoverable();
     assert.equal(sDirectUnrec.webglContextState, "unrecoverable");
     assert.equal(sDirectUnrec.contextLostCount, 2);
     assert.equal(sDirectUnrec.contextRestoredCount, 2);
+    const sDirectRecovered = bridge.reportWebGlContextRestored();
+    assert.equal(sDirectRecovered.webglContextState, "ok");
+    assert.equal(sDirectRecovered.contextLostCount, 2);
+    assert.equal(sDirectRecovered.contextRestoredCount, 3);
 
     unsubscribe();
     bridge.resetForTest();

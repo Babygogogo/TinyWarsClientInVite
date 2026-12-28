@@ -1092,6 +1092,24 @@ test("DomHost manages WebGL unrecoverable fallback overlay lifecycle and enableW
         const uninstallDisabled = domHost.install({ enableWebGlFallbackOverlay : false });
         assert.equal(mountCount, 4);
         uninstallDisabled();
+
+        // resetForTest() restores enableWebGlFallbackOverlay default (true), so install() mounts immediately when already unrecoverable.
+        domHost.resetForTest();
+        domHost.setRuntimeAdapterForTest({
+            getEgretContainer         : () => container,
+            getCanvasSurfaceSnapshot  : () => canvasStore.getSnapshot(),
+            subscribeCanvasSurface    : listener => canvasStore.subscribe(listener),
+            mountWebGlFallbackOverlay : onReload => {
+                ++mountCount;
+                capturedOnReload = onReload;
+                return () => { ++unmountCount; };
+            },
+        });
+        assert.equal(canvasStore.getSnapshot().webglContextState, "unrecoverable");
+        const uninstallImmediate = domHost.install();
+        assert.equal(mountCount, 5);
+        uninstallImmediate();
+        assert.equal(unmountCount, 5);
     } finally {
         domHost.resetForTest();
     }
@@ -1132,10 +1150,13 @@ test("DomHost default fallback overlay renders bilingual card in #tw-modal-root 
     modalRoot.id = "tw-modal-root";
     const bodyEl = createFakeElement("body");
     let currentModalRoot = modalRoot;
+    let currentBody = bodyEl;
     let reloadCount = 0;
 
     const fakeDocument = {
-        body           : bodyEl,
+        get body() {
+            return currentBody;
+        },
         createElement  : tag => createFakeElement(tag),
         getElementById : id => (id === "tw-modal-root" ? currentModalRoot : null),
         querySelector  : () => null,
@@ -1231,8 +1252,15 @@ test("DomHost default fallback overlay renders bilingual card in #tw-modal-root 
         assert.equal(bodyEl.children.length, 1);
         assert.equal(bodyEl.children[0].attributes["data-tw-webgl-fallback"], "true");
 
-        domHost.resetForTest();
+        // Degrades cleanly when both #tw-modal-root and document.body are absent.
+        webGlListener.onContextRestored();
         assert.equal(bodyEl.children.length, 0);
+        currentBody = null;
+        assert.doesNotThrow(() => webGlListener.onContextRestoreFailed(new Error("no-dom")));
+        assert.equal(surfaceBridge.getSnapshot().webglContextState, "unrecoverable");
+
+        domHost.resetForTest();
+        assert.equal(modalRoot.children.length, 0);
         releaseLease();
     } finally {
         domHost.resetForTest();

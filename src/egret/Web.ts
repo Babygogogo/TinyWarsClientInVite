@@ -3187,6 +3187,9 @@ export class WebGLRenderContext {
             this.resetTextureReloadFailures();
             this.onResize();
             this.setGlobalCompositeOperation("source-over");
+            if (this.currentBuffer && this.currentBuffer.rootRenderTarget) {
+                this.drawCmdManager.pushActivateBuffer(this.currentBuffer);
+            }
             Egret_Sys.RenderHelper.$requestRenderingFlag = true;
         } catch (error: unknown) {
             this.contextLost = true;
@@ -3393,6 +3396,7 @@ export class WebGLRenderContext {
                 this._reloadFailureState.delete(bitmapData);
                 bitmapData.source = source;
                 bitmapData.webGLTexture = null;
+                Egret_Egret.BitmapData.$invalidate(bitmapData);
                 Egret_Sys.RenderHelper.$requestRenderingFlag = true;
                 this._notifyTextureReloaded();
             },
@@ -3655,6 +3659,8 @@ export class WebGLRenderContext {
         this.uploadVerticesArray(this.vao.getVertices());
         if (this.vao.isMesh()) {
             this.uploadIndicesArray(this.vao.getMeshIndices());
+        } else if (!this.bindIndices) {
+            this.uploadIndicesArray(this.vao.getIndices());
         }
         const length: number = this.drawCmdManager.drawDataLen;
         let offset: number = 0;

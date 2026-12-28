@@ -21,38 +21,55 @@ function transpileTs(filename) {
 function createFakeGl() {
     let seq = 1;
     let isLost = false;
+    let failCreateBuffer = false;
+    const extensions = new Map();
     const calls = {
-        createTexture      : 0,
-        deleteTexture      : [],
-        createBuffer       : 0,
-        bindBuffer         : [],
-        createFramebuffer  : 0,
-        deleteFramebuffer  : [],
-        bindFramebuffer    : [],
-        framebufferTex2D   : 0,
-        createRenderbuffer : 0,
-        deleteRenderbuffer : [],
-        bindTexture        : [],
-        texImage2D         : 0,
-        drawElements       : 0,
-        viewport           : [],
-        clear              : 0,
-        clearColor         : 0,
-        colorMask          : 0,
-        disable            : 0,
-        enable             : 0,
-        activeTexture      : 0,
-        pixelStorei        : 0,
-        texParameteri      : 0,
-        bufferData         : 0,
-        readPixels         : 0,
-        useProgram         : 0,
+        createTexture        : 0,
+        deleteTexture        : [],
+        createBuffer         : 0,
+        bindBuffer           : [],
+        createFramebuffer    : 0,
+        deleteFramebuffer    : [],
+        bindFramebuffer      : [],
+        framebufferTex2D     : 0,
+        createRenderbuffer   : 0,
+        deleteRenderbuffer   : [],
+        bindTexture          : [],
+        texImage2D           : 0,
+        texSubImage2D        : 0,
+        compressedTexImage2D : 0,
+        drawElements         : 0,
+        viewport             : [],
+        clear                : 0,
+        clearColor           : 0,
+        colorMask            : 0,
+        disable              : 0,
+        enable               : 0,
+        activeTexture        : 0,
+        pixelStorei          : 0,
+        texParameteri        : 0,
+        bufferData           : 0,
+        bufferDataTargets    : [],
+        readPixels           : 0,
+        useProgram           : 0,
     };
 
     const gl = {
         TEXTURE_2D                     : 3553,
         RGBA                           : 6408,
+        BYTE                           : 5120,
         UNSIGNED_BYTE                  : 5121,
+        SHORT                          : 5122,
+        UNSIGNED_SHORT                 : 5123,
+        FLOAT                          : 5126,
+        FLOAT_VEC2                     : 35664,
+        SAMPLER_2D                     : 35678,
+        VERTEX_SHADER                  : 35633,
+        FRAGMENT_SHADER                : 35632,
+        COMPILE_STATUS                 : 35713,
+        LINK_STATUS                    : 35714,
+        ACTIVE_UNIFORMS                : 35718,
+        ACTIVE_ATTRIBUTES              : 35721,
         UNPACK_PREMULTIPLY_ALPHA_WEBGL : 37441,
         TEXTURE_MAG_FILTER             : 10240,
         TEXTURE_MIN_FILTER             : 10241,
@@ -81,10 +98,15 @@ function createFakeGl() {
         STENCIL_BUFFER_BIT             : 1024,
         MAX_TEXTURE_SIZE               : 3379,
         TRIANGLES                      : 4,
-        UNSIGNED_SHORT                 : 5123,
         calls                          : calls,
         setLost                        : (value) => {
             isLost = value;
+        },
+        setFailCreateBuffer : (value) => {
+            failCreateBuffer = value;
+        },
+        setExtension : (name, ext) => {
+            extensions.set(name, ext);
         },
         resetCalls : () => {
             calls.createTexture = 0;
@@ -99,6 +121,8 @@ function createFakeGl() {
             calls.deleteRenderbuffer.length = 0;
             calls.bindTexture.length = 0;
             calls.texImage2D = 0;
+            calls.texSubImage2D = 0;
+            calls.compressedTexImage2D = 0;
             calls.drawElements = 0;
             calls.viewport.length = 0;
             calls.clear = 0;
@@ -110,12 +134,13 @@ function createFakeGl() {
             calls.pixelStorei = 0;
             calls.texParameteri = 0;
             calls.bufferData = 0;
+            calls.bufferDataTargets.length = 0;
             calls.readPixels = 0;
             calls.useProgram = 0;
         },
         isContextLost : () => isLost,
         getParameter  : (pname) => (pname === 3379 ? 4096 : 0),
-        getExtension  : () => null,
+        getExtension  : (name) => extensions.get(name) ?? null,
         createTexture : () => {
             if (isLost) {
                 return null;
@@ -127,7 +152,7 @@ function createFakeGl() {
             calls.deleteTexture.push(tex);
         },
         createBuffer : () => {
-            if (isLost) {
+            if (isLost || failCreateBuffer) {
                 return null;
             }
             calls.createBuffer++;
@@ -136,8 +161,9 @@ function createFakeGl() {
         bindBuffer : (target, buf) => {
             calls.bindBuffer.push([target, buf]);
         },
-        bufferData : () => {
+        bufferData : (target, data) => {
             calls.bufferData++;
+            calls.bufferDataTargets.push([target, data]);
         },
         createFramebuffer : () => {
             if (isLost) {
@@ -165,13 +191,20 @@ function createFakeGl() {
         deleteRenderbuffer : (rb) => {
             calls.deleteRenderbuffer.push(rb);
         },
-        bindRenderbuffer    : () => {},
-        renderbufferStorage : () => {},
-        bindTexture         : (target, tex) => {
+        bindRenderbuffer        : () => {},
+        renderbufferStorage     : () => {},
+        framebufferRenderbuffer : () => {},
+        bindTexture             : (target, tex) => {
             calls.bindTexture.push([target, tex]);
         },
         texImage2D : () => {
             calls.texImage2D++;
+        },
+        texSubImage2D : () => {
+            calls.texSubImage2D++;
+        },
+        compressedTexImage2D : () => {
+            calls.compressedTexImage2D++;
         },
         texParameteri : () => {
             calls.texParameteri++;
@@ -202,6 +235,29 @@ function createFakeGl() {
         },
         blendFunc  : () => {},
         scissor    : () => {},
+        stencilFunc : () => {},
+        stencilOp   : () => {},
+        createShader : () => ({ id : "shader-" + seq++ }),
+        shaderSource : () => {},
+        compileShader : () => {},
+        getShaderParameter : (_shader, pname) => pname === 35713,
+        getShaderInfoLog : () => "",
+        createProgram : () => ({ id : "prog-" + seq++ }),
+        attachShader : () => {},
+        linkProgram : () => {},
+        getProgramParameter : (_program, pname) => {
+            if (pname === 35714) {
+                return true;
+            }
+            return 0;
+        },
+        getProgramInfoLog : () => "",
+        getActiveUniform : () => null,
+        getActiveAttrib : () => null,
+        getUniformLocation : () => null,
+        getAttribLocation : () => 0,
+        vertexAttribPointer : () => {},
+        enableVertexAttribArray : () => {},
         useProgram : () => {
             calls.useProgram++;
         },
@@ -982,4 +1038,389 @@ test("contextLost short-circuits render/buffer commands and reports restore fail
     assert.equal(ctx.contextLost, false);
     assert.equal(failedEvents.length, 3);
     ctx.destroy();
+});
+
+test("post-restore first frame executes full $drawWebGL with ELEMENT_ARRAY_BUFFER and survives consecutive 2nd loss/restore via DOM events", async () => {
+    const { Egret, Web } = await loadEgretEnv();
+    const rootBuffer = new Web.WebGLRenderBuffer(200, 100, true);
+    const ctx = rootBuffer.context;
+    const gl = ctx.context;
+    const initialGlID = ctx.glID;
+
+    // Initial frame binds indices, activates rootBuffer, and caches the texture program.
+    const initialBitmap = new Egret.BitmapData({ width : 16, height : 16, src : "init" });
+    ctx.drawImage(initialBitmap, 0, 0, 16, 16, 0, 0, 16, 16, 16, 16);
+    ctx.$drawWebGL();
+    assert.equal(ctx.activatedBuffer, rootBuffer);
+    assert.equal(ctx.bindIndices, true);
+    const initialProgram = Web.EgretWebGLProgram.programCache.texture;
+    assert.ok(initialProgram);
+
+    // Cycle 1 via real DOM events on ctx.surface.
+    const lostEvent1 = createLostEvent();
+    ctx.surface.dispatchEvent(lostEvent1);
+    assert.equal(lostEvent1.preventedCount, 1);
+    assert.equal(ctx.contextLost, true);
+
+    gl.resetCalls();
+    rootBuffer.$drawCalls = 0;
+    ctx.surface.dispatchEvent({ type : "webglcontextrestored" });
+    assert.equal(ctx.contextLost, false);
+    assert.equal(ctx.glID, initialGlID + 1);
+    assert.equal(ctx.activatedBuffer, null);
+    assert.equal(ctx.bindIndices, false);
+
+    // Immediately clear + draw + flush WITHOUT pushing a different buffer first.
+    rootBuffer.clear();
+    const cycle1Bitmap = new Egret.BitmapData({ width : 16, height : 16, src : "cycle1" });
+    ctx.drawImage(cycle1Bitmap, 0, 0, 16, 16, 0, 0, 16, 16, 16, 16);
+    ctx.$drawWebGL();
+
+    assert.equal(ctx.bindIndices, true);
+    assert.equal(ctx.activatedBuffer, rootBuffer);
+    assert.equal(
+        gl.calls.bufferDataTargets.some(([target]) => target === gl.ELEMENT_ARRAY_BUFFER),
+        true,
+    );
+    assert.ok(gl.calls.clear >= 1);
+    assert.ok(gl.calls.drawElements >= 1);
+    assert.ok(rootBuffer.$drawCalls >= 1);
+    assert.ok(gl.calls.useProgram >= 1);
+    const cycle1Program = Web.EgretWebGLProgram.programCache.texture;
+    assert.ok(cycle1Program);
+    assert.notEqual(cycle1Program, initialProgram);
+    const cycle1Tex = cycle1Bitmap.webGLTexture;
+    assert.equal(cycle1Tex.glID, initialGlID + 1);
+
+    // Cycle 2 consecutive loss/restore via DOM events.
+    const lostEvent2 = createLostEvent();
+    ctx.surface.dispatchEvent(lostEvent2);
+    assert.equal(lostEvent2.preventedCount, 1);
+    gl.resetCalls();
+    rootBuffer.$drawCalls = 0;
+    ctx.surface.dispatchEvent({ type : "webglcontextrestored" });
+
+    assert.equal(ctx.glID, initialGlID + 2);
+    assert.equal(ctx.surface.getListenerCount("webglcontextlost"), 1);
+    assert.equal(ctx.surface.getListenerCount("webglcontextrestored"), 1);
+    assert.equal(ctx.isTextureValid(cycle1Tex), false);
+    Egret.WebGLUtils.deleteWebGLTexture(cycle1Tex);
+    assert.equal(gl.calls.deleteTexture.length, 0);
+
+    rootBuffer.clear();
+    const cycle2Bitmap = new Egret.BitmapData({ width : 16, height : 16, src : "cycle2" });
+    ctx.drawImage(cycle2Bitmap, 0, 0, 16, 16, 0, 0, 16, 16, 16, 16);
+    ctx.$drawWebGL();
+    assert.equal(ctx.bindIndices, true);
+    assert.equal(ctx.activatedBuffer, rootBuffer);
+    assert.ok(gl.calls.drawElements >= 1);
+    assert.ok(rootBuffer.$drawCalls >= 1);
+    ctx.destroy();
+});
+
+test("$sourceUrl reload invalidates cacheAsBitmap ancestors, runs default Image loader, drops mid-flight destroy, resets backoff on success, and handles WebImageLoader URL edge cases", async () => {
+    const { Egret, Web, createdImages, setNow, advanceTime } = await loadEgretEnv();
+    const rootBuffer = new Web.WebGLRenderBuffer(200, 100, true);
+    const ctx = rootBuffer.context;
+
+    const flushPromises = async () => {
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
+    };
+
+    // 1. Async reload invalidates parent cacheAsBitmap flag and child bitmap $renderDirty.
+    const parent = new Egret.DisplayObjectContainer();
+    const bitmapData = new Egret.BitmapData({ width : 32, height : 32, src : "init" });
+    bitmapData.$sourceUrl = "assets/cached-child.png";
+    const bitmap = new Egret.Bitmap();
+    parent.addChild(bitmap);
+    Egret.BitmapData.$addDisplayObject(bitmap, bitmapData);
+    ctx.getWebGLTexture(bitmapData);
+    parent.$cacheDirty = false;
+    bitmap.$renderDirty = false;
+
+    ctx.handleContextLost(createLostEvent());
+    ctx.handleContextRestored({ type : "webglcontextrestored" });
+
+    let resolveReload = null;
+    ctx.setBitmapSourceLoaderForTest(() => new Promise((resolve) => {
+        resolveReload = resolve;
+    }));
+    ctx.drawImage(bitmapData, 0, 0, 32, 32, 0, 0, 32, 32, 32, 32);
+    resolveReload({ width : 32, height : 32, src : "assets/cached-child.png" });
+    await flushPromises();
+    assert.equal(bitmap.$renderDirty, true);
+    assert.equal(parent.$cacheDirty, true);
+
+    // 2. Default _loadBitmapSource (new Image()) with crossOrigin onload & onerror backoff.
+    ctx.setBitmapSourceLoaderForTest(null);
+    Web.WebImageLoader.crossOrigin = "anonymous";
+    let reloadedCount = 0;
+    ctx.addContextLifecycleListener({
+        onTextureReloaded : () => {
+            reloadedCount++;
+        },
+    });
+    const defaultLoaderBitmap = new Egret.BitmapData(null);
+    defaultLoaderBitmap.$sourceUrl = "assets/default-image.png";
+    const imgCountBefore = createdImages.length;
+    ctx.getWebGLTexture(defaultLoaderBitmap);
+    assert.equal(createdImages.length, imgCountBefore + 1);
+    const loadedImg = createdImages[createdImages.length - 1];
+    assert.equal(loadedImg.crossOrigin, "anonymous");
+    assert.equal(loadedImg.src, "assets/default-image.png");
+    loadedImg.onload();
+    await flushPromises();
+    assert.equal(defaultLoaderBitmap.source, loadedImg);
+    assert.equal(reloadedCount, 1);
+
+    setNow(5000);
+    const failingBitmap = new Egret.BitmapData(null);
+    failingBitmap.$sourceUrl = "assets/missing-image.png";
+    ctx.getWebGLTexture(failingBitmap);
+    const failingImg1 = createdImages[createdImages.length - 1];
+    failingImg1.onerror(new Error("404"));
+    await flushPromises();
+    const countAfterFail1 = createdImages.length;
+    advanceTime(999);
+    ctx.getWebGLTexture(failingBitmap);
+    assert.equal(createdImages.length, countAfterFail1);
+    advanceTime(1);
+    ctx.getWebGLTexture(failingBitmap);
+    assert.equal(createdImages.length, countAfterFail1 + 1);
+    createdImages[createdImages.length - 1].onerror(new Error("404 again"));
+    await flushPromises();
+
+    // 3. Backoff resets after a successful reload (next failure waits 1000ms, not 2000ms).
+    setNow(10000);
+    let mode = "fail";
+    let loaderCalls = 0;
+    ctx.setBitmapSourceLoaderForTest(() => {
+        loaderCalls++;
+        return mode === "fail"
+            ? Promise.reject(new Error("transient"))
+            : Promise.resolve({ width : 16, height : 16, src : "assets/recovered.png" });
+    });
+    const resetBackoffBitmap = new Egret.BitmapData(null);
+    resetBackoffBitmap.$sourceUrl = "assets/recovered.png";
+    // Fail #1 -> wait 1000ms.
+    ctx.getWebGLTexture(resetBackoffBitmap);
+    await flushPromises();
+    assert.equal(loaderCalls, 1);
+    // Retry at +1000ms succeeds -> clears failure state.
+    mode = "ok";
+    advanceTime(1000);
+    ctx.getWebGLTexture(resetBackoffBitmap);
+    await flushPromises();
+    assert.equal(loaderCalls, 2);
+    assert.ok(resetBackoffBitmap.source);
+    // Clear source again and fail -> must wait 1000ms (fresh cycle), not 2000ms.
+    resetBackoffBitmap.source = null;
+    resetBackoffBitmap.webGLTexture = null;
+    mode = "fail";
+    ctx.getWebGLTexture(resetBackoffBitmap);
+    await flushPromises();
+    assert.equal(loaderCalls, 3);
+    advanceTime(999);
+    ctx.getWebGLTexture(resetBackoffBitmap);
+    await flushPromises();
+    assert.equal(loaderCalls, 3);
+    advanceTime(1);
+    ctx.getWebGLTexture(resetBackoffBitmap);
+    await flushPromises();
+    assert.equal(loaderCalls, 4);
+
+    // 4. WebImageLoader non-blob and blob: URL edge cases.
+    Web.Html5Capatibility._canUseBlob = false;
+    const nonBlobLoader = new Web.WebImageLoader();
+    nonBlobLoader.load("assets/relative-no-blob.png");
+    const nonBlobImg = createdImages[createdImages.length - 1];
+    nonBlobLoader.onImageComplete({ target : nonBlobImg });
+    assert.equal(nonBlobLoader.data.$sourceUrl, "assets/relative-no-blob.png");
+
+    const alreadyBlobLoader = new Web.WebImageLoader();
+    alreadyBlobLoader.load("blob:already-revoked");
+    const alreadyBlobImg = createdImages[createdImages.length - 1];
+    alreadyBlobLoader.onImageComplete({ target : alreadyBlobImg });
+    assert.equal(alreadyBlobLoader.data.$sourceUrl, null);
+
+    // 5. ctx.destroy() mid-flight drops reload result and clears src.
+    const destroyedBitmap = new Egret.BitmapData(null);
+    destroyedBitmap.$sourceUrl = "assets/mid-flight.png";
+    let resolveMidFlight = null;
+    ctx.setBitmapSourceLoaderForTest(() => new Promise((resolve) => {
+        resolveMidFlight = resolve;
+    }));
+    ctx.drawImage(destroyedBitmap, 0, 0, 16, 16, 0, 0, 16, 16, 16, 16);
+    const reloadedBeforeDestroy = reloadedCount;
+    ctx.destroy();
+    const lateSource = { width : 16, height : 16, src : "assets/mid-flight.png" };
+    resolveMidFlight(lateSource);
+    await flushPromises();
+    assert.equal(destroyedBitmap.source, null);
+    assert.equal(lateSource.src, "");
+    assert.equal(reloadedCount, reloadedBeforeDestroy);
+});
+
+test("WebGLRenderTarget, TextAtlasRender, compressed textures, deleteWebGLTexture fallback, createBuffer failure, lost short-circuits, and SystemTicker continuity", async () => {
+    const { Egret, Sys, Web, setNow, advanceTime } = await loadEgretEnv();
+    Egret.Capabilities.renderMode = "webgl";
+    Sys.DisplayList.$setCanvasScale(1, 1);
+
+    const rootBuffer = new Web.WebGLRenderBuffer(200, 100, true);
+    const ctx = rootBuffer.context;
+    const gl = ctx.context;
+    gl.setExtension("WEBGL_compressed_texture_etc1", {
+        name                      : "WEBGL_compressed_texture_etc1",
+        COMPRESSED_RGB_ETC1_WEBGL : 0x8D64,
+    });
+    ctx.initWebGL();
+
+    // Active creation guards stamp glID.
+    const sysTex = Sys.createTexture(ctx, { width : 8, height : 8 });
+    const sysRawTex = Sys._createTexture(ctx, 8, 8, null);
+    const compTex = ctx.createCompressedTexture(new Uint8Array(8), 4, 4, 0, 0x8D64);
+    assert.equal(sysTex.glID, ctx.glID);
+    assert.equal(sysRawTex.glID, ctx.glID);
+    assert.equal(compTex.glID, ctx.glID);
+    assert.equal(gl.calls.compressedTexImage2D, 1);
+
+    // Seed TextAtlasRender via ___renderText____.
+    Sys.RenderHelper.canvasHitTestBuffer = new Web.CanvasRenderBuffer(3, 3);
+    const renderer = new Web.WebGLRenderer();
+    const atlasTextNode = new Sys.TextNode();
+    atlasTextNode.x = 0;
+    atlasTextNode.y = 0;
+    atlasTextNode.width = 40;
+    atlasTextNode.height = 20;
+    atlasTextNode.drawText(0, 10, "A", {});
+    renderer.___renderText____(atlasTextNode, rootBuffer);
+    const oldAtlasTex = atlasTextNode[Web.WebGLRenderer.property_drawLabel][0].textBlocks[0].line.page.webGLTexture;
+    assert.equal(oldAtlasTex.glID, ctx.glID);
+
+    // Seed an offscreen WebGLRenderTarget with stencil.
+    const target = new Web.WebGLRenderTarget(gl, 32, 32);
+    target.initFrameBuffer(ctx);
+    target.enabledStencil();
+    const oldTargetFb = target.frameBuffer;
+    const oldTargetTex = target.texture;
+
+    // Enter contextLost and verify short-circuits + SystemTicker timer continuity.
+    const beforeLostGlID = ctx.glID;
+    ctx.handleContextLost(createLostEvent());
+    gl.setLost(true);
+    gl.resetCalls();
+
+    assert.equal(Sys.createTexture(ctx, { width : 8, height : 8 }), undefined);
+    assert.equal(Sys._createTexture(ctx, 8, 8, null), null);
+    assert.equal(ctx.createCompressedTexture(new Uint8Array(8), 4, 4, 0, 0x8D64), undefined);
+    assert.equal(ctx.defaultEmptyTexture, undefined);
+
+    target.activate();
+    target.resize(64, 64);
+    target.clear(true);
+    target.enabledStencil();
+    assert.equal(gl.calls.bindFramebuffer.length, 0);
+    assert.equal(gl.calls.createFramebuffer, 0);
+    assert.equal(gl.calls.clear, 0);
+
+    const pixels = rootBuffer.getPixels(0, 0, 2, 2);
+    assert.equal(pixels.length, 16);
+    assert.equal(pixels.every((v) => v === 0), true);
+    assert.equal(gl.calls.readPixels, 0);
+
+    const textNode = new Sys.TextNode();
+    textNode.width = 40;
+    textNode.height = 20;
+    textNode.drawText(0, 10, "Lost", {});
+    const gfxNode = new Sys.GraphicsNode();
+    gfxNode.width = 20;
+    gfxNode.height = 20;
+    gfxNode.beginFill(0xff0000, 1).drawRect(0, 0, 20, 20);
+    renderer.renderText(textNode, rootBuffer);
+    renderer.renderGraphics(gfxNode, rootBuffer);
+    renderer.drawNodeToBuffer(textNode, rootBuffer, new Egret.Matrix());
+    assert.equal(renderer.drawDisplayToBuffer(new Egret.DisplayObject(), rootBuffer), 0);
+    ctx.updateTexture(sysTex, { width : 8, height : 8 });
+    ctx.$drawWebGL();
+    assert.equal(gl.calls.createTexture, 0);
+    assert.equal(gl.calls.texImage2D, 0);
+    assert.equal(gl.calls.drawElements, 0);
+    assert.equal(gl.calls.bufferData, 0);
+
+    // SystemTicker timers continue firing during contextLost (Decision #3 invariant).
+    const ticker = Sys.SystemTicker.instance;
+    setNow(20000);
+    ticker.isPaused = false;
+    ticker.lastTimeStamp = Egret.getTimer();
+    let timerFired = 0;
+    Egret.setTimeout(() => {
+        timerFired++;
+    }, null, 100);
+    advanceTime(50);
+    ticker.update(true);
+    assert.equal(timerFired, 0);
+    advanceTime(60);
+    ticker.update(true);
+    assert.equal(timerFired, 1);
+
+    // createBuffer() returning null during restore keeps contextLost = true and emits restoreFailed.
+    gl.setLost(false);
+    gl.setFailCreateBuffer(true);
+    const failedEvents = [];
+    ctx.addContextLifecycleListener({
+        onContextRestoreFailed : (error) => {
+            failedEvents.push(error);
+        },
+    });
+    ctx.handleContextRestored({ type : "webglcontextrestored" });
+    assert.equal(ctx.contextLost, true);
+    assert.equal(failedEvents.length, 1);
+
+    // Complete restoration and verify lazy self-healing for target, stencil, TextAtlasRender, and stale WebGLRenderTarget draws.
+    gl.setFailCreateBuffer(false);
+    gl.resetCalls();
+    ctx.handleContextRestored({ type : "webglcontextrestored" });
+    assert.equal(ctx.contextLost, false);
+    assert.equal(ctx.glID, beforeLostGlID + 2);
+
+    // Passing stale WebGLRenderTarget texture to drawImage / drawMesh / drawTexture pushes zero draw commands.
+    ctx.drawCmdManager.clear();
+    ctx.drawImage(target, 0, 0, 32, 32, 0, 0, 32, 32, 32, 32);
+    ctx.drawMesh(target, 0, 0, 32, 32, 0, 0, 32, 32, 32, 32, [0, 0, 1, 0, 1, 1], [0, 0, 10, 0, 10, 10], [0, 1, 2], {
+        x : 0, y : 0, width : 10, height : 10,
+    });
+    ctx.drawTexture(oldTargetTex, 0, 0, 32, 32, 0, 0, 32, 32, 32, 32);
+    assert.equal(ctx.drawCmdManager.drawDataLen, 0);
+
+    // WebGLRenderTarget lazily rebuilds FBO + stencil without deleting stale handles.
+    target.activate();
+    target.enabledStencil();
+    assert.equal(target.glID, ctx.glID);
+    assert.ok(target.frameBuffer);
+    assert.notEqual(target.frameBuffer, oldTargetFb);
+    assert.notEqual(target.texture, oldTargetTex);
+    assert.ok(target.stencilBuffer);
+    assert.equal(gl.calls.deleteTexture.length, 0);
+    assert.equal(gl.calls.deleteFramebuffer.length, 0);
+
+    // TextAtlasRender rebuilds page texture with new glID and re-uploads glyph pixels.
+    renderer.___renderText____(atlasTextNode, rootBuffer);
+    const newAtlasTex = atlasTextNode[Web.WebGLRenderer.property_drawLabel][0].textBlocks[0].line.page.webGLTexture;
+    assert.ok(newAtlasTex);
+    assert.notEqual(newAtlasTex, oldAtlasTex);
+    assert.equal(newAtlasTex.glID, ctx.glID);
+    assert.ok(gl.calls.texSubImage2D > 0);
+
+    // deleteWebGLTexture fallback guard when isTextureContextActive is null and gl.isContextLost() is true.
+    ctx.destroy();
+    assert.equal(Egret.WebGLUtils.isTextureContextActive, null);
+    gl.setLost(true);
+    gl.resetCalls();
+    Egret.WebGLUtils.deleteWebGLTexture({
+        id                              : "lost-fallback-tex",
+        [Egret.DefinitionHelper.glContext] : gl,
+    });
+    assert.equal(gl.calls.deleteTexture.length, 0);
 });

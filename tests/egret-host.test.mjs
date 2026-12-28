@@ -1353,6 +1353,14 @@ test('EgretHost coordinates WebGL context lifecycle, foreground 8s timeout, back
     assert.equal(egretHost.getSnapshot().revision, revUnrec)
     assert.equal(redrawCount, 4)
 
+    // GameShown and NetworkConnected while unrecoverable reset backoff without starting a timer or redrawing.
+    const resetFailuresBeforeUnrec = resetFailuresCount
+    visHandlers.onShown()
+    netHandler()
+    assert.equal(resetFailuresCount, resetFailuresBeforeUnrec + 2)
+    assert.equal(timers.getPendingCount(), 0)
+    assert.equal(redrawCount, 4)
+
     // Late restore recovers unrecoverable -> ok and triggers redraw.
     webGlListener.onContextRestored()
     assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
@@ -1377,7 +1385,29 @@ test('EgretHost coordinates WebGL context lifecycle, foreground 8s timeout, back
     assert.equal(egretHost.getSnapshot().contextRestoredCount, 3)
     assert.equal(redrawCount, 6)
 
+    // Cycle 4: timer firing after isGameHidden() flipped to true does NOT mark unrecoverable.
+    isHidden = false
+    webGlListener.onContextLost()
+    assert.equal(timers.getPendingCount(), 1)
+    isHidden = true
+    timers.fireNext()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'lost')
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'lost')
+    webGlListener.onContextRestored()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(redrawCount, 7)
+
+    // Direct onContextRestoreFailed while ok transitions to unrecoverable without bumping contextLostCount.
+    const directLostCount = egretHost.getSnapshot().contextLostCount
+    webGlListener.onContextRestoreFailed(new Error('direct-fail'))
+    assert.equal(egretHost.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(egretHost.getSnapshot().contextLostCount, directLostCount)
+    webGlListener.onContextRestored()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(redrawCount, 8)
+
     // resetForTest clears timers, detaches listeners, ignores stale callbacks, and resets state.
+    isHidden = false
     webGlListener.onContextLost()
     assert.equal(timers.getPendingCount(), 1)
     const staleListener = webGlListener
@@ -1399,7 +1429,7 @@ test('EgretHost coordinates WebGL context lifecycle, foreground 8s timeout, back
     staleNetHandler()
     assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
     assert.equal(egretHost.getSnapshot().contextLostCount, 0)
-    assert.equal(redrawCount, 6)
+    assert.equal(redrawCount, 8)
     releaseLease()
   } finally {
     unsubSurface()
@@ -1511,5 +1541,202 @@ test('EgretHost default adapter integrates Notifications_Dispatcher, Helpers_Com
     frameScheduler.resetForTest()
     egretWeb.WebGLRenderContext.instance = previousContextInstance
     egretSys.RenderHelper.$requestRenderingFlag = false
+  }
+})
+
+test('real WebGLRenderContext -> EgretHost -> CanvasSurfaceBridge -> DomHost end-to-end integration across loss, restore, 8s timeout, and late restore', async () => {
+  const createFakeElement = tagName => ({
+    tagName,
+    attributes: {},
+    children: [],
+    parentNode: null,
+    textContent: '',
+    type: '',
+    onclick: null,
+    style: { cssText: '', visibility: '', pointerEvents: '' },
+    setAttribute(name, value) {
+      this.attributes[name] = value
+    },
+    appendChild(child) {
+      child.parentNode = this
+      this.children.push(child)
+      return child
+    },
+    removeChild(child) {
+      const idx = this.children.indexOf(child)
+      if (idx >= 0) {
+        this.children.splice(idx, 1)
+        child.parentNode = null
+      }
+      return child
+    },
+  })
+
+  const modalRoot = createFakeElement('div')
+  modalRoot.id = 'tw-modal-root'
+  const egretContainer = createFakeElement('div')
+  let seq = 1
+  const fakeGl = {
+    TEXTURE_2D: 3553,
+    RGBA: 6408,
+    UNSIGNED_BYTE: 5121,
+    DEPTH_TEST: 2929,
+    CULL_FACE: 2884,
+    BLEND: 3042,
+    TEXTURE0: 33984,
+    ARRAY_BUFFER: 34962,
+    ELEMENT_ARRAY_BUFFER: 34963,
+    FRAMEBUFFER: 36160,
+    MAX_TEXTURE_SIZE: 3379,
+    isContextLost: () => false,
+    getParameter: pname => (pname === 3379 ? 4096 : 0),
+    getExtension: () => null,
+    createBuffer: () => ({ id: `buf-${seq++}` }),
+    bindBuffer() {},
+    bindFramebuffer() {},
+    viewport() {},
+    disable() {},
+    enable() {},
+    colorMask() {},
+    activeTexture() {},
+  }
+  const createFakeCanvas = () => {
+    const listeners = new Map()
+    return {
+      width: 128,
+      height: 128,
+      style: {},
+      addEventListener(type, fn) {
+        let list = listeners.get(type)
+        if (!list) {
+          list = []
+          listeners.set(type, list)
+        }
+        list.push(fn)
+      },
+      removeEventListener(type, fn) {
+        const list = listeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      },
+      dispatchEvent(event) {
+        const list = listeners.get(event.type)
+        if (!list) return
+        for (const fn of list.slice()) fn(event)
+      },
+      getListenerCount: type => listeners.get(type)?.length ?? 0,
+      getContext: type => (type === 'webgl' || type === 'experimental-webgl' ? fakeGl : null),
+    }
+  }
+
+  const fakeDocument = {
+    body: createFakeElement('body'),
+    createElement: tag => (tag === 'canvas' ? createFakeCanvas() : createFakeElement(tag)),
+    getElementById: id => (id === 'tw-modal-root' ? modalRoot : null),
+    querySelector: selector => (selector === '.egret-player' ? egretContainer : null),
+    querySelectorAll: () => [],
+  }
+
+  const load = await loadBoardInternalModules({
+    document: fakeDocument,
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: { ...console, error: () => {} },
+    },
+  })
+  const [egret, egretWeb, egretHost, surfaceBridge, domHost, frameScheduler] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'egret', 'Web.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'uiBridges', 'CanvasSurfaceBridge.ts')),
+    load(path.join(srcDir, 'stages', 'DomHost.ts')),
+    load(path.join(srcDir, 'helpers', 'FrameScheduler.ts')),
+  ])
+
+  const clock = createManualClock(0)
+  frameScheduler.setClockAdapterForTest(clock.adapter)
+  const timers = createManualTimers()
+  const fakeStage = { name: 'stage' }
+  let tickCount = 0
+  const rootBuffer = new egretWeb.WebGLRenderBuffer(128, 128, true)
+  const glContext = rootBuffer.context
+  const canvas = glContext.surface
+
+  egretHost.resetForTest()
+  domHost.resetForTest()
+  surfaceBridge.resetForTest()
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage),
+    queryWebPlayer: () => null,
+    initStageManager: () => {},
+    tickEgret: () => { ++tickCount },
+    isGameHidden: () => false,
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+  })
+
+  try {
+    domHost.install()
+    const releaseLease = egretHost.acquireRenderLease('board')
+    await egretHost.boot()
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(egretContainer.style.visibility, 'visible')
+    assert.equal(canvas.getListenerCount('webglcontextlost'), 1)
+    assert.equal(canvas.getListenerCount('webglcontextrestored'), 1)
+
+    // Cycle 1: real canvas events -> lost (preventDefault, canvas stays active, FrameScheduler keeps ticking) -> restored.
+    let prevented1 = 0
+    canvas.dispatchEvent({ type: 'webglcontextlost', preventDefault: () => { ++prevented1 } })
+    assert.equal(prevented1, 1)
+    assert.equal(glContext.contextLost, true)
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'lost')
+    assert.equal(surfaceBridge.getSnapshot().contextLostCount, 1)
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(egretContainer.style.visibility, 'visible')
+    assert.equal(modalRoot.children.length, 0)
+    assert.deepEqual(timers.getPending().map(t => t.delayMs), [8000])
+
+    clock.stepFrame()
+    assert.equal(tickCount, 1)
+
+    canvas.dispatchEvent({ type: 'webglcontextrestored' })
+    assert.equal(glContext.contextLost, false)
+    assert.equal(timers.getPendingCount(), 0)
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'ok')
+    assert.equal(surfaceBridge.getSnapshot().contextLostCount, 1)
+    assert.equal(surfaceBridge.getSnapshot().contextRestoredCount, 1)
+    assert.equal(tickCount, 2)
+    assert.equal(canvas.getListenerCount('webglcontextlost'), 1)
+    assert.equal(canvas.getListenerCount('webglcontextrestored'), 1)
+
+    // Cycle 2: lost -> foreground 8000ms timer fires -> #tw-modal-root mounts fallback overlay -> late restore unmounts it.
+    let prevented2 = 0
+    canvas.dispatchEvent({ type: 'webglcontextlost', preventDefault: () => { ++prevented2 } })
+    assert.equal(prevented2, 1)
+    assert.equal(surfaceBridge.getSnapshot().contextLostCount, 2)
+    timers.fireNext()
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(modalRoot.children.length, 1)
+    assert.equal(modalRoot.children[0].attributes['data-tw-webgl-fallback'], 'true')
+
+    canvas.dispatchEvent({ type: 'webglcontextrestored' })
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'ok')
+    assert.equal(surfaceBridge.getSnapshot().contextLostCount, 2)
+    assert.equal(surfaceBridge.getSnapshot().contextRestoredCount, 2)
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(modalRoot.children.length, 0)
+    assert.equal(tickCount, 3)
+
+    releaseLease()
+  } finally {
+    glContext.destroy()
+    domHost.resetForTest()
+    egretHost.resetForTest()
+    surfaceBridge.resetForTest()
+    frameScheduler.resetForTest()
   }
 })
