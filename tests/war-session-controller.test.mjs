@@ -959,6 +959,7 @@ test('all 7 legacy panels have zero duplicate M4 side-effect listeners or calls'
   const rwTop = readFileSync(path.join(srcDir, 'replayWar/view/RwTopPanel.ts'), 'utf8')
   const hrwTop = readFileSync(path.join(srcDir, 'halfwayReplayWar/view/HrwTopPanel.ts'), 'utf8')
   const meTop = readFileSync(path.join(srcDir, 'mapEditors/views/MeTopPanel.ts'), 'utf8')
+  const bwCursorView = readFileSync(path.join(srcDir, 'baseWar/view/BwCursorView.ts'), 'utf8')
 
   for (const [name, content] of [
     ['MpwTopPanel', mpwTop],
@@ -982,6 +983,34 @@ test('all 7 legacy panels have zero duplicate M4 side-effect listeners or calls'
   assert.doesNotMatch(meTop, /TimeTick/)
   assert.doesNotMatch(meTop, /getSelfMapEditorAutoSaveTime/)
   assert.doesNotMatch(meTop, /reqMeSubmitNormalMap/)
+
+  // BwCursorView must have zero Keyboard_KbManager / _onKeyboard references
+  assert.doesNotMatch(bwCursorView, /Keyboard_KbManager/)
+  assert.doesNotMatch(bwCursorView, /_onKeyboard/)
+
+  // SpwTopPanel must have zero hoisted save notifications or BoardViewTransform import
+  for (const eventName of [
+    'MsgSpmCreateSfw',
+    'MsgSpmSaveScw',
+    'MsgSpmSaveSfw',
+    'MsgSpmSaveSrw',
+    'MsgCampaignSaveWar',
+    'MsgRlwSaveWar',
+  ]) {
+    assert.doesNotMatch(spwTop, new RegExp(eventName), `SpwTopPanel must not reference hoisted ${eventName}`)
+  }
+  assert.doesNotMatch(spwTop, /Geometries_Utils_BoardViewTransform/)
+
+  // MeTopPanel must have zero hoisted editor notifications
+  for (const eventName of [
+    'MsgMeSubmitNormalMap',
+    'MsgMmReviewMap',
+    'MsgMeDeleteSlot',
+    'MsgCmSetCampaignMapRawData',
+    'MsgRmSetLevelMapRawData',
+  ]) {
+    assert.doesNotMatch(meTop, new RegExp(eventName), `MeTopPanel must not reference hoisted ${eventName}`)
+  }
 
   // RwTopPanel and HrwTopPanel must delegate replay commands to AppSessions_WarSessionController
   for (const [name, content] of [['RwTopPanel', rwTop], ['HrwTopPanel', hrwTop]]) {

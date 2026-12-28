@@ -565,3 +565,319 @@ export function bad(v: any) {
     assert.match(joined, new RegExp(name), `Expected violation mentioning ${name}`)
   }
 })
+
+function collectBoardOnlyFilesFromBarrel() {
+  const boardBarrelPath = path.join(root, 'src', 'internalBoard.ts')
+  const boardSource = ts.createSourceFile(boardBarrelPath, readFileSync(boardBarrelPath, 'utf8'), ts.ScriptTarget.Latest, true)
+  const boardFiles = new Set()
+
+  for (const stmt of boardSource.statements) {
+    if (
+      ts.isExportDeclaration(stmt)
+      && !stmt.isTypeOnly
+      && stmt.exportClause
+      && ts.isNamespaceExport(stmt.exportClause)
+      && stmt.moduleSpecifier
+      && ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      const resolved = path.resolve(path.join(root, 'src'), stmt.moduleSpecifier.text)
+      boardFiles.add(toPosixRelative(resolved))
+    }
+  }
+
+  return boardFiles
+}
+
+function findForbiddenKeyboardManagerReferences(sourceFile, rel) {
+  const violations = []
+
+  function scan(node) {
+    if (ts.isIdentifier(node) && node.text === 'Keyboard_KbManager') {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> Keyboard_KbManager`)
+    } else if (
+      ts.isElementAccessExpression(node)
+      && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+      && node.argumentExpression.text === 'Keyboard_KbManager'
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ["Keyboard_KbManager"]`)
+    } else if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      && node.moduleSpecifier
+      && ts.isStringLiteral(node.moduleSpecifier)
+      && /(?:^|\/)KbManager(?:\.ts)?$/.test(node.moduleSpecifier.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> direct import ${node.moduleSpecifier.text}`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('Board modules in internalBoard.ts contain zero Keyboard_KbManager references (zero allowlist)', () => {
+  const boardFiles = collectBoardOnlyFilesFromBarrel()
+  assert.ok(boardFiles.size >= 60, `Expected >=60 board-only modules in internalBoard.ts, got ${boardFiles.size}`)
+
+  for (const expectedBoard of [
+    'src/baseWar/view/BwCursorView.ts',
+    'src/baseWar/view/WarView.ts',
+    'src/stages/BoardHost.ts',
+    'src/stages/BoardRuntime.ts',
+  ]) {
+    assert.equal(boardFiles.has(expectedBoard), true, `Expected board module in internalBoard.ts: ${expectedBoard}`)
+  }
+  for (const excludedFile of [
+    'src/appSessions/WarInputController.ts',
+    'src/keyboard/KbManager.ts',
+    'src/baseWar/view/BwProduceUnitPanel.ts',
+  ]) {
+    assert.equal(boardFiles.has(excludedFile), false, `Non-board module must be excluded from board-only scan: ${excludedFile}`)
+  }
+
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const scannedBoardFiles = new Set()
+  const violations = []
+
+  for (const sourceFile of program.getSourceFiles()) {
+    if (sourceFile.isDeclarationFile) continue
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!boardFiles.has(rel)) continue
+    scannedBoardFiles.add(rel)
+    violations.push(...findForbiddenKeyboardManagerReferences(sourceFile, rel))
+  }
+
+  assert.equal(
+    scannedBoardFiles.size,
+    boardFiles.size,
+    `Expected all ${boardFiles.size} board modules in TS program, scanned ${scannedBoardFiles.size}`,
+  )
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected Keyboard_KbManager references in board modules:\n${violations.join('\n')}`,
+  )
+})
+
+test('findForbiddenKeyboardManagerReferences catches synthetic Board references and allows non-keyboard Board code', () => {
+  const sampleFile = path.join(root, 'src', 'baseWar', 'view', 'SyntheticBoardView.ts')
+  const goodSource = `
+import { Helpers_PointerInput, Notifications_Dispatcher, Stages_BoardRuntime } from "../../internalBoard.ts";
+// Keyboard_KbManager was moved to AppSessions_WarInputController.
+export function onKeyboardHint() {
+  void Helpers_PointerInput.PointerEventType.Press;
+  void Notifications_Dispatcher.dispatch;
+  void Stages_BoardRuntime.asConcreteWarView;
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenKeyboardManagerReferences(goodSf, 'src/baseWar/view/SyntheticBoardView.ts'), [])
+
+  const badSource = `
+import { Keyboard_KbManager, Keyboard_KbManager as KB } from "../../internalBoard.ts";
+import type { Keyboard_KbManager as KBType } from "../../internalBoard.ts";
+import * as Direct from "../../keyboard/KbManager.ts";
+export function bad(board: Record<string, unknown>, cb: () => void) {
+  Keyboard_KbManager.addListener(cb, this);
+  void board["Keyboard_KbManager"];
+  void board[\`Keyboard_KbManager\`];
+  void KB;
+  void (null as unknown as KBType);
+  void Direct;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenKeyboardManagerReferences(badSf, 'src/baseWar/view/SyntheticBoardView.ts')
+  assert.equal(badViolations.length, 7, `Expected 7 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /Keyboard_KbManager/)
+  assert.match(joined, /\["Keyboard_KbManager"\]/)
+  assert.match(joined, /direct import \.\.\/\.\.\/keyboard\/KbManager\.ts/)
+})
+
+const HOISTED_SPW_TOP_PANEL_NOTIFICATIONS = new Set([
+  'MsgSpmCreateSfw',
+  'MsgSpmSaveScw',
+  'MsgSpmSaveSfw',
+  'MsgSpmSaveSrw',
+  'MsgCampaignSaveWar',
+  'MsgRlwSaveWar',
+])
+
+const HOISTED_ME_TOP_PANEL_NOTIFICATIONS = new Set([
+  'MsgMeSubmitNormalMap',
+  'MsgMmReviewMap',
+  'MsgMeDeleteSlot',
+  'MsgCmSetCampaignMapRawData',
+  'MsgRmSetLevelMapRawData',
+])
+
+function getPropertyNameText(name) {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
+    return name.text
+  }
+  return null
+}
+
+function findForbiddenNotificationSubscriptions(sourceFile, rel, forbiddenEventTypes) {
+  const constStringBindings = new Map()
+
+  function collectConstStrings(node) {
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer))
+      && node.parent
+      && ts.isVariableDeclarationList(node.parent)
+      && (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      constStringBindings.set(node.name.text, node.initializer.text)
+    }
+    ts.forEachChild(node, collectConstStrings)
+  }
+  collectConstStrings(sourceFile)
+
+  function resolveStringValue(expr) {
+    if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+      return expr.text
+    }
+    if (ts.isIdentifier(expr) && constStringBindings.has(expr.text)) {
+      return constStringBindings.get(expr.text)
+    }
+    return null
+  }
+
+  const violations = []
+
+  function scan(node) {
+    if (ts.isPropertyAssignment(node) && getPropertyNameText(node.name) === 'type') {
+      const val = resolveStringValue(node.initializer)
+      if (val != null && forbiddenEventTypes.has(val)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> listener type "${val}"`)
+      }
+    } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      const isAddEventListener = (
+        ts.isPropertyAccessExpression(node.expression)
+        && node.expression.name.text === 'addEventListener'
+      ) || (
+        ts.isElementAccessExpression(node.expression)
+        && (ts.isStringLiteral(node.expression.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.expression.argumentExpression))
+        && node.expression.argumentExpression.text === 'addEventListener'
+      )
+      if (isAddEventListener) {
+        const val = resolveStringValue(node.arguments[0])
+        if (val != null && forbiddenEventTypes.has(val)) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          violations.push(`${rel}:${line + 1} -> addEventListener("${val}")`)
+        }
+      }
+    } else if (
+      ts.isIndexedAccessTypeNode(node)
+      && ts.isLiteralTypeNode(node.indexType)
+      && ts.isStringLiteral(node.indexType.literal)
+      && forbiddenEventTypes.has(node.indexType.literal.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> mapping type ["${node.indexType.literal.text}"]`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('SpwTopPanel.ts and MeTopPanel.ts contain zero subscriptions to the 11 hoisted protocol notifications', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const spwRel = 'src/singlePlayerWar/view/SpwTopPanel.ts'
+  const meRel = 'src/mapEditors/views/MeTopPanel.ts'
+  const spwSf = program.getSourceFile(path.join(root, spwRel))
+  const meSf = program.getSourceFile(path.join(root, meRel))
+  assert.ok(spwSf != null, `Expected ${spwRel} in TS program`)
+  assert.ok(meSf != null, `Expected ${meRel} in TS program`)
+
+  // Non-vacuous check: verify scanner detects real active subscriptions in both panels
+  assert.ok(
+    findForbiddenNotificationSubscriptions(spwSf, spwRel, new Set(['LanguageChanged'])).length >= 1,
+    `Expected AST scanner to match LanguageChanged subscription in ${spwRel}`,
+  )
+  assert.ok(
+    findForbiddenNotificationSubscriptions(meSf, meRel, new Set(['MeDrawerModeChanged'])).length >= 1,
+    `Expected AST scanner to match MeDrawerModeChanged subscription in ${meRel}`,
+  )
+
+  const spwViolations = findForbiddenNotificationSubscriptions(spwSf, spwRel, HOISTED_SPW_TOP_PANEL_NOTIFICATIONS)
+  const meViolations = findForbiddenNotificationSubscriptions(meSf, meRel, HOISTED_ME_TOP_PANEL_NOTIFICATIONS)
+
+  assert.deepEqual(spwViolations, [], `Unexpected hoisted subscriptions in ${spwRel}:\n${spwViolations.join('\n')}`)
+  assert.deepEqual(meViolations, [], `Unexpected hoisted subscriptions in ${meRel}:\n${meViolations.join('\n')}`)
+})
+
+test('findForbiddenNotificationSubscriptions catches synthetic panel subscriptions and allows non-hoisted notifications and request calls', () => {
+  const allHoisted = new Set([
+    ...HOISTED_SPW_TOP_PANEL_NOTIFICATIONS,
+    ...HOISTED_ME_TOP_PANEL_NOTIFICATIONS,
+  ])
+  const sampleFile = path.join(root, 'src', 'singlePlayerWar', 'view', 'SyntheticTopPanel.ts')
+  const goodSource = `
+// MsgSpmCreateSfw is handled by WarSessionController.
+export class GoodPanel {
+  public init() {
+    const label = "MsgSpmCreateSfw";
+    void label;
+    this._setNotifyListenerArray([
+      { type: "LanguageChanged", callback: this.onLang },
+      { type: "MsgChatAddMessage", callback: this.onChat },
+      { type: "MeDrawerModeChanged", callback: this.onMode },
+    ]);
+    SinglePlayerMode_Model_SpmProxy.reqSpmCreateSfw({});
+  }
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenNotificationSubscriptions(goodSf, 'src/singlePlayerWar/view/SyntheticTopPanel.ts', allHoisted), [])
+
+  const badSource = `
+const EV = "MsgMeSubmitNormalMap";
+const EV2 = "MsgMeDeleteSlot";
+export class BadPanel {
+  public init(dispatcher: any, e: Notifications_Mapping.Mapping["MsgSpmSaveScw"]) {
+    void e;
+    this._setNotifyListenerArray([
+      { type: "MsgSpmCreateSfw", callback: this.a },
+      { type: \`MsgRlwSaveWar\`, callback: this.b },
+      { type: EV, callback: this.c },
+    ]);
+    Notifications_Dispatcher.addEventListener("MsgMmReviewMap", this.d);
+    dispatcher["addEventListener"](EV2, this.f);
+  }
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenNotificationSubscriptions(badSf, 'src/singlePlayerWar/view/SyntheticTopPanel.ts', allHoisted)
+  assert.equal(badViolations.length, 6, `Expected 6 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  for (const eventName of [
+    'MsgSpmSaveScw',
+    'MsgSpmCreateSfw',
+    'MsgRlwSaveWar',
+    'MsgMeSubmitNormalMap',
+    'MsgMmReviewMap',
+    'MsgMeDeleteSlot',
+  ]) {
+    assert.match(joined, new RegExp(eventName), `Expected violation mentioning ${eventName}`)
+  }
+})
