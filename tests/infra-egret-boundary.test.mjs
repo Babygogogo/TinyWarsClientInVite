@@ -885,3 +885,327 @@ export class BadPanel {
     assert.match(joined, new RegExp(eventName), `Expected violation mentioning ${eventName}`)
   }
 })
+
+const COORDINATOR_FORBIDDEN_WAR_NAMESPACES = new Set([
+  'HalfwayReplayWar_Model_HrwWar',
+  'MultiPlayerWar_Model_MpwWar',
+  'ReplayWar_Model_RwWar',
+  'SinglePlayerWars_War',
+])
+
+const COORDINATOR_FORBIDDEN_WAR_CLASSES = new Set([
+  'HrwWar',
+  'MpwWar',
+  'RwWar',
+  'SpwWar',
+])
+
+function unwrapParenthesized(expr) {
+  let cur = expr
+  while (ts.isParenthesizedExpression(cur)) {
+    cur = cur.expression
+  }
+  return cur
+}
+
+function hasIdentifier(sourceFile, targetName) {
+  let found = false
+  function scan(node) {
+    if (found) return
+    if (ts.isIdentifier(node) && node.text === targetName) {
+      found = true
+      return
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(sourceFile)
+  return found
+}
+
+function findForbiddenBwWarHudCoordinatorPatterns(sourceFile, rel) {
+  const violations = [
+    ...findForbiddenNotificationSubscriptions(sourceFile, rel, new Set(['ActionPlannerStateSet'])),
+  ]
+
+  const forbiddenNamespaceAliases = new Set(COORDINATOR_FORBIDDEN_WAR_NAMESPACES)
+  const forbiddenClassAliases = new Set(COORDINATOR_FORBIDDEN_WAR_CLASSES)
+
+  function collectImportAliases(node) {
+    if (
+      ts.isImportSpecifier(node)
+      && node.propertyName
+      && COORDINATOR_FORBIDDEN_WAR_NAMESPACES.has(node.propertyName.text)
+    ) {
+      forbiddenNamespaceAliases.add(node.name.text)
+    }
+    ts.forEachChild(node, collectImportAliases)
+  }
+  collectImportAliases(sourceFile)
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectVarAliases(node) {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        const init = unwrapParenthesized(node.initializer)
+        if (ts.isIdentifier(node.name)) {
+          if (ts.isIdentifier(init)) {
+            if (forbiddenNamespaceAliases.has(init.text) && !forbiddenNamespaceAliases.has(node.name.text)) {
+              forbiddenNamespaceAliases.add(node.name.text)
+              changed = true
+            }
+            if (forbiddenClassAliases.has(init.text) && !forbiddenClassAliases.has(node.name.text)) {
+              forbiddenClassAliases.add(node.name.text)
+              changed = true
+            }
+          } else if (
+            ts.isPropertyAccessExpression(init)
+            && ts.isIdentifier(init.expression)
+            && forbiddenNamespaceAliases.has(init.expression.text)
+            && !forbiddenClassAliases.has(node.name.text)
+          ) {
+            forbiddenClassAliases.add(node.name.text)
+            changed = true
+          } else if (
+            ts.isElementAccessExpression(init)
+            && ts.isIdentifier(init.expression)
+            && forbiddenNamespaceAliases.has(init.expression.text)
+            && !forbiddenClassAliases.has(node.name.text)
+          ) {
+            forbiddenClassAliases.add(node.name.text)
+            changed = true
+          }
+        } else if (
+          ts.isObjectBindingPattern(node.name)
+          && ts.isIdentifier(init)
+          && forbiddenNamespaceAliases.has(init.text)
+        ) {
+          for (const element of node.name.elements) {
+            if (ts.isIdentifier(element.name) && !forbiddenClassAliases.has(element.name.text)) {
+              forbiddenClassAliases.add(element.name.text)
+              changed = true
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, collectVarAliases)
+    }
+    collectVarAliases(sourceFile)
+  }
+
+  function scan(node) {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) {
+      const rhs = unwrapParenthesized(node.right)
+      if (ts.isIdentifier(rhs) && forbiddenClassAliases.has(rhs.text)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> instanceof ${rhs.text}`)
+      } else if (
+        ts.isPropertyAccessExpression(rhs)
+        && ts.isIdentifier(rhs.expression)
+        && forbiddenNamespaceAliases.has(rhs.expression.text)
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> instanceof ${rhs.getText(sourceFile)}`)
+      } else if (
+        ts.isElementAccessExpression(rhs)
+        && ts.isIdentifier(rhs.expression)
+        && forbiddenNamespaceAliases.has(rhs.expression.text)
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> instanceof ${rhs.getText(sourceFile)}`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('BwWarHudCoordinator.ts contains zero ActionPlannerStateSet subscriptions and zero war subclass instanceof checks', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const coordRel = 'src/baseWar/view/BwWarHudCoordinator.ts'
+  const coordSf = program.getSourceFile(path.join(root, coordRel))
+  assert.ok(coordSf != null, `Expected ${coordRel} in TS program`)
+  assert.equal(
+    hasIdentifier(coordSf, 'AppSessions_WarHudStore'),
+    true,
+    `Expected thinned ${coordRel} to reference AppSessions_WarHudStore`,
+  )
+
+  const violations = findForbiddenBwWarHudCoordinatorPatterns(coordSf, coordRel)
+  assert.deepEqual(violations, [], `Unexpected coordinator violations in ${coordRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenBwWarHudCoordinatorPatterns catches synthetic subscriptions and instanceof checks while allowing WarHudStore subscription', () => {
+  const sampleFile = path.join(root, 'src', 'baseWar', 'view', 'SyntheticCoordinator.ts')
+  const goodSource = `
+import { AppSessions_WarHudStore } from "../../internalLegacy.ts";
+// ActionPlannerStateSet and SinglePlayerWars_War.War were moved to WarHudStore.
+export function init(err: unknown) {
+  const label = "ActionPlannerStateSet";
+  void label;
+  if (err instanceof Error) {
+    throw err;
+  }
+  return AppSessions_WarHudStore.subscribeSelector(s => s.overlays, () => {});
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenBwWarHudCoordinatorPatterns(goodSf, 'src/baseWar/view/SyntheticCoordinator.ts'), [])
+
+  const badSource = `
+import {
+  HalfwayReplayWar_Model_HrwWar,
+  MultiPlayerWar_Model_MpwWar,
+  Notifications_Dispatcher,
+  ReplayWar_Model_RwWar,
+  SinglePlayerWars_War,
+  SinglePlayerWars_War as SPW,
+  type Notifications_Mapping,
+} from "../../internalLegacy.ts";
+const EV = "ActionPlannerStateSet";
+const MpwCtor = MultiPlayerWar_Model_MpwWar.MpwWar;
+const { War: SpwCtor } = SinglePlayerWars_War;
+export function bad(war: any, fn: () => void, SpwWar: any, e: Notifications_Mapping.Mapping["ActionPlannerStateSet"]) {
+  void e;
+  const listeners = [{ type: "ActionPlannerStateSet", callback: fn }];
+  Notifications_Dispatcher.addEventListener(EV, fn);
+  void listeners;
+  return (
+    war instanceof HalfwayReplayWar_Model_HrwWar.HrwWar
+    || war instanceof MultiPlayerWar_Model_MpwWar.MpwWar
+    || war instanceof ReplayWar_Model_RwWar.RwWar
+    || war instanceof SinglePlayerWars_War.War
+    || war instanceof SPW.War
+    || war instanceof MpwCtor
+    || war instanceof SpwCtor
+    || war instanceof SpwWar
+  );
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenBwWarHudCoordinatorPatterns(badSf, 'src/baseWar/view/SyntheticCoordinator.ts')
+  assert.equal(badViolations.length, 11, `Expected 11 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  for (const snippet of [
+    'ActionPlannerStateSet',
+    'HalfwayReplayWar_Model_HrwWar.HrwWar',
+    'MultiPlayerWar_Model_MpwWar.MpwWar',
+    'ReplayWar_Model_RwWar.RwWar',
+    'SinglePlayerWars_War.War',
+    'SPW.War',
+    'instanceof MpwCtor',
+    'instanceof SpwCtor',
+    'instanceof SpwWar',
+  ]) {
+    assert.ok(joined.includes(snippet), `Expected violation mentioning ${snippet}\n${joined}`)
+  }
+})
+
+function isSpliceMemberAccess(expr) {
+  return (
+    ts.isPropertyAccessExpression(expr)
+    && expr.name.text === 'splice'
+  ) || (
+    ts.isElementAccessExpression(expr)
+    && (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
+    && expr.argumentExpression.text === 'splice'
+  )
+}
+
+function findForbiddenMeTopPanelRecentBrushHistory(sourceFile, rel) {
+  const violations = []
+
+  function scan(node) {
+    if (ts.isIdentifier(node) && node.text === 'MaxLengthForListRecent') {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> MaxLengthForListRecent`)
+    } else if (ts.isCallExpression(node)) {
+      if (
+        isSpliceMemberAccess(node.expression)
+        || (
+          ts.isPropertyAccessExpression(node.expression)
+          && (node.expression.name.text === 'call' || node.expression.name.text === 'apply')
+          && isSpliceMemberAccess(node.expression.expression)
+        )
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> splice(...)`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('MeTopPanel.ts contains zero local MaxLengthForListRecent constants and zero brush-history splice calls', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const meRel = 'src/mapEditors/views/MeTopPanel.ts'
+  const meSf = program.getSourceFile(path.join(root, meRel))
+  assert.ok(meSf != null, `Expected ${meRel} in TS program`)
+  assert.equal(
+    hasIdentifier(meSf, 'AppSessions_MeEditorStore'),
+    true,
+    `Expected ${meRel} to reference AppSessions_MeEditorStore`,
+  )
+  assert.equal(
+    hasIdentifier(meSf, '_listRecent'),
+    true,
+    `Expected ${meRel} to reference _listRecent`,
+  )
+
+  const violations = findForbiddenMeTopPanelRecentBrushHistory(meSf, meRel)
+  assert.deepEqual(violations, [], `Unexpected recent-brush history violations in ${meRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenMeTopPanelRecentBrushHistory catches synthetic MaxLengthForListRecent and splice calls while allowing MeEditorStore sync', () => {
+  const sampleFile = path.join(root, 'src', 'mapEditors', 'views', 'SyntheticMeTopPanel.ts')
+  const goodSource = `
+import { AppSessions_MeEditorStore } from "../../internalLegacy.ts";
+// MaxLengthForListRecent and newDataArray.splice were moved to MeEditorStore.
+export class GoodMeTopPanel {
+  private _listRecent: { bindData: (items: unknown[]) => void } = { bindData: () => {} };
+  public subscribe() {
+    const label = "MaxLengthForListRecent";
+    void label;
+    return AppSessions_MeEditorStore.subscribeSelector(
+      s => s.recentBrushes,
+      recentBrushes => {
+        const dataArray = recentBrushes.map(item => item);
+        this._listRecent.bindData(dataArray);
+      },
+    );
+  }
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenMeTopPanelRecentBrushHistory(goodSf, 'src/mapEditors/views/SyntheticMeTopPanel.ts'), [])
+
+  const badSource = `
+const MaxLengthForListRecent = 30;
+export function bad(newDataArray: unknown[], item: unknown) {
+  newDataArray.splice(0, 0, item);
+  newDataArray["splice"](0, 0, item);
+  newDataArray[\`splice\`](0, 0, item);
+  Array.prototype.splice.call(newDataArray, 0, 0, item);
+  newDataArray.length = Math.min(MaxLengthForListRecent, newDataArray.length);
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenMeTopPanelRecentBrushHistory(badSf, 'src/mapEditors/views/SyntheticMeTopPanel.ts')
+  assert.equal(badViolations.length, 6, `Expected 6 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /MaxLengthForListRecent/)
+  assert.match(joined, /splice/)
+})

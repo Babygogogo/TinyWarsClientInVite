@@ -183,6 +183,7 @@ test('getVisibleUnitsOnGrid returns [] when hidden and main + loaded units when 
   })
   assert.deepEqual(Array.from(f.helpers.getVisibleUnitsOnGrid(war, grid)), [mainUnit, loaded1, loaded2])
   assert.deepEqual([...receivedObserverTeams], [1])
+  assert.deepEqual(toPlain(f.helpers.getVisibleUnitsOnGrid(war, createGridIndex(9, 9))), [])
 })
 
 test('getObserverTeamIndexSetForUnitBonus and calculateUnitCombatBonuses sum 6 attack + 6 defense terms with floor', () => {
@@ -342,6 +343,32 @@ test('calculateDamagePreview handles guards, removes/restores unitOnDestination,
   assert.equal(units.get('1,0'), unitOnDest)
   assert.deepEqual(deleteLog, ['1,0'])
   assert.deepEqual(setLog, ['1,0'])
+
+  // Tile target (no unit on targetGrid) returns isTargetUnit: false and tile HP
+  const tileTargetGrid = createGridIndex(3, 0)
+  f.setEstimateBattle(() => ({ damageInfoArray: [] }))
+  const tileResult = f.helpers.calculateDamagePreview(war, tileTargetGrid)
+  assert.equal(tileResult.isTargetUnit, false)
+  assert.equal(tileResult.targetHp, 50)
+
+  // 1-node movePath with unit on origin must NOT remove or restore unit on origin
+  const originUnit = { id: 'self', getGridIndex: () => origin }
+  units.set('0,0', originUnit)
+  deleteLog.length = 0
+  setLog.length = 0
+  const oneNodeWar = {
+    ...war,
+    getActionPlanner: () => ({
+      getStateId: () => plannerState,
+      getFocusUnit: () => attackerUnit,
+      getMovePath: () => [{ getGridIndex: () => origin, getTotalMoveCost: () => 0 }],
+    }),
+  }
+  const oneNodeResult = f.helpers.calculateDamagePreview(oneNodeWar, targetGrid)
+  assert.equal(oneNodeResult.isTargetUnit, true)
+  assert.deepEqual(deleteLog, [])
+  assert.deepEqual(setLog, [])
+  assert.equal(units.get('0,0'), originUnit)
 })
 
 test('buildDamageCalculatorData hides fogged fund/cities, swaps luck bounds, and selects weapons', () => {

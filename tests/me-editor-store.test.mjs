@@ -283,6 +283,28 @@ test('MeEditorStore updates editor flags and keeps brush/cursor references stabl
   env.setShowAutoAdjustToggle(true)
   env.dispatcher.dispatch('MeAutoAdjustToggleVisibilityChanged')
   assert.equal(env.store.getSnapshot().showAutoAdjustToggle, true)
+
+  // Foreign cursor BwCursorGridIndexChanged ignored
+  const beforeCursor = env.store.getSnapshot()
+  me._state.cursorGrid = new env.GridIndex(3, 4)
+  env.dispatcher.dispatch('BwCursorGridIndexChanged', { cursor: {} })
+  assert.equal(env.store.getSnapshot(), beforeCursor)
+
+  // Active cursor BwCursorGridIndexChanged updates ONLY cursorLocation
+  env.dispatcher.dispatch('BwCursorGridIndexChanged', { cursor: me.getCursor() })
+  const afterCursor = env.store.getSnapshot()
+  assert.deepEqual(toPlain(afterCursor.cursorLocation), { x: 3, y: 4, locationIds: [9] })
+  assert.equal(afterCursor.recentBrushes, baseSnap.recentBrushes)
+  assert.equal(afterCursor.activeBrush, baseSnap.activeBrush)
+  assert.equal(afterCursor.hoverLocation, beforeCursor.hoverLocation)
+
+  // BwTileHasLocationIdSet updates both cursorLocation and hoverLocation while preserving recentBrushes
+  me._locations.set('3,4', [2, 8])
+  env.dispatcher.dispatch('BwTileHasLocationIdSet')
+  const afterLoc = env.store.getSnapshot()
+  assert.deepEqual(toPlain(afterLoc.cursorLocation), { x: 3, y: 4, locationIds: [2, 8] })
+  assert.deepEqual(toPlain(afterLoc.hoverLocation), { x: 3, y: 4, locationIds: [2, 8] })
+  assert.equal(afterLoc.recentBrushes, baseSnap.recentBrushes)
 })
 
 test('Real MeDrawer checkCanUndo/checkCanRedo, _loadCheckpoint ordering, and MeWar.setIsMapModified change-only dispatch', () => {
@@ -380,4 +402,98 @@ test('Real MeDrawer checkCanUndo/checkCanRedo, _loadCheckpoint ordering, and MeW
   assert.equal(events.length, 1)
   assert.equal(events[0].type, 'MeMapModifiedChanged')
   assert.equal(events[0].data.isModified, true)
+})
+
+test('Real MeDrawer undo/redo integrated with MeEditorStore updates canUndo/canRedo without clearing recentBrushes', () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  const drawerDeps = {
+    BaseWar_Model_War: { War: class {} },
+    BootTimers_Constants: {},
+    Destructions_Utils: {},
+    GameConfigs_GameConfig: {},
+    Geometries_Constants: { SymmetryTypeId: { None: 0, LeftToRight: 1 } },
+    Helpers_Collection: {},
+    Helpers_Misc: { getExisted: v => v },
+    Lang_TextType: { TextType: { A0319: 1 } },
+    Lang_Utils: {},
+    MapEditor_Models_MeDrawer: { MeDrawer: class {} },
+    MapEditor_Models_MeHelpers: {},
+    MapEditors_Constants: { DrawerMode: env.DrawerMode },
+    Notifications_Dispatcher: env.dispatcher,
+    PlayerRules_Utils: {},
+    Players_Constants: { PlayerIndex: { Max: 5, Neutral: 0 } },
+    RogueLike_Utils: {},
+    TileBases_Utils: {},
+    TileDecorations_Utils: {},
+    TileObjects_Utils: {},
+    Tiles_Constants_Common: { TileTypeId: {}, ObjectTypeId: {} },
+    Tiles_Utils_Serialization: {},
+    Timer_TimerModel: {},
+    UiBridges_AppUiBridge: { showToastLang: () => {} },
+    Units_Unit: {},
+    Units_Utils_Serialization: {},
+    Users_Model: {},
+    WarEvents_Actions_Utils_Common: {},
+    WarEvents_Manager: {},
+    WarRules_Utils_Template: {},
+    WarTypes_Constants: {},
+  }
+
+  const drawerMod = loadTsModule('mapEditors/models/MeDrawer.ts', drawerDeps)
+  const drawer = new drawerMod.MeDrawer()
+  let fieldVersion = 0
+  let isRunning = true
+  const cursorGrid = new env.GridIndex(0, 0)
+  const cursor = { getGridIndex: () => cursorGrid }
+  const meWar = {
+    getDrawer: () => drawer,
+    getIsReviewingMap: () => false,
+    getIsMapModified: () => false,
+    getCursor: () => cursor,
+    getTileMap: () => ({
+      getMapSize: () => ({ w: 10, h: 10 }),
+      getTile: () => ({ getLocationIdList: () => [] }),
+    }),
+    stopRunning: () => { isRunning = false },
+    startRunning: () => { isRunning = true },
+    startRunningView: () => {},
+    getGcData: () => ({}),
+    getField: () => ({
+      init: () => {},
+      serialize: () => ({ version: ++fieldVersion }),
+    }),
+  }
+  drawer._war = meWar
+
+  env.activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: meWar })
+  drawer.setModeDrawTileBase({ baseType: 2, shapeId: 1 })
+  const brushesBefore = env.store.getSnapshot().recentBrushes
+  assert.deepEqual(toPlain(brushesBefore), [{ kind: 'tileBase', baseType: 2, shapeId: 1 }])
+
+  drawer._addCheckpoint()
+  drawer._addCheckpoint()
+  assert.equal(env.store.getSnapshot().canUndo, true)
+  assert.equal(env.store.getSnapshot().canRedo, false)
+
+  drawer.loadPreviousCheckpoint()
+  assert.equal(isRunning, true)
+  assert.equal(env.store.getSnapshot().canUndo, true)
+  assert.equal(env.store.getSnapshot().canRedo, true)
+  assert.equal(env.store.getSnapshot().recentBrushes, brushesBefore)
+
+  drawer.loadPreviousCheckpoint()
+  assert.equal(isRunning, true)
+  assert.equal(env.store.getSnapshot().canUndo, false)
+  assert.equal(env.store.getSnapshot().canRedo, true)
+  assert.equal(env.store.getSnapshot().recentBrushes, brushesBefore)
+
+  drawer.loadNextCheckpoint()
+  assert.equal(isRunning, true)
+  assert.equal(env.store.getSnapshot().canUndo, true)
+  assert.equal(env.store.getSnapshot().canRedo, true)
+  assert.equal(env.store.getSnapshot().recentBrushes, brushesBefore)
+
+  env.store.resetForTest()
 })

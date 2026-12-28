@@ -300,6 +300,30 @@ test('WarHudStore lifecycle, idempotent install, pre-existing active war pickup,
   assert.equal(emptySnap.cursorBrief, null)
   assert.equal(emptySnap.actionPlanner, null)
 
+  // Direct switch SPW -> MPW updates activeWarKind and slices
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+  assert.equal(env.store.getSnapshot().activeWarKind, 'SinglePlayerWar')
+  const mpw = env.makeMockWar(env.classes.MpwWar, { bootRestTime: 77 })
+  env.activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpw })
+  const mpwSnap = env.store.getSnapshot()
+  assert.equal(mpwSnap.activeWarKind, 'MultiPlayerWar')
+  assert.equal(mpwSnap.header.bootRestTime, 77)
+
+  // clearActiveWar resets to empty snapshot while staying installed
+  env.activeWarStore.clearActiveWar()
+  const clearedSnap = env.store.getSnapshot()
+  assert.equal(env.store.isInstalled(), true)
+  assert.equal(clearedSnap.activeWarKind, null)
+  assert.equal(clearedSnap.header, null)
+  assert.equal(clearedSnap.sideActions, null)
+  assert.equal(clearedSnap.cursorBrief, null)
+  assert.equal(clearedSnap.actionPlanner, null)
+  assert.deepEqual(toPlain(clearedSnap.overlays), {
+    unitActions: null,
+    damagePreview: null,
+    produceUnit: null,
+  })
+
   env.store.resetForTest()
   assert.equal(env.store.isInstalled(), false)
   assert.equal(env.store.getSnapshot().activeWarKind, null)
@@ -371,6 +395,28 @@ test('WarHudStore enforces structural sharing for TimeTick, fund change, cursor 
   assert.notEqual(afterFilter.actionPlanner, afterCursor.actionPlanner)
   assert.equal(afterFilter.actionPlanner.isIgnoreAlly, true)
   assert.equal(afterFilter.overlays, afterCursor.overlays)
+
+  // Damage preview settings change: foreign war ignored, active war updates ONLY actionPlanner
+  const targetUnit = { getPlayerIndex: () => 2 }
+  mpw._unitsByGrid.set('4,2', [targetUnit])
+  const foreignWar = env.makeMockWar(env.classes.MpwWar)
+  mpw._state.damagePreviewSettings = {
+    isEnabled: true,
+    settings: [{ playerIndex: 2, isForcedInCoZone: true, extraCommandTowerCount: 3 }],
+  }
+  env.dispatcher.dispatch('BwDamagePreviewSettingsChanged', { war: foreignWar })
+  assert.equal(env.store.getSnapshot(), afterFilter)
+
+  env.dispatcher.dispatch('BwDamagePreviewSettingsChanged', { war: mpw })
+  const afterDamageSettings = env.store.getSnapshot()
+  assert.equal(afterDamageSettings.header, afterFilter.header)
+  assert.equal(afterDamageSettings.sideActions, afterFilter.sideActions)
+  assert.equal(afterDamageSettings.cursorBrief, afterFilter.cursorBrief)
+  assert.notEqual(afterDamageSettings.actionPlanner, afterFilter.actionPlanner)
+  assert.equal(afterDamageSettings.actionPlanner.damagePreviewSettingsEnabled, true)
+  assert.equal(afterDamageSettings.actionPlanner.targetForcedInCoZone, true)
+  assert.equal(afterDamageSettings.actionPlanner.targetExtraCommandTowerCount, 3)
+  assert.equal(afterDamageSettings.overlays, afterFilter.overlays)
 })
 
 test('WarHudStore increments overlay revisions on same-state re-entry and ignores foreign war ActionPlannerStateSet', () => {
@@ -521,6 +567,102 @@ test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and Re
   rw._state.visionTeamIndex = 2
   env.dispatcher.dispatch('BwVisionTeamIndexChanged', { war: rw, visionTeamIndex: 2 })
   assert.equal(env.store.getSnapshot().header.visionTeamIndex, 2)
+
+  // HalfwayReplayWar progress, fogged fund, vision toggle & structural sharing
+  const hrw = env.makeMockWar(env.classes.HrwWar, {
+    hasFog: true,
+    watcherTeams: new Set([2]),
+    teamIndex: 1,
+    nextOpId: 5,
+    totalOps: 20,
+    isAutoReplay: false,
+    isAtBeginning: false,
+    isAtEnd: false,
+  })
+  const foreignHrw = env.makeMockWar(env.classes.HrwWar)
+  env.activeWarStore.setActiveWar({ kind: 'HalfwayReplayWar', war: hrw })
+  const hrwSnap = env.store.getSnapshot()
+  assert.equal(hrwSnap.header.isFundHiddenByFog, true)
+  assert.equal(hrwSnap.header.fund, null)
+  assert.equal(hrwSnap.header.income, null)
+  assert.equal(hrwSnap.header.canTickVisionTeamIndex, true)
+  assert.deepEqual(toPlain(hrwSnap.header.replayProgress), {
+    nextOperationId: 5,
+    totalOperationsCount: 20,
+    isAutoReplay: false,
+    pauseTimeMs: 250,
+    isShowAllUnits: false,
+    isAtBeginning: false,
+    isAtEnd: false,
+  })
+
+  hrw._state.visionTeamIndex = 2
+  env.dispatcher.dispatch('BwVisionTeamIndexChanged', { war: foreignHrw, visionTeamIndex: 2 })
+  assert.equal(env.store.getSnapshot(), hrwSnap)
+
+  env.dispatcher.dispatch('BwVisionTeamIndexChanged', { war: hrw, visionTeamIndex: 2 })
+  const afterHrwVision = env.store.getSnapshot()
+  assert.notEqual(afterHrwVision.header, hrwSnap.header)
+  assert.equal(afterHrwVision.header.visionTeamIndex, 2)
+  assert.equal(afterHrwVision.sideActions, hrwSnap.sideActions)
+  assert.equal(afterHrwVision.actionPlanner, hrwSnap.actionPlanner)
+  assert.equal(afterHrwVision.overlays, hrwSnap.overlays)
+
+  // cursorBrief.units and sideActions COP/SCOP/nextTile/endTurn/cancel assertions
+  const spwFull = env.makeMockWar(env.classes.SpwWar, {
+    coEnergy: 250,
+    coPowerEnergy: 100,
+    coSuperPowerEnergy: 200,
+    idleBuildingGrid: createGridIndex(3, 3),
+    plannerStateId: env.StateId.Idle,
+    cursorGrid: createGridIndex(2, 1),
+  })
+  spwFull._unitsByGrid.set('2,1', [{
+    getUnitId: () => 42,
+    getUnitTypeId: () => 7,
+    getPlayerIndex: () => 1,
+    getCustomName: () => 'Vanguard',
+    getCurrentHp: () => 85,
+    getCurrentFuel: () => 40,
+    getMaxBuildMaterial: () => null,
+    getMaxProduceMaterial: () => null,
+    getFlareMaxAmmo: () => null,
+    getPrimaryWeaponMaxAmmo: () => 6,
+    getPrimaryWeaponCurrentAmmo: () => 4,
+    _atkBonus: 25,
+    _defBonus: 15,
+  }])
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwFull })
+  const fullSnap = env.store.getSnapshot()
+  assert.deepEqual(toPlain(fullSnap.cursorBrief.units), [{
+    unitId: 42,
+    unitTypeId: 7,
+    playerIndex: 1,
+    customName: 'Vanguard',
+    hp: 85,
+    fuel: 40,
+    secondaryKind: 'primaryAmmo',
+    secondaryValue: 4,
+    totalAttackBonus: 25,
+    totalDefenseBonus: 15,
+  }])
+  assert.equal(fullSnap.sideActions.showCop, true)
+  assert.equal(fullSnap.sideActions.canUseCop, true)
+  assert.equal(fullSnap.sideActions.showScop, true)
+  assert.equal(fullSnap.sideActions.canUseScop, true)
+  assert.equal(fullSnap.sideActions.showNextTile, true)
+  assert.equal(fullSnap.sideActions.hasIdleTile, true)
+  assert.equal(fullSnap.sideActions.showEndTurn, true)
+  assert.equal(fullSnap.sideActions.showCancel, false)
+
+  spwFull._state.plannerStateId = env.StateId.ChoosingUnitMovePath
+  spwFull._state.isRequesting = false
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spwFull,
+    prevStateId: env.StateId.Idle,
+    stateId: env.StateId.ChoosingUnitMovePath,
+  })
+  assert.equal(env.store.getSnapshot().sideActions.showCancel, true)
 })
 
 test('Real War damage preview mutators and model setters dispatch only on actual value change', () => {
@@ -626,4 +768,120 @@ test('Real War damage preview mutators and model setters dispatch only on actual
   assert.equal(fakeRwBase.getTotalOperationsCount(), 5)
   fakeRwBase._srcExecutedOperationArray = []
   assert.equal(fakeRwBase.getTotalOperationsCount(), 0)
+
+  // Real SinglePlayerWars_War.War.setIsAiPaused
+  const spwMod = loadTsModule('singlePlayerWars/War.ts', deps)
+  const fakeSpw = Object.assign(Object.create(spwMod.War.prototype), { _isAiPaused: false })
+  dispatched.length = 0
+  fakeSpw.setIsAiPaused(false)
+  assert.equal(dispatched.length, 0)
+  fakeSpw.setIsAiPaused(true)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'SpwAiPausedChanged')
+  assert.equal(dispatched[0].data.war, fakeSpw)
+  assert.equal(dispatched[0].data.isPaused, true)
+
+  // Real MpwWar.tickVisionTeamIndex
+  const mpwMod = loadTsModule('multiPlayerWar/model/MpwWar.ts', deps)
+  let mpwWatchers = new Set()
+  const fakeMpw = Object.assign(Object.create(mpwMod.MpwWar.prototype), {
+    _visionTeamIndex: null,
+    getPlayerManager: () => ({ getWatcherTeamIndexesForSelf: () => mpwWatchers }),
+  })
+  dispatched.length = 0
+  assert.equal(fakeMpw.tickVisionTeamIndex(), null)
+  assert.equal(dispatched.length, 0)
+  mpwWatchers = new Set([1, 2])
+  assert.equal(fakeMpw.tickVisionTeamIndex(), 1)
+  assert.equal(fakeMpw.tickVisionTeamIndex(), 2)
+  assert.equal(fakeMpw.tickVisionTeamIndex(), null)
+  assert.deepEqual(dispatched.map(e => [e.type, e.data.visionTeamIndex]), [
+    ['BwVisionTeamIndexChanged', 1],
+    ['BwVisionTeamIndexChanged', 2],
+    ['BwVisionTeamIndexChanged', null],
+  ])
+
+  // Real RwWar.tickVisionTeamIndex and setIsShowAllUnits
+  const rwMod = loadTsModule('replayWar/model/RwWar.ts', deps)
+  const fakeRw = Object.assign(Object.create(rwMod.RwWar.prototype), {
+    _v: null,
+    _isShowAllUnits: true,
+    getPlayerManager: () => ({ getAllPlayers: () => [{ getTeamIndex: () => 1 }, { getTeamIndex: () => 2 }] }),
+  })
+  dispatched.length = 0
+  assert.equal(fakeRw.tickVisionTeamIndex(), 1)
+  assert.equal(fakeRw.tickVisionTeamIndex(), 2)
+  assert.equal(fakeRw.tickVisionTeamIndex(), null)
+  assert.deepEqual(dispatched.map(e => [e.type, e.data.visionTeamIndex]), [
+    ['BwVisionTeamIndexChanged', 1],
+    ['BwVisionTeamIndexChanged', 2],
+    ['BwVisionTeamIndexChanged', null],
+  ])
+  dispatched.length = 0
+  fakeRw.setIsShowAllUnits(true)
+  assert.equal(dispatched.length, 0)
+  fakeRw.setIsShowAllUnits(false)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'RwShowAllUnitsChanged')
+  assert.equal(dispatched[0].data.war, fakeRw)
+  assert.equal(dispatched[0].data.isShowAllUnits, false)
+
+  // Real HrwWar.tickVisionTeamIndex
+  const hrwMod = loadTsModule('halfwayReplayWar/model/HrwWar.ts', deps)
+  const fakeHrw = Object.assign(Object.create(hrwMod.HrwWar.prototype), {
+    _v: null,
+    getPlayerManager: () => ({ getWatcherTeamIndexesForSelf: () => new Set([1, 2]) }),
+  })
+  dispatched.length = 0
+  assert.equal(fakeHrw.tickVisionTeamIndex(), 1)
+  assert.equal(fakeHrw.tickVisionTeamIndex(), 2)
+  assert.equal(fakeHrw.tickVisionTeamIndex(), null)
+  assert.deepEqual(dispatched.map(e => [e.type, e.data.visionTeamIndex]), [
+    ['BwVisionTeamIndexChanged', 1],
+    ['BwVisionTeamIndexChanged', 2],
+    ['BwVisionTeamIndexChanged', null],
+  ])
+
+  // Real ActionPlanner preview filter setters
+  const apDeps = new Proxy({
+    ActionPlanners_Constants: {
+      StateId: {
+        Idle: 0,
+        PreviewingUnitAttackableArea: 6,
+        PreviewingUnitMovableArea: 7,
+      },
+    },
+    Notifications_Dispatcher: { dispatch: (type, data) => dispatched.push({ type, data }) },
+  }, {
+    get(target, prop) {
+      return prop in target ? target[prop] : {}
+    },
+  })
+  const apMod = loadTsModule('actionPlanners/ActionPlanner.ts', apDeps)
+  const apWar = { id: 'ap-war' }
+  const fakeAp = Object.assign(Object.create(apMod.ActionPlanner.prototype), {
+    _war: apWar,
+    _isIgnoreAllyForPreviewAttack: false,
+    _isIgnoreEnemyForPreviewAttack: false,
+    _isIgnoreEnemyForPreviewMove: false,
+    getStateId: () => 0,
+  })
+  dispatched.length = 0
+  fakeAp.setIsIgnoreAllyForPreviewingAttackableArea(false)
+  fakeAp.setIsIgnoreEnemyForPreviewingAttackableArea(false)
+  fakeAp.setIsIgnoreEnemyForPreviewingMovableArea(false)
+  assert.equal(dispatched.length, 0)
+
+  fakeAp.setIsIgnoreAllyForPreviewingAttackableArea(true)
+  fakeAp.setIsIgnoreEnemyForPreviewingAttackableArea(true)
+  fakeAp.setIsIgnoreEnemyForPreviewingMovableArea(true)
+  assert.equal(dispatched.length, 3)
+  assert.deepEqual(dispatched.map(e => e.type), [
+    'ActionPlannerPreviewFilterChanged',
+    'ActionPlannerPreviewFilterChanged',
+    'ActionPlannerPreviewFilterChanged',
+  ])
+  for (const e of dispatched) {
+    assert.equal(e.data.war, apWar)
+  }
 })
