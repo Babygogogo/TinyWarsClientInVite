@@ -2,6 +2,7 @@ import {
     Helpers_Collection,
     Visibilities_Utils,
     Helpers_Misc,
+    Notifications_Dispatcher,
     ReplayWar_Model_RwWarBase,
     Teams_Constants,
     type GameConfigs_GameConfig,
@@ -113,7 +114,13 @@ export class RwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
         const newVisionTeamIndex        = currentVisionTeamIndex == null
             ? (teamIndexArray[0] ?? null)
             : (teamIndexArray.find(v => v > currentVisionTeamIndex) ?? null);
-        this._setVisionTeamIndex(newVisionTeamIndex);
+        if (newVisionTeamIndex !== currentVisionTeamIndex) {
+            this._setVisionTeamIndex(newVisionTeamIndex);
+            Notifications_Dispatcher.dispatch("BwVisionTeamIndexChanged", {
+                war             : this,
+                visionTeamIndex : newVisionTeamIndex,
+            });
+        }
 
         return newVisionTeamIndex;
     }
@@ -122,6 +129,12 @@ export class RwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
         return this._isShowAllUnits;
     }
     public setIsShowAllUnits(isShowAllUnits: boolean): void {
-        this._isShowAllUnits = isShowAllUnits;
+        if (this._isShowAllUnits !== isShowAllUnits) {
+            this._isShowAllUnits = isShowAllUnits;
+            Notifications_Dispatcher.dispatch("RwShowAllUnitsChanged", {
+                war            : this,
+                isShowAllUnits : isShowAllUnits,
+            });
+        }
     }
 }

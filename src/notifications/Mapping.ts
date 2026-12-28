@@ -4,8 +4,11 @@ import {
     type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwCursor,
     type BaseWar_Model_War,
+    type MapEditor_Models_MeWar,
     type PlayerRules_Constants,
     type Players_Player,
+    type ReplayWar_Model_RwWar,
+    type SinglePlayerWars_War,
     type Tiles_Tile,
     type Units_Unit,
 } from "../internal.ts";
@@ -410,6 +413,11 @@ export type Mapping = {
     WarOperationNormalExecuted: undefined;
 
     SpwRetractStateLoaded: undefined;
+    SpwAiPausedChanged: { war: SinglePlayerWars_War.War; isPaused: boolean };
+    BwVisionTeamIndexChanged: { war: BaseWar_Model_War.War; visionTeamIndex: number | null };
+    RwShowAllUnitsChanged: { war: ReplayWar_Model_RwWar.RwWar; isShowAllUnits: boolean };
+    ActionPlannerPreviewFilterChanged: { war: BaseWar_Model_War.War };
+    BwDamagePreviewSettingsChanged: { war: BaseWar_Model_War.War };
 
     ReplayAutoReplayChanged: undefined;
     ReplayTick: undefined;
@@ -425,6 +433,10 @@ export type Mapping = {
     MeWarRuleWarEventIdArrayChanged: undefined;
     MeWarRuleTaskObjectiveIdArrayChanged: undefined;
     MeWarRuleMapSimpleDialogueIdArrayChanged: undefined;
+    MeDrawerCheckpointChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeDrawerPasteDataChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeDrawerSymmetryChanged: { war: MapEditor_Models_MeWar.MeWar };
+    MeMapModifiedChanged: { war: MapEditor_Models_MeWar.MeWar; isModified: boolean };
     RuleEditor_PlayerRuleChanged: { playerIndex: number, ruleType: PlayerRules_Constants.RuleTypeId };
 
     MeMapSimpleDialogueChanged: undefined;

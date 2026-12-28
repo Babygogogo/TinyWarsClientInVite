@@ -26,6 +26,12 @@ function createIsolatedAppCore(options = {}) {
   let warInputInstallCalls = 0
   let warInputUninstallCalls = 0
   let warInputResetCalls = 0
+  let warHudStoreInstallCalls = 0
+  let warHudStoreUninstallCalls = 0
+  let warHudStoreResetCalls = 0
+  let meEditorStoreInstallCalls = 0
+  let meEditorStoreUninstallCalls = 0
+  let meEditorStoreResetCalls = 0
   let overlayCoordinatorInstallCalls = 0
   let overlayCoordinatorUninstallCalls = 0
   let overlayCoordinatorResetCalls = 0
@@ -270,6 +276,40 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_WarInputController.resetForTest')
       },
     },
+    AppSessions_WarHudStore: {
+      install: () => {
+        ++warHudStoreInstallCalls
+        events.push('AppSessions_WarHudStore.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++warHudStoreUninstallCalls
+          events.push('AppSessions_WarHudStore.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++warHudStoreResetCalls
+        events.push('AppSessions_WarHudStore.resetForTest')
+      },
+    },
+    AppSessions_MeEditorStore: {
+      install: () => {
+        ++meEditorStoreInstallCalls
+        events.push('AppSessions_MeEditorStore.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++meEditorStoreUninstallCalls
+          events.push('AppSessions_MeEditorStore.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++meEditorStoreResetCalls
+        events.push('AppSessions_MeEditorStore.resetForTest')
+      },
+    },
     AppSessions_NavigationOverlayCoordinator: {
       install: () => {
         ++overlayCoordinatorInstallCalls
@@ -445,6 +485,12 @@ function createIsolatedAppCore(options = {}) {
     getWarInputInstallCalls() { return warInputInstallCalls },
     getWarInputUninstallCalls() { return warInputUninstallCalls },
     getWarInputResetCalls() { return warInputResetCalls },
+    getWarHudStoreInstallCalls() { return warHudStoreInstallCalls },
+    getWarHudStoreUninstallCalls() { return warHudStoreUninstallCalls },
+    getWarHudStoreResetCalls() { return warHudStoreResetCalls },
+    getMeEditorStoreInstallCalls() { return meEditorStoreInstallCalls },
+    getMeEditorStoreUninstallCalls() { return meEditorStoreUninstallCalls },
+    getMeEditorStoreResetCalls() { return meEditorStoreResetCalls },
     getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
     getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
     getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
@@ -521,6 +567,10 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getWarSessionInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_WarInputController.install'))
   assert.equal(env.getWarInputInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_WarHudStore.install'))
+  assert.equal(env.getWarHudStoreInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_MeEditorStore.install'))
+  assert.equal(env.getMeEditorStoreInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationOverlayCoordinator.install'))
   assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationBackController.install'))
@@ -532,6 +582,9 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
   assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_WarInputController.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.ok(events.indexOf('AppSessions_WarInputController.install') < events.indexOf('AppSessions_WarHudStore.install'))
+  assert.ok(events.indexOf('AppSessions_WarHudStore.install') < events.indexOf('AppSessions_MeEditorStore.install'))
+  assert.ok(events.indexOf('AppSessions_MeEditorStore.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_NavigationOverlayCoordinator.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_NavigationBackController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.equal(events.includes('Networks_Manager.init'), false)
@@ -559,6 +612,10 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getWarSessionResetCalls(), 1)
   assert.equal(env.getWarInputUninstallCalls(), 1)
   assert.equal(env.getWarInputResetCalls(), 1)
+  assert.equal(env.getWarHudStoreUninstallCalls(), 1)
+  assert.equal(env.getWarHudStoreResetCalls(), 1)
+  assert.equal(env.getMeEditorStoreUninstallCalls(), 1)
+  assert.equal(env.getMeEditorStoreResetCalls(), 1)
   assert.equal(env.getOverlayCoordinatorUninstallCalls(), 1)
   assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
   assert.equal(env.getBackControllerUninstallCalls(), 1)
@@ -1170,7 +1227,52 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
       reviewingMapCount: 0,
     }, 1000)
     store.pushOverlay({ panelId: 'DirtyBlockingModal', blocking: true })
-    activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: { id: 'dirty-war' } })
+    activeWarStore.setActiveWar({
+      kind: 'MultiPlayerWar',
+      war: {
+        id: 'dirty-war',
+        getIsRunning: () => false,
+        getIsExecutingAction: () => false,
+        getTurnManager: () => ({ getTurnIndex: () => 1, getPhaseCode: () => 0, getPlayerIndexInTurn: () => 1 }),
+        getPlayerIndexInTurn: () => 1,
+        getPlayer: () => ({ getUnitAndTileSkinId: () => 1 }),
+        getInstanceWarRule: () => ({ getTaskObjectiveFullData: () => null }),
+        getTaskObjectiveManager: () => ({ getStateArray: () => [] }),
+        getPlayerInTurn: () => ({
+          getUserId: () => null,
+          getTeamIndex: () => 1,
+          getCoId: () => 0,
+          getAliveState: () => 0,
+          getFund: () => 0,
+          getCoCurrentEnergy: () => 0,
+          getCoMaxEnergy: () => 0,
+          getCoPowerEnergy: () => null,
+          getCoSuperPowerEnergy: () => null,
+          getCoZoneExpansionEnergyList: () => null,
+          getCoUsingSkillType: () => 0,
+          getCoEnergyType: () => 0,
+          getCoSkills: () => [],
+          checkCanUseCoSkill: () => false,
+          checkIsNeutral: () => false,
+          getActiveTalentDraw: () => null,
+          getPendingTalentDrawTicketArray: () => [],
+        }),
+        getPlayerManager: () => ({ getWatcherTeamIndexesForSelf: () => new Set([1]), getAllPlayers: () => [] }),
+        getFogMap: () => ({ checkHasFogCurrently: () => false }),
+        getTileMap: () => ({ getMapSize: () => ({ width: 0, height: 0 }), getTotalIncomeForPlayer: () => 0 }),
+        getUnitMap: () => ({ getAllUnitsOnMap: () => [], getUnitOnMap: () => null }),
+        getWeatherManager: () => ({ getCurrentWeatherType: () => null }),
+        getCursor: () => null,
+        getActionPlanner: () => null,
+        getDamagePreviewSettings: () => ({ isEnabled: false, settings: [] }),
+        getIdleUnitGridIndex: () => null,
+        getIdleBuildingGridIndex: () => null,
+        getBootRestTime: () => null,
+        getVisionTeamIndex: () => null,
+        checkCanTickVisionTeamIndex: () => false,
+        getPlayerIndexLoggedIn: () => null,
+      },
+    })
     draftStore.putDraft({ dirty: true }, { prefix: 'dirty' })
     assert.equal(overlayCoordinator.isModalBlockerHeld(), true)
     assert.ok(networkStore.getSnapshot().revision > 0)

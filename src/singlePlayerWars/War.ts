@@ -2,6 +2,7 @@ import {
     AuxiliaryTypes_AuxiliaryTypes,
     WarEvents_Manager,
     BaseWar_Model_War,
+    Notifications_Dispatcher,
     Numbers_Utils,
     Retracts_RetractManager,
     SinglePlayerWars_Constants,
@@ -62,7 +63,13 @@ export abstract class War extends BaseWar_Model_War.War {
         return this._isAiPaused;
     }
     public setIsAiPaused(isPaused: boolean): void {
-        this._isAiPaused = isPaused;
+        if (this._isAiPaused !== isPaused) {
+            this._isAiPaused = isPaused;
+            Notifications_Dispatcher.dispatch("SpwAiPausedChanged", {
+                war      : this,
+                isPaused : isPaused,
+            });
+        }
     }
 
     public getBootRestTime(): number | null {

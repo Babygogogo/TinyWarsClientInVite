@@ -6,12 +6,14 @@ import {
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
     AppSessions_LocalSettingsStore,
+    AppSessions_MeEditorStore,
     AppSessions_NavigationBackController,
     AppSessions_NavigationOverlayCoordinator,
     AppSessions_NavigationStore,
     type AppSessions_NavigationTypes,
     AppSessions_NetworkStore,
     AppSessions_SessionDraftStore,
+    AppSessions_WarHudStore,
     AppSessions_WarInputController,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
@@ -152,6 +154,8 @@ let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
 let _uninstallWarSessionController: (() => void) | null               = null;
 let _uninstallWarInputController: (() => void) | null                 = null;
+let _uninstallWarHudStore: (() => void) | null                        = null;
+let _uninstallMeEditorStore: (() => void) | null                      = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
 let _reportErrorsToAdmin                                              = true;
@@ -273,6 +277,12 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallWarInputController?.();
     _uninstallWarInputController = AppSessions_WarInputController.install();
 
+    _uninstallWarHudStore?.();
+    _uninstallWarHudStore = AppSessions_WarHudStore.install();
+
+    _uninstallMeEditorStore?.();
+    _uninstallMeEditorStore = AppSessions_MeEditorStore.install();
+
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
 
@@ -325,6 +335,14 @@ export function resetForTest(): void {
     _uninstallWarInputController?.();
     _uninstallWarInputController = null;
     AppSessions_WarInputController.resetForTest();
+
+    _uninstallWarHudStore?.();
+    _uninstallWarHudStore = null;
+    AppSessions_WarHudStore.resetForTest();
+
+    _uninstallMeEditorStore?.();
+    _uninstallMeEditorStore = null;
+    AppSessions_MeEditorStore.resetForTest();
 
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = null;

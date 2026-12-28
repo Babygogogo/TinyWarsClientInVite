@@ -1,6 +1,7 @@
 import {
     Destructions_Utils,
     Helpers_Collection,
+    Notifications_Dispatcher,
     ReplayWar_Model_RwWarBase,
     Teams_Constants,
     Visibilities_Utils,
@@ -124,7 +125,13 @@ export class HrwWar extends ReplayWar_Model_RwWarBase.RwWarBase {
         const newVisionTeamIndex        = currentVisionTeamIndex == null
             ? (teamIndexArray[0] ?? null)
             : (teamIndexArray.find(v => v > currentVisionTeamIndex) ?? null);
-        this._setVisionTeamIndex(newVisionTeamIndex);
+        if (newVisionTeamIndex !== currentVisionTeamIndex) {
+            this._setVisionTeamIndex(newVisionTeamIndex);
+            Notifications_Dispatcher.dispatch("BwVisionTeamIndexChanged", {
+                war             : this,
+                visionTeamIndex : newVisionTeamIndex,
+            });
+        }
 
         return newVisionTeamIndex;
     }

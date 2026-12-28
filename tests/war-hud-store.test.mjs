@@ -1,0 +1,629 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import ts from 'typescript'
+
+function toPlain(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function loadTsModule(relPath, deps) {
+  const source = readFileSync(new URL(`../src/${relPath}`, import.meta.url), 'utf8')
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const ctx = {
+    exports: {},
+    Math,
+    Set,
+    Map,
+    Object,
+    Array,
+    Number,
+    require(specifier) {
+      if (/\/proto\//.test(specifier)) {
+        return { MapRawData: {}, SerialWar: {}, SpmWarSaveSlotExtraData: class {} }
+      }
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return deps
+    },
+  }
+  vm.runInNewContext(compiled, ctx)
+  return ctx.exports
+}
+
+function createGridIndex(x, y) {
+  return {
+    getX: () => x,
+    getY: () => y,
+    checkIsEqual: other => other != null && other.getX() === x && other.getY() === y,
+    checkIsInsideMap: size => x >= 0 && y >= 0 && x < size.w && y < size.h,
+  }
+}
+
+function createEnvironment() {
+  class BaseWar {
+    constructor() {
+      this._damagePreviewSettings = { isEnabled: false, settings: [] }
+    }
+  }
+  class SpwWar extends BaseWar {}
+  class SingleRankedWar extends SpwWar {}
+  class CampaignWar extends SpwWar {}
+  class RogueLikeWar extends SpwWar {}
+  class MpwWar extends BaseWar {}
+  class RwWarBase extends BaseWar {}
+  class RwWar extends RwWarBase {}
+  class HrwWar extends RwWarBase {}
+
+  const StateId = {
+    Idle: 0,
+    ExecutingAction: 1,
+    ChoosingUnitAction: 2,
+    ChoosingUnitMovePath: 3,
+    ChoosingUnitAttackTarget: 4,
+    ChoosingTileProductionTarget: 5,
+    PreviewingUnitAttackableArea: 6,
+    PreviewingUnitMovableArea: 7,
+  }
+
+  let selfUserId = 100
+  let replayPauseTime = 500
+  let damagePreviewCalcResult = null
+  let mainObjectives = []
+  let subObjectives = []
+
+  const rawInternal = {
+    ActionPlanners_Constants: { StateId },
+    Cos_Constants: { EnergyTypeId: { Dor: 1, Trilogy: 2 } },
+    CoSkills_Constants: { SkillTypeId: { Passive: 1, Power: 2, SuperPower: 3 } },
+    Players_Constants: { AliveStateId: { Alive: 0, Dying: 1, Dead: 2 }, PlayerIndex: { Neutral: 0, First: 1 } },
+    Teams_Constants: { TeamIndex: { Neutral: 0 } },
+    Turns_Constants: { PhaseCode: { WaitBeginTurn: 0, Main: 1 } },
+    Units_Constants: { ActionStateId: { Idle: 0, Acted: 1 }, DisplayLayerId: { Sea: 1, Ground: 2, Air: 3 } },
+    ForceSkins_Utils: { getFinalSkinId: (_war, playerIndex) => playerIndex + 10 },
+    LocalData_Storage: { getReplayPauseTime: () => replayPauseTime },
+    Users_Model: { getSelfUserId: () => selfUserId },
+    SingleRankedWars_War: { War: SingleRankedWar },
+    Campaigns_Wars_War: { War: CampaignWar },
+    RogueLike_War: { War: RogueLikeWar },
+    BaseWar_Model_BwHudHelpers: {
+      getVisibleUnitsOnGrid: (war, grid) => war._unitsByGrid.get(`${grid.getX()},${grid.getY()}`) ?? [],
+      calculateUnitCombatBonuses: unit => ({ totalAttackBonus: unit._atkBonus ?? 0, totalDefenseBonus: unit._defBonus ?? 0 }),
+      calculateDamagePreview: () => damagePreviewCalcResult,
+      getVisibleTaskObjectives: (_war, isMain) => (isMain ? mainObjectives : subObjectives),
+    },
+    Helpers_Collection: {
+      deleteElementFromList: (arr, val) => {
+        const idx = arr.indexOf(val)
+        if (idx >= 0) arr.splice(idx, 1)
+      },
+    },
+    Helpers_Misc: {
+      getExisted: v => v,
+    },
+  }
+
+  rawInternal.AuxiliaryTypes_ExternalStore = loadTsModule('auxiliaryTypes/ExternalStore.ts', rawInternal)
+  rawInternal.Notifications_Dispatcher = loadTsModule('notifications/Dispatcher.ts', rawInternal)
+  rawInternal.AppSessions_ActiveWarStore = loadTsModule('appSessions/ActiveWarStore.ts', rawInternal)
+  rawInternal.AppSessions_WarHudStore = loadTsModule('appSessions/WarHudStore.ts', rawInternal)
+
+  const makeMockWar = (WarClass, opts = {}) => {
+    const state = {
+      turnIndex: opts.turnIndex ?? 1,
+      phaseCode: opts.phaseCode ?? 1,
+      playerIndexInTurn: opts.playerIndexInTurn ?? 1,
+      userId: opts.userId === undefined ? 100 : opts.userId,
+      teamIndex: opts.teamIndex ?? 1,
+      coId: opts.coId ?? 1,
+      fund: opts.fund ?? 5000,
+      income: opts.income ?? 2000,
+      hasFog: opts.hasFog ?? false,
+      watcherTeams: opts.watcherTeams ?? new Set([1]),
+      coEnergy: opts.coEnergy ?? 100,
+      coMaxEnergy: opts.coMaxEnergy ?? 300,
+      coPowerEnergy: opts.coPowerEnergy ?? 100,
+      coSuperPowerEnergy: opts.coSuperPowerEnergy ?? 200,
+      coZoneList: opts.coZoneList ?? [150, 250],
+      coUsingSkillType: opts.coUsingSkillType ?? 1,
+      weatherTypeId: opts.weatherTypeId ?? 1,
+      bootRestTime: opts.bootRestTime ?? 120,
+      visionTeamIndex: opts.visionTeamIndex ?? null,
+      canTickVision: opts.canTickVision ?? false,
+      isAiPaused: opts.isAiPaused ?? false,
+      score: opts.score ?? 50000,
+      nextOpId: opts.nextOpId ?? 0,
+      totalOps: opts.totalOps ?? 10,
+      isAutoReplay: opts.isAutoReplay ?? false,
+      isShowAllUnits: opts.isShowAllUnits ?? true,
+      isAtBeginning: opts.isAtBeginning ?? true,
+      isAtEnd: opts.isAtEnd ?? false,
+      isRunning: opts.isRunning ?? true,
+      isExecutingAction: opts.isExecutingAction ?? false,
+      plannerStateId: opts.plannerStateId ?? StateId.Idle,
+      isRequesting: opts.isRequesting ?? false,
+      isIgnoreAlly: false,
+      isIgnoreEnemyAttack: false,
+      isIgnoreEnemyMove: false,
+      prodGrid: opts.prodGrid ?? null,
+      unitActionsData: opts.unitActionsData ?? { war: null, destination: createGridIndex(0, 0), actionList: [] },
+      cursorGrid: opts.cursorGrid ?? createGridIndex(1, 1),
+      canRetract: opts.canRetract ?? false,
+      nextRetractId: opts.nextRetractId ?? 0,
+      retractStates: opts.retractStates ?? new Map(),
+      activeTalentDraw: opts.activeTalentDraw ?? null,
+      pendingTickets: opts.pendingTickets ?? [],
+      damagePreviewSettings: opts.damagePreviewSettings ?? { isEnabled: false, settings: [] },
+      idleUnitGrid: opts.idleUnitGrid ?? null,
+      idleBuildingGrid: opts.idleBuildingGrid ?? null,
+      allUnitsOnMap: opts.allUnitsOnMap ?? [],
+      playerIndexLoggedIn: opts.playerIndexLoggedIn ?? 1,
+      allPlayers: opts.allPlayers ?? [{ getTeamIndex: () => 1 }, { getTeamIndex: () => 2 }],
+    }
+
+    const cursor = {
+      getGridIndex: () => state.cursorGrid,
+    }
+    const player = {
+      getUserId: () => state.userId,
+      getTeamIndex: () => state.teamIndex,
+      getCoId: () => state.coId,
+      getAliveState: () => 0,
+      getFund: () => state.fund,
+      getCoCurrentEnergy: () => state.coEnergy,
+      getCoMaxEnergy: () => state.coMaxEnergy,
+      getCoPowerEnergy: () => state.coPowerEnergy,
+      getCoSuperPowerEnergy: () => state.coSuperPowerEnergy,
+      getCoZoneExpansionEnergyList: () => state.coZoneList,
+      getCoUsingSkillType: () => state.coUsingSkillType,
+      getCoEnergyType: () => 2,
+      getCoSkills: () => [1],
+      checkCanUseCoSkill: type => (type === 2 ? state.coEnergy >= state.coPowerEnergy : state.coEnergy >= state.coSuperPowerEnergy),
+      checkIsNeutral: () => false,
+      getActiveTalentDraw: () => state.activeTalentDraw,
+      getPendingTalentDrawTicketArray: () => state.pendingTickets,
+    }
+    const actionPlanner = {
+      getStateId: () => state.plannerStateId,
+      checkIsStateRequesting: () => state.isRequesting,
+      getIsIgnoreAllyForPreviewingAttackableArea: () => state.isIgnoreAlly,
+      getIsIgnoreEnemyForPreviewingAttackableArea: () => state.isIgnoreEnemyAttack,
+      getIsIgnoreEnemyForPreviewingMovableArea: () => state.isIgnoreEnemyMove,
+      getTileProductionGridIndex: () => state.prodGrid,
+      getDataForUnitActionsPanel: () => state.unitActionsData,
+    }
+    const retractManager = {
+      getCanRetract: () => state.canRetract,
+      getNextRetractId: () => state.nextRetractId,
+      getRetractState: id => state.retractStates.get(id) ?? null,
+    }
+    const war = Object.assign(new WarClass(), {
+      _state: state,
+      _unitsByGrid: new Map(),
+      getIsRunning: () => state.isRunning,
+      getIsExecutingAction: () => state.isExecutingAction,
+      getTurnManager: () => ({
+        getTurnIndex: () => state.turnIndex,
+        getPhaseCode: () => state.phaseCode,
+        getPlayerIndexInTurn: () => state.playerIndexInTurn,
+      }),
+      getPlayerIndexInTurn: () => state.playerIndexInTurn,
+      getPlayerInTurn: () => player,
+      getPlayerManager: () => ({
+        getWatcherTeamIndexesForSelf: () => state.watcherTeams,
+        getAllPlayers: () => state.allPlayers,
+      }),
+      getFogMap: () => ({ checkHasFogCurrently: () => state.hasFog }),
+      getTileMap: () => ({
+        getMapSize: () => ({ w: 10, h: 10 }),
+        getTotalIncomeForPlayer: () => state.income,
+        getTile: () => ({
+          getTileTypeId: () => 1,
+          getCustomName: () => null,
+          getDefenseAmount: () => 30,
+          getCurrentHp: () => 0,
+          getMaxHp: () => null,
+          getCurrentCapturePoint: () => 15,
+          getMaxCapturePoint: () => 20,
+          getCurrentBuildPoint: () => 0,
+          getMaxBuildPoint: () => null,
+          getLocationIdList: () => [2, 5],
+        }),
+      }),
+      getUnitMap: () => ({
+        getAllUnitsOnMap: () => state.allUnitsOnMap,
+        getUnitOnMap: g => war._unitsByGrid.get(`${g.getX()},${g.getY()}`)?.[0] ?? null,
+      }),
+      getWeatherManager: () => ({ getCurrentWeatherType: () => state.weatherTypeId }),
+      getCursor: () => cursor,
+      getActionPlanner: () => actionPlanner,
+      getDamagePreviewSettings: () => state.damagePreviewSettings,
+      getIdleUnitGridIndex: () => state.idleUnitGrid,
+      getIdleBuildingGridIndex: () => state.idleBuildingGrid,
+      getBootRestTime: () => state.bootRestTime,
+      getVisionTeamIndex: () => state.visionTeamIndex,
+      checkCanTickVisionTeamIndex: () => state.canTickVision,
+      getPlayerIndexLoggedIn: () => state.playerIndexLoggedIn,
+      checkIsHumanInTurn: () => state.userId != null,
+      getIsAiPaused: () => state.isAiPaused,
+      getRetractManager: () => retractManager,
+      calculateTotalScore: () => state.score,
+      getNextOperationId: () => state.nextOpId,
+      getTotalOperationsCount: () => state.totalOps,
+      getIsAutoReplay: () => state.isAutoReplay,
+      getIsShowAllUnits: () => state.isShowAllUnits,
+      checkIsInBeginning: () => state.isAtBeginning,
+      checkIsInEnd: () => state.isAtEnd,
+    })
+    return war
+  }
+
+  return {
+    rawInternal,
+    StateId,
+    store: rawInternal.AppSessions_WarHudStore,
+    activeWarStore: rawInternal.AppSessions_ActiveWarStore,
+    dispatcher: rawInternal.Notifications_Dispatcher,
+    classes: { BaseWar, SpwWar, SingleRankedWar, CampaignWar, RogueLikeWar, MpwWar, RwWarBase, RwWar, HrwWar },
+    makeMockWar,
+    setReplayPauseTime: v => { replayPauseTime = v },
+    setDamagePreviewCalcResult: v => { damagePreviewCalcResult = v },
+    setMainObjectives: v => { mainObjectives = v },
+    setSubObjectives: v => { subObjectives = v },
+  }
+}
+
+test('WarHudStore lifecycle, idempotent install, pre-existing active war pickup, and MapEditorWar ignore', () => {
+  const env = createEnvironment()
+  const spw = env.makeMockWar(env.classes.SpwWar)
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+
+  assert.equal(env.store.isInstalled(), false)
+  const uninstall1 = env.store.install()
+  const uninstall2 = env.store.install()
+  assert.equal(uninstall1, uninstall2)
+  assert.equal(env.store.isInstalled(), true)
+
+  const snap = env.store.getSnapshot()
+  assert.equal(snap.activeWarKind, 'SinglePlayerWar')
+  assert.ok(snap.header != null)
+  assert.equal(Object.isFrozen(snap), true)
+  assert.equal(Object.isFrozen(snap.header), true)
+
+  env.activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: {} })
+  const emptySnap = env.store.getSnapshot()
+  assert.equal(emptySnap.activeWarKind, null)
+  assert.equal(emptySnap.header, null)
+  assert.equal(emptySnap.sideActions, null)
+  assert.equal(emptySnap.cursorBrief, null)
+  assert.equal(emptySnap.actionPlanner, null)
+
+  env.store.resetForTest()
+  assert.equal(env.store.isInstalled(), false)
+  assert.equal(env.store.getSnapshot().activeWarKind, null)
+})
+
+test('WarHudStore enforces structural sharing for TimeTick, fund change, cursor move, and planner filter changes', () => {
+  const env = createEnvironment()
+  env.store.install()
+
+  // Non-MPW TimeTick -> zero notification
+  const spw = env.makeMockWar(env.classes.SpwWar)
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+  let notifyCount = 0
+  env.store.subscribe(() => { ++notifyCount })
+  env.dispatcher.dispatch('TimeTick')
+  assert.equal(notifyCount, 0)
+
+  // MPW TimeTick with unchanged bootRestTime -> zero notification
+  const mpw = env.makeMockWar(env.classes.MpwWar, { bootRestTime: 100 })
+  env.activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpw })
+  const beforeTick = env.store.getSnapshot()
+  notifyCount = 0
+  env.dispatcher.dispatch('TimeTick')
+  assert.equal(notifyCount, 0)
+  assert.equal(env.store.getSnapshot(), beforeTick)
+
+  // MPW TimeTick with changed bootRestTime -> ONLY header slice changes
+  mpw._state.bootRestTime = 99
+  env.dispatcher.dispatch('TimeTick')
+  const afterTick = env.store.getSnapshot()
+  assert.equal(notifyCount, 1)
+  assert.notEqual(afterTick.header, beforeTick.header)
+  assert.equal(afterTick.header.bootRestTime, 99)
+  assert.equal(afterTick.sideActions, beforeTick.sideActions)
+  assert.equal(afterTick.cursorBrief, beforeTick.cursorBrief)
+  assert.equal(afterTick.actionPlanner, beforeTick.actionPlanner)
+  assert.equal(afterTick.overlays, beforeTick.overlays)
+
+  // Fund change -> ONLY header changes
+  mpw._state.fund = 8888
+  env.dispatcher.dispatch('BwPlayerFundChanged', { player: mpw.getPlayerInTurn() })
+  const afterFund = env.store.getSnapshot()
+  assert.notEqual(afterFund.header, afterTick.header)
+  assert.equal(afterFund.header.fund, 8888)
+  assert.equal(afterFund.sideActions, afterTick.sideActions)
+  assert.equal(afterFund.cursorBrief, afterTick.cursorBrief)
+  assert.equal(afterFund.actionPlanner, afterTick.actionPlanner)
+  assert.equal(afterFund.overlays, afterTick.overlays)
+
+  // Cursor move -> ONLY cursorBrief & actionPlanner change
+  mpw._state.cursorGrid = createGridIndex(4, 2)
+  env.setDamagePreviewCalcResult({ attackDamage: 30, counterDamage: 5, attackerHp: 100, targetHp: 100, isTargetUnit: true })
+  env.dispatcher.dispatch('BwCursorGridIndexChanged', { cursor: mpw.getCursor() })
+  const afterCursor = env.store.getSnapshot()
+  assert.equal(afterCursor.header, afterFund.header)
+  assert.equal(afterCursor.sideActions, afterFund.sideActions)
+  assert.notEqual(afterCursor.cursorBrief, afterFund.cursorBrief)
+  assert.notEqual(afterCursor.actionPlanner, afterFund.actionPlanner)
+  assert.equal(afterCursor.overlays, afterFund.overlays)
+
+  // Preview filter change -> ONLY actionPlanner changes
+  mpw._state.plannerStateId = env.StateId.PreviewingUnitAttackableArea
+  mpw._state.isIgnoreAlly = true
+  env.dispatcher.dispatch('ActionPlannerPreviewFilterChanged', { war: mpw })
+  const afterFilter = env.store.getSnapshot()
+  assert.equal(afterFilter.header, afterCursor.header)
+  assert.equal(afterFilter.sideActions, afterCursor.sideActions)
+  assert.equal(afterFilter.cursorBrief, afterCursor.cursorBrief)
+  assert.notEqual(afterFilter.actionPlanner, afterCursor.actionPlanner)
+  assert.equal(afterFilter.actionPlanner.isIgnoreAlly, true)
+  assert.equal(afterFilter.overlays, afterCursor.overlays)
+})
+
+test('WarHudStore increments overlay revisions on same-state re-entry and ignores foreign war ActionPlannerStateSet', () => {
+  const env = createEnvironment()
+  env.store.install()
+  const spw = env.makeMockWar(env.classes.SpwWar)
+  const foreignWar = env.makeMockWar(env.classes.SpwWar)
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spw })
+
+  const overlayEvents = []
+  env.store.subscribeSelector(snap => snap.overlays, next => overlayEvents.push(next))
+
+  // Foreign war ignored
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: foreignWar,
+    prevStateId: env.StateId.Idle,
+    stateId: env.StateId.ChoosingUnitAction,
+  })
+  assert.equal(overlayEvents.length, 0)
+
+  // ChoosingTileProductionTarget gridA -> gridB (same-state re-entry)
+  const gridA = createGridIndex(1, 1)
+  const gridB = createGridIndex(2, 2)
+  spw._state.plannerStateId = env.StateId.ChoosingTileProductionTarget
+  spw._state.prodGrid = gridA
+  const snapBefore = env.store.getSnapshot()
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spw,
+    prevStateId: env.StateId.Idle,
+    stateId: env.StateId.ChoosingTileProductionTarget,
+  })
+  const firstProd = env.store.getSnapshot().overlays.produceUnit
+  assert.equal(firstProd.openData.gridIndex, gridA)
+  assert.equal(firstProd.revision, 1)
+  assert.equal(env.store.getSnapshot().header, snapBefore.header)
+  assert.equal(env.store.getSnapshot().cursorBrief, snapBefore.cursorBrief)
+
+  spw._state.prodGrid = gridB
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spw,
+    prevStateId: env.StateId.ChoosingTileProductionTarget,
+    stateId: env.StateId.ChoosingTileProductionTarget,
+  })
+  const secondProd = env.store.getSnapshot().overlays.produceUnit
+  assert.equal(secondProd.openData.gridIndex, gridB)
+  assert.equal(secondProd.revision, 2)
+  assert.notEqual(secondProd, firstProd)
+
+  // ChoosingUnitAction re-entry
+  spw._state.plannerStateId = env.StateId.ChoosingUnitAction
+  spw._state.unitActionsData = { war: spw, destination: gridA, actionList: [] }
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spw,
+    prevStateId: env.StateId.ChoosingTileProductionTarget,
+    stateId: env.StateId.ChoosingUnitAction,
+  })
+  const act1 = env.store.getSnapshot().overlays.unitActions
+  assert.equal(env.store.getSnapshot().overlays.produceUnit, null)
+  assert.equal(act1.revision, 1)
+
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spw,
+    prevStateId: env.StateId.ChoosingUnitAction,
+    stateId: env.StateId.ChoosingUnitAction,
+  })
+  const act2 = env.store.getSnapshot().overlays.unitActions
+  assert.equal(act2.revision, 2)
+  assert.notEqual(act2, act1)
+
+  // Damage preview opens on ChoosingUnitMovePath and ChoosingUnitAttackTarget
+  spw._state.plannerStateId = env.StateId.ChoosingUnitMovePath
+  env.dispatcher.dispatch('ActionPlannerStateSet', {
+    war: spw,
+    prevStateId: env.StateId.ChoosingUnitAction,
+    stateId: env.StateId.ChoosingUnitMovePath,
+  })
+  assert.equal(env.store.getSnapshot().overlays.unitActions, null)
+  assert.equal(env.store.getSnapshot().overlays.damagePreview.revision, 1)
+})
+
+test('WarHudStore derives SPW score/retract/talent/idle counts/objectives and ReplayWar progress', () => {
+  const env = createEnvironment()
+  env.store.install()
+  env.setMainObjectives([{ objectiveId: 1, isMain: true, currentProgress: 1, maxProgress: 2, isCompleted: false }])
+  env.setSubObjectives([{ objectiveId: 2, isMain: false, currentProgress: 2, maxProgress: 2, isCompleted: true }])
+
+  const ranked = env.makeMockWar(env.classes.SingleRankedWar, {
+    score: 98000,
+    canRetract: true,
+    nextRetractId: 2,
+    retractStates: new Map([[0, new Uint8Array()], [2, new Uint8Array()]]),
+    activeTalentDraw: { id: 1 },
+    idleUnitGrid: createGridIndex(0, 0),
+    allUnitsOnMap: [
+      { getActionState: () => 0, getPlayerIndex: () => 1, getTemplateCfg: () => ({ getLayer: () => 2 }) },
+      { getActionState: () => 0, getPlayerIndex: () => 1, getTemplateCfg: () => ({ getLayer: () => 3 }) },
+      { getActionState: () => 0, getPlayerIndex: () => 1, getTemplateCfg: () => ({ getLayer: () => 1 }) },
+      { getActionState: () => 1, getPlayerIndex: () => 1, getTemplateCfg: () => ({ getLayer: () => 2 }) },
+    ],
+  })
+  env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: ranked })
+  const spwSnap = env.store.getSnapshot()
+  assert.equal(spwSnap.header.singlePlayerScore, 98000)
+  assert.equal(spwSnap.sideActions.showRetractButtons, true)
+  assert.equal(spwSnap.sideActions.canUndo, true)
+  assert.equal(spwSnap.sideActions.canRedo, true)
+  assert.equal(spwSnap.sideActions.showTalentDraw, true)
+  assert.equal(spwSnap.sideActions.hasPendingTalentDraw, true)
+  assert.equal(spwSnap.sideActions.hasIdleUnit, true)
+  assert.deepEqual(toPlain(spwSnap.sideActions.idleUnitCounts), { ground: 1, air: 1, naval: 1 })
+  assert.equal(spwSnap.sideActions.mainTaskObjectives.length, 1)
+  assert.equal(spwSnap.sideActions.subTaskObjectives.length, 1)
+
+  // SPW AI paused notification
+  ranked._state.isAiPaused = true
+  env.dispatcher.dispatch('SpwAiPausedChanged', { war: ranked, isPaused: true })
+  assert.equal(env.store.getSnapshot().header.isAiPaused, true)
+
+  // ReplayWar progress & visibility toggles
+  env.setReplayPauseTime(250)
+  const rw = env.makeMockWar(env.classes.RwWar, {
+    hasFog: true,
+    watcherTeams: new Set(),
+    nextOpId: 3,
+    totalOps: 12,
+    isAutoReplay: true,
+    isShowAllUnits: false,
+    isAtBeginning: false,
+    isAtEnd: false,
+  })
+  env.activeWarStore.setActiveWar({ kind: 'ReplayWar', war: rw })
+  const rwSnap = env.store.getSnapshot()
+  assert.equal(rwSnap.header.isFundHiddenByFog, false)
+  assert.deepEqual(toPlain(rwSnap.header.replayProgress), {
+    nextOperationId: 3,
+    totalOperationsCount: 12,
+    isAutoReplay: true,
+    pauseTimeMs: 250,
+    isShowAllUnits: false,
+    isAtBeginning: false,
+    isAtEnd: false,
+  })
+
+  rw._state.isShowAllUnits = true
+  env.dispatcher.dispatch('RwShowAllUnitsChanged', { war: rw, isShowAllUnits: true })
+  assert.equal(env.store.getSnapshot().header.replayProgress.isShowAllUnits, true)
+
+  rw._state.visionTeamIndex = 2
+  env.dispatcher.dispatch('BwVisionTeamIndexChanged', { war: rw, visionTeamIndex: 2 })
+  assert.equal(env.store.getSnapshot().header.visionTeamIndex, 2)
+})
+
+test('Real War damage preview mutators and model setters dispatch only on actual value change', () => {
+  const dispatched = []
+  const deps = {
+    AuxiliaryTypes_ChangedThingsForWarOperation: {},
+    AuxiliaryTypes_GridIndex: {},
+    AuxiliaryTypes_MapSize: {},
+    AuxiliaryTypes_VisibleThings: {},
+    BaseWar_Model_BwCommonSettingManager: {},
+    BaseWar_Model_BwDrawVoteManager: {},
+    BaseWar_Model_BwWarStatisticsManager: {},
+    BaseWar_Model_War: { War: class {} },
+    BootTimers_Constants: {},
+    Campaigns_Wars_War: {},
+    Destructions_Utils: {},
+    Fields_Field: {},
+    FogMaps_FogMap: {},
+    HalfwayReplayWar_Model_HrwWar: {},
+    Helpers_Collection: {
+      deleteElementFromList: (arr, val) => {
+        const i = arr.indexOf(val)
+        if (i >= 0) arr.splice(i, 1)
+      },
+    },
+    Helpers_Misc: {},
+    Lang_Constants: {},
+    Lang_TextType: {},
+    Lang_Utils: {},
+    LocalData_Storage: {},
+    MapEditor_Models_MeWar: {},
+    MultiPlayerWar_Model_MpwWar: {},
+    NormalMap_Model_NormalMapModel: {},
+    Notifications_Dispatcher: { dispatch: (type, data) => dispatched.push({ type, data }) },
+    Numbers_Utils: {},
+    Players_Constants: {},
+    Players_Player: {},
+    Players_PlayerManager: {},
+    Players_Utils_Common: {},
+    RandomNumbers_Manager: {},
+    ReplayWar_Model_RwWar: {},
+    ReplayWar_Model_RwWarBase: { RwWarBase: class { _setVisionTeamIndex(v) { this._v = v } getVisionTeamIndex() { return this._v ?? null } } },
+    Retracts_RetractManager: {},
+    RogueLike_War: {},
+    SingleCustomWars_War: {},
+    SingleFreeWars_War: {},
+    SinglePlayerWars_Constants: {},
+    SinglePlayerWars_War: {},
+    SingleRankedWars_War: {},
+    Sounds_SoundPlayer: {},
+    TaskObjectives_Manager: {},
+    Teams_Constants: { TeamIndex: { Neutral: 0 } },
+    TestWar_Model_TwWar: {},
+    Timer_TimerModel: {},
+    Turns_Manager: {},
+    UiBridges_AppUiBridge: {},
+    UiBridges_BoardViewFactory: {},
+    Units_Constants: {},
+    Units_Unit: {},
+    Units_Utils_Common: {},
+    Users_Model: {},
+    Users_Utils: {},
+    Utils_ClientErrorCode: {},
+    Visibilities_Constants: {},
+    Visibilities_Utils: {},
+    WarEvents_Manager: {},
+    WarOperations_ExecutedWarOpManager: {},
+    WarOperations_Executors_Executor: {},
+    WarTypes_Constants: {},
+    Weathers_Manager: {},
+  }
+
+  const warMod = loadTsModule('baseWar/model/War.ts', deps)
+  const fakeWar = Object.assign(Object.create(warMod.War.prototype), {
+    _damagePreviewSettings: { isEnabled: false, settings: [] },
+  })
+  fakeWar.setDamagePreviewEnabled(false)
+  assert.equal(dispatched.length, 0)
+  fakeWar.setDamagePreviewEnabled(true)
+  assert.equal(dispatched.length, 1)
+  assert.equal(dispatched[0].type, 'BwDamagePreviewSettingsChanged')
+
+  fakeWar.toggleDamagePreviewForcedInCoZone(2)
+  assert.equal(dispatched.length, 2)
+  assert.equal(fakeWar.getDamagePreviewSettings().settings[0].isForcedInCoZone, true)
+
+  fakeWar.adjustDamagePreviewExtraCommandTowerCount(2, -1)
+  assert.equal(dispatched.length, 2) // clamped at 0 -> no dispatch
+  fakeWar.adjustDamagePreviewExtraCommandTowerCount(2, 2)
+  assert.equal(dispatched.length, 3)
+  assert.equal(fakeWar.getDamagePreviewSettings().settings[0].extraCommandTowerCount, 2)
+
+  fakeWar.resetDamagePreviewSettings()
+  assert.equal(dispatched.length, 4)
+  fakeWar.resetDamagePreviewSettings()
+  assert.equal(dispatched.length, 4)
+
+  // Real RwWarBase.getTotalOperationsCount()
+  const rwBaseMod = loadTsModule('replayWar/model/RwWarBase.ts', deps)
+  const fakeRwBase = Object.assign(Object.create(rwBaseMod.RwWarBase.prototype), {
+    _srcExecutedOperationArray: [{ getOperationId: () => 0 }, { getOperationId: () => 4 }],
+  })
+  assert.equal(fakeRwBase.getTotalOperationsCount(), 5)
+  fakeRwBase._srcExecutedOperationArray = []
+  assert.equal(fakeRwBase.getTotalOperationsCount(), 0)
+})

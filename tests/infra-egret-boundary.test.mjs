@@ -77,6 +77,7 @@ const BOUNDARY_EXACT = new Set([
   'src/Logger.ts',
   'src/auxiliaryTypes/CachedDataAccessor.ts',
   'src/common/model/CommonModel.ts',
+  'src/baseWar/model/BwHudHelpers.ts',
   'src/replayWar/model/RwWarBase.ts',
   'src/warEvents/actions/utils/SetViewpointExpr.ts',
   'src/helpers/GameFlow.ts',
@@ -268,6 +269,9 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/appSessions/NavigationStore.ts'), 'Expected src/appSessions/NavigationStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationOverlayCoordinator.ts'), 'Expected src/appSessions/NavigationOverlayCoordinator.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationBackController.ts'), 'Expected src/appSessions/NavigationBackController.ts to be scanned')
+  assert.ok(matchedFiles.has('src/baseWar/model/BwHudHelpers.ts'), 'Expected src/baseWar/model/BwHudHelpers.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/WarHudStore.ts'), 'Expected src/appSessions/WarHudStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/MeEditorStore.ts'), 'Expected src/appSessions/MeEditorStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/WarInputController.ts'), 'Expected src/appSessions/WarInputController.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/AuthController.ts'), 'Expected src/appSessions/AuthController.ts to be scanned')
   assert.ok(matchedFiles.has('src/lobby/model/LobbyBadgeStore.ts'), 'Expected src/lobby/model/LobbyBadgeStore.ts to be scanned')

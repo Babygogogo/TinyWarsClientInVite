@@ -174,12 +174,18 @@ export class MeDrawer {
     }
     public setDataForPasteTile(data: SerialTile): void {
         this._dataForPasteTile = data;
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("MeDrawerPasteDataChanged", { war : this._war });
+        }
     }
     public getDataForPasteTile(): SerialTile | null {
         return this._dataForPasteTile;
     }
     public setDataForPasteUnit(data: Units_Unit.Unit[]): void {
         this._dataForPasteUnit = data;
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("MeDrawerPasteDataChanged", { war : this._war });
+        }
     }
     public getDataForPasteUnit(): Units_Unit.Unit[] | null {
         return this._dataForPasteUnit;
@@ -241,7 +247,12 @@ export class MeDrawer {
         return this._symmetricalDrawType;
     }
     public setSymmetricalDrawType(type: Geometries_Constants.SymmetryTypeId): void {
-        this._symmetricalDrawType = type;
+        if (this._symmetricalDrawType !== type) {
+            this._symmetricalDrawType = type;
+            if (this._war != null) {
+                Notifications_Dispatcher.dispatch("MeDrawerSymmetryChanged", { war : this._war });
+            }
+        }
     }
 
     public getSymmetricalPlayerIndex(playerIndex: number): number {
@@ -1087,6 +1098,12 @@ export class MeDrawer {
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
+    public checkCanUndo(): boolean {
+        return this._currentCheckpointIndex > 0;
+    }
+    public checkCanRedo(): boolean {
+        return this._currentCheckpointIndex < this._checkpointArray.length - 1;
+    }
     public loadNextCheckpoint(): void {
         const arr = this._checkpointArray;
         if (this._currentCheckpointIndex >= arr.length - 1) {
@@ -1118,6 +1135,7 @@ export class MeDrawer {
         });
         war.startRunning();
         war.startRunningView();
+        Notifications_Dispatcher.dispatch("MeDrawerCheckpointChanged", { war : war });
     }
 
     private _addCheckpoint(): void {
@@ -1132,6 +1150,9 @@ export class MeDrawer {
 
         arr.push(war.getField().serialize());
         ++this._currentCheckpointIndex;
+        if (this._war != null) {
+            Notifications_Dispatcher.dispatch("MeDrawerCheckpointChanged", { war : this._war });
+        }
     }
 }
 

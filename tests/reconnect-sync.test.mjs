@@ -220,6 +220,8 @@ function createReconnectAppCoreHarness() {
     },
     AppSessions_WarSessionController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_WarInputController: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_WarHudStore: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationBackController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NetworkStore: { getSnapshot: () => ({ status: 'disconnected' }), reset: () => {} },

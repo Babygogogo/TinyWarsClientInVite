@@ -5,6 +5,7 @@ import {
     Helpers_Misc,
     MapEditor_Models_MeDrawer,
     MapEditor_Models_MeHelpers,
+    Notifications_Dispatcher,
     PlayerRules_Utils,
     Players_Constants,
     RogueLike_Utils,
@@ -312,8 +313,14 @@ export class MeWar extends BaseWar_Model_War.War implements MapEditor_Models_MeW
     public getIsMapModified(): boolean {
         return this._isMapModified;
     }
-    public setIsMapModified(hasSubmitted: boolean): void {
-        this._isMapModified = hasSubmitted;
+    public setIsMapModified(isModified: boolean): void {
+        if (this._isMapModified !== isModified) {
+            this._isMapModified = isModified;
+            Notifications_Dispatcher.dispatch("MeMapModifiedChanged", {
+                war        : this,
+                isModified : isModified,
+            });
+        }
     }
 
     public getTemplateWarRuleArray(): TemplateWarRule[] {

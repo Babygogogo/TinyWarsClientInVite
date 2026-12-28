@@ -17,6 +17,7 @@ import {
     MapEditor_Models_MeWar,
     MultiPlayerWar_Model_MpwWar,
     NormalMap_Model_NormalMapModel,
+    Notifications_Dispatcher,
     Players_Constants,
     Players_Player,
     Players_PlayerManager,
@@ -61,7 +62,7 @@ import type { MovingUnitAndPath } from "../../proto/schema/CommonProto/Structure
 import type { InstanceWarRule } from "../../proto/schema/CommonProto/WarRule/InstanceWarRule.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
-type DamagePreviewSettings = {
+export type DamagePreviewSettings = {
     isEnabled   : boolean;
     settings    : {
         playerIndex             : number;
@@ -542,6 +543,55 @@ export abstract class War {
 
     public getDamagePreviewSettings(): DamagePreviewSettings {
         return this._damagePreviewSettings;
+    }
+    public setDamagePreviewEnabled(isEnabled: boolean): void {
+        if (this._damagePreviewSettings.isEnabled !== isEnabled) {
+            this._damagePreviewSettings.isEnabled = isEnabled;
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
+    }
+    public toggleDamagePreviewForcedInCoZone(playerIndex: number): void {
+        const settings  = this._damagePreviewSettings.settings;
+        const existing  = settings.find(v => v.playerIndex === playerIndex);
+        if (existing != null) {
+            existing.isForcedInCoZone = !existing.isForcedInCoZone;
+        } else {
+            settings.push({
+                playerIndex            : playerIndex,
+                isForcedInCoZone       : true,
+                extraCommandTowerCount : 0,
+            });
+        }
+        Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+    }
+    public adjustDamagePreviewExtraCommandTowerCount(playerIndex: number, delta: number): void {
+        if (delta === 0) {
+            return;
+        }
+
+        const settings  = this._damagePreviewSettings.settings;
+        const existing  = settings.find(v => v.playerIndex === playerIndex);
+        if (existing != null) {
+            const nextCount = Math.max(0, existing.extraCommandTowerCount + delta);
+            if (nextCount !== existing.extraCommandTowerCount) {
+                existing.extraCommandTowerCount = nextCount;
+                Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+            }
+        } else if (delta > 0) {
+            settings.push({
+                playerIndex            : playerIndex,
+                isForcedInCoZone       : false,
+                extraCommandTowerCount : delta,
+            });
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
+    }
+    public resetDamagePreviewSettings(): void {
+        if ((this._damagePreviewSettings.isEnabled) || (this._damagePreviewSettings.settings.length > 0)) {
+            this._damagePreviewSettings.isEnabled = false;
+            this._damagePreviewSettings.settings.length = 0;
+            Notifications_Dispatcher.dispatch("BwDamagePreviewSettingsChanged", { war : this });
+        }
     }
 
     public getInstanceWarRule(): InstanceWarRule {

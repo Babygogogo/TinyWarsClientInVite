@@ -781,3 +781,6 @@ export * as Lobby_BadgeController from "./lobby/model/LobbyBadgeController.ts";
 export * as Weathers_Constants from "./weathers/Constants.ts";
 export * as Weathers_Manager from "./weathers/Manager.ts";
 export * as WeightedGridIndexes_Utils from "./weightedGridIndexes/Utils.ts";
+export * as BaseWar_Model_BwHudHelpers from "./baseWar/model/BwHudHelpers.ts";
+export * as AppSessions_WarHudStore from "./appSessions/WarHudStore.ts";
+export * as AppSessions_MeEditorStore from "./appSessions/MeEditorStore.ts";

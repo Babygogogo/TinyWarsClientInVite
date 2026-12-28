@@ -273,6 +273,10 @@ export abstract class RwWarBase extends BaseWar_Model_War.War {
     public getNextOperationId(): number {
         return this._nextOperationId;
     }
+    public getTotalOperationsCount(): number {
+        const lastOperationId = this._getLastOperationId();
+        return lastOperationId == null ? 0 : lastOperationId + 1;
+    }
     public setNextOperationId(nextOperationId: number): void {
         this._nextOperationId = nextOperationId;
         Notifications_Dispatcher.dispatch("RwNextOperationIdChanged");
