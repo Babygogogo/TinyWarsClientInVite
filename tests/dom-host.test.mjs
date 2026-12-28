@@ -335,6 +335,9 @@ test("DomHost syncs MapPreviewBridge open/close state on install and live transi
         activeLegacyModalPanelIds      : [],
         shouldYieldOpaquePage          : false,
         shouldYieldOverlayInput        : false,
+        webglContextState              : "ok",
+        contextLostCount               : 0,
+        contextRestoredCount           : 0,
         revision                       : 1,
     });
     const previewStore = createFakeStore({
@@ -999,4 +1002,241 @@ test("LegacyUiShell.runWithLegacyClipboardGesture handles touched, override, con
     events.length = 0;
     await assert.rejects(() => shell.runWithLegacyClipboardGesture(() => {}), /open-failed/);
     assert.deepEqual(events, [["arm"], ["openConfirm"], ["disarm"]]);
+});
+
+test("DomHost manages WebGL unrecoverable fallback overlay lifecycle and enableWebGlFallbackOverlay switch", async () => {
+    const internal = await loadCoreModules();
+    const domHost = internal.Stages_DomHost;
+    const canvasStore = createFakeStore({
+        isCanvasActive                 : true,
+        isBoardActive                  : true,
+        isMapPreviewActive             : false,
+        activeLegacyForegroundPanelIds : [],
+        activeLegacyModalPanelIds      : [],
+        shouldYieldOpaquePage          : false,
+        shouldYieldOverlayInput        : false,
+        webglContextState              : "ok",
+        contextLostCount               : 0,
+        contextRestoredCount           : 0,
+        revision                       : 1,
+    });
+    const container = createNoDisplayContainer();
+    let mountCount = 0;
+    let unmountCount = 0;
+    let reloadCount = 0;
+    let capturedOnReload = null;
+
+    domHost.setRuntimeAdapterForTest({
+        getEgretContainer        : () => container,
+        getCanvasSurfaceSnapshot : () => canvasStore.getSnapshot(),
+        subscribeCanvasSurface   : listener => canvasStore.subscribe(listener),
+        reloadPage               : () => { ++reloadCount; },
+        mountWebGlFallbackOverlay : onReload => {
+            ++mountCount;
+            capturedOnReload = onReload;
+            let unmounted = false;
+            return () => {
+                if (unmounted) {
+                    return;
+                }
+                unmounted = true;
+                ++unmountCount;
+            };
+        },
+    });
+
+    try {
+        const uninstall = domHost.install();
+        assert.equal(mountCount, 0);
+        assert.equal(unmountCount, 0);
+
+        // lost alone does NOT mount the unrecoverable overlay.
+        canvasStore.emit({ ...canvasStore.getSnapshot(), webglContextState : "lost", contextLostCount : 1, revision : 2 });
+        assert.equal(mountCount, 0);
+
+        // unrecoverable mounts once; duplicate unrecoverable emissions are idempotent.
+        canvasStore.emit({ ...canvasStore.getSnapshot(), webglContextState : "unrecoverable", revision : 3 });
+        canvasStore.emit({ ...canvasStore.getSnapshot(), webglContextState : "unrecoverable", revision : 4 });
+        assert.equal(mountCount, 1);
+        assert.equal(unmountCount, 0);
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
+
+        // Reload callback delegates to reloadPage().
+        capturedOnReload();
+        assert.equal(reloadCount, 1);
+
+        // Late recovery to ok automatically unmounts overlay.
+        canvasStore.emit({ ...canvasStore.getSnapshot(), webglContextState : "ok", contextRestoredCount : 1, revision : 5 });
+        assert.equal(unmountCount, 1);
+
+        // Re-entering unrecoverable mounts again; live toggle disables/re-enables overlay immediately.
+        canvasStore.emit({ ...canvasStore.getSnapshot(), webglContextState : "unrecoverable", contextLostCount : 2, revision : 6 });
+        assert.equal(mountCount, 2);
+        domHost.setWebGlFallbackOverlayEnabled(false);
+        assert.equal(unmountCount, 2);
+        domHost.setWebGlFallbackOverlayEnabled(true);
+        assert.equal(mountCount, 3);
+
+        // Re-calling install({ enableWebGlFallbackOverlay: false }) while installed updates switch without duplicate subscriptions.
+        assert.equal(domHost.install({ enableWebGlFallbackOverlay : false }), uninstall);
+        assert.equal(unmountCount, 3);
+        assert.equal(canvasStore.getListenerCount(), 1);
+
+        // uninstall() cleans up mounted overlay and fresh install({ enableWebGlFallbackOverlay: false }) keeps it disabled.
+        assert.equal(domHost.install({ enableWebGlFallbackOverlay : true }), uninstall);
+        assert.equal(mountCount, 4);
+        uninstall();
+        assert.equal(unmountCount, 4);
+
+        const uninstallDisabled = domHost.install({ enableWebGlFallbackOverlay : false });
+        assert.equal(mountCount, 4);
+        uninstallDisabled();
+    } finally {
+        domHost.resetForTest();
+    }
+});
+
+test("DomHost default fallback overlay renders bilingual card in #tw-modal-root (with body fallback) and integrates with EgretHost 8s timeout", async () => {
+    const createFakeElement = tagName => {
+        const node = {
+            tagName,
+            attributes  : {},
+            children    : [],
+            parentNode  : null,
+            textContent : "",
+            type        : "",
+            onclick     : null,
+            style       : { cssText : "" },
+            setAttribute(name, value) {
+                this.attributes[name] = value;
+            },
+            appendChild(child) {
+                child.parentNode = this;
+                this.children.push(child);
+                return child;
+            },
+            removeChild(child) {
+                const idx = this.children.indexOf(child);
+                if (idx >= 0) {
+                    this.children.splice(idx, 1);
+                    child.parentNode = null;
+                }
+                return child;
+            },
+        };
+        return node;
+    };
+
+    const modalRoot = createFakeElement("div");
+    modalRoot.id = "tw-modal-root";
+    const bodyEl = createFakeElement("body");
+    let currentModalRoot = modalRoot;
+    let reloadCount = 0;
+
+    const fakeDocument = {
+        body           : bodyEl,
+        createElement  : tag => createFakeElement(tag),
+        getElementById : id => (id === "tw-modal-root" ? currentModalRoot : null),
+        querySelector  : () => null,
+    };
+
+    const load = await loadBoardInternalModules({
+        document : fakeDocument,
+        window   : {
+            URL,
+            Number,
+            CLIENT_VERSION : "DEVELOP",
+            location       : { reload : () => { ++reloadCount; } },
+            console        : { ...console, error : () => {} },
+        },
+    });
+    const internal = await load(internalBoardPath);
+    const egret = internal.Egret_Egret;
+    const domHost = internal.Stages_DomHost;
+    const egretHost = internal.Stages_EgretHost;
+    const surfaceBridge = internal.UiBridges_CanvasSurfaceBridge;
+
+    const timers = [];
+    let webGlListener = null;
+    const container = createNoDisplayContainer();
+
+    domHost.resetForTest();
+    egretHost.resetForTest();
+    surfaceBridge.resetForTest();
+    domHost.setRuntimeAdapterForTest({
+        getEgretContainer : () => container,
+    });
+    egretHost.setRuntimeAdapterForTest({
+        runEgret : options => {
+            const rootInstance = new options.entryClass();
+            rootInstance.$stage = { name : "stage" };
+            rootInstance.dispatchEventWith(egret.Event.ADDED_TO_STAGE);
+        },
+        queryWebPlayer              : () => null,
+        initStageManager            : () => {},
+        attachWebGlContextListeners : listener => {
+            webGlListener = listener;
+            return () => { webGlListener = null; };
+        },
+        addVisibilityListeners      : () => () => {},
+        addNetworkConnectedListener : () => () => {},
+        isGameHidden                : () => false,
+        requestWebGlRedraw          : () => {},
+        resetTextureReloadFailures  : () => {},
+        setTimeout                  : (cb, delayMs) => {
+            const entry = { cb, delayMs, cleared : false };
+            timers.push(entry);
+            return entry;
+        },
+        clearTimeout : entry => { entry.cleared = true; },
+    });
+
+    try {
+        domHost.install();
+        const releaseLease = egretHost.acquireRenderLease("board");
+        await egretHost.boot();
+
+        // Trigger foreground context loss -> wait 8s timer -> verify overlay in #tw-modal-root while canvas stays visible.
+        webGlListener.onContextLost();
+        assert.equal(modalRoot.children.length, 0);
+        assert.equal(timers.length, 1);
+        assert.equal(timers[0].delayMs, 8000);
+        timers[0].cb();
+
+        assert.equal(surfaceBridge.getSnapshot().webglContextState, "unrecoverable");
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
+        assert.equal(modalRoot.children.length, 1);
+        const overlay = modalRoot.children[0];
+        assert.equal(overlay.attributes["data-tw-webgl-fallback"], "true");
+        assert.match(overlay.style.cssText, /pointer-events:\s*auto/);
+        const card = overlay.children[0];
+        assert.equal(card.children[0].textContent, "图形渲染上下文暂时中断，请刷新页面恢复。");
+        assert.equal(card.children[1].textContent, "Graphics rendering context lost. Please reload to recover.");
+        const button = card.children[2];
+        assert.equal(button.textContent, "刷新 / Reload");
+        button.onclick();
+        assert.equal(reloadCount, 1);
+
+        // Late restore automatically unmounts overlay.
+        webGlListener.onContextRestored();
+        assert.equal(surfaceBridge.getSnapshot().webglContextState, "ok");
+        assert.equal(modalRoot.children.length, 0);
+
+        // Fallback to document.body when #tw-modal-root is absent.
+        currentModalRoot = null;
+        webGlListener.onContextRestoreFailed(new Error("boom"));
+        assert.equal(modalRoot.children.length, 0);
+        assert.equal(bodyEl.children.length, 1);
+        assert.equal(bodyEl.children[0].attributes["data-tw-webgl-fallback"], "true");
+
+        domHost.resetForTest();
+        assert.equal(bodyEl.children.length, 0);
+        releaseLease();
+    } finally {
+        domHost.resetForTest();
+        egretHost.resetForTest();
+        surfaceBridge.resetForTest();
+    }
 });

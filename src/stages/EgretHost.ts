@@ -1,12 +1,19 @@
 import {
     Egret_Egret,
     Egret_Sys,
-    type Egret_Web,
+    Egret_Web,
+    Helpers_Compatibility,
     Helpers_FrameScheduler,
+    Logger,
+    Notifications_Dispatcher,
     ResManager,
     Stages_StageManager,
     UiBridges_CanvasSurfaceBridge,
 } from "../internalBoard.ts";
+
+export type TimeoutHandle = ReturnType<typeof globalThis.setTimeout>;
+
+const UNRECOVERABLE_TIMEOUT_MS = 8_000;
 
 export type WebPlayer = {
     canvas          : HTMLCanvasElement;
@@ -20,6 +27,9 @@ export interface EgretHostSnapshot {
     readonly isLegacyMainLoaded     : boolean;
     readonly activeRenderLeaseCount : number;
     readonly isRenderLoopAttached   : boolean;
+    readonly webglContextState      : UiBridges_CanvasSurfaceBridge.WebGlContextState;
+    readonly contextLostCount       : number;
+    readonly contextRestoredCount   : number;
     readonly revision               : number;
 }
 
@@ -30,21 +40,32 @@ export interface EgretHostBootOptions {
 }
 
 export interface EgretHostRuntimeAdapter {
-    runEgret                    : (options: Egret_Web.RunEgretOptions) => void | Promise<void>;
-    queryWebPlayer              : () => WebPlayer | null;
-    initStageManager            : (stage: Egret_Egret.Stage, options?: EgretHostBootOptions) => void;
-    setScreenAdapterMode        : (mode: Stages_StageManager.ScreenAdapterMode) => void;
-    setStageScale               : (scale: number) => void;
-    tickEgret                   : () => void;
-    checkIsWebGl                : () => boolean;
-    ensureConfigLoaded          : () => Promise<void>;
-    ensureLegacySkinsLoaded     : () => Promise<void>;
-    ensureLegacyMainGroupLoaded : () => Promise<void>;
-    checkIsConfigLoaded         : () => boolean;
-    checkIsLegacySkinsLoaded    : () => boolean;
-    checkIsLoadedMainResource   : () => boolean;
-    getDevicePixelRatio         : () => number;
-    setCanvasActive?            : (isActive: boolean) => void;
+    runEgret                         : (options: Egret_Web.RunEgretOptions) => void | Promise<void>;
+    queryWebPlayer                   : () => WebPlayer | null;
+    initStageManager                 : (stage: Egret_Egret.Stage, options?: EgretHostBootOptions) => void;
+    setScreenAdapterMode             : (mode: Stages_StageManager.ScreenAdapterMode) => void;
+    setStageScale                    : (scale: number) => void;
+    tickEgret                        : () => void;
+    checkIsWebGl                     : () => boolean;
+    ensureConfigLoaded               : () => Promise<void>;
+    ensureLegacySkinsLoaded          : () => Promise<void>;
+    ensureLegacyMainGroupLoaded      : () => Promise<void>;
+    checkIsConfigLoaded              : () => boolean;
+    checkIsLegacySkinsLoaded         : () => boolean;
+    checkIsLoadedMainResource        : () => boolean;
+    getDevicePixelRatio              : () => number;
+    setCanvasActive?                 : (isActive: boolean) => void;
+    attachWebGlContextListeners?     : (listener: Egret_Web.WebGlContextLifecycleListener) => () => void;
+    requestWebGlRedraw?              : () => void;
+    resetTextureReloadFailures?      : () => void;
+    isGameHidden?                    : () => boolean;
+    addVisibilityListeners?          : (handlers: { readonly onHidden: () => void; readonly onShown: () => void; }) => () => void;
+    addNetworkConnectedListener?     : (handler: () => void) => () => void;
+    setTimeout?                      : (callback: () => void, delayMs: number) => TimeoutHandle;
+    clearTimeout?                    : (handle: TimeoutHandle) => void;
+    reportWebGlContextLost?          : () => void;
+    reportWebGlContextRestored?      : () => void;
+    reportWebGlContextUnrecoverable? : () => void;
 }
 
 type EgretPlayerContainer = Element & {
@@ -84,22 +105,89 @@ const _defaultRuntimeAdapter: EgretHostRuntimeAdapter = {
     setCanvasActive             : isActive => {
         UiBridges_CanvasSurfaceBridge.setCanvasActive(isActive);
     },
+    attachWebGlContextListeners : listener => {
+        const context = Egret_Web.WebGLRenderContext.instance;
+        if (context == null) {
+            return () => {};
+        }
+        return context.addContextLifecycleListener(listener);
+    },
+    requestWebGlRedraw : () => {
+        Egret_Sys.RenderHelper.$requestRenderingFlag = true;
+        if ((_bootedStage != null) && (_renderLeases.size > 0) && (!_isRequestingWebGlRedraw)) {
+            _isRequestingWebGlRedraw = true;
+            try {
+                _runtimeAdapter.tickEgret();
+            } finally {
+                _isRequestingWebGlRedraw = false;
+            }
+        }
+    },
+    resetTextureReloadFailures : () => {
+        Egret_Web.WebGLRenderContext.instance?.resetTextureReloadFailures();
+    },
+    isGameHidden           : () => Helpers_Compatibility.getIsGameHidden(),
+    addVisibilityListeners : handlers => {
+        const unsubscribeHidden = Notifications_Dispatcher.addEventListener("GameHidden", handlers.onHidden);
+        const unsubscribeShown  = Notifications_Dispatcher.addEventListener("GameShown", handlers.onShown);
+        let isRemoved = false;
+        return () => {
+            if (isRemoved) {
+                return;
+            }
+            isRemoved = true;
+            unsubscribeHidden();
+            unsubscribeShown();
+        };
+    },
+    addNetworkConnectedListener : handler => {
+        const unsubscribe = Notifications_Dispatcher.addEventListener("NetworkConnected", handler);
+        let isRemoved = false;
+        return () => {
+            if (isRemoved) {
+                return;
+            }
+            isRemoved = true;
+            unsubscribe();
+        };
+    },
+    setTimeout : (callback, delayMs) => (
+        typeof window !== "undefined"
+            ? window.setTimeout(callback, delayMs)
+            : globalThis.setTimeout(callback, delayMs)
+    ),
+    clearTimeout : handle => {
+        if (typeof window !== "undefined") {
+            window.clearTimeout(handle);
+        } else {
+            globalThis.clearTimeout(handle);
+        }
+    },
+    reportWebGlContextLost          : () => UiBridges_CanvasSurfaceBridge.reportWebGlContextLost(),
+    reportWebGlContextRestored      : () => UiBridges_CanvasSurfaceBridge.reportWebGlContextRestored(),
+    reportWebGlContextUnrecoverable : () => UiBridges_CanvasSurfaceBridge.reportWebGlContextUnrecoverable(),
 };
 
-let _runtimeAdapter             : EgretHostRuntimeAdapter = _defaultRuntimeAdapter;
-let _resetGeneration            = 0;
-let _webPlayer                  : WebPlayer | null = null;
-let _bootedStage                : Egret_Egret.Stage | null = null;
-let _bootPromise                : Promise<Egret_Egret.Stage> | null = null;
-let _boardReadyPromise          : Promise<Egret_Egret.Stage> | null = null;
-let _legacyUiReadyPromise       : Promise<Egret_Egret.Stage> | null = null;
-let _legacyMainResourcesPromise : Promise<void> | null = null;
-let _onEntryAddedToStage         : ((stage: Egret_Egret.Stage) => void) | null = null;
-let _pendingBootScreenAdapterMode: Stages_StageManager.ScreenAdapterMode | undefined;
-let _nextLeaseToken             = 0;
-let _renderLoopHandle           : Helpers_FrameScheduler.FrameLoopHandle | null = null;
-const _renderLeases             = new Map<number, string>();
-const _listeners                = new Set<EgretHostListener>();
+let _runtimeAdapter               : EgretHostRuntimeAdapter = _defaultRuntimeAdapter;
+let _resetGeneration              = 0;
+let _webPlayer                    : WebPlayer | null = null;
+let _bootedStage                  : Egret_Egret.Stage | null = null;
+let _bootPromise                  : Promise<Egret_Egret.Stage> | null = null;
+let _boardReadyPromise            : Promise<Egret_Egret.Stage> | null = null;
+let _legacyUiReadyPromise         : Promise<Egret_Egret.Stage> | null = null;
+let _legacyMainResourcesPromise   : Promise<void> | null = null;
+let _onEntryAddedToStage          : ((stage: Egret_Egret.Stage) => void) | null = null;
+let _pendingBootScreenAdapterMode : Stages_StageManager.ScreenAdapterMode | undefined;
+let _nextLeaseToken               = 0;
+let _renderLoopHandle             : Helpers_FrameScheduler.FrameLoopHandle | null = null;
+let _webglContextState            : UiBridges_CanvasSurfaceBridge.WebGlContextState = "ok";
+let _contextLostCount             = 0;
+let _contextRestoredCount         = 0;
+let _unrecoverableTimerId         : TimeoutHandle | null = null;
+let _detachWebGlRuntimeListeners  : (() => void) | null = null;
+let _isRequestingWebGlRedraw      = false;
+const _renderLeases               = new Map<number, string>();
+const _listeners                  = new Set<EgretHostListener>();
 
 let _snapshot: EgretHostSnapshot = Object.freeze({
     isBooted               : false,
@@ -108,6 +196,9 @@ let _snapshot: EgretHostSnapshot = Object.freeze({
     isLegacyMainLoaded     : false,
     activeRenderLeaseCount : 0,
     isRenderLoopAttached   : false,
+    webglContextState      : "ok",
+    contextLostCount       : 0,
+    contextRestoredCount   : 0,
     revision               : 0,
 });
 
@@ -145,11 +236,14 @@ function _createSnapshot(revision: number): EgretHostSnapshot {
         isLegacyMainLoaded     : _runtimeAdapter.checkIsLoadedMainResource(),
         activeRenderLeaseCount : _renderLeases.size,
         isRenderLoopAttached   : _renderLoopHandle != null,
+        webglContextState      : _webglContextState,
+        contextLostCount       : _contextLostCount,
+        contextRestoredCount   : _contextRestoredCount,
         revision               : revision,
     });
 }
 
-function _publishSnapshotIfChanged(): EgretHostSnapshot {
+function _publishSnapshotIfChanged(onBeforeNotifyListeners?: () => void): EgretHostSnapshot {
     const prev = _snapshot;
     const next = _createSnapshot(prev.revision + 1);
     if (
@@ -159,6 +253,9 @@ function _publishSnapshotIfChanged(): EgretHostSnapshot {
         && (next.isLegacyMainLoaded === prev.isLegacyMainLoaded)
         && (next.activeRenderLeaseCount === prev.activeRenderLeaseCount)
         && (next.isRenderLoopAttached === prev.isRenderLoopAttached)
+        && (next.webglContextState === prev.webglContextState)
+        && (next.contextLostCount === prev.contextLostCount)
+        && (next.contextRestoredCount === prev.contextRestoredCount)
     ) {
         return prev;
     }
@@ -169,12 +266,145 @@ function _publishSnapshotIfChanged(): EgretHostSnapshot {
     if (nextCanvasActive !== prevCanvasActive) {
         _runtimeAdapter.setCanvasActive?.(nextCanvasActive);
     }
+    onBeforeNotifyListeners?.();
     for (const listener of Array.from(_listeners)) {
         if (_listeners.has(listener)) {
             listener(next);
         }
     }
     return next;
+}
+
+function _clearUnrecoverableTimer(adapter: EgretHostRuntimeAdapter = _runtimeAdapter): void {
+    const handle = _unrecoverableTimerId;
+    if (handle == null) {
+        return;
+    }
+    _unrecoverableTimerId = null;
+    adapter.clearTimeout?.(handle);
+}
+
+function _startUnrecoverableTimer(generation: number): void {
+    _clearUnrecoverableTimer();
+    const adapter = _runtimeAdapter;
+    const schedule = adapter.setTimeout;
+    if (schedule == null) {
+        return;
+    }
+    _unrecoverableTimerId = schedule(() => {
+        _unrecoverableTimerId = null;
+        if (
+            (generation !== _resetGeneration)
+            || (_bootedStage == null)
+            || (_webglContextState !== "lost")
+            || (_runtimeAdapter.isGameHidden?.() ?? false)
+        ) {
+            return;
+        }
+        _webglContextState = "unrecoverable";
+        Logger.error("[EgretHost] WebGL context stayed lost in foreground for 8000ms; marking unrecoverable.");
+        _publishSnapshotIfChanged(() => {
+            _runtimeAdapter.reportWebGlContextUnrecoverable?.();
+        });
+    }, UNRECOVERABLE_TIMEOUT_MS);
+}
+
+function _attachWebGlRuntimeListeners(generation: number): void {
+    if (_detachWebGlRuntimeListeners != null) {
+        return;
+    }
+    const adapter = _runtimeAdapter;
+    const isActive = (): boolean => (generation === _resetGeneration) && (_bootedStage != null);
+
+    const detachWebGl = adapter.attachWebGlContextListeners?.({
+        onContextLost : () => {
+            if ((!isActive()) || (_webglContextState !== "ok")) {
+                return;
+            }
+            _webglContextState = "lost";
+            ++_contextLostCount;
+            if (!(_runtimeAdapter.isGameHidden?.() ?? false)) {
+                _startUnrecoverableTimer(generation);
+            }
+            _publishSnapshotIfChanged(() => {
+                _runtimeAdapter.reportWebGlContextLost?.();
+            });
+        },
+        onContextRestored : () => {
+            if (!isActive()) {
+                return;
+            }
+            _clearUnrecoverableTimer();
+            if (_webglContextState === "ok") {
+                return;
+            }
+            _webglContextState = "ok";
+            ++_contextRestoredCount;
+            _publishSnapshotIfChanged(() => {
+                _runtimeAdapter.reportWebGlContextRestored?.();
+            });
+            _runtimeAdapter.requestWebGlRedraw?.();
+        },
+        onContextRestoreFailed : error => {
+            if (!isActive()) {
+                return;
+            }
+            _clearUnrecoverableTimer();
+            if (_webglContextState === "unrecoverable") {
+                return;
+            }
+            _webglContextState = "unrecoverable";
+            Logger.error("[EgretHost] WebGL context restoration failed.", error);
+            _publishSnapshotIfChanged(() => {
+                _runtimeAdapter.reportWebGlContextUnrecoverable?.();
+            });
+        },
+        onTextureReloaded : () => {
+            if (isActive() && (_webglContextState === "ok")) {
+                _runtimeAdapter.requestWebGlRedraw?.();
+            }
+        },
+    }) ?? (() => {});
+
+    const detachVisibility = adapter.addVisibilityListeners?.({
+        onHidden : () => {
+            if (isActive() && (_webglContextState === "lost")) {
+                _clearUnrecoverableTimer();
+            }
+        },
+        onShown : () => {
+            if (!isActive()) {
+                return;
+            }
+            _runtimeAdapter.resetTextureReloadFailures?.();
+            if (_webglContextState === "lost") {
+                _startUnrecoverableTimer(generation);
+            } else if (_webglContextState === "ok") {
+                _runtimeAdapter.requestWebGlRedraw?.();
+            }
+        },
+    }) ?? (() => {});
+
+    const detachNetwork = adapter.addNetworkConnectedListener?.(() => {
+        if (!isActive()) {
+            return;
+        }
+        _runtimeAdapter.resetTextureReloadFailures?.();
+        if (_webglContextState === "ok") {
+            _runtimeAdapter.requestWebGlRedraw?.();
+        }
+    }) ?? (() => {});
+
+    let isDetached = false;
+    _detachWebGlRuntimeListeners = () => {
+        if (isDetached) {
+            return;
+        }
+        isDetached = true;
+        detachWebGl();
+        detachVisibility();
+        detachNetwork();
+    };
 }
 
 function _syncRenderLoopAttachment(): void {
@@ -241,6 +471,7 @@ export function boot(options?: EgretHostBootOptions): Promise<Egret_Egret.Stage>
             _webPlayer = adapter.queryWebPlayer();
             adapter.initStageManager(capturedStage, initOptions);
             _bootedStage = capturedStage;
+            _attachWebGlRuntimeListeners(generation);
             _syncRenderLoopAttachment();
             _publishSnapshotIfChanged();
             return capturedStage;
@@ -449,21 +680,29 @@ export function setRuntimeAdapterForTest(adapter: Partial<EgretHostRuntimeAdapte
 export function resetForTest(): void {
     ++_resetGeneration;
     const previousAdapter = _runtimeAdapter;
+    _clearUnrecoverableTimer(previousAdapter);
+    const detachWebGlRuntimeListeners = _detachWebGlRuntimeListeners;
+    _detachWebGlRuntimeListeners = null;
+    detachWebGlRuntimeListeners?.();
     const handle = _renderLoopHandle;
     _renderLoopHandle = null;
     handle?.cancel();
     _renderLeases.clear();
     _listeners.clear();
-    _nextLeaseToken             = 0;
-    _bootedStage                = null;
-    _bootPromise                = null;
-    _boardReadyPromise          = null;
-    _legacyUiReadyPromise       = null;
-    _legacyMainResourcesPromise = null;
+    _nextLeaseToken               = 0;
+    _bootedStage                  = null;
+    _bootPromise                  = null;
+    _boardReadyPromise            = null;
+    _legacyUiReadyPromise         = null;
+    _legacyMainResourcesPromise   = null;
     _onEntryAddedToStage          = null;
     _pendingBootScreenAdapterMode = undefined;
     _webPlayer                    = null;
-    _runtimeAdapter             = _defaultRuntimeAdapter;
-    _snapshot                   = _createSnapshot(0);
+    _webglContextState            = "ok";
+    _contextLostCount             = 0;
+    _contextRestoredCount         = 0;
+    _isRequestingWebGlRedraw      = false;
+    _runtimeAdapter               = _defaultRuntimeAdapter;
+    _snapshot                     = _createSnapshot(0);
     previousAdapter.setCanvasActive?.(false);
 }

@@ -36,21 +36,26 @@ export type TransparentTouchLayerFallbackEventType =
     | "blur"
     | "keydown";
 
+export interface DomHostInstallOptions {
+    readonly enableWebGlFallbackOverlay? : boolean;
+}
+
 export interface DomHostRuntimeAdapter {
-    getEgretContainer        : () => DomHostElementLike | null;
-    getTextInputContainer    : () => HTMLDivElement | null;
-    getTransparentTouchLayer : () => DomHostElementLike | null;
-    getUiRoot                : () => HTMLElement | null;
-    getModalRoot             : () => HTMLElement | null;
-    getLoadingLayer          : () => HTMLElement | null;
-    getLoadingText           : () => HTMLElement | null;
-    createButton             : (label: string) => HTMLButtonElement | null;
-    reloadPage               : () => void;
-    addWindowCaptureListener : (type: TransparentTouchLayerFallbackEventType, listener: () => void) => () => void;
-    getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot;
-    subscribeCanvasSurface   : (listener: UiBridges_CanvasSurfaceBridge.CanvasSurfaceListener) => () => void;
-    getMapPreviewSnapshot    : () => UiBridges_MapPreviewBridge.MapPreviewSnapshot;
-    subscribeMapPreview      : (listener: UiBridges_MapPreviewBridge.MapPreviewListener) => () => void;
+    getEgretContainer          : () => DomHostElementLike | null;
+    getTextInputContainer      : () => HTMLDivElement | null;
+    getTransparentTouchLayer   : () => DomHostElementLike | null;
+    getUiRoot                  : () => HTMLElement | null;
+    getModalRoot               : () => HTMLElement | null;
+    getLoadingLayer            : () => HTMLElement | null;
+    getLoadingText             : () => HTMLElement | null;
+    createButton               : (label: string) => HTMLButtonElement | null;
+    reloadPage                 : () => void;
+    addWindowCaptureListener   : (type: TransparentTouchLayerFallbackEventType, listener: () => void) => () => void;
+    getCanvasSurfaceSnapshot   : () => UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot;
+    subscribeCanvasSurface     : (listener: UiBridges_CanvasSurfaceBridge.CanvasSurfaceListener) => () => void;
+    getMapPreviewSnapshot      : () => UiBridges_MapPreviewBridge.MapPreviewSnapshot;
+    subscribeMapPreview        : (listener: UiBridges_MapPreviewBridge.MapPreviewListener) => () => void;
+    mountWebGlFallbackOverlay? : (onReload: () => void) => () => void;
 }
 
 const _TRANSPARENT_TOUCH_FALLBACK_EVENTS: readonly TransparentTouchLayerFallbackEventType[] = [
@@ -125,27 +130,145 @@ const _defaultRuntimeAdapter: DomHostRuntimeAdapter = {
             }
         };
     },
-    getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.getSnapshot(),
-    subscribeCanvasSurface   : listener => UiBridges_CanvasSurfaceBridge.subscribe(listener),
-    getMapPreviewSnapshot    : () => UiBridges_MapPreviewBridge.getSnapshot(),
-    subscribeMapPreview      : listener => UiBridges_MapPreviewBridge.subscribe(listener),
+    getCanvasSurfaceSnapshot  : () => UiBridges_CanvasSurfaceBridge.getSnapshot(),
+    subscribeCanvasSurface    : listener => UiBridges_CanvasSurfaceBridge.subscribe(listener),
+    getMapPreviewSnapshot     : () => UiBridges_MapPreviewBridge.getSnapshot(),
+    subscribeMapPreview       : listener => UiBridges_MapPreviewBridge.subscribe(listener),
+    mountWebGlFallbackOverlay : onReload => {
+        if ((typeof document === "undefined") || (typeof document.createElement !== "function")) {
+            return () => {};
+        }
+        const host = _runtimeAdapter.getModalRoot() ?? document.body ?? null;
+        if (host == null) {
+            return () => {};
+        }
+
+        const overlay = document.createElement("div");
+        overlay.setAttribute("data-tw-webgl-fallback", "true");
+        overlay.setAttribute("role", "alertdialog");
+        overlay.setAttribute("aria-live", "assertive");
+        overlay.style.cssText = [
+            "position: fixed",
+            "inset: 0",
+            "display: flex",
+            "align-items: center",
+            "justify-content: center",
+            "padding: 16px",
+            "box-sizing: border-box",
+            "background: rgba(0, 0, 0, 0.72)",
+            "pointer-events: auto",
+            `z-index: ${DOM_Z_INDEX.modalRoot}`,
+            'font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif',
+        ].join("; ");
+
+        const card = document.createElement("div");
+        card.style.cssText = [
+            "max-width: 420px",
+            "width: 100%",
+            "padding: 20px 24px",
+            "box-sizing: border-box",
+            "border-radius: 10px",
+            "background: #1f2937",
+            "border: 1px solid #4b5563",
+            "box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65)",
+            "color: #f9fafb",
+            "text-align: center",
+        ].join("; ");
+
+        const messageZh = document.createElement("div");
+        messageZh.textContent = "图形渲染上下文暂时中断，请刷新页面恢复。";
+        messageZh.style.cssText = "font-size: 15px; line-height: 1.5; margin-bottom: 6px;";
+
+        const messageEn = document.createElement("div");
+        messageEn.textContent = "Graphics rendering context lost. Please reload to recover.";
+        messageEn.style.cssText = "font-size: 13px; line-height: 1.45; color: #d1d5db; margin-bottom: 16px;";
+
+        const reloadButton = document.createElement("button");
+        reloadButton.type = "button";
+        reloadButton.textContent = "刷新 / Reload";
+        reloadButton.style.cssText = [
+            "padding: 8px 20px",
+            "border: 1px solid #8fb3f0",
+            "border-radius: 6px",
+            "background: #3b5998",
+            "color: #ffffff",
+            "font-size: 14px",
+            "font-weight: 600",
+            "cursor: pointer",
+        ].join("; ");
+        reloadButton.onclick = () => {
+            onReload();
+        };
+
+        card.appendChild(messageZh);
+        card.appendChild(messageEn);
+        card.appendChild(reloadButton);
+        overlay.appendChild(card);
+        host.appendChild(overlay);
+
+        let isUnmounted = false;
+        return () => {
+            if (isUnmounted) {
+                return;
+            }
+            isUnmounted = true;
+            reloadButton.onclick = null;
+            overlay.parentNode?.removeChild(overlay);
+        };
+    },
 };
 
-let _runtimeAdapter                 : DomHostRuntimeAdapter = _defaultRuntimeAdapter;
-let _uninstall                      : (() => void) | null = null;
-const _transparentTouchCleanups     : Array<() => void> = [];
-let _transparentTouchGeneration     = 0;
+let _runtimeAdapter               : DomHostRuntimeAdapter = _defaultRuntimeAdapter;
+let _uninstall                    : (() => void) | null = null;
+const _transparentTouchCleanups   : Array<() => void> = [];
+let _transparentTouchGeneration   = 0;
+let _isWebGlFallbackOverlayEnabled = true;
+let _unmountWebGlFallbackOverlay  : (() => void) | null = null;
 
-function _syncCanvasActive(snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot): void {
+function _unmountFallbackOverlay(): void {
+    const unmount = _unmountWebGlFallbackOverlay;
+    if (unmount == null) {
+        return;
+    }
+    _unmountWebGlFallbackOverlay = null;
+    unmount();
+}
+
+function _syncWebGlFallbackOverlay(
+    snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot,
+): void {
+    const shouldMount = _isWebGlFallbackOverlayEnabled && (snapshot.webglContextState === "unrecoverable");
+    if (shouldMount) {
+        if (_unmountWebGlFallbackOverlay == null) {
+            const mount = _runtimeAdapter.mountWebGlFallbackOverlay;
+            if (mount != null) {
+                _unmountWebGlFallbackOverlay = mount(() => {
+                    _runtimeAdapter.reloadPage();
+                });
+            }
+        }
+    } else {
+        _unmountFallbackOverlay();
+    }
+}
+
+function _syncCanvasSurface(snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot): void {
     applyCanvasVisibility(snapshot.isCanvasActive);
+    _syncWebGlFallbackOverlay(snapshot);
 }
 
 function _syncMapPreviewActive(snapshot: UiBridges_MapPreviewBridge.MapPreviewSnapshot): void {
     UiBridges_CanvasSurfaceBridge.setMapPreviewActive(snapshot.isOpen);
 }
 
-export function install(): () => void {
+export function install(options?: DomHostInstallOptions): () => void {
+    if (options?.enableWebGlFallbackOverlay !== undefined) {
+        _isWebGlFallbackOverlayEnabled = Boolean(options.enableWebGlFallbackOverlay);
+    }
     if (_uninstall != null) {
+        if (options?.enableWebGlFallbackOverlay !== undefined) {
+            _syncWebGlFallbackOverlay(_runtimeAdapter.getCanvasSurfaceSnapshot());
+        }
         return _uninstall;
     }
 
@@ -153,7 +276,7 @@ export function install(): () => void {
     let isActive = true;
     const unsubscribeCanvasSurface = adapter.subscribeCanvasSurface(snapshot => {
         if (isActive) {
-            _syncCanvasActive(snapshot);
+            _syncCanvasSurface(snapshot);
         }
     });
     const unsubscribeMapPreview = adapter.subscribeMapPreview(snapshot => {
@@ -168,15 +291,25 @@ export function install(): () => void {
         }
         isActive   = false;
         _uninstall = null;
+        _unmountFallbackOverlay();
         disarmLegacyTransparentTouchLayer();
         unsubscribeCanvasSurface();
         unsubscribeMapPreview();
     };
     _uninstall = uninstall;
 
-    _syncCanvasActive(adapter.getCanvasSurfaceSnapshot());
+    _syncCanvasSurface(adapter.getCanvasSurfaceSnapshot());
     _syncMapPreviewActive(adapter.getMapPreviewSnapshot());
     return uninstall;
+}
+
+export function setWebGlFallbackOverlayEnabled(enabled: boolean): void {
+    _isWebGlFallbackOverlayEnabled = Boolean(enabled);
+    if (_uninstall != null) {
+        _syncWebGlFallbackOverlay(_runtimeAdapter.getCanvasSurfaceSnapshot());
+    } else if (!_isWebGlFallbackOverlayEnabled) {
+        _unmountFallbackOverlay();
+    }
 }
 
 function _clearTransparentTouchFallbackListeners(): void {
@@ -319,6 +452,8 @@ export function setRuntimeAdapterForTest(
 export function resetForTest(): void {
     const uninstall = _uninstall;
     uninstall?.();
+    _unmountFallbackOverlay();
+    _isWebGlFallbackOverlayEnabled = true;
     disarmLegacyTransparentTouchLayer();
     _runtimeAdapter = _defaultRuntimeAdapter;
 }

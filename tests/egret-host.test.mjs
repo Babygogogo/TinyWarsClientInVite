@@ -371,6 +371,9 @@ test('EgretHost boot & staged readiness decouple board chain from legacy skins/m
       isLegacyMainLoaded: false,
       activeRenderLeaseCount: 0,
       isRenderLoopAttached: false,
+      webglContextState: 'ok',
+      contextLostCount: 0,
+      contextRestoredCount: 0,
       revision: 0,
     })
 
@@ -1120,5 +1123,393 @@ test('Egret_Res + ResManager parse real slim default.res.json via LegacyResource
     resManager.resetForTest()
     config.setDynamicSubkeyResolver(null)
     config.config = undefined
+  }
+})
+
+function createManualTimers() {
+  let nextId = 0
+  const timers = new Map()
+  return {
+    setTimeout(callback, delayMs) {
+      const id = ++nextId
+      timers.set(id, { callback, delayMs })
+      return id
+    },
+    clearTimeout(id) {
+      timers.delete(id)
+    },
+    getPendingCount() {
+      return timers.size
+    },
+    getPending() {
+      return [...timers.entries()].map(([id, entry]) => ({ id, delayMs: entry.delayMs }))
+    },
+    fireNext() {
+      const first = timers.entries().next()
+      assert.equal(first.done, false, 'Expected at least one pending timer')
+      const [id, entry] = first.value
+      timers.delete(id)
+      entry.callback()
+    },
+  }
+}
+
+test('EgretHost coordinates WebGL context lifecycle, foreground 8s timeout, background pause, late restore, and redraw/backoff resets', async () => {
+  const consoleErrors = []
+  const load = await loadBoardInternalModules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: {
+        ...console,
+        error: (...args) => consoleErrors.push(args),
+      },
+    },
+  })
+  const [egret, egretHost, surfaceBridge, frameScheduler] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'uiBridges', 'CanvasSurfaceBridge.ts')),
+    load(path.join(srcDir, 'helpers', 'FrameScheduler.ts')),
+  ])
+
+  const clock = createManualClock(0)
+  frameScheduler.setClockAdapterForTest(clock.adapter)
+  const timers = createManualTimers()
+  const fakeStage = { name: 'stage' }
+  let isHidden = false
+  let attachCount = 0
+  let detachCount = 0
+  let visAttachCount = 0
+  let visDetachCount = 0
+  let netAttachCount = 0
+  let netDetachCount = 0
+  let redrawCount = 0
+  let resetFailuresCount = 0
+  let tickCount = 0
+  let webGlListener = null
+  let visHandlers = null
+  let netHandler = null
+  const observedOrder = []
+
+  egretHost.resetForTest()
+  surfaceBridge.resetForTest()
+  const unsubSurface = surfaceBridge.subscribe(snap => {
+    observedOrder.push({
+      source: 'surface',
+      state: snap.webglContextState,
+      hostState: egretHost.getSnapshot().webglContextState,
+    })
+  })
+  const unsubHost = egretHost.subscribe(snap => {
+    observedOrder.push({
+      source: 'host',
+      state: snap.webglContextState,
+      surfaceState: surfaceBridge.getSnapshot().webglContextState,
+    })
+  })
+
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage),
+    queryWebPlayer: () => null,
+    initStageManager: () => {},
+    tickEgret: () => { ++tickCount },
+    attachWebGlContextListeners: listener => {
+      ++attachCount
+      webGlListener = listener
+      return () => {
+        ++detachCount
+        webGlListener = null
+      }
+    },
+    addVisibilityListeners: handlers => {
+      ++visAttachCount
+      visHandlers = handlers
+      return () => {
+        ++visDetachCount
+        visHandlers = null
+      }
+    },
+    addNetworkConnectedListener: handler => {
+      ++netAttachCount
+      netHandler = handler
+      return () => {
+        ++netDetachCount
+        netHandler = null
+      }
+    },
+    isGameHidden: () => isHidden,
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+    requestWebGlRedraw: () => { ++redrawCount },
+    resetTextureReloadFailures: () => { ++resetFailuresCount },
+  })
+
+  try {
+    const releaseLease = egretHost.acquireRenderLease('board')
+    await egretHost.boot()
+    await egretHost.boot()
+    assert.equal(attachCount, 1)
+    assert.equal(visAttachCount, 1)
+    assert.equal(netAttachCount, 1)
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, true)
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    observedOrder.length = 0
+
+    // Cycle 1: foreground lost -> starts 8000ms timer, keeps render lease / SystemTicker / isCanvasActive intact.
+    webGlListener.onContextLost()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'lost')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 1)
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 0)
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'lost')
+    assert.equal(surfaceBridge.getSnapshot().contextLostCount, 1)
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 1)
+    assert.equal(egretHost.getSnapshot().isRenderLoopAttached, true)
+    assert.deepEqual(timers.getPending().map(t => t.delayMs), [8000])
+    assert.deepEqual(observedOrder, [
+      { source: 'surface', state: 'lost', hostState: 'lost' },
+      { source: 'host', state: 'lost', surfaceState: 'lost' },
+    ])
+
+    // Render loop continues ticking while lost.
+    clock.stepFrame()
+    assert.equal(tickCount, 1)
+
+    // Duplicate lost is idempotent (no second timer or count bump).
+    const revAfterLost1 = egretHost.getSnapshot().revision
+    webGlListener.onContextLost()
+    assert.equal(egretHost.getSnapshot().revision, revAfterLost1)
+    assert.equal(egretHost.getSnapshot().contextLostCount, 1)
+    assert.equal(timers.getPendingCount(), 1)
+
+    // Texture reload / network reconnect while lost must NOT trigger redraw, though network resets backoff.
+    webGlListener.onTextureReloaded()
+    netHandler()
+    assert.equal(redrawCount, 0)
+    assert.equal(resetFailuresCount, 1)
+
+    // Backgrounding cancels timer; returning to foreground resets backoff and restarts 8000ms timer.
+    isHidden = true
+    visHandlers.onHidden()
+    assert.equal(timers.getPendingCount(), 0)
+    isHidden = false
+    visHandlers.onShown()
+    assert.equal(resetFailuresCount, 2)
+    assert.deepEqual(timers.getPending().map(t => t.delayMs), [8000])
+    assert.equal(redrawCount, 0)
+
+    // Normal restore cancels timer, bumps restored count, updates CanvasSurfaceBridge, and triggers redraw.
+    webGlListener.onContextRestored()
+    assert.equal(timers.getPendingCount(), 0)
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 1)
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 1)
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'ok')
+    assert.equal(surfaceBridge.getSnapshot().contextRestoredCount, 1)
+    assert.equal(redrawCount, 1)
+
+    // Duplicate restored is a no-op.
+    webGlListener.onContextRestored()
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 1)
+    assert.equal(redrawCount, 1)
+
+    // While ok, onTextureReloaded / GameShown / NetworkConnected trigger redraw (and reset backoff where appropriate).
+    webGlListener.onTextureReloaded()
+    assert.equal(redrawCount, 2)
+    visHandlers.onShown()
+    assert.equal(resetFailuresCount, 3)
+    assert.equal(redrawCount, 3)
+    netHandler()
+    assert.equal(resetFailuresCount, 4)
+    assert.equal(redrawCount, 4)
+
+    // Cycle 2: lost while hidden starts NO timer until GameShown; 8000ms foreground timeout marks unrecoverable.
+    isHidden = true
+    webGlListener.onContextLost()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'lost')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 2)
+    assert.equal(timers.getPendingCount(), 0)
+
+    isHidden = false
+    visHandlers.onShown()
+    assert.equal(resetFailuresCount, 5)
+    assert.deepEqual(timers.getPending().map(t => t.delayMs), [8000])
+
+    timers.fireNext()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true)
+    assert.equal(egretHost.getSnapshot().activeRenderLeaseCount, 1)
+    assert.equal(consoleErrors.length, 1)
+
+    // While unrecoverable, duplicate restoreFailed / lost / textureReloaded do not regress state or redraw.
+    const revUnrec = egretHost.getSnapshot().revision
+    webGlListener.onContextRestoreFailed(new Error('still dead'))
+    webGlListener.onContextLost()
+    webGlListener.onTextureReloaded()
+    assert.equal(egretHost.getSnapshot().revision, revUnrec)
+    assert.equal(redrawCount, 4)
+
+    // Late restore recovers unrecoverable -> ok and triggers redraw.
+    webGlListener.onContextRestored()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 2)
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 2)
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'ok')
+    assert.equal(surfaceBridge.getSnapshot().contextRestoredCount, 2)
+    assert.equal(redrawCount, 5)
+
+    // Cycle 3: onContextRestoreFailed immediately cancels timer, logs error, sets unrecoverable, and supports late restore.
+    webGlListener.onContextLost()
+    assert.equal(timers.getPendingCount(), 1)
+    const restoreErr = new Error('getContext returned null')
+    webGlListener.onContextRestoreFailed(restoreErr)
+    assert.equal(timers.getPendingCount(), 0)
+    assert.equal(egretHost.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'unrecoverable')
+    assert.equal(consoleErrors.some(args => args.includes(restoreErr)), true)
+    webGlListener.onContextRestored()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 3)
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 3)
+    assert.equal(redrawCount, 6)
+
+    // resetForTest clears timers, detaches listeners, ignores stale callbacks, and resets state.
+    webGlListener.onContextLost()
+    assert.equal(timers.getPendingCount(), 1)
+    const staleListener = webGlListener
+    const staleVisHandlers = visHandlers
+    const staleNetHandler = netHandler
+    egretHost.resetForTest()
+    assert.equal(detachCount, 1)
+    assert.equal(visDetachCount, 1)
+    assert.equal(netDetachCount, 1)
+    assert.equal(timers.getPendingCount(), 0)
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 0)
+    assert.equal(egretHost.getSnapshot().contextRestoredCount, 0)
+
+    staleListener.onContextLost()
+    staleListener.onContextRestored()
+    staleListener.onContextRestoreFailed(new Error('stale'))
+    staleVisHandlers.onShown()
+    staleNetHandler()
+    assert.equal(egretHost.getSnapshot().webglContextState, 'ok')
+    assert.equal(egretHost.getSnapshot().contextLostCount, 0)
+    assert.equal(redrawCount, 6)
+    releaseLease()
+  } finally {
+    unsubSurface()
+    unsubHost()
+    egretHost.resetForTest()
+    surfaceBridge.resetForTest()
+    frameScheduler.resetForTest()
+  }
+})
+
+test('EgretHost default adapter integrates Notifications_Dispatcher, Helpers_Compatibility, CanvasSurfaceBridge, and guarded requestWebGlRedraw', async () => {
+  const load = await loadBoardInternalModules()
+  const [
+    egret,
+    egretSys,
+    egretWeb,
+    egretHost,
+    surfaceBridge,
+    notifications,
+    compatibility,
+    frameScheduler,
+  ] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'egret', 'Sys.ts')),
+    load(path.join(srcDir, 'egret', 'Web.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'uiBridges', 'CanvasSurfaceBridge.ts')),
+    load(path.join(srcDir, 'notifications', 'Dispatcher.ts')),
+    load(path.join(srcDir, 'helpers', 'Compatibility.ts')),
+    load(path.join(srcDir, 'helpers', 'FrameScheduler.ts')),
+  ])
+
+  const clock = createManualClock(0)
+  frameScheduler.setClockAdapterForTest(clock.adapter)
+  const timers = createManualTimers()
+  const fakeStage = { name: 'stage' }
+  const lifecycleListeners = new Set()
+  const previousContextInstance = egretWeb.WebGLRenderContext.instance
+  let resetFailuresCount = 0
+  let tickCount = 0
+
+  egretWeb.WebGLRenderContext.instance = {
+    addContextLifecycleListener(listener) {
+      lifecycleListeners.add(listener)
+      return () => { lifecycleListeners.delete(listener) }
+    },
+    resetTextureReloadFailures() {
+      ++resetFailuresCount
+    },
+  }
+  egretHost.resetForTest()
+  surfaceBridge.resetForTest()
+  egretHost.setRuntimeAdapterForTest({
+    runEgret: options => attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage),
+    queryWebPlayer: () => null,
+    initStageManager: () => {},
+    tickEgret: () => {
+      ++tickCount
+      // Re-entrant redraw while already inside tickEgret must not infinite-loop.
+      for (const listener of lifecycleListeners) {
+        listener.onTextureReloaded?.()
+      }
+    },
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+  })
+
+  try {
+    egretSys.RenderHelper.$requestRenderingFlag = false
+    await egretHost.boot()
+    assert.equal(lifecycleListeners.size, 1)
+
+    // Without active render lease, GameShown sets $requestRenderingFlag without ticking Egret.
+    notifications.dispatch('GameShown')
+    assert.equal(resetFailuresCount, 1)
+    assert.equal(egretSys.RenderHelper.$requestRenderingFlag, true)
+    assert.equal(tickCount, 0)
+
+    // With active render lease, NetworkConnected resets failures and calls tickEgret once (re-entrancy guarded).
+    const releaseLease = egretHost.acquireRenderLease('board')
+    egretSys.RenderHelper.$requestRenderingFlag = false
+    notifications.dispatch('NetworkConnected')
+    assert.equal(resetFailuresCount, 2)
+    assert.equal(egretSys.RenderHelper.$requestRenderingFlag, true)
+    assert.equal(tickCount, 1)
+
+    // Context lost/hidden/shown work via real Notifications_Dispatcher & Helpers_Compatibility.
+    const [listener] = lifecycleListeners
+    listener.onContextLost()
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'lost')
+    assert.equal(timers.getPendingCount(), 1)
+    notifications.dispatch('GameHidden')
+    assert.equal(timers.getPendingCount(), 0)
+    notifications.dispatch('GameShown')
+    assert.equal(timers.getPendingCount(), 1)
+    assert.equal(resetFailuresCount, 3)
+
+    // Restore notifies CanvasSurfaceBridge and triggers redraw tick.
+    listener.onContextRestored()
+    assert.equal(surfaceBridge.getSnapshot().webglContextState, 'ok')
+    assert.equal(surfaceBridge.getSnapshot().contextRestoredCount, 1)
+    assert.equal(tickCount, 2)
+
+    assert.equal(compatibility.getIsGameHidden(), false)
+    releaseLease()
+  } finally {
+    egretHost.resetForTest()
+    surfaceBridge.resetForTest()
+    frameScheduler.resetForTest()
+    egretWeb.WebGLRenderContext.instance = previousContextInstance
+    egretSys.RenderHelper.$requestRenderingFlag = false
   }
 })

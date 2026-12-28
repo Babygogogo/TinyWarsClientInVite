@@ -126,6 +126,9 @@ test("CanvasSurfaceBridge initializes with a frozen stable snapshot", async () =
     assert.equal(s0.isMapPreviewActive, false);
     assert.equal(s0.shouldYieldOpaquePage, false);
     assert.equal(s0.shouldYieldOverlayInput, false);
+    assert.equal(s0.webglContextState, "ok");
+    assert.equal(s0.contextLostCount, 0);
+    assert.equal(s0.contextRestoredCount, 0);
     assert.equal(s0.revision, 0);
 
     bridge.resetForTest();
@@ -270,10 +273,111 @@ test("CanvasSurfaceBridge suppresses no-op updates, preserves array references, 
     assert.equal(resetSnap.isMapPreviewActive, false);
     assert.equal(resetSnap.shouldYieldOpaquePage, false);
     assert.equal(resetSnap.shouldYieldOverlayInput, false);
+    assert.equal(resetSnap.webglContextState, "ok");
+    assert.equal(resetSnap.contextLostCount, 0);
+    assert.equal(resetSnap.contextRestoredCount, 0);
     assert.deepEqual(Array.from(resetSnap.activeLegacyForegroundPanelIds), []);
     assert.deepEqual(Array.from(resetSnap.activeLegacyModalPanelIds), []);
     bridge.setCanvasActive(true);
     assert.equal(notifiedAfterReset, false);
 
     bridge.resetForTest();
+});
+
+test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotently and preserves unchanged references", async () => {
+    const bridge = await loadBridge();
+    const received = [];
+    const unsubscribe = bridge.subscribe((snapshot) => {
+        received.push(snapshot);
+    });
+
+    const sBase = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["PanelA"],
+        modalPanelIds      : ["ModalB"],
+    });
+    const revBase = sBase.revision;
+    received.length = 0;
+
+    // Restored while already ok is a no-op.
+    assert.equal(Object.is(bridge.reportWebGlContextRestored(), sBase), true);
+    assert.equal(received.length, 0);
+
+    // Cycle 1: ok -> lost (duplicate lost is a no-op).
+    const sLost1 = bridge.reportWebGlContextLost();
+    assert.equal(sLost1.webglContextState, "lost");
+    assert.equal(sLost1.contextLostCount, 1);
+    assert.equal(sLost1.contextRestoredCount, 0);
+    assert.equal(sLost1.revision, revBase + 1);
+    assert.equal(Object.is(sLost1.activeLegacyForegroundPanelIds, sBase.activeLegacyForegroundPanelIds), true);
+    assert.equal(Object.is(sLost1.activeLegacyModalPanelIds, sBase.activeLegacyModalPanelIds), true);
+    assert.equal(Object.is(bridge.reportWebGlContextLost(), sLost1), true);
+    assert.equal(received.length, 1);
+
+    // Existing setters preserve WebGL context state and counts.
+    const sCanvasDuringLost = bridge.setCanvasActive(true);
+    assert.equal(sCanvasDuringLost.isCanvasActive, true);
+    assert.equal(sCanvasDuringLost.webglContextState, "lost");
+    assert.equal(sCanvasDuringLost.contextLostCount, 1);
+    assert.equal(sCanvasDuringLost.contextRestoredCount, 0);
+
+    const sBoardDuringLost = bridge.setBoardActive(true);
+    assert.equal(sBoardDuringLost.isBoardActive, true);
+    assert.equal(sBoardDuringLost.webglContextState, "lost");
+
+    const sPreviewDuringLost = bridge.setMapPreviewActive(true);
+    assert.equal(sPreviewDuringLost.isMapPreviewActive, true);
+    assert.equal(sPreviewDuringLost.webglContextState, "lost");
+
+    const sFgDuringLost = bridge.setActiveLegacyForegroundPanelIds(["PanelC"]);
+    assert.equal(sFgDuringLost.webglContextState, "lost");
+    const sModalDuringLost = bridge.setActiveLegacyModalPanelIds(["ModalD"]);
+    assert.equal(sModalDuringLost.webglContextState, "lost");
+    const sBothDuringLost = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["PanelE"],
+        modalPanelIds      : ["ModalF"],
+    });
+    assert.equal(sBothDuringLost.webglContextState, "lost");
+    assert.equal(sBothDuringLost.contextLostCount, 1);
+    assert.equal(sBothDuringLost.contextRestoredCount, 0);
+
+    // lost -> ok (duplicate restored is a no-op).
+    const sRestored1 = bridge.reportWebGlContextRestored();
+    assert.equal(sRestored1.webglContextState, "ok");
+    assert.equal(sRestored1.contextLostCount, 1);
+    assert.equal(sRestored1.contextRestoredCount, 1);
+    assert.equal(Object.is(sRestored1.activeLegacyForegroundPanelIds, sBothDuringLost.activeLegacyForegroundPanelIds), true);
+    assert.equal(Object.is(sRestored1.activeLegacyModalPanelIds, sBothDuringLost.activeLegacyModalPanelIds), true);
+    assert.equal(Object.is(bridge.reportWebGlContextRestored(), sRestored1), true);
+
+    // Cycle 2: ok -> lost -> unrecoverable (lost/unrecoverable duplicates are no-ops) -> late restored -> ok.
+    const sLost2 = bridge.reportWebGlContextLost();
+    assert.equal(sLost2.webglContextState, "lost");
+    assert.equal(sLost2.contextLostCount, 2);
+    assert.equal(sLost2.contextRestoredCount, 1);
+
+    const sUnrec = bridge.reportWebGlContextUnrecoverable();
+    assert.equal(sUnrec.webglContextState, "unrecoverable");
+    assert.equal(sUnrec.contextLostCount, 2);
+    assert.equal(sUnrec.contextRestoredCount, 1);
+    assert.equal(Object.is(bridge.reportWebGlContextUnrecoverable(), sUnrec), true);
+    assert.equal(Object.is(bridge.reportWebGlContextLost(), sUnrec), true);
+
+    const sRestored2 = bridge.reportWebGlContextRestored();
+    assert.equal(sRestored2.webglContextState, "ok");
+    assert.equal(sRestored2.contextLostCount, 2);
+    assert.equal(sRestored2.contextRestoredCount, 2);
+
+    // Direct ok -> unrecoverable transition is supported without incrementing lost count.
+    const sDirectUnrec = bridge.reportWebGlContextUnrecoverable();
+    assert.equal(sDirectUnrec.webglContextState, "unrecoverable");
+    assert.equal(sDirectUnrec.contextLostCount, 2);
+    assert.equal(sDirectUnrec.contextRestoredCount, 2);
+
+    unsubscribe();
+    bridge.resetForTest();
+    const sReset = bridge.getSnapshot();
+    assert.equal(sReset.webglContextState, "ok");
+    assert.equal(sReset.contextLostCount, 0);
+    assert.equal(sReset.contextRestoredCount, 0);
+    assert.equal(sReset.revision, 0);
 });
