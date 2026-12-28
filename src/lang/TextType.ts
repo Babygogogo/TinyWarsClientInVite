@@ -3638,6 +3638,7 @@ export const TextType = {
     RlwUnitAltShop : 2667,
     RlwStage : 2668,
     RlwConfirmSwitchBranch : 1074,
+    LoginSavedPasswordPrompt : 2669,
 } as const;
 
 export type TextType = typeof TextType[keyof typeof TextType];

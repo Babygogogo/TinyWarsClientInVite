@@ -12,6 +12,7 @@ import {
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiPanel,
+    Ui_Types_UiInputEventType,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiImage,
@@ -42,6 +43,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnGuest!                 : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnRegister!              : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnLogin!                 : Ui_Interfaces_IUiButton.IUiButton;
+
+    private _unsubscribeAuthController          : (() => void) | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -75,13 +78,62 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             // }, },
         ]);
 
+        this._setInputListenerArray([
+            { ui : this._inputAccount, callback : this._onInputAccountChanged, eventType : Ui_Types_UiInputEventType.UiInputEventType.KeyInput },
+            { ui : this._inputAccount, callback : this._onInputAccountChanged, eventType : Ui_Types_UiInputEventType.UiInputEventType.FocusOut },
+        ]);
+
+        const passwordPrompt = this._inputPassword.getPromptComponent();
+        if (passwordPrompt) {
+            passwordPrompt.setFontSize(16);
+            passwordPrompt.setTextColor(0xA8B8D0);
+            passwordPrompt.setAutoShrinkWidth(310);
+        }
+
         this._btnLogin.setShortSfxCode(Sounds_Constants.ShortSfxCode.ButtonConfirm01);
         this._syncAuthView();
         this._updateComponentsForLanguage();
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        this._ensureAuthSubscription();
         this._btnLogin.setIsTouchEnabled(true);
         this._syncAuthView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        this._unsubscribeAuthController?.();
+        this._unsubscribeAuthController = null;
+        await super._onClosed();
+    }
+
+    private _ensureAuthSubscription(): void {
+        if (this._unsubscribeAuthController == null) {
+            this._unsubscribeAuthController = AppSessions_AuthController.subscribe(() => {
+                this._onAuthSnapshotChanged();
+            });
+        }
+    }
+
+    private _checkHasSavedSessionForCurrentAccount(): boolean {
+        const authSnap = AppSessions_AuthController.getSnapshot();
+        const account  = this._inputAccount.getInputText() ?? ``;
+        return authSnap.hasSavedSession && (authSnap.savedAccount != null) && (authSnap.savedAccount === account);
+    }
+
+    private _updatePasswordPrompt(): void {
+        this._inputPassword.setPromptText(
+            this._checkHasSavedSessionForCurrentAccount()
+                ? Lang_Utils.getText(Lang_TextType.TextType.LoginSavedPasswordPrompt)
+                : ``,
+        );
+    }
+
+    private _onAuthSnapshotChanged(): void {
+        this._imgRememberPasswordCheck.setIsVisible(AppSessions_AuthController.getSnapshot().rememberSession);
+        this._updatePasswordPrompt();
+    }
+
+    private _onInputAccountChanged(): void {
+        this._updatePasswordPrompt();
     }
 
     private _syncAuthView(): void {
@@ -92,6 +144,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._inputAccount.setInputText(account);
         this._inputPassword.setInputText(``);
         this._imgRememberPasswordCheck.setIsVisible(authSnap.rememberSession);
+        this._updatePasswordPrompt();
     }
 
     private _onMsgUserLogin(): void {
@@ -110,10 +163,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnLogin(): void {
-        const authSnap = AppSessions_AuthController.getSnapshot();
         const account  = this._inputAccount.getInputText() ?? ``;
         const password = this._inputPassword.getInputText() ?? ``;
-        if (authSnap.hasSavedSession && (authSnap.savedAccount === account) && (password.length === 0)) {
+        if ((this._checkHasSavedSessionForCurrentAccount()) && (password.length === 0)) {
             void AppSessions_AuthController.loginWithSavedSession();
         } else {
             void AppSessions_AuthController.loginWithPassword(account, password);
@@ -135,6 +187,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         AppSessions_AuthController.setRememberSession(nextRemember);
         Sounds_SoundPlayer.playShortSfx(nextRemember ? Sounds_Constants.ShortSfxCode.ButtonConfirm01 : Sounds_Constants.ShortSfxCode.ButtonCancel01);
         this._imgRememberPasswordCheck.setIsVisible(nextRemember);
+        this._updatePasswordPrompt();
     }
 
     private _updateComponentsForLanguage(): void {
@@ -145,6 +198,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._labelRememberPassword.setLangText(Lang_TextType.TextType.B0172);
         this._labelAccount.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0170)}:`);
         this._labelPassword.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B0171)}:`);
+        this._updatePasswordPrompt();
     }
 
     protected async _showOpenAnimation(): Promise<void> {
