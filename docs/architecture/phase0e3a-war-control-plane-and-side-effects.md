@@ -418,3 +418,29 @@ export interface WarInputControllerRuntimeAdapter {
   3. **场景 3（回放模式 + 弹窗优先级防劫持）**：验证 `1/2/3/Space` + `Alt/Shift` 全部 8 组合正常生效；打开 `RwPauseTimePanel` 或 `CommonInputIntegerPanel` 后按 `1/2/3`，确认仅由弹窗响应、不触发回放跳转。
   4. **场景 4（控制台与资源清理）**：核验零未捕获异常、零重复 Toast；关闭测试标签页并停止本次启动的后台守护进程。
 - 完成后在本节追加 **Phase 4 验收结果记录**。
+
+### Phase 4 验收结果记录（2026-12-28）
+- **Phase 4 代码核验结论**：全量静态校验、816 项单测、生产构建与真机 Chrome 四场景 E2E 均通过，**零新增代码缺陷**，无需额外源码或测试修改。
+- **5 项全量校验结果**：
+  - `npm run check`（`tsc --noEmit`）：**0** 错误；
+  - `npm test`（`node --experimental-vm-modules --test tests/*.test.mjs`）：**816 / 816** 通过、**0** 失败（耗时 `165.54s`）；
+  - `npm run testEgretCircleRef`：**7 / 7** 通过；
+  - `npx eslint src/appSessions/WarInputController.ts src/appSessions/WarSessionController.ts src/appSessions/AppCore.ts src/baseWar/view/BwCursorView.ts src/singlePlayerWar/view/SpwTopPanel.ts src/mapEditors/views/MeTopPanel.ts src/singlePlayerWars/LocalGateway.ts src/internal.ts`：其余 7 个文件 **0** 错误、**0** 警告；`src/singlePlayerWars/LocalGateway.ts` 本次改动行 **0** 新增错误与警告，存在 **4** 处未触碰的历史风格错误（L37 `unitType`、L38 `unitHp`、L87 `talentId` 的 `object-shorthand`，以及 L79 `recordedOfferedTalentIdArray` 的 `key-spacing`），按非目标范围保留未改；
+  - `npm run build`（`tsc && vite build`）：**1.87s** 构建成功（`index` / `board` / `legacy` / `core` 分包正常，3229 模块）。
+- **真实 Chrome E2E 四场景验收结果**（`chrome-devtools-local` MCP + 本地 Vite `5173` + 本地 `Twgs.MainServer` `ws://127.0.0.1:4000` + MySQL `3306`；零生产 `window` 调试钩子；以本地测试账号通过已有静默登录态完成）：
+  1. **场景 1（单人自由战局 `SingleFreeWars_War` / `warType: 11`，地图 `0` `28×23`，`saveSlotIndex: null`）**：
+     - **`WASD`**：`Identity (0)` 逻辑增量精确为 `w(0,-1)` / `d(+1,0)` / `s(0,+1)` / `a(-1,0)`；`Rotate90 (1)` 视觉增量精确为 `w(0,-1)` / `d(+1,0)` / `s(0,+1)` / `a(-1,0)`（对应逻辑增量 `w(-1,0)` / `d(0,-1)` / `s(+1,0)` / `a(0,+1)`）。
+     - **`J` / `Enter` / `K` 与 `Escape`**：在 P1 空闲单位 `(4,15)` 上 `J`（`0 → 9`）、`K`（`9 → 0`）、`Enter`（`0 → 9`）、非空闲态 `Escape`（`9 → 0`，`0` Toast，由 `NavigationBackController` → `WarInputController._onWarBack("escape")` 消费）、空闲态 `Escape`（保持 `0` 与战局内，`0` Toast）。
+     - **`Q` / `E` 围绕光标缩放**：`0.7246 → E: 0.7464 → Q: 0.7246 → Q+E` 同时按保持 `0.7246` 不变；在内部无裁剪干扰格 `(14,11)` 上（`scale: 0.7918 → E: 0.8156 → Q: 0.7911`），中心锚点误差 `errE: { dx: 0.285px, dy: 0 }`、`errQ: { dx: 0.294px, dy: 0 }`。
+     - **`I` / `U` / `Y`**：`I` 跳转空闲建筑 `(1,16)`；`U` 跳转空闲单位 `(4,15)`；`Y` 打开 `CommonConfirmPanel`（标题精确匹配 `"End Turn"`，正文精确匹配 `war.getHintForEndTurn()`），按 `Escape` 正常关闭。
+     - **首次存盘（`MsgSpmCreateSfw`）与后续存盘（`MsgSpmSaveSfw`）**：`Rotate90` 激活下首次存盘（短备注 `"e2e"`）后 `saveSlotIndex: null → 1`、`Geometries_Utils_BoardViewTransform.loadBoardViewTransformId(war): 0 → 1`、`saveSlotExtraData != null`（因初始已非空故沿用原对象），弹出且仅弹出 **1** 条 `"Operation succeeded."` Toast（注：首次探针传入超长备注 `"phase0e3a-e2e-test"` 按预期被服务端 `MsgSpmCreateSfw0004` / `16045` 拦截）；后续存盘 `rpcOk: true`，弹出且仅弹出 **1** 条 `"Game saved successfully."`（`A0073`）Toast。测后已删除测试存档槽 `0` 与 `1`（`spmSlotsRemaining: []`）。
+  2. **场景 2（地图编辑器 `MapEditorWar`，槽位 `0`，`28×23`，`isReviewingMap: false`）**：
+     - **画笔态返回消费**：`DeleteUnit (5)` 下桌面 `Escape` 切回 `Preview (0)`（哨兵保持 `"armed"`，`0` Toast）；再次切回画笔态后触发 `browserPopState`（`PopStateEvent("popstate")`）同样切回 `Preview (0)`（哨兵保持 `"armed"`，`0` Toast）。
+     - **预览态根层防误退**：`Preview (0)` 下触发 `browserPopState`，哨兵切换为 `"awaitingSecondExit"`，弹出且仅弹出 **1** 条 `A0194`（`"Click the go back button again to exit the game."`）Toast；等待 `2.15s` 后自动重装回 `"armed"`。
+     - **`Ctrl+S` 手动存盘与长按防误移**：光标置 `(5,5)`、置 `isMapModified: true`，派发 `Control + s` 及 3 次间隔 `130ms` 的 `repeat: true`（总时长 `> 350ms`），全程 6 次光标采样均严格保持 **`(5,5)`**（零 `S` 方向下移），`MsgMeSubmitNormalMap` 返回后 `isMapModified` 复位为 `false`，弹出且仅弹出 **1** 条 `A0085`（`"The map has been saved."`）Toast；`600ms` 后再按 `Ctrl+S` 精确触发 **1** 条 `A0421`（`"Operation is too frequent."`）冷却提示。测后已删除测试编辑器槽位 `0`（`meSlotsRemaining: []`）。
+  3. **场景 3（回放模式 `ReplayWar` + 弹窗优先级防劫持，回放 `1`，`21` 个检查点、`76` 个操作）**：
+     - **8 组快捷键**：`1`（`actionId: 0 → 1`）、`Alt+1`（`1 → 0`，`isBeginning: true`）、`2`（`0 → 2`，Turn 1 P0 → P1）、`Alt+2`（`2 → 0`，P1 → P0）、`3`（`0 → 76`，Turn 7，`isEnd: true`）、`Alt+3`（`76 → 0`，`isBeginning: true`）、`Space`（`isAutoReplay: false → true → false` 正常启停）、`Shift+Space`（`0 → 1` 且 `isAutoReplay` 保持 `false`）。
+     - **模态弹窗优先级防劫持**：回放回到起始（`actionId: 0`、`isBeginning: true`、`isAutoReplay: false`）后打开 `RwPauseTimePanel` → 打开 `CommonInputIntegerPanel`，清零 `500 → 0` 后依次输入 `1`、`2`、`3`，弹窗值精确变为 `123`（显示 `"123"`），回放全程维持 `actionId: 0` / `turn: 1` / `isBeginning: true` / `isAutoReplay: false`（**零劫持**）。两次 `Escape` 依次关闭 `CommonInputIntegerPanel` 与 `RwPauseTimePanel`（截图核验显示清晰）。
+  4. **场景 4（控制台审计与资源清理）**：
+     - **控制台审计**：67 条 `error`/`warn` 日志中仅含启动重定向前 4 次预期的 `wss://ws_legacy.tinywars.online/` 握手失败与面板打开/关闭日志；**0** 未捕获异常、**0** `WarInputController`/`WarSessionController`/`NavigationBackController` 报错、**0** 重复 Toast。
+     - **清理确认**：已关闭测试标签页 `20`（保留预存标签页 `4`）；端口 `3306`/`4000`/`5173`/`9222` 均为会话前预存进程，未启动新守护进程且全部保持原样；测试存档槽 `0`/`1` 与编辑器槽 `0` 均已删除。未新增临时文件，未写入任何密码或 Token，未改动根 `README.md`，未执行 `git stage` / `git commit`。
