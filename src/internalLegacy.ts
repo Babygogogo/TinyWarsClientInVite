@@ -43,7 +43,6 @@ export * as BaseWar_View_BwUnitListPanel from "./baseWar/view/BwUnitListPanel.ts
 export * as BaseWar_View_BwUnitStatisticsPanel from "./baseWar/view/BwUnitStatisticsPanel.ts";
 export * as BaseWar_View_BwWarExtraInfoPanel from "./baseWar/view/BwWarExtraInfoPanel.ts";
 export * as BaseWar_View_BwWarInfoPanel from "./baseWar/view/BwWarInfoPanel.ts";
-export * as BaseWar_View_BwWarPanel from "./baseWar/view/BwWarPanel.ts";
 export * as Broadcasts_Views_BroadcastAddMessagePanel from "./broadcasts/views/BroadcastAddMessagePanel.ts";
 export * as Broadcasts_Views_BroadcastMessageListPanel from "./broadcasts/views/BroadcastMessageListPanel.ts";
 export * as Broadcasts_Views_BroadcastPanel from "./broadcasts/views/BroadcastPanel.ts";

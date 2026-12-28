@@ -10,6 +10,7 @@ import {
     ForceSkins_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
+    Geometries_Utils_BoardViewTransform,
     Graphics_Constants,
     Helpers_GameFlow,
     Helpers_ImageSource,
@@ -27,7 +28,6 @@ import {
     SingleRankedWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
-    Stages_BoardRuntime,
     Turns_Constants,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -215,7 +215,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
             const warView = war.getView();
             if (warView != null) {
-                Stages_BoardRuntime.asConcreteWarView(warView).saveBoardViewTransformId();
+                Geometries_Utils_BoardViewTransform.saveBoardViewTransformId(war, warView.getBoardViewTransformId());
             }
 
             if (war.getSaveSlotExtraData() == null) {

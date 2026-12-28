@@ -10,7 +10,6 @@ import {
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
     AuxiliaryTypes_ChatToTarget,
-    AuxiliaryTypes_GridIndex,
     FloatText,
     ForceSkins_Utils,
     GamePanels_Dict,
@@ -19,7 +18,6 @@ import {
     Helpers_Compatibility,
     Helpers_GameFlow,
     Helpers_Misc,
-    Helpers_PointerInput,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -32,11 +30,11 @@ import {
     Players_Constants,
     Sounds_Constants,
     Sounds_SoundPlayer,
-    Stages_BoardRuntime,
     Tiles_TileViewBox,
     Tiles_TileViewBoxPool,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_BoardCameraBridge,
     Units_UnitView,
     Units_UnitViewPool,
     Users_Model,
@@ -123,6 +121,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
     private _unitView                               : Units_UnitView.UnitView | undefined;
     private _tileView                               : Tiles_TileViewBox.TileViewBox | undefined;
+    private _unsubscribeHover                       : (() => void) | null = null;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -171,7 +170,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnAutoAdjustToggleOn,          callback : this._onTouchedBtnAutoAdjustToggleOn },
             { ui : this._btnAutoAdjustToggleOff,         callback : this._onTouchedBtnAutoAdjustToggleOff },
         ]);
-        this.getEventAgent().addAutoEnterFrameListener(this._onEnterFrame, this);
 
         this._listRecent.setItemRendererClass(RecentRenderer);
         this._labelLocation.setAutoShrinkHeight(12);
@@ -199,9 +197,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
     protected override async _doApplyOpenData(): Promise<void> {
+        this._subscribeHover();
         this._updateView();
     }
     protected override async _onClosed(): Promise<void> {
+        this._clearHoverSubscription();
+
         if (this._unitView) {
             const view = this._unitView;
             this._conUnitView.removeUiChild(view);
@@ -234,6 +235,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _getDrawer(): MapEditor_Models_MeDrawer.MeDrawer {
         return this._getWar().getDrawer();
+    }
+    private _subscribeHover(): void {
+        this._clearHoverSubscription();
+        this._unsubscribeHover = UiBridges_BoardCameraBridge.subscribeHoverChanged(() => {
+            this._updateLabelMouseHover();
+        });
+    }
+    private _clearHoverSubscription(): void {
+        const unsubscribe = this._unsubscribeHover;
+        this._unsubscribeHover = null;
+        unsubscribe?.();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -335,6 +347,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyBwTileLocationFlatSet(): void {
         this._updateLabelLocation();
+        this._updateLabelMouseHover();
     }
     private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
         const data = payload.msg;
@@ -370,41 +383,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyMsgRmSetLevelMapRawData(): void {
         FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-    }
-
-    private _onEnterFrame(): void {
-        const war        = this._getWar();
-        const rawWarView = war.getView();
-        if (rawWarView == null) {
-            return;
-        }
-        const warView = Stages_BoardRuntime.asConcreteWarView(rawWarView);
-
-        const label = this._labelMouseHover;
-        if (!Helpers_Compatibility.isPc) {
-            label.setIsVisible(false);
-            return;
-        }
-
-        const x = Helpers_PointerInput.getMouseX();
-        const y = Helpers_PointerInput.getMouseY();
-        if ((x == null) || (y == null)) {
-            label.setIsVisible(false);
-            return;
-        }
-
-        const mapSize           = war.getTileMap().getMapSize();
-        const visualGridIndex   = AuxiliaryTypes_GridIndex.GridIndex.createGridIndexByPoint(warView.getFieldContainer().getContentsContainerGlobalToLocal({ x : x, y : y }));
-        label.setIsVisible(true);
-        if (!visualGridIndex.checkIsInsideMap(warView.getVisualMapSize(mapSize))) {
-            label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: --`);
-        } else {
-            const gridIndex         = warView.getLogicalGridIndex(visualGridIndex, mapSize);
-            const locationIdArray   = war.getTileMap().getTile(gridIndex).getLocationIdList(true);
-            const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
-            const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;
-            label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: ${textForGridIndex}, ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
-        }
     }
 
     private _onTouchedGroupModePreview(): void {
@@ -703,6 +681,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateGroupModeDrawLocation();
         this._updateGroupModeDeleteLocation();
         this._updateLabelLocation();
+        this._updateLabelMouseHover();
         this._updateGroupCopyTile();
         this._updateGroupModePasteTile();
         this._updateGroupCopyUnit();
@@ -739,6 +718,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnAutoAdjust.setLangText(Lang_TextType.TextType.B1451);
         this._btnAutoAdjustToggleOn.setLangText(Lang_TextType.TextType.B0890);
         this._btnAutoAdjustToggleOff.setLangText(Lang_TextType.TextType.B0890);
+        this._updateLabelMouseHover();
     }
 
     private _resetGroupLeftButtons(): void {
@@ -957,6 +937,38 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const textForGridIndex  = `x${gridIndex.getX()} y${gridIndex.getY()}`;
         const textForLocation   = locationIdArray.length ? locationIdArray.join(` `) : `--`;
         this._labelLocation.setText(`${textForGridIndex} ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
+    }
+
+    private _updateLabelMouseHover(): void {
+        const label = this._labelMouseHover;
+        if (!Helpers_Compatibility.isPc) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const gridIndex = UiBridges_BoardCameraBridge.getHoverSnapshot().gridIndex;
+        if (gridIndex == null) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const war = MapEditor_Models_MeModel.getWar();
+        if (war == null) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const tileMap = war.getTileMap();
+        if (!gridIndex.checkIsInsideMap(tileMap.getMapSize())) {
+            label.setIsVisible(false);
+            return;
+        }
+
+        const locationIdArray  = tileMap.getTile(gridIndex).getLocationIdList(true);
+        const textForGridIndex = `x${gridIndex.getX()} y${gridIndex.getY()}`;
+        const textForLocation  = locationIdArray.length ? locationIdArray.join(` `) : `--`;
+        label.setIsVisible(true);
+        label.setText(`${Lang_Utils.getText(Lang_TextType.TextType.B1112)}: ${textForGridIndex}, ${Lang_Utils.getText(Lang_TextType.TextType.Location)}: ${textForLocation}`);
     }
 
     private _updateGroupAutoAdjust(): void {

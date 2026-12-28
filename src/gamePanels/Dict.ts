@@ -35,7 +35,6 @@ import {
     BaseWar_View_BwUnitStatisticsPanel,
     BaseWar_View_BwWarExtraInfoPanel,
     BaseWar_View_BwWarInfoPanel,
-    BaseWar_View_BwWarPanel,
     Broadcasts_Views_BroadcastAddMessagePanel,
     Broadcasts_Views_BroadcastMessageListPanel,
     Broadcasts_Views_BroadcastPanel,
@@ -409,7 +408,6 @@ type DictType = {
     BwUnitStatisticsPanel                                   : GamePanels_Types.PanelConfig<BaseWar_View_BwUnitStatisticsPanel.OpenData>;
     BwWarExtraInfoPanel                                     : GamePanels_Types.PanelConfig<BaseWar_View_BwWarExtraInfoPanel.OpenData>;
     BwWarInfoPanel                                          : GamePanels_Types.PanelConfig<BaseWar_View_BwWarInfoPanel.OpenData>;
-    BwWarPanel                                              : GamePanels_Types.PanelConfig<BaseWar_View_BwWarPanel.OpenData>;
     BwSmallDialoguePanel                                    : GamePanels_Types.PanelConfig<BaseWar_View_BwSmallDialoguePanel.OpenData>;
 
     BroadcastAddMessagePanel                                : GamePanels_Types.PanelConfig<Broadcasts_Views_BroadcastAddMessagePanel.OpenData>;
@@ -1040,14 +1038,6 @@ export function getDict(): DictType {
                 skinName  : `baseWar/BwWarInfoPanel.exml`,
                 layer     : Graphics_Constants.DisplayLayerId.Hud0,
                 needCache : true,
-            },
-
-            BwWarPanel : {
-                cls         : BaseWar_View_BwWarPanel.Panel,
-                skinName    : `baseWar/BwWarPanel.exml`,
-                layer       : Graphics_Constants.DisplayLayerId.Scene,
-                isExclusive : true,
-                needCache   : true,
             },
 
             BwSmallDialoguePanel : {

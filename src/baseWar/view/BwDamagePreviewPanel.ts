@@ -6,7 +6,6 @@ import {
     DamageCalculators_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Graphics_Utils,
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
@@ -14,10 +13,9 @@ import {
     SinglePlayerWars_War,
     Sounds_Constants,
     Sounds_SoundPlayer,
-    Stages_BoardRuntime,
-    Stages_StageManager,
     Tiles_Constants_Common,
     Ui_Components_UiPanel,
+    UiBridges_BoardCameraBridge,
     Units_Constants,
     Users_Model,
     type BaseWar_Model_War,
@@ -28,9 +26,6 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
 } from "../../internalLegacy.ts";
-
-const getGridWidth          = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
-const getGridHeight         = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
 
 export interface OpenData {
     war: BaseWar_Model_War.War;
@@ -477,30 +472,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        const rawWarView = war.getView();
-        if (rawWarView == null) {
-            return;
-        }
-        const warView = Stages_BoardRuntime.asConcreteWarView(rawWarView);
-
         const gridIndex = war.getCursor()?.getGridIndex();
         if (gridIndex == null) {
             return;
         }
 
-        const visualGridIndex   = warView.getVisualGridIndex(gridIndex, war.getTileMap().getMapSize());
-        const stage             = Stages_StageManager.getStage();
-        const group             = this._group;
-        const groupWidth        = group.getUnscaledWidth();
-        const groupHeight       = group.getUnscaledHeight();
-        const point             = warView.getFieldContainer().getContentsContainerLocalToGlobal({
-            x : (visualGridIndex.getX() + 0.5) * getGridWidth(),
-            y : (visualGridIndex.getY()) * getGridHeight(),
-        });
-        group.setX(Math.max(0, Math.min(point.x - groupWidth / 2, stage.stageWidth - groupWidth)));
+        const gridRect = UiBridges_BoardCameraBridge.gridToStageRect(gridIndex);
+        if (gridRect == null) {
+            return;
+        }
+
+        const { stageWidth, stageHeight } = UiBridges_BoardCameraBridge.getCameraSnapshot();
+        const group       = this._group;
+        const groupWidth  = group.getUnscaledWidth();
+        const groupHeight = group.getUnscaledHeight();
+        const anchorX     = gridRect.x + gridRect.width / 2;
+        const anchorY     = gridRect.y;
+
+        group.setX(Math.max(0, Math.min(anchorX - groupWidth / 2, stageWidth - groupWidth)));
         // 原本设计为预览框永远位于画面内，但有玩家反馈会导致操作阻挡，因此改成可以超出屏幕上沿
-        // group.setY(Math.max(40, Math.min(point.y - groupHeight, stage.stageHeight - groupHeight)));
-        group.setY(Math.max(-(groupHeight - 40), Math.min(point.y - groupHeight, stage.stageHeight - groupHeight)));
+        // group.setY(Math.max(40, Math.min(anchorY - groupHeight, stageHeight - groupHeight)));
+        group.setY(Math.max(-(groupHeight - 40), Math.min(anchorY - groupHeight, stageHeight - groupHeight)));
     }
 
     private _updateComponentsForLanguage(): void {

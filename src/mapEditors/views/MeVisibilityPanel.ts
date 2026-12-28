@@ -6,12 +6,10 @@ import {
     Locations_Constants,
     Sounds_SoundPlayer,
     Sounds_Constants,
-    Stages_BoardRuntime,
     FloatText,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
-    type Fields_FieldView,
     type MapEditor_Models_MeWar,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -20,6 +18,7 @@ import {
     type Ui_Interfaces_IUiLayout,
     type Ui_Interfaces_IUiScrollList,
     type Ui_Types_UiListItemData,
+    type UiBridges_BoardViewFactory,
 } from "../../internalLegacy.ts";
 
 export type OpenData = void;
@@ -87,9 +86,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _getWar(): MapEditor_Models_MeWar.MeWar {
         return Helpers_Misc.getExisted(MapEditor_Models_MeModel.getWar());
     }
-    private _getFieldView(): Fields_FieldView.FieldView | undefined {
-        const rawView = this._getWar().getField().getView();
-        return rawView != null ? Stages_BoardRuntime.asConcreteFieldView(rawView) : undefined;
+    private _getFieldView(): UiBridges_BoardViewFactory.IBoardFieldView | undefined {
+        return this._getWar().getField().getView();
     }
 
     private _onTouchedGroupTileBase(): void {
