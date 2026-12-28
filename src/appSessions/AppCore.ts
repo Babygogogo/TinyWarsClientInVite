@@ -12,6 +12,7 @@ import {
     type AppSessions_NavigationTypes,
     AppSessions_NetworkStore,
     AppSessions_SessionDraftStore,
+    AppSessions_WarInputController,
     AppSessions_WarSessionController,
     AutoTourneys_Mains_Gateway,
     AutoTourneys_Rooms_Gateway,
@@ -150,6 +151,7 @@ let _unhandledRejectionHandler: ((err: PromiseRejectionEvent) => void) | null = 
 let _didInstallWindowOnError                                          = false;
 let _didSetFeedbackHandler                                            = false;
 let _uninstallWarSessionController: (() => void) | null               = null;
+let _uninstallWarInputController: (() => void) | null                 = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
 let _reportErrorsToAdmin                                              = true;
@@ -268,6 +270,9 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallWarSessionController?.();
     _uninstallWarSessionController = AppSessions_WarSessionController.install();
 
+    _uninstallWarInputController?.();
+    _uninstallWarInputController = AppSessions_WarInputController.install();
+
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
 
@@ -316,6 +321,10 @@ export function resetForTest(): void {
     _uninstallWarSessionController?.();
     _uninstallWarSessionController = null;
     AppSessions_WarSessionController.resetForTest();
+
+    _uninstallWarInputController?.();
+    _uninstallWarInputController = null;
+    AppSessions_WarInputController.resetForTest();
 
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = null;

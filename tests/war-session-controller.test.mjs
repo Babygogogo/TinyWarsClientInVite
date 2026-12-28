@@ -99,17 +99,16 @@ function isForbiddenNamespace(name) {
 }
 
 function createIsolatedEnv() {
-  const doc = createFakeDocument()
-  const win = createFakeWindow()
   const toasts = []
   const toastLangs = []
   const blockEvents = []
   const bootCalls = []
   const submitCalls = []
   const bgmCalls = []
-  const sfxCalls = []
-  const idleCalls = []
   const warnCalls = []
+  const saveTransformCalls = []
+  const gotoLobbyCalls = []
+  const gotoMyWarListCalls = []
 
   const TextType = {
     A0040: 10040,
@@ -117,42 +116,53 @@ function createIsolatedEnv() {
     A0042: 10042,
     A0043: 10043,
     A0044: 10044,
+    A0073: 10073,
+    A0081: 10081,
+    A0085: 10085,
+    A0092: 10092,
+    A0093: 10093,
+    A0197: 10197,
+    A0244: 10244,
+    A0273: 10273,
     A0304: 10304,
+    A0422: 10422,
     B0088: 20088,
+    OperationSucceeded: 30000,
     YouCanNotDoThisRightNow: 30001,
   }
 
-  const KeyCode = {
-    Num1: 1,
-    Num2: 2,
-    Num3: 3,
-    Alt: 10,
-    Shift: 11,
-    Whitespace: 12,
-  }
-
-  const ShortSfxCode = {
-    ButtonNeutral01: 101,
+  const WarTypeId = {
+    Me: 12,
   }
 
   const rawInternal = {
-    ActionPlanners_States_Idle: {
-      Idle: {
-        getInstance: () => ({
-          apply: planner => {
-            idleCalls.push(planner)
-          },
-        }),
+    Geometries_Utils_BoardViewTransform: {
+      saveBoardViewTransformId: (war, transformId) => {
+        saveTransformCalls.push([war, transformId])
       },
     },
-    Keyboard_KbTypes: {
-      KeyCode,
+    Helpers_GameFlow: {
+      gotoLobby: () => {
+        gotoLobbyCalls.push(true)
+      },
+      gotoMyWarListPanel: warType => {
+        gotoMyWarListCalls.push(warType)
+      },
+    },
+    Helpers_Misc: {
+      getExisted: value => {
+        if (value == null) {
+          throw new Error('Expected value to exist')
+        }
+        return value
+      },
     },
     Lang_TextType: {
       TextType,
     },
     Lang_Utils: {
       getText: code => `text:${code}`,
+      getErrorText: code => `err:${code}`,
     },
     Logger: {
       warn: (...args) => {
@@ -175,15 +185,9 @@ function createIsolatedEnv() {
         bootCalls.push(warId)
       },
     },
-    Sounds_Constants: {
-      ShortSfxCode,
-    },
     Sounds_SoundPlayer: {
       playCoBgmWithWar: params => {
         bgmCalls.push(params)
-      },
-      playShortSfx: code => {
-        sfxCalls.push(code)
       },
     },
     Timer_TimerModel: {
@@ -193,6 +197,9 @@ function createIsolatedEnv() {
     Users_Model: {
       getSelfMapEditorAutoSaveTime: () => null,
       getSelfSettingsCoBgmCodeArray: () => undefined,
+    },
+    WarTypes_Constants: {
+      WarTypeId,
     },
   }
 
@@ -210,7 +217,6 @@ function createIsolatedEnv() {
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore.ts'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher.ts'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge.ts'],
-    ['Keyboard_KbManager', 'keyboard/KbManager.ts'],
     ['AppSessions_WarSessionController', 'appSessions/WarSessionController.ts'],
   ]) {
     const compiled = ts.transpileModule(
@@ -219,8 +225,6 @@ function createIsolatedEnv() {
     ).outputText
     const ctx = {
       console,
-      document: doc,
-      window: win,
       exports: {},
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
@@ -231,7 +235,6 @@ function createIsolatedEnv() {
     rawInternal[exportName] = ctx.exports
   }
 
-  rawInternal.Keyboard_KbManager.init()
   rawInternal.UiBridges_AppUiBridge.setHandler({
     showToast: text => { toasts.push(text) },
     showToastLang: textType => { toastLangs.push(textType) },
@@ -240,22 +243,20 @@ function createIsolatedEnv() {
   })
 
   return {
-    doc,
-    win,
     toasts,
     toastLangs,
     blockEvents,
     bootCalls,
     submitCalls,
     bgmCalls,
-    sfxCalls,
-    idleCalls,
     warnCalls,
+    saveTransformCalls,
+    gotoLobbyCalls,
+    gotoMyWarListCalls,
     TextType,
-    ShortSfxCode,
+    WarTypeId,
     activeWarStore: rawInternal.AppSessions_ActiveWarStore,
     dispatcher: rawInternal.Notifications_Dispatcher,
-    kbManager: rawInternal.Keyboard_KbManager,
     controller: rawInternal.AppSessions_WarSessionController,
   }
 }
@@ -280,7 +281,7 @@ function createFakeMpwWar({ warId = 42, isExecuting = false, isBoot = true, coCa
   }
 }
 
-function createFakeSpwWar({ isExecuting = false, coCategoryId = 9 } = {}) {
+function createFakeSpwWar({ isExecuting = false, coCategoryId = 9, saveSlotIndex = null, saveSlotExtraData = null, transformId = 3 } = {}) {
   const planner = {
     isRequesting: false,
     checkIsStateRequesting() { return this.isRequesting },
@@ -288,10 +289,19 @@ function createFakeSpwWar({ isExecuting = false, coCategoryId = 9 } = {}) {
   return {
     isExecuting,
     planner,
+    saveSlotIndex,
+    saveSlotExtraData,
     getIsExecutingAction() { return this.isExecuting },
     getActionPlanner() { return this.planner },
     getPlayerInTurn: () => ({
       getCoCategoryId: () => coCategoryId,
+    }),
+    getSaveSlotIndex() { return this.saveSlotIndex },
+    setSaveSlotIndex(slotIndex) { this.saveSlotIndex = slotIndex },
+    getSaveSlotExtraData() { return this.saveSlotExtraData },
+    setSaveSlotExtraData(extraData) { this.saveSlotExtraData = extraData },
+    getView: () => ({
+      getBoardViewTransformId: () => transformId,
     }),
   }
 }
@@ -306,6 +316,7 @@ function createFakeEditorWar({ slotIndex = 3, isModified = true, isReviewing = f
     slotIndex,
     setSerializeImpl(fn) { serializeImpl = fn },
     getIsMapModified() { return this.isModified },
+    setIsMapModified(value) { this.isModified = value },
     getIsReviewingMap() { return this.isReviewing },
     getMapSlotIndex() { return this.slotIndex },
     getSrcNormalMapIdForAddEvent: () => 123,
@@ -526,58 +537,6 @@ test('MapEditor auto-save handles guards, critical errors, re-entrancy lock, and
   activeWarStore.reset()
 })
 
-test('right-click cancel applies Idle in MPW/SPW, skips invalid states, and respects priority-10 interception', () => {
-  const env = createIsolatedEnv()
-  const { activeWarStore, dispatcher, controller } = env
-  controller.install()
-
-  const mpwWar = createFakeMpwWar({ isExecuting: false })
-  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpwWar })
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.deepEqual(env.idleCalls, [mpwWar.planner])
-
-  mpwWar.isExecuting = true
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 1)
-
-  mpwWar.isExecuting = false
-  mpwWar.planner.isRequesting = true
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 1)
-
-  mpwWar.planner.isRequesting = false
-  // Priority-10 modal blocker (like CommonConfirmPanel) intercepts right-click
-  const removeBlocker = dispatcher.addEventListener(
-    'MouseRightButtonClicked',
-    (_data, control) => { control.stopImmediatePropagation() },
-    null,
-    10,
-  )
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 1)
-  removeBlocker()
-
-  // Works in SinglePlayerWar
-  const spwWar = createFakeSpwWar({ isExecuting: false })
-  activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 2)
-  assert.equal(env.idleCalls[1], spwWar.planner)
-
-  // Null planner safely ignored
-  spwWar.getActionPlanner = () => null
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 2)
-
-  // Other war kinds ignore right-click
-  activeWarStore.setActiveWar({ kind: 'ReplayWar', war: createFakeReplayWar() })
-  dispatcher.dispatch('MouseRightButtonClicked', {})
-  assert.equal(env.idleCalls.length, 2)
-
-  controller.resetForTest()
-  activeWarStore.reset()
-})
-
 test('CO BGM auto-switch fires for MPW/SPW/RW/HRW, fires on SpwRetractStateLoaded for SPW, and ignores MapEditorWar/Lobby', () => {
   const env = createIsolatedEnv()
   const { activeWarStore, dispatcher, controller } = env
@@ -732,98 +691,221 @@ test('shared replay commands enforce preconditions, execute happy paths, and gua
   controller.resetForTest()
 })
 
-test('replay keyboard shortcuts handle all 8 combos in ReplayWar and HalfwayReplayWar, respect handled events, and detach on exit', async () => {
+test('saveActiveMapEditorMap("manual") handles reviewing guards, unmodified saves, shared lock, switch race, and error release', async () => {
   const env = createIsolatedEnv()
-  const { doc, activeWarStore, controller, ShortSfxCode } = env
+  const { activeWarStore, dispatcher, controller, TextType } = env
+  let reviewingSlotIndex = null
+  let criticalErrorCode = 0
+  const adapterSubmitCalls = []
+
+  controller.setRuntimeAdapterForTest({
+    getSelfMapEditorAutoSaveTime: () => 10,
+    getServerTimestamp: () => 20,
+    getReviewingMapSlotIndex: async () => reviewingSlotIndex,
+    getCriticalErrorCodeForMapRawData: async () => criticalErrorCode,
+    reqMeSubmitNormalMap: data => { adapterSubmitCalls.push(data) },
+  })
   controller.install()
 
-  for (const warKind of ['ReplayWar', 'HalfwayReplayWar']) {
-    const war = createFakeReplayWar({ checkpointCount: 3 })
-    activeWarStore.setActiveWar({ kind: warKind, war })
-    env.sfxCalls.length = 0
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), false)
 
-    // Num3 -> forwardEnd
-    doc.dispatch('keydown', createKeyEvent('3'))
-    doc.dispatch('keyup', createKeyEvent('3'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name, id]) => name === 'loadCheckpoint' && id === 2))
+  const war = createFakeEditorWar({ slotIndex: 6, isModified: false, isReviewing: true })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war })
 
-    // Alt+Num3 -> rewindBegin
-    doc.dispatch('keydown', createKeyEvent('Alt'))
-    doc.dispatch('keydown', createKeyEvent('3'))
-    doc.dispatch('keyup', createKeyEvent('3'))
-    doc.dispatch('keyup', createKeyEvent('Alt'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name, id]) => name === 'loadCheckpoint' && id === 0))
+  // Reviewing map -> A0273 toast
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), false)
+  assert.deepEqual(env.toastLangs, [TextType.A0273])
+  assert.equal(adapterSubmitCalls.length, 0)
 
-    // Num2 -> forwardTurn
-    doc.dispatch('keydown', createKeyEvent('2'))
-    doc.dispatch('keyup', createKeyEvent('2'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name]) => name === 'loadNextCheckpoint'))
+  // Reviewing slot match -> A0422 toast
+  war.isReviewing = false
+  reviewingSlotIndex = 6
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), false)
+  assert.deepEqual(env.toastLangs, [TextType.A0273, TextType.A0422])
+  assert.equal(adapterSubmitCalls.length, 0)
 
-    // Alt+Num2 -> rewindTurn
-    doc.dispatch('keydown', createKeyEvent('Alt'))
-    doc.dispatch('keydown', createKeyEvent('2'))
-    doc.dispatch('keyup', createKeyEvent('2'))
-    doc.dispatch('keyup', createKeyEvent('Alt'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name]) => name === 'loadPreviousCheckpoint'))
+  // Critical error -> A0304 toast
+  reviewingSlotIndex = null
+  criticalErrorCode = 500
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), false)
+  assert.deepEqual(env.toasts, [`text:${TextType.A0304}`])
+  assert.equal(adapterSubmitCalls.length, 0)
 
-    // Num1 -> forwardAction
-    doc.dispatch('keydown', createKeyEvent('1'))
-    doc.dispatch('keyup', createKeyEvent('1'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name]) => name === 'loadNextAction'))
+  // Unmodified map STILL saves in manual mode
+  criticalErrorCode = 0
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), true)
+  assert.equal(adapterSubmitCalls.length, 1)
+  assert.equal(adapterSubmitCalls[0].slotIndex, 6)
+  assert.equal(adapterSubmitCalls[0].needReview, false)
 
-    // Alt+Num1 -> rewindAction
-    doc.dispatch('keydown', createKeyEvent('Alt'))
-    doc.dispatch('keydown', createKeyEvent('1'))
-    doc.dispatch('keyup', createKeyEvent('1'))
-    doc.dispatch('keyup', createKeyEvent('Alt'))
-    await flushAsync()
-    assert.ok(war.calls.some(([name]) => name === 'loadPreviousAction'))
+  // Shared lock blocks auto-save while manual save is in flight
+  const deferred = createDeferred()
+  war.isModified = true
+  war.setSerializeImpl(() => deferred.promise)
+  const manualPromise = controller.saveActiveMapEditorMap('manual')
+  await flushAsync()
+  dispatcher.dispatch('TimeTick')
+  await flushAsync()
+  assert.equal(adapterSubmitCalls.length, 1)
+  deferred.resolve(war.serialized)
+  assert.equal(await manualPromise, true)
+  assert.equal(adapterSubmitCalls.length, 2)
 
-    // Space -> togglePlayPause (starts playing)
-    war.isAutoReplay = false
-    doc.dispatch('keydown', createKeyEvent(' '))
-    doc.dispatch('keyup', createKeyEvent(' '))
-    assert.equal(war.isAutoReplay, true)
+  // Manual save catches async error, logs, and releases lock
+  const boom = new Error('manual serialize boom')
+  war.setSerializeImpl(async () => { throw boom })
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), false)
+  assert.equal(env.warnCalls.length, 1)
+  assert.equal(env.warnCalls[0][0], 'WarSessionController map editor manual save failed.')
+  assert.equal(env.warnCalls[0][1], boom)
 
-    // Shift+Space -> playSingleAction (sets true then false)
-    war.calls.length = 0
-    doc.dispatch('keydown', createKeyEvent('Shift'))
-    doc.dispatch('keydown', createKeyEvent(' '))
-    doc.dispatch('keyup', createKeyEvent(' '))
-    doc.dispatch('keyup', createKeyEvent('Shift'))
-    assert.deepEqual(war.calls, [
-      ['setIsAutoReplay', true],
-      ['setIsAutoReplay', false],
-    ])
+  war.setSerializeImpl(async () => war.serialized)
+  assert.equal(await controller.saveActiveMapEditorMap('manual'), true)
+  assert.equal(adapterSubmitCalls.length, 3)
 
-    // Unrelated key does not trigger SFX
-    const sfxCount = env.sfxCalls.length
-    assert.equal(sfxCount, 8)
-    assert.ok(env.sfxCalls.every(c => c === ShortSfxCode.ButtonNeutral01))
-    doc.dispatch('keydown', createKeyEvent('z'))
-    doc.dispatch('keyup', createKeyEvent('z'))
-    assert.equal(env.sfxCalls.length, 8)
+  controller.resetForTest()
+  activeWarStore.reset()
+})
 
-    // Already handled event (from higher priority listener) is ignored
-    const removeHighPriority = env.kbManager.addListener(data => {
-      data.isHandled = true
-    }, null, 10)
-    doc.dispatch('keydown', createKeyEvent('1'))
-    doc.dispatch('keyup', createKeyEvent('1'))
-    removeHighPriority()
-    assert.equal(env.sfxCalls.length, 8)
+test('SinglePlayerWar handles hoisted MsgSpmCreateSfw and 5 save-succeeded notifications, then detaches on exit', () => {
+  const env = createIsolatedEnv()
+  const { activeWarStore, dispatcher, controller, TextType } = env
+  controller.install()
 
-    // Exiting replay war detaches keyboard listener
-    activeWarStore.clearActiveWar()
-    doc.dispatch('keydown', createKeyEvent('1'))
-    doc.dispatch('keyup', createKeyEvent('1'))
-    assert.equal(env.sfxCalls.length, 8)
+  const spwWar = createFakeSpwWar({ saveSlotIndex: null, saveSlotExtraData: null, transformId: 2 })
+  activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
+
+  // First MsgSpmCreateSfw populates slot index, saves board transform, and writes extraData
+  const extraData = { overridingSkinIdArray: [1] }
+  dispatcher.dispatch('MsgSpmCreateSfw', {
+    msg: {
+      getSlotIndex: () => 5,
+      getExtraData: () => extraData,
+    },
+  })
+  assert.deepEqual(env.toastLangs, [TextType.OperationSucceeded])
+  assert.equal(spwWar.saveSlotIndex, 5)
+  assert.equal(spwWar.saveSlotExtraData, extraData)
+  assert.deepEqual(env.saveTransformCalls, [[spwWar, 2]])
+
+  // Second MsgSpmCreateSfw still toasts but does NOT overwrite existing slot index / extraData
+  dispatcher.dispatch('MsgSpmCreateSfw', {
+    msg: {
+      getSlotIndex: () => 9,
+      getExtraData: () => ({ overridingSkinIdArray: [2] }),
+    },
+  })
+  assert.deepEqual(env.toastLangs, [TextType.OperationSucceeded, TextType.OperationSucceeded])
+  assert.equal(spwWar.saveSlotIndex, 5)
+  assert.equal(spwWar.saveSlotExtraData, extraData)
+  assert.equal(env.saveTransformCalls.length, 1)
+
+  // All 5 save notifications toast A0073
+  for (const eventName of [
+    'MsgSpmSaveScw',
+    'MsgSpmSaveSfw',
+    'MsgSpmSaveSrw',
+    'MsgCampaignSaveWar',
+    'MsgRlwSaveWar',
+  ]) {
+    dispatcher.dispatch(eventName, { msg: {} })
   }
+  assert.deepEqual(env.toasts, new Array(5).fill(`text:${TextType.A0073}`))
+
+  // Detached after leaving SinglePlayerWar
+  activeWarStore.clearActiveWar()
+  dispatcher.dispatch('MsgSpmCreateSfw', { msg: { getSlotIndex: () => 1, getExtraData: () => null } })
+  dispatcher.dispatch('MsgSpmSaveScw', { msg: {} })
+  assert.equal(env.toastLangs.length, 2)
+  assert.equal(env.toasts.length, 5)
+
+  controller.resetForTest()
+  activeWarStore.reset()
+})
+
+test('MapEditorWar handles hoisted 5 protocol notifications including slot filtering and 3-branch submit toast', () => {
+  const env = createIsolatedEnv()
+  const { activeWarStore, dispatcher, controller, TextType, WarTypeId } = env
+  controller.install()
+
+  const editorWar = createFakeEditorWar({ slotIndex: 3, isModified: true })
+  activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: editorWar })
+
+  // Mismatched slotIndex is ignored (does not clear dirty flag or toast)
+  dispatcher.dispatch('MsgMeSubmitNormalMap', {
+    msg: {
+      getSlotIndex: () => 99,
+      getNeedReview: () => false,
+      getMapRawDataErrorCode: () => 0,
+    },
+  })
+  assert.equal(editorWar.isModified, true)
+  assert.deepEqual(env.toasts, [])
+
+  // Branch 1: !needReview -> A0085 + clears isModified
+  dispatcher.dispatch('MsgMeSubmitNormalMap', {
+    msg: {
+      getSlotIndex: () => 3,
+      getNeedReview: () => false,
+      getMapRawDataErrorCode: () => 0,
+    },
+  })
+  assert.equal(editorWar.isModified, false)
+  assert.deepEqual(env.toasts, [`text:${TextType.A0085}`])
+
+  // Branch 2: needReview && errorCode -> A0197 + getErrorText + clears isModified
+  editorWar.isModified = true
+  dispatcher.dispatch('MsgMeSubmitNormalMap', {
+    msg: {
+      getSlotIndex: () => null,
+      getNeedReview: () => true,
+      getMapRawDataErrorCode: () => 1234,
+    },
+  })
+  assert.equal(editorWar.isModified, false)
+  assert.deepEqual(env.toasts, [`text:${TextType.A0085}`, `text:${TextType.A0197}`, 'err:1234'])
+
+  // Branch 3: needReview && !errorCode -> A0244 + clears isModified
+  editorWar.isModified = true
+  dispatcher.dispatch('MsgMeSubmitNormalMap', {
+    msg: {
+      getSlotIndex: () => 3,
+      getNeedReview: () => true,
+      getMapRawDataErrorCode: () => 0,
+    },
+  })
+  assert.equal(editorWar.isModified, false)
+  assert.deepEqual(env.toasts, [`text:${TextType.A0085}`, `text:${TextType.A0197}`, 'err:1234', `text:${TextType.A0244}`])
+
+  // MsgMmReviewMap accept / reject -> A0092 / A0093 + gotoLobby
+  env.toasts.length = 0
+  dispatcher.dispatch('MsgMmReviewMap', { msg: { getIsAccept: () => true } })
+  dispatcher.dispatch('MsgMmReviewMap', { msg: { getIsAccept: () => false } })
+  assert.deepEqual(env.toasts, [`text:${TextType.A0092}`, `text:${TextType.A0093}`])
+  assert.equal(env.gotoLobbyCalls.length, 2)
+
+  // MsgMeDeleteSlot -> A0081 + gotoMyWarListPanel(Me)
+  env.toasts.length = 0
+  dispatcher.dispatch('MsgMeDeleteSlot', { msg: {} })
+  assert.deepEqual(env.toasts, [`text:${TextType.A0081}`])
+  assert.deepEqual(env.gotoMyWarListCalls, [WarTypeId.Me])
+
+  // Campaign / RogueLike map raw data saved -> OperationSucceeded
+  dispatcher.dispatch('MsgCmSetCampaignMapRawData', { msg: {} })
+  dispatcher.dispatch('MsgRmSetLevelMapRawData', { msg: {} })
+  assert.deepEqual(env.toastLangs, [TextType.OperationSucceeded, TextType.OperationSucceeded])
+
+  // Detached after leaving MapEditorWar
+  activeWarStore.clearActiveWar()
+  dispatcher.dispatch('MsgMeSubmitNormalMap', { msg: { getSlotIndex: () => 3, getNeedReview: () => false, getMapRawDataErrorCode: () => 0 } })
+  dispatcher.dispatch('MsgMmReviewMap', { msg: { getIsAccept: () => true } })
+  dispatcher.dispatch('MsgMeDeleteSlot', { msg: {} })
+  dispatcher.dispatch('MsgCmSetCampaignMapRawData', { msg: {} })
+  dispatcher.dispatch('MsgRmSetLevelMapRawData', { msg: {} })
+  assert.equal(env.toasts.length, 1)
+  assert.equal(env.gotoLobbyCalls.length, 2)
+  assert.equal(env.gotoMyWarListCalls.length, 1)
+  assert.equal(env.toastLangs.length, 2)
 
   controller.resetForTest()
   activeWarStore.reset()
@@ -867,40 +949,6 @@ test('MapEditor auto-save catches async rejections, logs via Logger.warn, and re
 
   controller.resetForTest()
   activeWarStore.reset()
-})
-
-test('replay keyboard shortcut catches async rejections, logs via Logger.warn, and still closes block overlay', async () => {
-  const env = createIsolatedEnv()
-  const { doc, activeWarStore, controller, TextType } = env
-  const boom = new Error('keyboard checkpoint boom')
-  let unhandledCount = 0
-  const onUnhandled = () => { ++unhandledCount }
-  process.on('unhandledRejection', onUnhandled)
-
-  try {
-    controller.install()
-    const war = createFakeReplayWar({ checkpointCount: 3 })
-    war.setLoadCheckpointImpl(async () => { throw boom })
-    activeWarStore.setActiveWar({ kind: 'ReplayWar', war })
-
-    doc.dispatch('keydown', createKeyEvent('3'))
-    doc.dispatch('keyup', createKeyEvent('3'))
-    await flushAsync()
-
-    assert.equal(unhandledCount, 0)
-    assert.equal(env.warnCalls.length, 1)
-    assert.equal(env.warnCalls[0][0], 'WarSessionController replay keyboard command failed.')
-    assert.equal(env.warnCalls[0][1], boom)
-    assert.equal(env.blockEvents.length, 2)
-    assert.equal(env.blockEvents[0][0], 'open')
-    assert.equal(env.blockEvents[0][1].title, `text:${TextType.B0088}`)
-    assert.equal(env.blockEvents[0][1].content, `text:${TextType.A0040}`)
-    assert.deepEqual(env.blockEvents[1], ['close'])
-  } finally {
-    process.off('unhandledRejection', onUnhandled)
-    controller.resetForTest()
-    activeWarStore.reset()
-  }
 })
 
 test('all 7 legacy panels have zero duplicate M4 side-effect listeners or calls', () => {

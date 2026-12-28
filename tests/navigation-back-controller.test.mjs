@@ -592,3 +592,163 @@ test('UiPanel.triggerBackAsEscape handles escape listener, isolated custom keybo
   assert.equal(p6.triggerBackAsEscape(), 'blocked')
   assert.equal(customEscCalls, 1)
 })
+
+test('NavigationBackController integrates with real WarInputController across Escape, browserPopState, and apkBack', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(internalPath)
+  const back = internal.AppSessions_NavigationBackController
+  const nav = internal.AppSessions_NavigationStore
+  const surface = internal.UiBridges_CanvasSurfaceBridge
+  const activeWarStore = internal.AppSessions_ActiveWarStore
+  const warInput = internal.AppSessions_WarInputController
+  const { StateId } = internal.ActionPlanners_Constants
+  const { DrawerMode } = internal.MapEditors_Constants
+
+  back.resetForTest()
+  nav.resetForTest()
+  surface.resetForTest()
+  activeWarStore.reset()
+  warInput.resetForTest()
+
+  const sfxCalls = []
+  const toasts = []
+  let popStateHandler = null
+  back.setRuntimeAdapterForTest({
+    pushSentinel: () => {},
+    addPopStateListener: listener => {
+      popStateHandler = listener
+      return () => {
+        if (popStateHandler === listener) popStateHandler = null
+      }
+    },
+    bindWindowBackHook: () => () => {},
+    setTimer: () => 1,
+    clearTimer: () => {},
+    showToast: text => { toasts.push(text) },
+    getRootExitWarningText: () => 'A0194:PressBackAgainToExit',
+    playCancelSfx: () => {},
+    closeMapPreview: () => {},
+  })
+  warInput.setRuntimeAdapterForTest({
+    playShortSfx: code => { sfxCalls.push(code) },
+  })
+
+  try {
+    back.install({ enableBrowserBackSentinel: true })
+    warInput.install()
+
+    const makeEscapeEvent = () => {
+      let prevented = false
+      let stopped = false
+      return {
+        key: 'Escape',
+        defaultPrevented: false,
+        isComposing: false,
+        preventDefault() { prevented = true },
+        stopPropagation() { stopped = true },
+        get prevented() { return prevented },
+        get stopped() { return stopped },
+      }
+    }
+
+    // Ordinary war: non-Idle cancels on Escape / popstate / apkBack
+    let cancelCount = 0
+    const spwWar = {
+      isRunning: true,
+      isEnded: false,
+      isExecuting: false,
+      planner: {
+        stateId: StateId.ChoosingUnitMovePath,
+        isRequesting: false,
+        getStateId() { return this.stateId },
+        checkIsStateRequesting() { return this.isRequesting },
+        cancelCurrentState() {
+          ++cancelCount
+          this.stateId = StateId.Idle
+        },
+      },
+      getIsRunning() { return this.isRunning },
+      getIsEnded() { return this.isEnded },
+      getIsExecutingAction() { return this.isExecuting },
+      getActionPlanner() { return this.planner },
+    }
+    nav.resetRoute({ type: 'SinglePlayerWar', slotIndex: 0 }, { force: true })
+    activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
+
+    const esc1 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc1), 'consumed')
+    assert.equal(esc1.prevented, true)
+    assert.equal(esc1.stopped, true)
+    assert.equal(cancelCount, 1)
+
+    // Idle war yields Escape and falls through to rootWarning on popstate
+    const esc2 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc2), 'yieldToWar')
+    assert.equal(esc2.prevented, false)
+    assert.equal(back.requestBack('apkBack'), 'exitAllowed')
+    popStateHandler?.()
+    assert.equal(back.getSentinelState(), 'awaitingSecondExit')
+    assert.deepEqual(toasts, ['A0194:PressBackAgainToExit'])
+
+    // Executing / requesting war blocks Escape and falls through on apkBack
+    spwWar.planner.stateId = StateId.ChoosingUnitMovePath
+    spwWar.isExecuting = true
+    const esc3 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc3), 'blocked')
+    assert.equal(esc3.prevented, true)
+    assert.equal(esc3.stopped, true)
+    assert.equal(back.handleNativeBack(), false)
+
+    spwWar.isExecuting = false
+    spwWar.planner.isRequesting = true
+    const esc4 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc4), 'blocked')
+    assert.equal(esc4.prevented, true)
+    assert.equal(esc4.stopped, true)
+    assert.equal(back.handleNativeBack(), false)
+
+    // MapEditorWar: non-Preview sets Preview + plays cancel SFX across all 3 sources
+    const editorWar = {
+      isRunning: true,
+      isEnded: false,
+      drawer: {
+        mode: DrawerMode.DrawTileBase,
+        getMode() { return this.mode },
+        setModePreview() { this.mode = DrawerMode.Preview },
+      },
+      getIsRunning() { return this.isRunning },
+      getIsEnded() { return this.isEnded },
+      getDrawer() { return this.drawer },
+    }
+    nav.resetRoute({ type: 'MapEditorWar', slotIndex: 1, isReview: false }, { force: true })
+    activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: editorWar })
+
+    const esc5 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc5), 'consumed')
+    assert.equal(editorWar.drawer.mode, DrawerMode.Preview)
+    assert.equal(sfxCalls.length, 1)
+
+    editorWar.drawer.mode = DrawerMode.DrawUnit
+    assert.equal(back.handleNativeBack(), true)
+    assert.equal(editorWar.drawer.mode, DrawerMode.Preview)
+    assert.equal(sfxCalls.length, 2)
+
+    // Preview mode yields Escape and triggers rootWarning on popstate after sentinel is re-armed
+    back.resetForTest()
+    back.install({ enableBrowserBackSentinel: true })
+    warInput.resetForTest()
+    warInput.setRuntimeAdapterForTest({
+      playShortSfx: code => { sfxCalls.push(code) },
+    })
+    warInput.install()
+    const esc6 = makeEscapeEvent()
+    assert.equal(back.handleDomEscape(esc6), 'yieldToWar')
+    assert.equal(back.requestBack('browserPopState'), 'rootWarning')
+  } finally {
+    warInput.resetForTest()
+    activeWarStore.reset()
+    back.resetForTest()
+    nav.resetForTest()
+    surface.resetForTest()
+  }
+})

@@ -23,6 +23,9 @@ function createIsolatedAppCore(options = {}) {
   let warSessionInstallCalls = 0
   let warSessionUninstallCalls = 0
   let warSessionResetCalls = 0
+  let warInputInstallCalls = 0
+  let warInputUninstallCalls = 0
+  let warInputResetCalls = 0
   let overlayCoordinatorInstallCalls = 0
   let overlayCoordinatorUninstallCalls = 0
   let overlayCoordinatorResetCalls = 0
@@ -250,6 +253,23 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_WarSessionController.resetForTest')
       },
     },
+    AppSessions_WarInputController: {
+      install: () => {
+        ++warInputInstallCalls
+        events.push('AppSessions_WarInputController.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++warInputUninstallCalls
+          events.push('AppSessions_WarInputController.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++warInputResetCalls
+        events.push('AppSessions_WarInputController.resetForTest')
+      },
+    },
     AppSessions_NavigationOverlayCoordinator: {
       install: () => {
         ++overlayCoordinatorInstallCalls
@@ -422,6 +442,9 @@ function createIsolatedAppCore(options = {}) {
     getWarSessionInstallCalls() { return warSessionInstallCalls },
     getWarSessionUninstallCalls() { return warSessionUninstallCalls },
     getWarSessionResetCalls() { return warSessionResetCalls },
+    getWarInputInstallCalls() { return warInputInstallCalls },
+    getWarInputUninstallCalls() { return warInputUninstallCalls },
+    getWarInputResetCalls() { return warInputResetCalls },
     getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
     getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
     getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
@@ -496,6 +519,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.includes('Gm_Model_GmProxy.init'))
   assert.ok(events.includes('AppSessions_WarSessionController.install'))
   assert.equal(env.getWarSessionInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_WarInputController.install'))
+  assert.equal(env.getWarInputInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationOverlayCoordinator.install'))
   assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationBackController.install'))
@@ -506,6 +531,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   )
   assert.ok(events.indexOf('onBeforeFirstLoginScene') < events.indexOf('gotoLogin'))
   assert.ok(events.indexOf('AppSessions_WarSessionController.install') < events.indexOf('onBeforeFirstLoginScene'))
+  assert.ok(events.indexOf('AppSessions_WarInputController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_NavigationOverlayCoordinator.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.ok(events.indexOf('AppSessions_NavigationBackController.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.equal(events.includes('Networks_Manager.init'), false)
@@ -531,6 +557,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getCompatDisableBackCalls(), 1)
   assert.equal(env.getWarSessionUninstallCalls(), 1)
   assert.equal(env.getWarSessionResetCalls(), 1)
+  assert.equal(env.getWarInputUninstallCalls(), 1)
+  assert.equal(env.getWarInputResetCalls(), 1)
   assert.equal(env.getOverlayCoordinatorUninstallCalls(), 1)
   assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
   assert.equal(env.getBackControllerUninstallCalls(), 1)
@@ -1017,6 +1045,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), true)
+    assert.equal(internal.AppSessions_WarInputController.isInstalled(), true)
     assert.equal(internal.AppSessions_NavigationBackController.getSentinelState(), 'armed')
     assert.equal(typeof trackedGlobals.window.TW_HANDLE_BACK_BUTTON, 'function')
     assert.equal(pushStateCalls.length, 1)
@@ -1050,6 +1079,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     core.resetForTest()
     store.resetForTest()
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), false)
+    assert.equal(internal.AppSessions_WarInputController.isInstalled(), false)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
     pushStateCalls.length = 0
 
@@ -1068,6 +1098,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(core.getIsUiReady(), false)
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), true)
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), false)
+    assert.equal(internal.AppSessions_WarInputController.isInstalled(), true)
     assert.equal(pushStateCalls.length, 1)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 1)
 
