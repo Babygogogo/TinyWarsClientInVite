@@ -909,3 +909,136 @@ test('PointerInput handles missing pointer-capture APIs and thrown capture error
     }
   }
 })
+
+test('PointerInput addMousePositionClearedListener fires once when tracked mouse position clears across all exit paths', async () => {
+  // 1. pointerleave fires when PC mouse was tracked (and state is already cleared inside callback)
+  {
+    const h = await createPointerHarness({ isPc: true })
+    const snapshots = []
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => {
+      snapshots.push({
+        mouseX: h.pointerInput.getMouseX(),
+        mouseY: h.pointerInput.getMouseY(),
+        cursor: h.canvas.style.cursor,
+      })
+    })
+
+    try {
+      h.pointerInput.enable()
+
+      // Initial pointerleave without tracked mouse position does not fire
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 10, clientY: 20 })
+      assert.equal(snapshots.length, 0)
+
+      // Move -> leave fires once with cleared state
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      assert.deepEqual(snapshots, [{ mouseX: undefined, mouseY: undefined, cursor: 'auto' }])
+
+      // Repeated pointerleave does not re-fire
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      assert.equal(snapshots.length, 1)
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 2. Non-PC never records mouse position so pointerleave / cancel do not fire cleared listener
+  {
+    const h = await createPointerHarness({ isPc: false })
+    let calls = 0
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => { ++calls })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 30, clientY: 40 })
+      h.winTarget.emit('blur', {})
+      assert.equal(calls, 0)
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 3. window.blur, GameHidden, InputGate blockers, and disable fire once when tracked and not again when already cleared
+  const triggers = [
+    { name: 'window.blur', trigger: h => { h.winTarget.emit('blur', {}); return () => {} } },
+    { name: 'GameHidden', trigger: h => { h.dispatcher.dispatch('GameHidden'); return () => {} } },
+    { name: 'pushPointerBlocker', trigger: h => h.inputGate.pushPointerBlocker() },
+    { name: 'pushModalBlocker', trigger: h => h.inputGate.pushModalBlocker() },
+    { name: 'disable', trigger: h => { h.pointerInput.disable(); return () => {} } },
+  ]
+  for (const { name, trigger } of triggers) {
+    const h = await createPointerHarness({ isPc: true })
+    let calls = 0
+    const unsub = h.pointerInput.addMousePositionClearedListener(() => { ++calls })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 25, clientY: 35 })
+      const release = trigger(h)
+      assert.equal(calls, 1, name)
+      h.pointerInput.cancelAllActivePointers()
+      assert.equal(calls, 1, `${name}: duplicate clear must not re-fire`)
+      release()
+    } finally {
+      unsub()
+      h.cleanup()
+    }
+  }
+
+  // 4. Re-entrant and idempotent unsubscribe; resetForTest clears listeners without firing stale callbacks
+  {
+    const h = await createPointerHarness({ isPc: true })
+    let aCalls = 0
+    let bCalls = 0
+    let unsubB = () => {}
+    const unsubA = h.pointerInput.addMousePositionClearedListener(() => {
+      ++aCalls
+      unsubB()
+    })
+    unsubB = h.pointerInput.addMousePositionClearedListener(() => {
+      ++bCalls
+    })
+
+    try {
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(aCalls, 1)
+      assert.equal(bCalls, 0)
+
+      unsubA()
+      unsubA()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(aCalls, 1)
+
+      let staleCalls = 0
+      h.pointerInput.addMousePositionClearedListener(() => { ++staleCalls })
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.pointerInput.resetForTest()
+      assert.equal(staleCalls, 0)
+      h.pointerInput.setRuntimeAdapterForTest({
+        getStage: () => h.stage,
+        getWebPlayer: () => ({
+          canvas: h.canvas,
+          webTouchHandler: { getLocation: e => ({ x: e.clientX ?? 10, y: e.clientY ?? 20 }) },
+        }),
+        getWindow: () => h.win,
+        isPc: () => true,
+        hitTestTarget: () => h.targetA,
+        startTick: () => {},
+        stopTick: () => {},
+      })
+      h.pointerInput.enable()
+      h.canvasTarget.emit('pointermove', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      h.canvasTarget.emit('pointerleave', { pointerId: 1, button: 0, clientX: 12, clientY: 34 })
+      assert.equal(staleCalls, 0)
+    } finally {
+      h.cleanup()
+    }
+  }
+})

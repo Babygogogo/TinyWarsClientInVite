@@ -40,6 +40,14 @@ export interface IBoardFieldView {
     startRunning(): void;
     stopRunning(): void;
     dispose(): void;
+    setUnitsVisible(visible: boolean): void;
+    getUnitsVisible(): boolean;
+    setTileObjectsVisible(visible: boolean): void;
+    getTileObjectsVisible(): boolean;
+    setTileBasesVisible(visible: boolean): void;
+    getTileBasesVisible(): boolean;
+    setTileDecorationsVisible(visible: boolean): void;
+    getTileDecorationsVisible(): boolean;
 }
 
 export interface IBoardTileMapView {

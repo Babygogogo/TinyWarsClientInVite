@@ -190,7 +190,12 @@ test('BoardCameraBridge returns frozen empty defaults and safe no-ops when unbou
   assert.equal(bridge.viewportPointToStage(10, 20), null)
   assert.equal(bridge.gridToStageRect(grid), null)
   assert.equal(bridge.gridToViewportRect(grid), null)
+  assert.equal(bridge.stagePointToGrid(10, 20), null)
   assert.equal(bridge.viewportToGrid(10, 20), null)
+  const hoverSnap = bridge.getHoverSnapshot()
+  assert.equal(Object.isFrozen(hoverSnap), true)
+  assert.equal(hoverSnap.gridIndex, null)
+  assert.equal(hoverSnap.revision, 0)
   assert.equal(bridge.setBoardViewTransform(1), false)
   assert.equal(bridge.rotateClockwise90(), false)
   assert.equal(bridge.rotateCounterClockwise90(), false)
@@ -313,13 +318,145 @@ test('BoardCameraBridge round-trips gridToStageRect, gridToViewportRect, and vie
   const origin = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0)
   assert.equal(bridge.gridToStageRect(origin), null)
   assert.equal(bridge.gridToViewportRect(origin), null)
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
   assert.equal(bridge.viewportToGrid(100, 100), null)
 
   adapter.state.mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(4, 0)
   assert.equal(bridge.gridToStageRect(origin), null)
   assert.equal(bridge.gridToViewportRect(origin), null)
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
   assert.equal(bridge.viewportToGrid(100, 100), null)
 
+  bridge.resetForTest()
+})
+
+test('BoardCameraBridge stagePointToGrid round-trips all 8 transforms and rejects invalid inputs', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const adapter = createFakeAdapter(internal, {
+    gridSize: { width: 24, height: 24 },
+    mapSize: new internal.AuxiliaryTypes_MapSize.MapSize(7, 4),
+    contentX: 84,
+    contentY: -12,
+    contentScale: 1.75,
+  })
+  bridge.bindAdapter(adapter)
+
+  for (let transformId = 0; transformId <= 7; ++transformId) {
+    adapter.state.transformId = transformId
+    for (let y = 0; y < 4; ++y) {
+      for (let x = 0; x < 7; ++x) {
+        const logical = new internal.AuxiliaryTypes_GridIndex.GridIndex(x, y)
+        const stageRect = bridge.gridToStageRect(logical)
+        assert.ok(stageRect != null)
+        const hit = bridge.stagePointToGrid(stageRect.x + stageRect.width / 2, stageRect.y + stageRect.height / 2)
+        assert.ok(hit != null, `transformId=${transformId} (${x},${y}) returned null`)
+        assert.equal(hit.getX(), x, `transformId=${transformId} x mismatch`)
+        assert.equal(hit.getY(), y, `transformId=${transformId} y mismatch`)
+      }
+    }
+    assert.equal(bridge.stagePointToGrid(-1000, -1000), null)
+    assert.equal(bridge.stagePointToGrid(10000, 10000), null)
+  }
+
+  assert.equal(bridge.stagePointToGrid(Number.NaN, 100), null)
+  assert.equal(bridge.stagePointToGrid(100, Number.POSITIVE_INFINITY), null)
+
+  adapter.state.gridSize = { width: 0, height: 24 }
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
+  adapter.state.gridSize = { width: 24, height: -1 }
+  assert.equal(bridge.stagePointToGrid(100, 100), null)
+
+  bridge.resetForTest()
+})
+
+test('BoardCameraBridge hover channel is isolated from camera, clones/freezes GridIndex, deduplicates, and cleans up', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  const adapter = createFakeAdapter(internal)
+  const mapSize = adapter.state.mapSize
+
+  // Initial frozen snapshot
+  const initial = bridge.getHoverSnapshot()
+  assert.equal(Object.isFrozen(initial), true)
+  assert.equal(initial.gridIndex, null)
+  assert.equal(initial.revision, 0)
+
+  let cameraCalls = 0
+  const hoverEvents = []
+  let bCalls = 0
+  let unsubB = () => {}
+
+  bridge.bindAdapter(adapter)
+  bridge.subscribeCameraChanged(() => { ++cameraCalls })
+  const unsubA = bridge.subscribeHoverChanged(snap => {
+    hoverEvents.push(snap)
+    unsubB()
+  })
+  unsubB = bridge.subscribeHoverChanged(() => { ++bCalls })
+
+  // null -> null is a complete no-op
+  assert.equal(bridge.setHoveredGridIndex(null), initial)
+  assert.equal(hoverEvents.length, 0)
+  assert.equal(cameraCalls, 0)
+
+  // Setting a grid clones and freezes GridIndex; source mutation cannot corrupt snapshot
+  const source = new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)
+  const snap1 = bridge.setHoveredGridIndex(source)
+  source.setX(99)
+  assert.equal(Object.isFrozen(snap1), true)
+  assert.equal(Object.isFrozen(snap1.gridIndex), true)
+  assert.equal(snap1.revision, 1)
+  assert.equal(snap1.gridIndex.getX(), 3)
+  assert.equal(snap1.gridIndex.getY(), 2)
+  assert.equal(snap1.gridIndex.checkIsEqual(new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)), true)
+  assert.equal(snap1.gridIndex.checkIsInsideMap(mapSize), true)
+  assert.throws(() => { snap1.gridIndex.setX(5) }, { name: 'TypeError' })
+  assert.equal(hoverEvents.length, 1)
+  assert.equal(bCalls, 0) // removed by A before B ran
+  assert.equal(cameraCalls, 0)
+
+  // Same-grid dedup returns original snapshot reference with zero notifications
+  const same = new internal.AuxiliaryTypes_GridIndex.GridIndex(3, 2)
+  assert.equal(bridge.setHoveredGridIndex(same), snap1)
+  assert.equal(hoverEvents.length, 1)
+  assert.equal(cameraCalls, 0)
+
+  // Non-finite coordinates normalize to null without NaN churn
+  const nanGrid = new internal.AuxiliaryTypes_GridIndex.GridIndex(Number.NaN, 1)
+  const snap2 = bridge.setHoveredGridIndex(nanGrid)
+  assert.equal(snap2.gridIndex, null)
+  assert.equal(snap2.revision, 2)
+  assert.equal(bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, Number.POSITIVE_INFINITY)), snap2)
+  assert.equal(hoverEvents.length, 2)
+  assert.equal(cameraCalls, 0)
+
+  // Different grid notifies hover only
+  const snap3 = bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 0))
+  assert.equal(snap3.revision, 3)
+  assert.equal(hoverEvents.length, 3)
+  assert.equal(cameraCalls, 0)
+
+  // bindAdapter(null) clears hovered grid and notifies hover listeners
+  bridge.bindAdapter(null)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  assert.equal(bridge.getHoverSnapshot().revision, 4)
+  assert.equal(hoverEvents.length, 4)
+
+  // Idempotent unsubscribe
+  unsubA()
+  unsubA()
+  bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 2))
+  assert.equal(hoverEvents.length, 4)
+
+  // resetForTest restores initial snapshot and clears listeners
+  let postResetCalls = 0
+  bridge.subscribeHoverChanged(() => { ++postResetCalls })
+  bridge.resetForTest()
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  assert.equal(bridge.getHoverSnapshot().revision, 0)
+  bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+  assert.equal(postResetCalls, 0)
   bridge.resetForTest()
 })
 
@@ -483,6 +620,12 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   Object.assign(internal, {
     Egret_Egret: { Event: { RESIZE: 'resize' } },
     Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
+    Helpers_Compatibility: { isPc: true },
+    Helpers_PointerInput: {
+      getMouseX: () => undefined,
+      getMouseY: () => undefined,
+      addMousePositionClearedListener: () => () => {},
+    },
     Logger: { warn: () => {} },
     Notifications_Dispatcher: { addEventListener: () => () => {} },
     Stages_EgretHost: {
@@ -591,6 +734,177 @@ test('BoardHost <-> BoardCameraBridge integration applies pre-mount safe area, t
   assert.equal(bridge.getCameraSnapshot().isReady, false)
 
   // Uninstall unbinds adapter
+  uninstall()
+  boardHost.resetForTest()
+  activeWarStore.reset()
+  bridge.resetForTest()
+})
+
+test('BoardHost <-> BoardCameraBridge hover integration covers mount, move, cleared, camera/resize recompute, non-PC, and unmount', async () => {
+  const internal = createRealMathInternal()
+  const resizeListeners = new Set()
+  const movedListeners = new Set()
+  const transformListeners = new Set()
+  const pointerMoveListeners = new Set()
+  const mouseClearedListeners = new Set()
+  let stageSize = { width: 960, height: 640 }
+  let canvasRect = { left: 0, top: 0, width: 960, height: 640 }
+  let isPc = true
+  let mousePoint = { x: 36, y: 12 } // (1, 0) at scale=1, contentX=0, gridSize=24
+  const layerChildren = []
+  const layer = {
+    getUiChildren: () => layerChildren.slice(),
+    addUiChild: child => { layerChildren.push(child); return child },
+    removeUiChild: child => {
+      const idx = layerChildren.indexOf(child)
+      if (idx >= 0) layerChildren.splice(idx, 1)
+      return child
+    },
+  }
+
+  Object.assign(internal, {
+    Egret_Egret: { Event: { RESIZE: 'resize' } },
+    Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
+    Helpers_Compatibility: { isPc: true },
+    Helpers_PointerInput: {
+      getMouseX: () => mousePoint?.x,
+      getMouseY: () => mousePoint?.y,
+      addMousePositionClearedListener: cb => { mouseClearedListeners.add(cb); return () => mouseClearedListeners.delete(cb) },
+    },
+    Logger: { warn: () => {} },
+    Notifications_Dispatcher: { addEventListener: () => () => {} },
+    Stages_EgretHost: {
+      ensureBoardReady: async () => undefined,
+      acquireRenderLease: () => () => {},
+    },
+    Stages_BoardRuntime: { asConcreteWarView: v => v },
+    Stages_StageManager: {
+      getLayer: () => layer,
+      getStage: () => ({ stageWidth: stageSize.width, stageHeight: stageSize.height, addEventListener() {}, removeEventListener() {} }),
+      getCanvasBoundingClientRect: () => canvasRect,
+    },
+    Tween_Executor: { Executor: { reset: () => {}, removeTweens: () => {} } },
+  })
+
+  internal.AuxiliaryTypes_ExternalStore = loadTsModule('auxiliaryTypes/ExternalStore.ts', internal)
+  internal.UiBridges_CanvasSurfaceBridge = loadTsModule('uiBridges/CanvasSurfaceBridge.ts', internal)
+  const activeWarStore = loadTsModule('appSessions/ActiveWarStore.ts', internal)
+  internal.AppSessions_ActiveWarStore = activeWarStore
+  const boardHost = loadTsModule('stages/BoardHost.ts', internal)
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  boardHost.setRuntimeAdapterForTest({
+    getSceneLayer: () => layer,
+    getStageSize: () => stageSize,
+    getCanvasBoundingClientRect: () => canvasRect,
+    addStageResizeListener: cb => { resizeListeners.add(cb); return () => resizeListeners.delete(cb) },
+    addZoomableMovedListener: cb => { movedListeners.add(cb); return () => movedListeners.delete(cb) },
+    addTransformChangedListener: cb => { transformListeners.add(cb); return () => transformListeners.delete(cb) },
+    isPc: () => isPc,
+    getMouseStagePoint: () => mousePoint,
+    addPointerMoveListener: cb => { pointerMoveListeners.add(cb); return () => pointerMoveListeners.delete(cb) },
+    addMousePositionClearedListener: cb => { mouseClearedListeners.add(cb); return () => mouseClearedListeners.delete(cb) },
+    animateFadeIn: () => {},
+    cancelFadeIn: () => {},
+  })
+
+  let contentX = 0
+  let transformId = 0
+  const mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(6, 4)
+  const fakeView = {
+    setLegacyPersistentTextVisible: () => {},
+    setSafeAreaPadding: () => {},
+    getEffectivePadding: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+    getBoardViewTransformId: () => transformId,
+    getCameraState: () => ({
+      contentX,
+      contentY: 0,
+      contentScale: 1,
+      transformId,
+      gridWidth: 24,
+      gridHeight: 24,
+      stageWidth: stageSize.width,
+      stageHeight: stageSize.height,
+    }),
+    getFieldContainer: () => ({
+      getContentX: () => contentX,
+      getContentY: () => 0,
+      getContentScale: () => 1,
+      getContentsContainerLocalToGlobal: pt => ({ x: pt.x + contentX, y: pt.y }),
+      getContentsContainerGlobalToLocal: pt => ({ x: pt.x - contentX, y: pt.y }),
+    }),
+  }
+  const fakeWar = {
+    getView: () => fakeView,
+    getTileMap: () => ({ getMapSize: () => mapSize }),
+  }
+
+  let cameraEvents = 0
+  const hoverHistory = []
+  bridge.subscribeCameraChanged(() => { ++cameraEvents })
+  bridge.subscribeHoverChanged(snap => hoverHistory.push(snap.gridIndex ? [snap.gridIndex.getX(), snap.gridIndex.getY()] : null))
+
+  const uninstall = boardHost.install()
+  activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: fakeWar })
+  await flushAsync()
+
+  // 1. Pre-existing PC mouse synced on mount
+  assert.deepEqual(hoverHistory.at(-1), [1, 0])
+  assert.equal(pointerMoveListeners.size, 1)
+  assert.equal(mouseClearedListeners.size, 1)
+
+  // 2. PointerGlobalMove updates hovered grid, deduplicates same-grid, clears out-of-bounds, zero camera events
+  const camBeforeMove = cameraEvents
+  const countBeforeMove = hoverHistory.length
+  mousePoint = { x: 40, y: 15 } // still (1, 0)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.equal(hoverHistory.length, countBeforeMove)
+  mousePoint = { x: 60, y: 36 } // (2, 1)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.deepEqual(hoverHistory.at(-1), [2, 1])
+  assert.equal(cameraEvents, camBeforeMove)
+  // Out-of-bounds clears hover
+  for (const cb of pointerMoveListeners) cb(500, 500)
+  assert.equal(hoverHistory.at(-1), null)
+  assert.equal(cameraEvents, camBeforeMove)
+  // Move back to (2, 1)
+  for (const cb of pointerMoveListeners) cb(mousePoint.x, mousePoint.y)
+  assert.deepEqual(hoverHistory.at(-1), [2, 1])
+
+  // 3. Stationary mouse recomputes on ZoomableContentsMoved, BwBoardViewTransformChanged, and RESIZE
+  contentX = 24
+  for (const cb of movedListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [1, 1])
+
+  transformId = 4 // FlipH on 6x4: visual (1, 1) -> logical (4, 1)
+  for (const cb of transformListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [4, 1])
+
+  contentX = 0 // visual (2, 1) under FlipH -> logical (3, 1)
+  for (const cb of resizeListeners) cb()
+  assert.deepEqual(hoverHistory.at(-1), [3, 1])
+
+  // 4. MousePositionCleared clears hover
+  for (const cb of mouseClearedListeners) cb()
+  assert.equal(hoverHistory.at(-1), null)
+
+  // 5. Non-PC suppresses hover updates
+  isPc = false
+  for (const cb of pointerMoveListeners) cb(60, 36)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+  for (const cb of movedListeners) cb()
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+
+  // Restore PC hover, then verify unmount detaches listeners and clears hover
+  isPc = true
+  for (const cb of pointerMoveListeners) cb(60, 36)
+  assert.deepEqual(hoverHistory.at(-1), [3, 1])
+
+  activeWarStore.clearActiveWar()
+  assert.equal(pointerMoveListeners.size, 0)
+  assert.equal(mouseClearedListeners.size, 0)
+  assert.equal(bridge.getHoverSnapshot().gridIndex, null)
+
   uninstall()
   boardHost.resetForTest()
   activeWarStore.reset()

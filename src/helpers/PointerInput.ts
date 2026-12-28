@@ -88,7 +88,10 @@ const PointerPressObjectDict    = new Map<number, WeakRef<Egret_Egret.DisplayObj
 const PointerPressStatusDict    = new Map<number, PointerPressStatus>();
 const PointerMoveTimeDict       = new Map<number, number>();
 const _capturedPointerIdSet     = new Set<number>();
-const _cleanupCallbacks         : Array<() => void> = [];
+export type MousePositionClearedListener = () => void;
+
+const _mousePositionClearedListeners = new Set<MousePositionClearedListener>();
+const _cleanupCallbacks              : Array<() => void> = [];
 
 let _runtimeAdapter             : PointerInputRuntimeAdapter = _defaultRuntimeAdapter;
 let _stage                      : Egret_Egret.Stage | undefined;
@@ -126,6 +129,35 @@ export const enum PointerEventType {
     HoverOut    = "PointerHoverOut",
 
     Wheel       = "PointerWheel",
+}
+
+export function addMousePositionClearedListener(
+    listener: MousePositionClearedListener,
+): () => void {
+    _mousePositionClearedListeners.add(listener);
+
+    let isRemoved = false;
+    return () => {
+        if (isRemoved) {
+            return;
+        }
+        isRemoved = true;
+        _mousePositionClearedListeners.delete(listener);
+    };
+}
+
+function _clearMousePos(): void {
+    const hadPos = (_mouseX != null) || (_mouseY != null);
+    _mouseX = undefined;
+    _mouseY = undefined;
+    if (!hadPos) {
+        return;
+    }
+    for (const listener of Array.from(_mousePositionClearedListeners)) {
+        if (_mousePositionClearedListeners.has(listener)) {
+            listener();
+        }
+    }
 }
 
 export function setRuntimeAdapterForTest(adapter: Partial<PointerInputRuntimeAdapter> | null): void {
@@ -502,9 +534,8 @@ export function enable(): void {
         setPointerHoverObject(pointerId, undefined);
 
         const point = lastHoverObject != null ? getSafeStagePoint(e) : undefined;
-        _mouseX     = undefined;
-        _mouseY     = undefined;
         _resetCanvasCursor();
+        _clearMousePos();
 
         if ((lastHoverObject != null) && (point != null)) {
             const lastPressObject = getPointerPressObject(pointerId);
@@ -660,9 +691,8 @@ export function cancelAllActivePointers(): void {
     PointerPressObjectDict.clear();
     PointerPressStatusDict.clear();
     PointerHoverObjectDict.clear();
-    _mouseX = undefined;
-    _mouseY = undefined;
     _resetCanvasCursor();
+    _clearMousePos();
 
     for (const entry of pressEntries) {
         entry.pressObject.dispatchEventWith(
@@ -704,7 +734,9 @@ export function cancelAllActivePointers(): void {
 }
 
 export function resetForTest(): void {
+    _mousePositionClearedListeners.clear();
     disable();
+    _mousePositionClearedListeners.clear();
     _capturedPointerIdSet.clear();
     PointerHoverObjectDict.clear();
     PointerPressObjectDict.clear();

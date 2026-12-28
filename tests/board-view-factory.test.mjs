@@ -32,7 +32,29 @@ function createStubFactory(calls = []) {
   }
   return {
     createWarView: mk('warView'),
-    createFieldView: mk('fieldView'),
+    createFieldView: () => {
+      calls.push('fieldView')
+      const visibility = {
+        units: true,
+        tileObjects: true,
+        tileBases: true,
+        tileDecorations: true,
+      }
+      return {
+        kind: 'fieldView',
+        dispose() {
+          calls.push('fieldView.dispose')
+        },
+        setUnitsVisible(v) { visibility.units = v },
+        getUnitsVisible() { return visibility.units },
+        setTileObjectsVisible(v) { visibility.tileObjects = v },
+        getTileObjectsVisible() { return visibility.tileObjects },
+        setTileBasesVisible(v) { visibility.tileBases = v },
+        getTileBasesVisible() { return visibility.tileBases },
+        setTileDecorationsVisible(v) { visibility.tileDecorations = v },
+        getTileDecorationsVisible() { return visibility.tileDecorations },
+      }
+    },
     createTileMapView: mk('tileMapView'),
     acquireTileView: mk('tileView'),
     releaseTileView(view) {
@@ -322,6 +344,30 @@ test('Stages_BoardRuntime installs idempotently, preserves dispose-before-releas
     assert.throws(() => runtime.asConcreteFieldView({}), /Expected concrete FieldView/)
     assert.throws(() => runtime.asConcreteTileView({}), /Expected concrete TileView/)
     assert.throws(() => runtime.asConcreteUnitView({}), /Expected concrete UnitView/)
+
+    // Real FieldView implements all 8 IBoardFieldView layer visibility methods
+    const fieldView = factory.createFieldView()
+    const tileMapView = factory.createTileMapView()
+    const unitMapView = factory.createUnitMapView()
+    fieldView.init({
+      getTileMap: () => ({ getView: () => tileMapView }),
+      getUnitMap: () => ({ getView: () => unitMapView }),
+      getActionPlanner: () => undefined,
+      getCursor: () => undefined,
+      getGridVisualEffect: () => undefined,
+    })
+    for (const [getter, setter] of [
+      ['getUnitsVisible', 'setUnitsVisible'],
+      ['getTileObjectsVisible', 'setTileObjectsVisible'],
+      ['getTileBasesVisible', 'setTileBasesVisible'],
+      ['getTileDecorationsVisible', 'setTileDecorationsVisible'],
+    ]) {
+      assert.equal(fieldView[getter](), true, `${getter} default`)
+      fieldView[setter](false)
+      assert.equal(fieldView[getter](), false, `${getter} after false`)
+      fieldView[setter](true)
+      assert.equal(fieldView[getter](), true, `${getter} after true`)
+    }
 
     runtime.uninstallForTest()
     runtime.uninstallForTest()

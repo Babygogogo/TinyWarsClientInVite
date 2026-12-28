@@ -101,11 +101,21 @@ function createIsolatedBoardHost() {
   }
   let layer = createFakeLayer()
 
+  const hoverCalls = []
+  const stagePointToGridCalls = []
+  let stagePointToGridImpl = () => null
+
   const internal = {
     Egret_Egret: { Event: { RESIZE: 'resize' } },
     Geometries_Constants: { BoardViewTransformId: { Identity: 0 } },
     Graphics_Constants: { DisplayLayerId: { Scene: 1 } },
     Graphics_Utils: { getCurrentTextureResolutionConfig: () => ({ gridWidth: 40, gridHeight: 40 }) },
+    Helpers_Compatibility: { isPc: true },
+    Helpers_PointerInput: {
+      getMouseX: () => undefined,
+      getMouseY: () => undefined,
+      addMousePositionClearedListener: () => () => {},
+    },
     Logger: { warn: (...args) => warnings.push(args) },
     Notifications_Dispatcher: { addEventListener: () => () => {} },
     UiBridges_BoardCameraBridge: {
@@ -113,6 +123,13 @@ function createIsolatedBoardHost() {
       notifyCameraChanged: () => {},
       getSafeAreaInsets: () => null,
       resolveSafeAreaInStage: () => null,
+      stagePointToGrid: (stageX, stageY) => {
+        stagePointToGridCalls.push([stageX, stageY])
+        return stagePointToGridImpl(stageX, stageY)
+      },
+      setHoveredGridIndex: gridIndex => {
+        hoverCalls.push(gridIndex)
+      },
     },
     Stages_EgretHost: {
       ensureBoardReady: () => ensureBoardReadyImpl(),
@@ -181,6 +198,11 @@ function createIsolatedBoardHost() {
     events,
     warnings,
     activeLeases,
+    hoverCalls,
+    stagePointToGridCalls,
+    setStagePointToGrid(fn) {
+      stagePointToGridImpl = fn
+    },
     setEnsureBoardReady(fn) {
       ensureBoardReadyImpl = fn
     },
@@ -699,4 +721,90 @@ test('WarView supports dynamic safe area padding (with clamp and null reset), de
   view.updatePersistentText()
   assert.equal(label.getText(), '')
   assert.equal(label.getIsVisible(), false)
+})
+
+test('BoardHost synchronizes hovered grid across mount, pointer move, mouse cleared, camera/resize, non-PC, and unmount', async () => {
+  const env = createIsolatedBoardHost()
+  const { host, store, hoverCalls, stagePointToGridCalls } = env
+  const resizeListeners = new Set()
+  const movedListeners = new Set()
+  const transformListeners = new Set()
+  const pointerMoveListeners = new Set()
+  const mouseClearedListeners = new Set()
+  let isPc = true
+  let mousePoint = { x: 80, y: 120 }
+
+  env.setStagePointToGrid((x, y) => ({ x: Math.floor(x / 40), y: Math.floor(y / 40) }))
+  host.setRuntimeAdapterForTest({
+    addStageResizeListener: cb => { resizeListeners.add(cb); return () => resizeListeners.delete(cb) },
+    addZoomableMovedListener: cb => { movedListeners.add(cb); return () => movedListeners.delete(cb) },
+    addTransformChangedListener: cb => { transformListeners.add(cb); return () => transformListeners.delete(cb) },
+    isPc: () => isPc,
+    getMouseStagePoint: () => mousePoint,
+    addPointerMoveListener: cb => { pointerMoveListeners.add(cb); return () => pointerMoveListeners.delete(cb) },
+    addMousePositionClearedListener: cb => { mouseClearedListeners.add(cb); return () => mouseClearedListeners.delete(cb) },
+    animateFadeIn: () => {},
+    cancelFadeIn: () => {},
+  })
+
+  const uninstall = host.install()
+  try {
+    const war = createFakeWar('HoverWar')
+    store.setActiveWar({ kind: 'MapEditorWar', war })
+    await flushAsync()
+
+    // 1. Mount syncs current PC mouse point
+    assert.deepEqual(stagePointToGridCalls.at(-1), [80, 120])
+    assert.deepEqual(hoverCalls.at(-1), { x: 2, y: 3 })
+    assert.equal(pointerMoveListeners.size, 1)
+    assert.equal(mouseClearedListeners.size, 1)
+
+    // 2. PointerGlobalMove syncs stage coordinates
+    for (const cb of pointerMoveListeners) cb(160, 40)
+    assert.deepEqual(hoverCalls.at(-1), { x: 4, y: 1 })
+
+    // 3. MousePositionCleared clears hover
+    for (const cb of mouseClearedListeners) cb()
+    assert.equal(hoverCalls.at(-1), null)
+
+    // 4. Camera moved, transform changed, and stage resize recompute from current mouse point
+    mousePoint = { x: 200, y: 240 }
+    for (const cb of movedListeners) cb()
+    assert.deepEqual(hoverCalls.at(-1), { x: 5, y: 6 })
+
+    mousePoint = { x: 40, y: 80 }
+    for (const cb of transformListeners) cb()
+    assert.deepEqual(hoverCalls.at(-1), { x: 1, y: 2 })
+
+    mousePoint = { x: 120, y: 160 }
+    for (const cb of resizeListeners) cb()
+    assert.deepEqual(hoverCalls.at(-1), { x: 3, y: 4 })
+
+    // Null mouse point on camera signal clears hover
+    mousePoint = null
+    for (const cb of movedListeners) cb()
+    assert.equal(hoverCalls.at(-1), null)
+
+    // 5. Non-PC suppresses hover lookup
+    mousePoint = { x: 120, y: 160 }
+    isPc = false
+    const callsBeforeNonPc = stagePointToGridCalls.length
+    for (const cb of pointerMoveListeners) cb(120, 160)
+    assert.equal(hoverCalls.at(-1), null)
+    for (const cb of resizeListeners) cb()
+    assert.equal(hoverCalls.at(-1), null)
+    assert.equal(stagePointToGridCalls.length, callsBeforeNonPc)
+
+    // 6. Unmount detaches listeners and clears hover
+    isPc = true
+    hoverCalls.length = 0
+    store.clearActiveWar()
+    assert.equal(pointerMoveListeners.size, 0)
+    assert.equal(mouseClearedListeners.size, 0)
+    assert.deepEqual(hoverCalls, [null])
+  } finally {
+    uninstall()
+    host.resetForTest()
+    store.reset()
+  }
 })
