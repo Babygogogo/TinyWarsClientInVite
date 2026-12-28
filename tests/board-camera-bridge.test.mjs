@@ -1051,3 +1051,255 @@ test('UiZoomableComponent dispatches ZoomableContentsMoved once on scale-only zo
   zoomable.setContentScale(2.5, false)
   assert.deepEqual(dispatched, ['ZoomableContentsMoved'])
 })
+
+test('BwDamagePreviewPanel._updatePosition projects through BoardCameraBridge with clamping, top-edge overflow, and transforms', () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+  // Intentionally omit Stages_StageManager, Stages_BoardRuntime, and Graphics_Utils
+  delete internal.Graphics_Utils
+
+  class FakeUiPanel {
+    constructor() { this._openData = null }
+    getOpenData() { return this._openData }
+  }
+
+  Object.assign(internal, {
+    ActionPlanners_Constants: { StateId: {} },
+    AuxiliaryTypes_DamageCalculatorPlayerData: { DamageCalculatorPlayerData: class {} },
+    Common_Model_CommonModel: {},
+    CoSkills_Constants: { SkillTypeId: {} },
+    DamageCalculators_Utils: {},
+    GamePanels_Dict: { getDict: () => ({}) },
+    GamePanels_Manager: {},
+    Lang_TextType: { TextType: {} },
+    Lang_Utils: { getText: () => '' },
+    ReplayWar_Model_RwWarBase: { RwWarBase: class {} },
+    SinglePlayerWars_War: { War: class {} },
+    Sounds_Constants: { ShortSfxCode: {} },
+    Sounds_SoundPlayer: {},
+    Tiles_Constants_Common: { TileTypeId: {}, ThemeTypeId: {}, ObjectTypeId: {} },
+    Ui_Components_UiPanel: { UiPanel: FakeUiPanel },
+    Units_Constants: { WeaponTypeId: {} },
+    Users_Model: {},
+  })
+
+  const { Panel } = loadTsModule('baseWar/view/BwDamagePreviewPanel.ts', internal)
+  const panel = new Panel()
+  const groupPos = { x: -999, y: -999 }
+  panel._group = {
+    getUnscaledWidth: () => 160,
+    getUnscaledHeight: () => 100,
+    setX: x => { groupPos.x = x },
+    setY: y => { groupPos.y = y },
+  }
+
+  // Safe no-ops: null openData, null cursor, unbound bridge
+  panel._openData = null
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  panel._openData = { war: { getCursor: () => null } }
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  let cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 1)
+  panel._openData = { war: { getCursor: () => ({ getGridIndex: () => cursor }) } }
+  panel._updatePosition()
+  assert.deepEqual(groupPos, { x: -999, y: -999 })
+
+  const adapter = createFakeAdapter(internal, {
+    stageSize: { width: 800, height: 600 },
+    gridSize: { width: 24, height: 24 },
+    mapSize: new internal.AuxiliaryTypes_MapSize.MapSize(7, 4),
+    contentX: 100,
+    contentY: 120,
+    contentScale: 2,
+    transformId: 0,
+  })
+  bridge.bindAdapter(adapter)
+
+  try {
+    // 1. Normal centered (Identity, cursor (2, 1))
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: 68 })
+
+    // 2. Top-edge overflow allowed — unclamped negative Y
+    adapter.state.contentY = 60
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: -40 })
+
+    // 3. Top-edge overflow allowed — clamped at -(groupHeight - 40) = -60
+    adapter.state.contentY = 10
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: -60 })
+
+    // 4. Left edge clamp
+    adapter.state.contentX = -10
+    adapter.state.contentY = 120
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 0, y: 68 })
+
+    // 5. Right & bottom edge clamp
+    adapter.state.contentX = 760
+    adapter.state.contentY = 620
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 640, y: 500 })
+
+    // 6. Transformed board (Rotate90 & FlipH)
+    adapter.state.contentX = 100
+    adapter.state.contentY = 120
+    adapter.state.transformId = 1 // Rotate90
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(2, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 140, y: 116 })
+
+    adapter.state.transformId = 4 // FlipH
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 1)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 332, y: 68 })
+
+    // 7. Dynamic stageWidth/stageHeight from BoardCameraBridge.getCameraSnapshot()
+    adapter.state.stageSize = { width: 390, height: 844 }
+    adapter.state.transformId = 0
+    adapter.state.contentX = 400
+    adapter.state.contentY = 900
+    cursor = new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0)
+    panel._updatePosition()
+    assert.deepEqual(groupPos, { x: 230, y: 744 })
+  } finally {
+    bridge.resetForTest()
+  }
+})
+
+test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFrame polling and cleans up on close', async () => {
+  const meTopSource = readFileSync(path.join(srcDir, 'mapEditors', 'views', 'MeTopPanel.ts'), 'utf8')
+  assert.equal(meTopSource.includes('addAutoEnterFrameListener'), false)
+  assert.equal(meTopSource.includes('_onEnterFrame'), false)
+  assert.equal(meTopSource.includes('Helpers_PointerInput'), false)
+  assert.equal(meTopSource.includes('Stages_BoardRuntime'), false)
+
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  let hoverLabel = 'Hover'
+  let locLabel = 'Loc'
+  const tileLocations = new Map([
+    ['1,2', [1, 3]],
+    ['0,0', []],
+  ])
+  const mapSize = new internal.AuxiliaryTypes_MapSize.MapSize(4, 3)
+  let currentWar = {
+    getCursor: () => null,
+    getTileMap: () => ({
+      getMapSize: () => mapSize,
+      getTile: g => ({
+        getLocationIdList: () => tileLocations.get(`${g.getX()},${g.getY()}`) ?? [],
+      }),
+    }),
+  }
+
+  Object.assign(internal, {
+    AuxiliaryTypes_ChatToTarget: {},
+    FloatText: {},
+    ForceSkins_Utils: {},
+    GamePanels_Dict: {},
+    GamePanels_Manager: {},
+    Helpers_Collection: {},
+    Helpers_Compatibility: { isPc: true },
+    Helpers_GameFlow: {},
+    Lang_TextType: { TextType: { B1112: 'B1112', Location: 'Location' } },
+    Lang_Utils: { getText: key => (key === 'B1112' ? hoverLabel : locLabel) },
+    MapEditor_Models_MeDrawer: {},
+    MapEditor_Models_MeHelpers: {},
+    MapEditor_Models_MeModel: { getWar: () => currentWar },
+    MapEditors_Constants: {},
+    NormalMap_Model_NormalMapProxy: {},
+    Players_Constants: {},
+    Sounds_Constants: {},
+    Sounds_SoundPlayer: {},
+    Tiles_TileViewBox: {},
+    Tiles_TileViewBoxPool: {},
+    Ui_Components_UiListItemRenderer: { UiListItemRenderer: class {} },
+    Ui_Components_UiPanel: { UiPanel: class { async _onClosed() {} } },
+    Units_UnitView: {},
+    Units_UnitViewPool: {},
+    Utils_ClientErrorCode: {},
+    WarTypes_Constants: {},
+  })
+
+  const { Panel } = loadTsModule('mapEditors/views/MeTopPanel.ts', internal)
+  const panel = new Panel()
+  const labelState = { visible: true, text: '' }
+  panel._labelMouseHover = {
+    setIsVisible: v => { labelState.visible = v },
+    setText: t => { labelState.text = t },
+  }
+  panel._labelLocation = { setText: () => {} }
+  panel._listRecent = { removeAllItems: async () => {} }
+  panel._updateView = () => { panel._updateLabelMouseHover() }
+
+  try {
+    await panel._doApplyOpenData()
+
+    // 1. Initially null -> hidden
+    assert.equal(labelState.visible, false)
+
+    // 2. Grid with locations
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x1 y2, Loc: 1 3')
+
+    // 3. Grid without locations
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x0 y0, Loc: --')
+
+    // 4. Location mutation refreshes label
+    tileLocations.set('0,0', [5])
+    panel._onNotifyBwTileLocationFlatSet()
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, 'Hover: x0 y0, Loc: 5')
+
+    // 5. Language change refreshes label
+    hoverLabel = '悬停'
+    locLabel = '区域'
+    panel._updateLabelMouseHover()
+    assert.equal(labelState.visible, true)
+    assert.equal(labelState.text, '悬停: x0 y0, 区域: 5')
+
+    // 6. Out-of-bounds grid hides label
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(9, 9))
+    assert.equal(labelState.visible, false)
+
+    // 7. Clearing hover hides label
+    bridge.setHoveredGridIndex(null)
+    assert.equal(labelState.visible, false)
+
+    // 8. Non-PC hides label
+    internal.Helpers_Compatibility.isPc = false
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, false)
+    internal.Helpers_Compatibility.isPc = true
+
+    // 9. Missing war hides label without throwing
+    const savedWar = currentWar
+    currentWar = null
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(0, 0))
+    assert.equal(labelState.visible, false)
+    currentWar = savedWar
+
+    // 10. Closing panel unsubscribes hover listener
+    await panel._onClosed()
+    labelState.visible = false
+    labelState.text = 'stale'
+    bridge.setHoveredGridIndex(new internal.AuxiliaryTypes_GridIndex.GridIndex(1, 2))
+    assert.equal(labelState.visible, false)
+    assert.equal(labelState.text, 'stale')
+  } finally {
+    bridge.resetForTest()
+  }
+})

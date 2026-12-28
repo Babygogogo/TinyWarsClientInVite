@@ -84,8 +84,9 @@ function stripComments(source) {
 function getActiveScenePanelNames() {
   const dictSource = readFileSync(path.join(srcDir, 'gamePanels', 'Dict.ts'), 'utf8')
   const matches = [...dictSource.matchAll(/(\w+)\s*:\s*\{[^}]*DisplayLayerId\.Scene[^}]*\}/g)]
-  const active = matches.map(m => m[1]).filter(name => name !== 'BwWarPanel').sort()
+  const active = matches.map(m => m[1]).sort()
   assert.equal(active.length, 40, `Expected 40 active Scene panels in Dict.ts, got ${active.length}`)
+  assert.equal(active.includes('BwWarPanel'), false, 'Deprecated BwWarPanel must not remain in Dict.ts')
   return active
 }
 

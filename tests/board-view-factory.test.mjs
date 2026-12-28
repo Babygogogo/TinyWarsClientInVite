@@ -237,6 +237,22 @@ test('Core models construct with isNeedView=false without factory, throw when tr
     const war = new DummyWar(true)
     assert.equal(war.getView().kind, 'warView')
 
+    const field = new internal.Fields_Field.Field(true)
+    const stubFieldView = field.getView()
+    assert.equal(stubFieldView.kind, 'fieldView')
+    for (const [getter, setter] of [
+      ['getUnitsVisible', 'setUnitsVisible'],
+      ['getTileObjectsVisible', 'setTileObjectsVisible'],
+      ['getTileBasesVisible', 'setTileBasesVisible'],
+      ['getTileDecorationsVisible', 'setTileDecorationsVisible'],
+    ]) {
+      assert.equal(stubFieldView[getter](), true, `stub ${getter} default`)
+      stubFieldView[setter](false)
+      assert.equal(stubFieldView[getter](), false, `stub ${getter} after false`)
+      stubFieldView[setter](true)
+      assert.equal(stubFieldView[getter](), true, `stub ${getter} after true`)
+    }
+
     const tile = new internal.Tiles_Tile.Tile(true)
     assert.equal(tile.getView().kind, 'tileView')
     calls.length = 0
@@ -345,7 +361,7 @@ test('Stages_BoardRuntime installs idempotently, preserves dispose-before-releas
     assert.throws(() => runtime.asConcreteTileView({}), /Expected concrete TileView/)
     assert.throws(() => runtime.asConcreteUnitView({}), /Expected concrete UnitView/)
 
-    // Real FieldView implements all 8 IBoardFieldView layer visibility methods
+    // Real FieldView implements all 8 IBoardFieldView layer visibility methods and forwards to child views
     const fieldView = factory.createFieldView()
     const tileMapView = factory.createTileMapView()
     const unitMapView = factory.createUnitMapView()
@@ -356,17 +372,20 @@ test('Stages_BoardRuntime installs idempotently, preserves dispose-before-releas
       getCursor: () => undefined,
       getGridVisualEffect: () => undefined,
     })
-    for (const [getter, setter] of [
-      ['getUnitsVisible', 'setUnitsVisible'],
-      ['getTileObjectsVisible', 'setTileObjectsVisible'],
-      ['getTileBasesVisible', 'setTileBasesVisible'],
-      ['getTileDecorationsVisible', 'setTileDecorationsVisible'],
+    for (const [getter, setter, readChild] of [
+      ['getUnitsVisible', 'setUnitsVisible', () => unitMapView.getIsVisible()],
+      ['getTileObjectsVisible', 'setTileObjectsVisible', () => tileMapView.getObjectLayerVisible()],
+      ['getTileBasesVisible', 'setTileBasesVisible', () => tileMapView.getBaseLayerVisible()],
+      ['getTileDecorationsVisible', 'setTileDecorationsVisible', () => tileMapView.getDecorationLayerVisible()],
     ]) {
       assert.equal(fieldView[getter](), true, `${getter} default`)
+      assert.equal(readChild(), true, `${getter} child default`)
       fieldView[setter](false)
       assert.equal(fieldView[getter](), false, `${getter} after false`)
+      assert.equal(readChild(), false, `${getter} child after false`)
       fieldView[setter](true)
       assert.equal(fieldView[getter](), true, `${getter} after true`)
+      assert.equal(readChild(), true, `${getter} child after true`)
     }
 
     runtime.uninstallForTest()

@@ -350,3 +350,217 @@ export function Good() {
   const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   assert.deepEqual(findForbiddenGlobalAccesses(goodSf, 'src/react/Sample.tsx'), [])
 })
+
+function collectLegacyOnlyFilesFromBarrel() {
+  const legacyBarrelPath = path.join(root, 'src', 'internalLegacy.ts')
+  const legacySource = ts.createSourceFile(legacyBarrelPath, readFileSync(legacyBarrelPath, 'utf8'), ts.ScriptTarget.Latest, true)
+  const legacyFiles = new Set()
+
+  for (const stmt of legacySource.statements) {
+    if (
+      ts.isExportDeclaration(stmt)
+      && !stmt.isTypeOnly
+      && stmt.exportClause
+      && ts.isNamespaceExport(stmt.exportClause)
+      && stmt.moduleSpecifier
+      && ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      const resolved = path.resolve(path.join(root, 'src'), stmt.moduleSpecifier.text)
+      legacyFiles.add(toPosixRelative(resolved))
+    }
+  }
+
+  return legacyFiles
+}
+
+function findForbiddenAsConcreteReferences(sourceFile, rel) {
+  const boardRuntimeAliases = new Set(['Stages_BoardRuntime'])
+  const violations = []
+
+  function collectImportAliases(node) {
+    if (
+      ts.isImportSpecifier(node)
+      && node.propertyName
+      && node.propertyName.text === 'Stages_BoardRuntime'
+    ) {
+      boardRuntimeAliases.add(node.name.text)
+    }
+    ts.forEachChild(node, collectImportAliases)
+  }
+  collectImportAliases(sourceFile)
+
+  let addedAlias = true
+  while (addedAlias) {
+    addedAlias = false
+    function collectVarAliases(node) {
+      if (
+        ts.isVariableDeclaration(node)
+        && ts.isIdentifier(node.name)
+        && node.initializer
+        && ts.isIdentifier(node.initializer)
+        && boardRuntimeAliases.has(node.initializer.text)
+        && !boardRuntimeAliases.has(node.name.text)
+      ) {
+        boardRuntimeAliases.add(node.name.text)
+        addedAlias = true
+      }
+      ts.forEachChild(node, collectVarAliases)
+    }
+    collectVarAliases(sourceFile)
+  }
+
+  function scan(node) {
+    if (
+      ts.isPropertyAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && boardRuntimeAliases.has(node.expression.text)
+      && node.name.text.startsWith('asConcrete')
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.expression.text}.${node.name.text}`)
+    } else if (
+      ts.isElementAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && boardRuntimeAliases.has(node.expression.text)
+      && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+      && node.argumentExpression.text.startsWith('asConcrete')
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.expression.text}["${node.argumentExpression.text}"]`)
+    } else if (
+      ts.isVariableDeclaration(node)
+      && ts.isObjectBindingPattern(node.name)
+      && node.initializer
+      && ts.isIdentifier(node.initializer)
+      && boardRuntimeAliases.has(node.initializer.text)
+    ) {
+      for (const element of node.name.elements) {
+        const prop = element.propertyName ?? element.name
+        if (
+          (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
+          && prop.text.startsWith('asConcrete')
+        ) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(element.getStart(sourceFile))
+          violations.push(`${rel}:${line + 1} -> destructured ${prop.text} from ${node.initializer.text}`)
+        }
+      }
+    } else if (
+      ts.isQualifiedName(node)
+      && ts.isIdentifier(node.left)
+      && boardRuntimeAliases.has(node.left.text)
+      && node.right.text.startsWith('asConcrete')
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.left.text}.${node.right.text}`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('Legacy modules in internalLegacy.ts contain zero Stages_BoardRuntime.asConcrete* references (zero allowlist)', () => {
+  const legacyFiles = collectLegacyOnlyFilesFromBarrel()
+  assert.ok(legacyFiles.size > 300, `Expected >300 legacy-only modules in internalLegacy.ts, got ${legacyFiles.size}`)
+
+  for (const expectedLegacy of [
+    'src/baseWar/view/BwBoardTransformPanel.ts',
+    'src/baseWar/view/BwDamagePreviewPanel.ts',
+    'src/mapEditors/views/MeVisibilityPanel.ts',
+    'src/singlePlayerWar/view/SpwTopPanel.ts',
+    'src/mapEditors/views/MeTopPanel.ts',
+    'src/uiBridges/LegacyUiShell.ts',
+  ]) {
+    assert.equal(legacyFiles.has(expectedLegacy), true, `Expected legacy module in internalLegacy.ts: ${expectedLegacy}`)
+  }
+  for (const expectedBoard of [
+    'src/stages/BoardRuntime.ts',
+    'src/stages/BoardHost.ts',
+    'src/fields/FieldView.ts',
+  ]) {
+    assert.equal(legacyFiles.has(expectedBoard), false, `Board module must be excluded from legacy-only scan: ${expectedBoard}`)
+  }
+
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const scannedLegacyFiles = new Set()
+  const violations = []
+
+  for (const sourceFile of program.getSourceFiles()) {
+    if (sourceFile.isDeclarationFile) continue
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!legacyFiles.has(rel)) continue
+    scannedLegacyFiles.add(rel)
+    violations.push(...findForbiddenAsConcreteReferences(sourceFile, rel))
+  }
+
+  for (const file of listReactSourceFiles(path.join(root, 'src', 'react'))) {
+    const rel = toPosixRelative(file)
+    const scriptKind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
+    violations.push(...findForbiddenAsConcreteReferences(sourceFile, rel))
+  }
+
+  assert.equal(
+    scannedLegacyFiles.size,
+    legacyFiles.size,
+    `Expected all ${legacyFiles.size} legacy modules in TS program, scanned ${scannedLegacyFiles.size}`,
+  )
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected Stages_BoardRuntime.asConcrete* references in legacy modules:\n${violations.join('\n')}`,
+  )
+})
+
+test('findForbiddenAsConcreteReferences catches synthetic legacy casts and allows non-cast BoardRuntime lifecycle calls', () => {
+  const sampleFile = path.join(root, 'src', 'baseWar', 'view', 'SyntheticPanel.ts')
+  const goodSource = `
+import { Stages_BoardRuntime, UiBridges_BoardCameraBridge } from "../../internalLegacy.ts";
+export function ok(helper: { asConcreteCustom: (v: unknown) => unknown }, v: unknown) {
+  Stages_BoardRuntime.install();
+  Stages_BoardRuntime.uninstallForTest();
+  helper.asConcreteCustom(v);
+  UiBridges_BoardCameraBridge.rotateClockwise90();
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenAsConcreteReferences(goodSf, 'src/baseWar/view/SyntheticPanel.ts'), [])
+
+  const badSource = `
+import { Stages_BoardRuntime, Stages_BoardRuntime as BR } from "../../internalLegacy.ts";
+export function bad(v: any) {
+  Stages_BoardRuntime.asConcreteWarView(v);
+  Stages_BoardRuntime?.asConcreteFieldView?.(v);
+  Stages_BoardRuntime["asConcreteTileView"](v);
+  Stages_BoardRuntime[\`asConcreteUnitView\`](v);
+  const { asConcreteWeatherView, asConcreteCursorView: castCursor } = Stages_BoardRuntime;
+  BR.asConcreteTileMapView(v);
+  const rt = Stages_BoardRuntime;
+  rt.asConcreteUnitMapView(v);
+  type Fn = typeof Stages_BoardRuntime.asConcreteActionPlannerView;
+  return { asConcreteWeatherView, castCursor, fn: null as unknown as Fn };
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenAsConcreteReferences(badSf, 'src/baseWar/view/SyntheticPanel.ts')
+  assert.equal(badViolations.length, 9, `Expected 9 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  for (const name of [
+    'asConcreteWarView',
+    'asConcreteFieldView',
+    'asConcreteTileView',
+    'asConcreteUnitView',
+    'asConcreteWeatherView',
+    'asConcreteCursorView',
+    'asConcreteTileMapView',
+    'asConcreteUnitMapView',
+    'asConcreteActionPlannerView',
+  ]) {
+    assert.match(joined, new RegExp(name), `Expected violation mentioning ${name}`)
+  }
+})
