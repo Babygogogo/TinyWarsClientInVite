@@ -328,19 +328,19 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mpw.JoinedMpwIdArray.load:null:true'],
     },
     {
-      route: { type: 'McrRoomInfo', roomId: 11 },
+      route: { type: 'RoomInfo', roomType: 'Mcr', roomId: 11 },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mcr.RoomPlayerInfo.load:11:true'],
     },
     {
-      route: { type: 'CcrRoomInfo', roomId: 22 },
+      route: { type: 'RoomInfo', roomType: 'Ccr', roomId: 22 },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Ccr.RoomPlayerInfo.load:22:true'],
     },
     {
-      route: { type: 'MfrRoomInfo', roomId: 33 },
+      route: { type: 'RoomInfo', roomType: 'Mfr', roomId: 33 },
       expected: ['Rlw.recoverOnReconnect', 'Registry.handleReconnected', 'Mfr.RoomPlayerInfo.load:33:true'],
     },
     {
-      route: { type: 'WatchWarList' },
+      route: { type: 'WatchWar', tab: 'Ongoing' },
       expected: [
         'Rlw.recoverOnReconnect',
         'Registry.handleReconnected',

@@ -46,8 +46,8 @@ function _freezeRoute(route: AppSessions_NavigationTypes.MainRoute): AppSessions
             return Object.freeze({ type : "Login" });
         case "Lobby":
             return Object.freeze({ type : "Lobby" });
-        case "LobbyShell":
-            return Object.freeze({ type : "LobbyShell" });
+        case "LobbyMenu":
+            return Object.freeze({ type : "LobbyMenu", menu : route.menu });
         case "MultiPlayerWar":
             return route.warId !== undefined
                 ? Object.freeze({ type : "MultiPlayerWar", warId : route.warId })
@@ -70,24 +70,74 @@ function _freezeRoute(route: AppSessions_NavigationTypes.MainRoute): AppSessions
             });
         case "MpwMyWarList":
             return Object.freeze({ type : "MpwMyWarList" });
-        case "SpmWarList":
-            return Object.freeze({ type : "SpmWarList" });
+        case "MpwJoinRoomList":
+            return route.draftId !== undefined
+                ? Object.freeze({
+                    type              : "MpwJoinRoomList",
+                    preferredRoomType : route.preferredRoomType,
+                    draftId           : route.draftId,
+                })
+                : Object.freeze({
+                    type              : "MpwJoinRoomList",
+                    preferredRoomType : route.preferredRoomType,
+                });
+        case "MpwMyRoomList":
+            return Object.freeze({ type : "MpwMyRoomList" });
+        case "RoomInfo":
+            return Object.freeze({
+                type     : "RoomInfo",
+                roomType : route.roomType,
+                roomId   : route.roomId,
+            });
+        case "CreateMapList":
+            return route.draftId !== undefined
+                ? Object.freeze({
+                    type    : "CreateMapList",
+                    mode    : route.mode,
+                    draftId : route.draftId,
+                })
+                : Object.freeze({
+                    type : "CreateMapList",
+                    mode : route.mode,
+                });
+        case "CreateSettings":
+            return Object.freeze({
+                type    : "CreateSettings",
+                mode    : route.mode,
+                draftId : route.draftId,
+            });
+        case "PreviewMapList":
+            if (route.mode === "Atr") {
+                return Object.freeze({
+                    type      : "PreviewMapList",
+                    mode      : "Atr",
+                    tourneyId : route.tourneyId,
+                });
+            }
+            return Object.freeze({
+                type   : "PreviewMapList",
+                mode   : route.mode,
+                hasFog : route.hasFog,
+            });
+        case "WatchWar":
+            return route.draftId !== undefined
+                ? Object.freeze({
+                    type    : "WatchWar",
+                    tab     : route.tab,
+                    draftId : route.draftId,
+                })
+                : Object.freeze({
+                    type : "WatchWar",
+                    tab  : route.tab,
+                });
         case "RwReplayList":
             return route.draftId !== undefined
                 ? Object.freeze({ type : "RwReplayList", draftId : route.draftId })
                 : Object.freeze({ type : "RwReplayList" });
-        case "WatchWarList":
-            return Object.freeze({ type : "WatchWarList" });
-        case "McrRoomInfo":
-            return Object.freeze({ type : "McrRoomInfo", roomId : route.roomId });
-        case "CcrRoomInfo":
-            return Object.freeze({ type : "CcrRoomInfo", roomId : route.roomId });
-        case "MfrRoomInfo":
-            return Object.freeze({ type : "MfrRoomInfo", roomId : route.roomId });
-        case "MfrCreateSettings":
-            return Object.freeze({ type : "MfrCreateSettings", draftId : route.draftId });
-        case "SrrCreateMapList":
-            return Object.freeze({ type : "SrrCreateMapList" });
+        case "SpmWarList":
+            return Object.freeze({ type : "SpmWarList" });
+        case "CampaignCreateCampaigns":
+            return Object.freeze({ type : "CampaignCreateCampaigns" });
         case "CampaignCreateMaps":
             return Object.freeze({ type : "CampaignCreateMaps", campaignId : route.campaignId });
         case "RlwCampaignList":
@@ -109,14 +159,15 @@ function _areRoutesEqual(
         case "Boot":
         case "Login":
         case "Lobby":
-        case "LobbyShell":
         case "MpwMyWarList":
+        case "MpwMyRoomList":
         case "SpmWarList":
-        case "WatchWarList":
-        case "SrrCreateMapList":
+        case "CampaignCreateCampaigns":
         case "RlwCampaignList":
         case "RlwCamp":
             return true;
+        case "LobbyMenu":
+            return Object.is(a.menu, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "LobbyMenu" }>).menu);
         case "MultiPlayerWar":
             return Object.is(a.warId ?? null, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "MultiPlayerWar" }>).warId ?? null);
         case "SinglePlayerWar":
@@ -129,28 +180,74 @@ function _areRoutesEqual(
             const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "MapEditorWar" }>;
             return Object.is(a.slotIndex, other.slotIndex) && Object.is(a.isReview, other.isReview);
         }
+        case "MpwJoinRoomList": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "MpwJoinRoomList" }>;
+            return Object.is(a.preferredRoomType, other.preferredRoomType)
+                && Object.is(a.draftId ?? null, other.draftId ?? null);
+        }
+        case "RoomInfo": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "RoomInfo" }>;
+            return Object.is(a.roomType, other.roomType) && Object.is(a.roomId, other.roomId);
+        }
+        case "CreateMapList": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "CreateMapList" }>;
+            return Object.is(a.mode, other.mode) && Object.is(a.draftId ?? null, other.draftId ?? null);
+        }
+        case "CreateSettings": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "CreateSettings" }>;
+            return Object.is(a.mode, other.mode) && Object.is(a.draftId, other.draftId);
+        }
+        case "PreviewMapList": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "PreviewMapList" }>;
+            if (a.mode !== other.mode) {
+                return false;
+            }
+            if (a.mode === "Atr") {
+                return Object.is(a.tourneyId, (other as Extract<AppSessions_NavigationTypes.MainRoute, { type : "PreviewMapList"; mode : "Atr" }>).tourneyId);
+            }
+            return Object.is(a.hasFog, (other as Extract<AppSessions_NavigationTypes.MainRoute, { type : "PreviewMapList"; mode : "Mrr" | "Mmr" }>).hasFog);
+        }
+        case "WatchWar": {
+            const other = b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "WatchWar" }>;
+            return Object.is(a.tab, other.tab) && Object.is(a.draftId ?? null, other.draftId ?? null);
+        }
         case "RwReplayList":
             return Object.is(a.draftId ?? null, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "RwReplayList" }>).draftId ?? null);
-        case "McrRoomInfo":
-            return Object.is(a.roomId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "McrRoomInfo" }>).roomId);
-        case "CcrRoomInfo":
-            return Object.is(a.roomId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "CcrRoomInfo" }>).roomId);
-        case "MfrRoomInfo":
-            return Object.is(a.roomId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "MfrRoomInfo" }>).roomId);
-        case "MfrCreateSettings":
-            return Object.is(a.draftId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "MfrCreateSettings" }>).draftId);
         case "CampaignCreateMaps":
             return Object.is(a.campaignId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "CampaignCreateMaps" }>).campaignId);
     }
 }
 
+function _areStacksEqual(
+    a : readonly AppSessions_NavigationTypes.MainRoute[],
+    b : readonly AppSessions_NavigationTypes.MainRoute[],
+): boolean {
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; ++i) {
+        if (!_areRoutesEqual(a[i], b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function _collectActiveDraftIds(snapshot: AppSessions_NavigationTypes.NavigationSnapshot): Set<string> {
     const activeIds = new Set<string>();
     for (const route of snapshot.mainStack) {
-        if ((route.type === "RwReplayList") && (route.draftId)) {
-            activeIds.add(route.draftId);
-        } else if ((route.type === "MfrCreateSettings") && (route.draftId)) {
-            activeIds.add(route.draftId);
+        switch (route.type) {
+            case "MpwJoinRoomList":
+            case "CreateMapList":
+            case "CreateSettings":
+            case "WatchWar":
+            case "RwReplayList":
+                if (route.draftId) {
+                    activeIds.add(route.draftId);
+                }
+                break;
+            default:
+                break;
         }
     }
     for (const entry of snapshot.overlayStack) {
@@ -159,6 +256,105 @@ function _collectActiveDraftIds(snapshot: AppSessions_NavigationTypes.Navigation
         }
     }
     return activeIds;
+}
+
+export function isWarRoute(route: AppSessions_NavigationTypes.MainRoute): boolean {
+    switch (route.type) {
+        case "MultiPlayerWar":
+        case "SinglePlayerWar":
+        case "ReplayWar":
+        case "HalfwayReplayWar":
+        case "MapEditorWar":
+            return true;
+        case "Boot":
+        case "Login":
+        case "Lobby":
+        case "LobbyMenu":
+        case "MpwMyWarList":
+        case "MpwJoinRoomList":
+        case "MpwMyRoomList":
+        case "RoomInfo":
+        case "CreateMapList":
+        case "CreateSettings":
+        case "PreviewMapList":
+        case "WatchWar":
+        case "RwReplayList":
+        case "SpmWarList":
+        case "CampaignCreateCampaigns":
+        case "CampaignCreateMaps":
+        case "RlwCampaignList":
+        case "RlwCamp":
+            return false;
+    }
+}
+
+export function isRootRoute(route: AppSessions_NavigationTypes.MainRoute): boolean {
+    return (route.type === "Boot")
+        || (route.type === "Login")
+        || (route.type === "Lobby")
+        || isWarRoute(route);
+}
+
+export function isLobbyFullChromeRoute(route: AppSessions_NavigationTypes.MainRoute): boolean {
+    return (route.type === "Lobby") || (route.type === "LobbyMenu");
+}
+
+export function getFallbackParentRoute(route: AppSessions_NavigationTypes.MainRoute): AppSessions_NavigationTypes.MainRoute | null {
+    switch (route.type) {
+        case "Boot":
+        case "Login":
+        case "Lobby":
+        case "MultiPlayerWar":
+        case "SinglePlayerWar":
+        case "ReplayWar":
+        case "HalfwayReplayWar":
+        case "MapEditorWar":
+            return null;
+        case "LobbyMenu":
+            return route.menu === "Ww"
+                ? Object.freeze({ type : "LobbyMenu", menu : "Mcr" })
+                : Object.freeze({ type : "Lobby" });
+        case "MpwMyWarList":
+        case "MpwMyRoomList":
+        case "RwReplayList":
+            return Object.freeze({ type : "LobbyMenu", menu : "Mcr" });
+        case "MpwJoinRoomList":
+            return Object.freeze({ type : "LobbyMenu", menu : route.preferredRoomType });
+        case "RoomInfo":
+            return Object.freeze({ type : "MpwMyRoomList" });
+        case "CreateMapList":
+            return ((route.mode === "Mcr") || (route.mode === "Ccr"))
+                ? Object.freeze({ type : "LobbyMenu", menu : route.mode })
+                : Object.freeze({ type : "LobbyMenu", menu : "Spm" });
+        case "CreateSettings":
+            return route.mode === "Mfr"
+                ? Object.freeze({ type : "LobbyMenu", menu : "Mfr" })
+                : Object.freeze({ type : "CreateMapList", mode : route.mode });
+        case "PreviewMapList":
+            return Object.freeze({ type : "LobbyMenu", menu : route.mode });
+        case "WatchWar":
+            return Object.freeze({ type : "LobbyMenu", menu : "Ww" });
+        case "SpmWarList":
+        case "CampaignCreateCampaigns":
+        case "RlwCampaignList":
+            return Object.freeze({ type : "LobbyMenu", menu : "Spm" });
+        case "CampaignCreateMaps":
+            return Object.freeze({ type : "CampaignCreateCampaigns" });
+        case "RlwCamp":
+            return Object.freeze({ type : "RlwCampaignList" });
+    }
+}
+
+export function buildCanonicalStack(route: AppSessions_NavigationTypes.MainRoute): readonly AppSessions_NavigationTypes.MainRoute[] {
+    const chain: AppSessions_NavigationTypes.MainRoute[] = [_freezeRoute(route)];
+    while (true) {
+        const parent = getFallbackParentRoute(chain[chain.length - 1]);
+        if ((parent == null) || chain.some(existing => _areRoutesEqual(existing, parent))) {
+            break;
+        }
+        chain.push(parent);
+    }
+    return Object.freeze(chain.reverse());
 }
 
 function _extractDismissals(
@@ -307,15 +503,40 @@ export function popRoute(): AppSessions_NavigationTypes.NavigationSnapshot {
     return _commitAndGc(nextSnapshot, dismissals);
 }
 
-export function resetRoute(
-    route    : AppSessions_NavigationTypes.MainRoute,
+export function popOrFallback(): { readonly moved : boolean; readonly snapshot : AppSessions_NavigationTypes.NavigationSnapshot } {
+    const prev = _store.getSnapshot();
+    if (prev.mainStack.length > 1) {
+        return Object.freeze({
+            moved    : true,
+            snapshot : popRoute(),
+        });
+    }
+    const parent = getFallbackParentRoute(prev.currentRoute);
+    if (parent != null) {
+        return Object.freeze({
+            moved    : true,
+            snapshot : replaceRoute(parent),
+        });
+    }
+    return Object.freeze({
+        moved    : false,
+        snapshot : prev,
+    });
+}
+
+export function resetStack(
+    routes   : readonly AppSessions_NavigationTypes.MainRoute[],
     options? : AppSessions_NavigationTypes.RouteTransitionOptions,
 ): AppSessions_NavigationTypes.NavigationSnapshot {
+    if (routes.length === 0) {
+        throw new Error("NavigationStore.resetStack requires at least one route.");
+    }
+
     const prev = _store.getSnapshot();
-    const frozenRoute = _freezeRoute(route);
+    const frozenRoutes = routes.map(_freezeRoute);
     const isLoginReset = options?.isLoginReset === true;
     const force = options?.force === true;
-    const isStackSame = (prev.mainStack.length === 1) && _areRoutesEqual(prev.mainStack[0], frozenRoute);
+    const isStackSame = _areStacksEqual(prev.mainStack, frozenRoutes);
     const { kept, removed } = _partitionOverlays(
         prev.overlayStack,
         entry => (isLoginReset ? !entry.preserveOnLoginReset : entry.scope === "route"),
@@ -326,8 +547,8 @@ export function resetRoute(
     }
 
     const shouldReuseStack = (!force) && isStackSame;
-    const nextMainStack = shouldReuseStack ? prev.mainStack : Object.freeze([frozenRoute]);
-    const nextCurrentRoute = shouldReuseStack ? prev.currentRoute : frozenRoute;
+    const nextMainStack = shouldReuseStack ? prev.mainStack : Object.freeze(frozenRoutes);
+    const nextCurrentRoute = shouldReuseStack ? prev.currentRoute : nextMainStack[nextMainStack.length - 1];
     const dismissals = _extractDismissals(removed, isLoginReset ? "loginReset" : "routeChanged");
 
     const nextSnapshot: AppSessions_NavigationTypes.NavigationSnapshot = Object.freeze({
@@ -337,6 +558,13 @@ export function resetRoute(
         revision     : prev.revision + 1,
     });
     return _commitAndGc(nextSnapshot, dismissals);
+}
+
+export function resetRoute(
+    route    : AppSessions_NavigationTypes.MainRoute,
+    options? : AppSessions_NavigationTypes.RouteTransitionOptions,
+): AppSessions_NavigationTypes.NavigationSnapshot {
+    return resetStack([route], options);
 }
 
 export function pushOverlay(input: AppSessions_NavigationTypes.PushOverlayInput): string {

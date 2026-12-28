@@ -386,16 +386,22 @@ function _refreshActiveRouteHotResources(route: AppSessions_NavigationTypes.Main
         case "MpwMyWarList":
             void MultiPlayerWar_Model_MpwModel.JoinedMpwIdArrayResource.load(null, true);
             break;
-        case "McrRoomInfo":
-            void MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource.load(route.roomId, true);
+        case "RoomInfo":
+            switch (route.roomType) {
+                case "Mcr":
+                    void MultiCustomRoom_Model_McrModel.RoomPlayerInfoResource.load(route.roomId, true);
+                    break;
+                case "Ccr":
+                    void CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource.load(route.roomId, true);
+                    break;
+                case "Mfr":
+                    void MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource.load(route.roomId, true);
+                    break;
+                default:
+                    break;
+            }
             break;
-        case "CcrRoomInfo":
-            void CoopCustomRoom_Model_CcrModel.RoomPlayerInfoResource.load(route.roomId, true);
-            break;
-        case "MfrRoomInfo":
-            void MultiFreeRoom_Model_MfrModel.RoomPlayerInfoResource.load(route.roomId, true);
-            break;
-        case "WatchWarList":
+        case "WatchWar":
             WatchWar_Model_WwModel.WatchIncomingInfoResource.invalidateAll({ clearData : false, refetch : true });
             WatchWar_Model_WwModel.WatchOutgoingInfoResource.invalidateAll({ clearData : false, refetch : true });
             void WatchWar_Model_WwProxy.reqMpwWatchGetOngoingWarIdArray();

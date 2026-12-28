@@ -1,12 +1,22 @@
 import type {
+    AppSessions_NavigationTypes,
     AuxiliaryTypes_ChatToTarget,
     AuxiliaryTypes_GridIndex,
+    AuxiliaryTypes_RoomFilter,
+    AuxiliaryTypes_WarFilter,
     BaseWar_Model_BwTypes,
     BaseWar_Model_War,
+    CoopCustomRoom_Model_CcrRoomCreator,
     HalfwayReplayWar_Model_HrwWar,
+    MultiCustomRoom_Model_McrRoomCreator,
+    MultiFreeRoom_Model_MfrRoomCreator,
+    MultiPlayerRooms_Constants,
     MultiPlayerWar_Model_MpwWar,
     ReplayWar_Model_RwWar,
+    ReplayWar_Types,
+    SingleCustomRoom_Model_ScrWarCreator,
     SinglePlayerWars_War,
+    SingleRankRoom_Model_SrrWarCreator,
     UiBridges_AppUiBridge,
     UiBridges_WarUiBridge,
 } from "../internal.ts";
@@ -64,6 +74,56 @@ export interface KnownPanelOpenDataMap {
     LobbyBottomPanel     : void;
     LobbyPanel           : void;
     LobbyStartPanel      : void;
+
+    // Lobby Mode Main Menus (8)
+    McrMainMenuPanel : void;
+    CcrMainMenuPanel : void;
+    MfrMainMenuPanel : void;
+    MmrMainMenuPanel : void;
+    MrrMainMenuPanel : void;
+    AtrMainMenuPanel : void;
+    SpmMainMenuPanel : void;
+    WwMainMenuPanel  : void;
+
+    // Room / War / Replay Lists & Room Info (11)
+    MpwMyWarListPanel    : void;
+    MpwJoinRoomListPanel : {
+        preferredRoomType : MultiPlayerRooms_Constants.MultiPlayerRoomType;
+        filter            : AuxiliaryTypes_RoomFilter.RoomFilter | null;
+    };
+    MpwMyRoomListPanel : void;
+    McrRoomInfoPanel   : { roomId : number };
+    CcrRoomInfoPanel   : { roomId : number };
+    MfrRoomInfoPanel   : { roomId : number };
+    MmrRoomInfoPanel   : { roomId : number };
+    MrrRoomInfoPanel   : { roomId : number };
+    AtrRoomInfoPanel   : { roomId : number };
+    RwReplayListPanel  : ReplayWar_Types.ReplayListOpenData;
+    SpmWarListPanel    : void;
+
+    // Create Map List & Create Settings (9)
+    McrCreateMapListPanel  : AppSessions_NavigationTypes.CreateMapListOpenDraft;
+    CcrCreateMapListPanel  : AppSessions_NavigationTypes.CreateMapListOpenDraft;
+    ScrCreateMapListPanel  : AppSessions_NavigationTypes.CreateMapListOpenDraft;
+    SrrCreateMapListPanel  : AppSessions_NavigationTypes.CreateMapListOpenDraft;
+    McrCreateSettingsPanel : { roomCreator : MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator };
+    CcrCreateSettingsPanel : { roomCreator : CoopCustomRoom_Model_CcrRoomCreator.CcrRoomCreator };
+    MfrCreateSettingsPanel : { roomCreator : MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator };
+    ScrCreateSettingsPanel : { warCreator : SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator };
+    SrrCreateSettingsPanel : { warCreator : SingleRankRoom_Model_SrrWarCreator.SrrWarCreator };
+
+    // Preview Map List, Watch War, Campaigns & RogueLike (11)
+    MrrPreviewMapListPanel       : { hasFog : boolean };
+    MmrPreviewMapListPanel       : { hasFog : boolean };
+    AtrPreviewMapListPanel       : { tourneyId : number };
+    WwOngoingWarsPanel           : void;
+    WwMakeRequestWarsPanel       : { filter : AuxiliaryTypes_WarFilter.WarFilter | null };
+    WwHandleRequestWarsPanel     : void;
+    WwDeleteWatcherWarsPanel     : void;
+    CampaignCreateCampaignsPanel : void;
+    CampaignCreateMapsPanel      : { campaignId : number };
+    RlwCampaignListPanel         : void;
+    RlwCampPanel                 : void;
 
     // War HUD (14)
     BwBackgroundPanel    : void;

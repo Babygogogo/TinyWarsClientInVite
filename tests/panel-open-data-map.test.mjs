@@ -66,10 +66,10 @@ function createVirtualProgram(virtualFileName, virtualSource) {
     });
 }
 
-test("KnownPanelOpenDataMap declares 59 unique panel IDs, is exported from Core, and aligns with GamePanels_Dict", async () => {
+test("KnownPanelOpenDataMap declares 98 unique panel IDs, is exported from Core, and aligns with GamePanels_Dict", async () => {
     const panelIds = extractKnownPanelIdsFromAst();
-    assert.equal(panelIds.length, 59, `Expected 59 panels in KnownPanelOpenDataMap, got ${panelIds.length}`);
-    assert.equal(new Set(panelIds).size, 59, "Expected all 59 panel IDs in KnownPanelOpenDataMap to be unique");
+    assert.equal(panelIds.length, 98, `Expected 98 panels in KnownPanelOpenDataMap, got ${panelIds.length}`);
+    assert.equal(new Set(panelIds).size, 98, "Expected all 98 panel IDs in KnownPanelOpenDataMap to be unique");
 
     const loadCore = await loadInternalModules();
     const internal = await loadCore(internalFile);
@@ -157,6 +157,84 @@ UiBridges_PanelOverrideRegistry.registerOverride("LobbyPanel", {
     close() {},
 });
 
+UiBridges_PanelOverrideRegistry.registerOverride("McrMainMenuPanel", {
+    open() {},
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("MpwJoinRoomListPanel", {
+    open(data) {
+        const roomType: number = data.preferredRoomType;
+        const filter = data.filter;
+        void roomType;
+        void filter;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("McrRoomInfoPanel", {
+    open(data) {
+        const roomId: number = data.roomId;
+        void roomId;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("McrCreateMapListPanel", {
+    open(data) {
+        const usePrev: boolean = data.usePreviousFilter;
+        const usePrevPage: boolean = data.usePreviousPageIndex;
+        void usePrev;
+        void usePrevPage;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("McrCreateSettingsPanel", {
+    open(data) {
+        const creator = data.roomCreator;
+        void creator;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("ScrCreateSettingsPanel", {
+    open(data) {
+        const creator = data.warCreator;
+        void creator;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("AtrPreviewMapListPanel", {
+    open(data) {
+        const tourneyId: number = data.tourneyId;
+        void tourneyId;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("WwMakeRequestWarsPanel", {
+    open(data) {
+        const filter = data.filter;
+        void filter;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("CampaignCreateMapsPanel", {
+    open(data) {
+        const campaignId: number = data.campaignId;
+        void campaignId;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("RlwCampPanel", {
+    open() {},
+    close() {},
+});
+
 UiBridges_PanelOverrideRegistry.registerOverride("UnlistedFuturePanel", {
     open(data: { custom : number }) {
         const value: number = data.custom;
@@ -237,6 +315,30 @@ const wrongHandler: UiBridges_PanelOverrideRegistry.PanelOverrideHandler<{ wrong
     close() {},
 };
 UiBridges_PanelOverrideRegistry.registerOverride("BwBeginTurnPanel", wrongHandler);
+`,
+        },
+        {
+            name : "wrong roomId type on McrRoomInfoPanel",
+            code : `
+import { UiBridges_PanelOverrideRegistry } from "./internal.ts";
+UiBridges_PanelOverrideRegistry.registerOverride("McrRoomInfoPanel", {
+    open(data: { roomId : string }) {
+        void data;
+    },
+    close() {},
+});
+`,
+        },
+        {
+            name : "wrong creator property on ScrCreateSettingsPanel",
+            code : `
+import { UiBridges_PanelOverrideRegistry } from "./internal.ts";
+UiBridges_PanelOverrideRegistry.registerOverride("ScrCreateSettingsPanel", {
+    open(data) {
+        void data.roomCreator;
+    },
+    close() {},
+});
 `,
         },
     ];
