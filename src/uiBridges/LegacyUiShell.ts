@@ -40,6 +40,7 @@ export const LEGACY_MODAL_EXEMPT_PANEL_IDS: readonly string[] = Object.freeze([
     "LobbyBottomPanel",
     "LobbyTopRightPanel",
     "BroadcastPanel",
+    "UserLoginPanel",
 ]);
 
 type PromiseResult<T> =

@@ -13,10 +13,15 @@ import {
     type GamePanels_Types,
 } from "../internalLegacy.ts";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- PanelConfig<T> is invariant in OpenData; heterogeneous registries store mixed panel configs.
+type AnyPanelConfig = GamePanels_Types.PanelConfig<any>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- IUiPanel<T> is invariant in OpenData; heterogeneous registries store mixed legacy panels.
+type AnyUiPanel = Ui_Interfaces_IUiPanel.IUiPanel<any>;
+
 type RunningPanelEntry =
     | {
         readonly kind    : "legacy";
-        readonly panel   : Ui_Interfaces_IUiPanel.IUiPanel<any>;
+        readonly panel   : AnyUiPanel;
         readonly openSeq : number;
     }
     | {
@@ -27,10 +32,10 @@ type RunningPanelEntry =
     };
 
 const _IS_CACHE_ENABLED = true;
-const _runningEntryDict = new Map<GamePanels_Types.PanelConfig<any>, RunningPanelEntry>();
-const _configByPanelId  = new Map<string, GamePanels_Types.PanelConfig<any>>();
-const _cachedPanelDict  = new Map<GamePanels_Types.PanelConfig<any>, Ui_Interfaces_IUiPanel.IUiPanel<any>>();
-const _queueDict        = new Map<GamePanels_Types.PanelConfig<any>, (() => Promise<void>)[]>();
+const _runningEntryDict = new Map<AnyPanelConfig, RunningPanelEntry>();
+const _configByPanelId  = new Map<string, AnyPanelConfig>();
+const _cachedPanelDict  = new Map<AnyPanelConfig, AnyUiPanel>();
+const _queueDict        = new Map<AnyPanelConfig, (() => Promise<void>)[]>();
 const _yieldExemptPanelIdSet = new Set<string>();
 const _modalExemptPanelIdSet = new Set<string>();
 let _nextOverrideToken  = 0;
@@ -283,8 +288,8 @@ function _onOverrideSelfClosed<T>(config: GamePanels_Types.PanelConfig<T>, token
         _syncLegacyPanelReport();
     }
 }
-export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
-    const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
+export async function closeAllPanelsExcept(exceptions: AnyPanelConfig[] = []): Promise<void> {
+    const candidates = new Set<AnyPanelConfig>();
     for (const [config, queue] of _queueDict) {
         if ((queue.length) || (checkIsPanelOpen(config))) {
             candidates.add(config);
@@ -303,8 +308,8 @@ export async function closeAllPanelsExcept(exceptions: GamePanels_Types.PanelCon
 
     await Promise.all(promiseArray);
 }
-async function closeAllPanelsInLayerExcept(layer: Graphics_Constants.DisplayLayerId, exceptions: GamePanels_Types.PanelConfig<any>[] = []): Promise<void> {
-    const candidates = new Set<GamePanels_Types.PanelConfig<any>>();
+async function closeAllPanelsInLayerExcept(layer: Graphics_Constants.DisplayLayerId, exceptions: AnyPanelConfig[] = []): Promise<void> {
+    const candidates = new Set<AnyPanelConfig>();
     for (const [config, queue] of _queueDict) {
         if (((queue.length) || (checkIsPanelOpen(config))) && (config.layer === layer)) {
             candidates.add(config);
@@ -393,7 +398,7 @@ function addCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, panel: Ui_In
     _cachedPanelDict.set(config, panel);
 }
 
-function addToQueue<T>(config: GamePanels_Types.PanelConfig<any>, rawFunc: () => Promise<T>): Promise<T> {
+function addToQueue<T>(config: AnyPanelConfig, rawFunc: () => Promise<T>): Promise<T> {
     if (config.panelId) {
         _configByPanelId.set(config.panelId, config);
     }

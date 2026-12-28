@@ -776,6 +776,7 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     const broadcastCfg = { panelId : "BroadcastPanel", cls : FakePanel, skinName : "b.exml", layer : 3 };
     const sceneCfg = { panelId : "MpwMyRoomListPanel", cls : FakePanel, skinName : "scene.exml", layer : 8 };
     const hudBarCfg = { panelId : "MpwTopPanel", cls : FakePanel, skinName : "hud.exml", layer : 7 };
+    const loginCfg = { panelId : "UserLoginPanel", cls : FakePanel, skinName : "login.exml", layer : 7 };
     const modalCfg = { panelId : "SomeModal", cls : FakePanel, skinName : "m.exml", layer : 2 };
     const unitActionsCfg = { panelId : "BwUnitActionsPanel", cls : FakePanel, skinName : "u.exml", layer : 6 };
     await manager.openPanel(broadcastCfg, undefined);
@@ -785,6 +786,11 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel"]);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
     assert.equal(registeredLegacyModalBackHandler(), "none");
+    await manager.openPanel(loginCfg, undefined);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel", "UserLoginPanel"]);
+    assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
+    assert.equal(registeredLegacyModalBackHandler(), "none");
+    await manager.closePanel(loginCfg);
     await manager.openPanel(hudBarCfg, undefined);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["MpwMyRoomListPanel", "MpwTopPanel"]);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), []);
@@ -793,7 +799,8 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds), ["BwUnitActionsPanel", "MpwMyRoomListPanel", "MpwTopPanel", "SomeModal"]);
     assert.deepEqual(Array.from(surfaceBridge.getSnapshot().activeLegacyModalPanelIds), ["BwUnitActionsPanel", "SomeModal"]);
     assert.equal(registeredLegacyModalBackHandler(), "blocked");
-    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.length, 15);
+    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.length, 16);
+    assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("UserLoginPanel"), true);
     assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwUnitActionsPanel"), false);
     assert.equal(shell.LEGACY_MODAL_EXEMPT_PANEL_IDS.includes("BwProduceUnitPanel"), false);
 

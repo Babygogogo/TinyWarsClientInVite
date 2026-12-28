@@ -1602,6 +1602,7 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
         'LobbyBottomPanel',
         'LobbyTopRightPanel',
         'BroadcastPanel',
+        'UserLoginPanel',
       ],
     },
     'LegacyUiBridgeAdapter.install',
