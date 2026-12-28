@@ -120,7 +120,6 @@ const runtime = (async () => {
     Helpers_GameFlow: {
       gotoRlwCampPanel: () => flowEvents.push('gotoRlwCampPanel'),
       gotoRlwCampaignListPanel: () => flowEvents.push('gotoRlwCampaignListPanel'),
-      unloadAllWarsAndOpenCommonPanels: () => flowEvents.push('unloadAllWarsAndOpenCommonPanels'),
     },
     GamePanels_Dict: {
       getDict: () => panelDict,
@@ -698,15 +697,11 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       1,
       'gotoRlwCampPanel must be called exactly once after confirming level clear',
     )
-    assert.equal(
-      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
-      0,
-      'unloadAllWarsAndOpenCommonPanels must not be called for PostBattleReward',
-    )
     assert.ok(closedPanels.includes('RlwPostBattleConfirmPanel'))
     assert.equal(campPanel._getIsOpened(), true, 'RlwCampPanel must remain open during PostBattleReward')
 
-    // Verify Esc is intercepted by RlwTalentRewardPanel and blocked by RlwCampPanel while RlwTalentRewardPanel is open
+    // Verify RlwCampPanel no longer registers its own Escape handler and RlwTalentRewardPanel intercepts Esc
+    assert.equal(campPanel._escapeCallback, undefined, 'RlwCampPanel must not register a duplicate Esc handler')
     const RlwTalentRewardPanelMod = loadPanel('rogueLike/views/RlwTalentRewardPanel')
     const rewardPanel = new RlwTalentRewardPanelMod.Panel()
     rewardPanel.setPanelConfig('RlwTalentRewardPanel')
@@ -719,10 +714,6 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
     rewardPanel._escapeCallback()
     assert.equal(closedPanels.length, 0, 'RlwTalentRewardPanel Esc handler must not close the panel')
     assert.equal(flowEvents.length, 0, 'RlwTalentRewardPanel Esc handler must not navigate away')
-
-    runningPanels.add('RlwTalentRewardPanel')
-    campPanel._escapeCallback()
-    assert.equal(flowEvents.length, 0, 'RlwCampPanel Esc handler must not navigate away while RlwTalentRewardPanel is open')
 
     await campPanel.close()
 
@@ -765,11 +756,6 @@ test('Confirming level clear in RlwPostBattleConfirmPanel opens reward or summar
       1,
       'gotoRlwCampaignListPanel must be called once so RlwCampaignListPanel stays beneath RlwRunSummaryPanel',
     )
-    assert.equal(
-      flowEvents.filter(e => e === 'unloadAllWarsAndOpenCommonPanels').length,
-      0,
-      'Completed flow must route through gotoRlwCampaignListPanel rather than calling unloadAllWarsAndOpenCommonPanels directly',
-    )
 
     await campPanel.close()
   } finally {
@@ -808,8 +794,13 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
   const campCaseMatch = sceneSyncSrc.match(/case "RlwCamp": \{[\s\S]*?\}/)
   assert.ok(campCaseMatch, 'case "RlwCamp" must exist in LegacyScenePanelSync.ts')
   assert.ok(
-    campCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampPanel])'),
-    'LegacyScenePanelSync must keep RlwCampPanel as exception when closing panels',
+    campCaseMatch[0].includes('_syncLobbyCommonChromeScene(dict.RlwCampPanel, void 0)'),
+    'LegacyScenePanelSync must sync RlwCampPanel via _syncLobbyCommonChromeScene',
+  )
+  assert.ok(
+    sceneSyncSrc.includes('function _syncLobbyCommonChromeScene<T>')
+      && /dict\.LobbyTopRightPanel,\r?\n\s*targetPanel,/.test(sceneSyncSrc),
+    '_syncLobbyCommonChromeScene must keep targetPanel in closeAllPanelsExcept',
   )
 
   assert.ok(
@@ -817,8 +808,9 @@ test('RlwTalentRewardPanel and RlwPostBattleConfirmPanel use Hud0, gotoRlwCampPa
     'RlwTalentRewardPanel must register _enableKeyEscapeToClosePanel to intercept Escape',
   )
   assert.ok(
-    gameFlowSrc.includes('AppSessions_NavigationStore.resetRoute(route, { force : true })'),
-    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetRoute',
+    gameFlowSrc.includes('AppSessions_NavigationStore.resetStack(')
+      && gameFlowSrc.includes('AppSessions_NavigationStore.buildCanonicalStack(route)'),
+    '_enterLobbySubScene must route through AppSessions_NavigationStore.resetStack(buildCanonicalStack(route))',
   )
   assert.ok(
     gameFlowSrc.includes('AppSessions_ActiveWarStore.clearActiveWar()'),
@@ -841,8 +833,8 @@ test('RlwRunSummaryPanel keeps RlwCampaignListPanel open on review and handles E
   const campaignListCaseMatch = sceneSyncSrc.match(/case "RlwCampaignList": \{[\s\S]*?\}/)
   assert.ok(campaignListCaseMatch, 'case "RlwCampaignList" must exist in LegacyScenePanelSync.ts')
   assert.ok(
-    campaignListCaseMatch[0].includes('_openLobbyCommonPanels([dict.RlwCampaignListPanel])'),
-    'LegacyScenePanelSync must keep RlwCampaignListPanel as exception when closing panels',
+    campaignListCaseMatch[0].includes('_syncLobbyCommonChromeScene(dict.RlwCampaignListPanel, void 0)'),
+    'LegacyScenePanelSync must sync RlwCampaignListPanel via _syncLobbyCommonChromeScene',
   )
 
   const onReviewMatch = campaignListSrc.match(/private _onTouchedBtnReview\(\): void \{[\s\S]*?\n    \}/)

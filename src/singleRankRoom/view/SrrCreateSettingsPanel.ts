@@ -24,9 +24,7 @@ import {
     Helpers_GameFlow,
     GameModes_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
     SinglePlayerMode_Model_SpmProxy,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
@@ -67,10 +65,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "WarCreator_TemplateWarRuleIdChanged",  callback : this._onNotifySrrCreateModelTemplateWarRuleIdChanged },
             { type : "WarCreator_SaveSlotIndexChanged",             callback : this._onNotifySrrCreateWarSaveSlotChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
     }
@@ -100,13 +94,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.goBack();
     }
     private _onTouchedBtnQuickSettings(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateQuickSettingsPanel, void 0);

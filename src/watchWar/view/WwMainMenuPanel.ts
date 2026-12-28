@@ -2,13 +2,10 @@ import {
     MultiRankRoom_Model_MrrModel,
     Lobby_Model_LobbyModel,
     MultiPlayerWar_Model_MpwModel,
-    GamePanels_Manager,
+    Helpers_GameFlow,
     Tween_Executor,
-    GamePanels_Dict,
     WatchWar_Model_WwModel,
     Lang_Utils,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
     Ui_Components_UiPanel,
@@ -72,10 +69,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgUserLogout",     callback : this._onMsgUserLogout },
             { type : "LobbyBadgeUpdated", callback : this._onNotifyLobbyBadgeUpdated },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
     }
     protected override async _doApplyOpenData(): Promise<void> {
         this._updateView();
@@ -85,46 +78,31 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mrr");
     }
 
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Spm");
     }
 
     private _onTouchedBtnMakeRequest(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMakeRequestWarsPanel, { filter : null });
+        Helpers_GameFlow.openWatchWar("MakeRequest");
     }
 
     private _onTouchedBtnHandleRequest(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwHandleRequestWarsPanel, void 0);
+        Helpers_GameFlow.openWatchWar("HandleRequest");
     }
 
     private _onTouchedBtnDeleteWatcher(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwDeleteWatcherWarsPanel, void 0);
+        Helpers_GameFlow.openWatchWar("DeleteWatcher");
     }
 
     private _onTouchedBtnContinueWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwOngoingWarsPanel, void 0);
+        Helpers_GameFlow.openWatchWar("Ongoing");
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private _onNotifyLanguageChanged(): void {

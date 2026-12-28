@@ -18,6 +18,7 @@ import {
     Tween_Executor,
     MultiPlayerRooms_Constants,
     ForceSkins_Utils,
+    Helpers_GameFlow,
     Helpers_ImageSource,
     GamePanels_Dict,
     Helpers_Misc,
@@ -30,9 +31,7 @@ import {
     GamePanels_Manager,
     Cos_Utils,
     Players_Constants,
-    Sounds_SoundPlayer,
     MultiCustomRoom_Model_McrProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
@@ -101,10 +100,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgMcrExitRoom",              callback : this._onNotifyMsgMcrExitRoom },
             { type : "MsgMcrInvite",                callback : this._onNotifyMsgMcrInvite },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
     }
@@ -121,6 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateImgSkinId();
         this._updateGroupChooseReady();
         this._updateGroupButton();
+        this._updateAllPagesForTabSettings();
     }
     protected override async _onClosed(): Promise<void> {
         this._isTabInitialized = false;
@@ -133,8 +129,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Event callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnChooseCo(): Promise<void> {
@@ -377,8 +372,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const selfUserId = Helpers_Misc.getExisted(Users_Model.getSelfUserId());
         if (!data.getRoomPlayerInfo()?.getPlayerDataList()?.some(v => v.getUserId() === selfUserId)) {
-            this.closePanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+            Helpers_GameFlow.leaveRoomInfoToMyRoomList();
         } else {
             this._updateGroupButton();
             this._updateImgCo();
@@ -397,8 +391,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         if (data.getRoomStaticInfo() == null) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0019));
-            this.closePanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+            Helpers_GameFlow.leaveRoomInfoToMyRoomList();
         } else {
             this._updateCommonWarMapInfoPage();
             this._updateCommonWarBasicSettingsPage();
@@ -417,8 +410,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0016));
             }
 
-            this.closePanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+            Helpers_GameFlow.leaveRoomInfoToMyRoomList();
         }
     }
 

@@ -8,6 +8,7 @@ import {
     GamePanels_Manager,
     Tween_Executor,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Lang_Utils,
     GameModes_Constants,
     AutoTourneys_Constants,
@@ -92,12 +93,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mrr");
     }
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Spm");
     }
     private async _onTouchedBtnRegister(): Promise<void> {
         const tourneyIdArray = (await AutoTourneys_Mains_Provider.getSinglePhaseInfoArrayForPhase(AutoTourneys_Constants.PhaseId.Registration))?.map(v => v.getTourneyId());
@@ -113,16 +112,10 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
     }
     private _onTouchedBtnMyRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+        Helpers_GameFlow.openMpwMyRoomList();
     }
     private _onTouchedBtnContinueWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyWarListPanel, void 0);
+        Helpers_GameFlow.openMpwMyWarList();
     }
     private async _onTouchedBtnPreviewMaps(): Promise<void> {
         const tourneyIdArray = (await AutoTourneys_Mains_Provider.getAtPhaseInfo())?.infoArray.map(v => v.getTourneyId()) ?? [];
@@ -131,10 +124,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrPreviewMapListPanel, { tourneyId : Math.max(...tourneyIdArray) });
+        Helpers_GameFlow.openPreviewMapList({ mode : "Atr", tourneyId : Math.max(...tourneyIdArray) });
     }
     private async _onTouchedBtnTourneyInfo(): Promise<void> {
         if ((await AutoTourneys_Mains_Provider.getLastTourneyId()) == null) {

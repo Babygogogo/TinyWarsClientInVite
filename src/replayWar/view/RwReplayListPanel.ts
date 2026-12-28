@@ -24,8 +24,6 @@ import {
     Lang_Utils,
     Numbers_Utils,
     Helpers_GameFlow,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -82,10 +80,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnPrevPage,    callback : this._onTouchedBtnPrevPage },
             { ui : this._btnNextPage,    callback : this._onTouchedBtnNextPage },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listReplay.setItemRendererClass(ReplayRenderer);
@@ -136,10 +130,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
     private _onTouchedBtnSearch(): void {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RwSearchReplayPanel, {

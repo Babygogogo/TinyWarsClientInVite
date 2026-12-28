@@ -12,8 +12,6 @@ import {
     Lang_Utils,
     MultiPlayerWar_Model_MpwModel,
     NormalMap_Model_NormalMapModel,
-    Sounds_Constants,
-    Sounds_SoundPlayer,
     Timer_TimerModel,
     Tween_Executor,
     Ui_Components_UiListItemRenderer,
@@ -62,10 +60,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,        callback : this._onTouchedBtnBack },
             { ui : this._btnNextStep,    callback : this._onTouchedBtnNextStep },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listWar.setItemRendererClass(WarRenderer);
@@ -122,10 +116,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().WwMainMenuPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {

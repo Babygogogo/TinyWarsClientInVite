@@ -15,6 +15,7 @@ import {
     MultiMatchRoom_Model_MmrModel,
     Tween_Executor,
     ForceSkins_Utils,
+    Helpers_GameFlow,
     Helpers_ImageSource,
     GamePanels_Dict,
     Helpers_Misc,
@@ -27,9 +28,7 @@ import {
     Timer_TimerModel,
     MultiRankedWars_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
     MultiMatchRoom_Model_MmrProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiPanel,
@@ -99,10 +98,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgMmrSetBannedCoIdArray",            callback : this._onNotifyMsgMmrSetBannedCoIdArray },
             { type : "MsgMmrDeleteRoomByServer",            callback : this._onNotifyMsgMmrDeleteRoomByServer },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._btnBanCo.setRedVisible(true);
@@ -137,8 +132,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Event callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnBanCo(): Promise<void> {
@@ -362,8 +356,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const data = payload.msg;
         if (data.getRoomId() === this.getOpenData()?.roomId) {
             FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0019));
-            this.closePanel();
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MpwMyRoomListPanel, void 0);
+            Helpers_GameFlow.leaveRoomInfoToMyRoomList();
         }
     }
 

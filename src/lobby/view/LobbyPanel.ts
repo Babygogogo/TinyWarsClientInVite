@@ -6,6 +6,7 @@ import {
     Tween_Executor,
     GamePanels_Dict,
     Helpers_AppEnv,
+    Helpers_GameFlow,
     Lang_Utils,
     Users_Model,
     GamePanels_Manager,
@@ -103,18 +104,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnMultiPlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Mcr");
     }
 
     private _onTouchedBtnSinglePlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Spm");
     }
 
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.openLobbyMenu("Mrr");
     }
 
     private _onMsgUserLogout(): void {

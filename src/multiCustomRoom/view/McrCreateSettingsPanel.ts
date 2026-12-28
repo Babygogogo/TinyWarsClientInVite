@@ -26,9 +26,7 @@ import {
     GamePanels_Manager,
     Cos_Utils,
     Players_Constants,
-    Sounds_SoundPlayer,
     MultiCustomRoom_Model_McrProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     BootTimers_Constants,
@@ -84,10 +82,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "RoomCreator_SelfCoIdChanged",   callback : this._onNotifyMcrCreateSelfCoIdChanged },
             { type : "MsgMcrCreateRoom",           callback : this._onNotifyMsgMcrCreateRoom },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
     }
@@ -120,13 +114,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.goBack();
     }
     private _onTouchedBtnConfirm(): void {
         const openData = this.getOpenData();

@@ -11,12 +11,11 @@ import {
     Tween_Executor,
     Campaigns_Mains_Provider,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Lang_Utils,
     GameConfigs_Provider,
     Users_Model,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
@@ -55,10 +54,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "LanguageChanged",         callback : this._onNotifyLanguageChanged },
             { type : "MsgCampaignValidateWar",  callback : this._onNotifyMsgCampaignValidateWar },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listCampaign.setItemRendererClass(CampaignMapRenderer);
@@ -99,8 +94,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateCampaignsPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {

@@ -27,9 +27,7 @@ import {
     GameModes_Constants,
     GamePanels_Manager,
     Cos_Utils,
-    Sounds_SoundPlayer,
     MultiFreeRoom_Model_MfrProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     BootTimers_Constants,
@@ -85,10 +83,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "RoomCreator_SelfSkinIdChanged",   callback : this._onNotifyMfrCreateSelfSkinIdChanged },
             { type : "MsgMfrCreateRoom",                callback : this._onNotifyMsgMfrCreateRoom },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
     }
@@ -121,10 +115,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     // Callbacks.
     ////////////////////////////////////////////////////////////////////////////////////////////////////
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
     private _onTouchedBtnConfirm(): void {
         const openData = this.getOpenData();

@@ -2,9 +2,8 @@ import {
     MultiRankRoom_Model_MrrModel,
     Lobby_Model_LobbyModel,
     MultiPlayerWar_Model_MpwModel,
-    GamePanels_Manager,
+    Helpers_GameFlow,
     Tween_Executor,
-    GamePanels_Dict,
     Lang_Utils,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
@@ -96,52 +95,25 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnMultiPlayer(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mcr");
     }
     private _onTouchedBtnRanking(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+        Helpers_GameFlow.replaceLobbyMenu("Mrr");
     }
     private _onTouchedBtnCampaign(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CampaignCreateCampaignsPanel, void 0);
+        Helpers_GameFlow.openCampaignCreateCampaigns();
     }
     private _onTouchedBtnRogueLike(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwCampaignListPanel, void 0);
+        Helpers_GameFlow.openRlwCampaignList();
     }
     private _onTouchedBtnCreateWarRoom(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SrrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.openCreateMapList("Srr");
     }
     private _onTouchedBtnCreateCustomWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().ScrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.openCreateMapList("Scr");
     }
     private _onTouchedBtnContinueWar(): void {
-        this.closePanel();
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyTopPanel);
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().LobbyBottomPanel);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().SpmWarListPanel, void 0);
+        Helpers_GameFlow.openSpmWarList();
     }
 
     private _onNotifyLobbyBadgeUpdated(): void {

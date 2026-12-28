@@ -4,6 +4,7 @@ import {
     GameConfigs_Provider,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Constants, Lang_TextType,
     Lang_Utils,
@@ -93,10 +94,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",    callback : this._onNotifyLanguageChanged },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._listMap.setItemRendererClass(MapNameRenderer);
     }
@@ -142,7 +139,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonMapFilterPanel, {
             mapFilter         : this._mapFilter,
             callbackOnConfirm : mapFilter => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateMapListPanel, {
+                Helpers_GameFlow.replaceCreateMapList("Mcr", {
                     mapFilter            : mapFilter,
                     mapSorter            : _mapSorter,
                     usePreviousFilter    : false,
@@ -156,7 +153,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonChooseMapSorterPanel, {
             currentSorter     : _mapSorter,
             callbackOnConfirm : (mapSorter: AuxiliaryTypes_AuxiliaryTypes.MapSorter) => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateMapListPanel, {
+                Helpers_GameFlow.replaceCreateMapList("Mcr", {
                     mapFilter            : null,
                     mapSorter            : mapSorter,
                     usePreviousFilter    : true,
@@ -167,23 +164,19 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
         const selectedNormalMapId = this._getSelectedNormalMapId();
         if (selectedNormalMapId != null) {
-            this.closePanel();
-
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrCreateSettingsPanel, {
-                roomCreator : new MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator(
+            Helpers_GameFlow.openCreateSettings(
+                "Mcr",
+                new MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator(
                     await GameConfigs_Provider.getLatestGameConfig(),
                     Helpers_Misc.getExisted(await NormalMap_Model_NormalMapModel.getRawData(selectedNormalMapId)),
                 ),
-            });
+            );
         }
     }
 
@@ -204,13 +197,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onTouchedBtnSwitch(): Promise<void> {
         FloatText.showLang(Lang_TextType.TextType.A0936);
 
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrCreateMapListPanel, {
-            mapFilter            : null,
-            mapSorter            : null,
-            usePreviousFilter    : true,
-            usePreviousPageIndex : true,
-        });
+        Helpers_GameFlow.replaceCreateMapList("Ccr");
     }
 
     private async _onTouchedBtnPrevPage(): Promise<void> {

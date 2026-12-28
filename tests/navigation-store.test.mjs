@@ -747,7 +747,7 @@ test('LegacyScenePanelSync ignores overlay-only updates, re-syncs on force: true
     usePreviousPageIndex: true,
   }])
 
-  // CreateSettings with valid draftId opens panel across all 5 modes; missing draftId logs warn and skips.
+  // CreateSettings with valid draftId opens panel across all 5 modes; missing draftId logs warn and falls back safely.
   for (const [mode, panelName, propName] of [
     ['Mcr', 'McrCreateSettingsPanel', 'roomCreator'],
     ['Ccr', 'CcrCreateSettingsPanel', 'roomCreator'],
@@ -763,11 +763,48 @@ test('LegacyScenePanelSync ignores overlay-only updates, re-syncs on force: true
   }
   assert.equal(warnings.length, 0)
 
+  // Missing draft on CreateSettings{Mfr} falls back to LobbyMenu{Mfr}.
   calls.length = 0
-  nav.resetRoute({ type: 'CreateSettings', mode: 'Mfr', draftId: 'missing-draft' }, { force: true })
-  assert.deepEqual(calls, [])
+  nav.resetRoute({ type: 'CreateSettings', mode: 'Mfr', draftId: 'missing-mfr-draft' }, { force: true })
+  assert.deepEqual({ ...nav.getCurrentRoute() }, { type: 'LobbyMenu', menu: 'Mfr' })
+  assert.deepEqual(calls.at(-1), ['open', 'MfrMainMenuPanel', undefined])
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /missing-draft/)
+  assert.match(warnings[0], /missing-mfr-draft/)
+
+  // Missing draft on CreateSettings{Mcr} replaces with CreateMapList{Mcr} when stack has no matching parent.
+  calls.length = 0
+  nav.resetRoute({ type: 'CreateSettings', mode: 'Mcr', draftId: 'missing-mcr-draft' }, { force: true })
+  assert.deepEqual({ ...nav.getCurrentRoute() }, { type: 'CreateMapList', mode: 'Mcr' })
+  assert.deepEqual(calls.at(-1), ['open', 'McrCreateMapListPanel', {
+    mapFilter: null,
+    mapSorter: null,
+    usePreviousFilter: true,
+    usePreviousPageIndex: true,
+  }])
+  assert.equal(warnings.length, 2)
+  assert.match(warnings[1], /missing-mcr-draft/)
+
+  // Missing draft on CreateSettings{Mcr} pops cleanly when CreateMapList{Mcr} is already right beneath it.
+  nav.resetStack([
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Mcr' },
+    { type: 'CreateMapList', mode: 'Mcr' },
+  ])
+  calls.length = 0
+  nav.pushRoute({ type: 'CreateSettings', mode: 'Mcr', draftId: 'missing-mcr-pop-draft' })
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Mcr' },
+    { type: 'CreateMapList', mode: 'Mcr' },
+  ])
+  assert.deepEqual(calls.at(-1), ['open', 'McrCreateMapListPanel', {
+    mapFilter: null,
+    mapSorter: null,
+    usePreviousFilter: true,
+    usePreviousPageIndex: true,
+  }])
+  assert.equal(warnings.length, 3)
+  assert.match(warnings[2], /missing-mcr-pop-draft/)
 
   // MpwJoinRoomList, CreateMapList, and WatchWar MakeRequest resolve optional drafts or fall back to defaults.
   calls.length = 0
@@ -826,6 +863,14 @@ test('LegacyScenePanelSync maps all 23 MainRoute types (24 branches) to exact Ga
     ['open', 'LobbyTopPanel', undefined],
     ['open', 'LobbyTopRightPanel', undefined],
     ['open', target, undefined],
+  ]
+
+  const commonChrome = (target, openData) => [
+    ['closeExcept', [...lobbyCommon, target]],
+    ['open', 'BroadcastPanel', undefined],
+    ['open', 'LobbyBackgroundPanel', undefined],
+    ['open', 'LobbyTopRightPanel', undefined],
+    ['open', target, openData],
   ]
 
   const cases = [
@@ -923,333 +968,147 @@ test('LegacyScenePanelSync maps all 23 MainRoute types (24 branches) to exact Ga
     },
     {
       route: { type: 'MpwMyWarList' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MpwMyWarListPanel', undefined],
-      ],
+      expected: commonChrome('MpwMyWarListPanel', undefined),
     },
     {
       route: { type: 'MpwJoinRoomList', preferredRoomType: 'Mcr' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MpwJoinRoomListPanel', { preferredRoomType: 2, filter: null }],
-      ],
+      expected: commonChrome('MpwJoinRoomListPanel', { preferredRoomType: 2, filter: null }),
     },
     {
       route: { type: 'MpwMyRoomList' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MpwMyRoomListPanel', undefined],
-      ],
+      expected: commonChrome('MpwMyRoomListPanel', undefined),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Mcr', roomId: 101 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'McrRoomInfoPanel', { roomId: 101 }],
-      ],
+      expected: commonChrome('McrRoomInfoPanel', { roomId: 101 }),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Ccr', roomId: 202 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'CcrRoomInfoPanel', { roomId: 202 }],
-      ],
+      expected: commonChrome('CcrRoomInfoPanel', { roomId: 202 }),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Mfr', roomId: 303 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MfrRoomInfoPanel', { roomId: 303 }],
-      ],
+      expected: commonChrome('MfrRoomInfoPanel', { roomId: 303 }),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Mmr', roomId: 404 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MmrRoomInfoPanel', { roomId: 404 }],
-      ],
+      expected: commonChrome('MmrRoomInfoPanel', { roomId: 404 }),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Mrr', roomId: 505 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MrrRoomInfoPanel', { roomId: 505 }],
-      ],
+      expected: commonChrome('MrrRoomInfoPanel', { roomId: 505 }),
     },
     {
       route: { type: 'RoomInfo', roomType: 'Atr', roomId: 606 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'AtrRoomInfoPanel', { roomId: 606 }],
-      ],
+      expected: commonChrome('AtrRoomInfoPanel', { roomId: 606 }),
     },
     {
       route: { type: 'CreateMapList', mode: 'Mcr' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'McrCreateMapListPanel', {
-          mapFilter: null,
-          mapSorter: null,
-          usePreviousFilter: true,
-          usePreviousPageIndex: true,
-        }],
-      ],
+      expected: commonChrome('McrCreateMapListPanel', {
+        mapFilter: null,
+        mapSorter: null,
+        usePreviousFilter: true,
+        usePreviousPageIndex: true,
+      }),
     },
     {
       route: { type: 'CreateMapList', mode: 'Ccr' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'CcrCreateMapListPanel', {
-          mapFilter: null,
-          mapSorter: null,
-          usePreviousFilter: true,
-          usePreviousPageIndex: true,
-        }],
-      ],
+      expected: commonChrome('CcrCreateMapListPanel', {
+        mapFilter: null,
+        mapSorter: null,
+        usePreviousFilter: true,
+        usePreviousPageIndex: true,
+      }),
     },
     {
       route: { type: 'CreateMapList', mode: 'Scr' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'ScrCreateMapListPanel', {
-          mapFilter: null,
-          mapSorter: null,
-          usePreviousFilter: true,
-          usePreviousPageIndex: true,
-        }],
-      ],
+      expected: commonChrome('ScrCreateMapListPanel', {
+        mapFilter: null,
+        mapSorter: null,
+        usePreviousFilter: true,
+        usePreviousPageIndex: true,
+      }),
     },
     {
       route: { type: 'CreateMapList', mode: 'Srr' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'SrrCreateMapListPanel', {
-          mapFilter: null,
-          mapSorter: null,
-          usePreviousFilter: true,
-          usePreviousPageIndex: true,
-        }],
-      ],
+      expected: commonChrome('SrrCreateMapListPanel', {
+        mapFilter: null,
+        mapSorter: null,
+        usePreviousFilter: true,
+        usePreviousPageIndex: true,
+      }),
     },
     {
       route: { type: 'CreateSettings', mode: 'Mcr', draftId: creatorDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'McrCreateSettingsPanel', { roomCreator: fakeCreator }],
-      ],
+      expected: commonChrome('McrCreateSettingsPanel', { roomCreator: fakeCreator }),
     },
     {
       route: { type: 'CreateSettings', mode: 'Ccr', draftId: creatorDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'CcrCreateSettingsPanel', { roomCreator: fakeCreator }],
-      ],
+      expected: commonChrome('CcrCreateSettingsPanel', { roomCreator: fakeCreator }),
     },
     {
       route: { type: 'CreateSettings', mode: 'Mfr', draftId: creatorDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MfrCreateSettingsPanel', { roomCreator: fakeCreator }],
-      ],
+      expected: commonChrome('MfrCreateSettingsPanel', { roomCreator: fakeCreator }),
     },
     {
       route: { type: 'CreateSettings', mode: 'Scr', draftId: creatorDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'ScrCreateSettingsPanel', { warCreator: fakeCreator }],
-      ],
+      expected: commonChrome('ScrCreateSettingsPanel', { warCreator: fakeCreator }),
     },
     {
       route: { type: 'CreateSettings', mode: 'Srr', draftId: creatorDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'SrrCreateSettingsPanel', { warCreator: fakeCreator }],
-      ],
+      expected: commonChrome('SrrCreateSettingsPanel', { warCreator: fakeCreator }),
     },
     {
       route: { type: 'PreviewMapList', mode: 'Mrr', hasFog: true },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MrrPreviewMapListPanel', { hasFog: true }],
-      ],
+      expected: commonChrome('MrrPreviewMapListPanel', { hasFog: true }),
     },
     {
       route: { type: 'PreviewMapList', mode: 'Mmr', hasFog: false },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'MmrPreviewMapListPanel', { hasFog: false }],
-      ],
+      expected: commonChrome('MmrPreviewMapListPanel', { hasFog: false }),
     },
     {
       route: { type: 'PreviewMapList', mode: 'Atr', tourneyId: 77 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'AtrPreviewMapListPanel', { tourneyId: 77 }],
-      ],
+      expected: commonChrome('AtrPreviewMapListPanel', { tourneyId: 77 }),
     },
     {
       route: { type: 'WatchWar', tab: 'Ongoing' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'WwOngoingWarsPanel', undefined],
-      ],
+      expected: commonChrome('WwOngoingWarsPanel', undefined),
     },
     {
       route: { type: 'WatchWar', tab: 'MakeRequest' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'WwMakeRequestWarsPanel', { filter: null }],
-      ],
+      expected: commonChrome('WwMakeRequestWarsPanel', { filter: null }),
     },
     {
       route: { type: 'WatchWar', tab: 'HandleRequest' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'WwHandleRequestWarsPanel', undefined],
-      ],
+      expected: commonChrome('WwHandleRequestWarsPanel', undefined),
     },
     {
       route: { type: 'WatchWar', tab: 'DeleteWatcher' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'WwDeleteWatcherWarsPanel', undefined],
-      ],
+      expected: commonChrome('WwDeleteWatcherWarsPanel', undefined),
     },
     {
       route: { type: 'RwReplayList', draftId: replayDraftId },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'RwReplayListPanel', replayOpenData],
-      ],
+      expected: commonChrome('RwReplayListPanel', replayOpenData),
     },
     {
       route: { type: 'SpmWarList' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'SpmWarListPanel', undefined],
-      ],
+      expected: commonChrome('SpmWarListPanel', undefined),
     },
     {
       route: { type: 'CampaignCreateCampaigns' },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'CampaignCreateCampaignsPanel', undefined],
-      ],
+      expected: commonChrome('CampaignCreateCampaignsPanel', undefined),
     },
     {
       route: { type: 'CampaignCreateMaps', campaignId: 42 },
-      expected: [
-        ['closeExcept', lobbyCommon],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'CampaignCreateMapsPanel', { campaignId: 42 }],
-      ],
+      expected: commonChrome('CampaignCreateMapsPanel', { campaignId: 42 }),
     },
     {
       route: { type: 'RlwCampaignList' },
-      expected: [
-        ['closeExcept', [...lobbyCommon, 'RlwCampaignListPanel']],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'RlwCampaignListPanel', undefined],
-      ],
+      expected: commonChrome('RlwCampaignListPanel', undefined),
     },
     {
       route: { type: 'RlwCamp' },
-      expected: [
-        ['closeExcept', [...lobbyCommon, 'RlwCampPanel']],
-        ['open', 'BroadcastPanel', undefined],
-        ['open', 'LobbyBackgroundPanel', undefined],
-        ['open', 'LobbyTopRightPanel', undefined],
-        ['open', 'RlwCampPanel', undefined],
-      ],
+      expected: commonChrome('RlwCampPanel', undefined),
     },
   ]
 
@@ -1293,13 +1152,13 @@ test('LegacyScenePanelSync dispatches closeAllPanelsExcept synchronously before 
   panelManager.openPanel('CustomSubPanelB', undefined)
 
   assert.deepEqual(calls, [
-    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel']],
+    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel', 'CampaignCreateCampaignsPanel']],
     ['open', 'BroadcastPanel', undefined],
     ['open', 'LobbyBackgroundPanel', undefined],
     ['open', 'LobbyTopRightPanel', undefined],
     ['open', 'CampaignCreateCampaignsPanel', undefined],
     ['open', 'CustomSubPanelA', undefined],
-    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel']],
+    ['closeExcept', ['BroadcastPanel', 'LobbyBackgroundPanel', 'LobbyTopRightPanel', 'SpmWarListPanel']],
     ['open', 'BroadcastPanel', undefined],
     ['open', 'LobbyBackgroundPanel', undefined],
     ['open', 'LobbyTopRightPanel', undefined],
@@ -1310,5 +1169,156 @@ test('LegacyScenePanelSync dispatches closeAllPanelsExcept synchronously before 
   unsub()
   nav.resetForTest()
   activeWar.reset()
+  drafts.resetForTest()
+})
+
+function createIsolatedGameFlow() {
+  const backCalls = []
+  const bgmCalls = []
+  const noop = () => {}
+
+  const internal = {
+    AppSessions_ActiveWarStore: { clearActiveWar: noop, setActiveWar: noop, getWarInstance: () => null },
+    AppSessions_AppCore: { markEnteredLobby: noop },
+    AppSessions_NavigationBackController: {
+      requestBack: source => {
+        backCalls.push(source)
+        return 'consumed'
+      },
+    },
+    MultiPlayerWar_Model_MpwModel: { unloadWar: noop, getWar: () => null },
+    ReplayWar_Model_RwModel: { unloadWar: noop, getWar: () => null },
+    HalfwayReplayWar_Model_HrwModel: { unloadWar: noop, getWar: () => null },
+    SinglePlayerWars_ProviderForUnifiedWar: { unloadWar: noop, getWar: () => null },
+    SinglePlayerWars_ProviderForDualWars: { unloadWar: noop, getWar: () => null, getOuterWar: () => null },
+    MapEditor_Models_MeModel: { unloadWar: noop, getWar: () => null },
+    Sounds_SoundPlayer: { playBgm: code => bgmCalls.push(code) },
+    Users_Model: { getSelfSettingsBgmCodeForLobby: () => 42 },
+  }
+
+  const modules = [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['Helpers_GameFlow', 'helpers/GameFlow'],
+  ]
+  for (const [name, filename] of modules) {
+    const compiled = ts.transpileModule(
+      readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      require(specifier) {
+        if (/\/internal(?:\.ts)?$/.test(specifier)) {
+          return internal
+        }
+        return { SpmWarSaveSlotExtraData: { fromJson: v => v } }
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  return {
+    backCalls,
+    bgmCalls,
+    drafts: internal.AppSessions_SessionDraftStore,
+    nav: internal.AppSessions_NavigationStore,
+    gameFlow: internal.Helpers_GameFlow,
+  }
+}
+
+test('Helpers_GameFlow Phase 3 APIs enforce push/replace/canonical-reset/leaveRoom/goBack semantics', () => {
+  const { backCalls, bgmCalls, drafts, nav, gameFlow } = createIsolatedGameFlow()
+
+  // open* pushes onto mainStack (including Mcr -> Ww).
+  gameFlow.gotoLobby()
+  gameFlow.openLobbyMenu('Mcr')
+  gameFlow.openLobbyMenu('Ww')
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Mcr' },
+    { type: 'LobbyMenu', menu: 'Ww' },
+  ])
+
+  // Switching from LobbyMenu{Ww} to Mrr/Spm resets canonical stack to [Lobby, LobbyMenu{Mrr|Spm}].
+  gameFlow.replaceLobbyMenu('Mrr')
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Mrr' },
+  ])
+  gameFlow.replaceLobbyMenu('Mcr')
+  gameFlow.openLobbyMenu('Ww')
+  gameFlow.replaceLobbyMenu('Spm')
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Spm' },
+  ])
+
+  // openCreateSettings stores creator drafts across all 5 modes.
+  for (const mode of ['Mcr', 'Ccr', 'Mfr', 'Scr', 'Srr']) {
+    const creator = { kind: mode }
+    gameFlow.openCreateSettings(mode, creator)
+    const current = nav.getCurrentRoute()
+    assert.equal(current.type, 'CreateSettings')
+    assert.equal(current.mode, mode)
+    assert.equal(drafts.getDraft(current.draftId), creator)
+    nav.popRoute()
+  }
+
+  // goto* resets to canonical stack.
+  gameFlow.gotoRoomInfo('Mcr', 88)
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Mcr' },
+    { type: 'MpwMyRoomList' },
+    { type: 'RoomInfo', roomType: 'Mcr', roomId: 88 },
+  ])
+  gameFlow.gotoWatchWar('MakeRequest', { warId: 5 })
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })).map(r => r.type), [
+    'Lobby',
+    'LobbyMenu',
+    'LobbyMenu',
+    'WatchWar',
+  ])
+  assert.equal(nav.getMainStack()[1].menu, 'Mcr')
+  assert.equal(nav.getMainStack()[2].menu, 'Ww')
+  assert.deepEqual(drafts.getDraft(nav.getCurrentRoute().draftId), { warId: 5 })
+  gameFlow.gotoRlwCampPanel()
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Spm' },
+    { type: 'RlwCampaignList' },
+    { type: 'RlwCamp' },
+  ])
+  assert.ok(bgmCalls.includes(42))
+
+  // leaveRoomInfoToMyRoomList pops when MpwMyRoomList is underneath (preserving LobbyMenu{Ccr}).
+  nav.resetStack([
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Ccr' },
+    { type: 'MpwMyRoomList' },
+    { type: 'RoomInfo', roomType: 'Ccr', roomId: 12 },
+  ])
+  gameFlow.leaveRoomInfoToMyRoomList()
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'Lobby' },
+    { type: 'LobbyMenu', menu: 'Ccr' },
+    { type: 'MpwMyRoomList' },
+  ])
+
+  // leaveRoomInfoToMyRoomList replaces when stack has length 1.
+  nav.resetRoute({ type: 'RoomInfo', roomType: 'Mmr', roomId: 9 })
+  gameFlow.leaveRoomInfoToMyRoomList()
+  assert.deepEqual(Array.from(nav.getMainStack(), r => ({ ...r })), [
+    { type: 'MpwMyRoomList' },
+  ])
+
+  // goBack delegates to NavigationBackController.requestBack("ui").
+  assert.equal(gameFlow.goBack(), 'consumed')
+  assert.deepEqual(backCalls, ['ui'])
+
+  nav.resetForTest()
   drafts.resetForTest()
 })

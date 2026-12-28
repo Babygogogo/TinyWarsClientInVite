@@ -1,6 +1,7 @@
 import {
     AppSessions_ActiveWarStore,
     AppSessions_AppCore,
+    AppSessions_NavigationBackController,
     AppSessions_NavigationStore,
     type AppSessions_NavigationTypes,
     AppSessions_SessionDraftStore,
@@ -8,6 +9,7 @@ import {
     type AuxiliaryTypes_RoomFilter,
     type AuxiliaryTypes_WarFilter,
     type BaseWar_Model_War,
+    type CoopCustomRoom_Model_CcrRoomCreator,
     GameConfigs_Provider,
     type Geometries_Constants,
     HalfwayReplayWar_Model_HrwModel,
@@ -20,14 +22,17 @@ import {
     MapEditor_Models_MeSimModel,
     MapEditor_Models_MeWar,
     Maps_Constants,
+    type MultiCustomRoom_Model_McrRoomCreator,
     MultiFreeRoom_Model_MfrRoomCreator,
     MultiPlayerWar_Model_MpwModel,
     ReplayWar_Model_RwModel,
     type ReplayWar_Types,
     RogueLike_Constants,
     RogueLike_Utils,
+    type SingleCustomRoom_Model_ScrWarCreator,
     SinglePlayerWars_ProviderForDualWars,
     SinglePlayerWars_ProviderForUnifiedWar,
+    type SingleRankRoom_Model_SrrWarCreator,
     Sounds_SoundPlayer,
     TestWar_Model_TwWar,
     UiBridges_AppUiBridge,
@@ -299,14 +304,141 @@ export function gotoMyWarListPanel(warType: WarTypes_Constants.WarTypeId): void 
         throw Helpers_Misc.newError(`gotoMyWarListPanel() invalid warType: ${warType}.`, Utils_ClientErrorCode.ClientErrorCode.FlowManager_GotoMyWarListPanel_00);
     }
 }
-export function gotoRwReplayListPanel(openData?: ReplayWar_Types.ReplayListOpenData): void {
-    const draftId = openData != null
-        ? AppSessions_SessionDraftStore.putDraft(openData, { prefix : "rw-replay-list" })
-        : null;
-    _enterLobbySubScene({
-        type    : "RwReplayList",
+export function openLobbyMenu(menu: AppSessions_NavigationTypes.LobbyMenuId): void {
+    AppSessions_NavigationStore.pushRoute({ type : "LobbyMenu", menu : menu });
+}
+export function replaceLobbyMenu(menu: AppSessions_NavigationTypes.LobbyMenuId): void {
+    const current = AppSessions_NavigationStore.getCurrentRoute();
+    if ((menu !== "Ww") && (current.type === "LobbyMenu") && (current.menu === "Ww")) {
+        AppSessions_NavigationStore.resetStack(
+            AppSessions_NavigationStore.buildCanonicalStack({ type : "LobbyMenu", menu : menu }),
+        );
+        return;
+    }
+    AppSessions_NavigationStore.replaceRoute({ type : "LobbyMenu", menu : menu });
+}
+export function openMpwMyWarList(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "MpwMyWarList" });
+}
+export function openMpwJoinRoomList(
+    preferredRoomType : AppSessions_NavigationTypes.JoinableRoomRouteType,
+    filter?           : AuxiliaryTypes_RoomFilter.RoomFilter | null,
+): void {
+    AppSessions_NavigationStore.pushRoute(_createMpwJoinRoomListRoute(preferredRoomType, filter));
+}
+export function replaceMpwJoinRoomList(
+    preferredRoomType : AppSessions_NavigationTypes.JoinableRoomRouteType,
+    filter?           : AuxiliaryTypes_RoomFilter.RoomFilter | null,
+): void {
+    AppSessions_NavigationStore.replaceRoute(_createMpwJoinRoomListRoute(preferredRoomType, filter));
+}
+export function openMpwMyRoomList(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "MpwMyRoomList" });
+}
+export function openRoomInfo(roomType: AppSessions_NavigationTypes.RoomRouteType, roomId: number): void {
+    AppSessions_NavigationStore.pushRoute({
+        type     : "RoomInfo",
+        roomType : roomType,
+        roomId   : roomId,
+    });
+}
+export function leaveRoomInfoToMyRoomList(): void {
+    const stack = AppSessions_NavigationStore.getMainStack();
+    if ((stack.length >= 2) && (stack[stack.length - 2].type === "MpwMyRoomList")) {
+        AppSessions_NavigationStore.popRoute();
+        return;
+    }
+    AppSessions_NavigationStore.replaceRoute({ type : "MpwMyRoomList" });
+}
+export function openCreateMapList(
+    mode      : AppSessions_NavigationTypes.CreateMapListMode,
+    openData? : AppSessions_NavigationTypes.CreateMapListOpenDraft,
+): void {
+    AppSessions_NavigationStore.pushRoute(_createCreateMapListRoute(mode, openData));
+}
+export function replaceCreateMapList(
+    mode      : AppSessions_NavigationTypes.CreateMapListMode,
+    openData? : AppSessions_NavigationTypes.CreateMapListOpenDraft,
+): void {
+    AppSessions_NavigationStore.replaceRoute(_createCreateMapListRoute(mode, openData));
+}
+export function openCreateSettings(mode: "Mcr", creator: MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator): void;
+export function openCreateSettings(mode: "Ccr", creator: CoopCustomRoom_Model_CcrRoomCreator.CcrRoomCreator): void;
+export function openCreateSettings(mode: "Mfr", creator: MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator): void;
+export function openCreateSettings(mode: "Scr", creator: SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator): void;
+export function openCreateSettings(mode: "Srr", creator: SingleRankRoom_Model_SrrWarCreator.SrrWarCreator): void;
+export function openCreateSettings(
+    mode    : AppSessions_NavigationTypes.CreateSettingsMode,
+    creator :
+        | MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator
+        | CoopCustomRoom_Model_CcrRoomCreator.CcrRoomCreator
+        | MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator
+        | SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator
+        | SingleRankRoom_Model_SrrWarCreator.SrrWarCreator,
+): void {
+    const draftId = AppSessions_SessionDraftStore.putDraft(creator, { prefix : `${mode.toLowerCase()}-create` });
+    AppSessions_NavigationStore.pushRoute({
+        type    : "CreateSettings",
+        mode    : mode,
         draftId : draftId,
     });
+}
+export function openPreviewMapList(
+    params :
+        | { readonly mode : "Mrr" | "Mmr"; readonly hasFog : boolean }
+        | { readonly mode : "Atr"; readonly tourneyId : number },
+): void {
+    AppSessions_NavigationStore.pushRoute(_createPreviewMapListRoute(params));
+}
+export function replacePreviewMapList(
+    params :
+        | { readonly mode : "Mrr" | "Mmr"; readonly hasFog : boolean }
+        | { readonly mode : "Atr"; readonly tourneyId : number },
+): void {
+    AppSessions_NavigationStore.replaceRoute(_createPreviewMapListRoute(params));
+}
+export function openWatchWar(
+    tab     : AppSessions_NavigationTypes.WatchWarTabId,
+    filter? : AuxiliaryTypes_WarFilter.WarFilter | null,
+): void {
+    AppSessions_NavigationStore.pushRoute(_createWatchWarRoute(tab, filter));
+}
+export function replaceWatchWar(
+    tab     : AppSessions_NavigationTypes.WatchWarTabId,
+    filter? : AuxiliaryTypes_WarFilter.WarFilter | null,
+): void {
+    AppSessions_NavigationStore.replaceRoute(_createWatchWarRoute(tab, filter));
+}
+export function openRwReplayList(openData?: ReplayWar_Types.ReplayListOpenData): void {
+    AppSessions_NavigationStore.pushRoute(_createRwReplayListRoute(openData));
+}
+export function replaceRwReplayList(openData?: ReplayWar_Types.ReplayListOpenData): void {
+    AppSessions_NavigationStore.replaceRoute(_createRwReplayListRoute(openData));
+}
+export function openSpmWarList(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "SpmWarList" });
+}
+export function openCampaignCreateCampaigns(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "CampaignCreateCampaigns" });
+}
+export function openCampaignCreateMaps(campaignId: number): void {
+    AppSessions_NavigationStore.pushRoute({
+        type       : "CampaignCreateMaps",
+        campaignId : campaignId,
+    });
+}
+export function openRlwCampaignList(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "RlwCampaignList" });
+}
+export function openRlwCamp(): void {
+    AppSessions_NavigationStore.pushRoute({ type : "RlwCamp" });
+}
+export function goBack(): AppSessions_NavigationTypes.BackResult {
+    return AppSessions_NavigationBackController.requestBack("ui");
+}
+
+export function gotoRwReplayListPanel(openData?: ReplayWar_Types.ReplayListOpenData): void {
+    _enterLobbySubScene(_createRwReplayListRoute(openData));
 }
 export function gotoMpwMyWarList(): void {
     _gotoMpwMyWarListPanel();
@@ -321,59 +453,26 @@ export function gotoMpwJoinRoomList(
     preferredRoomType : AppSessions_NavigationTypes.JoinableRoomRouteType,
     filter?           : AuxiliaryTypes_RoomFilter.RoomFilter | null,
 ): void {
-    const draftId = filter != null
-        ? AppSessions_SessionDraftStore.putDraft(filter, { prefix : "mpw-join-room" })
-        : null;
-    _enterLobbySubScene({
-        type              : "MpwJoinRoomList",
-        preferredRoomType : preferredRoomType,
-        draftId           : draftId,
-    });
+    _enterLobbySubScene(_createMpwJoinRoomListRoute(preferredRoomType, filter));
 }
 export function gotoCreateMapList(
     mode      : AppSessions_NavigationTypes.CreateMapListMode,
     openData? : AppSessions_NavigationTypes.CreateMapListOpenDraft,
 ): void {
-    const draftId = openData != null
-        ? AppSessions_SessionDraftStore.putDraft(openData, { prefix : `${mode.toLowerCase()}-create-map` })
-        : null;
-    _enterLobbySubScene({
-        type    : "CreateMapList",
-        mode    : mode,
-        draftId : draftId,
-    });
+    _enterLobbySubScene(_createCreateMapListRoute(mode, openData));
 }
 export function gotoPreviewMapList(
     params :
         | { readonly mode : "Mrr" | "Mmr"; readonly hasFog : boolean }
         | { readonly mode : "Atr"; readonly tourneyId : number },
 ): void {
-    if (params.mode === "Atr") {
-        _enterLobbySubScene({
-            type      : "PreviewMapList",
-            mode      : "Atr",
-            tourneyId : params.tourneyId,
-        });
-        return;
-    }
-    _enterLobbySubScene({
-        type   : "PreviewMapList",
-        mode   : params.mode,
-        hasFog : params.hasFog,
-    });
+    _enterLobbySubScene(_createPreviewMapListRoute(params));
 }
 export function gotoWatchWar(
     tab     : AppSessions_NavigationTypes.WatchWarTabId,
     filter? : AuxiliaryTypes_WarFilter.WarFilter | null,
 ): void {
-    const draftId = (tab === "MakeRequest") && (filter != null)
-        ? AppSessions_SessionDraftStore.putDraft(filter, { prefix : "ww-make-request" })
-        : null;
-    _enterLobbySubScene({
-        type    : "WatchWar",
-        tab     : tab,
-        draftId : draftId,
-    });
+    _enterLobbySubScene(_createWatchWarRoute(tab, filter));
 }
 export function gotoCampaignCreateCampaigns(): void {
     _enterLobbySubScene({ type : "CampaignCreateCampaigns" });
@@ -444,9 +543,81 @@ function _unloadAllWars(): void {
     AppSessions_ActiveWarStore.clearActiveWar();
 }
 
+function _createMpwJoinRoomListRoute(
+    preferredRoomType : AppSessions_NavigationTypes.JoinableRoomRouteType,
+    filter?           : AuxiliaryTypes_RoomFilter.RoomFilter | null,
+): AppSessions_NavigationTypes.MainRoute {
+    const draftId = filter != null
+        ? AppSessions_SessionDraftStore.putDraft(filter, { prefix : "mpw-join-room" })
+        : null;
+    return {
+        type              : "MpwJoinRoomList",
+        preferredRoomType : preferredRoomType,
+        draftId           : draftId,
+    };
+}
+function _createCreateMapListRoute(
+    mode      : AppSessions_NavigationTypes.CreateMapListMode,
+    openData? : AppSessions_NavigationTypes.CreateMapListOpenDraft,
+): AppSessions_NavigationTypes.MainRoute {
+    const draftId = openData != null
+        ? AppSessions_SessionDraftStore.putDraft(openData, { prefix : `${mode.toLowerCase()}-create-map` })
+        : null;
+    return {
+        type    : "CreateMapList",
+        mode    : mode,
+        draftId : draftId,
+    };
+}
+function _createPreviewMapListRoute(
+    params :
+        | { readonly mode : "Mrr" | "Mmr"; readonly hasFog : boolean }
+        | { readonly mode : "Atr"; readonly tourneyId : number },
+): AppSessions_NavigationTypes.MainRoute {
+    if (params.mode === "Atr") {
+        return {
+            type      : "PreviewMapList",
+            mode      : "Atr",
+            tourneyId : params.tourneyId,
+        };
+    }
+    return {
+        type   : "PreviewMapList",
+        mode   : params.mode,
+        hasFog : params.hasFog,
+    };
+}
+function _createWatchWarRoute(
+    tab     : AppSessions_NavigationTypes.WatchWarTabId,
+    filter? : AuxiliaryTypes_WarFilter.WarFilter | null,
+): AppSessions_NavigationTypes.MainRoute {
+    const draftId = (tab === "MakeRequest") && (filter != null)
+        ? AppSessions_SessionDraftStore.putDraft(filter, { prefix : "ww-make-request" })
+        : null;
+    return {
+        type    : "WatchWar",
+        tab     : tab,
+        draftId : draftId,
+    };
+}
+function _createRwReplayListRoute(
+    openData?: ReplayWar_Types.ReplayListOpenData,
+): AppSessions_NavigationTypes.MainRoute {
+    const draftId = openData != null
+        ? AppSessions_SessionDraftStore.putDraft(openData, { prefix : "rw-replay-list" })
+        : null;
+    return {
+        type    : "RwReplayList",
+        draftId : draftId,
+    };
+}
+
 function _enterLobbySubScene(route: AppSessions_NavigationTypes.MainRoute): void {
     _unloadAllWars();
-    AppSessions_NavigationStore.resetRoute(route, { force : true });
+    AppSessions_NavigationStore.resetStack(
+        AppSessions_NavigationStore.buildCanonicalStack(route),
+        { force : true },
+    );
     Sounds_SoundPlayer.playBgm(Users_Model.getSelfSettingsBgmCodeForLobby());
 }
 

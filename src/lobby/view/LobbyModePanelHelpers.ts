@@ -2,6 +2,7 @@ import {
     GameModes_Constants,
     GamePanels_Dict,
     GamePanels_Manager,
+    Helpers_GameFlow,
     Lang_Constants,
     Lang_TextType,
     Lang_Utils,
@@ -36,31 +37,24 @@ export function openMultiPlayerModePanel(currentMode: GameModes_Constants.ModeId
         },
         callbackOnConfirm : mode => {
             if (currentMode !== mode) {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().McrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MfrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CcrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MmrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().MrrMainMenuPanel);
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().AtrMainMenuPanel);
-
                 switch (mode) {
                     case GameModes_Constants.ModeId.Versus:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Mcr");
                         return;
                     case GameModes_Constants.ModeId.Coop:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Ccr");
                         return;
                     case GameModes_Constants.ModeId.Free:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Mfr");
                         return;
                     case GameModes_Constants.ModeId.UnrankedMatch:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Mmr");
                         return;
                     case GameModes_Constants.ModeId.RankedMatch:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Mrr");
                         return;
                     case GameModes_Constants.ModeId.AutoTourney:
-                        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrMainMenuPanel, void 0);
+                        Helpers_GameFlow.replaceLobbyMenu("Atr");
                         return;
                 }
             }

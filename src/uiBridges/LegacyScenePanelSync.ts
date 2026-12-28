@@ -41,7 +41,7 @@ export function install(): () => void {
     return unsubscribe;
 }
 
-function _openLobbyFullChromePanels(targetPanel: GamePanels_Types.PanelConfig<void>): void {
+function _syncLobbyFullChromeScene(targetPanel: GamePanels_Types.PanelConfig<void>): void {
     const dict = GamePanels_Dict.getDict();
     GamePanels_Manager.closeAllPanelsExcept([
         dict.BroadcastPanel,
@@ -59,17 +59,35 @@ function _openLobbyFullChromePanels(targetPanel: GamePanels_Types.PanelConfig<vo
     GamePanels_Manager.openPanel(targetPanel, void 0);
 }
 
-function _openLobbyCommonPanels(extraPanelExceptions: GamePanels_Types.PanelConfig<unknown>[] = []): void {
+function _syncLobbyCommonChromeScene<T>(targetPanel: GamePanels_Types.PanelConfig<T>, openData: T): void {
     const dict = GamePanels_Dict.getDict();
     GamePanels_Manager.closeAllPanelsExcept([
         dict.BroadcastPanel,
         dict.LobbyBackgroundPanel,
         dict.LobbyTopRightPanel,
-        ...extraPanelExceptions,
+        targetPanel,
     ]);
     GamePanels_Manager.openPanel(dict.BroadcastPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyBackgroundPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyTopRightPanel, void 0);
+    GamePanels_Manager.openPanel(targetPanel, openData);
+}
+
+function _fallbackFromMissingCreateSettingsDraft(route: Extract<AppSessions_NavigationTypes.MainRoute, { type : "CreateSettings" }>): void {
+    Logger.warn(`LegacyScenePanelSync missing CreateSettings (${route.mode}) draft: ${route.draftId}`);
+    const fallbackRoute = AppSessions_NavigationStore.getFallbackParentRoute(route) ?? ({ type : "Lobby" } as const);
+    const stack = AppSessions_NavigationStore.getMainStack();
+    if (stack.length > 1) {
+        const prevRoute = stack[stack.length - 2];
+        if (
+            ((fallbackRoute.type === "LobbyMenu") && (prevRoute.type === "LobbyMenu") && (prevRoute.menu === fallbackRoute.menu))
+            || ((fallbackRoute.type === "CreateMapList") && (prevRoute.type === "CreateMapList") && (prevRoute.mode === fallbackRoute.mode))
+        ) {
+            AppSessions_NavigationStore.popRoute();
+            return;
+        }
+    }
+    AppSessions_NavigationStore.replaceRoute(fallbackRoute);
 }
 
 function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSnapshot): void {
@@ -97,34 +115,34 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
             return;
         }
         case "Lobby": {
-            _openLobbyFullChromePanels(dict.LobbyPanel);
+            _syncLobbyFullChromeScene(dict.LobbyPanel);
             return;
         }
         case "LobbyMenu": {
             switch (route.menu) {
                 case "Mcr":
-                    _openLobbyFullChromePanels(dict.McrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.McrMainMenuPanel);
                     return;
                 case "Ccr":
-                    _openLobbyFullChromePanels(dict.CcrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.CcrMainMenuPanel);
                     return;
                 case "Mfr":
-                    _openLobbyFullChromePanels(dict.MfrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.MfrMainMenuPanel);
                     return;
                 case "Mmr":
-                    _openLobbyFullChromePanels(dict.MmrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.MmrMainMenuPanel);
                     return;
                 case "Mrr":
-                    _openLobbyFullChromePanels(dict.MrrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.MrrMainMenuPanel);
                     return;
                 case "Atr":
-                    _openLobbyFullChromePanels(dict.AtrMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.AtrMainMenuPanel);
                     return;
                 case "Spm":
-                    _openLobbyFullChromePanels(dict.SpmMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.SpmMainMenuPanel);
                     return;
                 case "Ww":
-                    _openLobbyFullChromePanels(dict.WwMainMenuPanel);
+                    _syncLobbyFullChromeScene(dict.WwMainMenuPanel);
                     return;
             }
             return;
@@ -222,8 +240,7 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
             return;
         }
         case "MpwMyWarList": {
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.MpwMyWarListPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.MpwMyWarListPanel, void 0);
             return;
         }
         case "MpwJoinRoomList": {
@@ -242,38 +259,35 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                     preferredRoomType = MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr;
                     break;
             }
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.MpwJoinRoomListPanel, {
+            _syncLobbyCommonChromeScene(dict.MpwJoinRoomListPanel, {
                 preferredRoomType : preferredRoomType,
                 filter            : filter,
             });
             return;
         }
         case "MpwMyRoomList": {
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.MpwMyRoomListPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.MpwMyRoomListPanel, void 0);
             return;
         }
         case "RoomInfo": {
-            _openLobbyCommonPanels();
             switch (route.roomType) {
                 case "Mcr":
-                    GamePanels_Manager.openPanel(dict.McrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.McrRoomInfoPanel, { roomId : route.roomId });
                     return;
                 case "Ccr":
-                    GamePanels_Manager.openPanel(dict.CcrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.CcrRoomInfoPanel, { roomId : route.roomId });
                     return;
                 case "Mfr":
-                    GamePanels_Manager.openPanel(dict.MfrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.MfrRoomInfoPanel, { roomId : route.roomId });
                     return;
                 case "Mmr":
-                    GamePanels_Manager.openPanel(dict.MmrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.MmrRoomInfoPanel, { roomId : route.roomId });
                     return;
                 case "Mrr":
-                    GamePanels_Manager.openPanel(dict.MrrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.MrrRoomInfoPanel, { roomId : route.roomId });
                     return;
                 case "Atr":
-                    GamePanels_Manager.openPanel(dict.AtrRoomInfoPanel, { roomId : route.roomId });
+                    _syncLobbyCommonChromeScene(dict.AtrRoomInfoPanel, { roomId : route.roomId });
                     return;
             }
             return;
@@ -288,19 +302,18 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 usePreviousFilter    : true,
                 usePreviousPageIndex : true,
             };
-            _openLobbyCommonPanels();
             switch (route.mode) {
                 case "Mcr":
-                    GamePanels_Manager.openPanel(dict.McrCreateMapListPanel, resolvedOpenData);
+                    _syncLobbyCommonChromeScene(dict.McrCreateMapListPanel, resolvedOpenData);
                     return;
                 case "Ccr":
-                    GamePanels_Manager.openPanel(dict.CcrCreateMapListPanel, resolvedOpenData);
+                    _syncLobbyCommonChromeScene(dict.CcrCreateMapListPanel, resolvedOpenData);
                     return;
                 case "Scr":
-                    GamePanels_Manager.openPanel(dict.ScrCreateMapListPanel, resolvedOpenData);
+                    _syncLobbyCommonChromeScene(dict.ScrCreateMapListPanel, resolvedOpenData);
                     return;
                 case "Srr":
-                    GamePanels_Manager.openPanel(dict.SrrCreateMapListPanel, resolvedOpenData);
+                    _syncLobbyCommonChromeScene(dict.SrrCreateMapListPanel, resolvedOpenData);
                     return;
             }
             return;
@@ -310,105 +323,93 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 case "Mcr": {
                     const roomCreator = AppSessions_SessionDraftStore.getDraft<MultiCustomRoom_Model_McrRoomCreator.McrRoomCreator>(route.draftId);
                     if (roomCreator == null) {
-                        Logger.warn(`LegacyScenePanelSync missing McrRoomCreator draft: ${route.draftId}`);
+                        _fallbackFromMissingCreateSettingsDraft(route);
                         return;
                     }
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.McrCreateSettingsPanel, { roomCreator : roomCreator });
+                    _syncLobbyCommonChromeScene(dict.McrCreateSettingsPanel, { roomCreator : roomCreator });
                     return;
                 }
                 case "Ccr": {
                     const roomCreator = AppSessions_SessionDraftStore.getDraft<CoopCustomRoom_Model_CcrRoomCreator.CcrRoomCreator>(route.draftId);
                     if (roomCreator == null) {
-                        Logger.warn(`LegacyScenePanelSync missing CcrRoomCreator draft: ${route.draftId}`);
+                        _fallbackFromMissingCreateSettingsDraft(route);
                         return;
                     }
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.CcrCreateSettingsPanel, { roomCreator : roomCreator });
+                    _syncLobbyCommonChromeScene(dict.CcrCreateSettingsPanel, { roomCreator : roomCreator });
                     return;
                 }
                 case "Mfr": {
                     const roomCreator = AppSessions_SessionDraftStore.getDraft<MultiFreeRoom_Model_MfrRoomCreator.MfrRoomCreator>(route.draftId);
                     if (roomCreator == null) {
-                        Logger.warn(`LegacyScenePanelSync missing MfrRoomCreator draft: ${route.draftId}`);
+                        _fallbackFromMissingCreateSettingsDraft(route);
                         return;
                     }
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.MfrCreateSettingsPanel, { roomCreator : roomCreator });
+                    _syncLobbyCommonChromeScene(dict.MfrCreateSettingsPanel, { roomCreator : roomCreator });
                     return;
                 }
                 case "Scr": {
                     const warCreator = AppSessions_SessionDraftStore.getDraft<SingleCustomRoom_Model_ScrWarCreator.ScrWarCreator>(route.draftId);
                     if (warCreator == null) {
-                        Logger.warn(`LegacyScenePanelSync missing ScrWarCreator draft: ${route.draftId}`);
+                        _fallbackFromMissingCreateSettingsDraft(route);
                         return;
                     }
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.ScrCreateSettingsPanel, { warCreator : warCreator });
+                    _syncLobbyCommonChromeScene(dict.ScrCreateSettingsPanel, { warCreator : warCreator });
                     return;
                 }
                 case "Srr": {
                     const warCreator = AppSessions_SessionDraftStore.getDraft<SingleRankRoom_Model_SrrWarCreator.SrrWarCreator>(route.draftId);
                     if (warCreator == null) {
-                        Logger.warn(`LegacyScenePanelSync missing SrrWarCreator draft: ${route.draftId}`);
+                        _fallbackFromMissingCreateSettingsDraft(route);
                         return;
                     }
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.SrrCreateSettingsPanel, { warCreator : warCreator });
+                    _syncLobbyCommonChromeScene(dict.SrrCreateSettingsPanel, { warCreator : warCreator });
                     return;
                 }
             }
             return;
         }
         case "PreviewMapList": {
-            _openLobbyCommonPanels();
             if (route.mode === "Atr") {
-                GamePanels_Manager.openPanel(dict.AtrPreviewMapListPanel, { tourneyId : route.tourneyId });
+                _syncLobbyCommonChromeScene(dict.AtrPreviewMapListPanel, { tourneyId : route.tourneyId });
                 return;
             }
             if (route.mode === "Mrr") {
-                GamePanels_Manager.openPanel(dict.MrrPreviewMapListPanel, { hasFog : route.hasFog });
+                _syncLobbyCommonChromeScene(dict.MrrPreviewMapListPanel, { hasFog : route.hasFog });
                 return;
             }
-            GamePanels_Manager.openPanel(dict.MmrPreviewMapListPanel, { hasFog : route.hasFog });
+            _syncLobbyCommonChromeScene(dict.MmrPreviewMapListPanel, { hasFog : route.hasFog });
             return;
         }
         case "WatchWar": {
             switch (route.tab) {
                 case "Ongoing":
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.WwOngoingWarsPanel, void 0);
+                    _syncLobbyCommonChromeScene(dict.WwOngoingWarsPanel, void 0);
                     return;
                 case "MakeRequest": {
                     const filter = (route.draftId != null)
                         ? (AppSessions_SessionDraftStore.getDraft<AuxiliaryTypes_WarFilter.WarFilter | null>(route.draftId) ?? null)
                         : null;
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.WwMakeRequestWarsPanel, { filter : filter });
+                    _syncLobbyCommonChromeScene(dict.WwMakeRequestWarsPanel, { filter : filter });
                     return;
                 }
                 case "HandleRequest":
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.WwHandleRequestWarsPanel, void 0);
+                    _syncLobbyCommonChromeScene(dict.WwHandleRequestWarsPanel, void 0);
                     return;
                 case "DeleteWatcher":
-                    _openLobbyCommonPanels();
-                    GamePanels_Manager.openPanel(dict.WwDeleteWatcherWarsPanel, void 0);
+                    _syncLobbyCommonChromeScene(dict.WwDeleteWatcherWarsPanel, void 0);
                     return;
             }
             return;
         }
         case "SpmWarList": {
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.SpmWarListPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.SpmWarListPanel, void 0);
             return;
         }
         case "RwReplayList": {
             const openData = (route.draftId != null)
                 ? AppSessions_SessionDraftStore.getDraft<ReplayWar_Types.ReplayListOpenData>(route.draftId)
                 : undefined;
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.RwReplayListPanel, openData ?? {
+            _syncLobbyCommonChromeScene(dict.RwReplayListPanel, openData ?? {
                 filter               : null,
                 usePreviousFilter    : true,
                 usePreviousPageIndex : true,
@@ -416,23 +417,19 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
             return;
         }
         case "CampaignCreateCampaigns": {
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.CampaignCreateCampaignsPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.CampaignCreateCampaignsPanel, void 0);
             return;
         }
         case "CampaignCreateMaps": {
-            _openLobbyCommonPanels();
-            GamePanels_Manager.openPanel(dict.CampaignCreateMapsPanel, { campaignId : route.campaignId });
+            _syncLobbyCommonChromeScene(dict.CampaignCreateMapsPanel, { campaignId : route.campaignId });
             return;
         }
         case "RlwCampaignList": {
-            _openLobbyCommonPanels([dict.RlwCampaignListPanel]);
-            GamePanels_Manager.openPanel(dict.RlwCampaignListPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.RlwCampaignListPanel, void 0);
             return;
         }
         case "RlwCamp": {
-            _openLobbyCommonPanels([dict.RlwCampPanel]);
-            GamePanels_Manager.openPanel(dict.RlwCampPanel, void 0);
+            _syncLobbyCommonChromeScene(dict.RlwCampPanel, void 0);
             return;
         }
         default: {

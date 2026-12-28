@@ -20,22 +20,19 @@ import {
     MultiMatchRoom_Model_MmrModel,
     MultiRankRoom_Model_MrrModel,
     Tween_Executor,
-    GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     GameConfigs_Provider,
     NormalMap_Model_NormalMapModel,
     Users_Model,
     Lang_Utils,
     MultiPlayerRooms_Constants,
-    GamePanels_Manager,
-    Sounds_SoundPlayer,
     AutoTourneys_Rooms_Gateway,
     CoopCustomRoom_Model_CcrProxy,
     MultiCustomRoom_Model_McrProxy,
     MultiFreeRoom_Model_MfrProxy,
     MultiMatchRoom_Model_MmrProxy,
     MultiRankRoom_Model_MrrProxy,
-    Sounds_Constants,
     FloatText,
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
@@ -108,10 +105,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,        callback : this._onTouchedBtnBack },
             { ui : this._btnNextStep,    callback : this._onTouchedBtnNextStep },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listRoom.setItemRendererClass(RoomRenderer);
@@ -372,10 +365,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private async _onTouchedBtnNextStep(): Promise<void> {
@@ -386,7 +376,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const roomId    = selectedData.roomId;
         const roomType  = selectedData.roomType;
-        this.closePanel();
 
         if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Atr) {
             const roomInfo = await AutoTourneys_Rooms_Provider.getRoomInfo(roomId);
@@ -394,25 +383,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             } else {
                 (await AutoTourneys_Rooms_Provider.getSelfSettings(roomId))?.resetData(roomInfo);
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().AtrRoomInfoPanel, {
-                    roomId : roomId,
-                });
+                Helpers_GameFlow.openRoomInfo("Atr", roomId);
             }
 
         } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Ccr) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CcrRoomInfoPanel, {
-                roomId : roomId,
-            });
+            Helpers_GameFlow.openRoomInfo("Ccr", roomId);
 
         } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mcr) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().McrRoomInfoPanel, {
-                roomId : roomId,
-            });
+            Helpers_GameFlow.openRoomInfo("Mcr", roomId);
 
         } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mfr) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MfrRoomInfoPanel, {
-                roomId : roomId,
-            });
+            Helpers_GameFlow.openRoomInfo("Mfr", roomId);
 
         } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mmr) {
             const roomInfo = await MultiMatchRoom_Model_MmrModel.getRoomInfo(roomId);
@@ -420,9 +401,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             } else {
                 (await MultiMatchRoom_Model_MmrModel.getSelfSettings(roomId))?.resetData(roomInfo);
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrRoomInfoPanel, {
-                    roomId : roomId,
-                });
+                Helpers_GameFlow.openRoomInfo("Mmr", roomId);
             }
 
         } else if (roomType === MultiPlayerRooms_Constants.MultiPlayerRoomType.Mrr) {
@@ -431,9 +410,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
                 FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
             } else {
                 (await MultiRankRoom_Model_MrrModel.getSelfSettings(roomId))?.resetData(roomInfo);
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MrrRoomInfoPanel, {
-                    roomId : roomId,
-                });
+                Helpers_GameFlow.openRoomInfo("Mrr", roomId);
             }
         }
     }

@@ -20,13 +20,12 @@ import {
     Tween_Executor,
     NormalMap_Model_NormalMapModel,
     GamePanels_Dict,
+    Helpers_GameFlow,
     Helpers_Misc,
     Lang_Utils,
     GameConfigs_Provider,
     GameModes_Constants,
     GamePanels_Manager,
-    Sounds_SoundPlayer,
-    Sounds_Constants,
     Lang_Constants, Lang_TextType,
     Turns_Constants,
     Ui_Components_UiListItemRenderer,
@@ -71,10 +70,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { ui : this._btnBack,        callback : this._onTouchedBtnBack },
             { ui : this._btnSwitch,      callback : this._onTouchedBtnSwitch },
         ]);
-        this._enableKeyEscapeToClosePanel(() => {
-            Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonCancel01);
-            this._onTouchedBtnBack();
-        });
 
         this._tabSettings.setBarItemRenderer(TabItemRenderer);
         this._listMap.setItemRendererClass(MapNameRenderer);
@@ -122,16 +117,15 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrBanMapPanel, void 0);
     }
     private _onTouchedBtnBack(): void {
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrMainMenuPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyTopPanel, void 0);
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().LobbyBottomPanel, void 0);
+        Helpers_GameFlow.goBack();
     }
 
     private _onTouchedBtnSwitch(): void {
         const hasFog = this.getOpenData()?.hasFog;
-        this.closePanel();
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().MmrPreviewMapListPanel, { hasFog : !hasFog });
+        Helpers_GameFlow.replacePreviewMapList({
+            mode   : "Mmr",
+            hasFog : !hasFog,
+        });
     }
 
     ////////////////////////////////////////////////////////////////////////////////
