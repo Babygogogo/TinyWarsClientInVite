@@ -75,7 +75,7 @@ export class RequestingPlayerDeleteUnit implements ActionPlanners_States_IState.
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerDeleteUnit);
 
             actionPlanner.updateView();
-            SinglePlayerWars_LocalGateway.reqPlayerDeleteUnit(war, gridIndex);
+            void SinglePlayerWars_LocalGateway.reqPlayerDeleteUnit(war, gridIndex);
         }
     }
 }

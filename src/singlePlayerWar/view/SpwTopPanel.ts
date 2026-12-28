@@ -10,7 +10,6 @@ import {
     ForceSkins_Utils,
     GamePanels_Dict,
     GamePanels_Manager,
-    Geometries_Utils_BoardViewTransform,
     Graphics_Constants,
     Helpers_GameFlow,
     Helpers_ImageSource,
@@ -114,12 +113,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MsgChatUpdateReadProgress",       callback : this._onNotifyMsgChatUpdateReadProgress },
             { type : "MsgChatGetAllMessages",           callback : this._onNotifyMsgChatGetAllMessages },
             { type : "MsgChatAddMessage",               callback : this._onNotifyMsgChatAddMessage },
-            { type : "MsgSpmCreateSfw",                 callback : this._onNotifyMsgSpmCreateSfw },
-            { type : "MsgSpmSaveScw",                   callback : this._onNotifyMsgSpmSaveScw },
-            { type : "MsgSpmSaveSfw",                   callback : this._onNotifyMsgSpmSaveSfw },
-            { type : "MsgSpmSaveSrw",                   callback : this._onNotifyMsgSpmSaveSrw },
-            { type : "MsgCampaignSaveWar",              callback : this._onNotifyMsgCampaignSaveWar },
-            { type : "MsgRlwSaveWar",                   callback : this._onNotifyMsgRlwSaveWar },
         ]);
         this._setUiListenerArray([
             { ui : this._btnWeather,         callback : this._onTouchedBtnWeather },
@@ -200,43 +193,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
     private _onNotifyMsgChatAddMessage(): void {
         this._updateBtnChat();
-    }
-
-    private _onNotifyMsgSpmCreateSfw(payload: Notifications_Mapping.Mapping["MsgSpmCreateSfw"]): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-
-        const war = this.getOpenData()?.war;
-        if (war == null) {
-            return;
-        }
-
-        const data = payload.msg;
-        if (war.getSaveSlotIndex() == null) {
-            war.setSaveSlotIndex(Helpers_Misc.getExisted(data.getSlotIndex()));
-            const warView = war.getView();
-            if (warView != null) {
-                Geometries_Utils_BoardViewTransform.saveBoardViewTransformId(war, warView.getBoardViewTransformId());
-            }
-
-            if (war.getSaveSlotExtraData() == null) {
-                war.setSaveSlotExtraData(data.getExtraData() ?? null);
-            }
-        }
-    }
-    private _onNotifyMsgSpmSaveScw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
-    }
-    private _onNotifyMsgSpmSaveSfw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
-    }
-    private _onNotifyMsgSpmSaveSrw(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
-    }
-    private _onNotifyMsgCampaignSaveWar(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
-    }
-    private _onNotifyMsgRlwSaveWar(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0073));
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////

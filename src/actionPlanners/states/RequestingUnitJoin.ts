@@ -73,7 +73,7 @@ export class RequestingUnitJoin implements ActionPlanners_States_IState.IState {
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitJoin);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitJoin(
+            void SinglePlayerWars_LocalGateway.reqUnitJoin(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

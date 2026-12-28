@@ -62,7 +62,7 @@ export class RequestingUnitCrushUnit implements ActionPlanners_States_IState.ISt
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitCrushUnit);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitCrushUnit(
+            void SinglePlayerWars_LocalGateway.reqUnitCrushUnit(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

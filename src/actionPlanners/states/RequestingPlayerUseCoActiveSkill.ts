@@ -77,7 +77,7 @@ export class RequestingPlayerUseCoActiveSkill implements ActionPlanners_States_I
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerUseCoActiveSkill);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqPlayerUseCoActiveSkill({
+            void SinglePlayerWars_LocalGateway.reqPlayerUseCoActiveSkill({
                 war                  : war,
                 skillType            : coSkillTypeId,
                 targetGridIndexArray : targetGridIndexArray,

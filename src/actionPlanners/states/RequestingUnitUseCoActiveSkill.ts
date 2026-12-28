@@ -81,7 +81,7 @@ export class RequestingUnitUseCoActiveSkill implements ActionPlanners_States_ISt
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitUseCoActiveSkill);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitUseCoActiveSkill({
+            void SinglePlayerWars_LocalGateway.reqUnitUseCoActiveSkill({
                 war                  : war,
                 skillType            : coSkillTypeId,
                 path                 : actionPlanner.generateProtoMovePath(),

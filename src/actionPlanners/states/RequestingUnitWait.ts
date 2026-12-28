@@ -73,7 +73,7 @@ export class RequestingUnitWait implements ActionPlanners_States_IState.IState {
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitWait);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitWait(
+            void SinglePlayerWars_LocalGateway.reqUnitWait(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

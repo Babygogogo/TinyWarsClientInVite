@@ -63,7 +63,7 @@ export class RequestingUnitLaunchSilo implements ActionPlanners_States_IState.IS
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitLaunchSilo);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitLaunchSilo({
+            void SinglePlayerWars_LocalGateway.reqUnitLaunchSilo({
                 war             : war,
                 path            : actionPlanner.generateProtoMovePath(),
                 launchUnitId    : actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

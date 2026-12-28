@@ -85,7 +85,7 @@ export class RequestingUnitDrop implements ActionPlanners_States_IState.IState {
                 destinations.push(new AuxiliaryTypes_DropDestination.DropDestination(data.destination, data.unit.getUnitId()));
             }
 
-            SinglePlayerWars_LocalGateway.reqUnitDrop({
+            void SinglePlayerWars_LocalGateway.reqUnitDrop({
                 war              : war,
                 path             : actionPlanner.generateProtoMovePath(),
                 launchUnitId     : actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,
@@ -134,7 +134,7 @@ export class RequestingUnitDrop implements ActionPlanners_States_IState.IState {
             }
 
             const unit = actionPlanner.getFocusUnitLoaded();
-            SinglePlayerWars_LocalGateway.reqUnitDrop({
+            void SinglePlayerWars_LocalGateway.reqUnitDrop({
                 war              : war,
                 path             : actionPlanner.generateProtoMovePath(),
                 launchUnitId     : unit?.getUnitId() ?? null,

@@ -2,7 +2,6 @@ import {
     type AuxiliaryTypes_AuxiliaryTypes,
     type MapEditor_Models_MeTypes,
     type MapEditor_Models_MeWar,
-    type Notifications_Mapping,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
     type Ui_Interfaces_IUiLabel,
@@ -16,7 +15,6 @@ import {
     GamePanels_Manager,
     Helpers_Collection,
     Helpers_Compatibility,
-    Helpers_GameFlow,
     Helpers_Misc,
     Lang_TextType,
     Lang_Utils,
@@ -38,8 +36,6 @@ import {
     Units_UnitView,
     Units_UnitViewPool,
     Users_Model,
-    Utils_ClientErrorCode,
-    WarTypes_Constants,
 } from "../../internalLegacy.ts";
 
 const MaxLengthForListRecent = 30;
@@ -131,11 +127,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             { type : "MeRealTimeAdjustChanged",             callback : this._onNotifyMeRealTimeAdjustChanged },
             { type : "BwCursorGridIndexChanged",            callback : this._onNotifyBwCursorGridIndexChanged },
             { type : "BwTileHasLocationIdSet",              callback : this._onNotifyBwTileLocationFlatSet },
-            { type : "MsgMeSubmitNormalMap",                callback : this._onNotifyMsgMeSubmitNormalMap },
-            { type : "MsgMmReviewMap",                      callback : this._onNotifyMsgMmReviewMap },
-            { type : "MsgMeDeleteSlot",                     callback : this._onNotifyMsgMeDeleteSlot },
-            { type : "MsgCmSetCampaignMapRawData",          callback : this._onNotifyMsgCmSetCampaignMapRawData },
-            { type : "MsgRmSetLevelMapRawData",             callback : this._onNotifyMsgRmSetLevelMapRawData },
         ]);
         this._setUiListenerArray([
             { ui : this._groupModePreview,               callback : this._onTouchedGroupModePreview },
@@ -348,41 +339,6 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private _onNotifyBwTileLocationFlatSet(): void {
         this._updateLabelLocation();
         this._updateLabelMouseHover();
-    }
-    private _onNotifyMsgMeSubmitNormalMap(payload: Notifications_Mapping.Mapping["MsgMeSubmitNormalMap"]): void {
-        const data = payload.msg;
-        if (!data.getNeedReview()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0085));
-        } else {
-            const errorCode = data.getMapRawDataErrorCode();
-            if (errorCode) {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0197));
-                FloatText.show(Lang_Utils.getErrorText(errorCode as Utils_ClientErrorCode.ClientErrorCode));
-            } else {
-                FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0244));
-            }
-        }
-
-        this._getWar().setIsMapModified(false);
-    }
-    private _onNotifyMsgMmReviewMap(payload: Notifications_Mapping.Mapping["MsgMmReviewMap"]): void {
-        const data = payload.msg;
-        if (data.getIsAccept()) {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0092));
-        } else {
-            FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0093));
-        }
-        Helpers_GameFlow.gotoLobby();
-    }
-    private _onNotifyMsgMeDeleteSlot(): void {
-        FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.A0081));
-        Helpers_GameFlow.gotoMyWarListPanel(WarTypes_Constants.WarTypeId.Me);
-    }
-    private _onNotifyMsgCmSetCampaignMapRawData(): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
-    }
-    private _onNotifyMsgRmSetLevelMapRawData(): void {
-        FloatText.showLang(Lang_TextType.TextType.OperationSucceeded);
     }
 
     private _onTouchedGroupModePreview(): void {

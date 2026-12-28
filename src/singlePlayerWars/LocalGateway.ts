@@ -8,8 +8,8 @@ import {
 import type { MovePath } from "../proto/schema/CommonProto/Structure/MovePath.ts";
 import { WoContainer } from "../proto/schema/CommonProto/WarOperation/WoContainer.ts";
 
-export function reqPlayerDeleteUnit(war: SinglePlayerWars_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqPlayerDeleteUnit(war: SinglePlayerWars_War.War, gridIndex: AuxiliaryTypes_GridIndex.GridIndex): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId        : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerDeleteUnit : {
             gridIndex : gridIndex.toProto().toJson(),
@@ -17,8 +17,8 @@ export function reqPlayerDeleteUnit(war: SinglePlayerWars_War.War, gridIndex: Au
     }));
 }
 
-export function reqPlayerEndTurn(war: SinglePlayerWars_War.War): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqPlayerEndTurn(war: SinglePlayerWars_War.War): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId     : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerEndTurn : {},
     }));
@@ -29,8 +29,8 @@ export function reqPlayerProduceUnit({ war, gridIndex, unitType, unitHp }: {
     gridIndex   : AuxiliaryTypes_GridIndex.GridIndex;
     unitType    : number;
     unitHp      : number;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId         : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerProduceUnit : {
             gridIndex : gridIndex.toProto().toJson(),
@@ -44,8 +44,8 @@ export function reqPlayerUseCoActiveSkill({ war, skillType, targetGridIndexArray
     war                     : SinglePlayerWars_War.War;
     skillType               : CoSkills_Constants.SkillTypeId;
     targetGridIndexArray    : AuxiliaryTypes_GridIndex.GridIndex[] | null;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId        : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerUseCoSkill : {
             skillType            : skillType,
@@ -54,8 +54,8 @@ export function reqPlayerUseCoActiveSkill({ war, skillType, targetGridIndexArray
     }));
 }
 
-export function reqPlayerVoteForDraw(war: SinglePlayerWars_War.War, playerIndex: number, isAgree: boolean): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqPlayerVoteForDraw(war: SinglePlayerWars_War.War, playerIndex: number, isAgree: boolean): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId         : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerVoteForDraw : {
             playerIndex : playerIndex,
@@ -64,8 +64,8 @@ export function reqPlayerVoteForDraw(war: SinglePlayerWars_War.War, playerIndex:
     }));
 }
 
-export function reqPlayerSurrender(war: SinglePlayerWars_War.War, playerIndex: number): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqPlayerSurrender(war: SinglePlayerWars_War.War, playerIndex: number): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId       : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoPlayerSurrender : {
             playerIndex : playerIndex,
@@ -94,8 +94,8 @@ export function reqUnitAttackUnit({ war, path, launchUnitId, targetGridIndex }: 
     path            : MovePath;
     launchUnitId    : number | null;
     targetGridIndex : AuxiliaryTypes_GridIndex.GridIndex;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitAttackUnit : {
             path            : path.toJson(),
@@ -110,8 +110,8 @@ export function reqUnitAttackTile({ war, path, launchUnitId, targetGridIndex }: 
     path            : MovePath;
     launchUnitId    : number | null;
     targetGridIndex : AuxiliaryTypes_GridIndex.GridIndex;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitAttackTile : {
             path            : path.toJson(),
@@ -121,8 +121,8 @@ export function reqUnitAttackTile({ war, path, launchUnitId, targetGridIndex }: 
     }));
 }
 
-export function reqUnitBeLoaded(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitBeLoaded(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId    : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitBeLoaded : {
             path         : path.toJson(),
@@ -131,8 +131,8 @@ export function reqUnitBeLoaded(war: SinglePlayerWars_War.War, path: MovePath, l
     }));
 }
 
-export function reqUnitBuildTile(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitBuildTile(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId     : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitBuildTile : {
             path         : path.toJson(),
@@ -141,8 +141,8 @@ export function reqUnitBuildTile(war: SinglePlayerWars_War.War, path: MovePath, 
     }));
 }
 
-export function reqUnitCaptureTile(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitCaptureTile(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId       : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitCaptureTile : {
             path         : path.toJson(),
@@ -151,8 +151,8 @@ export function reqUnitCaptureTile(war: SinglePlayerWars_War.War, path: MovePath
     }));
 }
 
-export function reqUnitCrushUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null, targetGridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitCrushUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null, targetGridIndex: AuxiliaryTypes_GridIndex.GridIndex): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId     : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitCrushUnit : {
             path            : path.toJson(),
@@ -162,8 +162,8 @@ export function reqUnitCrushUnit(war: SinglePlayerWars_War.War, path: MovePath, 
     }));
 }
 
-export function reqUnitDive(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitDive(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitDive  : {
             path         : path.toJson(),
@@ -177,8 +177,8 @@ export function reqUnitDrop({ war, path, launchUnitId, dropDestinations }: {
     path            : MovePath;
     launchUnitId    : number | null;
     dropDestinations: AuxiliaryTypes_DropDestination.DropDestination[];
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId    : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitDropUnit : {
             path             : path.toJson(),
@@ -188,8 +188,8 @@ export function reqUnitDrop({ war, path, launchUnitId, dropDestinations }: {
     }));
 }
 
-export function reqUnitJoin(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitJoin(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId    : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitJoinUnit : {
             path         : path.toJson(),
@@ -203,8 +203,8 @@ export function reqUnitLaunchFlare({ war, path, launchUnitId, targetGridIndex }:
     path            : MovePath;
     launchUnitId    : number | null;
     targetGridIndex : AuxiliaryTypes_GridIndex.GridIndex;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId       : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitLaunchFlare : {
             path            : path.toJson(),
@@ -219,8 +219,8 @@ export function reqUnitLaunchSilo({ war, path, launchUnitId, targetGridIndex }: 
     path            : MovePath;
     launchUnitId    : number | null;
     targetGridIndex : AuxiliaryTypes_GridIndex.GridIndex;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitLaunchSilo : {
             path            : path.toJson(),
@@ -230,8 +230,8 @@ export function reqUnitLaunchSilo({ war, path, launchUnitId, targetGridIndex }: 
     }));
 }
 
-export function reqUnitBoardedByCo(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitBoardedByCo(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId       : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitBoardedByCo : {
             path         : path.toJson(),
@@ -240,8 +240,8 @@ export function reqUnitBoardedByCo(war: SinglePlayerWars_War.War, path: MovePath
     }));
 }
 
-export function reqUnitProduceUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitProduceUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId       : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitProduceUnit : {
             path         : path.toJson(),
@@ -250,8 +250,8 @@ export function reqUnitProduceUnit(war: SinglePlayerWars_War.War, path: MovePath
     }));
 }
 
-export function reqUnitRepairUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null, targetGridIndex: AuxiliaryTypes_GridIndex.GridIndex): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitRepairUnit(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null, targetGridIndex: AuxiliaryTypes_GridIndex.GridIndex): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitRepairUnit : {
             path            : path.toJson(),
@@ -261,8 +261,8 @@ export function reqUnitRepairUnit(war: SinglePlayerWars_War.War, path: MovePath,
     }));
 }
 
-export function reqUnitSelfDetonate(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitSelfDetonate(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId        : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitSelfDetonate : {
             path         : path.toJson(),
@@ -271,8 +271,8 @@ export function reqUnitSelfDetonate(war: SinglePlayerWars_War.War, path: MovePat
     }));
 }
 
-export function reqUnitSupply(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitSupply(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitSupplyUnit : {
             path         : path.toJson(),
@@ -281,8 +281,8 @@ export function reqUnitSupply(war: SinglePlayerWars_War.War, path: MovePath, lau
     }));
 }
 
-export function reqUnitSurface(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitSurface(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId   : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitSurface : {
             path         : path.toJson(),
@@ -297,8 +297,8 @@ export function reqUnitUseCoActiveSkill({ war, skillType, path, launchUnitId, ta
     path                    : MovePath;
     launchUnitId            : number | null;
     targetGridIndexArray    : AuxiliaryTypes_GridIndex.GridIndex[] | null;
-}): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+}): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId      : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitUseCoSkill : {
             skillType            : skillType,
@@ -309,8 +309,8 @@ export function reqUnitUseCoActiveSkill({ war, skillType, path, launchUnitId, ta
     }));
 }
 
-export function reqUnitWait(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): void {
-    WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
+export function reqUnitWait(war: SinglePlayerWars_War.War, path: MovePath, launchUnitId: number | null): Promise<void> {
+    return WarOperations_AutoWarOpManager.handlePlayerOpAndAutoOps(war, WoContainer.fromJson({
         operationId : war.getExecutedOperationManager().getExecutedOperationsCount(),
         WoUnitWait  : {
             path         : path.toJson(),

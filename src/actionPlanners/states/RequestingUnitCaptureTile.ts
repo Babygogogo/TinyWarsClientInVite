@@ -73,7 +73,7 @@ export class RequestingUnitCaptureTile implements ActionPlanners_States_IState.I
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitCaptureTile);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitCaptureTile(
+            void SinglePlayerWars_LocalGateway.reqUnitCaptureTile(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

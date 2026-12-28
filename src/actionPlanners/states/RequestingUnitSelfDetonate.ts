@@ -73,7 +73,7 @@ export class RequestingUnitSelfDetonate implements ActionPlanners_States_IState.
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitSelfDetonate);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitSelfDetonate(
+            void SinglePlayerWars_LocalGateway.reqUnitSelfDetonate(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

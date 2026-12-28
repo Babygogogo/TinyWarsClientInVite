@@ -73,7 +73,7 @@ export class RequestingUnitSupply implements ActionPlanners_States_IState.IState
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitSupply);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitSupply(
+            void SinglePlayerWars_LocalGateway.reqUnitSupply(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

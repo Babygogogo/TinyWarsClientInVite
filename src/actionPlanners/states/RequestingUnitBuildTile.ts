@@ -73,7 +73,7 @@ export class RequestingUnitBuildTile implements ActionPlanners_States_IState.ISt
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitBuildTile);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitBuildTile(
+            void SinglePlayerWars_LocalGateway.reqUnitBuildTile(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

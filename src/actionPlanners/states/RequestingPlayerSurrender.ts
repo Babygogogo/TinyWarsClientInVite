@@ -70,7 +70,7 @@ export class RequestingPlayerSurrender implements ActionPlanners_States_IState.I
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingPlayerSurrender);
 
             actionPlanner.updateView();
-            SinglePlayerWars_LocalGateway.reqPlayerSurrender(war, playerIndex);
+            void SinglePlayerWars_LocalGateway.reqPlayerSurrender(war, playerIndex);
         }
     }
 }

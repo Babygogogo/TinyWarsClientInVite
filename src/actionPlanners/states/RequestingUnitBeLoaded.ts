@@ -73,7 +73,7 @@ export class RequestingUnitBeLoaded implements ActionPlanners_States_IState.ISta
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitBeLoaded);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitBeLoaded(
+            void SinglePlayerWars_LocalGateway.reqUnitBeLoaded(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

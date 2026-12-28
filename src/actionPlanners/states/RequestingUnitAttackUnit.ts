@@ -67,7 +67,7 @@ export class RequestingUnitAttackUnit implements ActionPlanners_States_IState.IS
             actionPlanner.updateView();
             Sounds_SoundPlayer.playShortSfx(Sounds_Constants.ShortSfxCode.CursorConfirm01);
 
-            SinglePlayerWars_LocalGateway.reqUnitAttackUnit({
+            void SinglePlayerWars_LocalGateway.reqUnitAttackUnit({
                 war             : war,
                 path            : actionPlanner.generateProtoMovePath(),
                 launchUnitId    : actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,

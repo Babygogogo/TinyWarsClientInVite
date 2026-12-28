@@ -62,7 +62,7 @@ export class RequestingUnitRepairUnit implements ActionPlanners_States_IState.IS
             actionPlanner.setStateId(ActionPlanners_Constants.StateId.RequestingUnitRepairUnit);
             actionPlanner.updateView();
 
-            SinglePlayerWars_LocalGateway.reqUnitRepairUnit(
+            void SinglePlayerWars_LocalGateway.reqUnitRepairUnit(
                 war,
                 actionPlanner.generateProtoMovePath(),
                 actionPlanner.getFocusUnitLoaded()?.getUnitId() ?? null,
