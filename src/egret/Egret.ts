@@ -293,6 +293,7 @@ export interface CapsStyleConstants {
 export interface EngineWebGLTexture extends WebGLTexture {
     engine_default_empty_texture?: boolean;
     glContext?: WebGLContext | null;
+    glID?: number;
 }
 export interface BitmapDataSource {
     width?: number | string;
@@ -1259,6 +1260,7 @@ export class DefinitionHelper {
     public static readonly engine_default_empty_texture: "engine_default_empty_texture" = 'engine_default_empty_texture';
     public static readonly is_compressed_texture: "is_compressed_texture" = 'is_compressed_texture';
     public static readonly glContext: "glContext" = 'glContext';
+    public static readonly glID: "glID" = 'glID';
     public static readonly UNPACK_PREMULTIPLY_ALPHA_WEBGL: "UNPACK_PREMULTIPLY_ALPHA_WEBGL" = 'UNPACK_PREMULTIPLY_ALPHA_WEBGL';
 }
 
@@ -4451,6 +4453,8 @@ export class WebGLUtils {
         return WebGLUtils.canUseWebGL;
     }
 
+    public static isTextureContextActive: ((texture: EngineWebGLTexture) => boolean) | null = null;
+
     public static deleteWebGLTexture(webglTexture: EngineWebGLTexture | null | undefined): void {
         if (!webglTexture) {
             return;
@@ -4459,8 +4463,14 @@ export class WebGLUtils {
             console.warn('deleteWebGLTexture:' + DefinitionHelper.engine_default_empty_texture);
             return;
         }
+        if (WebGLUtils.isTextureContextActive && !WebGLUtils.isTextureContextActive(webglTexture)) {
+            return;
+        }
         const gl: WebGLContext | null | undefined = webglTexture[DefinitionHelper.glContext];
         if (gl) {
+            if (typeof gl.isContextLost === "function" && gl.isContextLost()) {
+                return;
+            }
             gl.deleteTexture(webglTexture);
         } else {
             console.error('deleteWebGLTexture gl = ' + gl);
@@ -4691,6 +4701,8 @@ export class BitmapData extends HashObject {
     public compressedTextureData: CompressedTextureData[][] = [];
     public debugCompressedTextureURL: string = '';
     public etcAlphaMask: BitmapData | null = null;
+    public $sourceUrl: string | null = null;
+    public $isDisposed: boolean = false;
     public declare $source: BitmapDataSource | null | undefined;
     public declare webGLTexture: EngineWebGLTexture | null | undefined;
     // �ߴ��� source ��ѹ��������������䣻�� source ʱ����δ��ʼ��״̬��
@@ -4737,6 +4749,9 @@ export class BitmapData extends HashObject {
         img.src = "data:" + imageType + ";base64," + base64;
         img.crossOrigin = '*';
         const bitmapData: BitmapData = new BitmapData(img);
+        if (img.src && !img.src.startsWith("blob:")) {
+            bitmapData.$sourceUrl = img.src;
+        }
         img.onload = function (): void {
             img.onload = null;
             bitmapData.source = img;
@@ -4750,6 +4765,8 @@ export class BitmapData extends HashObject {
     }
 
     public $dispose(): void {
+        this.$isDisposed = true;
+        this.$sourceUrl = null;
         if (Capabilities.renderMode == "webgl" && this.webGLTexture) {
             WebGLUtils.deleteWebGLTexture(this.webGLTexture);
             this.webGLTexture = null;
