@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4a2**（将 `src/Main.ts` 演进为两段式 Core-First 入口、彻底剥离 `LegacyUiShell` 对 `Stages_BoardRuntime` 的越权安装/卸载、`UiBridges_BoardViewFactory` 状态化与 `"boardChunk"` 失败上报、新建独立过渡期 Core 模块 `UiBridges_LegacyRuntime`、为 `GamePanels_Manager` 增加 pending + running 旧面板活跃计数、为 `LegacyUiShell` 增加 `full` / `hybrid` 双模式与动态按需渲染租约、`Main.ts` 分段重试与去重上报、AST 守卫、`dist/` 物理分包依赖图校验，以及真实 Chrome 4 场景 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定（见 §1.2），待开工实施。
+> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定（见 §1.2）；Phase 1～4 已全部实施、验证并记录验收结果（见 §7「Phase 4 验收结果记录」）。
 >
 > **前置阶段**：`0A`～`0E-4a1`、`0D-1`～`0D-5c` 已完成（Client `a5f9cf00` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -551,3 +551,53 @@ void bootstrapApp();
 | 2 | 首次进入真实战局（如本地回放/单人/编辑器）或打开全屏 `MapPreview`，观察状态跃迁与棋盘渲染 | 真实触发 `ensureBoardLoaded() → boardLoader → Stages_BoardRuntime.install()`；状态变为 `{ status: "loaded", hasFactory: true }`，棋盘/预览正常渲染且可交互，0 JS 报错 |
 | 3 | 在 `vite dev` 中通过测试/控制台调用验证 `hybrid` 动态按需渲染租约：先卸除默认 `full` 或在隔离测试页执行 `LegacyUiShell.install({ mode: "hybrid" })`，依次核查空闲态、打开旧面板（含动画期）、关闭全部旧面板后的 `EgretHost.getActiveRenderLeaseOwners()`、`CanvasSurfaceBridge.getSnapshot().isCanvasActive` 与 `.egret-player` 计算样式 | 空闲态无 `"legacy-ui-hybrid"` 租约且画布隐藏；打开旧面板（含 pending 期）自动持有 `"legacy-ui-hybrid"`、`isCanvasActive: true`、`.egret-player` 可见；全部关闭后租约自动释放、`isCanvasActive: false`、`.egret-player` 恢复 `visibility: hidden; pointer-events: none` |
 | 4 | 启动临时 `vite preview`（`http://127.0.0.1:4173/`）进行生产包冒烟，配合 Chrome Network 面板核对实际加载顺序与 `dist/` 分包依赖图 | 登录页正常渲染、loading 遮罩消失、0 应用运行期错误；Network 中先加载 `index-*.js` → `core-*.js`，再按需拉取 `legacy-*.js` 与 `board-*.js`（无提前把 `board` 塞入 `core` 预载） |
+
+### Phase 4 验收结果记录（2026-12-29）
+
+- **关联提交与运行环境**：
+  - 提交范围：`4092a856`（设计文档）、`544d9d13`（Phase 1：`UiBridges_LegacyRuntime`、`BoardViewFactory` 状态快照与 `"boardChunk"` 上报、`DomHost.isInstalled()`）、`7af82abe`（Phase 2：`LegacyUiShell` 剥离 `BoardRuntime`、`"full"` / `"hybrid"` 双模式与动态渲染租约、`Main.ts` 两段式 Core-First 入口）、`d728007a`（Phase 3：单测、三 Barrel 与 `LegacyUiShell` 零白名单 AST 守卫）。
+  - 浏览器与工具：`chrome-devtools-local` MCP（`http://127.0.0.1:9222`），`Chrome/159.0.0.0`（Windows x64）；零仓库源码 / `appsettings*.json` / `README.md` / 外部仓改动。
+  - 服务配置：复用预存 Vite dev `http://127.0.0.1:5173/`、MySQL `3306` 与调试 Chrome `9222`；场景 1/2 临时启动本地 `Twgs.MainServer`（`dotnet run --no-build`，`ws://127.0.0.1:4000`），场景 4 临时启动 `vite preview`（`http://127.0.0.1:4173/`）进行生产包与加载顺序核验。
+- **自动化基线验证（全部退出码 `0`）**：
+  - `npm run check`（`tsc --noEmit`）：通过（`0` 错误）。
+  - `npm test`：**931 / 931** 通过，`0` 失败、`0` 跳过（`161.66s`），覆盖 `UiBridges_LegacyRuntime`、`LegacyUiShell` `full`/`hybrid` 动态租约、`BoardViewFactory` 状态快照与 `"boardChunk"` 上报、`Stages_DomHost.isInstalled()`、`Main.ts` 两段式 Core-First 入口与去重上报/分段重试、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` AST 守卫（含正负合成用例）、`CommonBlockPanel` 8 文件白名单 AST 守卫、`DomainReadModelRegistry`（**84** 条目）与客户端 Push 监听（**97** 条唯一消息）。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过，`0` 失败（`31.23s`）。
+  - `npm run build`（`tsc && vite build`）：成功（`8.51s`，`3239` modules transformed）；主要产物：`rolldown-runtime-XKyaHtl9.js` `0.72 kB`（gz `0.42 kB`）、`index-BWEbsE5n.js` `4.19 kB`（gz `1.86 kB`）、`board-C_Gz4Fqh.js` `506.88 kB`（gz `136.15 kB`）、`legacy-CyqAc4XP.js` `2,710.46 kB`（gz `408.17 kB`）、`core-B5W14ImB.js` `4,949.88 kB`（gz `730.21 kB`）、`AllSkins-BTNAzpvL.json` `1,777.54 kB`（gz `100.60 kB`）。
+- **`dist/` 物理分包依赖图硬断言（§6.2 全部 5 / 5 通过）**：
+  1. `dist/index.html`：共 4 个 `<link>` / `<script>` 标签，**0** 条引用 `board-*.js`、`legacy-*.js` 或 `AllSkins-*.json`。
+  2. `dist/assets/index-BWEbsE5n.js`（`__vite__mapDeps`）：
+     - `core-B5W14ImB.js` 仅预载 `['assets/core-B5W14ImB.js', 'assets/rolldown-runtime-XKyaHtl9.js']`（零 `board`、零 `legacy`）。
+     - `board-C_Gz4Fqh.js` 仅预载 `['assets/board-C_Gz4Fqh.js', 'assets/rolldown-runtime-XKyaHtl9.js', 'assets/core-B5W14ImB.js']`（零 `legacy`）。
+     - `legacy-CyqAc4XP.js` 预载 `['assets/legacy-CyqAc4XP.js', 'assets/rolldown-runtime-XKyaHtl9.js', 'assets/core-B5W14ImB.js', 'assets/board-C_Gz4Fqh.js']`。
+  3. `dist/assets/core-B5W14ImB.js`：静态 `import` 仅 `['./rolldown-runtime-XKyaHtl9.js']`，零 `UiBridges_LegacyUiShell`；`Stages_BoardRuntime` 仅出现 1 次且位于 `BoardViewFactory.requireFactory` 的报错字符串字面量中。
+  4. `dist/assets/board-C_Gz4Fqh.js`：静态 `import` 为 `['./rolldown-runtime-XKyaHtl9.js', './core-B5W14ImB.js']`（零 `legacy`）。
+  5. `dist/assets/legacy-CyqAc4XP.js`：体积 `2,710,461` 字节，静态 `import` 为 `['./rolldown-runtime-XKyaHtl9.js', './core-B5W14ImB.js', './board-C_Gz4Fqh.js']`。
+- **场景 1（`vite dev` 登录与大厅，`p0e4a2-dev`）**：
+  - 登录页：`#outLoadingLayer` 已移除、`<canvas>` 为 `1280x720`，`Stages_BoardRuntime.isInstalled() === false`、`UiBridges_BoardViewFactory.getSnapshot()` 为 `{ status: "idle", hasFactory: false, lastErrorMessage: null, revision: 0 }`、`UiBridges_LegacyRuntime.getSnapshot()` 为 `{ status: "loaded", hasHandle: true, lastErrorMessage: null, revision: 2 }`、`UiBridges_LegacyUiShell.getInstalledMode() === "full"`、`Stages_DomHost.isInstalled() === true`、`activeRenderLeaseOwners: ["legacy-ui-shell"]`。
+  - 大厅页：连接本地 `Twgs.MainServer` 并以游客身份登录进入 `Lobby`（`userId: 1000032`，未记录任何 Token 或密码；`activeLegacyPanelCount: 8`），`Stages_BoardRuntime.isInstalled()` 仍为 `false`、`BoardViewFactory` 快照保持 `{ status: "idle", hasFactory: false, lastErrorMessage: null, revision: 0 }`、`LegacyRuntime` 保持 `loaded`（内联截图已核实大厅渲染正常）。
+  - Console 校验：**0** 条 JS / 应用运行期错误（仅存在切换本地服前默认远端 `wss://ws_legacy.tinywars.online/` 的 WebSocket 握手协议头错误记录 2 次）。
+- **场景 2（首次真实战局与 `BoardRuntime` 按需懒加载 + `MapPreview`，`p0e4a2-dev`）**：
+  - 在 `Stages_BoardRuntime.isInstalled() === false` 的大厅态拉取本地真实回放 `#1` 并执行 `await Helpers_GameFlow.gotoReplayWar(warData, 1)`，路由进入 `{ type: "ReplayWar", replayId: 1 }`：
+    - `Stages_BoardRuntime.isInstalled()` 跃迁为 `true`，`UiBridges_BoardViewFactory.getSnapshot()` 跃迁至 `{ status: "loaded", hasFactory: true, lastErrorMessage: null, revision: 2 }`（由 `revision: 0` 经 `loading` → `loaded` 两次跃迁）。
+    - `Stages_BoardHost.getMountedWar()` 与 `getMountedWarView()` 均非空，`isBoardActive: true`，`activeRenderLeaseOwners: ["legacy-ui-shell", "war-board"]`。
+    - 交互验证：`cameraReady: true`，`rotateClockwise90()` 返回 `true`（`transformId: 0 → 1`），`resetBoardViewTransform()` 返回 `true`（`transformId: 1 → 0`）；内联截图已核实棋盘地形、单位、顶部/底部/右侧回放 HUD 渲染正常。
+    - `MapPreview` 验证：`open()` 后 `{ isOpen: true, isReady: true }`、`isMapPreviewActive: true`、租约含 `["legacy-ui-shell", "war-board", "map-preview"]`；`close()` 后恢复 `{ isOpen: false, isReady: false }`、`isMapPreviewActive: false`、租约回落 `["legacy-ui-shell", "war-board"]`。
+    - Console 校验：**0** 条新增 JS / 应用运行期错误。
+- **场景 3（`hybrid` 模式动态渲染租约、pending 动画期与外部 `DomHost` 所有权保护，`p0e4a2-hybrid`）**：
+  - 卸载默认 `full` 壳（确认 `installedMode: null`、`domHostInstalled: false`），先由模拟外部壳安装 `Stages_DomHost.install()`，再调用 `await UiBridges_LegacyUiShell.ensureLegacyEmbeddedReady()` 进入 `"hybrid"` 模式。
+  - **空闲态**：`installedMode: "hybrid"`、`activeLegacyPanelCount: 0`、`leaseOwners: []`、`isRenderLoopAttached: false`、`isCanvasActive: false`、`.egret-player` 计算样式为 `visibility: hidden; pointer-events: none`。
+  - **打开（pending 动画期）→ 运行态**：打开带动画的 `CommonHelpPanel`（标题 `"Hybrid Lease E2E"`），订阅回调**仅触发 1 次**且在 `checkIsPanelOpen === false`（pending 期）即切至 `count: 1`、`leaseOwners: ["legacy-ui-hybrid"]`、`isRenderLoopAttached: true`、`isCanvasActive: true`、`visibility: visible; pointer-events: auto`，成功挂载后无 `1 → 0 → 1` 抖动（内联截图已核实弹窗正常渲染）。
+  - **关闭归零**：`closePanel` 后 `activeLegacyPanelCount: 0`、`leaseOwners: []`、`isRenderLoopAttached: false`、`isCanvasActive: false`、`.egret-player` 恢复 `visibility: hidden; pointer-events: none`。
+  - **外部 `DomHost` 所有权保护**：`LegacyUiShell.uninstallForTest()` 后 `installedMode: null` 且 `Stages_DomHost.isInstalled()` 仍为 `true`；随后执行外部 `uninstallExternalDomHost()` 才恢复 `false`。
+  - Console 校验：**0** 条 JS / 应用运行期错误（仅预期的默认远端 `wss://ws_legacy.tinywars.online/` 握手错误记录 4 次）。
+- **场景 4（`vite preview` 生产包冒烟与两阶段加载顺序，`p0e4a2-prod`，`http://127.0.0.1:4173/`）**：
+  - 登录页 `<canvas>`（`1280x720`）正常渲染、`#outLoadingLayer` 已移除（内联截图已核实），Console **0** 条 JS / 应用运行期错误（仅预期的默认远端 `wss://ws_legacy.tinywars.online/` 握手错误 1 次）。
+  - `performance.getEntriesByType("resource")` 实际加载瀑布（证明 Stage 1 零预拉 `board` / `legacy`）：
+    1. `index-BWEbsE5n.js`：`startTime 13.1ms` → `responseEnd 20.2ms`
+    2. Stage 1：`core-B5W14ImB.js`（`26.5ms → 88.0ms`）、`rolldown-runtime-XKyaHtl9.js`（`26.6ms → 30.7ms`）
+    3. Stage 2（`core` 完成 `74.7ms` 后发起）：`legacy-CyqAc4XP.js`（`162.7ms → 199.1ms`）、`board-C_Gz4Fqh.js`（`163.0ms → 174.9ms`）
+    4. 资源清单：`CommonText.1-DFvE5CBc.json`（`252.8ms`）、`default.res-Bs0kwCB1.json`（`257.2ms`）、`AllSkins-BTNAzpvL.json`（`263.1ms`）、`CommonText.0-p6WwAco7.json`（`266.0ms`）、`uncompressed-B8Z6gChu.json`（`289.5ms`）、`common2-BK1ctcRL.json`（`304.0ms`）。
+- **清理确认**：
+  - 已关闭全部临时 Chrome 标签页（`34`/`35`/`36`），保留预存标签页 `4`。
+  - 已停止全部临时后台服务（`Twgs.MainServer` `4000`/`11111`/`30001` 与 `vite preview` `4173`），确认端口已释放且保留预存 `3306`/`5173`/`9222`。
+  - 三仓（`TinyWarsClientInVite`、`TinyWarsExternals`、`TinyWarsGameServerCs`）无临时脚本、截图或多余日志落盘；本次仅更新本文档并提交推送，未写任何密钥或 Token。
