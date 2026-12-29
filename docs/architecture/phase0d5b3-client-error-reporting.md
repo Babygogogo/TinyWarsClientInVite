@@ -567,11 +567,11 @@ export interface ClientErrorReporterRuntimeAdapter {
 - [x] 确认 `git status` 仅包含预期变更，无多余临时文件、无真实 Webhook URL 写入 `appsettings.json`。
 
 ### Phase 4：本地真实 `Twgs.MainServer` + Vite + `chrome-devtools-local` 四场景 E2E 验收
-1. **场景 1（正常跨域 `sendBeacon` / `fetch` 免预检上报）**：在本地启动 `Twgs.MainServer`（`DevelopmentA`, `http://localhost:4000`）与 Vite 开发服，临时开启 `allowErrorReportingInDevelop: true` 后在未登录页触发 `window.onerror` 与 `Promise.reject(...)` → 预期 Network 面板看到 `POST http://localhost:4000/api/client-error` 返 `204` 且无多余 `OPTIONS` 预检，玩家仍正常看到 `CommonErrorPanel`，`./Logs/client-errors-*.jsonl` 新增合法单行 JSON（含 `kind`、`route: "Login"`、`reportedUserId: null`），且主 `nlog-all-*.log` 无污染。
-2. **场景 2（WebGL `unrecoverable` 跃迁去重上报）**：在真实 Chrome 中模拟触发 `CanvasSurfaceBridge.reportWebGlContextUnrecoverable()`（或 `WEBGL_lose_context`）→ 预期仅静默发送 1 条 `kind: "webglUnrecoverable"`（不重复弹 `CommonErrorPanel`），且后续无重复上报。
-3. **场景 3（防滥用边界探测）**：手工对 `http://localhost:4000/api/client-error` 发送 9 KB 超长 body → 返 `413`；发送非法 JSON → 返 `400`；连续突发 > 10 次同 IP 请求 → 返 `429` 且带 `Retry-After`；访问 `/healthz` → 返 `404`。
-4. **场景 4（确认脱离管理员私聊 & Discord 冷却）**：登录测试账号后触发运行时错误，核验管理员账号**未收到任何错误私信**；在服务端配置临时本地接收或测试 Webhook 时，验证同签名 10 分钟冷却仅发 1 次并在下一次携带抑制计数。
-5. 验收完毕后清理临时测试日志与 `allowErrorReportingInDevelop` 调试改动，在本文档末尾补记验收结果。
+- [x] **场景 1（正常跨域 `sendBeacon` / `fetch` 免预检上报）**：在本地启动 `Twgs.MainServer`（`DevelopmentA`, `http://localhost:4000`）与 Vite 开发服，临时开启 `allowErrorReportingInDevelop: true` 后在未登录页触发 `window.onerror` 与 `Promise.reject(...)` → 预期 Network 面板看到 `POST http://localhost:4000/api/client-error` 返 `204` 且无多余 `OPTIONS` 预检，玩家仍正常看到 `CommonErrorPanel`，`./Logs/client-errors-*.jsonl` 新增合法单行 JSON（含 `kind`、`route: "Login"`、`reportedUserId: null`），且主 `nlog-all-*.log` 无污染。
+- [x] **场景 2（WebGL `unrecoverable` 跃迁去重上报）**：在真实 Chrome 中模拟触发 `CanvasSurfaceBridge.reportWebGlContextUnrecoverable()`（或 `WEBGL_lose_context`）→ 预期仅静默发送 1 条 `kind: "webglUnrecoverable"`（不重复弹 `CommonErrorPanel`），且后续无重复上报。
+- [x] **场景 3（防滥用边界探测）**：手工对 `http://localhost:4000/api/client-error` 发送 9 KB 超长 body → 返 `413`；发送非法 JSON → 返 `400`；连续突发 > 10 次同 IP 请求 → 返 `429` 且带 `Retry-After`；访问 `/healthz` → 返 `404`。
+- [x] **场景 4（确认脱离管理员私聊 & Discord 冷却）**：登录测试账号后触发运行时错误，核验管理员账号**未收到任何错误私信**；在服务端配置临时本地接收或测试 Webhook 时，验证同签名 10 分钟冷却仅发 1 次并在下一次携带抑制计数。
+- [x] 验收完毕后清理临时测试日志与 `allowErrorReportingInDevelop` 调试改动，在本文档末尾补记验收结果。
 
 ---
 
@@ -594,4 +594,38 @@ export interface ClientErrorReporterRuntimeAdapter {
   - 本次文档更新前三仓 `git status -sb` 均干净，无临时文件、无泄露 `Logs/` 文件；
   - `Twgs.MainServer/appsettings.json` 与 `appsettings.Development.json` 检索 `ClientErrorWebhookUrl` / `discord.com/api/webhooks` / `discordapp.com/api/webhooks` 为 `0` 命中；
   - 三仓根 `README.md` 均未改动；
-  - **Phase 4**（本地真实 `Twgs.MainServer` + Vite + Chrome 四场景 E2E）尚未执行，清单保持未勾选。
+  - **Phase 4**（本地真实 `Twgs.MainServer` + Vite + Chrome 四场景 E2E）已完成并记录于第 9 节。
+
+---
+
+## 9. Phase 4 验收结果记录（2026-12-29）
+
+- **运行环境与零代码改动**：
+  - 复用预存 MySQL `3306`（PID `6756`）、Vite `5173`（PID `34116`）、调试 Chrome `9222`（PID `35712`）；
+  - 在隔离上下文标签页 `27`（`isolatedContext=phase0d5b3-e2e`）访问 `http://127.0.0.1:5173/`，仅在浏览器内存注入 `serverUrl = "ws://localhost:4000"` 与 `AppSessions_ClientErrorReporter.configure({ enabled: true, allowInDevelop: true, getServerUrl: () => Networks_Manager.getServerUrl() })`；
+  - 全程未修改任何源码或 `appsettings*.json`（Phase 1 服务端基线 `b4df44d3`，Phase 2 客户端基线 `bedb25d1`，`TinyWarsExternals` 零改动）；
+  - 注：`dotnet run` 下 NLog 将 `./Logs/` 解析至 `Twgs.MainServer/bin/Debug/net10.0/Logs/`。
+- **场景 1（未登录态跨域 `sendBeacon` / `fetch keepalive` 免预检上报）**：
+  - Run A（`DevelopmentA`，未配置 Webhook，启动日志打印 `[ClientErrorReportService] Discord webhook alerting is disabled (no URL configured).`，`GET /healthz` 返 `404` 且无 `Server` 头）下，在 `Login` 页（`isLoggedIn: false`）依次触发 `window.onerror`（`sendBeacon`）、`unhandledrejection`（`sendBeacon`）及 `sendBeacon` 返回 `false` 降级 `fetch keepalive`；
+  - 3 次均正常弹出 `CommonErrorPanel`，Network 面板精确记录 **3** 条 `POST http://localhost:4000/api/client-error` 全部返 **`204`**（`reqid=3229/3230/3231`）、**`0`** 条 `OPTIONS` 预检、请求 `Content-Type` 为 `text/plain;charset=utf-8` / `text/plain;charset=UTF-8`、响应含 `Access-Control-Allow-Origin: http://127.0.0.1:5173` 与 `Vary: Origin` 且无 `Server` 头；
+  - `client-errors-2026-12-29.jsonl` 新增 **3** 行合法单行 JSON（`route: "Login"`、`reportedUserId: null`、`serverVersion: "DevelopmentA"`、`schemaVersion: 1`、16 位 hex `serverSignature`、`clientIp: "::1"`），主日志 `nlog-all-2026-12-29.log`（492 行）零命中 `Twgs.ClientError` 或测试错误消息。
+- **场景 2（WebGL `unrecoverable` 跃迁去重静默上报）**：
+  - 连续调用 3 次 `CanvasSurfaceBridge.reportWebGlContextUnrecoverable()`，随后 `reportWebGlContextRestored()` 并于 60s 客户端冷却窗内再次触发 `reportWebGlContextUnrecoverable()`；
+  - 全程 `CommonErrorPanel` 保持关闭（`false`），Network 仅新增 **1** 条 `POST` `204`（`reqid=3232`，`0` `OPTIONS`），JSONL 仅新增 **1** 行（总计 4 行，`kind: "webglUnrecoverable"`、`name: "WebGlContextUnrecoverable"`、`webglState: "unrecoverable"`、`route: "Login"`、`reportedUserId: null`、`serverSignature: "767c7e0314f800a7"`），主日志零污染。
+- **场景 3（防滥用边界探测）**：
+  - `GET /healthz` → `404`（无 `Server` 头）；
+  - `GET /api/client-error` → `405`（`Allow: POST, OPTIONS`，无 `Server` 头）；
+  - `POST` `Content-Type: application/octet-stream` → `415`；
+  - `POST` `9,287` B 超长 body → `413`；
+  - `POST` 非法 JSON → `400`；
+  - 连续突发 12 次合法 `POST` → 第 1–8 次返 `204`，第 9–12 次返 **`429`** 且带 **`Retry-After: 5`**；
+  - JSONL 从 4 行增至 12 行（仅写入 8 条 `204`，被拒的 `415`/`413`/`400`/`429` 请求均未落盘）。
+- **场景 4（脱离管理员私聊、服务端运行态安全门控 & Discord 10 分钟冷却验证）**：
+  - **Run B（开发态 Webhook 禁发门控 & 登录后零管理员私聊）**：以 `DevelopmentA` 注入 `TWGS_CLIENT_ERROR_WEBHOOK_URL=http://127.0.0.1:18080/webhook` 启动，日志明确打印 `[ClientErrorReportService] Discord webhook alerting is disabled in development mode.`。以非管理员游客测试账号 `userId = 1000029`（经 `Users_Proxy.reqUserSilentLogin(null, false)` 登录，不记录任何密码或 Token）进入 `Lobby`，触发 `window.onerror` → `CommonErrorPanel` 正常弹出，Network 新增 1 条 `POST` `204`（`reqid=3237`，`0` `OPTIONS`），JSONL 新增第 13 行（`kind: "windowError"`、`route: "Lobby"`、`networkStatus: "connected"`、`reportedUserId: 1000029`），主日志零污染；经 `Chat_Gateway.reqGetAllMessages({ forceFull: true })` 与本地 MySQL `TinywarsLegacy.ChatMessage` 双重核验，发往管理员账号 `AdminUserId = 1000001` 的私聊消息增量严格为 **`0`**（基线 `0` → 触发后 `0`），随后正常登出。
+  - **Run C（生产态 `Origin` 白名单 & HTTPS Webhook 强制校验）**：通过环境变量临时覆写 `IsDevelop=false`、`ClientErrorAllowedOrigins__0=http://127.0.0.1:5173` 与 `TWGS_CLIENT_ERROR_WEBHOOK_URL=http://127.0.0.1:18080/webhook`（零文件改动），启动日志打印 `Warn` `[ClientErrorReportService] Discord webhook alerting is disabled in production (HTTPS is required).`；实测缺失 `Origin` 返 `403`（无 ACAO）、未授权 `Origin: https://evil.example` 返 `403`（无 ACAO）、白名单 `Origin: http://127.0.0.1:5173` 返 `204`（含 `Access-Control-Allow-Origin: http://127.0.0.1:5173`、`Vary: Origin`，无 `Server` 头）。
+  - **Discord 10 分钟同签名冷却与抑制计数**：鉴于生产设计（第 4.1/4.3 节）在 `IsDevelop == true` 下禁发且生产态强制 `https://`（已由 Run B/C 实测确认）并固化 `DiscordCooldown = 10m`，复跑真实 Kestrel 集成测试 `dotnet test Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj --no-build --disable-build-servers -m:1 --filter "FullyQualifiedName~ClientErrorReportTests" --verbosity normal`：**10 / 10** 通过（`1.56s`），完整验证首次即推（`allowed_mentions.parse == []`、零完整 `clientIp` 泄露）、`+5m` 3 次同签名抑制、`+10m01s` 携带 `(+3 suppressed in last 10m)`、全局 `5/min` 上限、队列满速返 `204` 及停机 `<= 1.5s` drain。
+- **清理确认**：
+  - 已关闭临时隔离标签页 `27`（保留预存标签页 `4`）；
+  - 已停止全部临时启动的 `Twgs.MainServer`（Run A/B/C，端口 `4000`/`11111`/`30001` 已释放，保留预存 MySQL / Vite / 调试 Chrome）；
+  - 已删除临时测试生成的 `client-errors-2026-12-29.jsonl`（保留历史 `nlog-all-*.log` 与 `internal-nlog.txt`）；
+  - 零源码 / `appsettings*.json` / 根 `README.md` 改动，零密钥或 Token 写入文档。
