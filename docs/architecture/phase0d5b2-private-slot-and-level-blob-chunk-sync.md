@@ -639,3 +639,51 @@ export interface KeyedChunkSyncRunner<ScopeKey extends string | number> {
 8. **严禁向 `DomainReadModelRegistry` 新增条目**：6 组只读进度 Store 均须通过既有 `AllTimestamps` / `EnabledIdSet` / `ReplayIdSet` 包装器联动 `abortPending` / `clearMemory`，保持 **`84` 项**硬断言。
 9. **服务端 `StoreForMapEditorData.getAllDataList` 顺手参数化 `@userId`**：避免继续拼接 `{userId}`，同时确保 `IReadOnlyCollection<int>` 签名兼容现有全部 `HashSet<int>` 调用点。
 10. **保持 `CommonProto.proto` 与 IDB `v9` 零变动**：本单零 Proto 生成、零 MySQL 迁移、零 IDB 升版，若施工中发现不得不改协议则立即停手升级评审。
+
+---
+
+## 10. Phase 4 验收结果记录（2026-12-29）
+
+- **双仓基线提交（`TinyWarsExternals` 零改动）**：
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`afbecd7f`（Phase 1：新增 BLOB 分级批上限 `MaxBatchSizeBlobMap = 10` / `MaxBatchSizeBlobSave = 4`、解锁全服最后 4 个 `1/100s` 与 2 个 `(2, 1)` 限流器、`StoreForMapEditorData` 参数化 `@userId` 与测试注入、`StoreForSpmWarSaveSlot` 测试注入、4 个 `Nmh*Array` Handler 统一校验容错及 `BlobChunkSyncAndLimiterTests`）
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：
+    - `2752f6cd`（设计文档：`phase0d5b2-private-slot-and-level-blob-chunk-sync.md`）
+    - `6e3873b6`（Phase 2：新建纯 Core `AuxiliaryTypes_ChunkSync`、重构 `NormalMapModel`/`RwModel` 复用共享内核、4 个 `*Array` Proxy/Gateway 去副作用化并保留 `timeoutMs : 60_000`、4 组 BLOB 管线接入分片 / `Store2.setDataBatch` / 孤儿自清 / `fetchBatch` + `onDataFetched` 及适配既有测试）
+    - `88ac939a`（Phase 3：新建 `tests/chunk-sync.test.mjs` 与 `tests/blob-chunk-sync.test.mjs`）
+- **全量自动化验证矩阵（第 8.1 节）**：
+  - **服务端**（`TinyWarsGameServerCs`，先于启动 `Twgs.MainServer` 顺序执行）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`26.42s`）。
+    - `dotnet test Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj --no-build --disable-build-servers -m:1 --filter "FullyQualifiedName~BlobChunkSyncAndLimiterTests|FullyQualifiedName~CatalogSyncAndReadonlyLimiterTests"`：**12 / 12** 通过（`0` 失败，`0` 跳过，`333ms`）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**154 / 154** 通过（`0` 失败，`0` 跳过，`10s`）。
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check`（`tsc --noEmit`）：exit `0`。
+    - 聚焦测试（12 个文件：`chunk-sync.test.mjs`、`blob-chunk-sync.test.mjs`、`catalog-chunk-sync.test.mjs`、`domain-read-models-m3.test.mjs`、`domain-read-models-m4.test.mjs`、`domain-read-models-m5.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`ws-rpc-manager.test.mjs`、`net-pre-rpc-fixes.test.mjs`、`roguelike-m4-sync.test.mjs`、`internal-modules.test.mjs`、`infra-egret-boundary.test.mjs`）：**86 / 86** 通过（`0` 失败，`0` 跳过，`33.55s`）。
+    - `npm test`：**881 / 881** 通过（`0` 失败，`0` 跳过，`158.11s`）。
+    - `npm run testEgretCircleRef`：**7 / 7** 通过（`0` 失败，`0` 跳过，`12.42s`）。
+    - `npm run build`（`tsc && vite build`）：exit `0`（`3234` 模块，`1.62s`；产出 `rolldown-runtime-XKyaHtl9.js`、`index-BUpOlh0S.js`、`board-DRJ8qsNh.js`、`legacy-B5IRG7Ne.js`、`core-UNq0DIO5.js`）。
+    - 定向 ESLint（11 个改动文件）：exit `1`，共 `12` 条存量 error / `0` 警告——其中 `src/auxiliaryTypes/ChunkSync.ts`、`MeModel.ts`、`SpmProxy.ts`、`SpmModel.ts`、`Campaigns/Gateway.ts`、`Campaigns/Provider.ts`、`RogueLike/Gateway.ts`、`RogueLike/Provider.ts` 全部为 **`0` 问题**；`MeProxy.ts` 存量 `5` 条（L24/48/64/86/97 `key-spacing`）、`NormalMapModel.ts` 存量 `6` 条（L170 `key-spacing`、L344/347/359/364/369 `@typescript-eslint/no-unused-expressions`）、`RwModel.ts` 存量 `1` 条（L147 `key-spacing`），本次改动零新增问题。
+- **本地真实 Chrome 全栈四场景 E2E 验收**（`chrome-devtools-local` MCP，复用预存 MySQL `3306`/PID `6756`、Vite `5173`/PID `34116`、调试 Chrome `9222`/PID `35712`；临时启动 `Twgs.MainServer` `DevelopmentA` `ws://127.0.0.1:4000`/PID `40308`；隔离标签页 `26` 访问 `http://127.0.0.1:5173/tsconfig.json`，内存注入 `window.GAME_VERSION = "Legacy"` 与 `serverUrl = "ws://127.0.0.1:4000"` 并以既有游客测试账号 `1000028` 静默登录，不记录任何密码或 Token）：
+  1. **场景 1（`Me` 多槽分片 + `setDataBatch` + 孤儿删槽自清 + 零 `1/100s` 限流）**：
+     - 连续触发 `reqMeGetAllMapDataTimestamps()` 3 次全部 `ok: true`（零 `0001`）。
+     - 该账号为非图委（上限 10 槽，基线 `[]`），临时提交 3 个最小槽位 `[0, 1, 2]`（`1150ms` 间隔）；清本地 `StoreMeFullData` 后冷同步发送 `[3]`（`[[0,1,2]]`），`SlotSyncProgressStore` 推进 `syncing (0/3, 0/1) → ready (3/3, 1/1)`，`setDataBatch: [3]`、`singleSetCalls: 0`、原生 `MeFullData` `readwrite` 事务数 **`1`**；二次刷新 **`0`** RPC、**`0`** 写事务。
+     - 服务端边界容错：`[]` 与 11 项 `[0..10]` 均返回 `Common_BatchRequestInvalid_0000`（`18477`）；`[0, 0, -1, 999]` 返回 `ok: true` 且仅回 `[0]`。
+     - 按需 `fetchBatch` + `onDataFetched`：清空 3 槽后并发 `MapEditorDataResource.load(s, true)` 收敛为 **`1`** 次 `MsgMeGetMapDataArray([0,1,2])`，全部非空且 `clearMemoryCache()` 后可从原生 IDB 读回（`idbSingleSetCalls: 3`、`nativeRwTxCount: 3`）。
+     - 孤儿自清：向 `StoreMeFullData` 注入云端不存在的槽位 `3`，重同步触发单事务 `setDataBatch([[1000028, 3, false]])`（`singleSetCalls: 0`、`nativeRwTxCount: 1`），内存快照与 IDB 冷读回均为 `null`。
+     - 临时槽位 `[0, 1, 2]` 已在 `finally` 中全部删除，复核 `finalSlots: []`。
+  2. **场景 2（`Spm` 多批存档槽分片 + 批写 + 孤儿槽位及视角变换清理）**：
+     - 连续触发 `reqSpmGetAllWarSaveSlotTimestamps()` 3 次全部 `ok: true`（零 `0001`）。
+     - 临时创建 5 个最小 SFW 槽位 `[0, 1, 2, 3, 4]`（基线 `[]`，`1150ms` 间隔）；冷同步按 **`[4, 1]`** 串行 2 批拉取（`[[0,1,2,3],[4]]`），`SlotSyncProgressStore` 推进 `syncing (0/5, 0/2) → syncing (4/5, 1/2) → ready (5/5, 2/2)`，`setDataBatch: [4, 1]`、`singleSetCalls: 0`、原生 `SpmWarSaveSlotFullData` `readwrite` 事务数 **`2`**；二次刷新 **`0`** RPC、**`0`** 写事务。
+     - 服务端边界容错：`[]` 与 5 项 `[0..4]` 均返回 `18477`；`[0, 0, -1, 99]` 返回 `ok: true` 且仅回 `[0]`。
+     - 按需 `fetchBatch` + `onDataFetched`：清空 5 槽后并发 `WarSaveSlotFullDataResource.load(s, true)` 合批为 **`[4, 1]`**（2 次 RPC），全部非空且 `clearMemoryCache()` 后可从原生 IDB 读回（`idbSingleSetCalls: 5`、`nativeRwTxCount: 5`）。
+     - 孤儿槽位与视角清理：向槽位 `5` 注入假存档并设置 `SpwBoardViewTransformId = Rotate90`（`1`），重同步触发单事务 `setDataBatch([[1000028, 5, false]])`（`singleSetCalls: 0`、`nativeRwTxCount: 1`），内存快照与 IDB 均为 `null`，视角变换被重置为 `Identity`（`0`）。
+     - 临时槽位 `[0, 1, 2, 3, 4]` 已在 `finally` 中全部删除，复核 `finalSlots: []`。
+  3. **场景 3（`Campaign` / `Rlw` 关卡图分片 + 跨战役分组 `fetchBatch` + 二次命中零网络 + 孤儿自清）**：
+     - 本地 MySQL 实存 4 个未启用战役（`campaignId: 1` 含 2 关、`2/3/4` 各 1 关；`reqCampaignGetEnabledCampaignIdArray()` 为空）及 1 个启用肉鸽活动（`rlwCampaignId: 1` 含 4 关）；多批 `> 10` 关分片由 `blob-chunk-sync.test.mjs` 的 25 关 `[10, 10, 5]` 用例覆盖，真机直连 `campaignId: 1/2` 与 `rlwCampaignId: 1` 验证全链路：
+     - **`Campaign`**：`campaignId: 1`（`[0, 1]`）冷同步 `1` 批（`chunkLengths: [2]`），进度 `syncing (0/2, 0/1) → ready (2/2, 1/1)`，`setDataBatch: [2]`、`singleSetCalls: 0`、原生 `CampaignMapRawData` `readwrite` 事务数 **`1`**；二次刷新 `0` RPC / `0` 写事务；注入孤儿 `999999` 后单事务 `setDataBatch([[1, 999999, false]])` 清理（`memNull: true, idbNull: true`）；混合 `campaignId: 1`（`[0, 1]`）与 `campaignId: 2`（`[0]`）并发 `load(..., true)` 准确按战役分组为 **`2`** 次 RPC（`{1: [0,1]}`、`{2: [0]}`），全部非空且 `onDataFetched` 持久化可读回；缺失 ID `999999` 返回 `null` 且 `rwTx: 0`；边界 `[]` 与 11 项均返 `18477` 且错误回包保留 `campaignId: 1`，`[0, 0, 999999]` 返回 `[0]`。
+     - **`RogueLike`**：`rlwCampaignId: 1`（`[1, 2, 3, 4]`）冷同步 `1` 批（`chunkLengths: [4]`），进度 `syncing (0/4, 0/1) → ready (4/4, 1/1)`，`setDataBatch: [4]`、`singleSetCalls: 0`、原生 `RlwMapRawData` `readwrite` 事务数 **`1`**；二次刷新 `0` RPC / `0` 写事务；注入孤儿 `999999` 后单事务 `setDataBatch([[1, 999999, false]])` 清理（`memNull: true, idbNull: true`）；并发 `load(..., true)` 合批为 **`1`** 次 RPC（`{1: [1,2,3,4]}`），全部非空且 `onDataFetched` 持久化可读回；缺失 ID `999999` 返回 `null` 且 `rwTx: 0`；边界 `[]` 与 11 项均返 `18477` 且错误回包保留 `rlwCampaignId: 1`，`[1, 1, 999999]` 返回 `[1]`。
+  4. **场景 4（`NormalMap` / `Rw` 共享 `AuxiliaryTypes_ChunkSync` 回归 + IndexedDB 版本 `9` 核验）**：
+     - 干净删除并重建 `NewTinyWarsDb_Legacy`（`{ ok: true, blocked: false }`），冷启动目录同步总耗时 `279.9ms`：`NormalMapBriefData` 按 **`[200, 103]`** 串行 2 批（进度 `0/303 → 200/303 → 303/303`，`setDataBatch: [200, 103]`、`singleSetCalls: 0`、`nativeRwTxCount: 2`），`clearMemoryCache()` 后全量冷读回 `303` 条且全部 `schemaVersion === 1`；`MpmFullReplayInfo` 按 `[1]` 同步（进度 `0/1 → 1/1`，`setDataBatch: [1]`、`singleSetCalls: 0`、`nativeRwTxCount: 1`），冷读回 `1` 条（`[1]`）。
+     - 原生元数据确认：`NewTinyWarsDb_Legacy` 版本仍为 **`9`**（`19` 张表），`indexedDB.databases()` 仅剩 `["NewTinyWarsDb_Legacy" (v9), "TinyWarsDb_Legacy" (v5)]`（无残留临时测试库）。
+  - **控制台与服务端日志审计**：`list_console_messages(includePreservedMessages: true, types: ["error"])` 为 **`0`** 条错误，`window.__twErrors` 为 `[]`；服务端 122 行日志仅含 2 条 Orleans `ServerGC` 常规提示与 1 条 `GrainNormalMapManager` 首次激活加载 303 张图的慢调用 Warn（`1.235s`），**零 `Error` / `Fatal` / `Exception`**。
+- **清理确认**：已关闭临时标签页 `26`（保留预存标签页 `4`），已停止本次临时启动的 `Twgs.MainServer`（保留预存 MySQL / Vite / 调试 Chrome），首次探测前误建的空库 `NewTinyWarsDb_` 已删除，未创建临时脚本或快照文件；未改动根 `README.md`。
+
