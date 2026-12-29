@@ -42,6 +42,8 @@ async function createScreen(isMobile) {
     updateStageSize(width, height) {
       stage.stageWidth = width
       stage.stageHeight = height
+      player.canvas.width = Math.max(1, Math.round(width * sys.DisplayList.$canvasScaleX))
+      player.canvas.height = Math.max(1, Math.round(height * sys.DisplayList.$canvasScaleY))
       resize?.()
     },
   }
@@ -116,14 +118,16 @@ for (const isMobile of [true, false]) {
         assert.ok(stage.stageWidth >= 960 * scale / 100)
         assert.ok(stage.stageHeight >= 540 * scale / 100)
         assert.ok(Math.abs(stage.stageWidth - stage.stageHeight * width / height) <= 2 * Math.max(1, width / height))
-        assert.ok(Math.abs(player.canvas.width * scaleX - width) <= 1)
-        assert.ok(Math.abs(player.canvas.height * scaleY - height) <= 1)
+        assert.ok(Math.abs(stage.stageWidth * scaleX - width) <= 1)
+        assert.ok(Math.abs(stage.stageHeight * scaleY - height) <= 1)
         assert.equal(egret.Capabilities.boundingClientWidth, width)
         assert.equal(egret.Capabilities.boundingClientHeight, height)
         const matrix = Object.values(player.canvas.style).find(value => value.startsWith('matrix('))
         const components = matrix.slice(7, -1).split(',').map(Number)
         assert.equal(components[1], 0)
         assert.equal(components[2], 0)
+        assert.ok(Math.abs(player.canvas.width * components[0] - width) <= 1)
+        assert.ok(Math.abs(player.canvas.height * components[3] - height) <= 1)
         for (const layer of layers) {
           assert.equal(layer.width, stage.stageWidth)
           assert.equal(layer.height, stage.stageHeight)

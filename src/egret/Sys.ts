@@ -552,7 +552,11 @@ export class DisplayList extends Egret_Egret.HashObject {
         return this.$renderNode;
     }
     public setClipRect(width: number, height: number): void {
-        this.renderBuffer.resize(width * DisplayList.$canvasScaleX, height * DisplayList.$canvasScaleY);
+        const scaledWidth: number = Math.round(width * DisplayList.$canvasScaleX);
+        const scaledHeight: number = Math.round(height * DisplayList.$canvasScaleY);
+        const pixelWidth: number = Number.isFinite(scaledWidth) ? Math.max(1, scaledWidth) : 1;
+        const pixelHeight: number = Number.isFinite(scaledHeight) ? Math.max(1, scaledHeight) : 1;
+        this.renderBuffer.resize(pixelWidth, pixelHeight);
     }
     public drawToSurface(): number {
         this.$canvasScaleX = this.offsetMatrix.a = DisplayList.$canvasScaleX;

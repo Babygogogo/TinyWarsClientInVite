@@ -177,6 +177,85 @@ test('Egret_Web.runEgret skips startTicker when externalTicker is true and start
   }
 })
 
+test('Egret_Web.runEgret wires ResizeObserver for .egret-player without self-ticks and cleans up on resetForTest', async () => {
+  const observed = []
+  let disconnected = 0
+  class FakeResizeObserver {
+    constructor(cb) {
+      this.cb = cb
+    }
+    observe(target) {
+      observed.push(target)
+    }
+    disconnect() {
+      ++disconnected
+    }
+  }
+  const env = createWebRunEgretGlobals()
+  const canvasEl = {
+    width: 0,
+    height: 0,
+    style: {},
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ width: 960, height: 540, top: 0, left: 0 }),
+    getContext: () => ({
+      backingStorePixelRatio: 1,
+      clearRect() {},
+      save() {},
+      restore() {},
+      setTransform() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+    }),
+  }
+  const container = {
+    style: { position: 'fixed' },
+    children: [],
+    getAttribute(name) {
+      if (name === 'data-content-width') return '960'
+      if (name === 'data-content-height') return '540'
+      if (name === 'data-scale-mode') return 'noScale'
+      return null
+    },
+    appendChild(child) {
+      this.children.push(child)
+    },
+    getBoundingClientRect: () => ({ width: 960, height: 540, top: 0, left: 0 }),
+  }
+  env.globals.window.ResizeObserver = FakeResizeObserver
+  env.globals.window.getComputedStyle = () => ({ position: 'fixed' })
+  env.globals.ResizeObserver = FakeResizeObserver
+  env.globals.document.createElement = tag => {
+    if (tag === 'canvas') return { ...canvasEl, style: {} }
+    if (tag === 'div') return { style: {} }
+    if (tag === 'video' || tag === 'source') {
+      return { setAttribute() {}, appendChild() {}, addEventListener() {} }
+    }
+    throw new Error(`Unexpected DOM initialization: ${tag}`)
+  }
+  env.globals.document.querySelectorAll = selector => (selector === '.egret-player' ? [container] : [])
+
+  const { egret, egretWeb } = await loadM3Modules(env.globals)
+  try {
+    egretWeb.runEgret({
+      renderMode: 'canvas',
+      audioType: 0,
+      externalTicker: true,
+      entryClass: egret.DisplayObjectContainer,
+    })
+    assert.deepEqual(observed, [container])
+    assert.equal(disconnected, 0)
+    assert.equal(env.rafCalls.length, 0)
+    assert.equal(env.timeoutCalls.length, 0)
+    assert.equal(container.style.position, 'fixed')
+  } finally {
+    egretWeb.WebMiscHelper.resetForTest()
+  }
+  assert.equal(disconnected, 1)
+})
+
 test('ResManager splits config, legacy skins, and legacy main group with dedup, retryability, and no toast coupling', async () => {
   const consoleErrors = []
   const vcsCalls = []

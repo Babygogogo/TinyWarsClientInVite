@@ -30,6 +30,11 @@ export interface LegacyWindow extends Window {
     mozRequestAnimationFrame?: typeof requestAnimationFrame;
     oRequestAnimationFrame?: typeof requestAnimationFrame;
     msRequestAnimationFrame?: typeof requestAnimationFrame;
+    webkitCancelAnimationFrame?: typeof cancelAnimationFrame;
+    mozCancelAnimationFrame?: typeof cancelAnimationFrame;
+    oCancelAnimationFrame?: typeof cancelAnimationFrame;
+    msCancelAnimationFrame?: typeof cancelAnimationFrame;
+    ResizeObserver?: typeof ResizeObserver;
 }
 export interface InputCanvas extends HTMLCanvasElement {
     userTyping?: boolean;
@@ -185,6 +190,7 @@ export function $cacheTextAdapter(adapter: HTMLInput, stage: Egret_Egret.Stage, 
     WebMiscHelper.stageToCanvasMap[stage.$hashCode] = canvas;
     WebMiscHelper.stageToContainerMap[stage.$hashCode] = container;
 }
+/** @deprecated No longer registered by WebPlayer; visibility/lifecycle is managed by Helpers_Compatibility. */
 export function WebLifeCycleHandler(context: Egret_Lifecycle.LifecycleContext): void {
     const visibilityDocument: LegacyDocument = document;
     let hidden: "hidden" | "mozHidden" | "msHidden" | "webkitHidden" | "oHidden" | undefined;
@@ -277,8 +283,8 @@ export function updateAllScreens(): void {
     const length: number = containerList.length;
     for (let i: number = 0; i < length; i++) {
         const container: PlayerContainer = containerList[i]!;
-        const player: WebPlayer = container["egret-player"];
-        player.updateScreenSize();
+        const player: WebPlayer | undefined = container["egret-player"];
+        player?.updateScreenSize();
     }
 }
 export function runEgret(options: RunEgretOptions): void {
@@ -303,18 +309,31 @@ export function runEgret(options: RunEgretOptions): void {
             renderMode = "webgl";
         }
         setRenderMode(renderMode);
-        let canvasScaleFactor: number;
-        if (options.canvasScaleFactor) {
-            canvasScaleFactor = options.canvasScaleFactor;
-        } else if (options.calculateCanvasScaleFactor) {
-            canvasScaleFactor = options.calculateCanvasScaleFactor(Egret_Sys.RenderHelper.canvasHitTestBuffer!.context);
-        } else {
-            const context: BackingStoreContext = Egret_Sys.RenderHelper.canvasHitTestBuffer!.context;
-            const backingStore: number = context.backingStorePixelRatio || context.webkitBackingStorePixelRatio ||
-                context.mozBackingStorePixelRatio || context.msBackingStorePixelRatio || context.oBackingStorePixelRatio || context.backingStorePixelRatio || 1;
-            canvasScaleFactor = (window.devicePixelRatio || 1) / backingStore;
+        const scaleFactorResolver: () => number = (): number => {
+            if ((typeof options.canvasScaleFactor === "number") && Number.isFinite(options.canvasScaleFactor) && (options.canvasScaleFactor > 0)) {
+                return options.canvasScaleFactor;
+            }
+            const context: BackingStoreContext | undefined = Egret_Sys.RenderHelper.canvasHitTestBuffer?.context;
+            if (options.calculateCanvasScaleFactor) {
+                return context ? options.calculateCanvasScaleFactor(context) : NaN;
+            }
+            const backingStore: number = context
+                ? (
+                    context.backingStorePixelRatio
+                    || context.webkitBackingStorePixelRatio
+                    || context.mozBackingStorePixelRatio
+                    || context.msBackingStorePixelRatio
+                    || context.oBackingStorePixelRatio
+                    || 1
+                )
+                : 1;
+            return (window.devicePixelRatio || 1) / backingStore;
+        };
+        WebMiscHelper.setCanvasScaleFactorResolver(scaleFactorResolver);
+        const initialScaleFactor: number | null = WebMiscHelper.resolveCanvasScaleFactor();
+        if (initialScaleFactor != null) {
+            Egret_Sys.DisplayList.$canvasScaleFactor = initialScaleFactor;
         }
-        Egret_Sys.DisplayList.$canvasScaleFactor = canvasScaleFactor;
         const ticker: Egret_Sys.SystemTicker = Egret_Sys.SystemTicker.instance;
         if (!options.externalTicker) {
             startTicker(ticker);
@@ -331,13 +350,8 @@ export function runEgret(options: RunEgretOptions): void {
             const player: WebPlayer = new WebPlayer();
             container["egret-player"] = player;
             player.init(container, options);
-            player.initOrientation();
         }
-        window.addEventListener("resize", (): void => {
-            if (isNaN(WebMiscHelper.resizeTimer)) {
-                WebMiscHelper.resizeTimer = window.setTimeout(doResize, 300);
-            }
-        });
+        WebMiscHelper.startScreenWatchers(list);
     }
 }
 export function parseXML(text: string): XML | null {
@@ -505,11 +519,6 @@ function startTicker(ticker: Egret_Sys.SystemTicker): void {
         ticker.update();
     }
 }
-function doResize(): void {
-    WebMiscHelper.resizeTimer = NaN;
-    updateAllScreens();
-}
-
 export class WebMiscHelper {
     public static get browserWindow(): LegacyWindow {
         return window as unknown as LegacyWindow;
@@ -528,9 +537,207 @@ export class WebMiscHelper {
     public static currentPrefix: string | null = null;
     public static isRunning: boolean = false;
     public static isShowLog = false;
-    public static resizeTimer: number = NaN;
 
     private static textContext: CanvasRenderingContext2D | null = null;
+    private static canvasScaleFactorResolver: (() => number) | null = null;
+    private static pendingResizeRafId: number | null = null;
+    private static pendingResizeTimerId: number | null = null;
+    private static screenResizeObserver: ResizeObserver | null = null;
+    private static windowResizeFallbackListener: (() => void) | null = null;
+    private static dprMediaQueryList: MediaQueryList | null = null;
+    private static dprMediaQueryListener: (() => void) | null = null;
+    private static screenWatcherGeneration: number = 0;
+
+    public static setCanvasScaleFactorResolver(resolver: (() => number) | null): void {
+        WebMiscHelper.canvasScaleFactorResolver = resolver;
+    }
+    public static resolveCanvasScaleFactor(): number | null {
+        const resolver: (() => number) | null = WebMiscHelper.canvasScaleFactorResolver;
+        if (resolver == null) {
+            return null;
+        }
+        const value: number = resolver();
+        if (!Number.isFinite(value) || (value <= 0)) {
+            return null;
+        }
+        return value;
+    }
+    public static scheduleUpdateAllScreens(): void {
+        if (!WebMiscHelper.isRunning) {
+            return;
+        }
+        if ((WebMiscHelper.pendingResizeRafId != null) || (WebMiscHelper.pendingResizeTimerId != null)) {
+            return;
+        }
+        const generation: number = WebMiscHelper.screenWatcherGeneration;
+        let executedSync: boolean = false;
+        const flush: () => void = (): void => {
+            executedSync = true;
+            WebMiscHelper.pendingResizeRafId = null;
+            WebMiscHelper.pendingResizeTimerId = null;
+            if ((generation !== WebMiscHelper.screenWatcherGeneration) || !WebMiscHelper.isRunning) {
+                return;
+            }
+            updateAllScreens();
+        };
+        if (typeof window !== "undefined") {
+            const win: LegacyWindow = WebMiscHelper.browserWindow;
+            if (typeof window.requestAnimationFrame === "function") {
+                const rafId: number = window.requestAnimationFrame(flush);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeRafId = rafId;
+                }
+                return;
+            }
+            const prefixedRaf: typeof requestAnimationFrame | undefined =
+                win.webkitRequestAnimationFrame
+                || win.mozRequestAnimationFrame
+                || win.oRequestAnimationFrame
+                || win.msRequestAnimationFrame;
+            if (typeof prefixedRaf === "function") {
+                const rafId: number = prefixedRaf.call(window, flush);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeRafId = rafId;
+                }
+                return;
+            }
+            if (typeof window.setTimeout === "function") {
+                const timerId: number = window.setTimeout(flush, 16);
+                if (!executedSync) {
+                    WebMiscHelper.pendingResizeTimerId = timerId;
+                }
+                return;
+            }
+        }
+        flush();
+    }
+    public static startScreenWatchers(containers: ArrayLike<PlayerContainer>): void {
+        WebMiscHelper.stopScreenWatchers();
+        if (!WebMiscHelper.isRunning) {
+            return;
+        }
+        if (containers.length > 0) {
+            const ResizeObserverCtor: typeof ResizeObserver | undefined =
+                ((typeof window !== "undefined") ? WebMiscHelper.browserWindow.ResizeObserver : undefined)
+                ?? ((typeof ResizeObserver === "function") ? ResizeObserver : undefined);
+            if (typeof ResizeObserverCtor === "function") {
+                const observer: ResizeObserver = new ResizeObserverCtor((): void => {
+                    WebMiscHelper.scheduleUpdateAllScreens();
+                });
+                for (let i: number = 0; i < containers.length; i++) {
+                    const container: PlayerContainer | undefined = containers[i];
+                    if (container) {
+                        observer.observe(container);
+                    }
+                }
+                WebMiscHelper.screenResizeObserver = observer;
+            } else if ((typeof window !== "undefined") && (typeof window.addEventListener === "function")) {
+                const onResize: () => void = (): void => {
+                    WebMiscHelper.scheduleUpdateAllScreens();
+                };
+                WebMiscHelper.windowResizeFallbackListener = onResize;
+                window.addEventListener("resize", onResize);
+            }
+        }
+        WebMiscHelper.watchDevicePixelRatio();
+    }
+    public static watchDevicePixelRatio(): void {
+        WebMiscHelper.unwatchDevicePixelRatio();
+        if (!WebMiscHelper.isRunning || (typeof window === "undefined") || (typeof window.matchMedia !== "function")) {
+            return;
+        }
+        const rawDpr: number = window.devicePixelRatio || 1;
+        const dpr: number = (Number.isFinite(rawDpr) && (rawDpr > 0)) ? rawDpr : 1;
+        const mql: MediaQueryList = window.matchMedia(`(resolution: ${dpr}dppx)`);
+        if (!mql) {
+            return;
+        }
+        const onDprChange: () => void = (): void => {
+            if ((WebMiscHelper.dprMediaQueryListener !== onDprChange) || !WebMiscHelper.isRunning) {
+                return;
+            }
+            WebMiscHelper.watchDevicePixelRatio();
+            WebMiscHelper.scheduleUpdateAllScreens();
+        };
+        WebMiscHelper.dprMediaQueryList = mql;
+        WebMiscHelper.dprMediaQueryListener = onDprChange;
+        if (typeof mql.addEventListener === "function") {
+            mql.addEventListener("change", onDprChange);
+        } else if (typeof mql.addListener === "function") {
+            mql.addListener(onDprChange);
+        }
+    }
+    public static stopScreenWatchers(): void {
+        WebMiscHelper.screenWatcherGeneration++;
+        if (WebMiscHelper.screenResizeObserver != null) {
+            WebMiscHelper.screenResizeObserver.disconnect();
+            WebMiscHelper.screenResizeObserver = null;
+        }
+        if (WebMiscHelper.windowResizeFallbackListener != null) {
+            if ((typeof window !== "undefined") && (typeof window.removeEventListener === "function")) {
+                window.removeEventListener("resize", WebMiscHelper.windowResizeFallbackListener);
+            }
+            WebMiscHelper.windowResizeFallbackListener = null;
+        }
+        WebMiscHelper.unwatchDevicePixelRatio();
+        if (WebMiscHelper.pendingResizeRafId != null) {
+            const rafId: number = WebMiscHelper.pendingResizeRafId;
+            WebMiscHelper.pendingResizeRafId = null;
+            if (typeof window !== "undefined") {
+                const win: LegacyWindow = WebMiscHelper.browserWindow;
+                if (typeof window.cancelAnimationFrame === "function") {
+                    window.cancelAnimationFrame(rafId);
+                } else {
+                    const prefixedCancel: typeof cancelAnimationFrame | undefined =
+                        win.webkitCancelAnimationFrame
+                        || win.mozCancelAnimationFrame
+                        || win.oCancelAnimationFrame
+                        || win.msCancelAnimationFrame;
+                    if (typeof prefixedCancel === "function") {
+                        prefixedCancel.call(window, rafId);
+                    }
+                }
+            }
+        }
+        if (WebMiscHelper.pendingResizeTimerId != null) {
+            const timerId: number = WebMiscHelper.pendingResizeTimerId;
+            WebMiscHelper.pendingResizeTimerId = null;
+            if ((typeof window !== "undefined") && (typeof window.clearTimeout === "function")) {
+                window.clearTimeout(timerId);
+            }
+        }
+    }
+    public static resetForTest(): void {
+        WebMiscHelper.stopScreenWatchers();
+        WebMiscHelper.canvasScaleFactorResolver = null;
+        WebMiscHelper.currentPrefix = null;
+        WebMiscHelper.textContext = null;
+        WebMiscHelper.isRunning = false;
+        WebMiscHelper.isShowLog = false;
+        for (const key of Object.keys(WebMiscHelper.stageToTextLayerMap)) {
+            delete WebMiscHelper.stageToTextLayerMap[Number(key)];
+        }
+        for (const key of Object.keys(WebMiscHelper.stageToCanvasMap)) {
+            delete WebMiscHelper.stageToCanvasMap[Number(key)];
+        }
+        for (const key of Object.keys(WebMiscHelper.stageToContainerMap)) {
+            delete WebMiscHelper.stageToContainerMap[Number(key)];
+        }
+    }
+    private static unwatchDevicePixelRatio(): void {
+        const mql: MediaQueryList | null = WebMiscHelper.dprMediaQueryList;
+        const listener: (() => void) | null = WebMiscHelper.dprMediaQueryListener;
+        WebMiscHelper.dprMediaQueryList = null;
+        WebMiscHelper.dprMediaQueryListener = null;
+        if ((mql == null) || (listener == null)) {
+            return;
+        }
+        if (typeof mql.removeEventListener === "function") {
+            mql.removeEventListener("change", listener);
+        } else if (typeof mql.removeListener === "function") {
+            mql.removeListener(listener);
+        }
+    }
 
     public static getTextContext(): CanvasRenderingContext2D {
         return WebMiscHelper.textContext ??= WebMiscHelper.createContext();
@@ -1449,7 +1656,7 @@ export class HTMLInput {
         dom.style.padding = "0";
     }
     public $updateSize(): void {
-        if (!this.canvas) {
+        if (!this.canvas || !this.StageDelegateDiv) {
             return;
         }
         this.$scaleX = Egret_Sys.DisplayList.$canvasScaleX;
@@ -1637,45 +1844,10 @@ export class WebTouchHandler extends Egret_Egret.HashObject {
         this.touch.onTouchMove(location.x, location.y, event.identifier!);
     }
     public addListeners(): void {
-        // if (!Egret_Egret.Capabilities.isMobile) {
-        //     this.addMouseListener();
-        // }
-        this.addTouchListener();
+        // PointerInput owns DOM pointer/wheel/touch event handling on the canvas.
     }
-    // public addMouseListener(): void {
-    //     this.canvas.addEventListener("mousedown", this.onTouchBegin);
-    //     this.canvas.addEventListener("mousemove", this.onMouseMove);
-    //     this.canvas.addEventListener("mouseup", this.onTouchEnd);
-    // }
     public addTouchListener(): void {
-        // this.canvas.addEventListener("touchstart", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchBegin(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
-        this.canvas.addEventListener("touchmove", e => {
-            const length = e.changedTouches.length;
-            for (let i = 0; i < length; i++) {
-                this.onTouchMove(e.changedTouches[i]);
-            }
-            this.prevent(e);
-        }, false);
-        // this.canvas.addEventListener("touchend", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchEnd(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
-        // this.canvas.addEventListener("touchcancel", (event: TouchEvent): void => {
-        //     const length: number = event.changedTouches.length;
-        //     for (let i: number = 0; i < length; i++) {
-        //         this.onTouchEnd(event.changedTouches[i]!);
-        //     }
-        //     this.prevent(event);
-        // }, false);
+        // Dead non-passive touchmove listener removed; touchAction="none" is set by PointerInput.
     }
     public prevent(event: PreventableEvent): void {
         event.stopPropagation();
@@ -1829,34 +2001,9 @@ export class WebCapability {
             }
         }
     }
+    /** @deprecated IE9 VBScript document.write() polyfill removed. */
     public static injectUIntFixOnIE9(): void {
-        if (/msie 9.0/i.test(navigator.userAgent) && !/opera/i.test(navigator.userAgent)) {
-            const script: string = "<script type='text/vbscript' language='VBScript'>\r\n" +
-                "Function IEBinaryToArray_ByteStr(Binary)\r\n" +
-                "   IEBinaryToArray_ByteStr = CStr(Binary)\r\n" +
-                "End Function\r\n" +
-                "Function IEBinaryToArray_ByteStr_Last(Binary)\r\n" +
-                "   Dim lastIndex\r\n" +
-                "   lastIndex = LenB(Binary)\r\n" +
-                "   if lastIndex mod 2 Then\r\n" +
-                "       IEBinaryToArray_ByteStr_Last = Chr( AscB( MidB( Binary, lastIndex, 1 ) ) )\r\n" +
-                "   Else\r\n" +
-                "       IEBinaryToArray_ByteStr_Last = \"\"\r\n" +
-                "   End If\r\n" +
-                "End Function\r\n</script>\r\n";
-            document.write(script);
-            WebMiscHelper.browserWindow.convertResponseBodyToText = (binary: unknown): string => {
-                const byteMapping: Record<string, string> = {};
-                for (let i: number = 0; i < 256; i++) {
-                    for (let j: number = 0; j < 256; j++) {
-                        byteMapping[String.fromCharCode(i + j * 256)] = String.fromCharCode(i) + String.fromCharCode(j);
-                    }
-                }
-                const rawBytes: string = WebMiscHelper.browserWindow.IEBinaryToArray_ByteStr(binary);
-                const lastChr: string = WebMiscHelper.browserWindow.IEBinaryToArray_ByteStr_Last(binary);
-                return rawBytes.replace(/[\s\S]/g, (match: string): string => byteMapping[match]!) + lastChr;
-            };
-        }
+        // No-op: IE9 VBScript binary array workaround is no longer supported.
     }
 }
 Egret_Egret.__reflect(WebCapability.prototype, "egret.web.WebCapability");
@@ -2091,6 +2238,7 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
     public declare player: Egret_Sys.Player;
     public declare webTouchHandler: WebTouchHandler;
     public declare webInput: HTMLInput;
+    private _lastLayoutSignature: string | null = null;
     // public constructor(container: HTMLElement, options: RunEgretOptions) {
     //     super();
     //     this.init(container, options);
@@ -2112,7 +2260,6 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         const webTouch: WebTouchHandler = new WebTouchHandler(stage, canvas);
         const player: Egret_Sys.Player = new Egret_Sys.Player(buffer, stage, option.entryClass);
         Egret_Lifecycle.LifecycleHelper.stage = stage;
-        Egret_Lifecycle.addLifecycleListener(WebLifeCycleHandler);
         const webInput: HTMLInput = new HTMLInput();
         if ((option.showFPS || option.showLog)) {
             player.displayFPS(option.showFPS, option.showLog, option.logFilter!, option.fpsStyles);
@@ -2124,17 +2271,13 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         this.player = player;
         this.webTouchHandler = webTouch;
         this.webInput = webInput;
-        $cacheTextAdapter(webInput, stage, container, canvas);
         this.updateScreenSize();
         this.updateMaxTouches();
         player.start();
     }
+    /** @deprecated Orientation changes are tracked through ResizeObserver/window resize. */
     public initOrientation(): void {
-        window.addEventListener("orientationchange", (): void => {
-            window.setTimeout((): void => {
-                Egret_Egret.StageOrientationEvent.dispatchStageOrientationEvent(this.stage, Egret_Egret.StageOrientationEvent.ORIENTATION_CHANGE);
-            }, 350);
-        });
+        // No-op: unused orientationchange listener and 350ms timer removed.
     }
     public readOption(container: HTMLElement, _options: RunEgretOptions): PlayerOptions {
         const styles: Record<string, string | undefined> = {};
@@ -2168,7 +2311,21 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         container.appendChild(canvas);
         style = container.style;
         style.overflow = "hidden";
-        style.position = "absolute";
+        let computedPosition: string | undefined;
+        if ((typeof window !== "undefined") && (typeof window.getComputedStyle === "function")) {
+            try {
+                computedPosition = window.getComputedStyle(container)?.position;
+            } catch {
+                computedPosition = undefined;
+            }
+        }
+        const inlinePosition: string = style.position || "";
+        const effectivePosition: string = (computedPosition && (computedPosition.length > 0))
+            ? computedPosition
+            : inlinePosition;
+        if (((inlinePosition === "") || (inlinePosition === "static")) && ((effectivePosition === "") || (effectivePosition === "static"))) {
+            style.position = "relative";
+        }
     }
     public updateScreenSize(): void {
         const canvas: InputCanvas = this.canvas;
@@ -2180,12 +2337,24 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         let top: number = 0;
         const boundingClientWidth: number = screenRect.width;
         let boundingClientHeight: number = screenRect.height;
-        if (boundingClientWidth == 0 || boundingClientHeight == 0) {
+        if (
+            !Number.isFinite(boundingClientWidth)
+            || !Number.isFinite(boundingClientHeight)
+            || (boundingClientWidth <= 0)
+            || (boundingClientHeight <= 0)
+        ) {
             return;
         }
         if (screenRect.top < 0) {
             boundingClientHeight += screenRect.top;
             top = -screenRect.top;
+            if (!Number.isFinite(boundingClientHeight) || (boundingClientHeight <= 0)) {
+                return;
+            }
+        }
+        const resolvedScaleFactor: number | null = WebMiscHelper.resolveCanvasScaleFactor();
+        if (resolvedScaleFactor != null) {
+            Egret_Sys.DisplayList.$canvasScaleFactor = resolvedScaleFactor;
         }
         let shouldRotate: boolean = false;
         const orientation: string = this.stage.$orientation;
@@ -2195,35 +2364,41 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         }
         const screenWidth: number = shouldRotate ? boundingClientHeight : boundingClientWidth;
         const screenHeight: number = shouldRotate ? boundingClientWidth : boundingClientHeight;
-        Egret_Egret.Capabilities.boundingClientWidth = screenWidth;
-        Egret_Egret.Capabilities.boundingClientHeight = screenHeight;
         const stageSize: Egret_Sys.StageSize = Egret_Sys.ScreenAdapterHelper.screenAdapter!.calculateStageSize(this.stage.$scaleMode, screenWidth, screenHeight, option.contentWidth, option.contentHeight);
         const stageWidth: number = stageSize.stageWidth;
         const stageHeight: number = stageSize.stageHeight;
         const displayWidth: number = stageSize.displayWidth;
         const displayHeight: number = stageSize.displayHeight;
-        const style: CSSStyleDeclaration & Record<string, string> = canvas.style as CSSStyleDeclaration & Record<string, string>;
-        style[getPrefixStyleName("transformOrigin")] = "0% 0% 0px";
-        if (canvas.width != stageWidth) {
-            canvas.width = stageWidth;
+        if (
+            !Number.isFinite(stageWidth)
+            || !Number.isFinite(stageHeight)
+            || !Number.isFinite(displayWidth)
+            || !Number.isFinite(displayHeight)
+            || (stageWidth <= 0)
+            || (stageHeight <= 0)
+            || (displayWidth <= 0)
+            || (displayHeight <= 0)
+        ) {
+            return;
         }
-        if (canvas.height != stageHeight) {
-            canvas.height = stageHeight;
-        }
+        Egret_Egret.Capabilities.boundingClientWidth = screenWidth;
+        Egret_Egret.Capabilities.boundingClientHeight = screenHeight;
         let rotation: number = 0;
+        let offsetTop: number;
+        let offsetLeft: number;
         if (shouldRotate) {
             if (orientation == Egret_Egret.OrientationMode.LANDSCAPE) {
                 rotation = 90;
-                canvas.style.top = top + (boundingClientHeight - displayWidth) / 2 + "px";
-                canvas.style.left = (boundingClientWidth + displayHeight) / 2 + "px";
+                offsetTop = top + (boundingClientHeight - displayWidth) / 2;
+                offsetLeft = (boundingClientWidth + displayHeight) / 2;
             } else {
                 rotation = -90;
-                canvas.style.top = top + (boundingClientHeight + displayWidth) / 2 + "px";
-                canvas.style.left = (boundingClientWidth - displayHeight) / 2 + "px";
+                offsetTop = top + (boundingClientHeight + displayWidth) / 2;
+                offsetLeft = (boundingClientWidth - displayHeight) / 2;
             }
         } else {
-            canvas.style.top = top + (boundingClientHeight - displayHeight) / 2 + "px";
-            canvas.style.left = (boundingClientWidth - displayWidth) / 2 + "px";
+            offsetTop = top + (boundingClientHeight - displayHeight) / 2;
+            offsetLeft = (boundingClientWidth - displayWidth) / 2;
         }
         const scalex: number = displayWidth / stageWidth;
         const scaley: number = displayHeight / stageHeight;
@@ -2233,6 +2408,37 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
             canvasScaleX = Math.ceil(canvasScaleX);
             canvasScaleY = Math.ceil(canvasScaleY);
         }
+        if (
+            !Number.isFinite(canvasScaleX)
+            || !Number.isFinite(canvasScaleY)
+            || (canvasScaleX <= 0)
+            || (canvasScaleY <= 0)
+        ) {
+            return;
+        }
+        const layoutSignature: string = [
+            stageWidth,
+            stageHeight,
+            displayWidth,
+            displayHeight,
+            canvasScaleX,
+            canvasScaleY,
+            rotation,
+            offsetTop,
+            offsetLeft,
+        ].join("|");
+        if (
+            (this._lastLayoutSignature === layoutSignature)
+            && (canvas.width > 0)
+            && (canvas.height > 0)
+        ) {
+            return;
+        }
+        this._lastLayoutSignature = layoutSignature;
+        const style: StyleMap = canvas.style as StyleMap;
+        style[getPrefixStyleName("transformOrigin")] = "0% 0% 0px";
+        canvas.style.top = offsetTop + "px";
+        canvas.style.left = offsetLeft + "px";
         const m: Egret_Egret.Matrix = Egret_Egret.Matrix.create();
         m.identity();
         m.scale(scalex / canvasScaleX, scaley / canvasScaleY);
@@ -2244,6 +2450,7 @@ export class WebPlayer extends Egret_Egret.HashObject implements Egret_Egret.Sta
         this.webTouchHandler.updateScaleMode(scalex, scaley, rotation);
         this.webInput.$updateSize();
         this.player.updateStageSize(stageWidth, stageHeight);
+        Egret_Sys.RenderHelper.$requestRenderingFlag = true;
     }
     public setContentSize(width: number, height: number): void {
         const option: PlayerOptions = this.playerOption;
