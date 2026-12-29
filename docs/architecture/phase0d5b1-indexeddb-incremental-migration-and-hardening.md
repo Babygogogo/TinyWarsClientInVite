@@ -531,3 +531,41 @@ export async function updateOnMsgReplayGetReplayInfoArray(data: ReplayGetReplayI
 6. **`Store2` 前缀范围扫描双重兜底**：使用 `IDBKeyRange.bound([key1, -Infinity], [key1, Infinity])` 时必须先探测 `IDBKeyRange?.bound` 存在性（兼容 Node VM），并在遍历结果时保留 `if (storeData.key1 !== key1) continue;`（兼容忽略参数返回全表的测试 mock）。
 7. **防 `Storage.ts` 模块顶层 TDZ**：`STORAGE_SCHEMA` / `DEPRECATED_STORAGE_SCHEMA` 若直接引用文件下方导出的 `Store*` 常量，必须放到 `init()` 函数内部或 `getStorageSchema()` 惰性函数内，禁止在 `Store*` 声明前顶层求值。
 8. **`NormalMapModel`/`RwModel` 批量落盘顺序与异常隔离**：必须先同步执行 `_controller.setData(id, decoded, { persist : false })` 水合内存并解决在途 `load`，再 `await Store.setDataBatch(entries)`；后者必须包 `try/catch` + `Logger.warn`（对齐 `ReadResource._persistLocal`），避免极端 IDB 异常中断目录同步。
+
+---
+
+## 10. Phase 3 验收结果记录（2026-12-29）
+
+- **单仓基线提交（`TinyWarsClientInVite` / `refactor_for_ui_2`）**：
+  - `9fc54f76`（设计文档：`phase0d5b1-indexeddb-incremental-migration-and-hardening.md`）
+  - `ed1703ab`（Phase 1：共享加固 IndexedDB 内核、声明式增量迁移、`Store1`/`Store2` 批写/范围扫描/清理 API、`DeprecatedIndexedDbAccessor` 薄包装与单测）
+  - `f484256d`（Phase 2：`NormalMapModel`/`RwModel` 目录批量落盘接入 `setDataBatch` 及测试适配）
+- **全量自动化验证矩阵（第 8.1 节）**：
+  - `npm run check`（`tsc --noEmit`）：exit `0`。
+  - 聚焦测试（`indexed-db-accessors.test.mjs`、`catalog-chunk-sync.test.mjs`、`domain-read-models-m3.test.mjs`、`roguelike-m4-sync.test.mjs`、`board-view-transform-storage.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`internal-modules.test.mjs`、`infra-egret-boundary.test.mjs`）：**116 / 116** 通过（`0` 失败，`0` 跳过，`37.58s`；含 `LocalData_Utils.getNewDatabaseVersion() === 9`、`DomainReadModelRegistry` `84` 项与 `setDataBatch` 批量落盘断言）。
+  - `npm test`：**871 / 871** 通过（`0` 失败，`0` 跳过，`149.73s`）。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过（`0` 失败，`0` 跳过，`9.96s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3233` 模块，`1.53s`；`index`/`board`/`legacy`/`core` 分包正常，产出 `dist/assets/index-Cp2DXHlU.js`、`board-ElG3NdIQ.js`、`legacy-I2-Xf_Gh.js`、`core-BFLJfDFC.js`）。
+  - 定向 ESLint（6 个改造文件）：exit `1`，共 `7` 条存量 error / `0` 警告——`src/localData/` 下 4 个文件（`IndexedDbAccessor.ts`、`DeprecatedIndexedDbAccessor.ts`、`Storage.ts`、`DeprecatedStorage.ts`）均为 **`0` 问题**；`NormalMapModel.ts` 存量 `6` 条（L251 `key-spacing`、L532/535/547/552/557 `@typescript-eslint/no-unused-expressions`）与 `RwModel.ts` 存量 `1` 条（L228 `key-spacing`），改动行零新增问题。
+- **本地真实 Chrome 原生 IndexedDB 四场景 E2E 验收**（`chrome-devtools-local` MCP，复用预存 Vite `http://127.0.0.1:5173` 与调试 Chrome，隔离页面加载 `/tsconfig.json` + 原生 `/src/internal.ts`；场景 4 临时启动本地 `Twgs.MainServer` `DevelopmentA` `ws://127.0.0.1:4000` 并以既有游客账号 `1000028` 静默登录，不记录任何密码或 Token）：
+  1. **场景 1（隔离库 `TwPhase0d5b1E2e_Scene1` 跨版本 `v1 → v2` 增量升级 + `Store2` 前缀范围扫描与清理）**：
+     - `v1` 经 `setDataBatch` 预置 `StoreA: 3`、`StoreC: 2`、`Store2Range: 4`（含 `key1=1` 下 `key2=-5, 0, 9` 与 `key1=2` 下 `key2=1`）；升版 `v2` 声明新增 `StoreB` 与显式 `migration(toVersion: 2)` 清空 `StoreC`。
+     - 迁移回调执行精确 `1` 次（`oldVersion: 1, newVersion: 2, hasTransaction: true`）；原生 DB 读回 `version: 2`、`stores: ["Store2Range", "StoreA", "StoreB", "StoreC"]`。
+     - `StoreA` 旧数据 100% 保留（`3` 条 `a1/a2/a3`）、`StoreB` 正常读写（`b99` 穿透 `clearMemoryCache()` 读回）、`StoreC` 按预期清空（`0` 条）。
+     - 原生 `IDBKeyRange.bound([1, -Infinity], [1, Infinity])` 验证：`getAllDataDictForKey1(1)` 精确返回 `[-5, 0, 9]`（size `3`）；`deleteForKey1(1)` 后 `key1=1` 为 `0`、`key1=2` 仍为 `1`（总数 `1`）；`clearStore()` 后总数为 `0`。
+  2. **场景 2（真实双标签 `onversionchange`、`onblocked` 超时零泄漏与 `VersionError` 短路）**：
+     - **2A（`onversionchange` 自动让位）**：标签页 1 持有 `v1`（`open`），标签页 2 发起升版 `v2` 仅耗时 `223.5ms` 完成（`from_v1` 保留、`from_v2` 可穿透读回）；标签页 1 自动切至 `closedByVersionChange`，仅打 `version change detected. Closing connection to unblock upgrade.`，未触发 `closed unexpectedly` 或 `failed to init`；再次调用 `initDatabase()` 立即短路且 `reinitExtraWarns: 0`。
+     - **2B（`onblocked` 超时防卡死与晚到连接防泄漏）**：标签页 1 故意不关闭 `v1` 原始连接，标签页 2（`blockedTimeoutMs: 800`）仅调 `openCount: 1` 次（未重试 3 次），耗时 `830.3ms` 后降级为 `degraded` 并记录 `open blocked` 与 `open timed out`；标签页 1 确认收到 `onversionchange` 并关闭原始连接后，等待 `250ms` 再 `deleteDatabase` 立即成功（`blocked: false, elapsedMs: 7.2ms`），证实晚到连接已立即关闭零泄漏。
+     - **2C（`VersionError` 短路）**：对既有 `v2` 隔离库发起 `v1` 打开，仅调 `openCount: 1` 次，状态变为 `versionError`，仅记录 `(attempt 1/3)`，无 `(attempt 2/3)` 重试。
+  3. **场景 3（真实损坏 `NormalMapBriefData` 字节流跳过与后台自清）**：
+     - `TwPhase0d5b1E2e_Scene3` 预置 3 条有效 `NormalMapBriefData`（`101/102/103`）与 2 条有效 `TestStore2`（`[7,1]/[7,2]`），并经原始事务注入损坏字节流 `901`、`902` 与 `[7,99]`（原始计数 `5` / `3`）。
+     - **3A**：`getData(901)` 返回 `null` 并后台删除键 `901`（剩余 `[101, 102, 103, 902]`）。
+     - **3B**：`getAllDataDict()` 跳过 `902` 返回全部 `3` 条有效记录（`101/102/103`）并后台删除键 `902`（剩余 `[101, 102, 103]`）。
+     - **3C**：`Store2.getAllDataDictForKey1(7)` 跳过 `[7,99]` 返回 `[1, 2]` 并后台删除 `[7,99]`（剩余 `2` 条）。
+  4. **场景 4（真实目录同步单事务 `setDataBatch` 与版本 `9` 核验）**：
+     - 清空重建 `NewTinyWarsDb_Legacy`（`clearDbRes: { ok: true, blocked: false }`），冷启动连接本地 `Twgs.MainServer` 完成 `303` 张地图与 `1` 条录像同步（耗时 `995.7ms`，`mapSyncOk: true`、`replaySyncOk: true`）。
+     - 批写与原生事务计数精确命中：`briefBatchSizes: [200, 103]`、`briefSingleSetCalls: 0`、`nativeRwTxCounts.NormalMapBriefData: 2`；`replayBatchSizes: [1]`、`replaySingleSetCalls: 0`、`nativeRwTxCounts.MpmFullReplayInfo: 1`。
+     - 原生库元数据确认：`NewTinyWarsDb_Legacy` 仍为版本 **`9`**（`19` 张表），`TinyWarsDb_Legacy` 仍为版本 **`5`**（`3` 张表）；`clearMemoryCache()` 后全量冷读回 `303` 张地图（全部 `schemaVersion === 1`，抽检 `0`/`151`/`302` 规则数 `2`/`2`/`1`）与 `1` 条录像（`[1]`）。
+     - `indexedDB.databases()` 仅剩 `["NewTinyWarsDb_Legacy", "TinyWarsDb_Legacy"]`，`leftoverE2eDbs: []`。
+  - **控制台与服务端日志审计**：`list_console_messages(includePreservedMessages: true, types: ["error"])` 为 **`0`** 条；服务端日志仅含 Orleans 常规 `ServerGC` 提示 Warn，零 Error / Exception。
+- **清理确认**：已关闭全部临时测试标签页（`23`/`24`/`25`，保留预存标签页 `4`），已停止本次临时启动的 `Twgs.MainServer`（保留预存 Vite），全部 `TwPhase0d5b1E2e_*` 隔离测试库已删除，未创建临时脚本或快照文件；`TinyWarsGameServerCs` 与 `TinyWarsExternals` 工作区干净，未改动根 `README.md`。
