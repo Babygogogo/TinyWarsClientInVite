@@ -1345,7 +1345,7 @@ export function bad(GamePanels_Dict: any, dict: any) {
   assert.match(joined, /-> "CommonBlockPanel"/)
 })
 
-function isBoardRuntimeNonReferencePropertyName(node) {
+function isNonReferencePropertyName(node) {
   const parent = node.parent
   if (!parent) return false
   return (ts.isPropertyAccessExpression(parent) && parent.name === node)
@@ -1360,13 +1360,13 @@ function isBoardRuntimeNonReferencePropertyName(node) {
     || (ts.isQualifiedName(parent) && parent.right === node)
 }
 
-function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
+function findForbiddenLegacyUiShellSymbolReferences(sourceFile, rel, { symbolName, moduleSpecifierPattern }) {
   const barrelNamespaceAliases = new Set()
-  const boardRuntimeAliases = new Set(['Stages_BoardRuntime'])
+  const forbiddenAliases = new Set([symbolName])
   const violations = []
 
   const isBarrelSpecifier = specifier => /(?:^|\/)internal(?:Board|Legacy)?(?:\.ts)?$/.test(specifier)
-  const isBoardRuntimeSpecifier = specifier => /(?:^|\/)BoardRuntime(?:\.ts)?$/.test(specifier)
+  const isForbiddenModuleSpecifier = specifier => moduleSpecifierPattern.test(specifier)
 
   function collectImports(node) {
     if (
@@ -1381,21 +1381,21 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
     }
     if (ts.isImportSpecifier(node)) {
       const imported = node.propertyName ?? node.name
-      if (imported.text === 'Stages_BoardRuntime') {
-        boardRuntimeAliases.add(node.name.text)
+      if (imported.text === symbolName) {
+        forbiddenAliases.add(node.name.text)
       }
     }
     ts.forEachChild(node, collectImports)
   }
   collectImports(sourceFile)
 
-  const isBarrelBoardRuntimeExpr = expr => {
+  const isBarrelSymbolExpr = expr => {
     const unwrapped = unwrapParenthesized(expr)
     if (
       ts.isPropertyAccessExpression(unwrapped)
       && ts.isIdentifier(unwrapped.expression)
       && barrelNamespaceAliases.has(unwrapped.expression.text)
-      && unwrapped.name.text === 'Stages_BoardRuntime'
+      && unwrapped.name.text === symbolName
     ) {
       return true
     }
@@ -1404,7 +1404,7 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       && ts.isIdentifier(unwrapped.expression)
       && barrelNamespaceAliases.has(unwrapped.expression.text)
       && (ts.isStringLiteral(unwrapped.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(unwrapped.argumentExpression))
-      && unwrapped.argumentExpression.text === 'Stages_BoardRuntime'
+      && unwrapped.argumentExpression.text === symbolName
     ) {
       return true
     }
@@ -1418,10 +1418,10 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       if (ts.isVariableDeclaration(node) && node.initializer) {
         const init = unwrapParenthesized(node.initializer)
         if (ts.isIdentifier(node.name)) {
-          const referencesBoardRuntime = (ts.isIdentifier(init) && boardRuntimeAliases.has(init.text))
-            || isBarrelBoardRuntimeExpr(init)
-          if (referencesBoardRuntime && !boardRuntimeAliases.has(node.name.text)) {
-            boardRuntimeAliases.add(node.name.text)
+          const referencesSymbol = (ts.isIdentifier(init) && forbiddenAliases.has(init.text))
+            || isBarrelSymbolExpr(init)
+          if (referencesSymbol && !forbiddenAliases.has(node.name.text)) {
+            forbiddenAliases.add(node.name.text)
             changed = true
           }
         } else if (
@@ -1433,11 +1433,11 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
             const prop = element.propertyName ?? element.name
             if (
               (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
-              && prop.text === 'Stages_BoardRuntime'
+              && prop.text === symbolName
               && ts.isIdentifier(element.name)
-              && !boardRuntimeAliases.has(element.name.text)
+              && !forbiddenAliases.has(element.name.text)
             ) {
-              boardRuntimeAliases.add(element.name.text)
+              forbiddenAliases.add(element.name.text)
               changed = true
             }
           }
@@ -1460,7 +1460,7 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
       && node.moduleSpecifier
       && ts.isStringLiteral(node.moduleSpecifier)
-      && isBoardRuntimeSpecifier(node.moduleSpecifier.text)
+      && isForbiddenModuleSpecifier(node.moduleSpecifier.text)
     ) {
       markViolation(node, `module specifier "${node.moduleSpecifier.text}"`)
     }
@@ -1469,13 +1469,13 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       && node.expression.kind === ts.SyntaxKind.ImportKeyword
       && node.arguments.length >= 1
       && ts.isStringLiteral(node.arguments[0])
-      && isBoardRuntimeSpecifier(node.arguments[0].text)
+      && isForbiddenModuleSpecifier(node.arguments[0].text)
     ) {
       markViolation(node, `dynamic import "${node.arguments[0].text}"`)
     }
     if (ts.isImportSpecifier(node)) {
       const imported = node.propertyName ?? node.name
-      if (imported.text === 'Stages_BoardRuntime') {
+      if (imported.text === symbolName) {
         markViolation(node, `import ${imported.text}`)
       }
       return
@@ -1486,7 +1486,7 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       && ts.isIdentifier(node.name)
     ) {
       const init = unwrapParenthesized(node.initializer)
-      if ((ts.isIdentifier(init) && boardRuntimeAliases.has(init.text)) || isBarrelBoardRuntimeExpr(init)) {
+      if ((ts.isIdentifier(init) && forbiddenAliases.has(init.text)) || isBarrelSymbolExpr(init)) {
         reportedBindingLhs.add(node.name)
       }
     }
@@ -1503,7 +1503,7 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       const prop = node.propertyName ?? node.name
       if (
         (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
-        && prop.text === 'Stages_BoardRuntime'
+        && prop.text === symbolName
       ) {
         markViolation(node, `destructured ${prop.text}`)
         if (ts.isIdentifier(node.name)) {
@@ -1516,9 +1516,9 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       ts.isPropertyAccessExpression(node)
       && ts.isIdentifier(node.expression)
       && barrelNamespaceAliases.has(node.expression.text)
-      && node.name.text === 'Stages_BoardRuntime'
+      && node.name.text === symbolName
     ) {
-      markViolation(node, `${node.expression.text}.Stages_BoardRuntime`)
+      markViolation(node, `${node.expression.text}.${symbolName}`)
       return
     }
     if (
@@ -1526,15 +1526,15 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
       && ts.isIdentifier(node.expression)
       && barrelNamespaceAliases.has(node.expression.text)
       && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
-      && node.argumentExpression.text === 'Stages_BoardRuntime'
+      && node.argumentExpression.text === symbolName
     ) {
-      markViolation(node, `${node.expression.text}["Stages_BoardRuntime"]`)
+      markViolation(node, `${node.expression.text}["${symbolName}"]`)
       return
     }
     if (
       ts.isIdentifier(node)
-      && boardRuntimeAliases.has(node.text)
-      && !isBoardRuntimeNonReferencePropertyName(node)
+      && forbiddenAliases.has(node.text)
+      && !isNonReferencePropertyName(node)
       && !reportedBindingLhs.has(node)
     ) {
       markViolation(node, node.text)
@@ -1544,6 +1544,20 @@ function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
 
   scan(sourceFile)
   return violations
+}
+
+function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
+  return findForbiddenLegacyUiShellSymbolReferences(sourceFile, rel, {
+    symbolName: 'Stages_BoardRuntime',
+    moduleSpecifierPattern: /(?:^|\/)BoardRuntime(?:\.ts)?$/,
+  })
+}
+
+function findForbiddenLegacyUiShellUiSizerHelpersReferences(sourceFile, rel) {
+  return findForbiddenLegacyUiShellSymbolReferences(sourceFile, rel, {
+    symbolName: 'Ui_Utils_UiSizerHelpers',
+    moduleSpecifierPattern: /(?:^|\/)UiSizerHelpers(?:\.ts)?$/,
+  })
 }
 
 test('LegacyUiShell.ts contains zero Stages_BoardRuntime references (zero allowlist)', () => {
@@ -1609,5 +1623,71 @@ export async function bad() {
   assert.match(joined, /destructured Stages_BoardRuntime/)
   assert.match(joined, /Legacy\.Stages_BoardRuntime/)
   assert.match(joined, /Legacy\["Stages_BoardRuntime"\]/)
+  assert.match(joined, /-> alias/)
+})
+
+test('LegacyUiShell.ts contains zero Ui_Utils_UiSizerHelpers references (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const shellRel = 'src/uiBridges/LegacyUiShell.ts'
+  const shellSf = program.getSourceFile(path.join(root, shellRel))
+  assert.ok(shellSf != null, `Expected ${shellRel} in TS program`)
+  assert.equal(hasIdentifier(shellSf, 'Stages_DomHost'), true, `Expected ${shellRel} to reference Stages_DomHost`)
+  assert.equal(hasIdentifier(shellSf, 'Stages_EgretHost'), true, `Expected ${shellRel} to reference Stages_EgretHost`)
+
+  const violations = findForbiddenLegacyUiShellUiSizerHelpersReferences(shellSf, shellRel)
+  assert.deepEqual(violations, [], `Unexpected Ui_Utils_UiSizerHelpers references in ${shellRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenLegacyUiShellUiSizerHelpersReferences catches imports, aliases, destructuring, and barrel accesses while allowing comments and property keys', () => {
+  const sampleFile = path.join(root, 'src', 'uiBridges', 'SyntheticLegacyUiShell.ts')
+  const goodSource = `
+// Ui_Utils_UiSizerHelpers is owned exclusively by StageManager.
+interface DebugMeta {
+  Ui_Utils_UiSizerHelpers?: string;
+}
+export function ok(meta: DebugMeta) {
+  const info = { Ui_Utils_UiSizerHelpers: "StageManager" };
+  const label = "Ui_Utils_UiSizerHelpers";
+  return meta.Ui_Utils_UiSizerHelpers ?? info.Ui_Utils_UiSizerHelpers ?? label;
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(
+    findForbiddenLegacyUiShellUiSizerHelpersReferences(goodSf, 'src/uiBridges/SyntheticLegacyUiShell.ts'),
+    [],
+  )
+
+  const badSource = `
+import * as Legacy from "../internalLegacy.ts";
+import { Ui_Utils_UiSizerHelpers, Ui_Utils_UiSizerHelpers as Sizer } from "../internalLegacy.ts";
+import type { Ui_Utils_UiSizerHelpers as SizerType } from "../internalLegacy.ts";
+import * as DirectSizer from "../ui/utils/UiSizerHelpers.ts";
+export async function bad() {
+  Ui_Utils_UiSizerHelpers.init();
+  Sizer.resetForTest();
+  const alias = Ui_Utils_UiSizerHelpers;
+  alias.init();
+  const { Ui_Utils_UiSizerHelpers: destructured } = Legacy;
+  destructured.init();
+  Legacy.Ui_Utils_UiSizerHelpers.init();
+  Legacy["Ui_Utils_UiSizerHelpers"].init();
+  await import("../ui/utils/UiSizerHelpers.ts");
+  return null as unknown as SizerType | typeof DirectSizer;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenLegacyUiShellUiSizerHelpersReferences(badSf, 'src/uiBridges/SyntheticLegacyUiShell.ts')
+  assert.ok(badViolations.length >= 11, `Expected >=11 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /import Ui_Utils_UiSizerHelpers/)
+  assert.match(joined, /module specifier "\.\.\/ui\/utils\/UiSizerHelpers\.ts"/)
+  assert.match(joined, /dynamic import "\.\.\/ui\/utils\/UiSizerHelpers\.ts"/)
+  assert.match(joined, /destructured Ui_Utils_UiSizerHelpers/)
+  assert.match(joined, /Legacy\.Ui_Utils_UiSizerHelpers/)
+  assert.match(joined, /Legacy\["Ui_Utils_UiSizerHelpers"\]/)
   assert.match(joined, /-> alias/)
 })

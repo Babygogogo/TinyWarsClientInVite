@@ -306,15 +306,23 @@ function updateSize({ sizer, parentWidth, widthOptions, parentHeight, heightOpti
     const cosValue          = Math.cos(rotationInRadian);
     const sinValue          = Math.sin(rotationInRadian);
     let maxWidth1 = aabbWidth == null  ? undefined : Math.abs(aabbWidth / cosValue);
-    (maxWidth1 != null) && (isNaN(maxWidth1)) && (maxWidth1 = Infinity);
+    if ((maxWidth1 != null) && (isNaN(maxWidth1))) {
+        maxWidth1 = Infinity;
+    }
     let maxWidth2 = aabbHeight == null ? undefined : Math.abs(aabbHeight / sinValue);
-    (maxWidth2 != null) && (isNaN(maxWidth2)) && (maxWidth2 = Infinity);
+    if ((maxWidth2 != null) && (isNaN(maxWidth2))) {
+        maxWidth2 = Infinity;
+    }
     const maxWidth = ((maxWidth1 == null) && (maxWidth2 == null)) ? undefined : Math.min(maxWidth1 ?? Infinity, maxWidth2 ?? Infinity);
 
     let maxHeight1 = aabbWidth == null  ? undefined : Math.abs(aabbWidth / (-sinValue));
-    (maxHeight1 != null) && (isNaN(maxHeight1)) && (maxHeight1 = Infinity);
+    if ((maxHeight1 != null) && (isNaN(maxHeight1))) {
+        maxHeight1 = Infinity;
+    }
     let maxHeight2 = aabbHeight == null ? undefined : Math.abs(aabbHeight / cosValue);
-    (maxHeight2 != null) && (isNaN(maxHeight2)) && (maxHeight2 = Infinity);
+    if ((maxHeight2 != null) && (isNaN(maxHeight2))) {
+        maxHeight2 = Infinity;
+    }
     const maxHeight = ((maxHeight1 == null) && (maxHeight2 == null)) ? undefined : Math.min(maxHeight1 ?? Infinity, maxHeight2 ?? Infinity);
 
     if (maxWidth == null) {

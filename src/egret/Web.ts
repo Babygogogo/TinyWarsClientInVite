@@ -279,6 +279,7 @@ export function updateAllScreens(): void {
     if (!WebMiscHelper.isRunning) {
         return;
     }
+    WebMiscHelper.syncDevicePixelRatioWatcher();
     const containerList: NodeListOf<PlayerContainer> = document.querySelectorAll<PlayerContainer>(".egret-player");
     const length: number = containerList.length;
     for (let i: number = 0; i < length; i++) {
@@ -546,6 +547,7 @@ export class WebMiscHelper {
     private static windowResizeFallbackListener: (() => void) | null = null;
     private static dprMediaQueryList: MediaQueryList | null = null;
     private static dprMediaQueryListener: (() => void) | null = null;
+    private static watchedDpr: number | null = null;
     private static screenWatcherGeneration: number = 0;
 
     public static setCanvasScaleFactorResolver(resolver: (() => number) | null): void {
@@ -641,6 +643,16 @@ export class WebMiscHelper {
         }
         WebMiscHelper.watchDevicePixelRatio();
     }
+    public static syncDevicePixelRatioWatcher(): void {
+        if (!WebMiscHelper.isRunning || (typeof window === "undefined") || (typeof window.matchMedia !== "function")) {
+            return;
+        }
+        const rawDpr: number = window.devicePixelRatio || 1;
+        const dpr: number = (Number.isFinite(rawDpr) && (rawDpr > 0)) ? rawDpr : 1;
+        if (WebMiscHelper.watchedDpr !== dpr) {
+            WebMiscHelper.watchDevicePixelRatio();
+        }
+    }
     public static watchDevicePixelRatio(): void {
         WebMiscHelper.unwatchDevicePixelRatio();
         if (!WebMiscHelper.isRunning || (typeof window === "undefined") || (typeof window.matchMedia !== "function")) {
@@ -661,6 +673,7 @@ export class WebMiscHelper {
         };
         WebMiscHelper.dprMediaQueryList = mql;
         WebMiscHelper.dprMediaQueryListener = onDprChange;
+        WebMiscHelper.watchedDpr = dpr;
         if (typeof mql.addEventListener === "function") {
             mql.addEventListener("change", onDprChange);
         } else if (typeof mql.addListener === "function") {
@@ -729,6 +742,7 @@ export class WebMiscHelper {
         const listener: (() => void) | null = WebMiscHelper.dprMediaQueryListener;
         WebMiscHelper.dprMediaQueryList = null;
         WebMiscHelper.dprMediaQueryListener = null;
+        WebMiscHelper.watchedDpr = null;
         if ((mql == null) || (listener == null)) {
             return;
         }

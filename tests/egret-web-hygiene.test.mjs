@@ -675,3 +675,60 @@ test('DisplayList.setClipRect rounds backing pixels for fractional DPR and clamp
   displayList.setClipRect(Number.NaN, Number.POSITIVE_INFINITY)
   assert.deepEqual(resizes.at(-1), [1, 1])
 })
+
+test('updateAllScreens self-heals WebMiscHelper matchMedia DPR watcher when DPR changes without firing change', async () => {
+  const container = createMockContainer({
+    attrs: { 'data-content-width': '960', 'data-content-height': '540', 'data-scale-mode': 'noScale' },
+    rect: { width: 960, height: 540, top: 0, left: 0 },
+  })
+  const env = createDomEnv({
+    containers: [container],
+    devicePixelRatio: 1,
+    withMatchMedia: true,
+  })
+  const { egret, sys, web } = await loadWebModules(env.globals)
+  try {
+    web.runEgret({
+      renderMode: 'canvas',
+      audioType: 0,
+      externalTicker: true,
+      entryClass: egret.DisplayObjectContainer,
+      screenAdapter: {
+        calculateStageSize: (_m, w, h) => ({ stageWidth: w, stageHeight: h, displayWidth: w, displayHeight: h }),
+      },
+    })
+    egret.Capabilities.renderMode = 'webgl'
+    const player = container['egret-player']
+
+    assert.equal(env.mediaQueries.length, 1)
+    assert.equal(env.mediaQueries[0].media, '(resolution: 1dppx)')
+
+    // Unchanged DPR stays a no-op (no duplicate matchMedia registration)
+    web.updateAllScreens()
+    assert.equal(env.mediaQueries.length, 1)
+    assert.equal(env.mediaQueries[0].removed.length, 0)
+
+    // Simulate DPR changing 1 -> 2 without matchMedia firing change (e.g. alongside a resize)
+    env.windowObj.devicePixelRatio = 2
+    web.updateAllScreens()
+    assert.equal(env.mediaQueries[0].removed.length, 1)
+    assert.equal(env.mediaQueries.length, 2)
+    assert.equal(env.mediaQueries[1].media, '(resolution: 2dppx)')
+    assert.equal(sys.DisplayList.$canvasScaleFactor, 2)
+    assert.equal(player.canvas.width, 1920)
+    assert.equal(player.canvas.height, 1080)
+
+    // Subsequent native change event on the re-synced (resolution: 2dppx) watcher scales back to 1x
+    env.windowObj.devicePixelRatio = 1
+    env.mediaQueries[1].trigger()
+    assert.equal(env.mediaQueries[1].removed.length, 1)
+    assert.equal(env.mediaQueries.at(-1).media, '(resolution: 1dppx)')
+    assert.equal(env.rafQueue.size, 1)
+    env.flushRaf()
+    assert.equal(sys.DisplayList.$canvasScaleFactor, 1)
+    assert.equal(player.canvas.width, 960)
+    assert.equal(player.canvas.height, 540)
+  } finally {
+    web.WebMiscHelper.resetForTest()
+  }
+})

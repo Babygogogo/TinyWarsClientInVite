@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4b1**（将 `Ui_Utils_UiSizerHelpers.init()` 幂等化并上移至 `Stages_StageManager.init()`、彻底剥离 `LegacyUiShell` 对 `UiSizerHelpers` 的依赖、净化 `src/egret/Web.ts` 全部 5 项 DOM/Lifecycle/`HTMLInput`/`WebTouchHandler` 副作用与 IE9 `document.write` 死分支、用 `ResizeObserver`（回退 `window.resize`）+ `rAF` 合帧 + 动态 DPR（含 `matchMedia`）替代 300ms 防抖与启动期一次性 DPR 锁定、消除双重 WebGL Backing Buffer 分配、修复 `StageManager.getCanvasBoundingClientRect()` 停帧过期缓存、保持默认 `"legacyScaled"` 不变并新增 `StageManager.getViewportVisualScale()` 一次性校准 `"viewport"` 模式下 4 处棋盘/天气/震动/常驻文字参数，以及零白名单 AST 守卫、2 套新建单测、既有测试扩展适配与真实 Chrome 4 场景 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；待后续新会话按单开工实施并回填 Phase 4 验收结果。
+> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；Phase 1～4 已全部实施、验证并记录验收结果（见 §7「Phase 4 验收结果记录」）。
 >
 > **前置阶段**：`0A`～`0E-4a2`、`0D-1`～`0D-5c` 已完成（Client `14d99a39` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -502,9 +502,36 @@ sequenceDiagram
 | 3 | **`"viewport"` 模式桌面 `1920×1080` + 移动 `390×844` 棋盘校准实测**：进入本地真实回放/单人战局，临时切换 `Stages_StageManager.setScreenAdapterMode("viewport")`（测试完切回），在 `1920×1080` 与 `390×844` 下检查缩放上限、默认 Padding、天气粒子与震动/常驻文字 | `1920×1080` 下 `visualScale === 2`、最大缩放可达 `12`、天气粒子密度自然不偏细；`390×844` 下水平默认单边 Padding 钳制为 `97px`（棋盘保留 `≥50%` 可视宽度），文字清晰不溢出 |
 | 4 | **Board-only（无 `LegacyUiShell` 依赖）与 `vite preview` 生产包回归**：① 验证跳过 `LegacyUiShell` 直接执行 `Stages_EgretHost.boot()` + `Stages_BoardRuntime.install()` 时 `Ui_Utils_UiSizerHelpers.isInitialized() === true` 且 `WarView` / `MapPreview` 尺寸正常（非 `0×0`）；② 启动临时 `vite preview`（`http://127.0.0.1:4173/`）验证默认 `"legacyScaled"` 生产包登录、大厅、战局与全屏 `MapPreview` 正常渲染、零应用报错 | Board-only 路径尺寸正常且可交互；生产包默认 `"legacyScaled"` 零回归、零 JS/运行期错误、Console 零 non-passive `touchmove` 警告 |
 
-### Phase 4 验收结果记录（待实施完成后回填）
+### Phase 4 验收结果记录（2026-12-30）
 
-- 关联提交与运行环境：*（待填）*
-- 自动化基线验证（`check` / 专项单测 / `npm test` / `testEgretCircleRef` / `eslint` / `build`）：*（待填）*
-- Chrome E2E 场景 1～4 实测结果：*（待填）*
-- 清理确认：*（待填）*
+- **关联提交与运行环境**：
+  - 提交范围：`3d0fc4f0`（设计文档）、`2aaea324`（Phase 1：`UiSizerHelpers` 幂等化、`StageManager` 上移、停帧安全 `DOMRect` 与 `visualScale`）、`d1558de0`（Phase 2：`Egret_Web` 净化、`ResizeObserver`/`rAF`/动态 DPR、`DisplayList.setClipRect` 取整与单次 buffer resize）、`f2745d21`（Phase 3：`"viewport"` 4 处棋盘/效果校准），以及本次 Phase 4 补充（`LegacyUiShell.ts` 零 `Ui_Utils_UiSizerHelpers` 参数化 AST 守卫、`WebMiscHelper.syncDevicePixelRatioWatcher()` 自愈修复与单测、`Sys.ts`/`UiSizerHelpers.ts` 既有 8 处 ESLint 错误清零）。
+  - 浏览器与工具：`chrome-devtools-local` MCP（`http://127.0.0.1:9222`），`Chrome/159.0.0.0`（Windows x64）；未改动 `TinyWarsGameServerCs`、`TinyWarsExternals`、`README.md`、`AGENTS.md` 或任何生成产物。
+  - 服务配置：复用预存 MySQL `3306`、Vite dev `5173` 与调试 Chrome `9222`；验收期临时启动并清理 `Twgs.MainServer`（`dotnet run --no-build`，`ws://127.0.0.1:4000`）、`vite preview`（`http://127.0.0.1:4173/`）与纯净无 HMR 缓存的临时 Vite dev（`http://127.0.0.1:5174/`，仅用于场景 4 Board-only 验证）。
+- **自动化基线验证（全部退出码 `0`）**：
+  - `npm run check`（`tsc --noEmit`）：通过（`0` 错误）。
+  - 专项 9 文件测试（`egret-web-hygiene`、`viewport-board-calibration`、`stage-screen-adapter`、`infra-egret-boundary`、`screen-orientation`、`egret-host`、`app-core-bootstrap`、`dom-host`、`legacy-runtime`）：**94 / 94** 通过（`69.91s`）。
+  - `npm test`：**950 / 950** 通过，`0` 失败、`0` 跳过（`167.94s`）；红线不变：`DomainReadModelRegistry` **84** 项（79 ReadResources / 4 list stores / 1 controller）、客户端 Push 监听 **23** 文件 / **97** 条唯一消息、`CommonBlockPanel` 8 文件白名单、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` 与零 `Ui_Utils_UiSizerHelpers` 零白名单 AST 守卫（均含正负合成用例）、`constant-map-inlining` 全仓 AST 守卫全部通过。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过（`20.82s`）。
+  - `npx eslint`（全部 8 个修改源文件：`UiSizerHelpers.ts`、`Web.ts`、`Sys.ts`、`StageManager.ts`、`UiZoomableComponent.ts`、`WarView.ts`、`Weathers/View.ts`、`LegacyUiShell.ts`）：**0 错误、0 警告**。
+  - `npm run build`（`tsc && vite build`）：成功（`vite v8.3.4`，`3239` modules transformed，`8.01s`）；主要产物：`rolldown-runtime-XKyaHtl9.js` `0.72 kB`（gz `0.42 kB`）、`index-N6TT2xfZ.js` `4.19 kB`（gz `1.85 kB`）、`board-CsNjh9M1.js` `511.62 kB`（gz `137.26 kB`）、`legacy-mcM_Il8y.js` `2,710.44 kB`（gz `408.18 kB`）、`core-B5W14ImB.js` `4,949.88 kB`（gz `730.21 kB`）、`AllSkins-BTNAzpvL.json` `1,777.54 kB`（gz `100.60 kB`）。
+- **Chrome E2E 场景 1～4 实测结果**：
+  - **场景 1（`vite dev` DOM 净化与零警告，`p0e4b1-dev`）**：登录页与大厅（本地服游客 `userId: 1000033`，未记录任何 Token 或密码）`#outLoadingLayer` 已移除，`.egret-player` 计算样式保持 `position: "fixed"`（内联 `style.position` 为 `""`，`overflow: "hidden"`）；`#StageDelegateDiv`、`#egretTextarea`、`#egretInput` 均为 `null`；`Ui_Utils_UiSizerHelpers.isInitialized() === true`、`installedMode === "full"`；Console **0** 条 non-passive `touchmove` 警告、**0** 条 JS/应用运行期错误（仅切本地服前默认远端 `wss://ws_legacy.tinywars.online/` 握手报错），大厅内联截图核实渲染正常。
+  - **场景 2（连续 resize、动态 DPR 自愈、单次 buffer 分配与停帧安全 `DOMRect`，`p0e4b1-resize`）**：
+    - 连续视口缩放 `1280×720 → 1025×613 → 1440×810`：`1025×613` 单次 `setClipRect`（`960×574`，`canvas: 1026×614`）；`1440×810` 精确 **1** 次 `canvas.width` 写入（`1440`）、**1** 次 `canvas.height` 写入（`810`）、**1** 次 `setClipRect`（`scaleX/Y: 1.5`）与 **1** 次 `Stage.RESIZE`。
+    - 动态 DPR 与自愈监听：实测中发现 Chrome 159 / CDP `Emulation.setDeviceMetricsOverride` 在 CSS 视口宽高完全不变仅改 `deviceScaleFactor` 时不会派发 `MediaQueryList` `"change"` 事件，且暴露了 `WebMiscHelper.dprMediaQueryList` 在未收到 `"change"` 就通过 `updateAllScreens()` 刷新的场景下会停留在旧 `dppx` 查询的真实自愈缺口。已在 `src/egret/Web.ts` 补齐 `watchedDpr` 与 `syncDevicePixelRatioWatcher()` 并于 `updateAllScreens()` 中同步自愈（附单测回归）。重载验证：`1280×720x1 → 1282×720x2 → 1280×720x1.5` 期间 `scaleFactor`（`1 → 2 → 1.5`）、单次物理像素写入（`2564×1440`、`1920×1080`）与 `watchedMedia`（`"(resolution: 1dppx)" → "(resolution: 2dppx)" → "(resolution: 1.5dppx)"`）全部自动同步；模拟浏览器原生 `MediaQueryListEvent("change")`（`1 → 2 → 1`）时单次 `canvas` 写入（`2560×1440 → 1280×720`）且 `watchedMedia` 自动重绑（`2dppx → 1dppx`）。
+    - 停帧安全 `DOMRect`：外部安装 `Stages_DomHost` 并卸载 `LegacyUiShell` 进入停帧态（`isRenderLoopAttached: false`、`activeRenderLeaseCount: 0`），`rectBefore` 为 `1280×720`；停帧期视口改为 `900×600` 后立即调用 `Stages_StageManager.getCanvasBoundingClientRect()` 返回 `{ width: 900, height: 600 }`（无过期缓存）。
+    - Console **0** 条 JS 错误、**0** 条 non-passive `touchmove` 警告。
+  - **场景 3（`"viewport"` 模式 `1920×1080` 与 `390×844` 棋盘校准，`p0e4b1-dev`）**：
+    - 加载本地真实回放 `#1`（默认 `"legacyScaled"` 下 `padding: {150,150,60,20}`、`focusPadding: 120`），临时切为 `"viewport"`：
+      - `1920×1080`：`visualScale === 2`、`maxScale === 12`、`padding: {300,300,120,40}`、`focusPadding === 240`、常驻文字 `{ fontSize: 24, strokeWidth: 4, y: 120 }`、`scaledVib === 8`、`Weathers_View` 雨/沙尘/雪粒子数均为 `144`、`allRainWidth2 === true`、`sandScale === 2.4`（内联截图核实渲染正常）。
+      - `390×844`：`visualScale === 1`、`maxScale === 6`、默认水平 Padding 钳制为 `{ left: 97, right: 97, top: 60, bottom: 20 }`（保留 `50.26%` 棋盘可视宽度）、常驻文字 `{ fontSize: 12, strokeWidth: 2, y: 60 }`、雨滴数 `58`、`allRainWidth1 === true`（内联截图核实渲染正常；注：CDP 切换 `mobile,touch` 触发页面重载，已复用同账户 `1000033` 无新注册）。
+      - 复用雨滴宽度验证（无重载 `1920×1080 → 390×844`）：同一 `Weathers_View` 实例雨滴数 `144 → 58`、`allWidth2At1080: true → allWidth1At390: true`。
+    - 已切回 `"legacyScaled"` 并清除模拟，Console **0** 条 JS 错误、**0** 条 non-passive `touchmove` 警告。
+  - **场景 4（Board-only 零 `LegacyUiShell` 与 `vite preview` 生产包全流程回归）**：
+    - **Board-only（纯净临时 Vite dev `http://127.0.0.1:5174/favicon.ico`，`p0e4b1-board-5174`）**：仅导入 `/src/internalBoard.ts` 执行 `DomHost.install()` → `EgretHost.boot()` → `BoardRuntime.install()`，`Ui_Utils_UiSizerHelpers.isInitialized() === true`、`Stages_BoardRuntime.isInstalled() === true`、`.egret-player` 保持 `position: "fixed"`（内联 `""`）、`#StageDelegateDiv`/`#egretTextarea`/`#egretInput` 均为 `null`；挂载 `WarView` 等待 3 帧后 `warViewSize` 为 `960×540`（与 `stageSize` 一致，非 `0×0`）；`250` 条加载资源中 `LegacyUiShell`/`internalLegacy` 请求数为 **`0`**；Console 仅 1 条引擎版本日志（**0** 错误、**0** 警告）。（另注：运行期 DevTools 直接在预存热更新后的 `5173` 页内调用 `import("/src/internalBoard.ts")` 会因 Vite HMR `?t=` 时间戳与无参 URL 不一致导致双 Barrel TDZ，而纯净 `5174` 与生产包 `board-CsNjh9M1.js` 均无此问题。）
+    - **`vite preview` 生产包（`http://127.0.0.1:4173/`，默认 `"legacyScaled"`，`p0e4b1-prod` / `p0e4b1-dev`）**：冷启动登录页 `1280×720`、`#outLoadingLayer` 移除、`.egret-player` `position: "fixed"`、零 `#StageDelegateDiv`/`#egretTextarea`/`#egretInput`；加载瀑布：`index-N6TT2xfZ.js`（`14→21ms`）→ Stage 1 `core-B5W14ImB.js`（`27→89ms`）+ `rolldown-runtime-XKyaHtl9.js`（`28→32ms`）→ Stage 2 `legacy-mcM_Il8y.js`（`166→203ms`）+ `board-CsNjh9M1.js`（`167→179ms`）；内存重定向 WebSocket 至本地服并复用同游客账户 `1000033` 实测完整 **Login → Lobby → Custom Mode 选图全屏 `MapPreview`（`#177`，`33×33`）→ 真实战局 Turn 1**，各阶段内联截图均渲染正常，Console 全部 `169` 条消息中 **0** 条 JS/运行期错误、**0** 条 non-passive `touchmove` 警告。
+- **清理确认**：
+  - 已清理临时 `localStorage`/cookie 并关闭全部临时 Chrome 标签页（`37`–`44`），仅保留预存标签页 `4`。
+  - 已停止全部临时后台服务（`Twgs.MainServer` `4000`、`vite preview` `4173`、临时 Vite dev `127.0.0.1:5174`），核实临时端口均已释放，保留预存 `3306`/`5173`/`9222`（及既有通配符监听 `::5174`）。
+  - 三仓（`TinyWarsClientInVite`、`TinyWarsExternals`、`TinyWarsGameServerCs`）无临时脚本、截图或多余日志落盘，未记录任何密钥或 Token。

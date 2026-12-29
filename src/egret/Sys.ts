@@ -870,7 +870,10 @@ export class DefaultScreenAdapter extends Egret_Egret.HashObject implements IScr
             }
         }
         return {
-            stageWidth, stageHeight, displayWidth, displayHeight,
+            stageWidth    : stageWidth,
+            stageHeight   : stageHeight,
+            displayWidth  : displayWidth,
+            displayHeight : displayHeight,
         };
     }
 }
