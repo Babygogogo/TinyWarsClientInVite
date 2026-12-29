@@ -80,6 +80,7 @@ export * as AutoTourneys_Constants from "./autoTourneys/Constants.ts";
 export * as AutoTourneys_Mains_Gateway from "./autoTourneys/mains/Gateway.ts";
 export * as AuxiliaryTypes_CachedDataAccessor from "./auxiliaryTypes/CachedDataAccessor.ts";
 export * as AuxiliaryTypes_ReadResource from "./auxiliaryTypes/ReadResource.ts";
+export * as AuxiliaryTypes_ChunkSync from "./auxiliaryTypes/ChunkSync.ts";
 export * as AuxiliaryTypes_TileAppearanceInfo from "./auxiliaryTypes/TileAppearanceInfo.ts";
 export * as AuxiliaryTypes_VisibleThings from "./auxiliaryTypes/VisibleThings.ts";
 export * as AuxiliaryTypes_ChangedThingsForWarOperation from "./auxiliaryTypes/ChangedThingsForWarOperation.ts";

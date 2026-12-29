@@ -59,18 +59,13 @@ export async function reqRlwGetMapRawData(rlwCampaignId: number, levelId: number
     return res;
 }
 
-export async function reqRlwGetMapRawDataArray(rlwCampaignId: number, levelIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]>> {
-    const res = await Networks_Manager.request("MsgRlwGetMapRawDataArray", c => {
+export async function reqRlwGetMapRawDataArray(rlwCampaignId: number, levelIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapRawDataArray"]>> {
+    return Networks_Manager.request("MsgRlwGetMapRawDataArray", c => {
         c.setRlwCampaignId(rlwCampaignId);
-        c.setLevelIdArray(levelIdArray);
+        c.setLevelIdArray([...levelIdArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawDataArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgRlwGetMapRawDataArray", { msg : res.data });
-    }
-    return res;
 }
 
 export async function reqRlwGetMapTimestamp(rlwCampaignId: number, levelId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgRlwGetMapTimestamp"]>> {

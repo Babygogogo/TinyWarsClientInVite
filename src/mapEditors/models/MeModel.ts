@@ -1,6 +1,7 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     GameConfigs_Provider,
     Helpers_Misc,
@@ -27,6 +28,14 @@ import type { S as MeGetMapDataTimestampResponse } from "../../proto/schema/Comm
 import type { GridMarkData } from "../../proto/schema/CommonProto/Structure/GridMarkData.ts";
 import { WarEventFullData } from "../../proto/schema/CommonProto/WarEvent/WarEventFullData.ts";
 
+export const SLOT_SYNC_BATCH_SIZE = 10;
+
+const _slotSyncRunner = AuxiliaryTypes_ChunkSync.createChunkSyncRunner({
+    batchSize : SLOT_SYNC_BATCH_SIZE,
+});
+
+export const SlotSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyChunkSyncProgressStore = _slotSyncRunner.progressStore;
+
 const _allDataTimestampsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlyMap<number, number | null>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlyMap<number, number | null>>({
         fetchData : async () => {
@@ -51,16 +60,36 @@ const _allDataTimestampsController = AuxiliaryTypes_ReadResource.createMemoryRea
 });
 const _mapEditorDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>({
-        fetchData : async slotIndex => {
+        maxBatchSize  : SLOT_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (slotIndexArray: readonly number[]) => {
             const selfUserId = Users_Model.getSelfUserId();
             if (selfUserId == null) {
                 return { ok : false, reason : "disconnected" };
             }
-            const res = await MapEditor_Models_MeProxy.reqMeGetMapData(slotIndex);
+            const res = await MapEditor_Models_MeProxy.reqMeGetMapDataArray(slotIndexArray);
+            if (!res.ok) {
+                return Networks_Manager.mapRpcResult(res, () => new Map<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>());
+            }
             if (Users_Model.getSelfUserId() !== selfUserId) {
                 return { ok : false, reason : "disconnected" };
             }
-            return Networks_Manager.mapRpcResult(res, () => null);
+            const map = new Map<number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null>();
+            for (const d of res.data.getDataArray()) {
+                const decoded = await convertMapEditorData(d);
+                if (Users_Model.getSelfUserId() !== selfUserId) {
+                    return { ok : false, reason : "disconnected" };
+                }
+                map.set(d.getSlotIndex(), decoded);
+            }
+            return { ok : true, data : map };
+        },
+        onDataFetched : (slotIndex, data) => {
+            const userId = Users_Model.getSelfUserId();
+            if (userId == null) {
+                return undefined;
+            }
+            return LocalData_Storage.StoreMeFullData.setData(userId, slotIndex, data ?? null);
         },
     }),
     getVersion   : async (slotIndex: number) => (await AllDataTimestampsResource.load(null))?.get(slotIndex) ?? null,
@@ -84,7 +113,17 @@ export const MapEditorDataResource: AuxiliaryTypes_ReadResource.ReadResource<num
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MapEditor_Models_MeModel.AllDataTimestampsResource",
     "user",
-    _allDataTimestampsController,
+    {
+        resource     : _allDataTimestampsController.resource,
+        abortPending : () => {
+            _slotSyncRunner.abort();
+            _allDataTimestampsController.abortPending();
+        },
+        clearMemory : () => {
+            _slotSyncRunner.reset();
+            _allDataTimestampsController.clearMemory();
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "MapEditor_Models_MeModel.MapEditorDataResource",
@@ -114,24 +153,29 @@ function setMapEditorData(slotIndex: number, data: AuxiliaryTypes_AuxiliaryTypes
 }
 
 export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapDataTimestampsResponse): Promise<Networks_Manager.RpcResult<ReadonlyMap<number, number | null>>> {
-    const selfUserId            = Users_Model.getSelfUserId();
+    const selfUserId = Users_Model.getSelfUserId();
     if (selfUserId == null) {
         return { ok : false, reason : "disconnected" };
     }
-    const existingDataDict      = await LocalData_Storage.StoreMeFullData.getAllDataDictForKey1(selfUserId);
-    if (Users_Model.getSelfUserId() !== selfUserId) {
+
+    const token   = _slotSyncRunner.beginGeneration();
+    const isValid = (): boolean => token.isCurrent() && (Users_Model.getSelfUserId() === selfUserId);
+
+    const existingDataDict = await LocalData_Storage.StoreMeFullData.getAllDataDictForKey1(selfUserId);
+    if (!isValid()) {
         return { ok : false, reason : "disconnected" };
     }
-    const infoArray             = data.getInfoArray();
-    const neededSlotIndexSet    = new Set<number>();
-    const resultDict            = new Map<number, number>();
+
+    const infoArray          = data.getInfoArray();
+    const neededSlotIndexSet = new Set<number>();
+    const resultDict         = new Map<number, number>();
     for (const info of infoArray) {
         const slotIndex     = info.getSlotIndex() ?? 0;
         const dataTimestamp = info.getDataTimestamp() ?? 0;
         resultDict.set(slotIndex, dataTimestamp);
 
-        const existingData = existingDataDict.get(slotIndex);
-        if ((existingData == null)  ||
+        const existingData = existingDataDict?.get(slotIndex);
+        if ((existingData == null) ||
             ((existingData.dataTimestamp ?? 0) !== dataTimestamp)
         ) {
             neededSlotIndexSet.add(slotIndex);
@@ -143,18 +187,77 @@ export async function updateOnMsgMeGetAllMapDataTimestamps(data: MeGetAllMapData
         }
     }
 
-    if (neededSlotIndexSet.size > 0) {
-        const arrRes = await MapEditor_Models_MeProxy.reqMeGetMapDataArray([...neededSlotIndexSet]);
-        if (!arrRes.ok) {
-            return Networks_Manager.mapRpcResult(arrRes, () => new Map<number, number | null>());
+    const orphanBatchEntries: Array<readonly [number, number, null]> = [];
+    if (existingDataDict != null) {
+        for (const existingSlotIndex of existingDataDict.keys()) {
+            if (!resultDict.has(existingSlotIndex)) {
+                _mapEditorDataController.setData(existingSlotIndex, null, { persist : false });
+                orphanBatchEntries.push([selfUserId, existingSlotIndex, null]);
+            }
         }
     }
-    if (Users_Model.getSelfUserId() !== selfUserId) {
-        return { ok : false, reason : "disconnected" };
+    if (orphanBatchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreMeFullData.setDataBatch(orphanBatchEntries);
+        } catch (error) {
+            Logger.warn("MeModel.updateOnMsgMeGetAllMapDataTimestamps() failed to delete orphan slots.", error);
+        }
+        if (!isValid()) {
+            return { ok : false, reason : "disconnected" };
+        }
     }
 
-    setAllDataTimestamps(resultDict);
+    const syncRes = await _slotSyncRunner.run(
+        {
+            ids          : [...neededSlotIndexSet],
+            isOuterValid : () => Users_Model.getSelfUserId() === selfUserId,
+            fetchChunk   : chunk => MapEditor_Models_MeProxy.reqMeGetMapDataArray(chunk),
+            applyChunk   : (resData, isCurrent) => _applyMeMapDataArrayBatch(resData, selfUserId, isCurrent),
+            onComplete   : () => {
+                setAllDataTimestamps(resultDict);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
+    }
+
     return { ok : true, data : resultDict };
+}
+
+async function _applyMeMapDataArrayBatch(
+    data           : MeGetMapDataArrayResponse,
+    expectedUserId : number,
+    isCurrent      : () => boolean,
+): Promise<void> {
+    const decodedEntries: Array<readonly [number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null]> = [];
+    for (const d of data.getDataArray()) {
+        if ((!isCurrent()) || (Users_Model.getSelfUserId() !== expectedUserId)) {
+            return;
+        }
+        const decoded = await convertMapEditorData(d);
+        if ((!isCurrent()) || (Users_Model.getSelfUserId() !== expectedUserId)) {
+            return;
+        }
+        decodedEntries.push([d.getSlotIndex(), decoded]);
+    }
+    if ((!isCurrent()) || (Users_Model.getSelfUserId() !== expectedUserId)) {
+        return;
+    }
+
+    const batchEntries: Array<readonly [number, number, AuxiliaryTypes_AuxiliaryTypes.DecodedMapEditorData | null]> = [];
+    for (const [slotIndex, decoded] of decodedEntries) {
+        _mapEditorDataController.setData(slotIndex, decoded, { persist : false });
+        batchEntries.push([expectedUserId, slotIndex, decoded]);
+    }
+    if (batchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreMeFullData.setDataBatch(batchEntries);
+        } catch (error) {
+            Logger.warn("MeModel.updateOnMsgMeGetMapDataArray() failed to persist batch.", error);
+        }
+    }
 }
 
 export async function updateOnMsgMeGetMapDataArray(data: MeGetMapDataArrayResponse): Promise<void> {
@@ -162,16 +265,7 @@ export async function updateOnMsgMeGetMapDataArray(data: MeGetMapDataArrayRespon
     if (selfUserId == null) {
         return;
     }
-
-    const promiseArray: Promise<void>[] = [];
-    for (const d of data.getDataArray()) {
-        const decoded = await convertMapEditorData(d);
-        if (Users_Model.getSelfUserId() !== selfUserId) {
-            return;
-        }
-        promiseArray.push(setMapEditorData(d.getSlotIndex(), decoded));
-    }
-    await Promise.all(promiseArray);
+    await _applyMeMapDataArrayBatch(data, selfUserId, () => true);
 }
 
 export async function updateOnMsgMeGetMapDataTimestamp(data: MeGetMapDataTimestampResponse): Promise<void> {

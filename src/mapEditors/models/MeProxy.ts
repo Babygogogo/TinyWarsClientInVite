@@ -26,17 +26,12 @@ export async function reqMeGetAllMapDataTimestamps(): Promise<Networks_Manager.R
     return res;
 }
 
-export async function reqMeGetMapDataArray(slotIndexArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]>> {
-    const res = await Networks_Manager.request("MsgMeGetMapDataArray", c => {
-        c.setSlotIndexArray(slotIndexArray);
+export async function reqMeGetMapDataArray(slotIndexArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapDataArray"]>> {
+    return Networks_Manager.request("MsgMeGetMapDataArray", c => {
+        c.setSlotIndexArray([...slotIndexArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await MapEditor_Models_MeModel.updateOnMsgMeGetMapDataArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgMeGetMapDataArray", { msg: res.data });
-    }
-    return res;
 }
 
 export async function reqMeGetMapDataTimestamp(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMeGetMapDataTimestamp"]>> {

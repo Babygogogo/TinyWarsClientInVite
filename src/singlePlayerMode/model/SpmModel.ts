@@ -3,6 +3,7 @@ import {
     type Notifications_Mapping,
     Notifications_Dispatcher,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     WarRules_Utils_Instance,
     Helpers_Gzip,
@@ -19,6 +20,7 @@ import {
     SinglePlayerWars_Constants,
     UiBridges_AppUiBridge,
     LocalData_Storage,
+    Logger,
     Networks_Manager,
     Lang_Constants, Lang_TextType,
     SingleRankedWars_Constants,
@@ -39,10 +41,33 @@ import type { S as SpmSaveScwResponse } from "../../proto/schema/CommonProto/Net
 import type { S as SpmSaveSfwResponse } from "../../proto/schema/CommonProto/NetMessage/MsgSpmSaveSfw/S.ts";
 import type { S as SpmSaveSrwResponse } from "../../proto/schema/CommonProto/NetMessage/MsgSpmSaveSrw/S.ts";
 import { SpmWarSaveSlotExtraData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotExtraData.ts";
+import type { SpmWarSaveSlotFullData } from "../../proto/schema/CommonProto/SinglePlayerMode/SpmWarSaveSlotFullData.ts";
 import { SerialWar } from "../../proto/schema/CommonProto/WarSerialization/SerialWar.ts";
 
 // 多人模式战局当前数据（需要把后端warID改为数据库自增，下同）
 // 多人模式半路回放
+
+export const SLOT_SYNC_BATCH_SIZE = 4;
+
+const _slotSyncRunner = AuxiliaryTypes_ChunkSync.createChunkSyncRunner({
+    batchSize : SLOT_SYNC_BATCH_SIZE,
+});
+
+export const SlotSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyChunkSyncProgressStore = _slotSyncRunner.progressStore;
+
+function _decodeSlotFullDataSafely(d: SpmWarSaveSlotFullData): AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData | null {
+    const slotIndex = d.getSlotIndex() ?? 0;
+    try {
+        return {
+            slotIndex : slotIndex,
+            warData   : SerialWar.decode(Helpers_Gzip.decompress(Helpers_Misc.getExisted(d.getCompressedWarData()))),
+            extraData : SpmWarSaveSlotExtraData.decode(Helpers_Misc.getExisted(d.getEncodedExtraData())),
+        };
+    } catch (error) {
+        Logger.warn(`SpmModel failed to decode save slot ${slotIndex}.`, error);
+        return null;
+    }
+}
 
 const _allSlotTimestampsController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, ReadonlyMap<number, number>>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, ReadonlyMap<number, number>>({
@@ -68,26 +93,38 @@ const _allSlotTimestampsController = AuxiliaryTypes_ReadResource.createMemoryRea
 });
 const _slotFullDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>({
-        fetchData : async (slotIndex) => {
+        maxBatchSize  : SLOT_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (slotIndexArray: readonly number[]) => {
             const selfUserId = Users_Model.getSelfUserId();
             if (selfUserId == null) {
                 return { ok : false, reason : "disconnected" };
             }
-            const res = await SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullData(slotIndex);
+            const res = await SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullDataArray(slotIndexArray);
+            if (!res.ok) {
+                return Networks_Manager.mapRpcResult(res, () => new Map<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>());
+            }
             if (Users_Model.getSelfUserId() !== selfUserId) {
                 return { ok : false, reason : "disconnected" };
             }
-            return Networks_Manager.mapRpcResult(res, data => {
-                const slotData = data.getSlotData();
-                if (slotData == null) {
-                    return null;
+            const map = new Map<number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData>();
+            for (const d of res.data.getSlotDataArray()) {
+                const decoded = _decodeSlotFullDataSafely(d);
+                if (decoded != null) {
+                    map.set(decoded.slotIndex, decoded);
                 }
-                return {
-                    slotIndex : data.getSlotIndex() ?? 0,
-                    warData   : SerialWar.decode(Helpers_Gzip.decompress(Helpers_Misc.getExisted(slotData.getCompressedWarData()))),
-                    extraData : SpmWarSaveSlotExtraData.decode(Helpers_Misc.getExisted(slotData.getEncodedExtraData())),
-                };
-            });
+            }
+            return { ok : true, data : map };
+        },
+        onDataFetched : (slotIndex, data) => {
+            const userId = Users_Model.getSelfUserId();
+            if (userId == null) {
+                return undefined;
+            }
+            if (data == null) {
+                clearSpwBoardViewTransformId(slotIndex);
+            }
+            return LocalData_Storage.StoreSpmWarSaveSlotFullData.setData(userId, slotIndex, data ?? null);
         },
     }),
     getVersion   : async (slotIndex: number) => (await AllSlotTimestampsResource.load(null))?.get(slotIndex) ?? null,
@@ -111,7 +148,17 @@ export const WarSaveSlotFullDataResource: AuxiliaryTypes_ReadResource.ReadResour
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "SinglePlayerMode_Model_SpmModel.AllSlotTimestampsResource",
     "user",
-    _allSlotTimestampsController,
+    {
+        resource     : _allSlotTimestampsController.resource,
+        abortPending : () => {
+            _slotSyncRunner.abort();
+            _allSlotTimestampsController.abortPending();
+        },
+        clearMemory : () => {
+            _slotSyncRunner.reset();
+            _allSlotTimestampsController.clearMemory();
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "SinglePlayerMode_Model_SpmModel.WarSaveSlotFullDataResource",
@@ -158,24 +205,29 @@ function setSlotFullData(slotIndex: number, fullData: AuxiliaryTypes_AuxiliaryTy
 }
 
 export async function updateOnMsgSpmGetAllWarSaveSlotTimestamps(data: SpmGetAllWarSaveSlotTimestampsResponse): Promise<Networks_Manager.RpcResult<ReadonlyMap<number, number>>> {
-    const selfUserId            = Users_Model.getSelfUserId();
+    const selfUserId = Users_Model.getSelfUserId();
     if (selfUserId == null) {
         return { ok : false, reason : "disconnected" };
     }
-    const existingDataDict      = await LocalData_Storage.StoreSpmWarSaveSlotFullData.getAllDataDictForKey1(selfUserId);
-    if (Users_Model.getSelfUserId() !== selfUserId) {
+
+    const token   = _slotSyncRunner.beginGeneration();
+    const isValid = (): boolean => token.isCurrent() && (Users_Model.getSelfUserId() === selfUserId);
+
+    const existingDataDict = await LocalData_Storage.StoreSpmWarSaveSlotFullData.getAllDataDictForKey1(selfUserId);
+    if (!isValid()) {
         return { ok : false, reason : "disconnected" };
     }
-    const infoArray             = data.getInfoArray();
-    const neededSlotIndexSet    = new Set<number>();
-    const resultDict            = new Map<number, number>();
+
+    const infoArray          = data.getInfoArray();
+    const neededSlotIndexSet = new Set<number>();
+    const resultDict         = new Map<number, number>();
     for (const info of infoArray) {
         const slotIndex = info.getSlotIndex() ?? 0;
         const timestamp = info.getTimestamp() ?? 0;
         resultDict.set(slotIndex, timestamp);
 
-        const existingData = existingDataDict.get(slotIndex);
-        if ((existingData == null)                                          ||
+        const existingData = existingDataDict?.get(slotIndex);
+        if ((existingData == null) ||
             ((existingData.extraData.getTimestamp() ?? 0) !== timestamp)
         ) {
             neededSlotIndexSet.add(slotIndex);
@@ -187,18 +239,70 @@ export async function updateOnMsgSpmGetAllWarSaveSlotTimestamps(data: SpmGetAllW
         }
     }
 
-    if (neededSlotIndexSet.size > 0) {
-        const arrRes = await SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullDataArray([...neededSlotIndexSet]);
-        if (!arrRes.ok) {
-            return Networks_Manager.mapRpcResult(arrRes, () => new Map<number, number>());
+    const orphanBatchEntries: Array<readonly [number, number, null]> = [];
+    if (existingDataDict != null) {
+        for (const existingSlotIndex of existingDataDict.keys()) {
+            if (!resultDict.has(existingSlotIndex)) {
+                _slotFullDataController.setData(existingSlotIndex, null, { persist : false });
+                clearSpwBoardViewTransformId(existingSlotIndex);
+                orphanBatchEntries.push([selfUserId, existingSlotIndex, null]);
+            }
         }
     }
-    if (Users_Model.getSelfUserId() !== selfUserId) {
-        return { ok : false, reason : "disconnected" };
+    if (orphanBatchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreSpmWarSaveSlotFullData.setDataBatch(orphanBatchEntries);
+        } catch (error) {
+            Logger.warn("SpmModel.updateOnMsgSpmGetAllWarSaveSlotTimestamps() failed to delete orphan slots.", error);
+        }
+        if (!isValid()) {
+            return { ok : false, reason : "disconnected" };
+        }
     }
 
-    setAllSlotTimestamps(resultDict);
+    const syncRes = await _slotSyncRunner.run(
+        {
+            ids          : [...neededSlotIndexSet],
+            isOuterValid : () => Users_Model.getSelfUserId() === selfUserId,
+            fetchChunk   : chunk => SinglePlayerMode_Model_SpmProxy.reqSpmGetWarSaveSlotFullDataArray(chunk),
+            applyChunk   : (resData, isCurrent) => _applySpmSlotFullDataArrayBatch(resData, selfUserId, isCurrent),
+            onComplete   : () => {
+                setAllSlotTimestamps(resultDict);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
+    }
+
     return { ok : true, data : resultDict };
+}
+
+async function _applySpmSlotFullDataArrayBatch(
+    data           : SpmGetWarSaveSlotFullDataArrayResponse,
+    expectedUserId : number,
+    isCurrent      : () => boolean,
+): Promise<void> {
+    if ((!isCurrent()) || (Users_Model.getSelfUserId() !== expectedUserId)) {
+        return;
+    }
+
+    const batchEntries: Array<readonly [number, number, AuxiliaryTypes_AuxiliaryTypes.DecodedSpmWarSaveSlotData]> = [];
+    for (const d of data.getSlotDataArray()) {
+        const decoded = _decodeSlotFullDataSafely(d);
+        if (decoded != null) {
+            _slotFullDataController.setData(decoded.slotIndex, decoded, { persist : false });
+            batchEntries.push([expectedUserId, decoded.slotIndex, decoded]);
+        }
+    }
+    if (batchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreSpmWarSaveSlotFullData.setDataBatch(batchEntries);
+        } catch (error) {
+            Logger.warn("SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray() failed to persist batch.", error);
+        }
+    }
 }
 
 export async function updateOnMsgSpmGetWarSaveSlotFullDataArray(data: SpmGetWarSaveSlotFullDataArrayResponse): Promise<void> {
@@ -206,17 +310,7 @@ export async function updateOnMsgSpmGetWarSaveSlotFullDataArray(data: SpmGetWarS
     if (selfUserId == null) {
         return;
     }
-
-    const promiseArray: Promise<void>[] = [];
-    for (const d of data.getSlotDataArray()) {
-        const slotIndex = d.getSlotIndex() ?? 0;
-        promiseArray.push(setSlotFullData(slotIndex, {
-            slotIndex : slotIndex,
-            warData   : SerialWar.decode(Helpers_Gzip.decompress(Helpers_Misc.getExisted(d.getCompressedWarData()))),
-            extraData : SpmWarSaveSlotExtraData.decode(Helpers_Misc.getExisted(d.getEncodedExtraData())),
-        }));
-    }
-    await Promise.all(promiseArray);
+    await _applySpmSlotFullDataArrayBatch(data, selfUserId, () => true);
 }
 
 export function updateOnMsgSpmGetWarSaveSlotFullData(data: SpmGetWarSaveSlotFullDataResponse): Promise<void> {

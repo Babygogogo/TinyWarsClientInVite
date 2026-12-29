@@ -425,6 +425,7 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             if (data == null) slotStore.delete(key);
             else slotStore.set(key, data);
         },
+        setDataBatch: async () => {},
     };
     internal.AppSessions_DomainReadModelRegistry = {
         registerReadResource: () => () => {},
@@ -437,6 +438,21 @@ test("SpmModel clears stale SPW board view transform when creating, overwriting,
             invalidateAll() {}
             abortPending() {}
         },
+    };
+    internal.AuxiliaryTypes_ChunkSync = {
+        createChunkSyncRunner: () => ({
+            progressStore: Object.freeze({
+                getSnapshot: () => ({ status: "idle", totalCount: 0, completedCount: 0, currentBatch: 0, totalBatches: 0, retryCount: 0, lastErrorCode: null, generation: 0 }),
+                subscribe: () => () => {},
+            }),
+            beginGeneration: () => ({ generation: 1, isCurrent: () => true }),
+            run: async (params) => {
+                params.onComplete?.();
+                return { ok: true };
+            },
+            abort: () => {},
+            reset: () => {},
+        }),
     };
     internal.AuxiliaryTypes_ReadResource = {
         createMemoryReadResource: () => ({

@@ -28,6 +28,16 @@ async function flushMicrotasks(count = 12) {
   }
 }
 
+async function waitFor(predicate, timeoutMs = 500) {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() > deadline) {
+      throw new Error(`waitFor timed out after ${timeoutMs}ms`)
+    }
+    await new Promise(resolve => globalThis.setTimeout(resolve, 5))
+  }
+}
+
 function createMemoryStore1() {
   const map = new Map()
   return {
@@ -71,6 +81,20 @@ function createMemoryStore2() {
         map.delete(key)
       } else {
         map.set(key, value)
+      }
+    },
+    async setDataBatch(entries) {
+      if (entries.length === 0) {
+        return
+      }
+      ++this.writeCalls
+      for (const [k1, k2, value] of entries) {
+        const key = keyOf(k1, k2)
+        if (value == null) {
+          map.delete(key)
+        } else {
+          map.set(key, value)
+        }
       }
     },
     async getAllDataDictForKey1(k1) {
@@ -452,6 +476,8 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
     },
   })
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ExternalStore = run('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = run('auxiliaryTypes/ChunkSync.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   const campaigns = run('campaigns/mains/Provider.ts')
@@ -541,8 +567,8 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
     getInfoArray: () => [{ getCampaignMapId: () => 7, getTimestamp: () => 200 }],
   })
   await flushMicrotasks()
-  // Resolve empty batch result without hydrating map 7 so getCampaignMapRawData exercises stale SWR + single raw fetch
-  rawArrDeferreds.shift().resolve({ ok: true, data: {} })
+  // Resolve empty batch result without hydrating map 7 so getCampaignMapRawData exercises stale SWR + fetchBatch
+  rawArrDeferreds.shift().resolve({ ok: true, data: { getCampaignId: () => 2, getMapRawDataArray: () => [] } })
   await p2
   await ts2Promise
   requests.length = 0
@@ -554,14 +580,10 @@ test('Campaigns_Mains_Provider converges composite keys, supports layered IDB SW
     }
   })
   const rawLoad = campaigns.getCampaignMapRawData(2, 7)
-  await flushMicrotasks()
+  await waitFor(() => rawArrDeferreds.length > 0)
   assert.deepEqual(sawStaleSwr, [true], 'Expected stale SWR snapshot hydration')
-  assert.deepEqual(requests, [['raw', 2, 7]])
-  await campaigns.updateOnMsgCampaignGetMapRawData({
-    getCampaignId: () => 2,
-    getCampaignMapId: () => 7,
-    getMapRawData: () => newMap,
-  })
+  assert.deepEqual(toPlain(requests), [['rawArr', 2, [7]]])
+  rawArrDeferreds.shift().resolve({ ok: true, data: { getCampaignId: () => 2, getMapRawDataArray: () => [newMap] } })
   assert.equal(await rawLoad, newMap)
   assert.equal(campaigns.CampaignMapRawDataResource.getSnapshot({ campaignId: 2, campaignMapId: 7 }).isStale, false)
 
@@ -729,6 +751,8 @@ test('RogueLike_Mains_Provider supports composite level map keys, UserSaveResour
     '../../proto/schema/CommonProto/WarSerialization/SerialWar.ts': { SerialWar: { decode: x => x } },
   })
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ExternalStore = run('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = run('auxiliaryTypes/ChunkSync.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   internal.RogueLike_Constants = run('rogueLike/Constants.ts')

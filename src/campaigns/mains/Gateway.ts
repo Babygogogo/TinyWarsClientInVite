@@ -122,18 +122,13 @@ export async function reqCampaignGetMapRawData(campaignId: number, campaignMapId
     return res;
 }
 
-export async function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>> {
-    const res = await Networks_Manager.request("MsgCampaignGetMapRawDataArray", c => {
+export async function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>> {
+    return Networks_Manager.request("MsgCampaignGetMapRawDataArray", c => {
         c.setCampaignId(campaignId);
-        c.setCampaignMapIdArray(campaignMapIdArray);
+        c.setCampaignMapIdArray([...campaignMapIdArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawDataArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawDataArray", { msg : res.data });
-    }
-    return res;
 }
 
 export async function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]>> {

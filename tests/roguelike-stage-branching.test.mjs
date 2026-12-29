@@ -184,6 +184,7 @@ const runtime = (async () => {
       StoreRlwMapRawData: {
         getData: async () => null,
         setData: async () => {},
+        setDataBatch: async () => {},
         getAllDataDictForKey1: async () => new Map(),
       },
       StoreRlwUserSave: {
@@ -260,6 +261,8 @@ const runtime = (async () => {
     ['Utils_ServerErrorCode', 'utils/ServerErrorCode'],
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['AuxiliaryTypes_ChunkSync', 'auxiliaryTypes/ChunkSync'],
     ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
     ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
     ['RogueLike_Constants', 'rogueLike/Constants'],

@@ -1,6 +1,7 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     Helpers_Collection,
     Helpers_GameFlow,
@@ -9,6 +10,7 @@ import {
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
+    Logger,
     Networks_Manager,
     Notifications_Dispatcher,
     RogueLike_Constants,
@@ -75,6 +77,14 @@ function _parseLevelMapKey(cacheKey: string): RogueLikeLevelMapKey {
     };
 }
 
+export const MAP_SYNC_BATCH_SIZE = 10;
+
+const _mapSyncRunner = AuxiliaryTypes_ChunkSync.createKeyedChunkSyncRunner<number>({
+    batchSize : MAP_SYNC_BATCH_SIZE,
+});
+
+export const MapSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyKeyedChunkSyncProgressStore<number> = _mapSyncRunner.progressStore;
+
 const _campaignInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, RlwCampaignInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, RlwCampaignInfo>({
         maxBatchSize : 16,
@@ -127,12 +137,41 @@ const _levelMapTimestampDictController = AuxiliaryTypes_ReadResource.createMemor
 });
 const _levelMapRawDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<RogueLikeLevelMapKey, MapRawData, number, string>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<string, MapRawData>({
-        fetchData : async (cacheKey: string) => {
+        maxBatchSize  : MAP_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (cacheKeys: readonly string[]) => {
+            const idsByCampaign = new Map<number, number[]>();
+            for (const cacheKey of cacheKeys) {
+                const { rlwCampaignId, levelId } = _parseLevelMapKey(cacheKey);
+                let list = idsByCampaign.get(rlwCampaignId);
+                if (list == null) {
+                    list = [];
+                    idsByCampaign.set(rlwCampaignId, list);
+                }
+                list.push(levelId);
+            }
+
+            const result = new Map<string, MapRawData>();
+            for (const [rlwCampaignId, levelIds] of idsByCampaign) {
+                const res = await RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, levelIds);
+                if (!res.ok) {
+                    return Networks_Manager.mapRpcResult(res, () => new Map<string, MapRawData>());
+                }
+                for (const rawData of res.data.getMapRawDataArray()) {
+                    const levelId = rawData.getRogueLikeMapData()?.getLevelId();
+                    if (levelId != null) {
+                        result.set(_normalizeLevelMapKey({ rlwCampaignId : rlwCampaignId, levelId : levelId }), rawData);
+                    }
+                }
+            }
+            return { ok : true, data : result };
+        },
+        onDataFetched : (cacheKey, data) => {
+            if (data == null) {
+                return undefined;
+            }
             const { rlwCampaignId, levelId } = _parseLevelMapKey(cacheKey);
-            return Networks_Manager.mapRpcResult(
-                await RogueLike_Mains_Gateway.reqRlwGetMapRawData(rlwCampaignId, levelId),
-                data => data.getMapRawData() ?? new MapRawData(),
-            );
+            return LocalData_Storage.StoreRlwMapRawData.setData(rlwCampaignId, levelId, data);
         },
     }),
     normalizeKey      : _normalizeLevelMapKey,
@@ -199,7 +238,17 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "RogueLike_Mains_Provider.LevelMapTimestampDictResource",
     "public",
-    _levelMapTimestampDictController,
+    {
+        resource     : _levelMapTimestampDictController.resource,
+        abortPending : () => {
+            _mapSyncRunner.abort();
+            _levelMapTimestampDictController.abortPending();
+        },
+        clearMemory : () => {
+            _mapSyncRunner.reset();
+            _levelMapTimestampDictController.clearMemory();
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "RogueLike_Mains_Provider.LevelMapRawDataResource",
@@ -456,11 +505,17 @@ export async function checkIsSelfDesigner(rlwCampaignId: number): Promise<boolea
 }
 
 export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTimestampArrayResponse): Promise<Networks_Manager.RpcResult<ReadonlyMap<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>>> {
-    const rlwCampaignId    = data.getRlwCampaignId() ?? 0;
+    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
+    const token         = _mapSyncRunner.beginGeneration(rlwCampaignId);
+
     const existingDataDict = await LocalData_Storage.StoreRlwMapRawData.getAllDataDictForKey1(rlwCampaignId);
-    const infoArray        = data.getInfoArray();
-    const resultDict       = new Map<number, number>();
-    const parsedInfos      : { levelId: number; timestamp: number }[] = [];
+    if (!token.isCurrent()) {
+        return { ok : false, reason : "disconnected" };
+    }
+
+    const infoArray   = data.getInfoArray();
+    const resultDict  = new Map<number, number>();
+    const parsedInfos : { levelId: number; timestamp: number }[] = [];
     for (const info of infoArray) {
         const levelId   = info.getLevelId() ?? 0;
         const timestamp = info.getTimestamp() ?? 0;
@@ -469,13 +524,19 @@ export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTi
     }
 
     const existingModifiedMap = new Map<number, number>();
+    const orphanBatchEntries  : Array<readonly [number, number, null]> = [];
     if (existingDataDict != null) {
         for (const [levelId, cachedMap] of existingDataDict.entries()) {
+            const expectedTimestamp = resultDict.get(levelId);
+            if (expectedTimestamp == null) {
+                _levelMapRawDataController.setData({ rlwCampaignId : rlwCampaignId, levelId : levelId }, null, { persist : false });
+                orphanBatchEntries.push([rlwCampaignId, levelId, null]);
+                continue;
+            }
             const modifiedTime = cachedMap.getModifiedTime() ?? 0;
             existingModifiedMap.set(levelId, modifiedTime);
-            const expectedTimestamp = resultDict.get(levelId);
-            if ((expectedTimestamp != null) && (modifiedTime === expectedTimestamp)) {
-                const key = { rlwCampaignId : rlwCampaignId, levelId : levelId };
+            if (modifiedTime === expectedTimestamp) {
+                const key  = { rlwCampaignId : rlwCampaignId, levelId : levelId };
                 const snap = LevelMapRawDataResource.getSnapshot(key);
                 if ((!_levelMapRawDataController.hasKey(key)) || snap.isStale || snap.isFetching || ((snap.data?.getModifiedTime() ?? 0) !== expectedTimestamp)) {
                     _levelMapRawDataController.setData(key, cachedMap, { persist : false });
@@ -483,26 +544,65 @@ export async function updateOnMsgRlwGetAllMapTimestampArray(data: RlwGetAllMapTi
             }
         }
     }
-
-    const neededLevelIds = RogueLike_Utils.getNeededLevelIdsForTimestampSync(parsedInfos, existingModifiedMap);
-    if (neededLevelIds.length > 0) {
-        const arrRes = await RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, neededLevelIds);
-        if (!arrRes.ok) {
-            return Networks_Manager.mapRpcResult(arrRes, () => new Map<number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>>());
+    if (orphanBatchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreRlwMapRawData.setDataBatch(orphanBatchEntries);
+        } catch (error) {
+            Logger.warn("RogueLike_Mains_Provider.updateOnMsgRlwGetAllMapTimestampArray() failed to delete orphan maps.", error);
+        }
+        if (!token.isCurrent()) {
+            return { ok : false, reason : "disconnected" };
         }
     }
 
-    setAllMapTimestampDict(rlwCampaignId, resultDict);
+    const neededLevelIds = RogueLike_Utils.getNeededLevelIdsForTimestampSync(parsedInfos, existingModifiedMap);
+    const syncRes        = await _mapSyncRunner.run(
+        rlwCampaignId,
+        {
+            ids        : neededLevelIds,
+            fetchChunk : chunk => RogueLike_Mains_Gateway.reqRlwGetMapRawDataArray(rlwCampaignId, chunk),
+            applyChunk : (resData, isCurrent) => _applyRlwMapRawDataArrayBatch(resData, isCurrent),
+            onComplete : () => {
+                setAllMapTimestampDict(rlwCampaignId, resultDict);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
+    }
+
     return { ok : true, data : resultDict };
 }
 
-export async function updateOnMsgRlwGetMapRawDataArray(data: RlwGetMapRawDataArrayResponse): Promise<void> {
-    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
-    const promiseArray  : Promise<void>[] = [];
-    for (const d of data.getMapRawDataArray()) {
-        promiseArray.push(setLevelMapRawData(rlwCampaignId, d.getRogueLikeMapData()?.getLevelId() ?? 0, d));
+async function _applyRlwMapRawDataArrayBatch(
+    data      : RlwGetMapRawDataArrayResponse,
+    isCurrent : () => boolean,
+): Promise<void> {
+    if (!isCurrent()) {
+        return;
     }
-    await Promise.all(promiseArray);
+
+    const rlwCampaignId = data.getRlwCampaignId() ?? 0;
+    const batchEntries  : Array<readonly [number, number, MapRawData]> = [];
+    for (const d of data.getMapRawDataArray()) {
+        const levelId = d.getRogueLikeMapData()?.getLevelId();
+        if (levelId != null) {
+            _levelMapRawDataController.setData({ rlwCampaignId : rlwCampaignId, levelId : levelId }, d, { persist : false });
+            batchEntries.push([rlwCampaignId, levelId, d]);
+        }
+    }
+    if (batchEntries.length > 0) {
+        try {
+            await LocalData_Storage.StoreRlwMapRawData.setDataBatch(batchEntries);
+        } catch (error) {
+            Logger.warn("RogueLike_Mains_Provider.updateOnMsgRlwGetMapRawDataArray() failed to persist batch.", error);
+        }
+    }
+}
+
+export async function updateOnMsgRlwGetMapRawDataArray(data: RlwGetMapRawDataArrayResponse): Promise<void> {
+    await _applyRlwMapRawDataArrayBatch(data, () => true);
 }
 
 export async function updateOnMsgRlwGetMapTimestamp(data: RlwGetMapTimestampResponse): Promise<void> {

@@ -29,17 +29,12 @@ export async function reqSpmGetAllWarSaveSlotTimestamps(): Promise<Networks_Mana
     return res;
 }
 
-export async function reqSpmGetWarSaveSlotFullDataArray(slotIndexArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]>> {
-    const res = await Networks_Manager.request("MsgSpmGetWarSaveSlotFullDataArray", c => {
-        c.setSlotIndexArray(slotIndexArray);
+export async function reqSpmGetWarSaveSlotFullDataArray(slotIndexArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullDataArray"]>> {
+    return Networks_Manager.request("MsgSpmGetWarSaveSlotFullDataArray", c => {
+        c.setSlotIndexArray([...slotIndexArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await SinglePlayerMode_Model_SpmModel.updateOnMsgSpmGetWarSaveSlotFullDataArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgSpmGetWarSaveFullDataArray", { msg : res.data });
-    }
-    return res;
 }
 
 export async function reqSpmGetWarSaveSlotFullData(slotIndex: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgSpmGetWarSaveSlotFullData"]>> {

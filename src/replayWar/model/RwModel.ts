@@ -1,7 +1,7 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
-    AuxiliaryTypes_ExternalStore,
+    AuxiliaryTypes_ChunkSync,
     AuxiliaryTypes_ReadResource,
     GameConfigs_Provider,
     Helpers_Misc,
@@ -12,7 +12,6 @@ import {
     NormalMap_Model_NormalMapModel,
     ReplayWar_Model_RwProxy,
     ReplayWar_Model_RwWar,
-    Utils_ServerErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../../internal.ts";
 
@@ -33,97 +32,17 @@ export const CATALOG_SYNC_MAX_RETRY_COUNT     = 5;
 export const CATALOG_SYNC_RETRY_BASE_DELAY_MS = 1000;
 export const CATALOG_SYNC_RETRY_MAX_DELAY_MS  = 8000;
 
-export type CatalogSyncStatus = "idle" | "syncing" | "ready" | "error";
+export type CatalogSyncStatus = AuxiliaryTypes_ChunkSync.ChunkSyncStatus;
+export type CatalogSyncProgressSnapshot = AuxiliaryTypes_ChunkSync.ChunkSyncProgressSnapshot;
 
-export interface CatalogSyncProgressSnapshot {
-    readonly status         : CatalogSyncStatus;
-    readonly totalCount     : number;
-    readonly completedCount : number;
-    readonly currentBatch   : number;
-    readonly totalBatches   : number;
-    readonly retryCount     : number;
-    readonly lastErrorCode  : number | null;
-    readonly generation     : number;
-}
-
-const _INITIAL_CATALOG_SYNC_PROGRESS: CatalogSyncProgressSnapshot = Object.freeze({
-    status         : "idle",
-    totalCount     : 0,
-    completedCount : 0,
-    currentBatch   : 0,
-    totalBatches   : 0,
-    retryCount     : 0,
-    lastErrorCode  : null,
-    generation     : 0,
+const _catalogSyncRunner = AuxiliaryTypes_ChunkSync.createChunkSyncRunner({
+    batchSize        : CATALOG_SYNC_BATCH_SIZE,
+    maxRetryCount    : CATALOG_SYNC_MAX_RETRY_COUNT,
+    retryBaseDelayMs : CATALOG_SYNC_RETRY_BASE_DELAY_MS,
+    retryMaxDelayMs  : CATALOG_SYNC_RETRY_MAX_DELAY_MS,
 });
 
-const _catalogSyncProgressStore = AuxiliaryTypes_ExternalStore.createExternalStore<CatalogSyncProgressSnapshot>(
-    _INITIAL_CATALOG_SYNC_PROGRESS,
-    {
-        equals : AuxiliaryTypes_ExternalStore.shallowEqual,
-    },
-);
-
-export const CatalogSyncProgressStore: Pick<AuxiliaryTypes_ExternalStore.ExternalStore<CatalogSyncProgressSnapshot>, "getSnapshot" | "subscribe"> = Object.freeze({
-    getSnapshot : _catalogSyncProgressStore.getSnapshot,
-    subscribe   : _catalogSyncProgressStore.subscribe,
-});
-
-let _syncGeneration     = 0;
-let _syncRetryTimeoutId : ReturnType<typeof setTimeout> | null = null;
-let _syncRetryResolve   : (() => void) | null = null;
-
-function _clearPendingSyncRetryTimer(): void {
-    if (_syncRetryTimeoutId != null) {
-        const timeoutId = _syncRetryTimeoutId;
-        _syncRetryTimeoutId = null;
-        globalThis.clearTimeout(timeoutId);
-    }
-    const resolve = _syncRetryResolve;
-    _syncRetryResolve = null;
-    resolve?.();
-}
-
-function _waitForSyncRetryDelay(delayMs: number, generation: number): Promise<void> {
-    _clearPendingSyncRetryTimer();
-    if (generation !== _syncGeneration) {
-        return Promise.resolve();
-    }
-    return new Promise<void>(resolve => {
-        let settled = false;
-        const finish = (): void => {
-            if (settled) {
-                return;
-            }
-            settled = true;
-            if (_syncRetryResolve === finish) {
-                _syncRetryResolve = null;
-            }
-            if (_syncRetryTimeoutId === timeoutId) {
-                _syncRetryTimeoutId = null;
-            }
-            resolve();
-        };
-        _syncRetryResolve = finish;
-        const timeoutId = globalThis.setTimeout(finish, delayMs);
-        if (!settled) {
-            _syncRetryTimeoutId = timeoutId;
-        }
-    });
-}
-
-function _abortCatalogSync(): void {
-    ++_syncGeneration;
-    _clearPendingSyncRetryTimer();
-    const prev = _catalogSyncProgressStore.getSnapshot();
-    if (prev.status === "syncing") {
-        _catalogSyncProgressStore.setState({
-            ...prev,
-            status     : "idle",
-            retryCount : 0,
-        });
-    }
-}
+export const CatalogSyncProgressStore: AuxiliaryTypes_ChunkSync.ReadOnlyChunkSyncProgressStore = _catalogSyncRunner.progressStore;
 
 let _war                : AuxiliaryTypes_AuxiliaryTypes.Undefinable<ReplayWar_Model_RwWar.RwWar>;
 
@@ -222,13 +141,12 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     {
         resource     : _replayIdSetController.resource,
         abortPending : () => {
-            _abortCatalogSync();
+            _catalogSyncRunner.abort();
             _replayIdSetController.abortPending();
         },
         clearMemory  : () => {
-            _abortCatalogSync();
+            _catalogSyncRunner.reset();
             _replayIdSetController.clearMemory();
-            _catalogSyncProgressStore.reset(true);
         },
     },
 );
@@ -291,19 +209,18 @@ function setReplayData(replayId: number, replayData: SerialWar | null): Promise<
 }
 
 export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfoVersionsResponse): Promise<Networks_Manager.RpcResult<ReadonlySet<number>>> {
-    const myGeneration = ++_syncGeneration;
-    _clearPendingSyncRetryTimer();
+    const token = _catalogSyncRunner.beginGeneration();
 
     const existingInfoDict = await LocalData_Storage.StoreMpmFullReplayInfo.getAllDataDict();
-    if (myGeneration !== _syncGeneration) {
+    if (!token.isCurrent()) {
         return { ok : false, reason : "disconnected" };
     }
 
     const neededReplayIdSet = new Set<number>();
     const infoArray         = data.getInfoArray();
     for (const info of infoArray) {
-        const replayId      = info.getReplayId() ?? 0;
-        const infoVersion   = info.getInfoVersion() ?? 0;
+        const replayId    = info.getReplayId() ?? 0;
+        const infoVersion = info.getInfoVersion() ?? 0;
         setInfoVersion(replayId, infoVersion);
 
         const existingInfo = existingInfoDict.get(replayId);
@@ -317,126 +234,21 @@ export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfo
         }
     }
 
-    const neededReplayIdArray   = [...neededReplayIdSet];
-    const totalCount            = neededReplayIdArray.length;
-    const totalBatches          = Math.ceil(totalCount / CATALOG_SYNC_BATCH_SIZE);
-
-    if (totalCount > 0) {
-        _catalogSyncProgressStore.setState({
-            status         : "syncing",
-            totalCount     : totalCount,
-            completedCount : 0,
-            currentBatch   : 0,
-            totalBatches   : totalBatches,
-            retryCount     : 0,
-            lastErrorCode  : null,
-            generation     : myGeneration,
-        });
-
-        let completedCount = 0;
-        for (let batchIndex = 0; batchIndex < totalBatches; ++batchIndex) {
-            const chunk     = neededReplayIdArray.slice(batchIndex * CATALOG_SYNC_BATCH_SIZE, (batchIndex + 1) * CATALOG_SYNC_BATCH_SIZE);
-            let retryCount  = 0;
-
-            while (true) {
-                if (myGeneration !== _syncGeneration) {
-                    return { ok : false, reason : "disconnected" };
-                }
-
-                const arrRes = await ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray(chunk);
-                if (myGeneration !== _syncGeneration) {
-                    return { ok : false, reason : "disconnected" };
-                }
-
-                if (arrRes.ok) {
-                    await updateOnMsgReplayGetReplayInfoArray(arrRes.data);
-                    if (myGeneration !== _syncGeneration) {
-                        return { ok : false, reason : "disconnected" };
-                    }
-
-                    completedCount += chunk.length;
-                    if (batchIndex + 1 < totalBatches) {
-                        _catalogSyncProgressStore.setState({
-                            status         : "syncing",
-                            totalCount     : totalCount,
-                            completedCount : completedCount,
-                            currentBatch   : batchIndex + 1,
-                            totalBatches   : totalBatches,
-                            retryCount     : 0,
-                            lastErrorCode  : null,
-                            generation     : myGeneration,
-                        });
-                    }
-                    break;
-                }
-
-                const isRateLimited = (arrRes.reason === "serverError")
-                    && (arrRes.errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001);
-                if (isRateLimited && Networks_Manager.isConnected() && (retryCount < CATALOG_SYNC_MAX_RETRY_COUNT)) {
-                    ++retryCount;
-                    _catalogSyncProgressStore.setState({
-                        status         : "syncing",
-                        totalCount     : totalCount,
-                        completedCount : completedCount,
-                        currentBatch   : batchIndex + 1,
-                        totalBatches   : totalBatches,
-                        retryCount     : retryCount,
-                        lastErrorCode  : arrRes.errorCode,
-                        generation     : myGeneration,
-                    });
-
-                    const delayMs = Math.min(CATALOG_SYNC_RETRY_MAX_DELAY_MS, CATALOG_SYNC_RETRY_BASE_DELAY_MS * (2 ** (retryCount - 1)));
-                    await _waitForSyncRetryDelay(delayMs, myGeneration);
-                    if (myGeneration !== _syncGeneration) {
-                        return { ok : false, reason : "disconnected" };
-                    }
-                    if (!Networks_Manager.isConnected()) {
-                        _catalogSyncProgressStore.setState({
-                            status         : "error",
-                            totalCount     : totalCount,
-                            completedCount : completedCount,
-                            currentBatch   : batchIndex + 1,
-                            totalBatches   : totalBatches,
-                            retryCount     : retryCount,
-                            lastErrorCode  : null,
-                            generation     : myGeneration,
-                        });
-                        return { ok : false, reason : "disconnected" };
-                    }
-                    continue;
-                }
-
-                _catalogSyncProgressStore.setState({
-                    status         : "error",
-                    totalCount     : totalCount,
-                    completedCount : completedCount,
-                    currentBatch   : batchIndex + 1,
-                    totalBatches   : totalBatches,
-                    retryCount     : retryCount,
-                    lastErrorCode  : arrRes.reason === "serverError" ? arrRes.errorCode : null,
-                    generation     : myGeneration,
-                });
-                return Networks_Manager.mapRpcResult(arrRes, () => new Set<number>());
-            }
-        }
+    const idSet   = new Set(infoArray.map(v => v.getReplayId() ?? 0));
+    const syncRes = await _catalogSyncRunner.run(
+        {
+            ids        : [...neededReplayIdSet],
+            fetchChunk : chunk => ReplayWar_Model_RwProxy.reqReplayGetReplayInfoArray(chunk),
+            applyChunk : resData => updateOnMsgReplayGetReplayInfoArray(resData),
+            onComplete : () => {
+                _replayIdSetController.setData(null, idSet);
+            },
+        },
+        token,
+    );
+    if (!syncRes.ok) {
+        return AuxiliaryTypes_ChunkSync.toFailureRpcResult(syncRes);
     }
-
-    if (myGeneration !== _syncGeneration) {
-        return { ok : false, reason : "disconnected" };
-    }
-
-    const idSet = new Set(infoArray.map(v => v.getReplayId() ?? 0));
-    _replayIdSetController.setData(null, idSet);
-    _catalogSyncProgressStore.setState({
-        status         : "ready",
-        totalCount     : totalCount,
-        completedCount : totalCount,
-        currentBatch   : totalBatches,
-        totalBatches   : totalBatches,
-        retryCount     : 0,
-        lastErrorCode  : null,
-        generation     : myGeneration,
-    });
     return { ok : true, data : idSet };
 }
 

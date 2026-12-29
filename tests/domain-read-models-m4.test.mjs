@@ -28,6 +28,16 @@ async function flushMicrotasks(count = 12) {
   }
 }
 
+async function waitFor(predicate, timeoutMs = 500) {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() > deadline) {
+      throw new Error(`waitFor timed out after ${timeoutMs}ms`)
+    }
+    await new Promise(resolve => globalThis.setTimeout(resolve, 5))
+  }
+}
+
 function createMemoryStore1() {
   const map = new Map()
   return {
@@ -71,6 +81,20 @@ function createMemoryStore2() {
         map.delete(key)
       } else {
         map.set(key, value)
+      }
+    },
+    async setDataBatch(entries) {
+      if (entries.length === 0) {
+        return
+      }
+      ++this.writeCalls
+      for (const [k1, k2, value] of entries) {
+        const key = keyOf(k1, k2)
+        if (value == null) {
+          map.delete(key)
+        } else {
+          map.set(key, value)
+        }
       }
     },
     async getAllDataDictForKey1(k1) {
@@ -708,7 +732,10 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
       SerialWar: { decode: (x) => x },
     },
   }
-  const model = createVmRunner(internal, extraModules)('singlePlayerMode/model/SpmModel.ts')
+  const runner = createVmRunner(internal, extraModules)
+  internal.AuxiliaryTypes_ExternalStore = runner('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = runner('auxiliaryTypes/ChunkSync.ts')
+  const model = runner('singlePlayerMode/model/SpmModel.ts')
 
   const makeSlot = (slotIndex, tsVal, tag) => ({
     slotIndex,
@@ -735,12 +762,14 @@ test('SpmModel: immutable Map replacement, hydrateStaleLocal=false, userId=null 
   assert.equal(model.AllSlotTimestampsResource.getSnapshot(null).hasData, false)
 
   const freshSlot1 = makeSlot(1, 200, 'fresh-1')
-  await model.updateOnMsgSpmGetWarSaveSlotFullDataArray({
-    getSlotDataArray: () => [
-      { getSlotIndex: () => 1, getCompressedWarData: () => freshSlot1.warData, getEncodedExtraData: () => freshSlot1.extraData },
-    ],
+  batchDeferreds.shift().resolve({
+    ok: true,
+    data: {
+      getSlotDataArray: () => [
+        { getSlotIndex: () => 1, getCompressedWarData: () => freshSlot1.warData, getEncodedExtraData: () => freshSlot1.extraData },
+      ],
+    },
   })
-  batchDeferreds.shift().resolve({ ok: true, data: {} })
   await syncPromise
   assert.equal(slotStore.writeCalls, 1)
 
@@ -862,6 +891,7 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
   }
 
   const slotCalls = []
+  const slotBatchCalls = []
   const batchDeferreds = []
   const internal = {
     ...createMockRpcEnv(),
@@ -884,7 +914,8 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
     Players_Constants: {},
     SinglePlayerMode_Model_SpmProxy: {
       reqSpmGetAllWarSaveSlotTimestamps: () => new Promise(() => {}),
-      reqSpmGetWarSaveSlotFullDataArray: () => {
+      reqSpmGetWarSaveSlotFullDataArray: (ids) => {
+        slotBatchCalls.push(ids)
         const d = createDeferred()
         batchDeferreds.push(d)
         return d.promise
@@ -912,16 +943,19 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
       SerialWar: { decode: (x) => x },
     },
   }
-  const model = createVmRunner(internal, extraModules)('singlePlayerMode/model/SpmModel.ts')
+  const runner = createVmRunner(internal, extraModules)
+  internal.AuxiliaryTypes_ExternalStore = runner('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = runner('auxiliaryTypes/ChunkSync.ts')
+  const model = runner('singlePlayerMode/model/SpmModel.ts')
 
   // Seed AllSlotTimestampsResource to {5: 99} with empty batch
   const syncPromise = model.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
     getInfoArray: () => [{ getSlotIndex: () => 5, getTimestamp: () => 99 }],
   })
   await flushMicrotasks()
-  await model.updateOnMsgSpmGetWarSaveSlotFullDataArray({ getSlotDataArray: () => [] })
-  batchDeferreds.shift().resolve({ ok: true, data: {} })
+  batchDeferreds.shift().resolve({ ok: true, data: { getSlotDataArray: () => [] } })
   await syncPromise
+  slotBatchCalls.length = 0
 
   // IDB has stale ts=10 for slot 5
   slotStore.map.set('7:5', { slotIndex: 5, extraData: { getTimestamp: () => 10 }, warData: { tag: 'stale' } })
@@ -929,9 +963,10 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
   const loadPromise = model.getSlotFullData(5)
   await flushMicrotasks()
   readDeferred.resolve()
-  await flushMicrotasks()
+  await waitFor(() => batchDeferreds.length > 0)
 
-  assert.deepEqual(slotCalls, [5])
+  assert.deepEqual(toPlain(slotBatchCalls), [[5]])
+  assert.deepEqual(slotCalls, [])
   const snap = model.WarSaveSlotFullDataResource.getSnapshot(5)
   assert.equal(snap.status, 'loading')
   assert.equal(snap.data, null)
@@ -939,9 +974,13 @@ test('SpmModel: WarSaveSlotFullDataResource hydrateStaleLocal=false hides stale 
   assert.equal(snap.isFetching, true)
   assert.equal(snap.isStale, false)
 
-  await model.updateOnMsgSpmGetWarSaveSlotFullData({
-    getSlotIndex: () => 5,
-    getSlotData: () => ({ getCompressedWarData: () => ({ tag: 'fresh' }), getEncodedExtraData: () => ({ getTimestamp: () => 99 }) }),
+  batchDeferreds.shift().resolve({
+    ok: true,
+    data: {
+      getSlotDataArray: () => [
+        { getSlotIndex: () => 5, getCompressedWarData: () => ({ tag: 'fresh' }), getEncodedExtraData: () => ({ getTimestamp: () => 99 }) },
+      ],
+    },
   })
   const loaded = await loadPromise
   assert.equal(loaded.warData.tag, 'fresh')
@@ -1002,7 +1041,10 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
       WarEventFullData: class {},
     },
   }
-  const model = createVmRunner(internal, extraModules)('mapEditors/models/MeModel.ts')
+  const runner = createVmRunner(internal, extraModules)
+  internal.AuxiliaryTypes_ExternalStore = runner('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = runner('auxiliaryTypes/ChunkSync.ts')
+  const model = runner('mapEditors/models/MeModel.ts')
 
   const makeMsgData = (slotIndex, tsVal, comment) => ({
     getEncodedMapRawData: () => new Uint8Array([1]),
@@ -1031,10 +1073,10 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   assert.equal(model.MapEditorDataResource.getSnapshot(0).data, freshSlot0)
   assert.equal(meStore.writeCalls, 0)
 
-  await model.updateOnMsgMeGetMapDataArray({
-    getDataArray: () => [makeMsgData(1, 200, 'fresh-1')],
+  batchDeferreds.shift().resolve({
+    ok: true,
+    data: { getDataArray: () => [makeMsgData(1, 200, 'fresh-1')] },
   })
-  batchDeferreds.shift().resolve({ ok: true, data: {} })
   await syncPromise
   assert.equal(meStore.writeCalls, 1)
 
@@ -1061,6 +1103,7 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   assert.equal(calls.mapData.length, 0)
 
   // Recreate slot 0 with ts=200 -> must fetch from network, not return cached null
+  calls.batch.length = 0
   await model.updateOnMsgMeGetMapDataTimestamp({ getSlotIndex: () => 0, getDataTimestamp: () => 200 })
   const mapV3 = model.AllDataTimestampsResource.getSnapshot(null).data
   assert.notEqual(mapV3, mapV2)
@@ -1068,9 +1111,13 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   assert.equal(tsNotify, 2)
 
   const recreatePromise = model.getMapEditorData(0)
-  await flushMicrotasks()
-  assert.deepEqual(toPlain(calls.mapData), [0])
-  await model.updateOnMsgMeGetMapData({ getSlotIndex: () => 0, getData: () => makeMsgData(0, 200, 'recreated-0') })
+  await waitFor(() => batchDeferreds.length > 0)
+  assert.deepEqual(toPlain(calls.batch), [[0]])
+  assert.deepEqual(toPlain(calls.mapData), [])
+  batchDeferreds.shift().resolve({
+    ok: true,
+    data: { getDataArray: () => [makeMsgData(0, 200, 'recreated-0')] },
+  })
   const recreated = await recreatePromise
   assert.equal(recreated.reviewComment, 'recreated-0')
 
@@ -1083,17 +1130,22 @@ test('MeModel: immutable Map replacement, hydrateStaleLocal=false, delete-then-r
   unsubTs()
 
   // 3. Stale IDB draft does NOT hydrate into snapshot (hydrateStaleLocal: false)
+  calls.batch.length = 0
   meStore.map.set('9:2', { slotIndex: 2, reviewStatus: 0, reviewComment: 'stale-2', dataTimestamp: 10, mapRawData: {}, srcNormalMapIdForAddEvent: null, gridMarkData: null })
   await model.updateOnMsgMeGetMapDataTimestamp({ getSlotIndex: () => 2, getDataTimestamp: () => 99 })
   const slot2Promise = model.getMapEditorData(2)
-  await flushMicrotasks()
+  await waitFor(() => batchDeferreds.length > 0)
+  assert.deepEqual(toPlain(calls.batch), [[2]])
   const slot2Snap = model.MapEditorDataResource.getSnapshot(2)
   assert.equal(slot2Snap.status, 'loading')
   assert.equal(slot2Snap.data, null)
   assert.equal(slot2Snap.hasData, false)
   assert.equal(slot2Snap.isFetching, true)
   assert.equal(slot2Snap.isStale, false)
-  await model.updateOnMsgMeGetMapData({ getSlotIndex: () => 2, getData: () => makeMsgData(2, 99, 'fresh-2') })
+  batchDeferreds.shift().resolve({
+    ok: true,
+    data: { getDataArray: () => [makeMsgData(2, 99, 'fresh-2')] },
+  })
   assert.equal((await slot2Promise).reviewComment, 'fresh-2')
 
   // 4. Logout clears all 2 user-scoped entries and aborts pending batch RPC
@@ -1183,7 +1235,10 @@ test('SpmModel: async cross-account and null-user guards prevent stale state wri
       SerialWar: { decode: (x) => x },
     },
   }
-  const model = createVmRunner(internal, extraModules)('singlePlayerMode/model/SpmModel.ts')
+  const runner = createVmRunner(internal, extraModules)
+  internal.AuxiliaryTypes_ExternalStore = runner('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = runner('auxiliaryTypes/ChunkSync.ts')
+  const model = runner('singlePlayerMode/model/SpmModel.ts')
 
   // 1. selfUserId == null returns immediately with 0 batch request and 0 timestamps written
   await model.updateOnMsgSpmGetAllWarSaveSlotTimestamps({
@@ -1348,7 +1403,10 @@ test('MeModel: async cross-account and null-user guards prevent stale state writ
       WarEventFullData: class {},
     },
   }
-  const model = createVmRunner(internal, extraModules)('mapEditors/models/MeModel.ts')
+  const runner = createVmRunner(internal, extraModules)
+  internal.AuxiliaryTypes_ExternalStore = runner('auxiliaryTypes/ExternalStore.ts')
+  internal.AuxiliaryTypes_ChunkSync = runner('auxiliaryTypes/ChunkSync.ts')
+  const model = runner('mapEditors/models/MeModel.ts')
 
   const makeAddEventMsgData = (slotIndex, tsVal, comment) => ({
     getEncodedMapRawData: () => new Uint8Array([1]),
