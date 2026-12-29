@@ -95,6 +95,7 @@ const BOUNDARY_EXACT = new Set([
   'src/uiBridges/PanelOverrideRegistry.ts',
   'src/uiBridges/BoardCameraBridge.ts',
   'src/uiBridges/BoardViewFactory.ts',
+  'src/uiBridges/LegacyRuntime.ts',
   'src/uiBridges/MapPreviewBridge.ts',
   'src/uiBridges/MapPreviewActions.ts',
   'src/uiBridges/CanvasSurfaceBridge.ts',
@@ -139,6 +140,7 @@ test('isForbiddenUiOrHostIdentifier matches forbidden UI/host identifiers withou
     'UiBridges_PanelOverrideRegistry',
     'UiBridges_BoardCameraBridge',
     'UiBridges_BoardViewFactory',
+    'UiBridges_LegacyRuntime',
     'UiBridges_MapPreviewBridge',
     'UiBridges_MapPreviewActions',
     'UiBridges_CanvasSurfaceBridge',
@@ -263,6 +265,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/uiBridges/CanvasSurfaceBridge.ts'), 'Expected src/uiBridges/CanvasSurfaceBridge.ts to be scanned')
   assert.ok(matchedFiles.has('src/uiBridges/PanelOpenDataMap.ts'), 'Expected src/uiBridges/PanelOpenDataMap.ts to be scanned')
   assert.ok(matchedFiles.has('src/uiBridges/BoardViewFactory.ts'), 'Expected src/uiBridges/BoardViewFactory.ts to be scanned')
+  assert.ok(matchedFiles.has('src/uiBridges/LegacyRuntime.ts'), 'Expected src/uiBridges/LegacyRuntime.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationTypes.ts'), 'Expected src/appSessions/NavigationTypes.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/SessionDraftStore.ts'), 'Expected src/appSessions/SessionDraftStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/ActiveWarStore.ts'), 'Expected src/appSessions/ActiveWarStore.ts to be scanned')
@@ -1340,4 +1343,271 @@ export function bad(GamePanels_Dict: any, dict: any) {
   assert.match(joined, /module specifier "\.\.\/common\/view\/CommonBlockPanel\.ts"/)
   assert.match(joined, /-> CommonBlockPanel/)
   assert.match(joined, /-> "CommonBlockPanel"/)
+})
+
+function isBoardRuntimeNonReferencePropertyName(node) {
+  const parent = node.parent
+  if (!parent) return false
+  return (ts.isPropertyAccessExpression(parent) && parent.name === node)
+    || (ts.isEnumMember(parent) && parent.name === node)
+    || (ts.isPropertyAssignment(parent) && parent.name === node)
+    || (ts.isPropertyDeclaration(parent) && parent.name === node)
+    || (ts.isPropertySignature(parent) && parent.name === node)
+    || (ts.isMethodDeclaration(parent) && parent.name === node)
+    || (ts.isMethodSignature(parent) && parent.name === node)
+    || (ts.isGetAccessorDeclaration(parent) && parent.name === node)
+    || (ts.isSetAccessorDeclaration(parent) && parent.name === node)
+    || (ts.isQualifiedName(parent) && parent.right === node)
+}
+
+function findForbiddenLegacyUiShellBoardRuntimeReferences(sourceFile, rel) {
+  const barrelNamespaceAliases = new Set()
+  const boardRuntimeAliases = new Set(['Stages_BoardRuntime'])
+  const violations = []
+
+  const isBarrelSpecifier = specifier => /(?:^|\/)internal(?:Board|Legacy)?(?:\.ts)?$/.test(specifier)
+  const isBoardRuntimeSpecifier = specifier => /(?:^|\/)BoardRuntime(?:\.ts)?$/.test(specifier)
+
+  function collectImports(node) {
+    if (
+      ts.isImportDeclaration(node)
+      && node.importClause
+      && node.importClause.namedBindings
+      && ts.isNamespaceImport(node.importClause.namedBindings)
+      && ts.isStringLiteral(node.moduleSpecifier)
+      && isBarrelSpecifier(node.moduleSpecifier.text)
+    ) {
+      barrelNamespaceAliases.add(node.importClause.namedBindings.name.text)
+    }
+    if (ts.isImportSpecifier(node)) {
+      const imported = node.propertyName ?? node.name
+      if (imported.text === 'Stages_BoardRuntime') {
+        boardRuntimeAliases.add(node.name.text)
+      }
+    }
+    ts.forEachChild(node, collectImports)
+  }
+  collectImports(sourceFile)
+
+  const isBarrelBoardRuntimeExpr = expr => {
+    const unwrapped = unwrapParenthesized(expr)
+    if (
+      ts.isPropertyAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && barrelNamespaceAliases.has(unwrapped.expression.text)
+      && unwrapped.name.text === 'Stages_BoardRuntime'
+    ) {
+      return true
+    }
+    if (
+      ts.isElementAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && barrelNamespaceAliases.has(unwrapped.expression.text)
+      && (ts.isStringLiteral(unwrapped.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(unwrapped.argumentExpression))
+      && unwrapped.argumentExpression.text === 'Stages_BoardRuntime'
+    ) {
+      return true
+    }
+    return false
+  }
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectVarAliases(node) {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        const init = unwrapParenthesized(node.initializer)
+        if (ts.isIdentifier(node.name)) {
+          const referencesBoardRuntime = (ts.isIdentifier(init) && boardRuntimeAliases.has(init.text))
+            || isBarrelBoardRuntimeExpr(init)
+          if (referencesBoardRuntime && !boardRuntimeAliases.has(node.name.text)) {
+            boardRuntimeAliases.add(node.name.text)
+            changed = true
+          }
+        } else if (
+          ts.isObjectBindingPattern(node.name)
+          && ts.isIdentifier(init)
+          && barrelNamespaceAliases.has(init.text)
+        ) {
+          for (const element of node.name.elements) {
+            const prop = element.propertyName ?? element.name
+            if (
+              (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
+              && prop.text === 'Stages_BoardRuntime'
+              && ts.isIdentifier(element.name)
+              && !boardRuntimeAliases.has(element.name.text)
+            ) {
+              boardRuntimeAliases.add(element.name.text)
+              changed = true
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, collectVarAliases)
+    }
+    collectVarAliases(sourceFile)
+  }
+
+  const reportedBindingLhs = new Set()
+
+  function markViolation(node, detail) {
+    const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+    violations.push(`${rel}:${line + 1} -> ${detail}`)
+  }
+
+  function scan(node) {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      && node.moduleSpecifier
+      && ts.isStringLiteral(node.moduleSpecifier)
+      && isBoardRuntimeSpecifier(node.moduleSpecifier.text)
+    ) {
+      markViolation(node, `module specifier "${node.moduleSpecifier.text}"`)
+    }
+    if (
+      ts.isCallExpression(node)
+      && node.expression.kind === ts.SyntaxKind.ImportKeyword
+      && node.arguments.length >= 1
+      && ts.isStringLiteral(node.arguments[0])
+      && isBoardRuntimeSpecifier(node.arguments[0].text)
+    ) {
+      markViolation(node, `dynamic import "${node.arguments[0].text}"`)
+    }
+    if (ts.isImportSpecifier(node)) {
+      const imported = node.propertyName ?? node.name
+      if (imported.text === 'Stages_BoardRuntime') {
+        markViolation(node, `import ${imported.text}`)
+      }
+      return
+    }
+    if (
+      ts.isVariableDeclaration(node)
+      && node.initializer
+      && ts.isIdentifier(node.name)
+    ) {
+      const init = unwrapParenthesized(node.initializer)
+      if ((ts.isIdentifier(init) && boardRuntimeAliases.has(init.text)) || isBarrelBoardRuntimeExpr(init)) {
+        reportedBindingLhs.add(node.name)
+      }
+    }
+    if (
+      ts.isBindingElement(node)
+      && node.parent
+      && ts.isObjectBindingPattern(node.parent)
+      && node.parent.parent
+      && ts.isVariableDeclaration(node.parent.parent)
+      && node.parent.parent.initializer
+      && ts.isIdentifier(unwrapParenthesized(node.parent.parent.initializer))
+      && barrelNamespaceAliases.has(unwrapParenthesized(node.parent.parent.initializer).text)
+    ) {
+      const prop = node.propertyName ?? node.name
+      if (
+        (ts.isIdentifier(prop) || ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop))
+        && prop.text === 'Stages_BoardRuntime'
+      ) {
+        markViolation(node, `destructured ${prop.text}`)
+        if (ts.isIdentifier(node.name)) {
+          reportedBindingLhs.add(node.name)
+        }
+        return
+      }
+    }
+    if (
+      ts.isPropertyAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && barrelNamespaceAliases.has(node.expression.text)
+      && node.name.text === 'Stages_BoardRuntime'
+    ) {
+      markViolation(node, `${node.expression.text}.Stages_BoardRuntime`)
+      return
+    }
+    if (
+      ts.isElementAccessExpression(node)
+      && ts.isIdentifier(node.expression)
+      && barrelNamespaceAliases.has(node.expression.text)
+      && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+      && node.argumentExpression.text === 'Stages_BoardRuntime'
+    ) {
+      markViolation(node, `${node.expression.text}["Stages_BoardRuntime"]`)
+      return
+    }
+    if (
+      ts.isIdentifier(node)
+      && boardRuntimeAliases.has(node.text)
+      && !isBoardRuntimeNonReferencePropertyName(node)
+      && !reportedBindingLhs.has(node)
+    ) {
+      markViolation(node, node.text)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('LegacyUiShell.ts contains zero Stages_BoardRuntime references (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const shellRel = 'src/uiBridges/LegacyUiShell.ts'
+  const shellSf = program.getSourceFile(path.join(root, shellRel))
+  assert.ok(shellSf != null, `Expected ${shellRel} in TS program`)
+  assert.equal(hasIdentifier(shellSf, 'Stages_DomHost'), true, `Expected ${shellRel} to reference Stages_DomHost`)
+  assert.equal(hasIdentifier(shellSf, 'Stages_EgretHost'), true, `Expected ${shellRel} to reference Stages_EgretHost`)
+
+  const violations = findForbiddenLegacyUiShellBoardRuntimeReferences(shellSf, shellRel)
+  assert.deepEqual(violations, [], `Unexpected Stages_BoardRuntime references in ${shellRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenLegacyUiShellBoardRuntimeReferences catches imports, aliases, destructuring, and barrel accesses while allowing comments and property keys', () => {
+  const sampleFile = path.join(root, 'src', 'uiBridges', 'SyntheticLegacyUiShell.ts')
+  const goodSource = `
+// Stages_BoardRuntime is owned exclusively by boardLoader.
+interface DebugMeta {
+  Stages_BoardRuntime?: string;
+}
+export function ok(meta: DebugMeta) {
+  const info = { Stages_BoardRuntime: "boardLoader" };
+  const label = "Stages_BoardRuntime";
+  return meta.Stages_BoardRuntime ?? info.Stages_BoardRuntime ?? label;
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(
+    findForbiddenLegacyUiShellBoardRuntimeReferences(goodSf, 'src/uiBridges/SyntheticLegacyUiShell.ts'),
+    [],
+  )
+
+  const badSource = `
+import * as Legacy from "../internalLegacy.ts";
+import { Stages_BoardRuntime, Stages_BoardRuntime as BR } from "../internalLegacy.ts";
+import type { Stages_BoardRuntime as BRType } from "../internalLegacy.ts";
+import * as DirectBoardRuntime from "../stages/BoardRuntime.ts";
+export async function bad() {
+  Stages_BoardRuntime.install();
+  BR.uninstallForTest();
+  const alias = Stages_BoardRuntime;
+  alias.install();
+  const { Stages_BoardRuntime: destructured } = Legacy;
+  destructured.install();
+  Legacy.Stages_BoardRuntime.install();
+  Legacy["Stages_BoardRuntime"].install();
+  await import("../stages/BoardRuntime.ts");
+  return null as unknown as BRType | typeof DirectBoardRuntime;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenLegacyUiShellBoardRuntimeReferences(badSf, 'src/uiBridges/SyntheticLegacyUiShell.ts')
+  assert.ok(badViolations.length >= 11, `Expected >=11 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /import Stages_BoardRuntime/)
+  assert.match(joined, /module specifier "\.\.\/stages\/BoardRuntime\.ts"/)
+  assert.match(joined, /dynamic import "\.\.\/stages\/BoardRuntime\.ts"/)
+  assert.match(joined, /destructured Stages_BoardRuntime/)
+  assert.match(joined, /Legacy\.Stages_BoardRuntime/)
+  assert.match(joined, /Legacy\["Stages_BoardRuntime"\]/)
+  assert.match(joined, /-> alias/)
 })

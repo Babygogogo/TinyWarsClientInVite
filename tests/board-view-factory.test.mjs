@@ -537,3 +537,212 @@ test('Helpers_GameFlow awaits ensureBoardLoaded before loadWar across all 5 goto
   })
   assert.deepEqual(calls, ['ensureBoardLoaded', 'MeModel.loadWar'])
 })
+
+test('BoardViewFactory getSnapshot and subscribe track load lifecycle, unregister edge cases, and resetForTest', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bvf = internal.UiBridges_BoardViewFactory
+
+  try {
+    bvf.resetForTest()
+    const s0 = bvf.getSnapshot()
+    assert.equal(Object.is(s0, bvf.getSnapshot()), true)
+    assert.equal(Object.isFrozen(s0), true)
+    assert.deepEqual({ ...s0 }, {
+      status: 'idle',
+      hasFactory: false,
+      lastErrorMessage: null,
+      revision: 0,
+    })
+
+    const snapshots = []
+    const unsubscribe = bvf.subscribe(snap => {
+      snapshots.push(snap)
+    })
+
+    // No loader registered leaves snapshot unchanged
+    await bvf.ensureBoardLoaded()
+    assert.equal(bvf.getSnapshot().revision, 0)
+    assert.equal(snapshots.length, 0)
+
+    // idle -> loading -> loaded via loader registering factory (single loaded transition)
+    const factoryA = createStubFactory()
+    const d1 = createDeferred()
+    bvf.registerBoardLoader(() => d1.promise)
+    const p1 = bvf.ensureBoardLoaded()
+    assert.deepEqual({ ...bvf.getSnapshot() }, {
+      status: 'loading',
+      hasFactory: false,
+      lastErrorMessage: null,
+      revision: 1,
+    })
+    const unregA = bvf.registerFactory(factoryA)
+    d1.resolve()
+    await p1
+    assert.deepEqual({ ...bvf.getSnapshot() }, {
+      status: 'loaded',
+      hasFactory: true,
+      lastErrorMessage: null,
+      revision: 2,
+    })
+    assert.deepEqual(snapshots.map(s => s.status), ['loading', 'loaded'])
+
+    // Stale unregister does not change snapshot; active unregister is idempotent
+    const factoryB = createStubFactory()
+    const unregB = bvf.registerFactory(factoryB)
+    const revAfterB = bvf.getSnapshot().revision
+    unregA()
+    assert.equal(bvf.getSnapshot().revision, revAfterB)
+    assert.equal(bvf.getSnapshot().hasFactory, true)
+    unregB()
+    unregB()
+    assert.equal(bvf.getSnapshot().status, 'idle')
+    assert.equal(bvf.getSnapshot().hasFactory, false)
+
+    // Unregister during an active in-flight load falls back to loading
+    const dInFlight = createDeferred()
+    bvf.registerBoardLoader(() => dInFlight.promise)
+    const pInFlight = bvf.ensureBoardLoaded()
+    const unregMid = bvf.registerFactory(factoryA)
+    assert.equal(bvf.getSnapshot().status, 'loaded')
+    unregMid()
+    assert.equal(bvf.getSnapshot().status, 'loading')
+    // No-factory adapter-only loader resolves back to idle (neither stuck loading nor falsely loaded)
+    dInFlight.resolve()
+    await pInFlight
+    assert.equal(bvf.getSnapshot().status, 'idle')
+    assert.equal(bvf.getSnapshot().hasFactory, false)
+
+    // Async rejection and sync throw transition error -> loading -> loaded with message extraction
+    const dFail = createDeferred()
+    bvf.registerBoardLoader(() => dFail.promise)
+    const pFail = bvf.ensureBoardLoaded()
+    const asyncErr = new Error('board chunk 404')
+    dFail.reject(asyncErr)
+    await assert.rejects(() => pFail, err => err === asyncErr)
+    assert.equal(bvf.getSnapshot().status, 'error')
+    assert.equal(bvf.getSnapshot().lastErrorMessage, 'board chunk 404')
+
+    bvf.registerBoardLoader(() => {
+      throw 'string-board-boom'
+    })
+    await assert.rejects(() => bvf.ensureBoardLoaded(), err => err === 'string-board-boom')
+    assert.equal(bvf.getSnapshot().status, 'error')
+    assert.equal(bvf.getSnapshot().lastErrorMessage, 'string-board-boom')
+
+    bvf.registerBoardLoader(async () => {
+      bvf.registerFactory(factoryA)
+    })
+    await bvf.ensureBoardLoaded()
+    assert.equal(bvf.getSnapshot().status, 'loaded')
+    assert.equal(bvf.getSnapshot().lastErrorMessage, null)
+
+    // Re-entrant unsubscribe inside listener
+    const reentrant = []
+    const unsubReentrant = bvf.subscribe(snap => {
+      reentrant.push(snap.status)
+      unsubReentrant()
+    })
+    bvf.resetForTest()
+    assert.equal(bvf.getSnapshot().revision, 0)
+    assert.equal(bvf.getSnapshot().status, 'idle')
+    bvf.registerFactory(factoryA)
+    assert.deepEqual(reentrant, [])
+
+    unsubscribe()
+    unsubscribe()
+    unsubReentrant()
+
+    // Stale in-flight settle after resetForTest does not emit or clobber new snapshot
+    bvf.resetForTest()
+    const postResetEvents = []
+    const staleDeferred = createDeferred()
+    bvf.registerBoardLoader(() => staleDeferred.promise)
+    const stalePromise = bvf.ensureBoardLoaded()
+    bvf.resetForTest()
+    bvf.subscribe(snap => postResetEvents.push(snap.status))
+    staleDeferred.resolve()
+    await stalePromise
+    assert.deepEqual(postResetEvents, [])
+    assert.equal(bvf.getSnapshot().status, 'idle')
+  } finally {
+    bvf.resetForTest()
+  }
+})
+
+test('BoardViewFactory reports boardChunk errors safely and ignores stale rejections after resetForTest', async () => {
+  const createIsolatedBvf = onReport => {
+    const reports = []
+    const internal = {
+      AppSessions_ClientErrorReporter: {
+        reportBootstrapError(stage, error) {
+          reports.push({ stage, error })
+          if (onReport) return onReport(stage, error)
+          return true
+        },
+      },
+    }
+    const compiled = ts.transpileModule(
+      readFileSync(path.join(srcDir, 'uiBridges', 'BoardViewFactory.ts'), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      Error,
+      Object,
+      Promise,
+      Set,
+      Array,
+      String,
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    return { bvf: ctx.exports, reports }
+  }
+
+  // Async reject + sync throw report exact error with stage "boardChunk"
+  const { bvf, reports } = createIsolatedBvf()
+  const asyncErr = new Error('async board chunk failed')
+  bvf.registerBoardLoader(async () => { throw asyncErr })
+  await assert.rejects(() => bvf.ensureBoardLoaded(), err => err === asyncErr)
+  assert.equal(reports.length, 1)
+  assert.equal(reports[0].stage, 'boardChunk')
+  assert.equal(reports[0].error, asyncErr)
+
+  const syncErr = new Error('sync board chunk failed')
+  bvf.registerBoardLoader(() => { throw syncErr })
+  await assert.rejects(() => bvf.ensureBoardLoaded(), err => err === syncErr)
+  assert.equal(reports.length, 2)
+  assert.equal(reports[1].stage, 'boardChunk')
+  assert.equal(reports[1].error, syncErr)
+
+  // Same-realm Error with whitespace-only message falls back to Error.name
+  const blankErr = new Error('   ')
+  bvf.registerBoardLoader(() => { throw blankErr })
+  await assert.rejects(() => bvf.ensureBoardLoaded(), err => err === blankErr)
+  assert.equal(bvf.getSnapshot().status, 'error')
+  assert.equal(bvf.getSnapshot().lastErrorMessage, 'Error')
+  assert.equal(reports.length, 3)
+
+  // Stale in-flight rejection after resetForTest does NOT report telemetry
+  const staleDeferred = createDeferred()
+  bvf.registerBoardLoader(() => staleDeferred.promise)
+  const stalePromise = bvf.ensureBoardLoaded()
+  bvf.resetForTest()
+  const staleErr = new Error('stale board reject')
+  staleDeferred.reject(staleErr)
+  await assert.rejects(() => stalePromise, err => err === staleErr)
+  assert.equal(reports.length, 3)
+
+  // Telemetry failure never masks original chunk error and status still records error
+  const isolatedThrow = createIsolatedBvf(() => { throw new Error('telemetry boom') })
+  const origErr = new Error('original board error')
+  isolatedThrow.bvf.registerBoardLoader(async () => { throw origErr })
+  await assert.rejects(() => isolatedThrow.bvf.ensureBoardLoaded(), err => err === origErr)
+  assert.equal(isolatedThrow.reports.length, 1)
+  assert.equal(isolatedThrow.bvf.getSnapshot().status, 'error')
+  assert.equal(isolatedThrow.bvf.getSnapshot().lastErrorMessage, 'original board error')
+})

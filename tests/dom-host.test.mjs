@@ -268,9 +268,11 @@ test("DomHost drives visibility/pointer-events from EgretHost render leases with
     });
 
     try {
+        assert.equal(domHost.isInstalled(), false);
         const uninstall1 = domHost.install();
         const uninstall2 = domHost.install();
         assert.equal(uninstall1, uninstall2);
+        assert.equal(domHost.isInstalled(), true);
 
         // Initial 0 lease -> hidden & pointer-events: none, display untouched.
         assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
@@ -307,6 +309,7 @@ test("DomHost drives visibility/pointer-events from EgretHost render leases with
         surfaceBridge.setActiveLegacyForegroundPanelIds(["PanelX"]);
         uninstall1();
         uninstall1();
+        assert.equal(domHost.isInstalled(), false);
         const releaseC = egretHost.acquireRenderLease("lease-c");
         assert.equal(surfaceBridge.getSnapshot().isCanvasActive, true);
         assert.equal(surfaceBridge.getSnapshot().isBoardActive, true);
@@ -315,6 +318,12 @@ test("DomHost drives visibility/pointer-events from EgretHost render leases with
         assert.equal(container.rawStyle.pointerEvents, "none");
         releaseC();
         assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
+
+        // resetForTest() clears installed state back to false.
+        domHost.install();
+        assert.equal(domHost.isInstalled(), true);
+        domHost.resetForTest();
+        assert.equal(domHost.isInstalled(), false);
     } finally {
         domHost.resetForTest();
         egretHost.resetForTest();
@@ -895,6 +904,131 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     await assert.rejects(() => shell.startLegacyApp(), /ui-boom/);
     shell.uninstallForTest();
     domHost.resetForTest();
+});
+
+test("LegacyUiShell.install({ mode: 'full' }) and uninstallForTest() preserve externally installed DomHost", () => {
+    const internal = {
+        Graphics_Constants : { DisplayLayerId : { Bottom : 9, Scene : 8, Hud1 : 6, Notify0 : 3, Notify1 : 2 } },
+        GamePanels_Manager : {
+            setYieldExemptPanelIds() {},
+            setModalExemptPanelIds() {},
+            clearLegacyForegroundPanelReport() {},
+            triggerTopLegacyModalBack         : () => "none",
+            getActiveLegacyPanelCount         : () => 0,
+            subscribeActiveLegacyPanelCount   : () => () => {},
+        },
+        AppSessions_NavigationBackController : {
+            setLegacyModalBackHandler : () => () => {},
+        },
+        AppSessions_LocalSettingsController : { setStageScaleApplier() {} },
+        BaseWar_View_BwWarHudCoordinator    : {
+            init() {},
+            uninstallForTest() {},
+        },
+        Ui_Utils_UiSizerHelpers         : { init() {} },
+        UiBridges_LegacyUiBridgeAdapter : {
+            install() {},
+            uninstallForTest() {},
+        },
+        UiBridges_LegacyScenePanelSync : { install : () => () => {} },
+        UiBridges_MapPreviewBridge     : {
+            getSnapshot : () => ({
+                isOpen          : false,
+                isReady         : false,
+                transformId     : 0,
+                safeAreaStage   : { left : 0, right : 0, top : 0, bottom : 0 },
+                backdropEnabled : false,
+                revision        : 0,
+            }),
+            subscribe : () => () => {},
+        },
+        UiBridges_PanelOverrideRegistry : { hasOverride : () => false },
+    };
+
+    let leaseCount = 0;
+    internal.Stages_EgretHost = {
+        acquireRenderLease() {
+            ++leaseCount;
+            internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(leaseCount > 0);
+            return () => {
+                --leaseCount;
+                internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(leaseCount > 0);
+            };
+        },
+        applyStageScale() {},
+    };
+
+    for (const [name, filename] of [
+        ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
+        ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
+        ["Stages_DomHost", "stages/DomHost.ts"],
+        ["UiBridges_LegacyUiShell", "uiBridges/LegacyUiShell.ts"],
+    ]) {
+        const compiled = ts.transpileModule(
+            readFileSync(new URL(`../src/${filename}`, import.meta.url), "utf8"),
+            { compilerOptions : { target : ts.ScriptTarget.ES2023, module : ts.ModuleKind.CommonJS } },
+        ).outputText;
+        const ctx = {
+            exports : {},
+            console : { ...console, error() {}, warn() {} },
+            Error,
+            Map,
+            Set,
+            Array,
+            Object,
+            Boolean,
+            Promise,
+            require(specifier) {
+                assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
+                return internal;
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        internal[name] = ctx.exports;
+    }
+
+    const domHost = internal.Stages_DomHost;
+    const shell = internal.UiBridges_LegacyUiShell;
+    const surfaceBridge = internal.UiBridges_CanvasSurfaceBridge;
+    const container = createNoDisplayContainer();
+    domHost.setRuntimeAdapterForTest({ getEgretContainer : () => container });
+
+    try {
+        assert.equal(domHost.isInstalled(), false);
+        const uninstallExternal = domHost.install();
+        assert.equal(domHost.isInstalled(), true);
+        assert.equal(container.rawStyle.visibility, "hidden");
+
+        shell.install({ mode : "full" });
+        assert.equal(domHost.isInstalled(), true);
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
+
+        // Uninstalling LegacyUiShell releases its lease while leaving the external DomHost installed & reactive.
+        shell.uninstallForTest();
+        assert.equal(domHost.isInstalled(), true);
+        assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);
+        assert.equal(container.rawStyle.visibility, "hidden");
+        assert.equal(container.rawStyle.pointerEvents, "none");
+
+        const releaseBoard = internal.Stages_EgretHost.acquireRenderLease("board");
+        assert.equal(container.rawStyle.visibility, "visible");
+        assert.equal(container.rawStyle.pointerEvents, "auto");
+        releaseBoard();
+        assert.equal(container.rawStyle.visibility, "hidden");
+        assert.equal(container.rawStyle.pointerEvents, "none");
+
+        // Finally uninstalling the external owner tears down DomHost reactivity.
+        uninstallExternal();
+        assert.equal(domHost.isInstalled(), false);
+        const releaseAfterExternal = internal.Stages_EgretHost.acquireRenderLease("board");
+        assert.equal(container.rawStyle.visibility, "hidden");
+        assert.equal(container.rawStyle.pointerEvents, "none");
+        releaseAfterExternal();
+    } finally {
+        shell.uninstallForTest();
+        domHost.resetForTest();
+    }
 });
 
 test("DomHost TransparentTouchLayer arm/disarm prevents stuck overlay across override, pointercancel, blur, keydown, pointerup, and uninstall", async () => {

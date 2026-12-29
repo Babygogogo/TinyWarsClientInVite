@@ -1,0 +1,1106 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import { loadInternalModules } from "./helpers/load-modules.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const srcDir = path.join(root, "src");
+
+function createDeferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return {
+        promise : promise,
+        resolve : resolve,
+        reject  : reject,
+    };
+}
+
+function createStubHandle(tag = "default") {
+    return Object.freeze({
+        tag                       : tag,
+        startLegacyApp            : async () => {},
+        install                   : () => {},
+        uninstallForTest          : () => {},
+        getInstalledMode          : () => null,
+        ensureLegacyEmbeddedReady : async () => {},
+    });
+}
+
+function createIsolatedLegacyRuntime(options = {}) {
+    const reports = [];
+    const internal = {
+        AppSessions_ClientErrorReporter : {
+            reportBootstrapError : (stage, error) => {
+                reports.push({
+                    stage : stage,
+                    error : error,
+                });
+                if (options.onReport) {
+                    return options.onReport(stage, error);
+                }
+                return true;
+            },
+        },
+    };
+    const source = readFileSync(path.join(srcDir, "uiBridges", "LegacyRuntime.ts"), "utf8");
+    const compiled = ts.transpileModule(source, {
+        compilerOptions : {
+            target : ts.ScriptTarget.ES2023,
+            module : ts.ModuleKind.CommonJS,
+        },
+    }).outputText;
+    const ctx = {
+        exports : {},
+        Error   : Error,
+        Object  : Object,
+        Promise : Promise,
+        Set     : Set,
+        WeakSet : WeakSet,
+        Array   : Array,
+        String  : String,
+        require : (specifier) => {
+            assert.match(specifier, /\/internal(?:\.ts)?$/);
+            return internal;
+        },
+    };
+    vm.runInNewContext(compiled, ctx);
+    return {
+        runtime : ctx.exports,
+        reports : reports,
+    };
+}
+
+function createNoDisplayContainer() {
+    const rawStyle = {
+        visibility    : "",
+        pointerEvents : "",
+    };
+    const style = new Proxy(rawStyle, {
+        set : (target, prop, value) => {
+            if (prop === "display") {
+                throw new Error(`DomHost must never mutate style.display (attempted: ${String(value)})`);
+            }
+            target[prop] = value;
+            return true;
+        },
+        get : (target, prop) => {
+            if (prop === "display") {
+                return undefined;
+            }
+            return target[prop];
+        },
+    });
+    return {
+        style    : style,
+        rawStyle : rawStyle,
+    };
+}
+
+function createPanelManagerHarness() {
+    const events = [];
+    const layers = new Map();
+    const getLayer = (layerId) => {
+        if (!layers.has(layerId)) {
+            const children = new Set();
+            layers.set(layerId, {
+                children   : children,
+                addUiChild : (child) => {
+                    events.push(`addUiChild:${child.panelConfig?.panelId ?? "?"}`);
+                    children.add(child);
+                },
+                removeUiChild : (child) => {
+                    events.push(`removeUiChild:${child.panelConfig?.panelId ?? "?"}`);
+                    children.delete(child);
+                },
+            });
+        }
+        return layers.get(layerId);
+    };
+
+    const DisplayLayerId = {
+        Top       : 0,
+        FloatText : 1,
+        Notify1   : 2,
+        Notify0   : 3,
+        Hud3      : 4,
+        Hud2      : 5,
+        Hud1      : 6,
+        Hud0      : 7,
+        Scene     : 8,
+        Bottom    : 9,
+    };
+
+    const internal = {
+        Utils_ClientErrorCode : {
+            ClientErrorCode : {
+                PanelManager_OpenViaRunningPanel_00 : 1,
+                PanelManager_OpenViaCachedPanel_00  : 2,
+                PanelManager_AddToQueue_00          : 3,
+                PanelManager_AddToQueue_01          : 4,
+                PanelManager_AddToQueue_02          : 5,
+            },
+        },
+        Helpers_Misc : {
+            getExisted : (value, code) => {
+                if (value == null) {
+                    throw new Error(`Expected value (code ${code})`);
+                }
+                return value;
+            },
+            newError : (message, code) => Object.assign(new Error(message), { code : code }),
+        },
+        Stages_StageManager    : { getLayer : getLayer },
+        ResManager             : { getSkin : (skinName) => ({ skinName : skinName }) },
+        Ui_Utils_UiSkinHelpers : { loadSkin : () => {} },
+        Logger                 : {
+            warn  : () => {},
+            error : () => {},
+        },
+        Graphics_Constants : { DisplayLayerId : DisplayLayerId },
+    };
+
+    for (const [name, filename] of [
+        ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
+        ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
+        ["UiBridges_PanelOverrideRegistry", "uiBridges/PanelOverrideRegistry.ts"],
+        ["GamePanels_Manager", "gamePanels/Manager.ts"],
+    ]) {
+        const compiled = ts.transpileModule(
+            readFileSync(path.join(srcDir, filename), "utf8"),
+            {
+                compilerOptions : {
+                    target : ts.ScriptTarget.ES2023,
+                    module : ts.ModuleKind.CommonJS,
+                },
+            },
+        ).outputText;
+        const ctx = {
+            exports : {},
+            console : console,
+            Error   : Error,
+            Map     : Map,
+            Set     : Set,
+            Array   : Array,
+            Object  : Object,
+            Boolean : Boolean,
+            Promise : Promise,
+            require : (specifier) => {
+                assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
+                return internal;
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        internal[name] = ctx.exports;
+    }
+
+    return {
+        DisplayLayerId : DisplayLayerId,
+        events         : events,
+        internal       : internal,
+        manager        : internal.GamePanels_Manager,
+        registry       : internal.UiBridges_PanelOverrideRegistry,
+        surfaceBridge  : internal.UiBridges_CanvasSurfaceBridge,
+    };
+}
+
+function createLegacyShellModeHarness() {
+    const calls = [];
+    const activeLeaseOwners = new Set();
+    const leaseAcquires = [];
+    const leaseReleases = [];
+    const container = createNoDisplayContainer();
+    const layers = new Map();
+    const getLayer = (layerId) => {
+        if (!layers.has(layerId)) {
+            layers.set(layerId, {
+                addUiChild    : () => {},
+                removeUiChild : () => {},
+            });
+        }
+        return layers.get(layerId);
+    };
+
+    const DisplayLayerId = {
+        Top       : 0,
+        FloatText : 1,
+        Notify1   : 2,
+        Notify0   : 3,
+        Hud3      : 4,
+        Hud2      : 5,
+        Hud1      : 6,
+        Hud0      : 7,
+        Scene     : 8,
+        Bottom    : 9,
+    };
+
+    let registeredLegacyModalBackHandler = null;
+    let sceneSyncInstallCount = 0;
+    let sceneSyncUnsubscribeCount = 0;
+    let adapterInstallCount = 0;
+    let adapterUninstallCount = 0;
+    let coordinatorInitCount = 0;
+    let coordinatorUninstallCount = 0;
+    let stageScaleApplierCalls = [];
+    let domHostInstallCount = 0;
+    let domHostUninstallCount = 0;
+    let ensureLegacyUiReadyCalls = 0;
+    let ensureLegacyMainResourcesReadyCalls = 0;
+    let bootstrapCalls = 0;
+    let sizerInitCalls = 0;
+
+    const internal = {
+        Graphics_Constants    : { DisplayLayerId : DisplayLayerId },
+        Utils_ClientErrorCode : {
+            ClientErrorCode : {
+                PanelManager_OpenViaRunningPanel_00 : 1,
+                PanelManager_OpenViaCachedPanel_00  : 2,
+                PanelManager_AddToQueue_00          : 3,
+                PanelManager_AddToQueue_01          : 4,
+                PanelManager_AddToQueue_02          : 5,
+            },
+        },
+        Helpers_Misc : {
+            getExisted : (v) => v,
+            newError   : (m, c) => Object.assign(new Error(m), { code : c }),
+        },
+        Stages_StageManager    : { getLayer : getLayer },
+        ResManager             : { getSkin : () => ({}) },
+        Ui_Utils_UiSkinHelpers : { loadSkin : () => {} },
+        Logger                 : {
+            warn  : () => {},
+            error : () => {},
+        },
+        LocalData_Storage                   : { getStageScale : () => 100 },
+        AppSessions_LocalSettingsController : {
+            setStageScaleApplier : (applier) => {
+                stageScaleApplierCalls.push(applier);
+                calls.push(applier ? "LocalSettingsController.setStageScaleApplier:fn" : "LocalSettingsController.setStageScaleApplier:null");
+            },
+        },
+        AppSessions_NavigationBackController : {
+            setLegacyModalBackHandler : (handler) => {
+                registeredLegacyModalBackHandler = handler;
+                calls.push("NavigationBackController.setLegacyModalBackHandler:fn");
+                return () => {
+                    if (registeredLegacyModalBackHandler === handler) {
+                        registeredLegacyModalBackHandler = null;
+                    }
+                    calls.push("NavigationBackController.releaseLegacyModalBackHandler");
+                };
+            },
+        },
+        BaseWar_View_BwWarHudCoordinator : {
+            init : () => {
+                ++coordinatorInitCount;
+                calls.push("BwWarHudCoordinator.init");
+            },
+            uninstallForTest : () => {
+                ++coordinatorUninstallCount;
+                calls.push("BwWarHudCoordinator.uninstallForTest");
+            },
+        },
+        Ui_Utils_UiSizerHelpers : {
+            init : () => {
+                ++sizerInitCalls;
+                calls.push("UiSizerHelpers.init");
+            },
+        },
+        UiBridges_LegacyUiBridgeAdapter : {
+            install : () => {
+                ++adapterInstallCount;
+                calls.push("LegacyUiBridgeAdapter.install");
+            },
+            uninstallForTest : () => {
+                ++adapterUninstallCount;
+                calls.push("LegacyUiBridgeAdapter.uninstallForTest");
+            },
+        },
+        UiBridges_LegacyScenePanelSync : {
+            install : () => {
+                ++sceneSyncInstallCount;
+                calls.push("LegacyScenePanelSync.install");
+                return () => {
+                    ++sceneSyncUnsubscribeCount;
+                    calls.push("LegacyScenePanelSync.unsubscribe");
+                };
+            },
+        },
+        UiBridges_MapPreviewBridge : {
+            getSnapshot : () => ({
+                isOpen        : false,
+                isReady       : false,
+                transformId   : 0,
+                safeAreaStage : {
+                    left : 0, right : 0, top : 0, bottom : 0, 
+                },
+                backdropEnabled : false,
+                revision        : 0,
+            }),
+            subscribe : () => () => {},
+        },
+        AppSessions_AppCore : {
+            setUiReady : () => {},
+            bootstrap  : async () => {
+                ++bootstrapCalls;
+                calls.push("AppCore.bootstrap");
+            },
+        },
+        AppSessions_ClientErrorReporter : { reportBootstrapError : () => false },
+        UiBridges_AppUiBridge           : { confirmAsync : async () => false },
+    };
+
+    const leaseCountsByOwner = new Map();
+    internal.Stages_EgretHost = {
+        acquireRenderLease : (owner) => {
+            leaseAcquires.push(owner);
+            calls.push(`acquireRenderLease:${owner}`);
+            const prev = leaseCountsByOwner.get(owner) ?? 0;
+            leaseCountsByOwner.set(owner, prev + 1);
+            activeLeaseOwners.add(owner);
+            internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
+            let released = false;
+            return () => {
+                if (released) {
+                    return;
+                }
+                released = true;
+                leaseReleases.push(owner);
+                calls.push(`releaseRenderLease:${owner}`);
+                const next = (leaseCountsByOwner.get(owner) ?? 1) - 1;
+                if (next <= 0) {
+                    leaseCountsByOwner.delete(owner);
+                    activeLeaseOwners.delete(owner);
+                } else {
+                    leaseCountsByOwner.set(owner, next);
+                }
+                internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
+            };
+        },
+        isBooted            : () => false,
+        boot                : async () => ({}),
+        applyStageScale     : () => {},
+        ensureLegacyUiReady : async () => {
+            ++ensureLegacyUiReadyCalls;
+            calls.push("Stages_EgretHost.ensureLegacyUiReady");
+        },
+        ensureLegacyMainResourcesReady : async () => {
+            ++ensureLegacyMainResourcesReadyCalls;
+            calls.push("Stages_EgretHost.ensureLegacyMainResourcesReady");
+        },
+    };
+
+    for (const [name, filename] of [
+        ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
+        ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
+        ["UiBridges_PanelOverrideRegistry", "uiBridges/PanelOverrideRegistry.ts"],
+        ["GamePanels_Manager", "gamePanels/Manager.ts"],
+        ["Stages_DomHost", "stages/DomHost.ts"],
+    ]) {
+        const compiled = ts.transpileModule(
+            readFileSync(path.join(srcDir, filename), "utf8"),
+            {
+                compilerOptions : {
+                    target : ts.ScriptTarget.ES2023,
+                    module : ts.ModuleKind.CommonJS,
+                },
+            },
+        ).outputText;
+        const ctx = {
+            exports : {},
+            console : {
+                ...console,
+                error : () => {},
+                warn  : () => {},
+            },
+            Error   : Error,
+            Map     : Map,
+            Set     : Set,
+            Array   : Array,
+            Object  : Object,
+            Boolean : Boolean,
+            Promise : Promise,
+            require : (specifier) => {
+                assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
+                return internal;
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        internal[name] = ctx.exports;
+    }
+
+    const domHost = internal.Stages_DomHost;
+    domHost.setRuntimeAdapterForTest({
+        getEgretContainer : () => container,
+        getLoadingText    : () => null,
+        createButton      : () => null,
+    });
+    const origDomHostInstall = domHost.install;
+    domHost.install = (opts) => {
+        ++domHostInstallCount;
+        calls.push("Stages_DomHost.install");
+        const unsub = origDomHostInstall(opts);
+        return () => {
+            ++domHostUninstallCount;
+            calls.push("Stages_DomHost.uninstall");
+            unsub();
+        };
+    };
+
+    const shellCompiled = ts.transpileModule(
+        readFileSync(path.join(srcDir, "uiBridges", "LegacyUiShell.ts"), "utf8"),
+        {
+            compilerOptions : {
+                target : ts.ScriptTarget.ES2023,
+                module : ts.ModuleKind.CommonJS,
+            },
+        },
+    ).outputText;
+    const shellCtx = {
+        exports : {},
+        console : {
+            ...console,
+            error : () => {},
+            warn  : () => {},
+        },
+        Error   : Error,
+        Object  : Object,
+        Promise : Promise,
+        require : (specifier) => {
+            assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
+            return internal;
+        },
+    };
+    vm.runInNewContext(shellCompiled, shellCtx);
+
+    return {
+        DisplayLayerId                      : DisplayLayerId,
+        calls                               : calls,
+        container                           : container,
+        activeLeaseOwners                   : activeLeaseOwners,
+        leaseAcquires                       : leaseAcquires,
+        leaseReleases                       : leaseReleases,
+        domHost                             : domHost,
+        manager                             : internal.GamePanels_Manager,
+        registry                            : internal.UiBridges_PanelOverrideRegistry,
+        surfaceBridge                       : internal.UiBridges_CanvasSurfaceBridge,
+        shell                               : shellCtx.exports,
+        getRegisteredLegacyModalBackHandler : () => registeredLegacyModalBackHandler,
+        getSceneSyncInstallCount            : () => sceneSyncInstallCount,
+        getSceneSyncUnsubscribeCount        : () => sceneSyncUnsubscribeCount,
+        getAdapterInstallCount              : () => adapterInstallCount,
+        getAdapterUninstallCount            : () => adapterUninstallCount,
+        getCoordinatorInitCount             : () => coordinatorInitCount,
+        getCoordinatorUninstallCount        : () => coordinatorUninstallCount,
+        getStageScaleApplierCalls           : () => stageScaleApplierCalls,
+        getDomHostInstallCount              : () => domHostInstallCount,
+        getDomHostUninstallCount            : () => domHostUninstallCount,
+        getEnsureLegacyUiReadyCalls         : () => ensureLegacyUiReadyCalls,
+        getEnsureLegacyMainResourcesCalls   : () => ensureLegacyMainResourcesReadyCalls,
+        getBootstrapCalls                   : () => bootstrapCalls,
+        getSizerInitCalls                   : () => sizerInitCalls,
+    };
+}
+
+test("UiBridges_LegacyRuntime handles real Core init, token-safe unregister, single-flight ensureLegacyLoaded, and snapshots", async () => {
+    const load = await loadInternalModules();
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+
+    try {
+        lr.resetForTest();
+        const s0 = lr.getSnapshot();
+        assert.equal(Object.is(s0, lr.getSnapshot()), true);
+        assert.equal(Object.isFrozen(s0), true);
+        assert.deepEqual({ ...s0 }, {
+            status           : "idle",
+            hasHandle        : false,
+            lastErrorMessage : null,
+            revision         : 0,
+        });
+        assert.equal(lr.hasHandle(), false);
+        assert.equal(lr.getHandle(), null);
+        assert.throws(() => lr.requireHandle(), /Legacy runtime handle is not registered/);
+
+        const snapshots = [];
+        const unsubscribe = lr.subscribe((snap) => {
+            snapshots.push(snap);
+            if (snap.status === "loaded" && snapshots.length === 1) {
+                unsubscribe();
+            }
+        });
+
+        const handleA = createStubHandle("A");
+        const handleB = createStubHandle("B");
+        const unregA = lr.registerHandle(handleA);
+        assert.equal(lr.hasHandle(), true);
+        assert.equal(lr.getHandle(), handleA);
+        assert.equal(lr.requireHandle(), handleA);
+        assert.equal(lr.getSnapshot().status, "loaded");
+        assert.equal(lr.getSnapshot().hasHandle, true);
+        assert.equal(lr.getSnapshot().lastErrorMessage, null);
+        assert.equal(lr.getSnapshot().revision, 1);
+        assert.equal(snapshots.length, 1);
+
+        // Unsubscribed inside callback; idempotent re-unsubscribe does not throw or notify.
+        unsubscribe();
+        const observed = [];
+        const unsub2 = lr.subscribe((snap) => {
+            observed.push(snap);
+        });
+
+        const unregB = lr.registerHandle(handleB);
+        // Stale unregister callback must not clear handleB or emit state change.
+        const revBeforeStale = lr.getSnapshot().revision;
+        unregA();
+        assert.equal(lr.hasHandle(), true);
+        assert.equal(lr.requireHandle(), handleB);
+        assert.equal(lr.getSnapshot().revision, revBeforeStale);
+
+        // Active unregister transitions back to idle and is idempotent.
+        unregB();
+        unregB();
+        assert.equal(lr.hasHandle(), false);
+        assert.equal(lr.getHandle(), null);
+        assert.equal(lr.getSnapshot().status, "idle");
+        assert.equal(lr.getSnapshot().hasHandle, false);
+        assert.equal(observed.map((s) => s.status).join(","), "idle");
+
+        // Fast-path skips loader when handle is already registered.
+        let loaderCalls = 0;
+        lr.registerLegacyLoader(async () => {
+            ++loaderCalls;
+            return handleA;
+        });
+        const unregFast = lr.registerHandle(handleB);
+        const fastHandle = await lr.ensureLegacyLoaded();
+        assert.equal(fastHandle, handleB);
+        assert.equal(loaderCalls, 0);
+        unregFast();
+
+        // Single-flight concurrent calls share the exact same Promise.
+        const d1 = createDeferred();
+        lr.registerLegacyLoader(() => {
+            ++loaderCalls;
+            return d1.promise;
+        });
+        const p1 = lr.ensureLegacyLoaded();
+        const p2 = lr.ensureLegacyLoaded();
+        assert.equal(p1, p2);
+        assert.equal(loaderCalls, 1);
+        assert.equal(lr.getSnapshot().status, "loading");
+
+        // Unregistering while an in-flight load is active keeps status as "loading".
+        const unregDuringLoad = lr.registerHandle(handleA);
+        assert.equal(lr.getSnapshot().status, "loaded");
+        unregDuringLoad();
+        assert.equal(lr.getSnapshot().status, "loading");
+
+        // Loader self-registering before resolve remains idempotent.
+        lr.registerHandle(handleB);
+        d1.resolve(handleB);
+        const [r1, r2] = await Promise.all([p1, p2]);
+        assert.equal(r1, handleB);
+        assert.equal(r2, handleB);
+        assert.equal(lr.getSnapshot().status, "loaded");
+        assert.equal(lr.requireHandle(), handleB);
+
+        unsub2();
+        unsub2();
+    } finally {
+        lr.resetForTest();
+    }
+});
+
+test("UiBridges_LegacyRuntime reports legacyChunk failures once, handles sync/async/primitive/null errors, telemetry throws, and resetForTest", async () => {
+    const { runtime, reports } = createIsolatedLegacyRuntime();
+    const observed = [];
+    const unsubscribe = runtime.subscribe((snap) => {
+        observed.push(snap);
+    });
+
+    try {
+        // Missing loader rejects without reporting legacyChunk or leaving idle.
+        await assert.rejects(() => runtime.ensureLegacyLoaded(), /Legacy loader is not registered/);
+        assert.equal(reports.length, 0);
+        assert.equal(runtime.getSnapshot().status, "idle");
+
+        // Loader resolving null rejects, sets error, reports & marks legacyChunk, and clears in-flight slot.
+        runtime.registerLegacyLoader(async () => null);
+        let nullErr = null;
+        await assert.rejects(
+            () => runtime.ensureLegacyLoaded(),
+            (err) => {
+                nullErr = err;
+                return /resolved without a valid runtime handle/.test(err.message);
+            },
+        );
+        assert.equal(runtime.getSnapshot().status, "error");
+        assert.equal(runtime.isReportedLegacyChunkError(nullErr), true);
+        assert.equal(runtime.isReportedLegacyChunkError(new Error("unrelated")), false);
+        assert.equal(reports.length, 1);
+        assert.equal(reports[0].stage, "legacyChunk");
+        assert.equal(reports[0].error, nullErr);
+
+        // Synchronous throw preserves exact error, reports & marks legacyChunk, and clears slot for retry.
+        const syncErr = new Error("sync legacy chunk boom");
+        runtime.registerLegacyLoader(() => {
+            throw syncErr;
+        });
+        await assert.rejects(() => runtime.ensureLegacyLoaded(), (err) => err === syncErr);
+        assert.equal(runtime.getSnapshot().status, "error");
+        assert.equal(runtime.getSnapshot().lastErrorMessage, "sync legacy chunk boom");
+        assert.equal(runtime.isReportedLegacyChunkError(syncErr), true);
+        assert.equal(reports.length, 2);
+        assert.equal(reports[1].error, syncErr);
+
+        // Primitive string error rejection is tracked accurately and cleared once a later load succeeds.
+        const primitiveErr = "primitive-chunk-404";
+        runtime.registerLegacyLoader(async () => {
+            throw primitiveErr;
+        });
+        await assert.rejects(() => runtime.ensureLegacyLoaded(), (err) => err === primitiveErr);
+        assert.equal(runtime.getSnapshot().status, "error");
+        assert.equal(runtime.getSnapshot().lastErrorMessage, "primitive-chunk-404");
+        assert.equal(runtime.isReportedLegacyChunkError(primitiveErr), true);
+        assert.equal(runtime.isReportedLegacyChunkError("other"), false);
+        assert.equal(reports.length, 3);
+        assert.equal(reports[2].error, primitiveErr);
+
+        const handleA = createStubHandle("retry-ok");
+        runtime.registerLegacyLoader(async () => handleA);
+        const recovered = await runtime.ensureLegacyLoaded();
+        assert.equal(recovered, handleA);
+        assert.equal(runtime.getSnapshot().status, "loaded");
+        assert.equal(runtime.getSnapshot().lastErrorMessage, null);
+        assert.equal(runtime.isReportedLegacyChunkError(primitiveErr), false);
+
+        // Stale in-flight failure after resetForTest must not clobber state or report telemetry.
+        const staleDeferred = createDeferred();
+        const freshDeferred = createDeferred();
+        const handleFresh = createStubHandle("fresh");
+        runtime.resetForTest();
+        runtime.registerLegacyLoader(() => staleDeferred.promise);
+        const stalePromise = runtime.ensureLegacyLoaded();
+        const reportsBeforeReset = reports.length;
+        const staleErr = new Error("stale-chunk-err");
+
+        runtime.resetForTest();
+        assert.equal(runtime.getSnapshot().revision, 0);
+        assert.equal(runtime.getSnapshot().status, "idle");
+        runtime.registerLegacyLoader(() => freshDeferred.promise);
+        const freshPromise = runtime.ensureLegacyLoaded();
+
+        staleDeferred.reject(staleErr);
+        await assert.rejects(() => stalePromise, (err) => err === staleErr);
+        assert.equal(reports.length, reportsBeforeReset);
+        assert.equal(runtime.getSnapshot().status, "loading");
+
+        freshDeferred.resolve(handleFresh);
+        await freshPromise;
+        assert.equal(runtime.requireHandle(), handleFresh);
+        assert.equal(runtime.getSnapshot().status, "loaded");
+        assert.equal(observed.some((s) => s.status === "error"), true);
+    } finally {
+        unsubscribe();
+        runtime.resetForTest();
+    }
+
+    // Telemetry throw must never mask the original chunk error.
+    const telemetryBoom = createIsolatedLegacyRuntime({
+        onReport : () => {
+            throw new Error("telemetry unavailable");
+        },
+    });
+    const origErr = new Error("original-legacy-404");
+    telemetryBoom.runtime.registerLegacyLoader(async () => {
+        throw origErr;
+    });
+    await assert.rejects(() => telemetryBoom.runtime.ensureLegacyLoaded(), (err) => err === origErr);
+    assert.equal(telemetryBoom.runtime.isReportedLegacyChunkError(origErr), true);
+    assert.equal(telemetryBoom.runtime.getSnapshot().status, "error");
+    assert.equal(telemetryBoom.runtime.getSnapshot().lastErrorMessage, "original-legacy-404");
+});
+
+test("GamePanels_Manager tracks pending and running legacy panel counts without dip, leak, or override pollution", async () => {
+    const h = createPanelManagerHarness();
+    const counts = [];
+    const unsubscribe = h.manager.subscribeActiveLegacyPanelCount((count) => {
+        counts.push(count);
+    });
+
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+
+    const makePanelClass = (hooks) => class FakePanel {
+        setPanelConfig(config) {
+            this.panelConfig = config;
+        }
+        setOpenData(data) {
+            this.openData = data;
+        }
+        triggerBackAsEscape() {
+            return "consumed";
+        }
+        open() {
+            return hooks.open ? hooks.open(this) : Promise.resolve();
+        }
+        applyOpenData() {
+            return hooks.applyOpenData ? hooks.applyOpenData(this) : Promise.resolve();
+        }
+        close() {
+            return hooks.close ? hooks.close(this) : Promise.resolve();
+        }
+    };
+
+    const createOpenDeferred = createDeferred();
+    const createCloseDeferred = createDeferred();
+    const cachedOpenDeferred = createDeferred();
+    const cachedCloseDeferred = createDeferred();
+    let isSecondCachedOpen = false;
+    let openFailureDeferred = null;
+
+    const cachedCfg = {
+        panelId : "CachedLegacyPanel",
+        cls     : makePanelClass({
+            open : () => {
+                if (!isSecondCachedOpen) {
+                    return createOpenDeferred.promise;
+                }
+                if (openFailureDeferred != null) {
+                    return openFailureDeferred.promise;
+                }
+                return cachedOpenDeferred.promise;
+            },
+            close : () => (isSecondCachedOpen ? cachedCloseDeferred.promise : createCloseDeferred.promise),
+        }),
+        skinName  : "cached.exml",
+        layer     : h.DisplayLayerId.Hud1,
+        needCache : true,
+    };
+
+    // 1. openViaCreatePanel pending phase increments immediately (before open() resolves) and transitions 1 -> 1 with zero dip.
+    const openCreatePromise = h.manager.openPanel(cachedCfg, { step : 1 });
+    await Promise.resolve();
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1]);
+
+    createOpenDeferred.resolve();
+    await openCreatePromise;
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1]);
+
+    // 2. Refreshing an already-running panel keeps count at 1 without extra notification.
+    await h.manager.openPanel(cachedCfg, { step : 2 });
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1]);
+
+    // 3. closePanel keeps count 1 while close() is pending, drops to 0 only after removeUiChild runs.
+    const closeCreatePromise = h.manager.closePanel(cachedCfg);
+    await Promise.resolve();
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1]);
+
+    createCloseDeferred.resolve();
+    await closeCreatePromise;
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+    assert.deepEqual(counts, [1, 0]);
+    assert.equal(h.events.at(-1), "removeUiChild:CachedLegacyPanel");
+
+    // 4. openViaCachedPanel pending phase increments to 1 immediately and transitions 1 -> 1 with zero dip.
+    isSecondCachedOpen = true;
+    const openCachedPromise = h.manager.openPanel(cachedCfg, { step : 3 });
+    await Promise.resolve();
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1, 0, 1]);
+
+    cachedOpenDeferred.resolve();
+    await openCachedPromise;
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    assert.deepEqual(counts, [1, 0, 1]);
+
+    const closeCachedPromise = h.manager.closePanel(cachedCfg);
+    cachedCloseDeferred.resolve();
+    await closeCachedPromise;
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+    assert.deepEqual(counts, [1, 0, 1, 0]);
+
+    // 5. Open failure in openViaCachedPanel cleans up _pendingLegacyOpenCount in finally (no leak).
+    openFailureDeferred = createDeferred();
+    const failingCachedPromise = h.manager.openPanel(cachedCfg, { step : 4 });
+    await Promise.resolve();
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+    openFailureDeferred.reject(new Error("cached-open-boom"));
+    await assert.rejects(() => failingCachedPromise, /cached-open-boom/);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+    assert.deepEqual(counts, [1, 0, 1, 0, 1, 0]);
+    openFailureDeferred = null;
+
+    // 6. Open failure in openViaCreatePanel cleans up _pendingLegacyOpenCount in finally (no leak).
+    const failCreateCfg = {
+        panelId  : "FailCreatePanel",
+        cls      : makePanelClass({ open : () => Promise.reject(new Error("create-open-boom")) }),
+        skinName : "fail.exml",
+        layer    : h.DisplayLayerId.Hud1,
+    };
+    await assert.rejects(() => h.manager.openPanel(failCreateCfg, undefined), /create-open-boom/);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+    assert.deepEqual(counts, [1, 0, 1, 0, 1, 0, 1, 0]);
+
+    // 7. createPanel constructor failure before addUiChild leaves count at 0 with zero notification.
+    const countsBeforeCtorFail = counts.length;
+    const ctorFailCfg = {
+        panelId : "CtorFailPanel",
+        cls     : class BrokenPanel {
+            constructor() {
+                throw new Error("ctor-boom");
+            }
+        },
+        skinName : "broken.exml",
+        layer    : h.DisplayLayerId.Hud1,
+    };
+    await assert.rejects(() => h.manager.openPanel(ctorFailCfg, undefined), /ctor-boom/);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+    assert.equal(counts.length, countsBeforeCtorFail);
+
+    // 8. Multiple concurrent panels + Bottom/exempt legacy panels count, override panels do not.
+    h.manager.setYieldExemptPanelIds(["BroadcastPanel"]);
+    const bottomCfg = {
+        panelId  : "BottomBgPanel",
+        cls      : makePanelClass({}),
+        skinName : "bottom.exml",
+        layer    : h.DisplayLayerId.Bottom,
+    };
+    const exemptCfg = {
+        panelId  : "BroadcastPanel",
+        cls      : makePanelClass({}),
+        skinName : "broadcast.exml",
+        layer    : h.DisplayLayerId.Notify0,
+    };
+    const overrideCfg = {
+        panelId  : "ReactOverridePanel",
+        cls      : makePanelClass({}),
+        skinName : "override.exml",
+        layer    : h.DisplayLayerId.Hud2,
+    };
+    h.registry.registerOverride("ReactOverridePanel", {
+        open  : () => {},
+        close : () => {},
+    });
+
+    await h.manager.openPanel(overrideCfg, undefined);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+
+    await h.manager.openPanel(bottomCfg, undefined);
+    await h.manager.openPanel(exemptCfg, undefined);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 2);
+
+    // Live-switching open legacy panel to override closes it and decrements count to 1.
+    h.registry.registerOverride("BroadcastPanel", {
+        open  : () => {},
+        close : () => {},
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 1);
+
+    await h.manager.closePanel(bottomCfg);
+    assert.equal(h.manager.getActiveLegacyPanelCount(), 0);
+
+    // 9. Re-entrant unsubscribe inside listener is safe and idempotent.
+    const reentrantCounts = [];
+    const unsubReentrant = h.manager.subscribeActiveLegacyPanelCount((count) => {
+        reentrantCounts.push(count);
+        unsubReentrant();
+    });
+    const extraCfg = {
+        panelId  : "ExtraPanel",
+        cls      : makePanelClass({}),
+        skinName : "extra.exml",
+        layer    : h.DisplayLayerId.Hud0,
+    };
+    await h.manager.openPanel(extraCfg, undefined);
+    await h.manager.closePanel(extraCfg);
+    assert.deepEqual(reentrantCounts, [1]);
+    unsubReentrant();
+    unsubscribe();
+    unsubscribe();
+});
+
+test("LegacyUiShell supports hybrid dynamic render lease, full/hybrid mode isolation, ensureLegacyEmbeddedReady, and createLegacyRuntimeHandle", async () => {
+    const h = createLegacyShellModeHarness();
+    const uninstallExternalDomHost = h.domHost.install();
+
+    const makePanelClass = (hooks) => class FakePanel {
+        setPanelConfig(config) {
+            this.panelConfig = config;
+        }
+        setOpenData(data) {
+            this.openData = data;
+        }
+        triggerBackAsEscape() {
+            return "consumed";
+        }
+        open() {
+            return hooks.open ? hooks.open() : Promise.resolve();
+        }
+        applyOpenData() {
+            return Promise.resolve();
+        }
+        close() {
+            return hooks.close ? hooks.close() : Promise.resolve();
+        }
+    };
+
+    try {
+        assert.equal(h.shell.getInstalledMode(), null);
+        h.shell.install({ mode : "hybrid" });
+        assert.equal(h.shell.getInstalledMode(), "hybrid");
+
+        // Hybrid skips DomHost, SceneSync, WarHudCoordinator, and StageScaleApplier.
+        assert.equal(h.getDomHostInstallCount(), 1);
+        assert.equal(h.getSceneSyncInstallCount(), 0);
+        assert.equal(h.getCoordinatorInitCount(), 0);
+        assert.equal(h.getStageScaleApplierCalls().length, 0);
+        assert.equal(h.getAdapterInstallCount(), 1);
+        assert.equal(typeof h.getRegisteredLegacyModalBackHandler(), "function");
+        assert.equal(h.getSizerInitCalls(), 1);
+
+        // Idle hybrid holds no render lease and keeps canvas hidden.
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        assert.equal(h.surfaceBridge.getSnapshot().isCanvasActive, false);
+        assert.equal(h.container.rawStyle.visibility, "hidden");
+        assert.equal(h.container.rawStyle.pointerEvents, "none");
+
+        // Calling install({ mode: "full" }) while already installed in hybrid is an idempotent no-op.
+        h.shell.install({ mode : "full" });
+        assert.equal(h.shell.getInstalledMode(), "hybrid");
+        assert.equal(h.getCoordinatorInitCount(), 0);
+
+        // Overridden panel never acquires legacy-ui-hybrid lease.
+        h.registry.registerOverride("MigratedOnlyPanel", {
+            open  : () => {},
+            close : () => {},
+        });
+        await h.manager.openPanel({
+            panelId  : "MigratedOnlyPanel",
+            cls      : makePanelClass({}),
+            skinName : "migrated.exml",
+            layer    : h.DisplayLayerId.Hud1,
+        }, undefined);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        assert.equal(h.surfaceBridge.getSnapshot().isCanvasActive, false);
+
+        // Pending open() immediately acquires legacy-ui-hybrid and shows canvas.
+        const open1 = createDeferred();
+        const close1 = createDeferred();
+        const panel1Cfg = {
+            panelId : "LegacyHybrid1",
+            cls     : makePanelClass({
+                open  : () => open1.promise,
+                close : () => close1.promise,
+            }),
+            skinName : "h1.exml",
+            layer    : h.DisplayLayerId.Hud1,
+        };
+        const p1Open = h.manager.openPanel(panel1Cfg, undefined);
+        await Promise.resolve();
+        assert.deepEqual(Array.from(h.activeLeaseOwners), ["legacy-ui-hybrid"]);
+        assert.equal(h.leaseAcquires.length, 1);
+        assert.equal(h.leaseReleases.length, 0);
+        assert.equal(h.surfaceBridge.getSnapshot().isCanvasActive, true);
+        assert.equal(h.container.rawStyle.visibility, "visible");
+        assert.equal(h.container.rawStyle.pointerEvents, "auto");
+
+        // Completing open keeps the single lease continuously held without churn.
+        open1.resolve();
+        await p1Open;
+        assert.equal(h.leaseAcquires.length, 1);
+        assert.equal(h.leaseReleases.length, 0);
+
+        // Opening a second panel does not acquire a duplicate lease.
+        const panel2Cfg = {
+            panelId  : "LegacyHybrid2",
+            cls      : makePanelClass({}),
+            skinName : "h2.exml",
+            layer    : h.DisplayLayerId.Hud1,
+        };
+        await h.manager.openPanel(panel2Cfg, undefined);
+        assert.equal(h.leaseAcquires.length, 1);
+        assert.equal(h.leaseReleases.length, 0);
+
+        // Closing one of two panels keeps the lease held.
+        await h.manager.closePanel(panel2Cfg);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), ["legacy-ui-hybrid"]);
+        assert.equal(h.leaseReleases.length, 0);
+
+        // Closing final panel holds lease while close() is pending, releases only once closed.
+        const p1Close = h.manager.closePanel(panel1Cfg);
+        await Promise.resolve();
+        assert.deepEqual(Array.from(h.activeLeaseOwners), ["legacy-ui-hybrid"]);
+        close1.resolve();
+        await p1Close;
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        assert.equal(h.leaseReleases.length, 1);
+        assert.equal(h.surfaceBridge.getSnapshot().isCanvasActive, false);
+        assert.equal(h.container.rawStyle.visibility, "hidden");
+        assert.equal(h.container.rawStyle.pointerEvents, "none");
+
+        // Failed panel open acquires during pending and releases back to idle on rejection.
+        const failPanelCfg = {
+            panelId  : "LegacyHybridFail",
+            cls      : makePanelClass({ open : () => Promise.reject(new Error("hybrid-open-fail")) }),
+            skinName : "hf.exml",
+            layer    : h.DisplayLayerId.Hud1,
+        };
+        await assert.rejects(() => h.manager.openPanel(failPanelCfg, undefined), /hybrid-open-fail/);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        assert.equal(h.surfaceBridge.getSnapshot().isCanvasActive, false);
+
+        // uninstallForTest in hybrid unsubscribes active panel listener and does not tear down uninstalled systems or external DomHost.
+        h.shell.uninstallForTest();
+        assert.equal(h.shell.getInstalledMode(), null);
+        assert.equal(h.getCoordinatorUninstallCount(), 0);
+        assert.equal(h.getSceneSyncUnsubscribeCount(), 0);
+        assert.equal(h.getStageScaleApplierCalls().length, 0);
+        assert.equal(h.getAdapterUninstallCount(), 1);
+        assert.equal(h.getDomHostUninstallCount(), 0);
+        assert.equal(h.domHost.isInstalled(), true);
+
+        // Opening a panel while uninstalled does not acquire a lease.
+        await h.manager.openPanel(panel2Cfg, undefined);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+
+        // Installing hybrid while a legacy panel is ALREADY open acquires legacy-ui-hybrid immediately.
+        await h.shell.ensureLegacyEmbeddedReady();
+        assert.equal(h.shell.getInstalledMode(), "hybrid");
+        assert.deepEqual(Array.from(h.activeLeaseOwners), ["legacy-ui-hybrid"]);
+        assert.equal(h.getEnsureLegacyUiReadyCalls(), 1);
+        assert.equal(h.getBootstrapCalls(), 0);
+        assert.equal(h.getEnsureLegacyMainResourcesCalls(), 0);
+
+        // Uninstalling hybrid while a lease is held releases legacy-ui-hybrid and preserves external DomHost.
+        h.shell.uninstallForTest();
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        assert.equal(h.domHost.isInstalled(), true);
+
+        // createLegacyRuntimeHandle returns a frozen handle delegating to the shell exports.
+        const handle = h.shell.createLegacyRuntimeHandle();
+        assert.equal(Object.isFrozen(handle), true);
+        assert.equal(handle.startLegacyApp, h.shell.startLegacyApp);
+        assert.equal(handle.install, h.shell.install);
+        assert.equal(handle.uninstallForTest, h.shell.uninstallForTest);
+        assert.equal(handle.getInstalledMode, h.shell.getInstalledMode);
+        assert.equal(handle.ensureLegacyEmbeddedReady, h.shell.ensureLegacyEmbeddedReady);
+    } finally {
+        h.shell.uninstallForTest();
+        uninstallExternalDomHost();
+        h.domHost.resetForTest();
+    }
+});

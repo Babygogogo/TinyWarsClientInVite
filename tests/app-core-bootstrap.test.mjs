@@ -2391,6 +2391,162 @@ test('Main.ts runs two-stage Core-First bootstrap with staged retry, deduped err
   assert.equal(boardInstallCount, 1)
 })
 
+test('Main.ts Stage 2 falls back to inline Retry when waitForLoadingRetry returns false and survives telemetry throw', async () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  const transpiled = ts.transpileModule(mainSource, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText
+
+  const runScenario = async hasLoadingTxt => {
+    let coreAttempts = 0
+    let registerBoardCalls = 0
+    let registerLegacyCalls = 0
+    let startLegacyAttempts = 0
+    let latestRetryButton = null
+    const loadingChildren = []
+    const loadingText = {
+      replaceChildren(...items) {
+        loadingChildren.push(items)
+      },
+    }
+    const doc = {
+      getElementById(id) {
+        if (id === 'logoCon') return { style: {} }
+        if (id === 'loadingTxt') return hasLoadingTxt ? loadingText : null
+        return null
+      },
+      createElement() {
+        const btn = { textContent: '', disabled: false, onclick: null }
+        latestRetryButton = btn
+        return btn
+      },
+    }
+    const context = vm.createContext({
+      document: doc,
+      console: { ...console, error() {} },
+    })
+    const iconModule = new vm.SyntheticModule(['default'], function () {
+      this.setExport('default', 'mock://icon.png')
+    }, { context, identifier: 'loadingIcon.png' })
+    const coreModule = new vm.SyntheticModule([
+      'UiBridges_BoardViewFactory',
+      'UiBridges_LegacyRuntime',
+      'Stages_DomHost',
+      'AppSessions_ClientErrorReporter',
+    ], function () {
+      let loader = null
+      this.setExport('UiBridges_BoardViewFactory', {
+        registerBoardLoader() {
+          ++registerBoardCalls
+        },
+      })
+      this.setExport('UiBridges_LegacyRuntime', {
+        registerLegacyLoader(fn) {
+          ++registerLegacyCalls
+          loader = fn
+        },
+        ensureLegacyLoaded: () => loader(),
+        isReportedLegacyChunkError: () => false,
+      })
+      this.setExport('Stages_DomHost', {
+        waitForLoadingRetry: async () => false,
+      })
+      this.setExport('AppSessions_ClientErrorReporter', {
+        reportBootstrapError() {
+          throw new Error('telemetry offline')
+        },
+      })
+    }, { context, identifier: './internal.ts' })
+    const legacyModule = new vm.SyntheticModule(['UiBridges_LegacyUiShell'], function () {
+      this.setExport('UiBridges_LegacyUiShell', {
+        createLegacyRuntimeHandle: () => ({
+          startLegacyApp: async () => {
+            ++startLegacyAttempts
+            if (startLegacyAttempts === 1) {
+              throw new Error('shell start boom')
+            }
+          },
+          install() {},
+          uninstallForTest() {},
+          getInstalledMode: () => null,
+          ensureLegacyEmbeddedReady: async () => {},
+        }),
+      })
+    }, { context, identifier: './internalLegacy.ts' })
+
+    const ensureEvaluated = async mod => {
+      if (mod.status === 'unlinked') {
+        await mod.link(() => {
+          throw new Error(`Unexpected link inside ${mod.identifier}`)
+        })
+      }
+      if (mod.status === 'linked') {
+        await mod.evaluate()
+      }
+      return mod
+    }
+    const flush = async (turns = 6) => {
+      for (let i = 0; i < turns; ++i) {
+        await new Promise(resolve => setImmediate(resolve))
+      }
+    }
+
+    const mainModule = new vm.SourceTextModule(transpiled, {
+      context,
+      identifier: 'Main.ts',
+      importModuleDynamically: async specifier => {
+        if (specifier === './internal.ts') {
+          ++coreAttempts
+          return ensureEvaluated(coreModule)
+        }
+        if (specifier === './internalLegacy.ts') {
+          return ensureEvaluated(legacyModule)
+        }
+        throw new Error(`Unexpected dynamic import: ${specifier}`)
+      },
+    })
+    await mainModule.link(specifier => {
+      if (specifier.includes('loadingIcon.png')) return iconModule
+      throw new Error(`Unexpected static import: ${specifier}`)
+    })
+    await mainModule.evaluate()
+    await flush()
+    return {
+      getCoreAttempts: () => coreAttempts,
+      getRegisterBoardCalls: () => registerBoardCalls,
+      getRegisterLegacyCalls: () => registerLegacyCalls,
+      getStartLegacyAttempts: () => startLegacyAttempts,
+      getRetryButton: () => latestRetryButton,
+      loadingChildren,
+      flush,
+    }
+  }
+
+  // Case 1: waitForLoadingRetry returns false + telemetry throws -> fallback inline Retry retries Stage 2 only.
+  const withDom = await runScenario(true)
+  assert.equal(withDom.getCoreAttempts(), 1)
+  assert.equal(withDom.getRegisterBoardCalls(), 1)
+  assert.equal(withDom.getRegisterLegacyCalls(), 1)
+  assert.equal(withDom.getStartLegacyAttempts(), 1)
+  assert.ok(withDom.getRetryButton())
+  withDom.getRetryButton().onclick()
+  await withDom.flush()
+  assert.equal(withDom.getCoreAttempts(), 1)
+  assert.equal(withDom.getRegisterBoardCalls(), 1)
+  assert.equal(withDom.getRegisterLegacyCalls(), 1)
+  assert.equal(withDom.getStartLegacyAttempts(), 2)
+  assert.deepEqual(withDom.loadingChildren[1], ['Retrying...'])
+
+  // Case 2: waitForLoadingRetry returns false AND #loadingTxt is absent -> terminates cleanly without hanging.
+  const withoutDom = await runScenario(false)
+  assert.equal(withoutDom.getCoreAttempts(), 1)
+  assert.equal(withoutDom.getStartLegacyAttempts(), 1)
+  assert.equal(withoutDom.getRetryButton(), null)
+})
+
 test('AppCore delegates errors to ClientErrorReporter, reports langText & WebGL unrecoverable transitions, and never sends admin chat', async () => {
   let fakeNow = 1000
   const rejectionListeners = []

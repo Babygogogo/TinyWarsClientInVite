@@ -270,9 +270,13 @@ test("tri-barrels cleanly partition all implementation modules without overlap o
         assert.equal(file.startsWith(reactDirectory), false, `src/react module must not be registered in internalLegacy.ts: ${file}`);
         assert.ok(expectedFiles.has(file), `Stale or unexpected entry in internalLegacy.ts: ${file}`);
     }
+
+    assert.equal(coreNamespaces.has("UiBridges_LegacyRuntime"), true, "UiBridges_LegacyRuntime must be exported from internal.ts");
+    assert.equal(boardNamespaces.has("UiBridges_LegacyRuntime"), false, "UiBridges_LegacyRuntime must not be exported from internalBoard.ts");
+    assert.equal(legacyNamespaces.has("UiBridges_LegacyRuntime"), false, "UiBridges_LegacyRuntime must not be exported from internalLegacy.ts");
 });
 
-test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) and Main.ts dynamically loads internalLegacy.ts", () => {
+test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) and Main.ts uses two-stage Core-First dynamic barrel imports", () => {
     const { coreFiles, boardFiles, boardNamespaces, legacyFiles, legacyNamespaces } = parseTriBarrels();
 
     for (const file of coreFiles) {
@@ -409,29 +413,50 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
         if (!specifier.startsWith(".")) {
             continue;
         }
-        const resolved = path.resolve(path.dirname(mainFile), specifier);
+        const cleanSpecifier = stripQueryAndHash(specifier);
+        const resolved = path.resolve(path.dirname(mainFile), cleanSpecifier);
         assert.notEqual(resolved, internalFile, `Main.ts must not statically import internal.ts: ${specifier}`);
         assert.notEqual(resolved, internalBoardFile, `Main.ts must not statically import internalBoard.ts: ${specifier}`);
         assert.notEqual(resolved, internalLegacyFile, `Main.ts must not statically import internalLegacy.ts: ${specifier}`);
+        assert.equal(coreFiles.has(resolved), false, `Main.ts must not statically import core module: ${specifier}`);
         assert.equal(boardFiles.has(resolved), false, `Main.ts must not statically import board module: ${specifier}`);
         assert.equal(legacyFiles.has(resolved), false, `Main.ts must not statically import legacy module: ${specifier}`);
+        assert.equal(
+            REACT_CODE_EXTENSIONS.has(path.extname(resolved).toLowerCase()),
+            false,
+            `Main.ts must not statically import code module: ${specifier}`,
+        );
     }
 
-    let hasDynamicLegacyImport = false;
+    const ALLOWED_MAIN_DYNAMIC_IMPORTS = new Set([
+        "./internal.ts",
+        "./internalBoard.ts",
+        "./internalLegacy.ts",
+    ]);
+    const seenMainDynamicImports = new Set();
     function scanMainNode(node) {
-        if (
-            ts.isCallExpression(node)
-            && node.expression.kind === ts.SyntaxKind.ImportKeyword
-            && node.arguments.length === 1
-            && ts.isStringLiteral(node.arguments[0])
-            && node.arguments[0].text === "./internalLegacy.ts"
-        ) {
-            hasDynamicLegacyImport = true;
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+            assert.ok(
+                node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]),
+                "Main.ts dynamic import() must use a single string literal barrel specifier",
+            );
+            const dynSpecifier = node.arguments[0].text;
+            assert.ok(
+                ALLOWED_MAIN_DYNAMIC_IMPORTS.has(dynSpecifier),
+                `Main.ts dynamic import() must target only tri-barrels, got: ${dynSpecifier}`,
+            );
+            seenMainDynamicImports.add(dynSpecifier);
         }
         ts.forEachChild(node, scanMainNode);
     }
     scanMainNode(mainSource);
-    assert.equal(hasDynamicLegacyImport, true, "Main.ts must dynamically import \"./internalLegacy.ts\"");
+    for (const requiredSpecifier of ALLOWED_MAIN_DYNAMIC_IMPORTS) {
+        assert.equal(
+            seenMainDynamicImports.has(requiredSpecifier),
+            true,
+            `Main.ts must dynamically import "${requiredSpecifier}"`,
+        );
+    }
 
     assert.equal(existsSync(path.join(sourceDirectory, "gameHelpers", "GhFactory.ts")), false);
     assert.equal(existsSync(path.join(sourceDirectory, "ui", "utils", "UiFactory.ts")), false);
@@ -532,6 +557,7 @@ test("core modules initialize as native ESM without board or legacy UI exports",
     assert.equal(internal.Helpers_GameFlow, await load(path.join(sourceDirectory, "helpers", "GameFlow.ts")));
     assert.ok("Stages_DomHost" in internal);
     assert.ok("UiBridges_BoardViewFactory" in internal);
+    assert.ok("UiBridges_LegacyRuntime" in internal);
     assert.ok("Tiles_TileViewData" in internal);
     assert.ok("Units_UnitViewData" in internal);
 
