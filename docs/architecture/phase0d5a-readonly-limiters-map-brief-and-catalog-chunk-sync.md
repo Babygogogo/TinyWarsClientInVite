@@ -549,3 +549,43 @@ export interface CatalogSyncProgressSnapshot {
 5. **分片重试 `_syncGeneration` 代际保护**：任何 `await`（包括退避定时器 `setTimeout`）唤醒后必须重新校验 `myGeneration === _syncGeneration`；断线/登出触发 `abortPending()` 时必须立即取消挂起定时器并递增 `_syncGeneration`，防止旧请求回包覆盖新一轮登录的目录或进度状态。
 6. **`StoreForReplay` SQL `IN` 去重与空数组早退**：`getEncodedReplayInfoList` 内部必须先去重；集合为空时直接返回 `[]`，禁止拼接出非法 `WHERE replayId IN ()` 语句。
 7. **`DomainReadModelRegistry` 精确 `84` 项不变量**：同步进度 `ExternalStore` 必须原地挂载于 `NormalMapModel` / `RwModel` 并通过轻包装既有 `EnabledNormalMapIdSetResource` / `ReplayIdSetResource` 注册控制器接入生命周期，严禁额外调用 `register()` 破坏 [domain-read-models-lifecycle.test.mjs](file:///d:/Project/TinyWars/TinyWarsClientInVite/tests/domain-read-models-lifecycle.test.mjs#L466-L475) 的 `84` 项断言。
+
+---
+
+## 9. Phase 4 验收结果记录（2026-12-29）
+
+- **三仓基线提交**：
+  - `TinyWarsExternals`: `9cf11aebf`（Phase 1：`CommonProto.proto` 新增 `BriefWarRuleInfo` / `briefWarRuleArray` / `schemaVersion` 并重编 `CommonProto.dll`）
+  - `TinyWarsGameServerCs`: `5eb98e7d`（Phase 2：66 个只读 Handler 统一 `0001`、51 个轻量桶放宽 `(5, 2)`、4 条目录限流器解锁、`PhMapNormalMapBriefData` v1、目录 200/批容错分片与单测）
+  - `TinyWarsClientInVite`: `38832f60`（Phase 3：Proxy 去副作用化保留 `timeoutMs : 60_000`、200/批串行即时落盘 + `0001` 退避重试 + `_syncGeneration` 代际保护、`fetchBatch` 12ms 合批、原地同步进度 `ExternalStore`、5 处列表级 `getRawData()` 清零与单测）
+- **全量自动化回归（服务端与客户端顺序执行，零并发争抢）**：
+  - **服务端**（`TinyWarsGameServerCs`）：
+    - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`26.03s`）。
+    - `dotnet test TinyWarsGameServerCs.sln --no-build --disable-build-servers -m:1 --verbosity minimal`：**148 / 148** 通过（`0` 失败，`0` 跳过，`9s`；通过 `--list-tests` 核验含 `CatalogSyncAndReadonlyLimiterTests` 全部 `6` 条用例）。
+  - **客户端**（`TinyWarsClientInVite`）：
+    - `npm run check`（`tsc --noEmit`）：exit `0`。
+    - 聚焦测试（`catalog-chunk-sync.test.mjs`、`domain-read-models-m3.test.mjs`、`ws-rpc-manager.test.mjs`、`domain-read-models-lifecycle.test.mjs`、`internal-modules.test.mjs`）：**35 / 35** 通过（`0` 失败，`0` 跳过，`17.64s`；含 `84` 项 `DomainReadModelRegistry`、`23` 文件 / `97` Push 与 `timeoutMs : 60_000` 守卫）。
+    - `npm test`：**845 / 845** 通过（`0` 失败，`0` 跳过，`161.64s`）。
+    - `npm run testEgretCircleRef`：**7 / 7** 通过（`0` 失败，`0` 跳过，`11.42s`）。
+    - `npm run build`（`tsc && vite build`）：exit `0`（`3233` 模块，`1.75s`；`index`/`board`/`legacy`/`core` 分包正常）。
+    - 定向 ESLint（8 个 Phase 3 改动文件）：exit `1`，共 `91` 个存量风格问题 / `0` 警告（`SpmMyWarRoomRecordPanel.ts` 为 `0` 问题；其余为既有 `object-shorthand`、`key-spacing`、`no-useless-assignment`、`@typescript-eslint/no-unused-expressions` 提示，含 `NormalMapModel.ts:250` 与 `RwModel.ts:228` 的 `clearMemory` 对齐空格，未作越界风格修改）。
+- **本地真实环境四场景 E2E 验收**（`chrome-devtools-local` MCP，复用预存 MySQL `3306`/PID `6756`、Vite `5173`/PID `34116`、调试 Chrome `9222`/PID `35712`，临时启动 `Twgs.MainServer` `DevelopmentA` `ws://127.0.0.1:4000` 加载 `303` 张正式地图；临时新建标签页 `22`，以临时游客账号 `1000028` 完成，不记录任何密码或 Token）：
+  1. **场景 1（存量 `schemaVersion = 0` 缓存平滑升级，零删库）**：
+     - 预存浏览器 IndexedDB `NewTinyWarsDb_Legacy`（版本 **`9`**）恰含 `303` 条真实 `schemaVersion = 0` 历史记录；首次目录同步零删库将其按 `[200, 103]` 严格串行平滑升级至 `schemaVersion = 1`（`emptyRules: 0`，`totalRules: 595`）；进度快照依次为 `syncing (0/303, 0/2) → syncing (200/303, 1/2) → ready (303/303, 2/2)`；`Replay 1` `infoVersion` 命中直接 `ready (0/0)`。
+     - 将 `[0, 1, 2, 3, 4]` 定向降级为 `schemaVersion = 0`（保持 `dataVersion` 不变、清空 `briefWarRuleArray`）并整页重载后：仅发出 **1** 次 `MsgNormalMapGetBriefDataArray([0,1,2,3,4])` 返回 `5` 条（其余 `298` 条零重拉直水合）；进度 `syncing (0/5, 0/1) → ready (5/5, 1/1)`；原生 IndexedDB 读回确认版本仍为 **`9`**，5 条均恢复为 `schemaVersion = 1` 且 `ruleCount` 为 `[2, 1, 1, 2, 2]`。
+  2. **场景 2（空缓存冷启动分片、边界容错与 `fetchBatch` 合批）**：
+     - 清空 `NormalMapBriefData`、`MpmFullReplayInfo`、`NormalMapRawData`（保持版本 **`9`**）并整页重载冷启动：`303` 张地图按 `[200, 103]` 严格串行同步（batch 1：`9887.5 → 9889.8 ms`，batch 2：`9953.0 → 9954.5 ms`，进度 `0/303 → 200/303 → 303/303`）；`1` 条录像按 `[1]` 同步（`10009.5 → 10010.6 ms`，进度 `0/1 → 1/1`）；总耗时约 `128 ms`，`errorsInFrames: []`，零超时、零 `0000`；最终 IDB 计数 `NormalMapBriefData: 303`、`MpmFullReplayInfo: 1`、`NormalMapRawData: 0`。
+     - 线上边界与容错校验：`MsgNormalMapGetBriefDataArray` 与 `MsgReplayGetReplayInfoArray` 传 `[]` 或 `201` 项均返回 `Common_BatchRequestInvalid_0000`（`18477`）；传 `[0, 0, 999999999]` 与 `[1, 1, 999999999]` 均返回 `ok: true` 且仅回 `1` 条存在项（去重且静默过滤缺失 ID）。
+     - `fetchBatch` `12ms` 合批校验：清除 `[10, 11, 12]` 后并发调用 `getBriefData`（`[10, 11, 12, 999999999]`），收敛为 **1** 次 `MsgNormalMapGetBriefDataArray([10, 11, 12])`（回 `3` 条并写回 `schemaVersion = 1`，缺失 ID `999999999` 未写 IDB）；`ReplayInfoResource.load(1)` 亦通过 `MsgReplayGetReplayInfoArray` 返回。
+  3. **场景 3（5 处 UI / 模型零多余 `MsgMapGetRawData`，冷 `NormalMapRawData = 0` 基线）**：
+     - 路径 1（`getNormalMapIdArrayForRankedMatch(false/true)`、`MrrBanMapPanel`、`MmrBanMapPanel`）：返回 `13` 张标准 / `11` 张迷雾排位图，全程 **`0`** 次 `MsgMapGetRawData`。
+     - 路径 2（`MrrPreviewMapListPanel` / `MmrPreviewMapListPanel`）：`MrrStd`（`13` 项、`0` 个 `UndefinedError`）仅对自动选中的 `#95` 发 **`1`** 次 `MsgMapGetRawData`；`MrrFog`（`11` 项、`0` 个 `UndefinedError`）仅对自动选中的 `#66` 发 **`1`** 次 `MsgMapGetRawData`；`MmrStd` / `MmrFog` 命中该单图缓存均发 **`0`** 次。
+     - 路径 3（`SpmMyWarRoomRecordPanel`）：**`0`** 次 `MsgMapGetRawData`（当前游客账号 `srwArray` 为 `0` 条；另已核验启用地图中共 `52` 张含 `canSrw: true` 规则，如 `#6` rule `#0 "normal" "拯救的村庄"` 可直接经 `getBriefData()` 读取）。
+     - 路径 4（`CommonMapWarStatisticsPanel` `#0`）：标题 `"Statistics #0 Regeneration"`、规则 `"#0 Standard"` 显示正确，**`0`** 次 `MsgMapGetRawData`。
+     - 路径 5（`NormalMapModel.getDesignerName` `#1..#5`）：正确返回 5 位作者名，**`0`** 次 `MsgMapGetRawData`。
+  4. **场景 4（只读热点桶容忍与 `0001` 语义）**：
+     - Group C `MsgCommonGetServerStatus` `(5, 2)`：第 1 波 4 连发全 `ok`；紧接第 2 波 4 连发 `[ok, 0001, 0001, 0001]`（精确卡在桶容量 `5`），`any0000: false`。
+     - Group A `MsgLobbyGetBadgeSummary` `(5, 2)`：第 1 波 4 连发全 `ok`；紧接第 2 波 4 连发 `[ok, 0001, 0001, 0001]`，`any0000: false`。
+     - Group B `MsgCommonGetCoStatistics` `(2, 1)`：4 连发 `[ok, ok, 0001, 0001]`（精确卡在桶容量 `2`），`any0000: false`。
+  - **控制台与服务端日志审计**：`list_console_messages(includePreservedMessages: true, types: ["error"])` 为 **`0`** 条错误；`window.__twErrors` 为 `[]`；服务端仅 `GrainNormalMapManager` 首次激活加载校验 303 张正式图耗时 `1.422s` 触发 1 条 Orleans 预期慢调用 Warn，零 Error / Exception。
+- **清理确认**：已关闭测试标签页 `22`（保留预存标签页 `4`），停止本次启动的 `Twgs.MainServer` 守护进程（保留预存 MySQL / Vite / 调试 Chrome），未创建临时脚本或快照文件；`TinyWarsExternals` 与 `TinyWarsGameServerCs` 工作区干净，`TinyWarsClientInVite` 仅追加本验收记录；未改动根 `README.md`，未执行 `git stage` / `git commit`。
