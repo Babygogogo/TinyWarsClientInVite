@@ -32,7 +32,10 @@ import {
 
 const getGridWidth      = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridWidth);
 const getGridHeight     = Helpers_Misc.createLazyFunc(() => Graphics_Utils.getCurrentTextureResolutionConfig().gridHeight);
-const CENTRAL_PADDING   = 120;
+const CENTRAL_PADDING                   = 120;
+const PERSISTENT_TEXT_BASE_FONT_SIZE    = 12;
+const PERSISTENT_TEXT_BASE_STROKE_WIDTH = 2;
+const PERSISTENT_TEXT_BASE_Y            = 60;
 
 export interface WarViewPadding {
     readonly left   : number;
@@ -90,6 +93,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     private _initialBoardViewTransformId: Geometries_Constants.BoardViewTransformId | null = null;
     private _customStagePadding: WarViewPadding | null = null;
     private _isLegacyPersistentTextVisible = true;
+    private _resizeBoundStage: Egret_Egret.Stage | null = null;
 
     private _war? : BaseWar_Model_War.War;
 
@@ -127,9 +131,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
 
         {
             const labelPersistentText = this._labelPersistentText;
-            labelPersistentText.setFontSize(12);
-            labelPersistentText.setStrokeWidth(2);
-            labelPersistentText.setY(60);
+            this._updatePersistentTextLayout();
             labelPersistentText.setHorizontalAlign(Ui_Types_UiHorizontalAlign.UiHorizontalAlign.Center);
             labelPersistentText.checkAndInitSizerInfo().setSizerOptions({
                 horizontalAlign : { align : Ui_Types_UiHorizontalAlign.UiHorizontalAlign.Center },
@@ -147,6 +149,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         this._initialBoardViewTransformId   = null;
         const padding                       = this.getEffectivePadding();
         const visualMapSize                 = this.getVisualMapSize(mapSize);
+        this._updatePersistentTextLayout();
         fieldContainer.setBoundarySpacings(padding.left, padding.right, padding.top, padding.bottom);
         fieldContainer.removeAllContents();
         fieldContainer.setContentSize(
@@ -177,6 +180,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         for (const listener of this._uiListeners) {
             listener.ui.addEventListener(Helpers_Misc.getExisted(listener.eventType), listener.callback as Egret_Egret.EventListener, this);
         }
+        this._bindStageResizeListener();
 
         this._fieldContainer.setMouseWheelListenerEnabled(true);
 
@@ -187,6 +191,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         for (const listener of this._uiListeners) {
             listener.ui.removeEventListener(Helpers_Misc.getExisted(listener.eventType), listener.callback as Egret_Egret.EventListener, this);
         }
+        this._unbindStageResizeListener();
 
         this._fieldContainer.setMouseWheelListenerEnabled(false);
     }
@@ -208,14 +213,29 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         if (this._customStagePadding != null) {
             return this._customStagePadding;
         }
-        if (this._war != null) {
-            return getPadding(this._war);
+        const basePadding = this._war != null
+            ? getPadding(this._war)
+            : Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));
+        if (!_isViewportAdapterMode()) {
+            return basePadding;
         }
-        return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));
+        const visualScale = _getViewportVisualScale();
+        const stage       = Stages_StageManager?.getStage?.();
+        const stageWidth  = stage?.stageWidth ?? 0;
+        const stageHeight = stage?.stageHeight ?? 0;
+        return Object.freeze({
+            left   : _resolveViewportAxisPadding(basePadding.left, visualScale, stageWidth),
+            right  : _resolveViewportAxisPadding(basePadding.right, visualScale, stageWidth),
+            top    : _resolveViewportAxisPadding(basePadding.top, visualScale, stageHeight),
+            bottom : _resolveViewportAxisPadding(basePadding.bottom, visualScale, stageHeight),
+        });
     }
 
     public getFocusCentralPadding(): number {
-        return CENTRAL_PADDING;
+        if (!_isViewportAdapterMode()) {
+            return CENTRAL_PADDING;
+        }
+        return Math.round(CENTRAL_PADDING * _getViewportVisualScale());
     }
 
     public getCameraState(): WarViewCameraState {
@@ -348,10 +368,29 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
         const currX             = currPoint.x;
         const currY             = currPoint.y;
         const customPadding     = this._customStagePadding;
-        const left              = customPadding?.left ?? CENTRAL_PADDING;
-        const right             = customPadding?.right ?? CENTRAL_PADDING;
-        const top               = customPadding?.top ?? CENTRAL_PADDING;
-        const bottom            = customPadding?.bottom ?? CENTRAL_PADDING;
+        let left                : number;
+        let right               : number;
+        let top                 : number;
+        let bottom              : number;
+        if (customPadding != null) {
+            left   = customPadding.left;
+            right  = customPadding.right;
+            top    = customPadding.top;
+            bottom = customPadding.bottom;
+        } else if (_isViewportAdapterMode()) {
+            const visualScale = _getViewportVisualScale();
+            const horizontal  = _resolveViewportAxisPadding(CENTRAL_PADDING, visualScale, stageWidth);
+            const vertical    = _resolveViewportAxisPadding(CENTRAL_PADDING, visualScale, stageHeight);
+            left   = horizontal;
+            right  = horizontal;
+            top    = vertical;
+            bottom = vertical;
+        } else {
+            left   = CENTRAL_PADDING;
+            right  = CENTRAL_PADDING;
+            top    = CENTRAL_PADDING;
+            bottom = CENTRAL_PADDING;
+        }
         const minX              = left + currX - topLeftPoint.x;
         const maxX              = stageWidth - right + currX - bottomRightPoint.x;
         const newX              = minX > maxX
@@ -429,7 +468,7 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     }
     private _checkAndVibrate(): void {
         if (this._isShowingVibration) {
-            const maxOffset = this._vibrationMaxOffset;
+            const maxOffset = this._vibrationMaxOffset * _getViewportVisualScale();
             const offsetX   = Math.random() * maxOffset * (Math.random() > 0.5 ? 1 : -1);
             const offsetY   = Math.random() * maxOffset * (Math.random() > 0.5 ? 1 : -1);
             this._fieldContainer.checkAndInitSizerInfo().addSizerOptions({
@@ -484,6 +523,41 @@ export class WarView extends Ui_Components_UiContainer.UiContainer {
     private _onEnterFrame(): void {
         this._checkAndVibrate();
     }
+
+    private _bindStageResizeListener(): void {
+        this._unbindStageResizeListener();
+        const stage     = Stages_StageManager?.getStage?.();
+        const eventType = Egret_Egret?.Event?.RESIZE;
+        if ((stage != null) && (eventType != null) && (typeof stage.addEventListener === "function")) {
+            stage.addEventListener(eventType, this._onStageResize, this);
+            this._resizeBoundStage = stage;
+        }
+    }
+
+    private _unbindStageResizeListener(): void {
+        const stage     = this._resizeBoundStage;
+        const eventType = Egret_Egret?.Event?.RESIZE;
+        if ((stage != null) && (eventType != null) && (typeof stage.removeEventListener === "function")) {
+            stage.removeEventListener(eventType, this._onStageResize, this);
+        }
+        this._resizeBoundStage = null;
+    }
+
+    private _updatePersistentTextLayout(): void {
+        const visualScale = _getViewportVisualScale();
+        const label       = this._labelPersistentText;
+        label.setFontSize(Math.max(1, Math.round(PERSISTENT_TEXT_BASE_FONT_SIZE * visualScale)));
+        label.setStrokeWidth(Math.max(1, Math.round(PERSISTENT_TEXT_BASE_STROKE_WIDTH * visualScale)));
+        label.setY(Math.round(PERSISTENT_TEXT_BASE_Y * visualScale));
+    }
+
+    private _onStageResize(): void {
+        if (this._customStagePadding == null) {
+            const effective = this.getEffectivePadding();
+            this._fieldContainer.setBoundarySpacings(effective.left, effective.right, effective.top, effective.bottom);
+        }
+        this._updatePersistentTextLayout();
+    }
 }
 
 function resetContainer(container: Ui_Interfaces_IUiComponent.IUiComponent): void {
@@ -531,4 +605,22 @@ function getPadding(war: BaseWar_Model_War.War): WarViewPadding {
     } else {
         return Helpers_Misc.getExisted(PADDINGS.get(PaddingType.Default));
     }
+}
+
+function _getViewportVisualScale(): number {
+    const rawScale = Stages_StageManager?.getViewportVisualScale?.();
+    return (typeof rawScale === "number") && Number.isFinite(rawScale) && (rawScale > 0)
+        ? rawScale
+        : 1;
+}
+
+function _isViewportAdapterMode(): boolean {
+    return Stages_StageManager?.getScreenAdapterMode?.() === "viewport";
+}
+
+function _resolveViewportAxisPadding(base: number, visualScale: number, axisSize: number): number {
+    if (!Number.isFinite(axisSize) || (axisSize <= 0)) {
+        return base;
+    }
+    return Math.min(Math.round(base * visualScale), Math.floor(axisSize * 0.25));
 }

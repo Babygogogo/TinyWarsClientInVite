@@ -4,6 +4,7 @@ import {
     Helpers_Misc,
     Geometries_Utils_Common,
     Helpers_PointerInput,
+    Stages_StageManager,
     Ui_Components_UiContainer,
     Ui_Components_UiContainerBase,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -373,7 +374,11 @@ export class UiZoomableComponent extends Ui_Components_UiContainerBase.UiContain
     }
 
     private _getMaxContentScale(): number {
-        return Math.max(MAX_CONTENT_SCALE, this._getMinContentScale());
+        const rawScale    = Stages_StageManager?.getViewportVisualScale?.();
+        const visualScale = (typeof rawScale === "number") && Number.isFinite(rawScale) && (rawScale > 0)
+            ? rawScale
+            : 1;
+        return Math.max(MAX_CONTENT_SCALE * visualScale, this._getMinContentScale());
     }
     private _getMinContentScale(): number {
         const boundaryWidth  = this._getBoundaryWidth();
