@@ -430,10 +430,11 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   let isCommittee = false
   let model = null
 
-  const makeBrief = (id, dataVersion, modifiedTime) => ({
+  const makeBrief = (id, dataVersion, modifiedTime, schemaVersion = 1) => ({
     getNormalMapExtraData: () => ({ getNormalMapId: () => id, getIsEnabled: () => true }),
     getDataVersion: () => dataVersion,
     getMapModifiedTime: () => modifiedTime,
+    getSchemaVersion: () => schemaVersion,
   })
   const makeRaw = (id, modifiedTime) => ({
     id,
@@ -475,7 +476,7 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   const extraModules = {
     '../../proto/schema/CommonProto/Map/NormalMapBriefData.ts': {
       NormalMapBriefData: {
-        decode: (encoded) => makeBrief(encoded.id, encoded.dataVersion, encoded.modifiedTime),
+        decode: (encoded) => makeBrief(encoded.id, encoded.dataVersion, encoded.modifiedTime, encoded.schemaVersion ?? 1),
       },
     },
   }
@@ -483,6 +484,7 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   const run = createVmRunner(internal, extraModules)
   internal.Helpers_Misc = run('helpers/Misc.ts')
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ExternalStore = run('auxiliaryTypes/ExternalStore.ts')
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
   model = run('normalMap/model/NormalMapModel.ts')
@@ -536,10 +538,12 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   assert.equal(model.EnabledNormalMapIdSetResource.getSnapshot(null).status, 'loading')
   assert.equal(model.EnabledNormalMapIdSetResource.getSnapshot(null).data, null)
 
-  await model.updateOnMsgNormalMapGetBriefDataArray({
-    getEncodedBriefDataArray: () => [{ id: 2, dataVersion: 6, modifiedTime: 600 }],
+  briefArrayDeferreds.shift().resolve({
+    ok: true,
+    data: {
+      getEncodedBriefDataArray: () => [{ id: 2, dataVersion: 6, modifiedTime: 600, schemaVersion: 1 }],
+    },
   })
-  briefArrayDeferreds.shift().resolve({ ok: true, data: {} })
   await batchPromise
   assert.equal(model.BriefDataResource.getSnapshot(2).status, 'ready')
   assert.equal(model.BriefDataResource.getSnapshot(2).data.getDataVersion(), 6)
@@ -935,6 +939,7 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   const run = createVmRunner(internal, extraModules)
   internal.Helpers_Misc = run('helpers/Misc.ts')
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
+  internal.AuxiliaryTypes_ExternalStore = run('auxiliaryTypes/ExternalStore.ts')
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
   const rw = run('replayWar/model/RwModel.ts')
@@ -964,10 +969,12 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   assert.equal(rw.ReplayInfoResource.getSnapshot(1).data, freshInfo1)
   assert.equal(infoStore.writeCalls, 0)
 
-  await rw.updateOnMsgReplayGetReplayInfoArray({
-    getEncodedReplayInfoArray: () => [{ id: 2, version: 2 }],
+  replayInfoArrayDeferreds.shift().resolve({
+    ok: true,
+    data: {
+      getEncodedReplayInfoArray: () => [{ id: 2, version: 2 }],
+    },
   })
-  replayInfoArrayDeferreds.shift().resolve({ ok: true, data: {} })
   await batchPromise
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).status, 'ready')
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).data.getInfoVersion(), 2)

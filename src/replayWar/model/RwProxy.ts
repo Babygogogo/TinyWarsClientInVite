@@ -36,17 +36,12 @@ export async function reqReplayGetReplayInfo(replayId: number): Promise<Networks
     return res;
 }
 
-export async function reqReplayGetReplayInfoArray(replayIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfoArray"]>> {
-    const res = await Networks_Manager.request("MsgReplayGetReplayInfoArray", c => {
-        c.setReplayIdArray(replayIdArray);
+export async function reqReplayGetReplayInfoArray(replayIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfoArray"]>> {
+    return Networks_Manager.request("MsgReplayGetReplayInfoArray", c => {
+        c.setReplayIdArray([...replayIdArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await ReplayWar_Model_RwModel.updateOnMsgReplayGetReplayInfoArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgReplayGetReplayInfoArray", { msg: res.data });
-    }
-    return res;
 }
 
 export async function reqReplayGetSelfRatingArray(replayIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRatingArray"]>> {

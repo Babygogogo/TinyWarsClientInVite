@@ -62,17 +62,12 @@ export async function reqNormalMapGetBriefData(normalMapId: number): Promise<Net
     return res;
 }
 
-export async function reqNormalMapGetBriefDataArray(normalMapIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]>> {
-    const res = await Networks_Manager.request("MsgNormalMapGetBriefDataArray", c => {
-        c.setNormalMapIdArray(normalMapIdArray);
+export async function reqNormalMapGetBriefDataArray(normalMapIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataArray"]>> {
+    return Networks_Manager.request("MsgNormalMapGetBriefDataArray", c => {
+        c.setNormalMapIdArray([...normalMapIdArray]);
     }, {
         timeoutMs : 60_000,
     });
-    if (res.ok) {
-        await NormalMap_Model_NormalMapModel.updateOnMsgNormalMapGetBriefDataArray(res.data);
-        Notifications_Dispatcher.dispatch("MsgNormalMapGetBriefDataArray", { msg: res.data });
-    }
-    return res;
 }
 
 export async function reqNormalMapGetBriefDataVersion(normalMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgNormalMapGetBriefDataVersion"]>> {

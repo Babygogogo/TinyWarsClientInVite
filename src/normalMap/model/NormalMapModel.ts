@@ -1,8 +1,10 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ExternalStore,
     AuxiliaryTypes_ReadResource,
     Utils_ClientErrorCode,
+    Utils_ServerErrorCode,
     Helpers_Misc,
     Users_Model,
     Lang_Utils,
@@ -30,6 +32,116 @@ import type { S as NormalMapGetAllEnabledBriefDataVersionsResponse } from "../..
 import type { S as NormalMapGetBriefDataResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefData/S.ts";
 import type { S as NormalMapGetBriefDataArrayResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefDataArray/S.ts";
 import type { S as NormalMapGetBriefDataVersionResponse } from "../../proto/schema/CommonProto/NetMessage/MsgNormalMapGetBriefDataVersion/S.ts";
+
+export const BRIEF_DATA_SCHEMA_VERSION        = 1;
+export const CATALOG_SYNC_BATCH_SIZE          = 200;
+export const CATALOG_SYNC_MAX_RETRY_COUNT     = 5;
+export const CATALOG_SYNC_RETRY_BASE_DELAY_MS = 1000;
+export const CATALOG_SYNC_RETRY_MAX_DELAY_MS  = 8000;
+
+export type CatalogSyncStatus = "idle" | "syncing" | "ready" | "error";
+
+export interface CatalogSyncProgressSnapshot {
+    readonly status         : CatalogSyncStatus;
+    readonly totalCount     : number;
+    readonly completedCount : number;
+    readonly currentBatch   : number;
+    readonly totalBatches   : number;
+    readonly retryCount     : number;
+    readonly lastErrorCode  : number | null;
+    readonly generation     : number;
+}
+
+const _INITIAL_CATALOG_SYNC_PROGRESS: CatalogSyncProgressSnapshot = Object.freeze({
+    status         : "idle",
+    totalCount     : 0,
+    completedCount : 0,
+    currentBatch   : 0,
+    totalBatches   : 0,
+    retryCount     : 0,
+    lastErrorCode  : null,
+    generation     : 0,
+});
+
+const _catalogSyncProgressStore = AuxiliaryTypes_ExternalStore.createExternalStore<CatalogSyncProgressSnapshot>(
+    _INITIAL_CATALOG_SYNC_PROGRESS,
+    {
+        equals : AuxiliaryTypes_ExternalStore.shallowEqual,
+    },
+);
+
+export const CatalogSyncProgressStore: Pick<AuxiliaryTypes_ExternalStore.ExternalStore<CatalogSyncProgressSnapshot>, "getSnapshot" | "subscribe"> = Object.freeze({
+    getSnapshot : _catalogSyncProgressStore.getSnapshot,
+    subscribe   : _catalogSyncProgressStore.subscribe,
+});
+
+let _syncGeneration     = 0;
+let _syncRetryTimeoutId : ReturnType<typeof setTimeout> | null = null;
+let _syncRetryResolve   : (() => void) | null = null;
+
+function _clearPendingSyncRetryTimer(): void {
+    if (_syncRetryTimeoutId != null) {
+        const timeoutId = _syncRetryTimeoutId;
+        _syncRetryTimeoutId = null;
+        globalThis.clearTimeout(timeoutId);
+    }
+    const resolve = _syncRetryResolve;
+    _syncRetryResolve = null;
+    resolve?.();
+}
+
+function _waitForSyncRetryDelay(delayMs: number, generation: number): Promise<void> {
+    _clearPendingSyncRetryTimer();
+    if (generation !== _syncGeneration) {
+        return Promise.resolve();
+    }
+    return new Promise<void>(resolve => {
+        let settled = false;
+        const finish = (): void => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            if (_syncRetryResolve === finish) {
+                _syncRetryResolve = null;
+            }
+            if (_syncRetryTimeoutId === timeoutId) {
+                _syncRetryTimeoutId = null;
+            }
+            resolve();
+        };
+        _syncRetryResolve = finish;
+        const timeoutId = globalThis.setTimeout(finish, delayMs);
+        if (!settled) {
+            _syncRetryTimeoutId = timeoutId;
+        }
+    });
+}
+
+function _abortCatalogSync(): void {
+    ++_syncGeneration;
+    _clearPendingSyncRetryTimer();
+    const prev = _catalogSyncProgressStore.getSnapshot();
+    if (prev.status === "syncing") {
+        _catalogSyncProgressStore.setState({
+            ...prev,
+            status     : "idle",
+            retryCount : 0,
+        });
+    }
+}
+
+export function checkIsBriefDataSchemaCurrent(data: AuxiliaryTypes_AuxiliaryTypes.Undefinable<NormalMapBriefData>): boolean {
+    return (data?.getSchemaVersion() ?? 0) >= BRIEF_DATA_SCHEMA_VERSION;
+}
+
+export function checkBriefDataHasRankedRule(briefData: NormalMapBriefData, hasFog: boolean): boolean {
+    return (!!briefData.getNormalMapExtraData()?.getIsEnabled())
+        && (!!briefData.getRuleAvailability()?.getCanMrw())
+        && briefData.getBriefWarRuleArray().some(v =>
+            (!!v.getRuleAvailability()?.getCanMrw()) && (hasFog === !!v.getHasFogByDefault()),
+        );
+}
 
 const _mapTagController = AuxiliaryTypes_ReadResource.createMemoryReadResource<null, MapTag>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<null, MapTag>({
@@ -68,13 +180,28 @@ const _briefDataVersionController = AuxiliaryTypes_ReadResource.createMemoryRead
 });
 const _briefDataController = AuxiliaryTypes_ReadResource.createLayeredReadResource<number, NormalMapBriefData, number>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, NormalMapBriefData>({
-        fetchData : async (normalMapId: number) => Networks_Manager.mapRpcResult(
-            await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefData(normalMapId),
-            data => data.getNormalMapBriefData() ?? null,
+        maxBatchSize  : CATALOG_SYNC_BATCH_SIZE,
+        batchWindowMs : 12,
+        fetchBatch    : async (normalMapIdArray: readonly number[]) => Networks_Manager.mapRpcResult(
+            await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray(normalMapIdArray),
+            data => {
+                const map = new Map<number, NormalMapBriefData>();
+                for (const encodedData of data.getEncodedBriefDataArray()) {
+                    const briefData   = NormalMapBriefData.decode(encodedData);
+                    const normalMapId = briefData.getNormalMapExtraData()?.getNormalMapId();
+                    if (normalMapId != null) {
+                        map.set(normalMapId, briefData);
+                    }
+                }
+                return map;
+            },
         ),
+        onDataFetched : (normalMapId, data) => data == null
+            ? undefined
+            : LocalData_Storage.StoreNormalMapBriefData.setData(normalMapId, data),
     }),
     getVersion        : (normalMapId: number) => getBriefDataVersion(normalMapId),
-    isLocalFresh      : (localData, version) => localData.getDataVersion() === version,
+    isLocalFresh      : (localData, version) => (localData.getDataVersion() === version) && checkIsBriefDataSchemaCurrent(localData),
     readLocal         : (normalMapId: number) => LocalData_Storage.StoreNormalMapBriefData.getData(normalMapId),
     writeLocal        : (normalMapId: number, data) => LocalData_Storage.StoreNormalMapBriefData.setData(normalMapId, data),
     hydrateStaleLocal : true,
@@ -114,7 +241,18 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.EnabledNormalMapIdSetResource",
     "public",
-    _enabledNormalMapIdSetController,
+    {
+        resource     : _enabledNormalMapIdSetController.resource,
+        abortPending : () => {
+            _abortCatalogSync();
+            _enabledNormalMapIdSetController.abortPending();
+        },
+        clearMemory  : () => {
+            _abortCatalogSync();
+            _enabledNormalMapIdSetController.clearMemory();
+            _catalogSyncProgressStore.reset(true);
+        },
+    },
 );
 AppSessions_DomainReadModelRegistry.registerReadResource(
     "NormalMap_Model_NormalMapModel.BriefDataVersionResource",
@@ -145,17 +283,7 @@ export async function getNormalMapIdArrayForRankedMatch(hasFog: boolean): Promis
     for (const normalMapId of await getEnabledNormalMapIdSet()) {
         promiseArray.push((async () => {
             const mapBriefData = await getBriefData(normalMapId);
-            if ((mapBriefData == null)                                  ||
-                (!mapBriefData.getNormalMapExtraData()?.getIsEnabled()) ||
-                (!mapBriefData.getRuleAvailability()?.getCanMrw())
-            ) {
-                return;
-            }
-
-            const mapRawData = await getRawData(normalMapId);
-            if ((mapRawData != null) &&
-                (mapRawData.getTemplateWarRuleArray().some(v => (v.getRuleAvailability()?.getCanMrw()) && (hasFog === !!v.getWarRuleCommonData()?.getHasFogByDefault())))
-            ) {
+            if ((mapBriefData != null) && (checkBriefDataHasRankedRule(mapBriefData, hasFog))) {
                 normalMapIdArray.push(normalMapId);
             }
         })());
@@ -191,7 +319,14 @@ function setRawData(normalMapId: number, mapRawData: MapRawData | null): Promise
 }
 
 export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: NormalMapGetAllEnabledBriefDataVersionsResponse): Promise<Networks_Manager.RpcResult<ReadonlySet<number>>> {
-    const existingDataDict      = await LocalData_Storage.StoreNormalMapBriefData.getAllDataDict();
+    const myGeneration = ++_syncGeneration;
+    _clearPendingSyncRetryTimer();
+
+    const existingDataDict = await LocalData_Storage.StoreNormalMapBriefData.getAllDataDict();
+    if (myGeneration !== _syncGeneration) {
+        return { ok : false, reason : "disconnected" };
+    }
+
     const neededNormalMapIdSet  = new Set<number>();
     const infoArray             = data.getInfoArray();
     for (const info of infoArray) {
@@ -200,33 +335,147 @@ export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: N
         setBriefDataVersion(normalMapId, dataVersion);
 
         const existingData = existingDataDict.get(normalMapId);
-        if ((existingData == null) || ((existingData.getDataVersion() ?? 0) !== dataVersion)) {
+        if ((existingData == null) || ((existingData.getDataVersion() ?? 0) !== dataVersion) || (!checkIsBriefDataSchemaCurrent(existingData))) {
             neededNormalMapIdSet.add(normalMapId);
         } else {
             const snap = BriefDataResource.getSnapshot(normalMapId);
-            if ((!_briefDataController.hasKey(normalMapId)) || snap.isStale || snap.isFetching || (snap.data?.getDataVersion() !== dataVersion)) {
+            if ((!_briefDataController.hasKey(normalMapId)) || snap.isStale || snap.isFetching || (snap.data?.getDataVersion() !== dataVersion) || (!checkIsBriefDataSchemaCurrent(snap.data))) {
                 _briefDataController.setData(normalMapId, existingData, { persist : false });
             }
         }
     }
 
-    if (neededNormalMapIdSet.size > 0) {
-        const arrRes = await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray([...neededNormalMapIdSet]);
-        if (!arrRes.ok) {
-            return Networks_Manager.mapRpcResult(arrRes, () => new Set<number>());
+    const neededNormalMapIdArray    = [...neededNormalMapIdSet];
+    const totalCount                = neededNormalMapIdArray.length;
+    const totalBatches              = Math.ceil(totalCount / CATALOG_SYNC_BATCH_SIZE);
+
+    if (totalCount > 0) {
+        _catalogSyncProgressStore.setState({
+            status         : "syncing",
+            totalCount     : totalCount,
+            completedCount : 0,
+            currentBatch   : 0,
+            totalBatches   : totalBatches,
+            retryCount     : 0,
+            lastErrorCode  : null,
+            generation     : myGeneration,
+        });
+
+        let completedCount = 0;
+        for (let batchIndex = 0; batchIndex < totalBatches; ++batchIndex) {
+            const chunk     = neededNormalMapIdArray.slice(batchIndex * CATALOG_SYNC_BATCH_SIZE, (batchIndex + 1) * CATALOG_SYNC_BATCH_SIZE);
+            let retryCount  = 0;
+
+            while (true) {
+                if (myGeneration !== _syncGeneration) {
+                    return { ok : false, reason : "disconnected" };
+                }
+
+                const arrRes = await NormalMap_Model_NormalMapProxy.reqNormalMapGetBriefDataArray(chunk);
+                if (myGeneration !== _syncGeneration) {
+                    return { ok : false, reason : "disconnected" };
+                }
+
+                if (arrRes.ok) {
+                    await updateOnMsgNormalMapGetBriefDataArray(arrRes.data);
+                    if (myGeneration !== _syncGeneration) {
+                        return { ok : false, reason : "disconnected" };
+                    }
+
+                    completedCount += chunk.length;
+                    if (batchIndex + 1 < totalBatches) {
+                        _catalogSyncProgressStore.setState({
+                            status         : "syncing",
+                            totalCount     : totalCount,
+                            completedCount : completedCount,
+                            currentBatch   : batchIndex + 1,
+                            totalBatches   : totalBatches,
+                            retryCount     : 0,
+                            lastErrorCode  : null,
+                            generation     : myGeneration,
+                        });
+                    }
+                    break;
+                }
+
+                const isRateLimited = (arrRes.reason === "serverError")
+                    && (arrRes.errorCode === Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001);
+                if (isRateLimited && Networks_Manager.isConnected() && (retryCount < CATALOG_SYNC_MAX_RETRY_COUNT)) {
+                    ++retryCount;
+                    _catalogSyncProgressStore.setState({
+                        status         : "syncing",
+                        totalCount     : totalCount,
+                        completedCount : completedCount,
+                        currentBatch   : batchIndex + 1,
+                        totalBatches   : totalBatches,
+                        retryCount     : retryCount,
+                        lastErrorCode  : arrRes.errorCode,
+                        generation     : myGeneration,
+                    });
+
+                    const delayMs = Math.min(CATALOG_SYNC_RETRY_MAX_DELAY_MS, CATALOG_SYNC_RETRY_BASE_DELAY_MS * (2 ** (retryCount - 1)));
+                    await _waitForSyncRetryDelay(delayMs, myGeneration);
+                    if (myGeneration !== _syncGeneration) {
+                        return { ok : false, reason : "disconnected" };
+                    }
+                    if (!Networks_Manager.isConnected()) {
+                        _catalogSyncProgressStore.setState({
+                            status         : "error",
+                            totalCount     : totalCount,
+                            completedCount : completedCount,
+                            currentBatch   : batchIndex + 1,
+                            totalBatches   : totalBatches,
+                            retryCount     : retryCount,
+                            lastErrorCode  : null,
+                            generation     : myGeneration,
+                        });
+                        return { ok : false, reason : "disconnected" };
+                    }
+                    continue;
+                }
+
+                _catalogSyncProgressStore.setState({
+                    status         : "error",
+                    totalCount     : totalCount,
+                    completedCount : completedCount,
+                    currentBatch   : batchIndex + 1,
+                    totalBatches   : totalBatches,
+                    retryCount     : retryCount,
+                    lastErrorCode  : arrRes.reason === "serverError" ? arrRes.errorCode : null,
+                    generation     : myGeneration,
+                });
+                return Networks_Manager.mapRpcResult(arrRes, () => new Set<number>());
+            }
         }
+    }
+
+    if (myGeneration !== _syncGeneration) {
+        return { ok : false, reason : "disconnected" };
     }
 
     const idSet = new Set(infoArray.map(v => v.getNormalMapId() ?? 0));
     _enabledNormalMapIdSetController.setData(null, idSet);
+    _catalogSyncProgressStore.setState({
+        status         : "ready",
+        totalCount     : totalCount,
+        completedCount : totalCount,
+        currentBatch   : totalBatches,
+        totalBatches   : totalBatches,
+        retryCount     : 0,
+        lastErrorCode  : null,
+        generation     : myGeneration,
+    });
     return { ok : true, data : idSet };
 }
 
 export async function updateOnMsgNormalMapGetBriefDataArray(data: NormalMapGetBriefDataArrayResponse): Promise<void> {
     const promiseArray: Promise<void>[] = [];
     for (const encodedData of data.getEncodedBriefDataArray()) {
-        const briefData = NormalMapBriefData.decode(encodedData);
-        promiseArray.push(setBriefData(briefData.getNormalMapExtraData()?.getNormalMapId() ?? 0, briefData));
+        const briefData   = NormalMapBriefData.decode(encodedData);
+        const normalMapId = briefData.getNormalMapExtraData()?.getNormalMapId();
+        if (normalMapId != null) {
+            promiseArray.push(setBriefData(normalMapId, briefData));
+        }
     }
     await Promise.all(promiseArray);
 }
@@ -316,7 +565,7 @@ export async function getMapNameInCurrentLanguage(normalMapId: number): Promise<
     }
 }
 export async function getDesignerName(normalMapId: number): Promise<AuxiliaryTypes_AuxiliaryTypes.Undefinable<string>> {
-    return (await getRawData(normalMapId))?.getDesignerName();
+    return (await getBriefData(normalMapId))?.getDesignerName();
 }
 export async function getTotalPlayedTimes(normalMapId: number): Promise<number> {
     const mapBriefData  = Helpers_Misc.getExisted(await getBriefData(normalMapId));

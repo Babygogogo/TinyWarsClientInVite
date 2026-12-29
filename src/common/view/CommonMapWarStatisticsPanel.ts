@@ -78,7 +78,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             return;
         }
 
-        this._templateWarRuleId = (await getNextRuleId(normalMapId, -1)) ?? Helpers_Misc.getExisted((await NormalMap_Model_NormalMapModel.getRawData(normalMapId))?.getTemplateWarRuleArray())[0].getRuleId();
+        this._templateWarRuleId = (await getNextRuleId(normalMapId, -1)) ?? Helpers_Misc.getExisted((await NormalMap_Model_NormalMapModel.getBriefData(normalMapId))?.getBriefWarRuleArray())[0]?.getRuleId() ?? 0;
         this._warType           = (await getNextWarType(WarTypes_Constants.WarTypeId.Undefined, normalMapId, this._templateWarRuleId)) ?? WarTypes_Constants.WarTypeId.MrwStd;
         this._updateView();
     }
@@ -171,8 +171,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         }
 
         const templateWarRuleId = this._templateWarRuleId;
-        const templateWarRule   = (await NormalMap_Model_NormalMapModel.getRawData(normalMapId))?.getTemplateWarRuleArray()?.find(v => v.getRuleId() === templateWarRuleId);
-        const ruleName          = templateWarRule ? Lang_Utils.getLanguageText({ textArray : templateWarRule.getRuleNameArray() }) ?? Lang_Constants.UndefinedError : Lang_Constants.UndefinedError;
+        const briefWarRule      = (await NormalMap_Model_NormalMapModel.getBriefData(normalMapId))?.getBriefWarRuleArray().find(v => v.getRuleId() === templateWarRuleId);
+        const ruleName          = briefWarRule ? Lang_Utils.getLanguageText({ textArray : briefWarRule.getRuleNameArray() }) ?? Lang_Constants.UndefinedError : Lang_Constants.UndefinedError;
         this._labelRule.setText(`#${templateWarRuleId} ${ruleName}`);
     }
 
@@ -363,7 +363,7 @@ async function getNextRuleId(normalMapId: number, ruleId: number): Promise<numbe
 }
 
 async function getRuleIdArray(normalMapId: number, ruleId: number): Promise<number[]> {
-    const ruleIdFullArray   = (await NormalMap_Model_NormalMapModel.getRawData(normalMapId))?.getTemplateWarRuleArray()?.map(v => v.getRuleId()).sort((v1, v2) => v1 - v2) ?? [];
+    const ruleIdFullArray   = (await NormalMap_Model_NormalMapModel.getBriefData(normalMapId))?.getBriefWarRuleArray().map(v => v.getRuleId()).sort((v1, v2) => v1 - v2) ?? [];
     const ruleIdArray       : number[] = [];
     const index             = ruleIdFullArray.indexOf(ruleId);
     for (let i = index + 1; i < ruleIdFullArray.length; ++i) {
