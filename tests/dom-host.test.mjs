@@ -725,7 +725,6 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
             },
         },
         UiBridges_LegacyScenePanelSync      : { install : () => () => {} },
-        Stages_BoardRuntime                 : { install() {}, uninstallForTest() {} },
     };
 
     let leaseCount = 0;

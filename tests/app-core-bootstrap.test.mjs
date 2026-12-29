@@ -1481,7 +1481,6 @@ function createLegacyShellHarness(overrides = {}) {
   const sceneSyncUnsubscribeCount = []
   const legacyModalBackReleaseCount = []
   let registeredLegacyModalBackHandler = null
-  const boardRuntimeUninstallCount = []
   const exemptPanelIdHistory = []
   let registeredStageScaleApplier = null
   const stageScaleApplierHistory = []
@@ -1563,6 +1562,8 @@ function createLegacyShellHarness(overrides = {}) {
         calls.push('GamePanels_Manager.triggerTopLegacyModalBack')
         return 'none'
       },
+      getActiveLegacyPanelCount: () => 0,
+      subscribeActiveLegacyPanelCount: () => () => {},
     },
     AppSessions_NavigationBackController: {
       setLegacyModalBackHandler: handler => {
@@ -1606,19 +1607,6 @@ function createLegacyShellHarness(overrides = {}) {
           ++sceneSyncUnsubscribeCount[idx]
           calls.push('LegacyScenePanelSync.unsubscribe')
         }
-      },
-    },
-    Stages_BoardRuntime: {
-      install: () => {
-        calls.push('Stages_BoardRuntime.install')
-        boardRuntimeUninstallCount.push(0)
-      },
-      uninstallForTest: () => {
-        const idx = boardRuntimeUninstallCount.length - 1
-        if (idx >= 0) {
-          ++boardRuntimeUninstallCount[idx]
-        }
-        calls.push('Stages_BoardRuntime.uninstallForTest')
       },
     },
     AppSessions_LocalSettingsController: {
@@ -1728,7 +1716,6 @@ function createLegacyShellHarness(overrides = {}) {
     sceneSyncUnsubscribeCount,
     legacyModalBackReleaseCount,
     getRegisteredLegacyModalBackHandler: () => registeredLegacyModalBackHandler,
-    boardRuntimeUninstallCount,
     exemptPanelIdHistory,
     getRegisteredStageScaleApplier: () => registeredStageScaleApplier,
     stageScaleApplierHistory,
@@ -1740,8 +1727,10 @@ function createLegacyShellHarness(overrides = {}) {
 test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell render lease in order, is idempotent, and uninstallForTest releases cleanly', () => {
   const h = createLegacyShellHarness()
 
+  assert.equal(h.shell.getInstalledMode(), null)
   h.shell.install()
   h.shell.install()
+  assert.equal(h.shell.getInstalledMode(), 'full')
 
   assert.deepEqual(h.calls, [
     'Stages_DomHost.install',
@@ -1770,7 +1759,6 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     'LegacyUiBridgeAdapter.install',
     'LegacyScenePanelSync.install',
     'NavigationBackController.setLegacyModalBackHandler:fn',
-    'Stages_BoardRuntime.install',
     'LocalSettingsController.setStageScaleApplier:fn',
     'BwWarHudCoordinator.init',
     'UiSizerHelpers.init',
@@ -1782,7 +1770,6 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.deepEqual(h.legacyModalBackReleaseCount, [0])
   assert.equal(typeof h.getRegisteredLegacyModalBackHandler(), 'function')
   assert.equal(h.getRegisteredLegacyModalBackHandler()(), 'none')
-  assert.deepEqual(h.boardRuntimeUninstallCount, [0])
   assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 
   h.getRegisteredStageScaleApplier()(175)
@@ -1790,12 +1777,12 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
 
   h.shell.uninstallForTest()
   h.shell.uninstallForTest()
+  assert.equal(h.shell.getInstalledMode(), null)
   assert.deepEqual(h.domHostUnsubscribeCount, [1])
   assert.deepEqual(h.leaseReleaseCount, [1])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1])
   assert.deepEqual(h.legacyModalBackReleaseCount, [1])
   assert.equal(h.getRegisteredLegacyModalBackHandler(), null)
-  assert.deepEqual(h.boardRuntimeUninstallCount, [1])
   assert.deepEqual(h.exemptPanelIdHistory, [['BroadcastPanel'], []])
   assert.equal(h.getRegisteredStageScaleApplier(), null)
   assert.equal(h.stageScaleApplierHistory.length, 2)
@@ -1815,10 +1802,10 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   assert.ok(clearExemptIdx >= 0 && clearExemptIdx < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
 
   h.shell.install()
+  assert.equal(h.shell.getInstalledMode(), 'full')
   assert.deepEqual(h.domHostUnsubscribeCount, [1, 0])
   assert.deepEqual(h.leaseReleaseCount, [1, 0])
   assert.deepEqual(h.sceneSyncUnsubscribeCount, [1, 0])
-  assert.deepEqual(h.boardRuntimeUninstallCount, [1, 0])
   assert.equal(typeof h.getRegisteredStageScaleApplier(), 'function')
 })
 
@@ -2120,16 +2107,26 @@ test('Main.ts is decoupled from Egret DisplayObjectContainer/runEgret and remove
   ]) {
     assert.equal(mainSource.includes(forbidden), false, `Main.ts must not reference ${forbidden}`)
   }
-  assert.equal(mainSource.includes('UiBridges_LegacyUiShell.startLegacyApp()'), true)
+  for (const required of [
+    'import("./internal.ts")',
+    'import("./internalBoard.ts")',
+    'import("./internalLegacy.ts")',
+    'registerBoardLoader',
+    'registerLegacyLoader',
+    'ensureLegacyLoaded',
+    'legacy.startLegacyApp()',
+  ]) {
+    assert.equal(mainSource.includes(required), true, `Main.ts must reference ${required}`)
+  }
 })
 
-test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, and renders a working Retry button on load failure', async () => {
+test('Main.ts runs two-stage Core-First bootstrap with staged retry, deduped error reporting, and lazy loader registration', async () => {
   const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
   const ast = ts.createSourceFile('Main.ts', mainSource, ts.ScriptTarget.Latest, true)
   for (const stmt of ast.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       assert.equal(
-        stmt.moduleSpecifier.text.includes('internalLegacy'),
+        stmt.moduleSpecifier.text.includes('internal'),
         false,
         `Main.ts must not statically import ${stmt.moduleSpecifier.text}`,
       )
@@ -2147,8 +2144,17 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
   const loadingChildrenHistory = []
   let latestRetryButton = null
   const consoleErrors = []
-  let importAttempts = 0
-  let startCalls = 0
+  const bootstrapReports = []
+  const stage2WaitMessages = []
+  let pendingStage2Resolve = null
+  let coreImportAttempts = 0
+  let boardImportAttempts = 0
+  let boardInstallCount = 0
+  let legacyImportAttempts = 0
+  let startLegacyAttempts = 0
+  let registerBoardLoaderCalls = 0
+  let registerLegacyLoaderCalls = 0
+  let registeredBoardLoader = null
 
   const loadingText = {
     replaceChildren(...items) {
@@ -2168,6 +2174,42 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
       return btn
     },
   }
+
+  const legacyRuntimeInternal = {
+    AppSessions_ClientErrorReporter: {
+      reportBootstrapError(stage, error) {
+        bootstrapReports.push({ stage, error })
+        return true
+      },
+    },
+  }
+  const legacyRuntimeCompiled = ts.transpileModule(
+    readFileSync(new URL('../src/uiBridges/LegacyRuntime.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+  ).outputText
+  const legacyRuntimeCtx = {
+    exports: {},
+    console: { ...console, error() {}, warn() {} },
+    Error,
+    Object,
+    Promise,
+    Set,
+    WeakSet,
+    Array,
+    String,
+    require(specifier) {
+      assert.match(specifier, /\/internal(?:\.ts)?$/)
+      return legacyRuntimeInternal
+    },
+  }
+  vm.runInNewContext(legacyRuntimeCompiled, legacyRuntimeCtx)
+  const legacyRuntime = legacyRuntimeCtx.exports
+  const origRegisterLegacyLoader = legacyRuntime.registerLegacyLoader
+  legacyRuntime.registerLegacyLoader = loader => {
+    ++registerLegacyLoaderCalls
+    return origRegisterLegacyLoader(loader)
+  }
+
   const context = vm.createContext({
     document: doc,
     console: {
@@ -2180,32 +2222,98 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
     this.setExport('default', 'mock://loading-icon.png')
   }, { context, identifier: 'loadingIcon.png' })
 
+  const coreModule = new vm.SyntheticModule([
+    'UiBridges_BoardViewFactory',
+    'UiBridges_LegacyRuntime',
+    'Stages_DomHost',
+    'AppSessions_ClientErrorReporter',
+  ], function () {
+    this.setExport('UiBridges_BoardViewFactory', {
+      registerBoardLoader(loader) {
+        ++registerBoardLoaderCalls
+        registeredBoardLoader = loader
+      },
+    })
+    this.setExport('UiBridges_LegacyRuntime', legacyRuntime)
+    this.setExport('Stages_DomHost', {
+      waitForLoadingRetry(message) {
+        stage2WaitMessages.push(message)
+        return new Promise(resolve => {
+          pendingStage2Resolve = () => resolve(true)
+        })
+      },
+    })
+    this.setExport('AppSessions_ClientErrorReporter', legacyRuntimeInternal.AppSessions_ClientErrorReporter)
+  }, { context, identifier: './internal.ts' })
+
+  const boardModule = new vm.SyntheticModule(['Stages_BoardRuntime'], function () {
+    this.setExport('Stages_BoardRuntime', {
+      install() {
+        ++boardInstallCount
+      },
+    })
+  }, { context, identifier: './internalBoard.ts' })
+
   const legacyModule = new vm.SyntheticModule(['UiBridges_LegacyUiShell'], function () {
     this.setExport('UiBridges_LegacyUiShell', {
-      startLegacyApp: async () => {
-        ++startCalls
+      createLegacyRuntimeHandle() {
+        return Object.freeze({
+          async startLegacyApp() {
+            ++startLegacyAttempts
+            if (startLegacyAttempts === 1) {
+              throw new Error('shell start boom')
+            }
+          },
+          install() {},
+          uninstallForTest() {},
+          getInstalledMode: () => null,
+          ensureLegacyEmbeddedReady: async () => {},
+        })
       },
     })
   }, { context, identifier: './internalLegacy.ts' })
+
+  const ensureEvaluated = async mod => {
+    if (mod.status === 'unlinked') {
+      await mod.link(() => {
+        throw new Error(`Unexpected link inside mock module ${mod.identifier}`)
+      })
+    }
+    if (mod.status === 'linked') {
+      await mod.evaluate()
+    }
+    return mod
+  }
+
+  const flush = async (turns = 6) => {
+    for (let i = 0; i < turns; ++i) {
+      await new Promise(resolve => setImmediate(resolve))
+    }
+  }
 
   const mainModule = new vm.SourceTextModule(transpiled, {
     context,
     identifier: 'Main.ts',
     importModuleDynamically: async specifier => {
-      assert.equal(specifier, './internalLegacy.ts')
-      ++importAttempts
-      if (importAttempts === 1) {
-        throw new Error('chunk 404')
+      if (specifier === './internal.ts') {
+        ++coreImportAttempts
+        if (coreImportAttempts === 1) {
+          throw new Error('core chunk 404')
+        }
+        return ensureEvaluated(coreModule)
       }
-      if (legacyModule.status === 'unlinked') {
-        await legacyModule.link(() => {
-          throw new Error('Unexpected link inside mock legacyModule')
-        })
+      if (specifier === './internalBoard.ts') {
+        ++boardImportAttempts
+        return ensureEvaluated(boardModule)
       }
-      if (legacyModule.status === 'linked') {
-        await legacyModule.evaluate()
+      if (specifier === './internalLegacy.ts') {
+        ++legacyImportAttempts
+        if (legacyImportAttempts === 1) {
+          throw new Error('legacy chunk 404')
+        }
+        return ensureEvaluated(legacyModule)
       }
-      return legacyModule
+      throw new Error(`Unexpected dynamic import from Main.ts: ${specifier}`)
     },
   })
 
@@ -2218,28 +2326,69 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
   // Logo background is set synchronously before dynamic import settles.
   assert.equal(logoStyle.backgroundImage, 'url(mock://loading-icon.png)')
 
-  // Wait for first failed dynamic import handling.
-  await new Promise(resolve => setImmediate(resolve))
-  await new Promise(resolve => setImmediate(resolve))
-
-  assert.equal(importAttempts, 1)
-  assert.equal(startCalls, 0)
-  assert.equal(consoleErrors.length, 1)
+  // Stage 1: core import failure renders inline Retry button and does not report telemetry yet.
+  await flush()
+  assert.equal(coreImportAttempts, 1)
+  assert.equal(registerBoardLoaderCalls, 0)
+  assert.equal(registerLegacyLoaderCalls, 0)
+  assert.equal(legacyImportAttempts, 0)
+  assert.equal(bootstrapReports.length, 0)
   assert.ok(latestRetryButton)
   assert.equal(latestRetryButton.textContent, 'Retry')
   assert.match(String(loadingChildrenHistory[0][0]), /Failed to load application/)
-  assert.equal(loadingChildrenHistory[0][1], latestRetryButton)
+  assert.equal(loadingChildrenHistory[0][1], ' ')
+  assert.equal(loadingChildrenHistory[0][2], latestRetryButton)
 
-  // Click Retry -> button disabled, "Retrying..." shown, second attempt succeeds and starts legacy app.
+  // Retry Stage 1 -> core loads, loaders register once, Stage 2 legacy chunk fails once & reports only "legacyChunk".
   latestRetryButton.onclick()
   assert.equal(latestRetryButton.disabled, true)
   assert.deepEqual(loadingChildrenHistory[1], ['Retrying...'])
+  await flush()
 
-  await new Promise(resolve => setImmediate(resolve))
-  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(coreImportAttempts, 2)
+  assert.equal(boardImportAttempts, 0)
+  assert.equal(registerBoardLoaderCalls, 1)
+  assert.equal(registerLegacyLoaderCalls, 1)
+  assert.equal(legacyImportAttempts, 1)
+  assert.equal(startLegacyAttempts, 0)
+  assert.deepEqual(bootstrapReports.map(r => r.stage), ['legacyChunk'])
+  assert.equal(stage2WaitMessages.length, 1)
+  assert.ok(pendingStage2Resolve)
 
-  assert.equal(importAttempts, 2)
-  assert.equal(startCalls, 1)
+  // Retry Stage 2 after legacyChunk failure -> does NOT re-import core or re-register loaders;
+  // legacy chunk loads, startLegacyApp fails once & reports "legacyShellStart".
+  const resolveLegacyChunkRetry = pendingStage2Resolve
+  pendingStage2Resolve = null
+  resolveLegacyChunkRetry()
+  await flush()
+
+  assert.equal(coreImportAttempts, 2)
+  assert.equal(registerBoardLoaderCalls, 1)
+  assert.equal(registerLegacyLoaderCalls, 1)
+  assert.equal(legacyImportAttempts, 2)
+  assert.equal(startLegacyAttempts, 1)
+  assert.deepEqual(bootstrapReports.map(r => r.stage), ['legacyChunk', 'legacyShellStart'])
+  assert.equal(stage2WaitMessages.length, 2)
+  assert.ok(pendingStage2Resolve)
+
+  // Retry Stage 2 after startLegacyApp failure -> reuses cached legacy handle without re-importing legacy chunk.
+  const resolveShellStartRetry = pendingStage2Resolve
+  pendingStage2Resolve = null
+  resolveShellStartRetry()
+  await flush()
+
+  assert.equal(coreImportAttempts, 2)
+  assert.equal(legacyImportAttempts, 2)
+  assert.equal(startLegacyAttempts, 2)
+  assert.equal(boardImportAttempts, 0)
+  assert.equal(boardInstallCount, 0)
+  assert.equal(consoleErrors.length, 3)
+
+  // Registered boardLoader dynamically imports internalBoard.ts and installs Stages_BoardRuntime.
+  assert.equal(typeof registeredBoardLoader, 'function')
+  await registeredBoardLoader()
+  assert.equal(boardImportAttempts, 1)
+  assert.equal(boardInstallCount, 1)
 })
 
 test('AppCore delegates errors to ClientErrorReporter, reports langText & WebGL unrecoverable transitions, and never sends admin chat', async () => {

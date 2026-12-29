@@ -11,15 +11,18 @@ import {
     Lang_Utils,
     LocalData_Storage,
     Logger,
-    Stages_BoardRuntime,
     Stages_DomHost,
     Stages_EgretHost,
     Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
+    type UiBridges_LegacyRuntime,
     UiBridges_LegacyScenePanelSync,
     UiBridges_LegacyUiBridgeAdapter,
     UiBridges_PanelOverrideRegistry,
 } from "../internalLegacy.ts";
+
+export type LegacyShellMode = UiBridges_LegacyRuntime.LegacyShellMode;
+export type LegacyShellInstallOptions = UiBridges_LegacyRuntime.LegacyShellInstallOptions;
 
 export const LEGACY_YIELD_EXEMPT_PANEL_IDS: readonly string[] = Object.freeze([
     "BroadcastPanel",
@@ -49,47 +52,121 @@ type PromiseResult<T> =
     | { readonly ok: false; readonly error: unknown };
 
 let _isInstalled = false;
+let _installedMode: UiBridges_LegacyRuntime.LegacyShellMode | null = null;
+let _ownsDomHost = false;
 let _uninstallDomHost: (() => void) | null = null;
 let _releaseRenderLease: (() => void) | null = null;
+let _unsubscribeActiveLegacyPanelCount: (() => void) | null = null;
 let _unsubscribeSceneSync: (() => void) | null = null;
 let _releaseLegacyModalBackHandler: (() => void) | null = null;
+let _installedUiBridgeAdapter = false;
+let _installedWarHudCoordinator = false;
+let _installedStageScaleApplier = false;
 
-export function install(): void {
+export function getInstalledMode(): UiBridges_LegacyRuntime.LegacyShellMode | null {
+    return _installedMode;
+}
+
+function _syncHybridRenderLease(activeLegacyPanelCount: number): void {
+    if (activeLegacyPanelCount > 0) {
+        if (_releaseRenderLease == null) {
+            _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-hybrid");
+        }
+        return;
+    }
+
+    const releaseRenderLease = _releaseRenderLease;
+    _releaseRenderLease = null;
+    releaseRenderLease?.();
+}
+
+export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOptions): void {
     if (_isInstalled) {
         return;
     }
-    _isInstalled = true;
 
-    _uninstallDomHost = Stages_DomHost.install();
+    const mode                                = options?.mode ?? "full";
+    const isFull                              = mode === "full";
+    const shouldInstallDomHost                = options?.installDomHost ?? isFull;
+    const shouldInstallSceneSync              = options?.installSceneSync ?? isFull;
+    const shouldInstallUiBridgeAdapter        = options?.installUiBridgeAdapter ?? true;
+    const shouldInstallWarHudCoordinator      = options?.installWarHudCoordinator ?? isFull;
+    const shouldInstallLegacyModalBackHandler = options?.installLegacyModalBackHandler ?? true;
+    const shouldInstallStageScaleApplier      = options?.installStageScaleApplier ?? isFull;
+
+    _isInstalled   = true;
+    _installedMode = mode;
+
+    if (shouldInstallDomHost && (!Stages_DomHost.isInstalled())) {
+        _uninstallDomHost = Stages_DomHost.install();
+        _ownsDomHost      = true;
+    } else {
+        _uninstallDomHost = null;
+        _ownsDomHost      = false;
+    }
+
     GamePanels_Manager.setYieldExemptPanelIds(LEGACY_YIELD_EXEMPT_PANEL_IDS);
     GamePanels_Manager.setModalExemptPanelIds(LEGACY_MODAL_EXEMPT_PANEL_IDS);
-    UiBridges_LegacyUiBridgeAdapter.install();
-    _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
-    _releaseLegacyModalBackHandler = AppSessions_NavigationBackController.setLegacyModalBackHandler(
-        () => GamePanels_Manager.triggerTopLegacyModalBack(),
-    );
-    Stages_BoardRuntime.install();
-    AppSessions_LocalSettingsController.setStageScaleApplier(scale => Stages_EgretHost.applyStageScale(scale));
-    BaseWar_View_BwWarHudCoordinator.init();
+
+    if (shouldInstallUiBridgeAdapter) {
+        UiBridges_LegacyUiBridgeAdapter.install();
+        _installedUiBridgeAdapter = true;
+    }
+    if (shouldInstallSceneSync) {
+        _unsubscribeSceneSync = UiBridges_LegacyScenePanelSync.install();
+    }
+    if (shouldInstallLegacyModalBackHandler) {
+        _releaseLegacyModalBackHandler = AppSessions_NavigationBackController.setLegacyModalBackHandler(
+            () => GamePanels_Manager.triggerTopLegacyModalBack(),
+        );
+    }
+    if (shouldInstallStageScaleApplier) {
+        AppSessions_LocalSettingsController.setStageScaleApplier(scale => Stages_EgretHost.applyStageScale(scale));
+        _installedStageScaleApplier = true;
+    }
+    if (shouldInstallWarHudCoordinator) {
+        BaseWar_View_BwWarHudCoordinator.init();
+        _installedWarHudCoordinator = true;
+    }
+
     Ui_Utils_UiSizerHelpers.init();
-    _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");
+
+    if (isFull) {
+        _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");
+    } else {
+        _unsubscribeActiveLegacyPanelCount = GamePanels_Manager.subscribeActiveLegacyPanelCount(count => {
+            if (_isInstalled && (_installedMode === "hybrid")) {
+                _syncHybridRenderLease(count);
+            }
+        });
+        _syncHybridRenderLease(GamePanels_Manager.getActiveLegacyPanelCount());
+    }
 }
 
 export function uninstallForTest(): void {
     if (!_isInstalled) {
         return;
     }
-    _isInstalled = false;
+    _isInstalled   = false;
+    _installedMode = null;
+
+    const unsubscribeActiveLegacyPanelCount = _unsubscribeActiveLegacyPanelCount;
+    _unsubscribeActiveLegacyPanelCount = null;
+    unsubscribeActiveLegacyPanelCount?.();
 
     const releaseRenderLease = _releaseRenderLease;
     _releaseRenderLease = null;
     releaseRenderLease?.();
 
-    BaseWar_View_BwWarHudCoordinator.uninstallForTest();
+    if (_installedWarHudCoordinator) {
+        _installedWarHudCoordinator = false;
+        BaseWar_View_BwWarHudCoordinator.uninstallForTest();
+    }
 
-    AppSessions_LocalSettingsController.setStageScaleApplier(null);
-
-    Stages_BoardRuntime.uninstallForTest();
+    if (_installedStageScaleApplier) {
+        _installedStageScaleApplier = false;
+        AppSessions_LocalSettingsController.setStageScaleApplier(null);
+    }
 
     const releaseLegacyModalBackHandler = _releaseLegacyModalBackHandler;
     _releaseLegacyModalBackHandler = null;
@@ -99,15 +176,42 @@ export function uninstallForTest(): void {
     _unsubscribeSceneSync = null;
     unsubscribeSceneSync?.();
 
-    UiBridges_LegacyUiBridgeAdapter.uninstallForTest();
+    if (_installedUiBridgeAdapter) {
+        _installedUiBridgeAdapter = false;
+        UiBridges_LegacyUiBridgeAdapter.uninstallForTest();
+    }
 
     GamePanels_Manager.setModalExemptPanelIds([]);
     GamePanels_Manager.setYieldExemptPanelIds([]);
     GamePanels_Manager.clearLegacyForegroundPanelReport();
 
+    const ownsDomHost      = _ownsDomHost;
     const uninstallDomHost = _uninstallDomHost;
+    _ownsDomHost      = false;
     _uninstallDomHost = null;
-    uninstallDomHost?.();
+    if (ownsDomHost) {
+        uninstallDomHost?.();
+    }
+}
+
+export async function ensureLegacyEmbeddedReady(
+    options?: Omit<UiBridges_LegacyRuntime.LegacyShellInstallOptions, "mode">,
+): Promise<void> {
+    install({
+        ...options,
+        mode : "hybrid",
+    });
+    await Stages_EgretHost.ensureLegacyUiReady();
+}
+
+export function createLegacyRuntimeHandle(): UiBridges_LegacyRuntime.LegacyRuntimeHandle {
+    return Object.freeze({
+        startLegacyApp            : startLegacyApp,
+        install                   : install,
+        uninstallForTest          : uninstallForTest,
+        getInstalledMode          : getInstalledMode,
+        ensureLegacyEmbeddedReady : ensureLegacyEmbeddedReady,
+    });
 }
 
 export async function runWithLegacyClipboardGesture(
@@ -170,7 +274,7 @@ export async function loadLegacyMainResourcesWithRetry(): Promise<boolean> {
 }
 
 export async function startLegacyApp(): Promise<void> {
-    install();
+    install({ mode : "full" });
 
     let didInitialLegacyUiFail = false;
     const legacyUiReadyPromise = _wrapPromiseResult(Stages_EgretHost.ensureLegacyUiReady(), () => {
