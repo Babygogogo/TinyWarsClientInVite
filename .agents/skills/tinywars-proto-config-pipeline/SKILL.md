@@ -38,13 +38,14 @@ Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsCli
   - `TinyWarsGameServerCs/Twgs.Common/src/Helpers/ServerErrorCode.cs`
   - `TinyWarsClientInVite/src/utils/ServerErrorCode.ts`
   - `TinyWarsClientInVite/src/utils/ClientErrorCode.ts`
+- **Production inlining**: Client production builds inline `Utils_ServerErrorCode.ServerErrorCode.*` and `Utils_ClientErrorCode.ClientErrorCode.*` via `utils/vite/inlineConstantMaps.ts` and replace both runtime objects with `Object.freeze({})`. Use static 3-segment member access only (enforced by `tests/constant-map-inlining.test.mjs`).
 
 ### `langTextGenerator` (`../TinyWarsExternals/utils/langTextGenerator/`)
 - **Authoritative sources**: `src/TextType.ts`, `src/CommonText.ts` (huge manual multilingual source — never read `src/CommonText.ts` whole; use targeted search or line-range reads near the end of `A`/`B`/`F` sections).
-- **Execution**: `publish.bat` runs `call tsc` then `call node ./dist/index.js`.
+- **Execution**: `publish.bat` runs `call tsc` then `call node ./dist/index.js`, performing publish-time validation (`validateCommonText`: key/value structure, valid `TextType` ids, non-empty strings, and `F*` printf placeholder syntax and count consistency across zh/en/es) before writing outputs.
 - **Outputs**:
-  - `TinyWarsClientInVite/src/lang/TextType.ts`
-  - `TinyWarsClientInVite/src/lang/CommonText.json`
+  - `TinyWarsClientInVite/src/lang/TextType.ts` (inlined in client production builds via `utils/vite/inlineConstantMaps.ts`, enforced by `tests/constant-map-inlining.test.mjs`)
+  - `TinyWarsClientInVite/src/lang/CommonText.{0,1,2}.json` (flat per-locale `Record<string, string>` dictionaries; the old monolithic `src/lang/CommonText.json` has been removed)
 
 ### `UiSkinGenerator` (`../TinyWarsExternals/utils/UiSkinGenerator/`)
 - **Authoritative sources**: `resource/skins/**/*.exml` (do not place stray or backup files inside `resource/skins/`, as the converter recursively reads every file in that directory).

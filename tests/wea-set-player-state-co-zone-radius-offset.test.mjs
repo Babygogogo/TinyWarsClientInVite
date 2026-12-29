@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadCommonTextTriple } from './helpers/load-common-text.mjs'
 import { loadModules } from './helpers/load-modules.mjs'
 
 const runtime = (async () => {
@@ -20,7 +21,7 @@ const runtime = (async () => {
     Object.assign(proto, await module(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
   }
 
-  const commonText = JSON.parse(readFileSync(new URL('../src/lang/CommonText.json', import.meta.url), 'utf8'))
+  const commonText = loadCommonTextTriple()
   const langTextType = await module(fileURLToPath(new URL('../src/lang/TextType.ts', import.meta.url)))
   const allSkins = JSON.parse(readFileSync(new URL('../src/assets/resource/AllSkins.json', import.meta.url), 'utf8'))
 

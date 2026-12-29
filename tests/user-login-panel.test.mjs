@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
+import { loadCommonTextTriple } from './helpers/load-common-text.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -350,7 +351,7 @@ function createLoginPanelHarness({
   }
 }
 
-test('Generated TextType.ts and CommonText.json define LoginSavedPasswordPrompt matching B1569', () => {
+test('Generated TextType.ts and CommonText.{0,1,2}.json define LoginSavedPasswordPrompt matching B1569', () => {
   const textTypeSrc = readFileSync(path.join(srcDir, 'lang', 'TextType.ts'), 'utf8')
   const bMatch = textTypeSrc.match(/\bB1569\s*:\s*(\d+),/)
   const aliasMatch = textTypeSrc.match(/\bLoginSavedPasswordPrompt\s*:\s*(\d+),/)
@@ -358,7 +359,7 @@ test('Generated TextType.ts and CommonText.json define LoginSavedPasswordPrompt 
   assert.ok(aliasMatch, 'Expected LoginSavedPasswordPrompt in generated TextType.ts')
   assert.equal(aliasMatch[1], bMatch[1])
 
-  const commonText = JSON.parse(readFileSync(path.join(srcDir, 'lang', 'CommonText.json'), 'utf8'))
+  const commonText = loadCommonTextTriple()
   assert.deepEqual(commonText[aliasMatch[1]], [
     '已记住密码，可直接登录',
     'Saved — click Login directly',

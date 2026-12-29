@@ -461,26 +461,26 @@ export function getErrorText(code: Utils_ServerErrorCode.ServerErrorCode | Utils
 ## 7. 分阶段实施清单与全量验收方案
 
 ### Phase 1：`langTextGenerator` 校验升级与按语种拆包输出（`TinyWarsExternals` + 删除旧单体）
-- [ ] 修改 `../TinyWarsExternals/utils/langTextGenerator/src/index.ts`：新增 `validateCommonText` 与 `CommonText.{0,1,2}.json` 扁平拆包输出。
-- [ ] 在 `../TinyWarsExternals/utils/langTextGenerator/` 下执行 `& $env:ComSpec /c publish.bat`，检查完整输出确认生成 `src/lang/TextType.ts` 与 `src/lang/CommonText.{0,1,2}.json` 且零报错。
-- [ ] 删除旧单体 `TinyWarsClientInVite/src/lang/CommonText.json`。
-- [ ] 核对 3 份生成 JSON 体积与 2,951 条键集合一致性。
+- [x] 修改 `../TinyWarsExternals/utils/langTextGenerator/src/index.ts`：新增 `validateCommonText` 与 `CommonText.{0,1,2}.json` 扁平拆包输出。
+- [x] 在 `../TinyWarsExternals/utils/langTextGenerator/` 下执行 `& $env:ComSpec /c publish.bat`，检查完整输出确认生成 `src/lang/TextType.ts` 与 `src/lang/CommonText.{0,1,2}.json` 且零报错。
+- [x] 删除旧单体 `TinyWarsClientInVite/src/lang/CommonText.json`。
+- [x] 核对 3 份生成 JSON 体积与 2,951 条键集合一致性。
 
 ### Phase 2：构建期内联插件、异步语言体系、`ErrorText` 三语补齐与 `Helpers_Text.format`（`TinyWarsClientInVite`）
-- [ ] 新建 `utils/vite/inlineConstantMaps.ts` 并在 `vite.config.ts` 挂载 `inlineConstantMapsPlugin(srcDir)`。
-- [ ] 改造 `src/appSessions/LangStore.ts`（增加 `loadedLanguages`、`loadingLanguageType`、`markLanguageLoaded`、`setLoadingLanguageType`）。
-- [ ] 改造 `src/lang/CommonText.ts`（3 份 `?url&no-inline` 导入、单飞加载、后台副语预拉、`init(initialLang)`、`resetForTest`）。
-- [ ] 改造 `src/lang/Utils.ts`（原生语言名兜底、`getText` 回退、`changeLanguageType` 异步 + latest-wins + 失败 Toast、`getErrorText` 三语回退链、`init`、`resetForTest`）。
-- [ ] 改造 `src/appSessions/AppCore.ts`（默认 `initLangText` 传主语种 + `resetForTest` 复位 `Lang_Utils`）与 2 个面板（`UserLoginBackgroundPanel.ts:333`、`UserMiscSettingsPanel.ts:121` 加 `void`）。
-- [ ] 全量更新 `src/lang/ErrorText.ts`（收紧 3 元组、修正注册 `0001`/`0004`、补 `Common_RequestTooFrequent_0001`、补齐全部 196 条西班牙语译文）。
-- [ ] 改造 `src/helpers/Text.ts`（去 `any`、3 处 `throw` 改 `new Error(...)`）。
+- [x] 新建 `utils/vite/inlineConstantMaps.ts` 并在 `vite.config.ts` 挂载 `inlineConstantMapsPlugin(srcDir)`。
+- [x] 改造 `src/appSessions/LangStore.ts`（增加 `loadedLanguages`、`loadingLanguageType`、`markLanguageLoaded`、`setLoadingLanguageType`）。
+- [x] 改造 `src/lang/CommonText.ts`（3 份 `?url&no-inline` 导入、单飞加载、后台副语预拉、`init(initialLang)`、`resetForTest`）。
+- [x] 改造 `src/lang/Utils.ts`（原生语言名兜底、`getText` 回退、`changeLanguageType` 异步 + latest-wins + 失败 Toast、`getErrorText` 三语回退链、`init`、`resetForTest`）。
+- [x] 改造 `src/appSessions/AppCore.ts`（默认 `initLangText` 传主语种 + `resetForTest` 复位 `Lang_Utils`）与 2 个面板（`UserLoginBackgroundPanel.ts:333`、`UserMiscSettingsPanel.ts:121` 加 `void`）。
+- [x] 全量更新 `src/lang/ErrorText.ts`（收紧 3 元组、修正注册 `0001`/`0004`、补 `Common_RequestTooFrequent_0001`、补齐全部 196 条西班牙语译文）。
+- [x] 改造 `src/helpers/Text.ts`（去 `any`、3 处 `throw` 改 `new Error(...)`）。
 
 ### Phase 3：测试、守卫、文档同步与静态构建校验
-- [ ] 新建 `tests/constant-map-inlining.test.mjs` 与 `tests/lang-split-and-error-text.test.mjs`。
-- [ ] 适配第 6.3 节全部 7 个既有测试文件（视需要新增 `tests/helpers/load-common-text.mjs` 复用）。
-- [ ] 同步更新 `AGENTS.md` 与 `.agents/skills/tinywars-proto-config-pipeline/SKILL.md` 中关于 `CommonText.{0,1,2}.json` 与构建期常量内联的说明。
-- [ ] 运行 `npm run check`（`tsc --noEmit`）、全量 `npm test`、`npm run build`。
-- [ ] 记录 `dist/assets/core-*.js` 与 `CommonText.{0,1,2}.-*.json` 体积对比（对照基线：`core-*.js` **5,839.2 KB raw / 827.9 KB gz**、`CommonText-*.json` **1,164.9 KB raw / 266.2 KB gz**），确认零残余枚举对象键；如运行了本地临时检查脚本则清理。
+- [x] 新建 `tests/constant-map-inlining.test.mjs` 与 `tests/lang-split-and-error-text.test.mjs`。
+- [x] 适配第 6.3 节全部 7 个既有测试文件（视需要新增 `tests/helpers/load-common-text.mjs` 复用）。
+- [x] 同步更新 `AGENTS.md` 与 `.agents/skills/tinywars-proto-config-pipeline/SKILL.md` 中关于 `CommonText.{0,1,2}.json` 与构建期常量内联的说明。
+- [x] 运行 `npm run check`（`tsc --noEmit`）、全量 `npm test`、`npm run build`。
+- [x] 记录 `dist/assets/core-*.js` 与 `CommonText.{0,1,2}.-*.json` 体积对比（对照基线：`core-*.js` **5,839.2 KB raw / 827.9 KB gz**、`CommonText-*.json` **1,164.9 KB raw / 266.2 KB gz**），确认零残余枚举对象键；如运行了本地临时检查脚本则清理。
 
 ### Phase 4：本地 Vite + `chrome-devtools-local` 真实 Chrome 四场景 E2E 验收
 1. **首屏单语阻塞加载 + 副语后台预拉**：清理缓存并以中文/英文分别冷启动，检查 Network 面板首屏仅阻塞请求当前语种 `CommonText.{0|1}.*.json`（~80–84 KB gz），主语种就绪进入登录页后自动在后台静默拉取副语种，**不请求**第 3 语种 `CommonText.2.*.json`。
@@ -490,14 +490,21 @@ export function getErrorText(code: Utils_ServerErrorCode.ServerErrorCode | Utils
 
 ---
 
-## 8. Phase 3 验收结果记录（待实施后填写）
+## 8. Phase 3 验收结果记录（2026-12-29）
 
-- `npm run check`：待填写
-- `npm test`（含新增 2 套测试与适配 7 套测试）：待填写
-- `npm run build` 与产物对比：
-  - `core-*.js`：基线 `5,839.2 KB raw / 827.9 KB gz` → 实施后：`待填写`（预计约 `-1,169 KB raw / -171 KB gz`）
-  - `CommonText` 首屏主语种：基线 `1,164.9 KB raw / 266.2 KB gz` → 实施后：`待填写`（预计 `80–91 KB gz`）
-  - 零残余键断言（`ServerDisconnect0001` / `BwWar_BaseInit_00` / `A0000:`）：待填写
+- **前序基线提交**：
+  - `TinyWarsExternals`（`refactor_for_ui`）：`a62d5bd6e`（Phase 1：发布期校验与按语种拆包输出）
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`030146c3`（Phase 1：切换为 `CommonText.{0,1,2}.json` 并删除旧单体）、`b6102844`（Phase 2：构建期 AST 常量内联插件、异步单语加载、`ErrorText` 三语补齐与 `Helpers_Text.format` 加固）
+- **`npm run check`（`tsc --noEmit`）**：exit `0`（`0` 错误）。
+- **`npm test`（`node --experimental-vm-modules --test tests/*.test.mjs`，含 `dist/` 产物校验）**：exit `0`，**902 / 902** 通过（`0` 失败，`0` 取消，`0` 跳过，`0` todo，`148.44s`）；含新增 `tests/constant-map-inlining.test.mjs`（**6 / 6**，扫描 `src/**/*.{ts,tsx}` `10,466` 处替换 / `0` 违规 + `dist/` 产物零残余断言）、`tests/lang-split-and-error-text.test.mjs`（**8 / 8**，含 `2,951` 键与 `292` 条 `F*` 占位符校验、`196` 条 `ErrorText` 三语与回退链、`Helpers_Text.format` 全量断言）及已适配的全部 7 个既有测试文件（共享 `tests/helpers/load-common-text.mjs`）。
+- **`npm run testEgretCircleRef`**：exit `0`，**7 / 7** 通过（`0` 失败，`0` 跳过，`29.84s`）。
+- **`npm run build`（`tsc && vite build`）与产物对比**（exit `0`，`3237` 模块，built in `2.16s`；其余 chunk：`rolldown-runtime-XKyaHtl9.js` `0.7 KB raw / 0.4 KB gz`、`index-Cy8tmg_o.js` `3.0 KB raw / 1.4 KB gz`、`board-CAqJY8Ln.js` `456.2 KB raw / 121.4 KB gz`、`legacy-BmrqRFPY.js` `2,607.3 KB raw / 383.7 KB gz`；体积均以 `bytes / 1024` + Node `zlib.gzipSync` 实测，并附 Vite 十进制 reporter 输出）：
+  - `core-*.js`（`core-DbZ-MRta.js`）：基线 `5,839.2 KB raw / 827.9 KB gz` → 实施后：`4,624.5 KB raw / 653.5 KB gz`（`4,735,497 B` raw / `669,216 B` `gzipSync`；`-1,214.7 KB raw / -174.4 KB gz`，约 `-20.8% raw / -21.1% gz`；Vite reporter 显示 `4,735.49 kB │ gzip: 672.20 kB`）。
+  - `CommonText` 首屏主语种：基线 `1,164.9 KB raw / 266.2 KB gz` → 实施后（已确认无单体 `CommonText-*.json`）：
+    - `CommonText.0-p6WwAco7.json`（zh）：`361.8 KB raw / 83.3 KB gz`（`370,510 B` / `85,273 B`，`-68.9% raw / -68.7% gz`）
+    - `CommonText.1-DFvE5CBc.json`（en）：`394.5 KB raw / 79.9 KB gz`（`403,963 B` / `81,862 B`，`-66.1% raw / -70.0% gz`）
+    - `CommonText.2-CIJNWnW2.json`（es）：`441.0 KB raw / 90.6 KB gz`（`451,595 B` / `92,729 B`，`-62.1% raw / -66.0% gz`）
+  - 零残余键断言（`ServerDisconnect0001` / `BwWar_BaseInit_00` / `A0000:`）：全部 `false`（通过）。
 
 ---
 

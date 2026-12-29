@@ -387,6 +387,24 @@ test('Networks_Manager transitions to disconnected on error when auto-reconnect 
   }
 })
 
+function createDeferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function flushMicrotasks(count = 6) {
+  let p = Promise.resolve()
+  for (let i = 0; i < count; ++i) {
+    p = p.then(() => undefined)
+  }
+  return p
+}
+
 test('AppSessions_LangStore maintains frozen snapshots, skips no-op writes, and resets cleanly', async () => {
   const load = await loadInternalModules()
   const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
@@ -395,8 +413,11 @@ test('AppSessions_LangStore maintains frozen snapshots, skips no-op writes, and 
   langStore.reset()
   const s0 = langStore.getSnapshot()
   assert.equal(Object.isFrozen(s0), true)
+  assert.equal(Object.isFrozen(s0.loadedLanguages), true)
   assert.equal(s0.languageType, langConstants.LanguageType.Chinese)
   assert.equal(s0.isTextLoaded, false)
+  assert.deepEqual(Array.from(s0.loadedLanguages), [])
+  assert.equal(s0.loadingLanguageType, null)
   assert.equal(s0.revision, 0)
 
   const seen = []
@@ -404,32 +425,55 @@ test('AppSessions_LangStore maintains frozen snapshots, skips no-op writes, and 
 
   assert.equal(langStore.setLanguageType(langConstants.LanguageType.Chinese), s0)
   assert.equal(langStore.setTextLoaded(false), s0)
+  assert.equal(langStore.setLoadingLanguageType(null), s0)
   assert.equal(seen.length, 0)
 
   const s1 = langStore.setLanguageType(langConstants.LanguageType.English)
   assert.equal(Object.isFrozen(s1), true)
   assert.equal(s1.languageType, langConstants.LanguageType.English)
   assert.equal(s1.isTextLoaded, false)
+  assert.deepEqual(Array.from(s1.loadedLanguages), [])
+  assert.equal(s1.loadingLanguageType, null)
   assert.equal(s1.revision, 1)
   assert.equal(seen.length, 1)
 
   assert.equal(langStore.setLanguageType(langConstants.LanguageType.English), s1)
   assert.equal(seen.length, 1)
 
-  const s2 = langStore.setTextLoaded(true)
-  assert.equal(s2.languageType, langConstants.LanguageType.English)
-  assert.equal(s2.isTextLoaded, true)
+  const s2 = langStore.setLoadingLanguageType(langConstants.LanguageType.Spanish)
+  assert.equal(s2.loadingLanguageType, langConstants.LanguageType.Spanish)
   assert.equal(s2.revision, 2)
   assert.equal(seen.length, 2)
-
-  assert.equal(langStore.setTextLoaded(true), s2)
+  assert.equal(langStore.setLoadingLanguageType(langConstants.LanguageType.Spanish), s2)
   assert.equal(seen.length, 2)
 
-  unsub()
-  unsub()
-  const s3 = langStore.setLanguageType(langConstants.LanguageType.Spanish)
+  const s3 = langStore.markLanguageLoaded(langConstants.LanguageType.English)
+  assert.equal(s3.isTextLoaded, true)
+  assert.equal(Object.isFrozen(s3.loadedLanguages), true)
+  assert.deepEqual(Array.from(s3.loadedLanguages), [langConstants.LanguageType.English])
+  assert.equal(s3.loadingLanguageType, langConstants.LanguageType.Spanish)
   assert.equal(s3.revision, 3)
-  assert.equal(seen.length, 2)
+  assert.equal(seen.length, 3)
+  assert.equal(langStore.markLanguageLoaded(langConstants.LanguageType.English), s3)
+  assert.equal(langStore.setTextLoaded(true), s3)
+  assert.equal(seen.length, 3)
+
+  const s4 = langStore.markLanguageLoaded(langConstants.LanguageType.Chinese)
+  assert.equal(Object.isFrozen(s4.loadedLanguages), true)
+  assert.deepEqual(Array.from(s4.loadedLanguages), [langConstants.LanguageType.Chinese, langConstants.LanguageType.English])
+  assert.equal(s4.revision, 4)
+  assert.equal(seen.length, 4)
+
+  const s5 = langStore.setLoadingLanguageType(null)
+  assert.equal(s5.loadingLanguageType, null)
+  assert.equal(s5.revision, 5)
+  assert.equal(seen.length, 5)
+
+  unsub()
+  unsub()
+  const s6 = langStore.setLanguageType(langConstants.LanguageType.Spanish)
+  assert.equal(s6.revision, 6)
+  assert.equal(seen.length, 5)
 
   let calledAfterReset = false
   langStore.subscribe(() => { calledAfterReset = true })
@@ -440,46 +484,79 @@ test('AppSessions_LangStore maintains frozen snapshots, skips no-op writes, and 
   langStore.reset()
 })
 
-test('Lang_CommonText.init() sets LangStore.isTextLoaded only after successful fetch and allows retry on failure', async () => {
+test('Lang_CommonText.init() sets LangStore.isTextLoaded only after successful fetch, allows retry on failure, and prefetches secondary locale', async () => {
   let shouldFail = true
+  const fetchedUrls = []
+  const secondaryDeferred = createDeferred()
+  const localePayloads = {
+    0: { '0': '中文' },
+    1: { '0': 'English' },
+    2: { '0': 'Español' },
+  }
   const load = await loadInternalModules({
-    fetch: async () => {
+    fetch: async url => {
+      const urlStr = String(url)
+      fetchedUrls.push(urlStr)
+      const match = /CommonText\.([012])\.json/.exec(urlStr)
+      if (!match) {
+        return { ok: false, status: 404, json: async () => ({}) }
+      }
+      const lang = Number(match[1])
       if (shouldFail) {
         return { ok: false, status: 500, json: async () => ({}) }
+      }
+      if (lang === 1) {
+        await secondaryDeferred.promise
       }
       return {
         ok: true,
         status: 200,
-        json: async () => ({
-          0: ['中文', 'English', 'Español'],
-        }),
+        json: async () => localePayloads[lang],
       }
     },
   })
 
   const langCommonText = await load(path.join(srcDir, 'lang', 'CommonText.ts'))
   const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
+  const langConstants = await load(path.join(srcDir, 'lang', 'Constants.ts'))
 
   const seen = []
-  const unsub = langStore.subscribe(snap => seen.push(snap.isTextLoaded))
+  const unsub = langStore.subscribe(snap => seen.push({ isTextLoaded: snap.isTextLoaded, loadedLanguages: Array.from(snap.loadedLanguages) }))
 
   try {
-    await assert.rejects(() => langCommonText.init(), /HTTP 500/)
+    await assert.rejects(() => langCommonText.init(langConstants.LanguageType.Chinese), /HTTP 500/)
     assert.equal(langStore.getSnapshot().isTextLoaded, false)
+    assert.deepEqual(Array.from(langStore.getSnapshot().loadedLanguages), [])
     assert.equal(langStore.getSnapshot().revision, 0)
     assert.deepEqual(seen, [])
 
     shouldFail = false
-    await langCommonText.init()
+    await langCommonText.init(langConstants.LanguageType.Chinese)
     assert.equal(langStore.getSnapshot().isTextLoaded, true)
+    assert.deepEqual(Array.from(langStore.getSnapshot().loadedLanguages), [0])
     assert.equal(langStore.getSnapshot().revision, 1)
-    assert.deepEqual(langCommonText.CommonText[0], ['中文', 'English', 'Español'])
-    assert.deepEqual(seen, [true])
+    assert.equal(langCommonText.CommonText[0][0], '中文')
+    assert.equal(langCommonText.isLanguageLoaded(0), true)
+    assert.equal(langCommonText.isLanguageLoaded(1), false)
+    assert.deepEqual(seen, [{ isTextLoaded: true, loadedLanguages: [0] }])
 
-    // Cached _initPromise does not re-trigger notification.
-    await langCommonText.init()
+    // Cached primary language does not re-fetch or re-trigger notification while secondary is pending.
+    const fetchesBeforeRepeat = fetchedUrls.length
+    await langCommonText.init(langConstants.LanguageType.Chinese)
+    assert.equal(fetchedUrls.length, fetchesBeforeRepeat)
     assert.equal(langStore.getSnapshot().revision, 1)
-    assert.deepEqual(seen, [true])
+    assert.deepEqual(seen, [{ isTextLoaded: true, loadedLanguages: [0] }])
+
+    secondaryDeferred.resolve()
+    await flushMicrotasks()
+    assert.deepEqual(Array.from(langStore.getSnapshot().loadedLanguages), [0, 1])
+    assert.equal(langCommonText.CommonText[0][1], 'English')
+    assert.equal(langCommonText.isLanguageLoaded(1), true)
+    assert.equal(langStore.getSnapshot().revision, 2)
+    assert.deepEqual(seen, [
+      { isTextLoaded: true, loadedLanguages: [0] },
+      { isTextLoaded: true, loadedLanguages: [0, 1] },
+    ])
   } finally {
     unsub()
   }
@@ -487,23 +564,49 @@ test('Lang_CommonText.init() sets LangStore.isTextLoaded only after successful f
 
 test('Lang_Utils.init(), setCurrentLanguageType(), and changeLanguageType() synchronize LangStore, storage, and LanguageChanged event', async () => {
   const { map, storage } = createMemoryStorage()
+  const localePayloads = {
+    0: { '0': '中文' },
+    1: { '0': 'English' },
+    2: { '0': 'Español' },
+  }
+  const fetchedLangs = []
   const load = await loadInternalModules({
     window: { URL, Number, GAME_VERSION: 'Test', localStorage: storage },
     localStorage: undefined,
+    fetch: async url => {
+      const match = /CommonText\.([012])\.json/.exec(String(url))
+      if (!match) {
+        return { ok: false, status: 404, json: async () => ({}) }
+      }
+      const lang = Number(match[1])
+      fetchedLangs.push(lang)
+      return {
+        ok: true,
+        status: 200,
+        json: async () => localePayloads[lang],
+      }
+    },
   })
 
+  const langCommonText = await load(path.join(srcDir, 'lang', 'CommonText.ts'))
   const langUtils = await load(path.join(srcDir, 'lang', 'Utils.ts'))
   const langStore = await load(path.join(srcDir, 'appSessions', 'LangStore.ts'))
   const langConstants = await load(path.join(srcDir, 'lang', 'Constants.ts'))
   const localStorageModule = await load(path.join(srcDir, 'localData', 'Storage.ts'))
   const dispatcher = await load(path.join(srcDir, 'notifications', 'Dispatcher.ts'))
 
+  // Pre-load Chinese and English so Lang_Utils.init() (persisted Spanish -> secondary English) has no background fetch race.
+  await langCommonText.ensureLanguageLoaded(langConstants.LanguageType.Chinese)
+  await langCommonText.ensureLanguageLoaded(langConstants.LanguageType.English)
+  const revAfterPreload = langStore.getSnapshot().revision
+  assert.deepEqual(Array.from(langStore.getSnapshot().loadedLanguages), [0, 1])
+
   // Seed persisted language before Lang_Utils.init().
   localStorageModule.setLanguageType(langConstants.LanguageType.Spanish)
   langUtils.init()
   assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.Spanish)
   assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.Spanish)
-  assert.equal(langStore.getSnapshot().revision, 1)
+  assert.equal(langStore.getSnapshot().revision, revAfterPreload + 1)
 
   const storeEvents = []
   const notifySnapshots = []
@@ -516,28 +619,46 @@ test('Lang_Utils.init(), setCurrentLanguageType(), and changeLanguageType() sync
     langUtils.setCurrentLanguageType(langConstants.LanguageType.Chinese)
     assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.Chinese)
     assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.Chinese)
-    assert.equal(langStore.getSnapshot().revision, 2)
+    assert.equal(langStore.getSnapshot().revision, revAfterPreload + 2)
     assert.equal(storeEvents.length, 1)
     assert.equal(notifySnapshots.length, 0)
 
     // changeLanguageType with same language short-circuits (no store bump, no storage write, no dispatch).
     const storageBefore = map.get('TinyWarsStorage_Test_LanguageType')
-    langUtils.changeLanguageType(langConstants.LanguageType.Chinese)
-    assert.equal(langStore.getSnapshot().revision, 2)
+    assert.equal(await langUtils.changeLanguageType(langConstants.LanguageType.Chinese), true)
+    assert.equal(langStore.getSnapshot().revision, revAfterPreload + 2)
     assert.equal(map.get('TinyWarsStorage_Test_LanguageType'), storageBefore)
     assert.equal(storeEvents.length, 1)
     assert.equal(notifySnapshots.length, 0)
 
-    // changeLanguageType with different language updates memory, LangStore, storage, and dispatches once.
-    langUtils.changeLanguageType(langConstants.LanguageType.English)
+    // changeLanguageType with already-loaded language updates memory, LangStore, storage, and dispatches once.
+    assert.equal(await langUtils.changeLanguageType(langConstants.LanguageType.English), true)
     assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.English)
     assert.equal(localStorageModule.getLanguageType(), langConstants.LanguageType.English)
     assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.English)
-    assert.equal(langStore.getSnapshot().revision, 3)
+    assert.equal(langStore.getSnapshot().revision, revAfterPreload + 3)
     assert.equal(storeEvents.length, 2)
     assert.equal(notifySnapshots.length, 1)
     assert.equal(notifySnapshots[0].languageType, langConstants.LanguageType.English)
-    assert.equal(notifySnapshots[0].revision, 3)
+    assert.equal(notifySnapshots[0].revision, revAfterPreload + 3)
+
+    // changeLanguageType with unloaded Spanish fetches CommonText.2.json, transitions loadingLanguageType, and commits atomically.
+    const eventsBeforeSpanish = storeEvents.length
+    const dispatchesBeforeSpanish = notifySnapshots.length
+    const fetchesBeforeSpanish = fetchedLangs.length
+    assert.equal(await langUtils.changeLanguageType(langConstants.LanguageType.Spanish), true)
+    assert.deepEqual(fetchedLangs.slice(fetchesBeforeSpanish), [2])
+    assert.equal(langUtils.getCurrentLanguageType(), langConstants.LanguageType.Spanish)
+    assert.equal(localStorageModule.getLanguageType(), langConstants.LanguageType.Spanish)
+    assert.equal(langStore.getSnapshot().languageType, langConstants.LanguageType.Spanish)
+    assert.equal(langStore.getSnapshot().loadingLanguageType, null)
+    assert.deepEqual(Array.from(langStore.getSnapshot().loadedLanguages), [0, 1, 2])
+    assert.deepEqual(
+      storeEvents.slice(eventsBeforeSpanish).map(s => s.loadingLanguageType),
+      [langConstants.LanguageType.Spanish, langConstants.LanguageType.Spanish, null, null],
+    )
+    assert.equal(notifySnapshots.length, dispatchesBeforeSpanish + 1)
+    assert.equal(notifySnapshots[notifySnapshots.length - 1].languageType, langConstants.LanguageType.Spanish)
   } finally {
     unsubStore()
     dispatcher.removeEventListener('LanguageChanged', onLanguageChanged)
