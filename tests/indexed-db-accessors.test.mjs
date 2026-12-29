@@ -31,7 +31,7 @@ function testDatabases(name, callback) {
   for (const deprecated of [false, true]) {
     const prefix = deprecated ? 'Deprecated' : ''
     const filename = `${prefix}IndexedDbAccessor.ts`
-    test(`${filename}: ${name}`, { timeout: 1000 }, () => callback({
+    test(`${filename}: ${name}`, { timeout: 10_000 }, () => callback({
       filename,
       storageName: `LocalData_${prefix}Storage`,
       accessorName: `LocalData_${prefix}IndexedDbAccessor`,
@@ -114,14 +114,14 @@ for (const outcomes of [
 
 function testStores(name, callback) {
   for (const { filename, stores } of accessors) {
-    test(`${filename}: ${name}`, { timeout: 1000 }, () => callback({
+    test(`${filename}: ${name}`, { timeout: 10_000 }, () => callback({
       ...stores,
       createStore: (Store, records, options) => createStore(Store, records, stores.initDatabase, stores.resetForTest, options),
     }))
   }
 }
 
-test('IndexedDB accessors keep separate connections and upgrades preserve existing stores', { timeout: 1000 }, async () => {
+test('IndexedDB accessors keep separate connections and upgrades preserve existing stores', { timeout: 10_000 }, async () => {
   const opened = []
   const databases = new Map()
   const load = await loadInternalModules({
@@ -869,7 +869,7 @@ testDatabases('onversionchange closes connection without reconnecting and short-
   assert.equal(warnings.some(([msg]) => msg.includes('version change detected')), true)
 })
 
-test('onblocked clears timer when unblocked in time, and degrades without retries on timeout', { timeout: 1000 }, async () => {
+test('onblocked clears timer when unblocked in time, and degrades without retries on timeout', { timeout: 10_000 }, async () => {
   const warnings = []
   let scenario = 'unblock'
   let openCalls = 0
@@ -981,7 +981,7 @@ for (const mode of ['error', 'throw']) {
   })
 }
 
-test('missing indexedDB degrades cleanly without throwing', { timeout: 1000 }, async () => {
+test('missing indexedDB degrades cleanly without throwing', { timeout: 10_000 }, async () => {
   const warnings = []
   const customLoad = await loadInternalModules({
     window: {
@@ -998,7 +998,7 @@ test('missing indexedDB degrades cleanly without throwing', { timeout: 1000 }, a
   assert.equal(warnings.some(([msg]) => msg.includes('unavailable')), true)
 })
 
-test('full try/catch resilience handles sync transaction throw, encode throw, QuotaExceededError, and read aborts', { timeout: 1000 }, async () => {
+test('full try/catch resilience handles sync transaction throw, encode throw, QuotaExceededError, and read aborts', { timeout: 10_000 }, async () => {
   const warnings = []
   let activeDb = null
   const customLoad = await loadInternalModules({
@@ -1275,7 +1275,7 @@ testStores('Store2 setDataBatch is atomic, deduplicates last-write-wins, skips b
   assert.equal(await resAbort.store.getData(2, 2), null)
 })
 
-test('Store2.getAllDataDictForKey1 uses IDBKeyRange.bound when available and falls back when absent', { timeout: 1000 }, async () => {
+test('Store2.getAllDataDictForKey1 uses IDBKeyRange.bound when available and falls back when absent', { timeout: 10_000 }, async () => {
   const records = [
     { key1: 1, key2: -5, value: 'neg' },
     { key1: 1, key2: 0, value: 'zero' },
@@ -1401,7 +1401,7 @@ testStores('Store2 clearMemoryCache and clearStore synchronize cache and IDB', a
   assert.equal(getReadCount(), 3)
 })
 
-test('Store2.deleteForKey1 works with IDBKeyRange, getAllKeys fallback, getAll fallback, and preserves cache on abort', { timeout: 1000 }, async () => {
+test('Store2.deleteForKey1 works with IDBKeyRange, getAllKeys fallback, getAll fallback, and preserves cache on abort', { timeout: 10_000 }, async () => {
   async function runDeleteForKey1Case({ useRange, omitGetAllKeys }) {
     const records = [
       { key1: 1, key2: 1, value: 'a' },

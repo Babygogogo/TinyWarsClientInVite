@@ -441,15 +441,22 @@ export async function updateOnMsgReplayGetAllInfoVersions(data: ReplayGetAllInfo
 }
 
 export async function updateOnMsgReplayGetReplayInfoArray(data: ReplayGetReplayInfoArrayResponse): Promise<void> {
-    const promiseArray: Promise<void>[] = [];
+    const entries: Array<readonly [number, ReplayInfo]> = [];
     for (const encodedData of data.getEncodedReplayInfoArray()) {
         const replayInfo = ReplayInfo.decode(encodedData);
         const replayId   = replayInfo.getReplayId();
         if (replayId != null) {
-            promiseArray.push(setReplayInfo(replayId, replayInfo));
+            _replayInfoController.setData(replayId, replayInfo, { persist : false });
+            entries.push([replayId, replayInfo]);
         }
     }
-    await Promise.all(promiseArray);
+    if (entries.length > 0) {
+        try {
+            await LocalData_Storage.StoreMpmFullReplayInfo.setDataBatch(entries);
+        } catch (error) {
+            Logger.warn("RwModel.updateOnMsgReplayGetReplayInfoArray() failed to persist batch.", error);
+        }
+    }
 }
 
 export function updateOnMsgReplayGetInfoVersion(data: ReplayGetInfoVersionResponse): Promise<void> {

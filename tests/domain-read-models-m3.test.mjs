@@ -34,6 +34,7 @@ function createMemoryStore1() {
     map,
     readCalls: 0,
     writeCalls: 0,
+    batchWriteCalls: 0,
     async getData(key) {
       ++this.readCalls
       return map.has(key) ? map.get(key) : null
@@ -44,6 +45,20 @@ function createMemoryStore1() {
         map.delete(key)
       } else {
         map.set(key, value)
+      }
+    },
+    async setDataBatch(entries) {
+      if (entries.length === 0) {
+        return
+      }
+      ++this.writeCalls
+      ++this.batchWriteCalls
+      for (const [key, value] of entries) {
+        if (value == null) {
+          map.delete(key)
+        } else {
+          map.set(key, value)
+        }
       }
     },
     async getAllDataDict() {
@@ -442,9 +457,10 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   })
 
   const briefArrayDeferreds = []
+  const warnings = []
   const internal = {
     ...createMockRpcEnv(),
-    Logger: { warn: () => {} },
+    Logger: { warn: (...args) => warnings.push(args) },
     Timer_TimerModel: { getServerTimestamp: () => 200 },
     Utils_ClientErrorCode: { ClientErrorCode: {} },
     Users_Model: { getIsSelfMapCommittee: () => isCommittee },
@@ -547,8 +563,29 @@ test('NormalMapModel: immutable Set updates, layered IDB SWR/fresh hits, batch h
   await batchPromise
   assert.equal(model.BriefDataResource.getSnapshot(2).status, 'ready')
   assert.equal(model.BriefDataResource.getSnapshot(2).data.getDataVersion(), 6)
+  // Catalog batch persistence writes the entire chunk in a single setDataBatch call.
   assert.equal(briefStore.writeCalls, 1)
+  assert.equal(briefStore.batchWriteCalls, 1)
   assert.deepEqual([...model.EnabledNormalMapIdSetResource.getSnapshot(null).data], [1, 2])
+
+  // Empty batch triggers zero additional batch writes; setDataBatch rejection logs warning and still hydrates memory.
+  await model.updateOnMsgNormalMapGetBriefDataArray({ getEncodedBriefDataArray: () => [] })
+  assert.equal(briefStore.batchWriteCalls, 1)
+  const origBriefSetDataBatch = briefStore.setDataBatch
+  const briefBatchErr = new Error('brief setDataBatch boom')
+  briefStore.setDataBatch = async () => { throw briefBatchErr }
+  try {
+    await model.updateOnMsgNormalMapGetBriefDataArray({
+      getEncodedBriefDataArray: () => [{ id: 78, dataVersion: 4, modifiedTime: 400, schemaVersion: 1 }],
+    })
+    assert.equal(model.BriefDataResource.getSnapshot(78).status, 'ready')
+    assert.equal(model.BriefDataResource.getSnapshot(78).data.getDataVersion(), 4)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0][0], /updateOnMsgNormalMapGetBriefDataArray/)
+    assert.equal(warnings[0][1], briefBatchErr)
+  } finally {
+    briefStore.setDataBatch = origBriefSetDataBatch
+  }
 
   // Copy isolation on getEnabledNormalMapIdSet
   const setCopy = await model.getEnabledNormalMapIdSet()
@@ -898,9 +935,10 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   })
 
   const replayInfoArrayDeferreds = []
+  const warnings = []
   const internal = {
     ...createMockRpcEnv(),
-    Logger: { warn: () => {} },
+    Logger: { warn: (...args) => warnings.push(args) },
     Timer_TimerModel: { getServerTimestamp: () => 500 },
     GameConfigs_Provider: {},
     Helpers_ProtoSchema_WarSerialization_SerialWar: {},
@@ -978,7 +1016,28 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   await batchPromise
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).status, 'ready')
   assert.equal(rw.ReplayInfoResource.getSnapshot(2).data.getInfoVersion(), 2)
+  // Catalog batch persistence writes the entire chunk in a single setDataBatch call.
   assert.equal(infoStore.writeCalls, 1)
+  assert.equal(infoStore.batchWriteCalls, 1)
+
+  // Empty batch triggers zero additional batch writes; setDataBatch rejection logs warning and still hydrates memory.
+  await rw.updateOnMsgReplayGetReplayInfoArray({ getEncodedReplayInfoArray: () => [] })
+  assert.equal(infoStore.batchWriteCalls, 1)
+  const origInfoSetDataBatch = infoStore.setDataBatch
+  const infoBatchErr = new Error('replay setDataBatch boom')
+  infoStore.setDataBatch = async () => { throw infoBatchErr }
+  try {
+    await rw.updateOnMsgReplayGetReplayInfoArray({
+      getEncodedReplayInfoArray: () => [{ id: 78, version: 4 }],
+    })
+    assert.equal(rw.ReplayInfoResource.getSnapshot(78).status, 'ready')
+    assert.equal(rw.ReplayInfoResource.getSnapshot(78).data.getInfoVersion(), 4)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0][0], /updateOnMsgReplayGetReplayInfoArray/)
+    assert.equal(warnings[0][1], infoBatchErr)
+  } finally {
+    infoStore.setDataBatch = origInfoSetDataBatch
+  }
 
   // addReplayId immutability fix via updateOnMsgReplayGetInfoVersion
   const prevSet = rw.ReplayIdSetResource.getSnapshot(null).data

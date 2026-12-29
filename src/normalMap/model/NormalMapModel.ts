@@ -12,6 +12,7 @@ import {
     Maps_Constants,
     Lobby_BadgeController,
     LocalData_Storage,
+    Logger,
     Networks_Manager,
     type AuxiliaryTypes_MapFilter,
     type AuxiliaryTypes_AuxiliaryTypes,
@@ -469,15 +470,22 @@ export async function updateOnMsgNormalMapGetAllEnabledBriefDataVersions(data: N
 }
 
 export async function updateOnMsgNormalMapGetBriefDataArray(data: NormalMapGetBriefDataArrayResponse): Promise<void> {
-    const promiseArray: Promise<void>[] = [];
+    const entries: Array<readonly [number, NormalMapBriefData]> = [];
     for (const encodedData of data.getEncodedBriefDataArray()) {
         const briefData   = NormalMapBriefData.decode(encodedData);
         const normalMapId = briefData.getNormalMapExtraData()?.getNormalMapId();
         if (normalMapId != null) {
-            promiseArray.push(setBriefData(normalMapId, briefData));
+            _briefDataController.setData(normalMapId, briefData, { persist : false });
+            entries.push([normalMapId, briefData]);
         }
     }
-    await Promise.all(promiseArray);
+    if (entries.length > 0) {
+        try {
+            await LocalData_Storage.StoreNormalMapBriefData.setDataBatch(entries);
+        } catch (error) {
+            Logger.warn("NormalMapModel.updateOnMsgNormalMapGetBriefDataArray() failed to persist batch.", error);
+        }
+    }
 }
 
 export async function updateOnMsgNormalMapGetBriefDataVersion(data: NormalMapGetBriefDataVersionResponse): Promise<void> {

@@ -60,17 +60,30 @@ function readFrame(frame) {
 function createMemoryStore1() {
   const map = new Map()
   const writes = []
+  const singleWrites = []
+  const batchWrites = []
   return {
     map,
     writes,
+    singleWrites,
+    batchWrites,
     async getData(key) {
       await Promise.resolve()
       return map.get(key) ?? null
     },
     async setData(key, value) {
+      singleWrites.push([key, value])
       writes.push([key, value])
       if (value == null) map.delete(key)
       else map.set(key, value)
+    },
+    async setDataBatch(entries) {
+      batchWrites.push(entries.map(([key, value]) => [key, value]))
+      for (const [key, value] of entries) {
+        writes.push([key, value])
+        if (value == null) map.delete(key)
+        else map.set(key, value)
+      }
     },
     async getAllDataDict() {
       await Promise.resolve()
@@ -132,18 +145,22 @@ async function createEnv() {
   const savedBrief = {
     getData: origBriefStore.getData,
     setData: origBriefStore.setData,
+    setDataBatch: origBriefStore.setDataBatch,
     getAllDataDict: origBriefStore.getAllDataDict,
   }
   const savedReplay = {
     getData: origReplayStore.getData,
     setData: origReplayStore.setData,
+    setDataBatch: origReplayStore.setDataBatch,
     getAllDataDict: origReplayStore.getAllDataDict,
   }
   origBriefStore.getData = briefStore.getData.bind(briefStore)
   origBriefStore.setData = briefStore.setData.bind(briefStore)
+  origBriefStore.setDataBatch = briefStore.setDataBatch.bind(briefStore)
   origBriefStore.getAllDataDict = briefStore.getAllDataDict.bind(briefStore)
   origReplayStore.getData = replayStore.getData.bind(replayStore)
   origReplayStore.setData = replayStore.setData.bind(replayStore)
+  origReplayStore.setDataBatch = replayStore.setDataBatch.bind(replayStore)
   origReplayStore.getAllDataDict = replayStore.getAllDataDict.bind(replayStore)
 
   function decodeSent() {
@@ -231,9 +248,11 @@ async function createEnv() {
     cleanup() {
       origBriefStore.getData = savedBrief.getData
       origBriefStore.setData = savedBrief.setData
+      origBriefStore.setDataBatch = savedBrief.setDataBatch
       origBriefStore.getAllDataDict = savedBrief.getAllDataDict
       origReplayStore.getData = savedReplay.getData
       origReplayStore.setData = savedReplay.setData
+      origReplayStore.setDataBatch = savedReplay.setDataBatch
       origReplayStore.getAllDataDict = savedReplay.getAllDataDict
       internal.AppSessions_AppCore.resetForTest()
     },
@@ -294,6 +313,9 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     await flushMicrotasks()
 
     assert.equal(env.briefStore.writes.length, 199, 'batch 1 must persist immediately before batch 2')
+    assert.equal(env.briefStore.batchWrites.length, 1, 'batch 1 must use a single setDataBatch call')
+    assert.equal(env.briefStore.batchWrites[0].length, 199)
+    assert.equal(env.briefStore.singleWrites.length, 0)
     sentMaps = env.decodeSent().filter(f => f.name === 'MsgNormalMapGetBriefDataArray')
     assert.equal(sentMaps.length, 2)
     assert.equal(sentMaps[1].c.getNormalMapIdArray().length, 200)
@@ -310,6 +332,8 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     await flushMicrotasks()
 
     assert.equal(env.briefStore.writes.length, 399, 'batch 2 must persist immediately before batch 3')
+    assert.equal(env.briefStore.batchWrites.length, 2, 'batch 2 must use a single setDataBatch call')
+    assert.equal(env.briefStore.batchWrites[1].length, 200)
     sentMaps = env.decodeSent().filter(f => f.name === 'MsgNormalMapGetBriefDataArray')
     assert.equal(sentMaps.length, 3)
     assert.equal(sentMaps[2].c.getNormalMapIdArray().length, 50)
@@ -326,6 +350,9 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     const mapRes = await mapSyncPromise
     assert.equal(mapRes.ok, true)
     assert.equal(env.briefStore.writes.length, 449)
+    assert.equal(env.briefStore.batchWrites.length, 3, '3 batches must trigger exactly 3 setDataBatch calls')
+    assert.deepEqual(env.briefStore.batchWrites.map(b => b.length), [199, 200, 50])
+    assert.equal(env.briefStore.singleWrites.length, 0)
     assert.equal(nm.EnabledNormalMapIdSetResource.getSnapshot(null).data.size, 450)
     assert.deepEqual(
       mapProgressLog.map(s => [s.status, s.completedCount, s.currentBatch, s.totalBatches]),
@@ -362,6 +389,9 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     await flushMicrotasks()
 
     assert.equal(env.replayStore.writes.length, 198)
+    assert.equal(env.replayStore.batchWrites.length, 1, 'replay batch 1 must use a single setDataBatch call')
+    assert.equal(env.replayStore.batchWrites[0].length, 198)
+    assert.equal(env.replayStore.singleWrites.length, 0)
     sentReplays = env.decodeSent().filter(f => f.name === 'MsgReplayGetReplayInfoArray')
     assert.equal(sentReplays.length, 2)
     assert.equal(sentReplays[1].c.getReplayIdArray().length, 200)
@@ -376,6 +406,8 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     await flushMicrotasks()
 
     assert.equal(env.replayStore.writes.length, 398)
+    assert.equal(env.replayStore.batchWrites.length, 2, 'replay batch 2 must use a single setDataBatch call')
+    assert.equal(env.replayStore.batchWrites[1].length, 200)
     sentReplays = env.decodeSent().filter(f => f.name === 'MsgReplayGetReplayInfoArray')
     assert.equal(sentReplays.length, 3)
     assert.equal(sentReplays[2].c.getReplayIdArray().length, 50)
@@ -390,6 +422,9 @@ test('450-item serial catalog chunk sync [200, 200, 50], immediate IDB persisten
     const replayRes = await replaySyncPromise
     assert.equal(replayRes.ok, true)
     assert.equal(env.replayStore.writes.length, 448)
+    assert.equal(env.replayStore.batchWrites.length, 3, '3 replay batches must trigger exactly 3 setDataBatch calls')
+    assert.deepEqual(env.replayStore.batchWrites.map(b => b.length), [198, 200, 50])
+    assert.equal(env.replayStore.singleWrites.length, 0)
     assert.equal(rw.ReplayIdSetResource.getSnapshot(null).data.size, 450)
     assert.deepEqual(
       replayProgressLog.map(s => [s.status, s.completedCount, s.currentBatch, s.totalBatches]),
@@ -877,6 +912,81 @@ test('Registry stays at 84 entries, progress stores follow public logout/reset l
 
     const statSrc = readFileSync(path.join(srcDir, 'common/view/CommonMapWarStatisticsPanel.ts'), 'utf8')
     assert.doesNotMatch(statSrc, /getRawData\(/, 'CommonMapWarStatisticsPanel must not call getRawData')
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('Empty catalog array responses skip setDataBatch and batch persistence errors still hydrate memory synchronously', async () => {
+  const env = await createEnv()
+  const { internal } = env
+  const nm = internal.NormalMap_Model_NormalMapModel
+  const rw = internal.ReplayWar_Model_RwModel
+
+  try {
+    // Empty chunk sync responses trigger 0 setDataBatch and 0 setData calls
+    const mapEmptyRes = await nm.updateOnMsgNormalMapGetAllEnabledBriefDataVersions(
+      env.NormalMapAllVersionsRes.fromJson({ infoArray: [] }),
+    )
+    const replayEmptyRes = await rw.updateOnMsgReplayGetAllInfoVersions(
+      env.ReplayAllVersionsRes.fromJson({ infoArray: [] }),
+    )
+    assert.equal(mapEmptyRes.ok, true)
+    assert.equal(replayEmptyRes.ok, true)
+
+    await nm.updateOnMsgNormalMapGetBriefDataArray({ getEncodedBriefDataArray: () => [] })
+    await rw.updateOnMsgReplayGetReplayInfoArray({ getEncodedReplayInfoArray: () => [] })
+    assert.equal(env.briefStore.batchWrites.length, 0)
+    assert.equal(env.briefStore.singleWrites.length, 0)
+    assert.equal(env.replayStore.batchWrites.length, 0)
+    assert.equal(env.replayStore.singleWrites.length, 0)
+
+    // Chunk sync batch response returning empty encoded array also triggers 0 setDataBatch calls
+    const mapSyncP = nm.updateOnMsgNormalMapGetAllEnabledBriefDataVersions(
+      env.NormalMapAllVersionsRes.fromJson({ infoArray: [{ normalMapId: 901, dataVersion: 1 }] }),
+    )
+    const replaySyncP = rw.updateOnMsgReplayGetAllInfoVersions(
+      env.ReplayAllVersionsRes.fromJson({ infoArray: [{ replayId: 902, infoVersion: 1 }] }),
+    )
+    await flushMicrotasks()
+    const mapReq = env.decodeSent().filter(f => f.name === 'MsgNormalMapGetBriefDataArray').at(-1)
+    const replayReq = env.decodeSent().filter(f => f.name === 'MsgReplayGetReplayInfoArray').at(-1)
+    env.respond(mapReq.requestId, { MsgNormalMapGetBriefDataArray: { s: { encodedBriefDataArray: [] } } })
+    env.respond(replayReq.requestId, { MsgReplayGetReplayInfoArray: { s: { encodedReplayInfoArray: [] } } })
+    assert.equal((await mapSyncP).ok, true)
+    assert.equal((await replaySyncP).ok, true)
+    assert.equal(env.briefStore.batchWrites.length, 0)
+    assert.equal(env.briefStore.singleWrites.length, 0)
+    assert.equal(env.replayStore.batchWrites.length, 0)
+    assert.equal(env.replayStore.singleWrites.length, 0)
+
+    // Unexpected setDataBatch rejection resolves cleanly and still hydrates memory synchronously
+    const origBriefBatch = internal.LocalData_Storage.StoreNormalMapBriefData.setDataBatch
+    const origReplayBatch = internal.LocalData_Storage.StoreMpmFullReplayInfo.setDataBatch
+    internal.LocalData_Storage.StoreNormalMapBriefData.setDataBatch = async () => {
+      throw new Error('brief batch persist failed')
+    }
+    internal.LocalData_Storage.StoreMpmFullReplayInfo.setDataBatch = async () => {
+      throw new Error('replay batch persist failed')
+    }
+    try {
+      const mapPersistP = nm.updateOnMsgNormalMapGetBriefDataArray({
+        getEncodedBriefDataArray: () => [env.makeBriefProto({ id: 903, dataVersion: 2 }).encode()],
+      })
+      assert.equal(nm.BriefDataResource.getSnapshot(903).status, 'ready')
+      assert.equal(nm.BriefDataResource.getSnapshot(903).data.getDataVersion(), 2)
+      await mapPersistP
+
+      const replayPersistP = rw.updateOnMsgReplayGetReplayInfoArray({
+        getEncodedReplayInfoArray: () => [env.makeReplayProto({ id: 904, infoVersion: 3 }).encode()],
+      })
+      assert.equal(rw.ReplayInfoResource.getSnapshot(904).status, 'ready')
+      assert.equal(rw.ReplayInfoResource.getSnapshot(904).data.getInfoVersion(), 3)
+      await replayPersistP
+    } finally {
+      internal.LocalData_Storage.StoreNormalMapBriefData.setDataBatch = origBriefBatch
+      internal.LocalData_Storage.StoreMpmFullReplayInfo.setDataBatch = origReplayBatch
+    }
   } finally {
     env.cleanup()
   }
