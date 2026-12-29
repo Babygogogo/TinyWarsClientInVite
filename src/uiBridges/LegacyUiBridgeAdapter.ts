@@ -7,7 +7,7 @@ import {
 } from "../internalLegacy.ts";
 
 export function install(): void {
-    UiBridges_AppUiBridge.setHandler({
+    UiBridges_AppUiBridge.setBaseHandler({
         showToast                 : text => UiBridges_LegacyFloatText.show(text),
         showToastLang             : textType => UiBridges_LegacyFloatText.showLang(textType),
         showAlert                 : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonAlertPanel, options),
@@ -41,7 +41,7 @@ export function install(): void {
         openRlwRunSummary         : options => GamePanels_Manager.openPanel(GamePanels_Dict.getDict().RlwRunSummaryPanel, options),
     });
 
-    UiBridges_WarUiBridge.setHandler({
+    UiBridges_WarUiBridge.setBaseHandler({
         showBeginTurn : options => new Promise<void>(resolve => {
             GamePanels_Manager.openPanel(GamePanels_Dict.getDict().BwBeginTurnPanel, {
                 gameConfig        : options.gameConfig,
@@ -79,6 +79,6 @@ export function install(): void {
 }
 
 export function uninstallForTest(): void {
-    UiBridges_AppUiBridge.resetHandler();
-    UiBridges_WarUiBridge.resetHandler();
+    UiBridges_AppUiBridge.clearBaseHandler();
+    UiBridges_WarUiBridge.clearBaseHandler();
 }

@@ -455,6 +455,19 @@ export function resetHandler(): void {
     setHandler(null);
 }
 
+export function setBaseHandler(handler: Partial<AppUiBridgeHandler> | null): void {
+    const nextBase: AppUiBridgeHandler = { ..._DEFAULT_HANDLER };
+    if (handler != null) {
+        _applyPartial(nextBase, handler);
+    }
+    _baseHandler = nextBase;
+    _recomputeHandler(false);
+}
+
+export function clearBaseHandler(): void {
+    setBaseHandler(null);
+}
+
 export function patchHandler(patch: Partial<AppUiBridgeHandler>): () => void {
     const token = ++_nextPatchToken;
     _patchStack.push({ token : token, patch : { ...patch } });

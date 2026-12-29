@@ -1005,6 +1005,332 @@ test('LegacyUiBridgeAdapter.install() back-syncs active BlockStore entry and uni
   internal.AppSessions_BlockStore.resetForTest()
 })
 
+test('AppUiBridge setBaseHandler and clearBaseHandler preserve patch stack and fall back unpatched keys', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const log = []
+
+  try {
+    bridge.resetHandler()
+
+    const revoke = bridge.patchHandler({
+      showToast: text => log.push(['patchToast', text]),
+      isChatPanelOpen: () => true,
+    })
+
+    bridge.setBaseHandler({
+      showToast: text => log.push(['base1Toast', text]),
+      showError: content => log.push(['base1Error', content]),
+      isChatPanelOpen: () => false,
+    })
+    bridge.showToast('t1')
+    bridge.showError('e1')
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    bridge.setBaseHandler({
+      showHelp: opts => log.push(['base2Help', opts.getContent()]),
+    })
+    bridge.showToast('t2')
+    bridge.showError('e2') // reverts to headless default
+    bridge.showHelp({ getContent: () => 'h2' })
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    bridge.clearBaseHandler()
+    bridge.showToast('t3')
+    bridge.showHelp({ getContent: () => 'h3' }) // reverts to headless default
+    assert.equal(bridge.isChatPanelOpen(), true)
+
+    revoke()
+    bridge.showToast('t4')
+    assert.equal(bridge.isChatPanelOpen(), false)
+
+    assert.deepEqual(log, [
+      ['patchToast', 't1'],
+      ['base1Error', 'e1'],
+      ['patchToast', 't2'],
+      ['base2Help', 'h2'],
+      ['patchToast', 't3'],
+    ])
+  } finally {
+    bridge.resetHandler()
+  }
+})
+
+test('AppUiBridge setBaseHandler and clearBaseHandler respect BlockStore back-sync boundaries', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const events = []
+
+  const legacyBlockHandler = {
+    openBlock: opts => events.push(['legacyOpen', opts.title, opts.content]),
+    closeBlock: () => events.push(['legacyClose']),
+  }
+
+  try {
+    // Scenario A: React patches openBlock/closeBlock; installing/clearing base does not trigger legacy or redundant React open.
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const revokeA = bridge.patchHandler({
+      openBlock: opts => events.push(['reactOpen', opts.title, opts.content]),
+      closeBlock: () => events.push(['reactClose']),
+    })
+    const releaseA = bridge.acquireBlock({ title: 'TitleA', content: 'BodyA' })
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    bridge.clearBaseHandler()
+    assert.deepEqual(events, [['reactOpen', 'TitleA', 'BodyA']])
+
+    releaseA()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleA', 'BodyA'],
+      ['reactClose'],
+    ])
+    revokeA()
+
+    // Scenario B: Revoking React patch while block is active seamlessly hands off to installed base.
+    events.length = 0
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const releaseB = bridge.acquireBlock({ title: 'TitleB', content: 'BodyB' })
+    const revokeB = bridge.patchHandler({
+      openBlock: opts => events.push(['reactOpen', opts.title, opts.content]),
+      closeBlock: () => events.push(['reactClose']),
+    })
+    assert.deepEqual(events, [['reactOpen', 'TitleB', 'BodyB']])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['reactOpen', 'TitleB', 'BodyB']])
+
+    revokeB()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleB', 'BodyB'],
+      ['legacyOpen', 'TitleB', 'BodyB'],
+    ])
+    releaseB()
+    assert.deepEqual(events, [
+      ['reactOpen', 'TitleB', 'BodyB'],
+      ['legacyOpen', 'TitleB', 'BodyB'],
+      ['legacyClose'],
+    ])
+
+    // Scenario C: React patches unrelated key; base install back-syncs, clearBaseHandler preserves unrelated patch and resets sync signature.
+    events.length = 0
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    const revokeC = bridge.patchHandler({
+      showToast: text => events.push(['reactToast', text]),
+    })
+    const releaseC = bridge.acquireBlock({ title: 'TitleC', content: 'BodyC' })
+    assert.deepEqual(events, [])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [['legacyOpen', 'TitleC', 'BodyC']])
+
+    bridge.clearBaseHandler()
+    bridge.showToast('still-react')
+    assert.deepEqual(events, [
+      ['legacyOpen', 'TitleC', 'BodyC'],
+      ['reactToast', 'still-react'],
+    ])
+
+    bridge.setBaseHandler(legacyBlockHandler)
+    assert.deepEqual(events, [
+      ['legacyOpen', 'TitleC', 'BodyC'],
+      ['reactToast', 'still-react'],
+      ['legacyOpen', 'TitleC', 'BodyC'],
+    ])
+    releaseC()
+    assert.deepEqual(events.at(-1), ['legacyClose'])
+    revokeC()
+  } finally {
+    bridge.resetHandler()
+    blockStore.resetForTest()
+  }
+})
+
+test('WarUiBridge patchHandler, setBaseHandler, and clearBaseHandler support stacking, snapshot safety, revoke, and layer isolation', async () => {
+  const bridge = loadTranspiledModule('uiBridges/WarUiBridge', {})
+  const log = []
+  const beginTurnOpts = { gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 }
+  const captureOpts = { maxValue: 20, currentValue: 0, newValue: 10 }
+  const bigDlgOpts = { war: {}, actionData: {} }
+  const smallDlgOpts = { war: {}, actionData: {} }
+
+  bridge.setHandler({
+    showBeginTurn: async () => { log.push('baseBeginTurn') },
+    showCaptureProgress: async () => { log.push('baseCapture') },
+  })
+
+  const patchObj1 = {
+    showBeginTurn: async () => { log.push('p1BeginTurn') },
+    showBigDialogue: async () => { log.push('p1BigDlg') },
+  }
+  const revoke1 = bridge.patchHandler(patchObj1)
+  // Mutating the original patch object after registration must have no effect.
+  patchObj1.showBeginTurn = async () => { log.push('mutatedBeginTurn') }
+
+  const revoke2 = bridge.patchHandler({
+    showBeginTurn: async () => { log.push('p2BeginTurn') },
+  })
+
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showBigDialogue(bigDlgOpts)
+
+  // Out-of-order and idempotent revoke of lower patch keeps upper patch active.
+  revoke1()
+  revoke1()
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showBigDialogue(bigDlgOpts) // falls back to headless resolved Promise
+
+  // setBaseHandler preserves upper patch while replacing base layer.
+  bridge.setBaseHandler({
+    showBeginTurn: async () => { log.push('base2BeginTurn') },
+    showCaptureProgress: async () => { log.push('base2Capture') },
+    showSmallDialogue: async () => { log.push('base2SmallDlg') },
+  })
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showSmallDialogue(smallDlgOpts)
+
+  // clearBaseHandler preserves upper patch and clears unpatched base keys back to headless defaults.
+  bridge.clearBaseHandler()
+  await bridge.showBeginTurn(beginTurnOpts)
+  await bridge.showCaptureProgress(captureOpts)
+  await bridge.showSmallDialogue(smallDlgOpts)
+
+  // Revoking upper patch falls back to headless default.
+  revoke2()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  // Stacking again: revoking top falls back to lower patch; setHandler and resetHandler clear entire patch stack.
+  const rA = bridge.patchHandler({ showBeginTurn: async () => { log.push('A') } })
+  const rB = bridge.patchHandler({ showBeginTurn: async () => { log.push('B') } })
+  rB()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  bridge.setHandler({ showBeginTurn: async () => { log.push('newFullBase') } })
+  await bridge.showBeginTurn(beginTurnOpts)
+  rA()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  bridge.patchHandler({ showBeginTurn: async () => { log.push('beforeReset') } })
+  bridge.resetHandler()
+  await bridge.showBeginTurn(beginTurnOpts)
+
+  assert.deepEqual(log, [
+    'p2BeginTurn',
+    'baseCapture',
+    'p1BigDlg',
+    'p2BeginTurn',
+    'p2BeginTurn',
+    'base2Capture',
+    'base2SmallDlg',
+    'p2BeginTurn',
+    'A',
+    'newFullBase',
+    'newFullBase',
+  ])
+})
+
+test('LegacyUiBridgeAdapter.install() and uninstallForTest() preserve prior React patches across both bridges', async () => {
+  const legacyCalls = []
+  const reactCalls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: {
+      show: text => legacyCalls.push(['toast', text]),
+      showLang: textType => legacyCalls.push(['toastLang', textType]),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => legacyCalls.push(['open', panel, data]),
+      closePanel: panel => legacyCalls.push(['close', panel]),
+      checkIsPanelOpen: () => false,
+    },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
+  ]) {
+    internal[name] = loadTranspiledModule(filename, internal)
+  }
+
+  const app = internal.UiBridges_AppUiBridge
+  const war = internal.UiBridges_WarUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const releaseBlock = app.acquireBlock({ title: 'Pre', content: 'Active' })
+
+  const revokeApp = app.patchHandler({
+    showToast: text => reactCalls.push(['reactToast', text]),
+    openBlock: opts => reactCalls.push(['reactOpenBlock', opts.title, opts.content]),
+    closeBlock: () => reactCalls.push(['reactCloseBlock']),
+  })
+  const revokeWar = war.patchHandler({
+    showBeginTurn: async opts => { reactCalls.push(['reactBeginTurn', opts.nickname]) },
+  })
+  assert.deepEqual(reactCalls, [['reactOpenBlock', 'Pre', 'Active']])
+  assert.deepEqual(legacyCalls, [])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+  // Installing Legacy base must not re-dispatch React openBlock or open CommonBlockPanel.
+  assert.deepEqual(reactCalls, [['reactOpenBlock', 'Pre', 'Active']])
+  assert.deepEqual(legacyCalls, [])
+
+  app.showToast('hello')
+  app.showError('legacy-err')
+  await war.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P1', coId: 0, unitAndTileSkinId: 1 })
+  const capturePromise = war.showCaptureProgress({ maxValue: 20, currentValue: 5, newValue: 15 })
+  assert.equal(legacyCalls.length, 2)
+  assert.equal(legacyCalls[0][1], 'CommonErrorPanel')
+  assert.equal(legacyCalls[0][2].content, 'legacy-err')
+  assert.equal(legacyCalls[1][1], 'BwCaptureProgressPanel')
+  legacyCalls[1][2].callbackOnFinish()
+  await capturePromise
+
+  assert.deepEqual(reactCalls, [
+    ['reactOpenBlock', 'Pre', 'Active'],
+    ['reactToast', 'hello'],
+    ['reactBeginTurn', 'P1'],
+  ])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.uninstallForTest()
+  legacyCalls.length = 0
+  app.showToast('after-uninstall')
+  app.showError('ignored')
+  await war.showBeginTurn({ gameConfig: {}, playerIndex: 1, teamIndex: 1, nickname: 'P2', coId: 0, unitAndTileSkinId: 1 })
+  await war.showCaptureProgress({ maxValue: 20, currentValue: 5, newValue: 15 })
+  releaseBlock()
+
+  assert.deepEqual(legacyCalls, [])
+  assert.deepEqual(reactCalls, [
+    ['reactOpenBlock', 'Pre', 'Active'],
+    ['reactToast', 'hello'],
+    ['reactBeginTurn', 'P1'],
+    ['reactToast', 'after-uninstall'],
+    ['reactBeginTurn', 'P2'],
+    ['reactCloseBlock'],
+  ])
+
+  revokeApp()
+  revokeWar()
+  blockStore.resetForTest()
+})
+
 test('AppUiBridge integrates with BlockStore via LEGACY_DEFAULT_BLOCK_KEY, lazy dedup sync, late back-sync, and withBlock', async () => {
   const load = await loadInternalModules()
   const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
