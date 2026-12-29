@@ -17,6 +17,7 @@ import {
     GameConfigs_GameConfig,
     Sounds_Utils,
     LocalData_Storage,
+    Logger,
     Notifications_Dispatcher,
     Medals_Utils,
     TileDecorations_Utils,
@@ -32,6 +33,7 @@ import {
     Chat_Constants,
     Maps_Constants,
     PlayerRules_Constants,
+    UiBridges_AppUiBridge,
     Utils_ServerErrorCode,
     ValueSetAndRelations_Constants,
     CoSkills_Constants,
@@ -45,9 +47,39 @@ import {
 } from "../internal.ts";
 import type { LanguageText } from "../proto/schema/CommonProto/Structure/LanguageText.ts";
 
+const _NATIVE_LANGUAGE_NAMES: Readonly<Record<Lang_Constants.LanguageType, string>> = {
+    [Lang_Constants.LanguageType.Chinese] : "中文",
+    [Lang_Constants.LanguageType.English] : "English",
+    [Lang_Constants.LanguageType.Spanish] : "Español",
+};
+
 let _languageType = Lang_Constants.LanguageType.Chinese;
+let _switchGeneration = 0;
+
+function _commitLanguageChange(language: Lang_Constants.LanguageType): void {
+    setCurrentLanguageType(language);
+    LocalData_Storage.setLanguageType(language);
+    Notifications_Dispatcher.dispatch("LanguageChanged");
+}
+
+function _prefetchSecondaryLanguage(language: Lang_Constants.LanguageType): void {
+    const secondary = getSecondaryLanguageType(language);
+    if (secondary !== language) {
+        Lang_CommonText.prefetchLanguageInBackground(secondary, () => {
+            Notifications_Dispatcher.dispatch("LanguageChanged");
+        });
+    }
+}
+
 export function init(): void {
-    setCurrentLanguageType(LocalData_Storage.getLanguageType());
+    const language = LocalData_Storage.getLanguageType();
+    setCurrentLanguageType(language);
+    _prefetchSecondaryLanguage(language);
+}
+
+export function resetForTest(): void {
+    ++_switchGeneration;
+    _languageType = Lang_Constants.LanguageType.Chinese;
 }
 
 export function getCurrentLanguageType(): Lang_Constants.LanguageType {
@@ -57,13 +89,53 @@ export function setCurrentLanguageType(language: Lang_Constants.LanguageType): v
     _languageType = language;
     AppSessions_LangStore.setLanguageType(language);
 }
-export function changeLanguageType(language: Lang_Constants.LanguageType): void {
-    if (getCurrentLanguageType() === language) {
-        return;
+export async function changeLanguageType(language: Lang_Constants.LanguageType): Promise<boolean> {
+    if (!checkIsValidLanguageType(language)) {
+        return false;
     }
-    setCurrentLanguageType(language);
-    LocalData_Storage.setLanguageType(language);
-    Notifications_Dispatcher.dispatch("LanguageChanged");
+
+    const generation = ++_switchGeneration;
+    if (getCurrentLanguageType() === language) {
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        return true;
+    }
+
+    if (Lang_CommonText.isLanguageLoaded(language)) {
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        _commitLanguageChange(language);
+        _prefetchSecondaryLanguage(language);
+        return true;
+    }
+
+    AppSessions_LangStore.setLoadingLanguageType(language);
+    try {
+        await Lang_CommonText.ensureLanguageLoaded(language);
+    } catch (error: unknown) {
+        if (generation !== _switchGeneration) {
+            return false;
+        }
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        try {
+            Logger.warn(`Failed to switch language to ${language}:`, error);
+        } catch {
+            // ignore logging failures in minimal environments
+        }
+        try {
+            UiBridges_AppUiBridge.showToast(getText(Lang_TextType.TextType.A0014));
+        } catch {
+            // ignore toast failures when UI bridge or error text is unavailable
+        }
+        return false;
+    }
+
+    if (generation !== _switchGeneration) {
+        return false;
+    }
+
+    AppSessions_LangStore.setLoadingLanguageType(null);
+    _commitLanguageChange(language);
+    _prefetchSecondaryLanguage(language);
+    return true;
 }
 export function getSecondaryLanguageType(t = getCurrentLanguageType()): Lang_Constants.LanguageType {
     switch (t) {
@@ -74,12 +146,25 @@ export function getSecondaryLanguageType(t = getCurrentLanguageType()): Lang_Con
     }
 }
 export function getLanguageTypeName(type: Lang_Constants.LanguageType): string | null {
+    let textType: Lang_TextType.TextType;
     switch (type) {
-        case Lang_Constants.LanguageType.Chinese   : return getText(Lang_TextType.TextType.B0624, Lang_Constants.LanguageType.Chinese);
-        case Lang_Constants.LanguageType.English   : return getText(Lang_TextType.TextType.B0625, Lang_Constants.LanguageType.English);
-        case Lang_Constants.LanguageType.Spanish   : return getText(Lang_TextType.TextType.B1435, Lang_Constants.LanguageType.Spanish);
-        default                     : return null;
+        case Lang_Constants.LanguageType.Chinese :
+            textType = Lang_TextType.TextType.B0624;
+            break;
+        case Lang_Constants.LanguageType.English :
+            textType = Lang_TextType.TextType.B0625;
+            break;
+        case Lang_Constants.LanguageType.Spanish :
+            textType = Lang_TextType.TextType.B1435;
+            break;
+        default :
+            return null;
     }
+    const loadedText = Lang_CommonText.CommonText[textType]?.[type];
+    if ((typeof loadedText === "string") && (loadedText.length > 0)) {
+        return loadedText;
+    }
+    return _NATIVE_LANGUAGE_NAMES[type] ?? null;
 }
 
 export function checkIsValidLanguageType(t: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): boolean {
@@ -124,12 +209,17 @@ export function checkIsValidLanguageTextArray({ list, minTextLength, maxTextLeng
 
 export function getText(t: Lang_TextType.TextType, languageType = getCurrentLanguageType()): string {
     const data = Lang_CommonText.CommonText[t];
-    const text = data ? data[languageType] : null;
-    if (text != null) {
-        return text;
-    } else {
-        throw Helpers_Misc.newError(`getText() empty text: ${t} ${languageType}`, Utils_ClientErrorCode.ClientErrorCode.Lang_GetText_00);
+    if (data != null) {
+        const text = data[languageType]
+            ?? data[_languageType]
+            ?? data[Lang_Constants.LanguageType.English]
+            ?? data[Lang_Constants.LanguageType.Chinese]
+            ?? data.find((item): item is string => item != null);
+        if (text != null) {
+            return text;
+        }
     }
+    throw Helpers_Misc.newError(`getText() empty text: ${t} ${languageType}`, Utils_ClientErrorCode.ClientErrorCode.Lang_GetText_00);
 }
 
 export function getFormattedText(t: Lang_TextType.TextType, ...params: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<number | string>)[]): string {
@@ -144,8 +234,18 @@ export function getFormattedText(t: Lang_TextType.TextType, ...params: (Auxiliar
 }
 
 export function getErrorText(code: Utils_ServerErrorCode.ServerErrorCode | Utils_ClientErrorCode.ClientErrorCode): string {
-    const textList  = Lang_ErrorText.ErrorText[code];
-    const text      = textList ? textList[_languageType] : null;
+    if (code === Utils_ServerErrorCode.ServerErrorCode.NoError) {
+        return "";
+    }
+    const textList = Lang_ErrorText.ErrorText[code];
+    const text = textList
+        ? (
+            textList[_languageType]
+            || textList[Lang_Constants.LanguageType.English]
+            || textList[Lang_Constants.LanguageType.Chinese]
+            || null
+        )
+        : null;
     return code === Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0000
         ? `${text || getText(Lang_TextType.TextType.A0153)}`
         : `${getText(Lang_TextType.TextType.B0452)} ${code}: ${text || getText(Lang_TextType.TextType.A0153)}`;

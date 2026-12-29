@@ -7,63 +7,102 @@ export function checkIsCharInRange(char: string, minChar: string, maxChar: strin
 }
 
 export function format(...args: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<number | string>)[]): string {
-    let i = 0, a: any, f = args[i++] as string, m: any[] | null, p, c, x;
-    const o = [], s = '';
-
-    while (f) {
-        m = /^[^\x25]+/.exec(f);
-        if (m) {
-            o.push(m[0]);
-            f = f.substring(m[0].length);
-            continue;
-        }
-
-        m = /^\x25{2}/.exec(f);
-        if (m) {
-            o.push('%');
-            f = f.substring(m[0].length);
-            continue;
-        }
-
-        m = /^\x25(?:(\d+)\$)?(\+)?(0|'[^$])?(-)?(\d+)?(?:\.(\d+))?([b-fosuxX])/.exec(f);
-        if (m) {
-            if (((a = args[m[1] || i++]) == null) || (a == null)) {
-                throw ('Too few arguments.');
-            }
-            if (/[^s]/.test(m[7])) {
-                const aa = Number(a);
-                if (isNaN(aa)) {
-                    throw ('Expecting number but found ' + typeof (a));
-                } else {
-                    a = aa;
-                }
-            }
-            switch (m[7]) {
-                case 'b': a = a.toString(2); break;
-                case 'c': a = String.fromCharCode(a); break;
-                case 'i': a = parseInt(a); break;
-                case 'd': a = parseInt(a); break;
-                case 'e': a = m[6] ? a.toExponential(m[6]) : a.toExponential(); break;
-                case 'f': a = m[6] ? parseFloat(a).toFixed(m[6]) : parseFloat(a); break;
-                case 'o': a = a.toString(8); break;
-                case 's': a = ((a = String(a)) && m[6] ? a.substring(0, m[6]) : a); break;
-                case 'u': a = Math.abs(a); break;
-                case 'x': a = a.toString(16); break;
-                case 'X': a = a.toString(16).toUpperCase(); break;
-            }
-            a = (/[def]/.test(m[7]) && m[2] && a >= 0 ? '+' + a : a);
-            c = m[3] ? m[3] == '0' ? '0' : m[3].charAt(1) : ' ';
-            x = m[5] - String(a).length - s.length;
-            p = m[5] ? repeat(c, x) : '';
-            o.push(s + (m[4] ? a + p : p + a));
-            f = f.substring(m[0].length);
-            continue;
-        }
-
-        throw ('Huh ?!');
+    const firstArg = args[0];
+    if (firstArg == null) {
+        return "";
     }
 
-    return o.join('');
+    let i = 1;
+    let f = String(firstArg);
+    const o: string[] = [];
+
+    while (f) {
+        const literalMatch = /^[^\x25]+/.exec(f);
+        if (literalMatch) {
+            o.push(literalMatch[0]);
+            f = f.substring(literalMatch[0].length);
+            continue;
+        }
+
+        const percentMatch = /^\x25{2}/.exec(f);
+        if (percentMatch) {
+            o.push("%");
+            f = f.substring(percentMatch[0].length);
+            continue;
+        }
+
+        const placeholderMatch = /^\x25(?:(\d+)\$)?(\+)?(0|'[^$])?(-)?(\d+)?(?:\.(\d+))?([b-fiosuxX])/.exec(f);
+        if (placeholderMatch) {
+            const argIndex = placeholderMatch[1] ? Number(placeholderMatch[1]) : i++;
+            const rawArg = args[argIndex];
+            if (rawArg == null) {
+                throw new Error("Too few arguments.");
+            }
+
+            const specifier = placeholderMatch[7];
+            const precision = placeholderMatch[6] ? Number(placeholderMatch[6]) : undefined;
+            const width = placeholderMatch[5] ? Number(placeholderMatch[5]) : undefined;
+            let formatted: string;
+
+            if (specifier === "s") {
+                const str = String(rawArg);
+                formatted = precision != null ? str.substring(0, precision) : str;
+            } else {
+                const num = Number(rawArg);
+                if (isNaN(num)) {
+                    throw new Error(`Expecting number but found ${typeof rawArg}`);
+                }
+                switch (specifier) {
+                    case "b" :
+                        formatted = num.toString(2);
+                        break;
+                    case "c" :
+                        formatted = String.fromCharCode(num);
+                        break;
+                    case "i" :
+                    case "d" :
+                        formatted = String(parseInt(String(num)));
+                        break;
+                    case "e" :
+                        formatted = precision != null ? num.toExponential(precision) : num.toExponential();
+                        break;
+                    case "f" :
+                        formatted = precision != null ? parseFloat(String(num)).toFixed(precision) : String(parseFloat(String(num)));
+                        break;
+                    case "o" :
+                        formatted = num.toString(8);
+                        break;
+                    case "u" :
+                        formatted = String(Math.abs(num));
+                        break;
+                    case "x" :
+                        formatted = num.toString(16);
+                        break;
+                    case "X" :
+                        formatted = num.toString(16).toUpperCase();
+                        break;
+                    default :
+                        throw new Error(`Invalid format string near: ${f}`);
+                }
+            }
+
+            if (/[def]/.test(specifier) && placeholderMatch[2] && (Number(formatted) >= 0)) {
+                formatted = `+${formatted}`;
+            }
+
+            const padChar = placeholderMatch[3]
+                ? (placeholderMatch[3] === "0" ? "0" : placeholderMatch[3].charAt(1))
+                : " ";
+            const padding = width != null ? repeat(padChar, width - formatted.length) : "";
+            o.push(placeholderMatch[4] ? formatted + padding : padding + formatted);
+            f = f.substring(placeholderMatch[0].length);
+            continue;
+        }
+
+        throw new Error(`Invalid format string near: ${f}`);
+    }
+
+    return o.join("");
 }
 
 /** 获取一个整数的位数。不计负数的符号；0-9计为1；10-99计为2；以此类推 */

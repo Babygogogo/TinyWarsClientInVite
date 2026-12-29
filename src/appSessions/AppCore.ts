@@ -180,7 +180,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         allowInDevelop : options.allowErrorReportingInDevelop === true,
         getServerUrl   : () => Networks_Manager.getServerUrl(),
     });
-    const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
+    const initLangText = options.initLangText ?? (() => Lang_CommonText.init(LocalData_Storage.getLanguageType?.()));
     try {
         await initLangText();
     } catch (error) {
@@ -399,6 +399,7 @@ export function resetForTest(): void {
 
     AppSessions_NetworkStore.reset();
     AppSessions_LangStore.reset();
+    Lang_Utils.resetForTest?.();
     AppSessions_AuthUserStore.reset();
     AppSessions_AuthController.resetForTest();
     AppSessions_LocalSettingsStore.reset();

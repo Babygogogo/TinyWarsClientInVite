@@ -330,7 +330,7 @@ class LanguageRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             return;
         }
 
-        Lang_Utils.changeLanguageType(languageType);
+        void Lang_Utils.changeLanguageType(languageType);
     }
 
     private _updateCurrentState(): void {

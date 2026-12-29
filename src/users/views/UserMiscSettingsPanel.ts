@@ -118,7 +118,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             currentNumber     : Lang_Utils.getCurrentLanguageType(),
             getNumberMainText : num => Lang_Utils.getLanguageTypeName(num) ?? Lang_Constants.UndefinedError,
             callbackOnConfirm : num => {
-                Lang_Utils.changeLanguageType(num);
+                void Lang_Utils.changeLanguageType(num);
             },
         });
     }

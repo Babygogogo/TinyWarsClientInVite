@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { inlineConstantMapsPlugin } from "./utils/vite/inlineConstantMaps.ts";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = path.join(rootDir, "src");
@@ -29,7 +30,8 @@ const legacyFiles = loadBarrelModuleSet("internalLegacy.ts");
 const protoPrefix = `${normalizeId(path.join(srcDir, "proto"))}/`;
 
 export default defineConfig({
-    build : {
+    plugins : [inlineConstantMapsPlugin(srcDir)],
+    build   : {
         outDir          : "dist",
         rolldownOptions : {
             output : {
