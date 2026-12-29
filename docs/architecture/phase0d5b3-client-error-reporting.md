@@ -547,24 +547,24 @@ export interface ClientErrorReporterRuntimeAdapter {
 ## 7. 分阶段实施清单与全量验收方案
 
 ### Phase 1：服务端独立上报端点、NLog JSONL 与 Discord 冷却告警（`TinyWarsGameServerCs`）
-- [ ] 在 `ServerConfiguration.cs` 新增 `ClientErrorWebhookUrl`、`ClientErrorAllowedOrigins`（默认值 `""` / `[]`）。
-- [ ] 新建 `Twgs.MainServer/src/Telemetry/ClientErrorReportOptions.cs`、`ClientErrorReportPayload.cs`、`ClientErrorReportService.cs`。
-- [ ] 更新 `Twgs.MainServer/src/Net/NetEndpointExtensions.cs`（接入 `/api/client-error` 分流，保留其余契约）与 `Twgs.MainServer/src/Program.cs`（注册单例 + HostedService 并传入 `mapWebSocketEndpoint`）。
-- [ ] 更新 `Twgs.MainServer/nlog.config`（新增 `clientErrorFileAsync` JSONL 滚动目标与顶部 `final="true"` 规则）。
-- [ ] 扩展 `KestrelTestServer.cs` 可选参数并新建 `Twgs.MainServer.Tests/ClientErrorReportTests.cs`。
-- [ ] 执行验证：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` 与 `dotnet test Twgs.MainServer.Tests --no-restore`。
+- [x] 在 `ServerConfiguration.cs` 新增 `ClientErrorWebhookUrl`、`ClientErrorAllowedOrigins`（默认值 `""` / `[]`）。
+- [x] 新建 `Twgs.MainServer/src/Telemetry/ClientErrorReportOptions.cs`、`ClientErrorReportPayload.cs`、`ClientErrorReportService.cs`。
+- [x] 更新 `Twgs.MainServer/src/Net/NetEndpointExtensions.cs`（接入 `/api/client-error` 分流，保留其余契约）与 `Twgs.MainServer/src/Program.cs`（注册单例 + HostedService 并传入 `mapWebSocketEndpoint`）。
+- [x] 更新 `Twgs.MainServer/nlog.config`（新增 `clientErrorFileAsync` JSONL 滚动目标与顶部 `final="true"` 规则）。
+- [x] 扩展 `KestrelTestServer.cs` 可选参数并新建 `Twgs.MainServer.Tests/ClientErrorReportTests.cs`。
+- [x] 执行验证：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet` 与 `dotnet test Twgs.MainServer.Tests --no-restore`。
 
 ### Phase 2：客户端 `AppSessions_ClientErrorReporter` 与旧私聊报错清理（`TinyWarsClientInVite`）
-- [ ] 在 `src/networks/Manager.ts` 导出 `getServerUrl()`。
-- [ ] 新建 `src/appSessions/ClientErrorReporter.ts` 并在 `src/internal.ts` L372–L373 注册。
-- [ ] 改造 `src/appSessions/AppCore.ts`（更名 `enableClientErrorReporting`、新增 `allowErrorReportingInDevelop`、移除 `Chat_Gateway` 私聊上报及无用 import、接入 `initLangText` 失败与 `CanvasSurfaceBridge` `"unrecoverable"` 跃迁监听）。
-- [ ] 更新 `src/uiBridges/LegacyUiShell.ts`（补充 `legacyUiResources` / `legacyMainResources` 失败上报）并删除 `src/chat/Constants.ts` 中 `MaxErrorLength`。
-- [ ] 新建 `tests/client-error-reporter.test.mjs`，适配 `tests/app-core-bootstrap.test.mjs` 与 `tests/reconnect-sync.test.mjs`。
+- [x] 在 `src/networks/Manager.ts` 导出 `getServerUrl()`。
+- [x] 新建 `src/appSessions/ClientErrorReporter.ts` 并在 `src/internal.ts` L372–L373 注册。
+- [x] 改造 `src/appSessions/AppCore.ts`（更名 `enableClientErrorReporting`、新增 `allowErrorReportingInDevelop`、移除 `Chat_Gateway` 私聊上报及无用 import、接入 `initLangText` 失败与 `CanvasSurfaceBridge` `"unrecoverable"` 跃迁监听）。
+- [x] 更新 `src/uiBridges/LegacyUiShell.ts`（补充 `legacyUiResources` / `legacyMainResources` 失败上报）并删除 `src/chat/Constants.ts` 中 `MaxErrorLength`。
+- [x] 新建 `tests/client-error-reporter.test.mjs`，适配 `tests/app-core-bootstrap.test.mjs` 与 `tests/reconnect-sync.test.mjs`。
 
 ### Phase 3：双仓全量回归与静态构建校验
-- [ ] 客户端：`npm run check`（0 错误）、`npm test`（全量通过）、`npm run build`（生成 `dist/`）、`npm run testEgretCircleRef`（通过）。
-- [ ] 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（0 新警告/错误）与 `dotnet test Twgs.MainServer.Tests --no-restore`（全量通过）。
-- [ ] 确认 `git status` 仅包含预期变更，无多余临时文件、无真实 Webhook URL 写入 `appsettings.json`。
+- [x] 客户端：`npm run check`（0 错误）、`npm test`（全量通过）、`npm run build`（生成 `dist/`）、`npm run testEgretCircleRef`（通过）。
+- [x] 服务端：`dotnet build TinyWarsGameServerCs.sln --no-restore --verbosity quiet`（0 新警告/错误）与 `dotnet test Twgs.MainServer.Tests --no-restore`（全量通过）。
+- [x] 确认 `git status` 仅包含预期变更，无多余临时文件、无真实 Webhook URL 写入 `appsettings.json`。
 
 ### Phase 4：本地真实 `Twgs.MainServer` + Vite + `chrome-devtools-local` 四场景 E2E 验收
 1. **场景 1（正常跨域 `sendBeacon` / `fetch` 免预检上报）**：在本地启动 `Twgs.MainServer`（`DevelopmentA`, `http://localhost:4000`）与 Vite 开发服，临时开启 `allowErrorReportingInDevelop: true` 后在未登录页触发 `window.onerror` 与 `Promise.reject(...)` → 预期 Network 面板看到 `POST http://localhost:4000/api/client-error` 返 `204` 且无多余 `OPTIONS` 预检，玩家仍正常看到 `CommonErrorPanel`，`./Logs/client-errors-*.jsonl` 新增合法单行 JSON（含 `kind`、`route: "Login"`、`reportedUserId: null`），且主 `nlog-all-*.log` 无污染。
@@ -572,3 +572,26 @@ export interface ClientErrorReporterRuntimeAdapter {
 3. **场景 3（防滥用边界探测）**：手工对 `http://localhost:4000/api/client-error` 发送 9 KB 超长 body → 返 `413`；发送非法 JSON → 返 `400`；连续突发 > 10 次同 IP 请求 → 返 `429` 且带 `Retry-After`；访问 `/healthz` → 返 `404`。
 4. **场景 4（确认脱离管理员私聊 & Discord 冷却）**：登录测试账号后触发运行时错误，核验管理员账号**未收到任何错误私信**；在服务端配置临时本地接收或测试 Webhook 时，验证同签名 10 分钟冷却仅发 1 次并在下一次携带抑制计数。
 5. 验收完毕后清理临时测试日志与 `allowErrorReportingInDevelop` 调试改动，在本文档末尾补记验收结果。
+
+---
+
+## 8. Phase 3 验收结果记录（2026-12-29）
+
+- **双仓基线提交（`TinyWarsExternals` 零改动）**：
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`b4df44d3`（Phase 1：新增 `/api/client-error` 端点、NLog JSONL 异步滚动日志、Discord 冷却告警及单元测试）
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`bedb25d1`（Phase 2：新增 `AppSessions_ClientErrorReporter`、接入错误源、移除管理员私聊报错与 `MaxErrorLength` 并更新测试）
+- **服务端全量构建与测试（`TinyWarsGameServerCs`）**：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`27.04s`；注：首次不带 `--disable-build-servers -m:1` 时 MSBuild 返回 exit `1` 且 `0` 警告 / `0` 错误，改用 `--disable-build-servers -m:1` 后稳定通过，与 Phase 0D-5b2 验收一致）。
+  - `dotnet test Twgs.MainServer.Tests --no-build --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`，**164 / 164** 通过（`0` 失败，`0` 跳过，`6s`）。
+  - 经 `--list-tests` 确认已包含 `ClientErrorReportTests` 全部 **10** 项用例及 `NetEndpointAndStartupTests` 全部 **10** 项用例（含参数化用例）。
+- **客户端全量回归、静态构建与定向 ESLint（`TinyWarsClientInVite`）**：
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误，`19s`）。
+  - `npm test`（`node --experimental-vm-modules --test tests/*.test.mjs`）：exit `0`，**888 / 888** 通过（`0` 失败，`0` 取消，`0` 跳过，`0` todo，`166.90s`）；关键用例均通过，包括 `ClientErrorReporter` 全部 **7** 项（`ok 154`–`ok 160`，含静态 AST 防回退与 barrel 顺序守卫）、`AppCore` 委托与不发管理员私聊（`ok 17`）、`DomainReadModelRegistry` **`84`** 项（`ok 129`、`ok 304`）、重连恢复（`ok 661`、`ok 663`、`ok 679`、`ok 680`、`ok 683`）、`infra-egret-boundary`（`ok 471`）、三层 Barrel 单向依赖与 `Main.ts` 边界（`ok 490`–`ok 492`）、**`97`** 唯一 Push 监听器守卫（`ok 888`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3235` 模块，`1.65s`，总耗时 `22s`；`dist/index.html` 已生成；产出 `rolldown-runtime-XKyaHtl9.js` `0.72 kB`、`index-Bzy44I-8.js` `3.05 kB`、`board-BzRizcFA.js` `467.42 kB`、`legacy-DCwXzHJi.js` `2,703.80 kB`、`core-ZTyt-Jjq.js` `5,979.29 kB`；仅含既有的 >500 kB chunk 体积提示）。
+  - `npm run testEgretCircleRef`（`tests/egret-modules.test.mjs`）：exit `0`，**7 / 7** 通过（`0` 失败，`0` 跳过，`12.40s`）。
+  - 定向 ESLint（`src/appSessions/ClientErrorReporter.ts`、`src/appSessions/AppCore.ts`、`src/networks/Manager.ts`、`src/uiBridges/LegacyUiShell.ts`、`src/chat/Constants.ts`、`src/internal.ts`）：exit `0`（`0` 错误，`0` 警告）。
+- **卫生检查与范围说明**：
+  - 本次文档更新前三仓 `git status -sb` 均干净，无临时文件、无泄露 `Logs/` 文件；
+  - `Twgs.MainServer/appsettings.json` 与 `appsettings.Development.json` 检索 `ClientErrorWebhookUrl` / `discord.com/api/webhooks` / `discordapp.com/api/webhooks` 为 `0` 命中；
+  - 三仓根 `README.md` 均未改动；
+  - **Phase 4**（本地真实 `Twgs.MainServer` + Vite + Chrome 四场景 E2E）尚未执行，清单保持未勾选。
