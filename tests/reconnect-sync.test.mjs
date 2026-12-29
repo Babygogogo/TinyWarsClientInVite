@@ -51,7 +51,7 @@ function createReconnectAppCoreHarness() {
   const calls = []
   let isLoggedIn = false
   let reloginResult = 'succeeded'
-  let resolveRelogin = null
+  let reloginImpl = null
 
   const internal = {
     Helpers_GameFlow: {
@@ -102,8 +102,8 @@ function createReconnectAppCoreHarness() {
       resetForTest: () => {},
       attemptAutoRelogin: () => {
         calls.push('AuthController.attemptAutoRelogin')
-        if (resolveRelogin) {
-          return new Promise(resolve => { resolveRelogin(resolve) })
+        if (reloginImpl) {
+          return reloginImpl()
         }
         return Promise.resolve(reloginResult)
       },
@@ -302,7 +302,7 @@ function createReconnectAppCoreHarness() {
     dispatcher: internal.Notifications_Dispatcher,
     setLoggedIn: v => { isLoggedIn = v },
     setReloginResult: r => { reloginResult = r },
-    setReloginExecutor: fn => { resolveRelogin = fn },
+    setReloginImpl: fn => { reloginImpl = fn },
   }
 }
 
@@ -448,4 +448,173 @@ test('AppCore reconnect MsgUserLogin calls handleReconnected and refreshes activ
   }
 
   h.core.resetForTest()
+})
+
+async function flushMicrotasks(count = 6) {
+  for (let i = 0; i < count; ++i) {
+    await Promise.resolve()
+  }
+}
+
+test('AppCore auto-relogin generation guard ignores stale invalidToken, preserves overlapping in-flight reset, and swallows rejections', async () => {
+  const bootstrapOptions = {
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    installAudioGestureUnlock: false,
+  }
+  const createDeferred = () => {
+    let resolve
+    let reject
+    const promise = new Promise((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  // 1. Stale invalidToken after MsgUserLogin, MsgUserSilentLogin, MsgUserLogout, resetForTest, and bootstrap must NOT reset.
+  const staleScenarios = [
+    {
+      name: 'MsgUserLogin',
+      invalidate: async h => {
+        h.setLoggedIn(true)
+        h.dispatcher.dispatch('MsgUserLogin')
+        // Simulate a subsequent disconnect so _hasOnceWentToLobby && !isLoggedIn is true again.
+        h.setLoggedIn(false)
+      },
+    },
+    {
+      name: 'MsgUserSilentLogin',
+      invalidate: async h => {
+        h.setLoggedIn(true)
+        h.dispatcher.dispatch('MsgUserSilentLogin')
+        h.setLoggedIn(false)
+      },
+    },
+    {
+      name: 'MsgUserLogout',
+      invalidate: async h => {
+        h.dispatcher.dispatch('MsgUserLogout')
+        // Re-enter lobby and disconnect again so _hasOnceWentToLobby && !isLoggedIn is true again.
+        h.core.markEnteredLobby()
+        h.setLoggedIn(false)
+      },
+    },
+    {
+      name: 'resetForTest',
+      invalidate: async h => {
+        h.core.resetForTest()
+        await h.core.bootstrap(bootstrapOptions)
+        h.core.markEnteredLobby()
+        h.setLoggedIn(false)
+      },
+    },
+    {
+      name: 'bootstrap',
+      invalidate: async h => {
+        await h.core.bootstrap(bootstrapOptions)
+        h.core.markEnteredLobby()
+        h.setLoggedIn(false)
+      },
+    },
+  ]
+
+  for (const scenario of staleScenarios) {
+    const h = createReconnectAppCoreHarness()
+    await h.core.bootstrap(bootstrapOptions)
+    h.core.markEnteredLobby()
+    h.setLoggedIn(false)
+
+    const d = createDeferred()
+    h.setReloginImpl(() => d.promise)
+    h.calls.length = 0
+    h.dispatcher.dispatch('NetworkConnected')
+    assert.deepEqual(h.calls, ['AuthController.attemptAutoRelogin'], scenario.name)
+
+    await scenario.invalidate(h)
+    h.calls.length = 0
+    d.resolve('invalidToken')
+    await flushMicrotasks()
+    assert.equal(h.calls.includes('gotoLogin'), false, `stale invalidToken must not reset after ${scenario.name}`)
+    assert.equal(h.calls.includes('Users_Model.updateOnMsgUserLogout'), false, `stale invalidToken must not logout after ${scenario.name}`)
+    h.core.resetForTest()
+  }
+
+  // 2. Overlapping NetworkConnected returning "skipped" must NOT invalidate the in-flight attempt's invalidToken reset.
+  {
+    const h = createReconnectAppCoreHarness()
+    await h.core.bootstrap(bootstrapOptions)
+    h.core.markEnteredLobby()
+    h.setLoggedIn(false)
+
+    const first = createDeferred()
+    let attempt = 0
+    h.setReloginImpl(() => (++attempt === 1 ? first.promise : Promise.resolve('skipped')))
+
+    h.calls.length = 0
+    h.dispatcher.dispatch('NetworkConnected')
+    h.dispatcher.dispatch('NetworkConnected')
+    assert.deepEqual(h.calls, ['AuthController.attemptAutoRelogin', 'AuthController.attemptAutoRelogin'])
+
+    await flushMicrotasks()
+    assert.equal(h.calls.includes('gotoLogin'), false)
+
+    h.calls.length = 0
+    first.resolve('invalidToken')
+    await flushMicrotasks()
+    assert.deepEqual(h.calls, [
+      'Users_Model.updateOnMsgUserLogout',
+      'Registry.handleUserLogout',
+      'Rlw.resetUserSaveCache',
+      'gotoLogin',
+    ])
+    h.core.resetForTest()
+  }
+
+  // 3. Two hypothetical concurrent invalidToken resolutions must only reset once.
+  {
+    const h = createReconnectAppCoreHarness()
+    await h.core.bootstrap(bootstrapOptions)
+    h.core.markEnteredLobby()
+    h.setLoggedIn(false)
+
+    const first = createDeferred()
+    const second = createDeferred()
+    let attempt = 0
+    h.setReloginImpl(() => (++attempt === 1 ? first.promise : second.promise))
+
+    h.dispatcher.dispatch('NetworkConnected')
+    h.dispatcher.dispatch('NetworkConnected')
+
+    h.calls.length = 0
+    first.resolve('invalidToken')
+    await flushMicrotasks()
+    assert.equal(h.calls.filter(c => c === 'gotoLogin').length, 1)
+
+    h.calls.length = 0
+    second.resolve('invalidToken')
+    await flushMicrotasks()
+    assert.deepEqual(h.calls, [])
+    h.core.resetForTest()
+  }
+
+  // 4. Unexpected rejection from attemptAutoRelogin is swallowed without resetting to login.
+  {
+    const h = createReconnectAppCoreHarness()
+    await h.core.bootstrap(bootstrapOptions)
+    h.core.markEnteredLobby()
+    h.setLoggedIn(false)
+
+    const d = createDeferred()
+    h.setReloginImpl(() => d.promise)
+
+    h.calls.length = 0
+    h.dispatcher.dispatch('NetworkConnected')
+    h.calls.length = 0
+    d.reject(new Error('unexpected auto-relogin failure'))
+    await flushMicrotasks()
+    assert.deepEqual(h.calls, [])
+    h.core.resetForTest()
+  }
 })

@@ -572,3 +572,30 @@ export interface MeEditorSnapshot {
   3. **场景 3（地图编辑器 MapEditor）**：连续切换多类画笔核验 `MeEditorStore.recentBrushes` 与 `MeTopPanel._listRecent` 完全一致（含去重置顶与 30 条上限）；验证绘制后 `canUndo` / `isMapModified`、Undo/Redo 后 `canRedo`、复制粘贴更新 `hasPasteTile`/`hasPasteUnit`、对称模式、保存后 `isMapModified` 复位，以及悬停/光标位置同步。
   4. **控制台与清理审计**：核验零未捕获异常、零重复 Toast，清理本次测试标签页与测试槽位。
 - 完成后在本节追加 **Phase 4 验收结果记录**。
+
+### Phase 4 验收结果记录（2026-12-29）
+- **Phase 4 代码核验结论**：全量静态校验、836 项单测、生产构建与真实 Chrome 三场景 E2E 全部通过，**零新增代码缺陷**，无需额外源码或测试修改。
+- **5 项全量校验结果**：
+  - `npm run check`（`tsc --noEmit`）：**0** 错误；
+  - `npm test`（`node --experimental-vm-modules --test tests/*.test.mjs`）：**836 / 836** 通过、**0** 失败（耗时 `172.25s`）；
+  - `npm run testEgretCircleRef`：**7 / 7** 通过（耗时 `11.80s`）；
+  - `npx eslint src/baseWar/model/BwHudHelpers.ts src/appSessions/WarHudStore.ts src/appSessions/MeEditorStore.ts src/baseWar/view/BwWarHudCoordinator.ts src/uiBridges/LegacyUiShell.ts src/mapEditors/views/MeTopPanel.ts src/baseWar/view/BwUnitBriefPanel.ts src/baseWar/view/BwDamagePreviewPanel.ts src/baseWar/view/BwTileBriefPanel.ts src/singlePlayerWar/view/SpwSidePanel.ts src/multiPlayerWar/view/MpwSidePanel.ts src/appSessions/AppCore.ts src/internal.ts`：**0** 错误、**0** 警告（其余改动模型文件中仅 `src/baseWar/model/War.ts:15` 与 `src/replayWar/model/RwWarBase.ts:9` 存在 2 处未触碰的历史未使用 `Lang_Constants` 导入错误，按非目标范围保留未改）；
+  - `npm run build`（`tsc && vite build`）：**1.69s** 构建成功（`3232` 模块，`index` / `board` / `legacy` / `core` 分包正常）。
+- **真实 Chrome 三场景 E2E 验收结果**（`chrome-devtools-local` MCP + 预存本地 Vite `127.0.0.1:5173` + 预存本地 `Twgs.MainServer` `ws://127.0.0.1:4000` + MySQL `3306`；零生产 `window` 调试钩子；以本地游客静默登录态完成，不记录任何 Token）：
+  1. **场景 1（单人战局 SPW，`SingleFreeWars_War` / `warType: 11`，基于回放 `1` 初始战局 20×15 地图、`canCheat: true`）**：
+     - **5 切片与旧面板一致性**：与 `SpwTopPanel`、`SpwSidePanel`、`BwTileBriefPanel`、`BwUnitBriefPanel` 逐项一致——`turnIndex: 1` ↔ `"Turn 1"`、`fund: 3000` ↔ `"3000"`、`income: 5000` ↔ `"(+5000)"`、`coEnergy: 0` ↔ `"0"`、`isAiPaused: false` ↔ `"No"`、`singlePlayerScore: null` ↔ `""`；侧栏按钮可见态与空闲地面单位数（`ground: 4`）逐项一致；光标 `(7,6)` 格与 `(6,6)` 格防御值（`Math.floor(def/10) === 3` ↔ `"3"`）、状态值（`capture: 0` ↔ `"0"`）及单位简报（`id: 1, hp: 30, fuel: 70, atk: 0, def: 9`）一致；`TimeTick` 触发 **`0`** 次快照更新。
+     - **三浮层开闭与双兵工厂同态重入**：`ChoosingUnitMovePath (9)` 打开 `BwDamagePreviewPanel` → `ChoosingUnitAction (4)` 打开 `BwUnitActionsPanel`（`actionCount: 2`）并关闭 `BwDamagePreviewPanel` → `Idle (0)` 全关且三浮层归 `null`；兵工厂 `(6,6)` 进入 `ChoosingTileProductionTarget (3)`（`produceUnit.revision: 2`）后直切 `(7,6)` 触发同态重入（`revision: 2 → 3`、产出新引用、`BwProduceUnitPanel` 同步切至 `(7,6)`、其余两浮层保持关闭），取消回 `Idle` 后正常关闭。
+     - **伤害预览与设置切换**：P1 坦克 `(8,7)` 对敌方 `(8,8)` 基线 `63 / 2` 与 `"--- / 100"` 同面板完全一致；开启设置 + 强行 COZ + 指挥塔 `+2` 后更新为 `57 / 2`、`imgCozVisible: true`、`labelTower: "+2"`，且 `header`/`sideActions`/`cursorBrief`/`overlays` 保持原引用（Structural Sharing）。
+     - **AI 暂停开关**：`setIsAiPaused(true)` 保持其余 4 切片原引用；`SpwTopPanel._onTouchedGroupPauseAi()` 切换 `false → true ("Yes") → false ("No")` 同步一致。
+     - **任务目标与作弊加兵**：该战局内置任务目标为 `0/0`，与 `BwHudHelpers.getVisibleTaskObjectives` 及 `SpwSidePanel._btnTaskObjective (false)` 一致（本地库无已启用普通地图，非空主/次/隐藏/完成分支已由核心单测全覆盖）；`(0,0)` 空平原点击 `BwTileBriefPanel` 打开的 `BwTileDetailPanel` 具备非空 `callbackForAddUnit`，调用 `cheatAddUnitOnMap` 后 `nextUnitId: 9 → 10`、`cursorBrief.units` 与 `BwUnitBriefPanel` 同步出现新步兵且 `idleUnitCounts.ground: 4 → 5`。退出回大厅后 `activeWarKind` 复位 `null`。
+  2. **场景 2（回放战局 Replay，回放 `1`，`70` 操作）**：
+     - `TimeTick` 触发 **`0`** 次快照更新；`replayProgress`（`nextOperationId: 0`、`totalOperationsCount: 70`、`pauseTimeMs: 500`、`isAtBeginning: true`、`isShowAllUnits: true`）与 `RwTopPanel` 一致。
+     - `visionTeamIndex` 循环 `null ("Auto") → 1 ("Team A") → 2 ("Team B") → null ("Auto")`、`isShowAllUnits` 切换 `true ("All") → false ("In Vision Only") → true ("All")`、`isAutoReplay` 开关首事件均**仅重建 `["header"]` 切片**，`actionPlanner`/`overlays` 保持原引用；单步/前进回合（`nextOperationId: 1 → 2`）与倒回起点（`2 → 0`、`isAtBeginning: true`）同步准确；退出后复位 `null`。
+  3. **场景 3（地图编辑器 MapEditor，空槽位 `0`）**：
+     - **四类画笔、去重与 30 条上限**：切换 `tileBase` / `tileDecoration` / `tileObject` / `unit` 后 `MeEditorStore.recentBrushes` 与 `MeTopPanel._listRecent` 100% 1-to-1 一致；重复选旧画笔置顶去重（长度保持 `4`）；连续推送 `34` 种不同画笔后精确截断至 **`30`** 条（`MAX_RECENT_BRUSH_COUNT`）且顺序与 `_listRecent` 完全一致（首条 `unit:16:2`、末条 `unit:2:1`）。
+     - **绘制 → Undo → Redo**：绘制后 `canUndo: true` / `canRedo: false` / `isMapModified: true`；Undo 后 `canUndo: false` / `canRedo: true`；Redo 后 `canUndo: true` / `canRedo: false`；全过程 `recentBrushes` 保持原引用（未受 `_loadCheckpoint` 临时 `stopRunning`/`startRunning` 误清）。
+     - **复制/粘贴、对称与位置同步**：复制地块/单位使 `hasPasteTile`/`hasPasteUnit` 依次置 `true`；6 种 `SymmetryTypeId`（`-1, 0, 1, 2, 3, 4`）逐项同步；光标 `(4,5)`（位置 `1` ↔ `"x4 y5 Location: 1"`）与悬停 `(6,7)`（位置 `2` ↔ `"Mouse Hovering: x6 y7, Location: 2"`）同步更新且 `recentBrushes` 保持原引用。
+     - **保存与清理**：`saveActiveMapEditorMap()` 保存后 `isMapModified: true → false`；已调用 `reqMeDeleteSlot(0)` 删除测试槽位（`slotsAfterDel: []`），退出编辑器后 `isActive: false`、`recentBrushes.length === 0`。
+  4. **控制台与清理审计**：
+     - 控制台 **0** 条 `WarHudStore`/`MeEditorStore`/`BwWarHudCoordinator`/`BwHudHelpers` 报错与 **0** 重复 Toast（日志中其余报错仅含预存启动阶段重定向前 `wss://ws_legacy.tinywars.online/` 握手失败、探活 `ws://127.0.0.1:4000/` 426、1 次试探性无效 RPC 名与 31 次探针向中立地块 `Road` 传入 `playerIndex: 1` 触发的纹理名校验）。
+     - 已关闭测试标签页 `21`（保留预存标签页 `4`）；端口 `3306`/`4000`/`5173`/`9222` 均为会话前预存进程，未启动新守护进程且全部保持原样；未新增临时文件，未写入任何密码或 Token，未改动根 `README.md`，未执行 `git stage` / `git commit`。

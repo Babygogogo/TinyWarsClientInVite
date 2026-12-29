@@ -163,6 +163,7 @@ const _recentErrorReportTimes                                         = new Map<
 let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
+let _autoReloginGeneration                                            = 0;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -171,6 +172,7 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 }
 
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
+    ++_autoReloginGeneration;
     _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
     _reportErrorsToAdmin = options.reportErrorsToAdmin !== false;
     const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
@@ -318,6 +320,7 @@ export function markEnteredLobby(): void {
 }
 
 export function resetForTest(): void {
+    ++_autoReloginGeneration;
     _requireUiReadyForLobby = false;
     _isUiReady = false;
     _hasOnceWentToLobby = false;
@@ -408,11 +411,22 @@ function _tryFirstGoToLobby(): boolean {
 
 function _onNotifyNetworkConnected(): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
-        void AppSessions_AuthController.attemptAutoRelogin().then(result => {
-            if (result === "invalidToken") {
-                _resetToLogin();
-            }
-        });
+        const generation = _autoReloginGeneration;
+        void AppSessions_AuthController.attemptAutoRelogin().then(
+            result => {
+                if (
+                    (generation === _autoReloginGeneration)
+                    && (result === "invalidToken")
+                    && (_hasOnceWentToLobby)
+                    && (!Users_Model.getIsLoggedIn())
+                ) {
+                    _resetToLogin();
+                }
+            },
+            () => {
+                // nothing to do
+            },
+        );
     }
 }
 
@@ -432,6 +446,7 @@ function _onMsgCommonServerDisconnect(): void {
 }
 
 function _onMsgUserLogin(): void {
+    ++_autoReloginGeneration;
     if (!_tryFirstGoToLobby()) {
         const mcwWar = MultiPlayerWar_Model_MpwModel.getWar();
         if (mcwWar) {
@@ -533,6 +548,7 @@ function _onMsgUserLogout(): void {
 }
 
 function _resetToLogin(): void {
+    ++_autoReloginGeneration;
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
     AppSessions_DomainReadModelRegistry.handleUserLogout();

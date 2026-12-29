@@ -144,6 +144,10 @@ function _freezeRoute(route: AppSessions_NavigationTypes.MainRoute): AppSessions
             return Object.freeze({ type : "RlwCampaignList" });
         case "RlwCamp":
             return Object.freeze({ type : "RlwCamp" });
+        default: {
+            const exhaustiveCheck: never = route;
+            throw new Error(`NavigationStore: unknown MainRoute type: ${JSON.stringify(exhaustiveCheck)}`);
+        }
     }
 }
 
@@ -215,6 +219,10 @@ function _areRoutesEqual(
             return Object.is(a.draftId ?? null, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "RwReplayList" }>).draftId ?? null);
         case "CampaignCreateMaps":
             return Object.is(a.campaignId, (b as Extract<AppSessions_NavigationTypes.MainRoute, { type : "CampaignCreateMaps" }>).campaignId);
+        default: {
+            const exhaustiveCheck: never = a;
+            throw new Error(`NavigationStore: unknown MainRoute type: ${JSON.stringify(exhaustiveCheck)}`);
+        }
     }
 }
 

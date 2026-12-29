@@ -1322,3 +1322,28 @@ test('Helpers_GameFlow Phase 3 APIs enforce push/replace/canonical-reset/leaveRo
   nav.resetForTest()
   drafts.resetForTest()
 })
+
+test('NavigationStore fails fast on unknown MainRoute types without mutating snapshot', async () => {
+  const { nav, drafts } = await loadStores()
+  const baseSnapshot = nav.pushRoute({ type: 'Lobby' })
+  const invalidRoute = { type: 'UnknownRoute' }
+
+  assert.throws(() => nav.pushRoute(invalidRoute), /NavigationStore: unknown MainRoute type/)
+  assert.equal(nav.getSnapshot(), baseSnapshot)
+  assert.equal(nav.getSnapshot().revision, baseSnapshot.revision)
+
+  assert.throws(() => nav.replaceRoute(invalidRoute), /NavigationStore: unknown MainRoute type/)
+  assert.equal(nav.getSnapshot(), baseSnapshot)
+  assert.equal(nav.getSnapshot().revision, baseSnapshot.revision)
+
+  assert.throws(() => nav.resetStack([invalidRoute]), /NavigationStore: unknown MainRoute type/)
+  assert.equal(nav.getSnapshot(), baseSnapshot)
+  assert.equal(nav.getSnapshot().revision, baseSnapshot.revision)
+
+  assert.throws(() => nav.buildCanonicalStack(invalidRoute), /NavigationStore: unknown MainRoute type/)
+  assert.equal(nav.getSnapshot(), baseSnapshot)
+  assert.equal(nav.getSnapshot().revision, baseSnapshot.revision)
+
+  nav.resetForTest()
+  drafts.resetForTest()
+})
