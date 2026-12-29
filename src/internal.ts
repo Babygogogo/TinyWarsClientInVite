@@ -395,10 +395,10 @@ export * as Leaderboard_Model_LeaderboardModel from "./leaderboard/model/Leaderb
 export * as Leaderboard_Model_LeaderboardProxy from "./leaderboard/model/LeaderboardProxy.ts";
 export * as Lobby_Model_LobbyModel from "./lobby/model/LobbyModel.ts";
 export * as LocalData_Utils from "./localData/Utils.ts";
-export * as LocalData_DeprecatedIndexedDbAccessor from "./localData/DeprecatedIndexedDbAccessor.ts";
-export * as LocalData_DeprecatedStorage from "./localData/DeprecatedStorage.ts";
 export * as LocalData_IndexedDbAccessor from "./localData/IndexedDbAccessor.ts";
 export * as LocalData_Storage from "./localData/Storage.ts";
+export * as LocalData_DeprecatedIndexedDbAccessor from "./localData/DeprecatedIndexedDbAccessor.ts";
+export * as LocalData_DeprecatedStorage from "./localData/DeprecatedStorage.ts";
 export * as Locations_Constants from "./locations/Constants.ts";
 export * as Locations_Utils from "./locations/Utils.ts";
 export * as Mail_Model_MailData from "./mail/model/MailData.ts";

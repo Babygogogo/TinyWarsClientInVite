@@ -1,6 +1,7 @@
 import {
     Helpers_Gzip,
     LocalData_DeprecatedIndexedDbAccessor,
+    LocalData_IndexedDbAccessor,
     Logger,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
@@ -8,12 +9,9 @@ import { MapEditorData } from "../proto/schema/CommonProto/Map/MapEditorData.ts"
 import { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 
 export function init(): Promise<void> {
-    return LocalData_DeprecatedIndexedDbAccessor.initDatabase(database => {
-        Logger.warn(`Deprecated IndexedDB onUpgradeNeeded triggered.`);
-
-        StoreNormalMapRawData.initStore(database);
-        StoreMeFullData.initStore(database);
-        StoreCampaignMapRawData.initStore(database);
+    return LocalData_DeprecatedIndexedDbAccessor.initDatabase((database, context) => {
+        Logger.warn(`Deprecated IndexedDB onUpgradeNeeded triggered (v${context.oldVersion} -> v${context.newVersion ?? database.version}).`);
+        LocalData_IndexedDbAccessor.applySchemaUpgrade(database, context, DEPRECATED_STORAGE_SCHEMA);
     });
 }
 
@@ -52,3 +50,12 @@ export const StoreCampaignMapRawData = new LocalData_DeprecatedIndexedDbAccessor
     encode    : mapRawData    => Helpers_Gzip.compress(mapRawData.encode()),
     decode    : encodedData   => MapRawData.decode(Helpers_Gzip.decompress(encodedData)),
 });
+
+const DEPRECATED_STORAGE_SCHEMA: LocalData_IndexedDbAccessor.IndexedDbSchemaDefinition = {
+    stores : [
+        StoreNormalMapRawData,
+        StoreMeFullData,
+        StoreCampaignMapRawData,
+    ],
+    migrations : [],
+};

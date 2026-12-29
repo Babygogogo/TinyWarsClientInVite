@@ -65,28 +65,9 @@ const DEFAULT_STAGE_SCALE           = 100;
 
 export function init(): Promise<void> {
     purgeLegacyPassword();
-    return LocalData_IndexedDbAccessor.initDatabase(database => {
-        Logger.warn(`IndexedDB onUpgradeNeeded triggered.`);
-
-        StoreNormalMapBriefData.initStore(database);
-        StoreNormalMapRawData.initStore(database);
-        StoreMpmFullReplayInfo.initStore(database);
-        StoreMpmFullReplayData.initStore(database);
-        StoreSpmReplayData.initStore(database);
-        StoreSpmWarSaveSlotFullData.initStore(database);
-        StoreMeFullData.initStore(database);
-        StoreCampaignMapRawData.initStore(database);
-        StoreRlwMapRawData.initStore(database);
-        StoreRlwUserSave.initStore(database);
-        StoreMcrRoomStaticInfo.initStore(database);
-        StoreCcrRoomStaticInfo.initStore(database);
-        StoreMfrRoomStaticInfo.initStore(database);
-        StoreMpwWarSettings.initStore(database);
-        StoreMpwWarProgressInfo.initStore(database);
-        StoreMpwHalfwayReplayData.initStore(database);
-        StoreMpwWatchWarData.initStore(database);
-        StoreMpwOngoingWarData.initStore(database);
-        StoreMpwUnitStatistics.initStore(database);
+    return LocalData_IndexedDbAccessor.initDatabase((database, context) => {
+        Logger.warn(`IndexedDB onUpgradeNeeded triggered (v${context.oldVersion} -> v${context.newVersion ?? database.version}).`);
+        LocalData_IndexedDbAccessor.applySchemaUpgrade(database, context, STORAGE_SCHEMA);
     });
 }
 
@@ -518,6 +499,31 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
     encode    : warData       => Helpers_Gzip.compress(warData.encode()),
     decode    : encodedData   => MpwCommonGetUnitStatisticsResponse.decode(Helpers_Gzip.decompress(encodedData)),
 });
+
+const STORAGE_SCHEMA: LocalData_IndexedDbAccessor.IndexedDbSchemaDefinition = {
+    stores : [
+        StoreNormalMapBriefData,
+        StoreNormalMapRawData,
+        StoreMpmFullReplayInfo,
+        StoreMpmFullReplayData,
+        StoreSpmReplayData,
+        StoreSpmWarSaveSlotFullData,
+        StoreMeFullData,
+        StoreCampaignMapRawData,
+        StoreRlwMapRawData,
+        StoreRlwUserSave,
+        StoreMcrRoomStaticInfo,
+        StoreCcrRoomStaticInfo,
+        StoreMfrRoomStaticInfo,
+        StoreMpwWarSettings,
+        StoreMpwWarProgressInfo,
+        StoreMpwHalfwayReplayData,
+        StoreMpwWatchWarData,
+        StoreMpwOngoingWarData,
+        StoreMpwUnitStatistics,
+    ],
+    migrations : [],
+};
 
 function getNativeLocalStorage(): Storage | null {
     if ((typeof window !== "undefined") && (window.localStorage != null)) {
