@@ -88,6 +88,7 @@ function createIsolatedAppCore(options = {}) {
     },
     Networks_Manager: {
       checkAndOverrideGameVersion: () => { events.push('Networks_Manager.checkAndOverrideGameVersion') },
+      getServerUrl: () => options.serverUrl ?? 'wss://ws_legacy.tinywars.online',
       addPushListeners: listeners => {
         netListeners = listeners.slice()
         return () => { netListeners = [] }
@@ -127,10 +128,6 @@ function createIsolatedAppCore(options = {}) {
     },
     GameConfigs_Gateway: { init: () => { events.push('GameConfigs_Gateway.init') } },
     GameConfigs_Provider: { init: () => { events.push('GameConfigs_Provider.init') } },
-    Chat_Constants: {
-      Common: { MaxErrorLength: 1000 },
-      ToCategoryId: { Private: 1 },
-    },
     Chat_Gateway: {
       init: () => { events.push('Chat_Gateway.init') },
       reqChatAddMessage: (content, toCategory, toTarget) => {
@@ -142,7 +139,6 @@ function createIsolatedAppCore(options = {}) {
         events.push('Chat_Gateway.resetForTest')
       },
     },
-    Users_Constants: { Common: { AdminUserId: 1 } },
     Users_Model: {
       init: () => { events.push('Users_Model.init') },
       getIsLoggedIn: () => isLoggedIn,
@@ -352,13 +348,25 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_NetworkStore.reset')
       },
     },
+    Lang_Constants: {
+      LanguageType: { Chinese: 0, English: 1, Spanish: 2 },
+    },
     AppSessions_LangStore: {
+      getSnapshot: () => ({ languageType: 0, isTextLoaded: true, revision: 0 }),
       reset: () => {
         ++langStoreResetCalls
         events.push('AppSessions_LangStore.reset')
       },
     },
     AppSessions_AuthUserStore: {
+      getSnapshot: () => ({
+        auth: {
+          isLoggedIn,
+          userId: isLoggedIn ? 1001 : null,
+          account: null,
+          isSilentAccount: false,
+        },
+      }),
       reset: () => {
         ++authUserStoreResetCalls
         events.push('AppSessions_AuthUserStore.reset')
@@ -450,6 +458,8 @@ function createIsolatedAppCore(options = {}) {
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_ClientErrorReporter', 'appSessions/ClientErrorReporter'],
     ['AppSessions_AppCore', 'appSessions/AppCore'],
   ]
   for (const [name, filename] of moduleList) {
@@ -466,6 +476,11 @@ function createIsolatedAppCore(options = {}) {
       document: options.document,
       window: options.window,
       Date: options.Date ?? Date,
+      URL,
+      TextEncoder,
+      Blob,
+      navigator: options.navigator,
+      fetch: options.fetch,
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
         return guardedInternal
@@ -515,6 +530,8 @@ function createIsolatedAppCore(options = {}) {
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
     core: rawInternal.AppSessions_AppCore,
+    clientErrorReporter: rawInternal.AppSessions_ClientErrorReporter,
+    canvasSurfaceBridge: rawInternal.UiBridges_CanvasSurfaceBridge,
     store: rawInternal.AppSessions_NavigationStore,
     activeWarStore: rawInternal.AppSessions_ActiveWarStore,
     draftStore: rawInternal.AppSessions_SessionDraftStore,
@@ -1518,8 +1535,15 @@ function createLegacyShellHarness(overrides = {}) {
   vm.runInNewContext(domHostCompiled, domHostCtx)
   const domHost = domHostCtx.exports
 
+  const bootstrapErrors = []
   Object.assign(internal, {
     UiBridges_AppUiBridge: bridgeCtx.exports,
+    AppSessions_ClientErrorReporter: {
+      reportBootstrapError: (stage, error, extra) => {
+        bootstrapErrors.push({ stage, error, extra })
+        return true
+      },
+    },
     GamePanels_Manager: {
       setYieldExemptPanelIds: panelIds => {
         const copy = Array.from(panelIds)
@@ -1691,6 +1715,7 @@ function createLegacyShellHarness(overrides = {}) {
     shell: shellCtx.exports,
     appUiBridge: bridgeCtx.exports,
     calls,
+    bootstrapErrors,
     consoleErrors,
     loggerWarnings,
     loadingText,
@@ -1873,6 +1898,7 @@ test('LegacyUiShell.startLegacyApp() retries ensureLegacyUiReady() in-place afte
 
   assert.equal(uiAttempts, 3)
   assert.equal(h.getReloadCount(), 0)
+  assert.deepEqual(h.bootstrapErrors.map(e => e.stage), ['legacyUiResources', 'legacyUiResources'])
   assert.equal(h.calls.includes('Stages_EgretHost.applyStageScale:2'), true)
   assert.equal(h.isOutLoadingRemoved(), true)
   assert.equal(h.calls.includes('gotoLogin'), true)
@@ -2002,6 +2028,7 @@ test('LegacyUiShell.startLegacyApp() prevents unhandledrejection when CommonText
     await new Promise(resolve => setTimeout(resolve, 20))
 
     assert.deepEqual(unhandled, [])
+    assert.deepEqual(h.bootstrapErrors, [])
     assert.equal(h.calls.includes('Stages_EgretHost.ensureLegacyMainResourcesReady'), false)
     assert.equal(h.calls.includes('AppCore.setUiReady:true'), false)
     assert.match(h.loadingText.getText(), /Failed to load language resources/)
@@ -2044,6 +2071,7 @@ test('LegacyUiShell.loadLegacyMainResourcesWithRetry() prompts via AppUiBridge c
     assert.equal(confirmCalls, 1)
     assert.equal(enteredLobby, true)
     assert.equal(h.loggerWarnings.length, 1)
+    assert.deepEqual(h.bootstrapErrors.map(e => e.stage), ['legacyMainResources'])
   }
 
   // Case 2: fail -> user cancels -> returns false without setUiReady(true)
@@ -2070,6 +2098,7 @@ test('LegacyUiShell.loadLegacyMainResourcesWithRetry() prompts via AppUiBridge c
     assert.equal(attempts, 1)
     assert.equal(uiReadySet, false)
     assert.equal(h.loggerWarnings.length, 2)
+    assert.deepEqual(h.bootstrapErrors.map(e => e.stage), ['legacyMainResources'])
   }
 })
 
@@ -2207,98 +2236,186 @@ test('Main.ts dynamically imports internalLegacy.ts, sets logo synchronously, an
   assert.equal(startCalls, 1)
 })
 
-test('AppCore._showErrorText enforces 4 admin-chat guards while always warning and showing error UI', async () => {
+test('AppCore delegates errors to ClientErrorReporter, reports langText & WebGL unrecoverable transitions, and never sends admin chat', async () => {
   let fakeNow = 1000
+  const rejectionListeners = []
   const fakeWin = {
     onerror: null,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (type === 'unhandledrejection') rejectionListeners.push(fn)
+    },
+    removeEventListener(type, fn) {
+      if (type === 'unhandledrejection') {
+        const idx = rejectionListeners.indexOf(fn)
+        if (idx >= 0) rejectionListeners.splice(idx, 1)
+      }
+    },
   }
   const shownErrors = []
+  const reportedPayloads = []
   const env = createIsolatedAppCore({
     window: fakeWin,
     Date: { now: () => fakeNow },
+    serverUrl: 'wss://ws_legacy.tinywars.online',
+    navigator: {
+      userAgent: 'BootstrapTestUA',
+      sendBeacon(url, blob) {
+        assert.equal(url, 'https://ws_legacy.tinywars.online/api/client-error')
+        assert.equal(blob instanceof Blob, true)
+        assert.equal(blob.type.toLowerCase(), 'text/plain;charset=utf-8')
+        return false
+      },
+    },
+    fetch(url, init) {
+      reportedPayloads.push({ url, payload: JSON.parse(init.body) })
+      return Promise.resolve({ ok: true, status: 204 })
+    },
   })
   env.uiBridge.setHandler({
     showError: text => shownErrors.push(text),
   })
 
   try {
-    // 1. reportErrorsToAdmin: false skips admin chat even in prod + logged-in + connected.
+    // 1. enableClientErrorReporting: false skips reporting while still warning + showing error UI.
     await env.core.bootstrap({
       autoConnectNetwork: false,
       installGlobalErrorHandlers: true,
       applyScreenOrientation: false,
-      reportErrorsToAdmin: false,
+      enableClientErrorReporting: false,
     })
-    env.appEnv.setEnvForTest({ clientVersion: 'PROD' })
+    env.appEnv.setEnvForTest({ clientVersion: 'PROD', gameVersion: 'Legacy' })
     env.setLoggedIn(true)
     env.setNetworkStatus('connected')
-    fakeWin.onerror('Boom A', 'a.js', 1, 2, new Error('Boom A'))
+    fakeWin.onerror('Boom Disabled', 'a.js', 1, 2, new Error('Boom Disabled'))
     assert.equal(shownErrors.length, 1)
     assert.equal(env.consoleWarns.length, 1)
+    assert.equal(reportedPayloads.length, 0)
     assert.equal(env.chatMessages.length, 0)
 
-    // 2. Develop client skips admin chat.
+    // 2. DEVELOP skips by default; allowErrorReportingInDevelop: true enables reporting.
     env.core.resetForTest()
     await env.core.bootstrap({
       autoConnectNetwork: false,
       installGlobalErrorHandlers: true,
       applyScreenOrientation: false,
-      reportErrorsToAdmin: true,
+      enableClientErrorReporting: true,
+      allowErrorReportingInDevelop: false,
     })
-    env.appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
-    env.setLoggedIn(true)
-    env.setNetworkStatus('connected')
-    fakeWin.onerror('Boom Dev', 'a.js', 1, 2, new Error('Boom Dev'))
+    env.appEnv.setEnvForTest({ clientVersion: 'DEVELOP', gameVersion: 'Legacy' })
+    fakeWin.onerror('Boom Dev Skip', 'a.js', 1, 2, new Error('Boom Dev Skip'))
     assert.equal(shownErrors.length, 2)
+    assert.equal(reportedPayloads.length, 0)
+
+    env.core.resetForTest()
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+      enableClientErrorReporting: true,
+      allowErrorReportingInDevelop: true,
+    })
+    fakeWin.onerror('Boom Dev Allow', 'a.js', 1, 2, new Error('Boom Dev Allow'))
+    assert.equal(shownErrors.length, 3)
+    assert.equal(reportedPayloads.length, 1)
+    assert.equal(reportedPayloads[0].payload.kind, 'windowError')
     assert.equal(env.chatMessages.length, 0)
 
-    // 3. Logged out or disconnected skips admin chat.
-    env.appEnv.setEnvForTest({ clientVersion: 'PROD' })
+    // 3. Logged out + disconnected STILL reports via HTTP channel (unlike removed admin chat).
+    env.core.resetForTest()
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: true,
+      applyScreenOrientation: false,
+    })
+    env.appEnv.setEnvForTest({ clientVersion: 'PROD', gameVersion: 'Legacy' })
     env.setLoggedIn(false)
-    fakeWin.onerror('Boom LoggedOut', 'a.js', 1, 2, new Error('Boom LoggedOut'))
-    env.setLoggedIn(true)
-    env.setNetworkStatus('reconnecting')
-    fakeWin.onerror('Boom Reconnecting', 'a.js', 1, 2, new Error('Boom Reconnecting'))
-    assert.equal(shownErrors.length, 4)
+    env.setNetworkStatus('disconnected')
+    fakeWin.onerror('Boom Offline', 'a.js', 1, 2, new Error('Boom Offline'))
+    assert.equal(reportedPayloads.length, 2)
+    assert.equal(reportedPayloads[1].payload.reportedUserId, null)
+    assert.equal(reportedPayloads[1].payload.networkStatus, 'disconnected')
     assert.equal(env.chatMessages.length, 0)
 
-    // 4. Connected + logged-in + prod reports once, deduplicates normalized :line:col within 60s, and re-reports after 60s.
+    // 4. Connected + logged-in reports structured payload, dedupes normalized :line:col within 60s, re-reports after 60s.
+    env.setLoggedIn(true)
     env.setNetworkStatus('connected')
     const err1 = Object.assign(new Error('Crash'), { stack: 'Error: Crash\n  at foo (app.js:12:34)' })
     const err2 = Object.assign(new Error('Crash'), { stack: 'Error: Crash\n  at foo (app.js:99:88)' })
     fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
-    assert.equal(env.chatMessages.length, 1)
+    assert.equal(reportedPayloads.length, 3)
+    assert.equal(reportedPayloads[2].payload.reportedUserId, 1001)
+    assert.equal(env.chatMessages.length, 0)
 
     fakeNow += 30_000
     fakeWin.onerror('Crash', 'app.js', 99, 88, err2)
-    assert.equal(env.chatMessages.length, 1)
+    assert.equal(reportedPayloads.length, 3)
 
     fakeNow += 31_000
     fakeWin.onerror('Crash', 'app.js', 99, 88, err2)
-    assert.equal(env.chatMessages.length, 2)
+    assert.equal(reportedPayloads.length, 4)
 
-    // 5. Cache capped at 64 entries: pushing 64 new signatures evicts the oldest so it can be reported again.
-    for (let i = 0; i < 64; ++i) {
-      const e = Object.assign(new Error(`Unique ${i}`), { stack: `Error: Unique ${i}` })
-      fakeWin.onerror(`Unique ${i}`, 'app.js', 1, 1, e)
-    }
-    assert.equal(env.chatMessages.length, 66)
-    fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
-    assert.equal(env.chatMessages.length, 67)
+    // 5. unhandledrejection both displays error UI and reports structured payload.
+    assert.equal(rejectionListeners.length, 1)
+    rejectionListeners[0]({ reason: new Error('Async Boom') })
+    assert.equal(reportedPayloads.length, 5)
+    assert.equal(reportedPayloads[4].payload.kind, 'unhandledRejection')
+    assert.equal(reportedPayloads[4].payload.message, 'Async Boom')
+    assert.equal(env.chatMessages.length, 0)
 
-    // 6. resetForTest clears cooldown cache so repeating immediately reports again.
+    // 6. WebGL ok -> lost -> unrecoverable transition reports ONCE without calling showError, and unrelated updates do not re-report.
+    const shownCountBeforeWebGl = shownErrors.length
+    env.canvasSurfaceBridge.reportWebGlContextLost()
+    assert.equal(reportedPayloads.length, 5)
+    env.canvasSurfaceBridge.reportWebGlContextUnrecoverable()
+    assert.equal(reportedPayloads.length, 6)
+    assert.equal(reportedPayloads[5].payload.kind, 'webglUnrecoverable')
+    assert.equal(shownErrors.length, shownCountBeforeWebGl)
+    env.canvasSurfaceBridge.setBoardActive(true)
+    env.canvasSurfaceBridge.reportWebGlContextUnrecoverable()
+    assert.equal(reportedPayloads.length, 6)
+
+    // 7. resetForTest clears cooldown cache so repeating immediately reports again, and langText failure reports bootstrap("langText").
     env.core.resetForTest()
+    env.canvasSurfaceBridge.resetForTest()
     await env.core.bootstrap({
       autoConnectNetwork: false,
       installGlobalErrorHandlers: true,
       applyScreenOrientation: false,
     })
     fakeWin.onerror('Crash', 'app.js', 12, 34, err1)
-    assert.equal(env.chatMessages.length, 68)
+    assert.equal(reportedPayloads.length, 7)
+
+    env.core.resetForTest()
+    let langErrSeen = null
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      initLangText: async () => { throw new Error('lang fetch failed') },
+      onLangTextError: err => { langErrSeen = err },
+    })
+    assert.ok(langErrSeen instanceof Error)
+    assert.equal(reportedPayloads.length, 8)
+    assert.equal(reportedPayloads[7].payload.kind, 'bootstrap')
+    assert.equal(reportedPayloads[7].payload.message, '[langText] lang fetch failed')
+
+    env.core.resetForTest()
+    await assert.rejects(
+      () => env.core.bootstrap({
+        autoConnectNetwork: false,
+        installGlobalErrorHandlers: false,
+        applyScreenOrientation: false,
+        initLangText: async () => { throw new Error('lang fatal') },
+      }),
+      /lang fatal/,
+    )
+    assert.equal(reportedPayloads.length, 9)
+    assert.equal(reportedPayloads[8].payload.kind, 'bootstrap')
+    assert.equal(reportedPayloads[8].payload.message, '[langText] lang fatal')
+    assert.equal(env.chatMessages.length, 0)
   } finally {
     env.appEnv.resetForTest()
+    env.canvasSurfaceBridge.resetForTest()
     env.core.resetForTest()
   }
 })

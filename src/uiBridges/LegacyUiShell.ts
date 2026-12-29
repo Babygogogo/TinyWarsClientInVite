@@ -1,5 +1,6 @@
 import {
     AppSessions_AppCore,
+    AppSessions_ClientErrorReporter,
     AppSessions_LocalSettingsController,
     AppSessions_NavigationBackController,
     BaseWar_View_BwWarHudCoordinator,
@@ -152,6 +153,7 @@ export async function loadLegacyMainResourcesWithRetry(): Promise<boolean> {
             AppSessions_AppCore.setUiReady(true);
             return true;
         } catch (error) {
+            AppSessions_ClientErrorReporter.reportBootstrapError("legacyMainResources", error);
             Logger.warn("LegacyUiShell.loadLegacyMainResourcesWithRetry() failed.", error);
             const shouldRetry = await UiBridges_AppUiBridge.confirmAsync({
                 getContent        : () => "Failed to load main resources. Retry now?",
@@ -225,6 +227,7 @@ function _wrapPromiseResult<T>(
 async function _waitForLegacyUiReadyWithRetry(initialPromise: Promise<PromiseResult<unknown>>): Promise<void> {
     let result = await initialPromise;
     while (!result.ok) {
+        AppSessions_ClientErrorReporter.reportBootstrapError("legacyUiResources", result.error);
         console.error("Failed to load legacy UI resources.", result.error);
         const didRetry = await Stages_DomHost.waitForLoadingRetry("Failed to load UI resources. Please retry.");
         if (!didRetry) {

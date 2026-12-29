@@ -708,6 +708,11 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
             }
         },
     };
+    internal.AppSessions_ClientErrorReporter = {
+        reportBootstrapError() {
+            return false;
+        },
+    };
     internal.UiBridges_AppUiBridge = { confirmAsync : async () => false };
 
     let registeredLegacyModalBackHandler = null;
@@ -947,6 +952,11 @@ test("LegacyUiShell.runWithLegacyClipboardGesture handles touched, override, con
         },
         Lang_TextType : { TextType : { A0979 : 1, B0026 : 2 } },
         Lang_Utils    : { getText : code => `text-${code}` },
+        AppSessions_ClientErrorReporter : {
+            reportBootstrapError() {
+                return false;
+            },
+        },
         Stages_DomHost : {
             armLegacyTransparentTouchLayer    : () => events.push(["arm"]),
             disarmLegacyTransparentTouchLayer : () => events.push(["disarm"]),

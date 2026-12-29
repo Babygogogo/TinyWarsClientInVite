@@ -2,6 +2,7 @@ import {
     AppSessions_ActiveWarStore,
     AppSessions_AuthController,
     AppSessions_AuthUserStore,
+    AppSessions_ClientErrorReporter,
     AppSessions_DomainReadModelRegistry,
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
@@ -24,7 +25,6 @@ import {
     Campaigns_Mains_Gateway,
     Campaigns_Managements_Gateway,
     ChangeLogs_Gateway,
-    Chat_Constants,
     Chat_Gateway,
     Common_Model_CommonModel,
     Common_Model_CommonProxy,
@@ -79,7 +79,7 @@ import {
     Timer_TimerModel,
     Timer_TimerProxy,
     UiBridges_AppUiBridge,
-    Users_Constants,
+    UiBridges_CanvasSurfaceBridge,
     Users_Model,
     Users_Proxy,
     Utils_ServerErrorCode,
@@ -112,20 +112,21 @@ export interface AppCoreBootstrapOptions {
      */
     enableBrowserBackSentinel?  : boolean;
     /**
-     * 为 true 时在生产环境已登录状态下将未捕获异常摘要去重上报至管理员私聊。
-     * 默认为 true（开发态 isDevelopClient() 下自动跳过）。
+     * 为 true 时启用独立 HTTP 客户端错误上报（POST /api/client-error）。
+     * 默认为 true（开发态 isDevelopClient() 下需同时开启 allowErrorReportingInDevelop）。
      */
-    reportErrorsToAdmin?        : boolean;
+    enableClientErrorReporting?   : boolean;
+    /**
+     * 为 true 时允许在开发态（isDevelopClient() === true）发送客户端错误上报。
+     * 默认为 false。
+     */
+    allowErrorReportingInDevelop? : boolean;
     /**
      * 为 true 时在 document 捕获阶段安装一次性首次手势音频解锁钩子。
      * 默认为 true。
      */
-    installAudioGestureUnlock?  : boolean;
+    installAudioGestureUnlock?    : boolean;
 }
-
-const _ERROR_REPORT_COOLDOWN_MS = 60_000;
-const _ERROR_REPORT_CACHE_LIMIT = 64;
-const _ERROR_SIGNATURE_MAX_LEN = 160;
 
 const _AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 const _AUDIO_UNLOCK_LISTENER_OPTIONS: AddEventListenerOptions = {
@@ -158,8 +159,8 @@ let _uninstallWarHudStore: (() => void) | null                        = null;
 let _uninstallMeEditorStore: (() => void) | null                      = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
-let _reportErrorsToAdmin                                              = true;
-const _recentErrorReportTimes                                         = new Map<string, number>();
+let _unsubscribeCanvasSurface: (() => void) | null                    = null;
+let _lastObservedWebGlState: UiBridges_CanvasSurfaceBridge.WebGlContextState = "ok";
 let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
@@ -174,11 +175,16 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
     ++_autoReloginGeneration;
     _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
-    _reportErrorsToAdmin = options.reportErrorsToAdmin !== false;
+    AppSessions_ClientErrorReporter.configure({
+        enabled        : options.enableClientErrorReporting !== false,
+        allowInDevelop : options.allowErrorReportingInDevelop === true,
+        getServerUrl   : () => Networks_Manager.getServerUrl(),
+    });
     const initLangText = options.initLangText ?? (() => Lang_CommonText.init());
     try {
         await initLangText();
     } catch (error) {
+        AppSessions_ClientErrorReporter.reportBootstrapError("langText", error);
         if (options.onLangTextError) {
             options.onLangTextError(error);
             return;
@@ -189,6 +195,17 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     if (options.installGlobalErrorHandlers !== false) {
         _initListenerForWindowOnError();
     }
+
+    _unsubscribeCanvasSurface?.();
+    _lastObservedWebGlState = UiBridges_CanvasSurfaceBridge.getSnapshot().webglContextState;
+    _unsubscribeCanvasSurface = UiBridges_CanvasSurfaceBridge.subscribe((snapshot) => {
+        const nextState = snapshot.webglContextState;
+        const prevState = _lastObservedWebGlState;
+        _lastObservedWebGlState = nextState;
+        if ((prevState !== "unrecoverable") && (nextState === "unrecoverable")) {
+            AppSessions_ClientErrorReporter.reportWebGlUnrecoverable();
+        }
+    });
 
     Networks_Manager.checkAndOverrideGameVersion();
     Keyboard_KbManager.init();
@@ -355,8 +372,10 @@ export function resetForTest(): void {
     _uninstallBackController = null;
     AppSessions_NavigationBackController.resetForTest();
 
-    _reportErrorsToAdmin = true;
-    _recentErrorReportTimes.clear();
+    _unsubscribeCanvasSurface?.();
+    _unsubscribeCanvasSurface = null;
+    _lastObservedWebGlState = "ok";
+    AppSessions_ClientErrorReporter.resetForTest();
 
     _removeAudioGestureUnlock();
 
@@ -641,6 +660,10 @@ function _initListenerForWindowOnError(): void {
         } else {
             _showErrorText(`Unknown error.`);
         }
+        AppSessions_ClientErrorReporter.reportWindowError({
+            message : String(message ?? "Unknown error."),
+            err     : err,
+        });
     };
 
     if (typeof window.addEventListener === "function") {
@@ -662,6 +685,7 @@ function _initListenerForWindowOnError(): void {
             } else {
                 _showErrorText(`Unhandled rejection. \ntype: ${typeof reason} \nreason: ${reason}`);
             }
+            AppSessions_ClientErrorReporter.reportUnhandledRejection(reason);
         };
         window.addEventListener("unhandledrejection", _unhandledRejectionHandler);
     }
@@ -670,38 +694,4 @@ function _initListenerForWindowOnError(): void {
 function _showErrorText(text: string): void {
     console.warn(text);
     UiBridges_AppUiBridge.showError(text);
-    if (!_reportErrorsToAdmin) {
-        return;
-    }
-    if (Helpers_AppEnv.isDevelopClient()) {
-        return;
-    }
-    if ((!Users_Model.getIsLoggedIn()) || (AppSessions_NetworkStore.getSnapshot().status !== "connected")) {
-        return;
-    }
-
-    const signature = text
-        .slice(0, _ERROR_SIGNATURE_MAX_LEN * 2)
-        .replace(/:\d+:\d+/g, ":0:0")
-        .slice(0, _ERROR_SIGNATURE_MAX_LEN);
-    const now = Date.now();
-    const lastReportedAt = _recentErrorReportTimes.get(signature);
-    if ((lastReportedAt != null) && ((now - lastReportedAt) < _ERROR_REPORT_COOLDOWN_MS)) {
-        return;
-    }
-    if (_recentErrorReportTimes.has(signature)) {
-        _recentErrorReportTimes.delete(signature);
-    } else if (_recentErrorReportTimes.size >= _ERROR_REPORT_CACHE_LIMIT) {
-        const oldestKey = _recentErrorReportTimes.keys().next().value;
-        if (oldestKey !== undefined) {
-            _recentErrorReportTimes.delete(oldestKey);
-        }
-    }
-    _recentErrorReportTimes.set(signature, now);
-
-    Chat_Gateway.reqChatAddMessage(
-        text.substring(0, Chat_Constants.Common.MaxErrorLength),
-        Chat_Constants.ToCategoryId.Private,
-        Users_Constants.Common.AdminUserId,
-    );
 }

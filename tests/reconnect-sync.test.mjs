@@ -70,6 +70,7 @@ function createReconnectAppCoreHarness() {
     Networks_MessageCodes: { MessageCodes: { MsgCommonServerDisconnect: 999 } },
     Networks_Manager: {
       checkAndOverrideGameVersion: () => {},
+      getServerUrl: () => 'wss://ws_legacy.tinywars.online',
       addPushListeners: () => () => {},
       setFeedbackHandler: () => {},
       init: () => {},
@@ -86,9 +87,7 @@ function createReconnectAppCoreHarness() {
     LocalData_DeprecatedStorage: { init: async () => {} },
     GameConfigs_Gateway: { init: () => {} },
     GameConfigs_Provider: { init: () => {} },
-    Chat_Constants: { Common: { MaxErrorLength: 1000 }, ToCategoryId: { Private: 1 } },
     Chat_Gateway: { init: () => {}, reqChatAddMessage: () => {}, resetForTest: () => {} },
-    Users_Constants: { Common: { AdminUserId: 1 } },
     Users_Model: {
       init: () => {},
       getIsLoggedIn: () => isLoggedIn,
@@ -219,6 +218,18 @@ function createReconnectAppCoreHarness() {
       },
     },
     AppSessions_WarSessionController: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_ClientErrorReporter: {
+      configure: () => {},
+      reportBootstrapError: () => false,
+      reportWindowError: () => false,
+      reportUnhandledRejection: () => false,
+      reportWebGlUnrecoverable: () => false,
+      resetForTest: () => {},
+    },
+    UiBridges_CanvasSurfaceBridge: {
+      getSnapshot: () => ({ webglContextState: 'ok' }),
+      subscribe: () => () => {},
+    },
     AppSessions_WarInputController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_WarHudStore: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },

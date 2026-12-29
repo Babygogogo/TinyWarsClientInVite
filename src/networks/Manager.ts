@@ -31,6 +31,9 @@ function getFullUrl(): string {
     return GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
     // return "ws://localhost:4000";
 }
+export function getServerUrl(): string {
+    return getFullUrl();
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Type definitions.
