@@ -20,9 +20,10 @@ type AnyUiPanel = Ui_Interfaces_IUiPanel.IUiPanel<any>;
 
 type RunningPanelEntry =
     | {
-        readonly kind    : "legacy";
-        readonly panel   : AnyUiPanel;
-        readonly openSeq : number;
+        readonly kind     : "legacy";
+        readonly panel    : AnyUiPanel;
+        readonly openSeq  : number;
+        readonly orderSeq : number;
     }
     | {
         readonly kind    : "override";
@@ -31,6 +32,7 @@ type RunningPanelEntry =
         readonly token   : number;
     };
 
+const _COMMON_BLOCK_PANEL_ID = "CommonBlockPanel";
 const _IS_CACHE_ENABLED = true;
 const _runningEntryDict = new Map<AnyPanelConfig, RunningPanelEntry>();
 const _configByPanelId  = new Map<string, AnyPanelConfig>();
@@ -62,9 +64,12 @@ export function setModalExemptPanelIds(panelIds: readonly string[]): void {
 }
 
 export function clearLegacyForegroundPanelReport(): void {
-    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelIds({
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelState({
         foregroundPanelIds : [],
         modalPanelIds      : [],
+        topErrorOrderSeq   : 0,
+        blockOrderSeq      : 0,
+        modalMaxOrderSeq   : 0,
     });
 }
 export const clearLegacyPanelReports = clearLegacyForegroundPanelReport;
@@ -72,6 +77,9 @@ export const clearLegacyPanelReports = clearLegacyForegroundPanelReport;
 function _syncLegacyPanelReport(): void {
     const foregroundPanelIds: string[] = [];
     const modalPanelIds: string[] = [];
+    let topErrorOrderSeq = 0;
+    let blockOrderSeq = 0;
+    let modalMaxOrderSeq = 0;
     for (const [config, entry] of _runningEntryDict) {
         if (entry.kind !== "legacy") {
             continue;
@@ -84,13 +92,25 @@ function _syncLegacyPanelReport(): void {
             continue;
         }
         foregroundPanelIds.push(panelId);
-        if ((config.layer !== Graphics_Constants.DisplayLayerId.Scene) && (!_modalExemptPanelIdSet.has(panelId))) {
+        if ((config.layer === Graphics_Constants.DisplayLayerId.Scene) || (_modalExemptPanelIdSet.has(panelId))) {
+            continue;
+        }
+        if (config.layer === Graphics_Constants.DisplayLayerId.Top) {
+            topErrorOrderSeq = Math.max(topErrorOrderSeq, entry.orderSeq);
+            modalPanelIds.push(panelId);
+        } else if (panelId === _COMMON_BLOCK_PANEL_ID) {
+            blockOrderSeq = Math.max(blockOrderSeq, entry.orderSeq);
+        } else {
+            modalMaxOrderSeq = Math.max(modalMaxOrderSeq, entry.orderSeq);
             modalPanelIds.push(panelId);
         }
     }
-    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelIds({
+    UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelState({
         foregroundPanelIds : foregroundPanelIds,
         modalPanelIds      : modalPanelIds,
+        topErrorOrderSeq   : topErrorOrderSeq,
+        blockOrderSeq      : blockOrderSeq,
+        modalMaxOrderSeq   : modalMaxOrderSeq,
     });
 }
 
@@ -176,6 +196,17 @@ async function openViaRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, o
     const panel = Helpers_Misc.getExisted(getRunningPanel(config), Utils_ClientErrorCode.ClientErrorCode.PanelManager_OpenViaRunningPanel_00);
     panel.setOpenData(openData);
     await panel.applyOpenData();
+
+    const running = _runningEntryDict.get(config);
+    if ((running != null) && (running.kind === "legacy") && (running.panel === panel)) {
+        _runningEntryDict.set(config, {
+            kind     : "legacy",
+            panel    : running.panel,
+            openSeq  : running.openSeq,
+            orderSeq : UiBridges_CanvasSurfaceBridge.allocateModalOrderSeq(),
+        });
+        _syncLegacyPanelReport();
+    }
 
     Logger.warn(`Panel opened via running: ${config.skinName}`);
     return panel;
@@ -366,7 +397,7 @@ export function triggerTopLegacyModalBack(): AppSessions_NavigationTypes.LegacyM
             continue;
         }
         const panelId = config.panelId;
-        if ((!panelId) || (_yieldExemptPanelIdSet.has(panelId)) || (_modalExemptPanelIdSet.has(panelId))) {
+        if ((!panelId) || (panelId === _COMMON_BLOCK_PANEL_ID) || (_yieldExemptPanelIdSet.has(panelId)) || (_modalExemptPanelIdSet.has(panelId))) {
             continue;
         }
         if ((config.layer < topLayer) || ((config.layer === topLayer) && (entry.openSeq > topOpenSeq))) {
@@ -384,9 +415,10 @@ export function triggerTopLegacyModalBack(): AppSessions_NavigationTypes.LegacyM
 
 function addRunningPanel<T>(config: GamePanels_Types.PanelConfig<T>, panel: Ui_Interfaces_IUiPanel.IUiPanel<T>): void {
     _runningEntryDict.set(config, {
-        kind    : "legacy",
-        panel   : panel,
-        openSeq : ++_nextLegacyOpenSeq,
+        kind     : "legacy",
+        panel    : panel,
+        openSeq  : ++_nextLegacyOpenSeq,
+        orderSeq : UiBridges_CanvasSurfaceBridge.allocateModalOrderSeq(),
     });
     _syncLegacyPanelReport();
 }

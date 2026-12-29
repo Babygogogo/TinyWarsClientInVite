@@ -5,7 +5,6 @@ import {
     Notifications_Dispatcher,
     RogueLike_Mains_Provider,
     SinglePlayerWars_ProviderForDualWars,
-    UiBridges_AppUiBridge,
     type RogueLike_War,
     type SinglePlayerWars_War,
 } from "../../internal.ts";
@@ -226,7 +225,7 @@ export async function reqRlwSubmitLevelClear(war: RogueLike_War.War): Promise<Ne
         Notifications_Dispatcher.dispatch("MsgRlwSubmitLevelClearFailed", { msg : msg });
     } else {
         RogueLike_Mains_Provider.setIsAwaitingValidation(false);
-        UiBridges_AppUiBridge.closeBlock();
+        RogueLike_Mains_Provider.releaseValidationBlock();
     }
     return res;
 }

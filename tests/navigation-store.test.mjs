@@ -657,6 +657,7 @@ function createIsolatedLegacyScenePanelSync() {
     warnings,
     drafts: internal.AppSessions_SessionDraftStore,
     activeWar: internal.AppSessions_ActiveWarStore,
+    blockStore: internal.AppSessions_BlockStore,
     nav: internal.AppSessions_NavigationStore,
     sync: internal.UiBridges_LegacyScenePanelSync,
     panelManager: internal.GamePanels_Manager,
@@ -1172,6 +1173,52 @@ test('LegacyScenePanelSync dispatches closeAllPanelsExcept synchronously before 
   nav.resetForTest()
   activeWar.reset()
   drafts.resetForTest()
+})
+
+test('LegacyScenePanelSync exempts CommonBlockPanel while BlockStore is active and respects login reset clearing', () => {
+  const { calls, drafts, activeWar, blockStore, nav, sync } = createIsolatedLegacyScenePanelSync()
+  const unsub = sync.install()
+
+  try {
+    // Without an active block, CommonBlockPanel is not exempted.
+    nav.resetRoute({ type: 'Lobby' }, { force: true })
+    assert.equal(calls[0][0], 'closeExcept')
+    assert.equal(calls[0][1].includes('CommonBlockPanel'), false)
+
+    // With an active normal block, normal route transitions preserve CommonBlockPanel.
+    calls.length = 0
+    const releaseNormal = blockStore.acquireBlock({ title: 'Loading', content: 'Wait' })
+    nav.resetRoute({ type: 'SpmWarList' }, { force: true })
+    assert.equal(calls[0][0], 'closeExcept')
+    assert.equal(calls[0][1].includes('CommonBlockPanel'), true)
+
+    // Login reset clears normal block before notifying LegacyScenePanelSync.
+    calls.length = 0
+    nav.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
+    assert.equal(blockStore.hasActiveBlock(), false)
+    assert.equal(calls[0][0], 'closeExcept')
+    assert.equal(calls[0][1].includes('CommonBlockPanel'), false)
+    releaseNormal()
+
+    // Login reset preserves entries marked preserveOnLoginReset: true.
+    calls.length = 0
+    const releasePreserved = blockStore.acquireBlock({
+      title: 'Critical',
+      content: 'Hold',
+      preserveOnLoginReset: true,
+    })
+    nav.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
+    assert.equal(blockStore.hasActiveBlock(), true)
+    assert.equal(calls[0][0], 'closeExcept')
+    assert.equal(calls[0][1].includes('CommonBlockPanel'), true)
+    releasePreserved()
+  } finally {
+    unsub()
+    blockStore.resetForTest()
+    nav.resetForTest()
+    activeWar.reset()
+    drafts.resetForTest()
+  }
 })
 
 function createIsolatedGameFlow() {

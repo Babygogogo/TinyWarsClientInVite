@@ -1,11 +1,10 @@
 import {
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_Misc,
     Helpers_PointerInput,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Lang_Utils,
     Ui_Components_UiPanel,
+    UiBridges_AppUiBridge,
     Utils_ClientErrorCode,
     type AuxiliaryTypes_AuxiliaryTypes,
     type Egret_Egret,
@@ -121,12 +120,12 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._updateLabelTarget();
     }
     private async _onTouchedBtnConfirm(): Promise<void> {
-        GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+        await UiBridges_AppUiBridge.withBlock({
             title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
             content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+        }, async () => {
+            await this.getOpenData()?.war.loadCheckpoint(this._getSelectedCheckpointId());
         });
-        await this.getOpenData()?.war.loadCheckpoint(this._getSelectedCheckpointId());
-        GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
         this.closePanel();
     }
 

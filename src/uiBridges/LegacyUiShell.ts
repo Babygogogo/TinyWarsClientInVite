@@ -99,6 +99,8 @@ export function uninstallForTest(): void {
     _unsubscribeSceneSync = null;
     unsubscribeSceneSync?.();
 
+    UiBridges_LegacyUiBridgeAdapter.uninstallForTest();
+
     GamePanels_Manager.setModalExemptPanelIds([]);
     GamePanels_Manager.setYieldExemptPanelIds([]);
     GamePanels_Manager.clearLegacyForegroundPanelReport();

@@ -949,6 +949,62 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
   ])
 })
 
+test('LegacyUiBridgeAdapter.install() back-syncs active BlockStore entry and uninstallForTest() resets both bridges', async () => {
+  const calls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    UiBridges_LegacyFloatText: {
+      show: text => calls.push(['toast', text]),
+      showLang: textType => calls.push(['toastLang', textType]),
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      openPanel: (panel, data) => calls.push(['open', panel, data]),
+      closePanel: panel => calls.push(['close', panel]),
+      checkIsPanelOpen: () => false,
+    },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
+    ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],
+  ]) {
+    internal[name] = loadTranspiledModule(filename, internal)
+  }
+
+  const release = internal.UiBridges_AppUiBridge.acquireBlock({ title: 'Pre', content: 'Active' })
+  assert.deepEqual(calls, [])
+
+  internal.UiBridges_LegacyUiBridgeAdapter.install()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'open')
+  assert.equal(calls[0][1], 'CommonBlockPanel')
+  assert.equal(calls[0][2].title, 'Pre')
+  assert.equal(calls[0][2].content, 'Active')
+
+  internal.UiBridges_LegacyUiBridgeAdapter.uninstallForTest()
+  calls.length = 0
+  internal.UiBridges_AppUiBridge.showToast('ignored')
+  await internal.UiBridges_WarUiBridge.showBeginTurn({
+    gameConfig: {},
+    playerIndex: 1,
+    teamIndex: 1,
+    nickname: 'P1',
+    coId: 0,
+    unitAndTileSkinId: 1,
+  })
+  release()
+  assert.deepEqual(calls, [])
+  internal.AppSessions_BlockStore.resetForTest()
+})
+
 test('CommonAlertPanel settlement latch handles confirm, forced close, and openViaRunningPanel replacement', async () => {
   const { panel, events } = createPanelHarness('common/view/CommonAlertPanel')
   let ok = 0

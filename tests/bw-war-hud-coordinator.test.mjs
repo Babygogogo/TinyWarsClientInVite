@@ -442,6 +442,14 @@ test('AutoWarOpManager SFW return-to-MPW confirm flow and cancel rollback are pr
       showConfirm: opts => { confirmOptions = opts; events.push('showConfirm') },
       openBlock: opts => events.push(['openBlock', opts.title, opts.content]),
       closeBlock: () => events.push('closeBlock'),
+      withBlock: async (opts, task) => {
+        events.push(['openBlock', opts.title, opts.content])
+        try {
+          return await task()
+        } finally {
+          events.push('closeBlock')
+        }
+      },
       showToastLang: lang => events.push(['toastLang', lang]),
     },
   })

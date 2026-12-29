@@ -4,8 +4,6 @@ import {
     Common_View_CommonWarMapInfoPage,
     Common_View_CommonWarPlayerInfoPage,
     FloatText,
-    GamePanels_Dict,
-    GamePanels_Manager,
     Helpers_GameFlow,
     Lang_Constants,
     Lang_TextType,
@@ -17,6 +15,7 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
+    UiBridges_AppUiBridge,
     WarSettings_Utils_MpwWarSettings,
     WatchWar_Model_WwModel,
     WatchWar_Model_WwProxy,
@@ -122,19 +121,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onTouchedBtnNextStep(): Promise<void> {
         const warId = this._listWar.getFirstSelectedData()?.warId;
         if (warId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const warData = await WatchWar_Model_WwModel.getWatchWarData(warId);
+                if (warData) {
+                    await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                } else {
+                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                }
             });
-
-            const warData = await WatchWar_Model_WwModel.getWatchWarData(warId);
-            if (warData) {
-                Helpers_GameFlow.gotoMultiPlayerWar(warData);
-            } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            }
-
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
         }
     }
 
@@ -145,7 +142,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const dataArray: DataForWarRenderer[] = [];
         for (const warId of WatchWar_Model_WwModel.getOngoingWarIdArray() || []) {
             dataArray.push({
-                warId,
+                warId : warId,
                 panel : this,
             });
         }

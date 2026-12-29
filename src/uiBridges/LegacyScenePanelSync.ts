@@ -1,5 +1,6 @@
 import {
     AppSessions_ActiveWarStore,
+    AppSessions_BlockStore,
     AppSessions_NavigationStore,
     type AppSessions_NavigationTypes,
     AppSessions_SessionDraftStore,
@@ -41,16 +42,27 @@ export function install(): () => void {
     return unsubscribe;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- PanelConfig<T> is invariant in OpenData; heterogeneous exception lists mix openData types.
+type AnyPanelConfig = GamePanels_Types.PanelConfig<any>;
+
+function _withActiveBlockException(exceptions: AnyPanelConfig[]): AnyPanelConfig[] {
+    if (!AppSessions_BlockStore.hasActiveBlock()) {
+        return exceptions;
+    }
+    const blockConfig = GamePanels_Dict.getDict().CommonBlockPanel;
+    return exceptions.includes(blockConfig) ? exceptions : [...exceptions, blockConfig];
+}
+
 function _syncLobbyFullChromeScene(targetPanel: GamePanels_Types.PanelConfig<void>): void {
     const dict = GamePanels_Dict.getDict();
-    GamePanels_Manager.closeAllPanelsExcept([
+    GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
         dict.BroadcastPanel,
         dict.LobbyBackgroundPanel,
         dict.LobbyBottomPanel,
         dict.LobbyTopPanel,
         dict.LobbyTopRightPanel,
         targetPanel,
-    ]);
+    ]));
     GamePanels_Manager.openPanel(dict.BroadcastPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyBackgroundPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyBottomPanel, void 0);
@@ -61,12 +73,12 @@ function _syncLobbyFullChromeScene(targetPanel: GamePanels_Types.PanelConfig<voi
 
 function _syncLobbyCommonChromeScene<T>(targetPanel: GamePanels_Types.PanelConfig<T>, openData: T): void {
     const dict = GamePanels_Dict.getDict();
-    GamePanels_Manager.closeAllPanelsExcept([
+    GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
         dict.BroadcastPanel,
         dict.LobbyBackgroundPanel,
         dict.LobbyTopRightPanel,
         targetPanel,
-    ]);
+    ]));
     GamePanels_Manager.openPanel(dict.BroadcastPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyBackgroundPanel, void 0);
     GamePanels_Manager.openPanel(dict.LobbyTopRightPanel, void 0);
@@ -104,11 +116,11 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
             return;
         }
         case "Login": {
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.UserLoginBackgroundPanel,
                 dict.UserLoginPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.UserLoginBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.UserLoginPanel, void 0);
             GamePanels_Manager.openPanel(dict.BroadcastPanel, void 0);
@@ -153,10 +165,10 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 return;
             }
             const war = activeWar.war;
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.MpwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.MpwSidePanel, { war : war });
@@ -172,10 +184,10 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 return;
             }
             const war = activeWar.war;
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.SpwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.SpwSidePanel, { war : war });
@@ -191,10 +203,10 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 return;
             }
             const war = activeWar.war;
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.RwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
@@ -209,10 +221,10 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 return;
             }
             const war = activeWar.war;
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.HrwTopPanel, { war : war });
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });
@@ -227,10 +239,10 @@ function _onNavigationChanged(snapshot: AppSessions_NavigationTypes.NavigationSn
                 return;
             }
             const war = activeWar.war;
-            GamePanels_Manager.closeAllPanelsExcept([
+            GamePanels_Manager.closeAllPanelsExcept(_withActiveBlockException([
                 dict.BwBackgroundPanel,
                 dict.BroadcastPanel,
-            ]);
+            ]));
             GamePanels_Manager.openPanel(dict.BwBackgroundPanel, void 0);
             GamePanels_Manager.openPanel(dict.MeTopPanel, void 0);
             GamePanels_Manager.openPanel(dict.ActionPlannerPanel, { war : war });

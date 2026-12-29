@@ -11,6 +11,7 @@ import {
     MultiPlayerWar_Model_MpwWar,
     Turns_Constants,
     Ui_Components_UiPanel,
+    UiBridges_AppUiBridge,
     Wars_Constants,
     WatchWar_Model_WwModel,
     type Ui_Interfaces_IUiButton,
@@ -179,19 +180,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonConfirmPanel, {
             getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0249),
             callback   : async () => {
-                GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+                await UiBridges_AppUiBridge.withBlock({
                     title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                     content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+                }, async () => {
+                    const warData = await MultiPlayerWar_Model_MpwModel.getHalfwayReplayData(war.getWarId() ?? 0);
+                    if (warData) {
+                        await Helpers_GameFlow.gotoHalfwayReplayWar(warData);
+                    } else {
+                        FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                    }
                 });
-
-                const warData = await MultiPlayerWar_Model_MpwModel.getHalfwayReplayData(war.getWarId() ?? 0);
-                if (warData) {
-                    Helpers_GameFlow.gotoHalfwayReplayWar(warData);
-                } else {
-                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-                }
-
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
             },
         });
     }

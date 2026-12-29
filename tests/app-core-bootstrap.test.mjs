@@ -1594,6 +1594,7 @@ function createLegacyShellHarness(overrides = {}) {
     },
     UiBridges_LegacyUiBridgeAdapter: {
       install: () => calls.push('LegacyUiBridgeAdapter.install'),
+      uninstallForTest: () => calls.push('LegacyUiBridgeAdapter.uninstallForTest'),
     },
     UiBridges_LegacyScenePanelSync: {
       install: () => {
@@ -1803,6 +1804,9 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
   const clearStageScaleIdx = h.calls.indexOf('LocalSettingsController.setStageScaleApplier:null')
   assert.ok(releaseLeaseIdx >= 0 && uninstallCoordinatorIdx > releaseLeaseIdx && uninstallCoordinatorIdx < clearStageScaleIdx)
   assert.ok(h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport') >= 0)
+  assert.ok(h.calls.indexOf('LegacyUiBridgeAdapter.uninstallForTest') > h.calls.indexOf('LegacyScenePanelSync.unsubscribe'))
+  assert.ok(h.calls.indexOf('LegacyUiBridgeAdapter.uninstallForTest') < h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
+  assert.equal(h.calls.filter(c => c === 'LegacyUiBridgeAdapter.uninstallForTest').length, 1)
   assert.ok(h.calls.indexOf('Stages_DomHost.unsubscribe') > h.calls.indexOf('GamePanels_Manager.clearLegacyForegroundPanelReport'))
   const clearModalExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setModalExemptPanelIds' && c.panelIds.length === 0)
   const clearExemptIdx = h.calls.findIndex(c => c && typeof c === 'object' && c.type === 'GamePanels_Manager.setYieldExemptPanelIds' && c.panelIds.length === 0)

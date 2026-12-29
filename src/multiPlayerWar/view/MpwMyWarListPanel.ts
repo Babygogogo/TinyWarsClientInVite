@@ -12,9 +12,7 @@ import {
     type Ui_Types_UiListItemData,
     type AuxiliaryTypes_AuxiliaryTypes,
     MultiPlayerWar_Model_MpwModel,
-    GamePanels_Manager,
     Tween_Executor,
-    GamePanels_Dict,
     Helpers_Misc,
     GameConfigs_Provider,
     NormalMap_Model_NormalMapModel,
@@ -28,6 +26,7 @@ import {
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
     Ui_Components_UiTabItemRenderer,
+    UiBridges_AppUiBridge,
 } from "../../internalLegacy.ts";
 
 const WAR_LIST_REFRESH_DEBOUNCE_MS = 150;
@@ -162,19 +161,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private async _onTouchedBtnNextStep(): Promise<void> {
         const warId = this._listWar.getFirstSelectedData()?.warId;
         if (warId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(warId);
+                if (warData) {
+                    await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                } else {
+                    FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                }
             });
-
-            const warData = await MultiPlayerWar_Model_MpwModel.getOngoingWarData(warId);
-            if (warData) {
-                Helpers_GameFlow.gotoMultiPlayerWar(warData);
-            } else {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            }
-
-            GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
         }
     }
 

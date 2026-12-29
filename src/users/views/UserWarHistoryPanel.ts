@@ -1,6 +1,4 @@
 import {
-    GamePanels_Manager,
-    GamePanels_Dict,
     Helpers_Misc,
     NormalMap_Model_NormalMapModel,
     ReplayWar_Model_RwModel,
@@ -10,6 +8,7 @@ import {
     Lang_Constants, Lang_TextType,
     Ui_Components_UiListItemRenderer,
     Ui_Components_UiPanel,
+    UiBridges_AppUiBridge,
     AuxiliaryTypes_AuxiliaryTypes,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiContainer,
@@ -287,17 +286,15 @@ class UnrankedRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
     private async _onTouchedBtnReplay(): Promise<void> {
         const replayId = this.getOpenData()?.replayId;
         if (replayId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
+                if (data) {
+                    await Helpers_GameFlow.gotoReplayWar(data, replayId);
+                }
             });
-
-            const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
-            if (data) {
-                Helpers_GameFlow.gotoReplayWar(data, replayId);
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-            }
         }
     }
 
@@ -350,17 +347,15 @@ class RankedRenderer extends Ui_Components_UiListItemRenderer.UiListItemRenderer
     private async _onTouchedBtnReplay(): Promise<void> {
         const replayId = this.getOpenData()?.replayId;
         if (replayId != null) {
-            GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonBlockPanel, {
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
+                if (data) {
+                    await Helpers_GameFlow.gotoReplayWar(data, replayId);
+                }
             });
-
-            const data = await ReplayWar_Model_RwModel.getReplayData(replayId);
-            if (data) {
-                Helpers_GameFlow.gotoReplayWar(data, replayId);
-            } else {
-                GamePanels_Manager.closePanel(GamePanels_Dict.getDict().CommonBlockPanel);
-            }
         }
     }
 

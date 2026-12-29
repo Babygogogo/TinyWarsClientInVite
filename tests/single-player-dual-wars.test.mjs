@@ -543,6 +543,12 @@ test('roguelike victory waits for alert confirmation before submitting validatio
         events.push('reqRlwSubmitLevelClear')
       },
     },
+    RogueLike_Mains_Provider: {
+      acquireValidationBlock: () => {
+        panels.push({ name: 'block', key: 'rlw-validation' })
+        events.push('acquireValidationBlock')
+      },
+    },
     Lang_TextType: { TextType: new Proxy({}, { get: (_t, key) => String(key) }) },
     Lang_Utils: { getText: key => String(key) },
   })
@@ -561,9 +567,8 @@ test('roguelike victory waits for alert confirmation before submitting validatio
   assert.equal(activeInner, undefined)
   assert.equal(panels.length, 2)
   assert.equal(panels[1].name, 'block')
-  assert.equal(panels[1].data.title, 'RlwValidating')
-  assert.equal(panels[1].data.content, 'A1032')
-  assert.deepEqual(events, ['open:alert', 'reqRlwSubmitLevelClear', 'gotoRlwCampPanel', 'open:block'])
+  assert.equal(panels[1].key, 'rlw-validation')
+  assert.deepEqual(events, ['open:alert', 'reqRlwSubmitLevelClear', 'gotoRlwCampPanel', 'acquireValidationBlock'])
 })
 
 test('multiplayer, replay and editor initial tile views match the initialized fog state', () => {

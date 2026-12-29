@@ -77,3 +77,8 @@ export function install(): void {
         }),
     });
 }
+
+export function uninstallForTest(): void {
+    UiBridges_AppUiBridge.resetHandler();
+    UiBridges_WarUiBridge.resetHandler();
+}

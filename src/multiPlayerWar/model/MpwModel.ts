@@ -32,7 +32,7 @@ import {
     MultiPlayerWar_Model_MpwProxy,
     LocalData_Storage,
     Networks_Manager,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Logger,
     UiBridges_AppUiBridge,
     WarTypes_Constants,
@@ -339,19 +339,17 @@ export async function updateOnMsgMpwCommonBroadcastGameStart(data: MpwCommonBroa
         getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0392),
         getContent : () => desc,
         callback   : async () => {
-            UiBridges_AppUiBridge.openBlock({
+            await UiBridges_AppUiBridge.withBlock({
                 title   : Lang_Utils.getText(Lang_TextType.TextType.B0088),
                 content : Lang_Utils.getText(Lang_TextType.TextType.A0040),
+            }, async () => {
+                const warData = await getOngoingWarData(data.getWarId() ?? 0);
+                if (warData) {
+                    await Helpers_GameFlow.gotoMultiPlayerWar(warData);
+                } else {
+                    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
+                }
             });
-
-            const warData = await getOngoingWarData(data.getWarId() ?? 0);
-            if (warData) {
-                Helpers_GameFlow.gotoMultiPlayerWar(warData);
-            } else {
-                UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            }
-
-            UiBridges_AppUiBridge.closeBlock();
         },
     });
 }

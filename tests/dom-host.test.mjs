@@ -636,8 +636,58 @@ test("GamePanels_Manager.triggerTopLegacyModalBack respects inverted DisplayLaye
     assert.deepEqual(order, ["Hud0B", "Notify1Top", "Notify0Block"]);
 });
 
+test("GamePanels_Manager separates Top error, CommonBlockPanel, and running-panel orderSeq while preserving openSeq stability", async () => {
+    const { DisplayLayerId, manager, surfaceBridge, createPanelClass } = createFakePanelManagerHarness();
+    const order = [];
+
+    const hudACfg = { panelId : "HudA", cls : createPanelClass(() => { order.push("HudA"); return "consumed"; }), skinName : "ha.exml", layer : DisplayLayerId.Hud0 };
+    const hudBCfg = { panelId : "HudB", cls : createPanelClass(() => { order.push("HudB"); return "consumed"; }), skinName : "hb.exml", layer : DisplayLayerId.Hud0 };
+    const blockCfg = { panelId : "CommonBlockPanel", cls : createPanelClass(() => { order.push("CommonBlockPanel"); return "consumed"; }), skinName : "blk.exml", layer : DisplayLayerId.Notify0 };
+    const errorCfg = { panelId : "CommonErrorPanel", cls : createPanelClass(() => { order.push("CommonErrorPanel"); return "consumed"; }), skinName : "err.exml", layer : DisplayLayerId.Top };
+
+    await manager.openPanel(hudACfg, undefined);
+    await manager.openPanel(hudBCfg, undefined);
+    const seqAfterHudB = surfaceBridge.getSnapshot().legacyModalMaxOrderSeq;
+    assert.ok(seqAfterHudB > 0);
+
+    // Re-opening running HudA bumps cross-stack orderSeq but keeps intra-layer openSeq below HudB.
+    await manager.openPanel(hudACfg, { refreshed : true });
+    const seqAfterRefresh = surfaceBridge.getSnapshot().legacyModalMaxOrderSeq;
+    assert.ok(seqAfterRefresh > seqAfterHudB);
+    assert.equal(manager.triggerTopLegacyModalBack(), "consumed");
+    assert.deepEqual(order, ["HudB"]);
+
+    // CommonBlockPanel stays in foregroundPanelIds, reports legacyBlockOrderSeq, is excluded from modalPanelIds, and is skipped by triggerTopLegacyModalBack.
+    await manager.openPanel(blockCfg, undefined);
+    const withBlockSnap = surfaceBridge.getSnapshot();
+    assert.equal(withBlockSnap.activeLegacyForegroundPanelIds.includes("CommonBlockPanel"), true);
+    assert.equal(withBlockSnap.activeLegacyModalPanelIds.includes("CommonBlockPanel"), false);
+    assert.ok(withBlockSnap.legacyBlockOrderSeq > seqAfterRefresh);
+    assert.equal(withBlockSnap.yieldReactOverlaysBelowSeq, withBlockSnap.legacyBlockOrderSeq);
+    assert.equal(manager.triggerTopLegacyModalBack(), "consumed");
+    assert.deepEqual(order, ["HudB", "HudB"]);
+
+    // DisplayLayerId.Top (CommonErrorPanel) reports legacyTopErrorOrderSeq, stays in modalPanelIds, and takes priority in triggerTopLegacyModalBack.
+    await manager.openPanel(errorCfg, undefined);
+    const withErrorSnap = surfaceBridge.getSnapshot();
+    assert.equal(withErrorSnap.activeLegacyModalPanelIds.includes("CommonErrorPanel"), true);
+    assert.ok(withErrorSnap.legacyTopErrorOrderSeq > withErrorSnap.legacyBlockOrderSeq);
+    assert.equal(withErrorSnap.yieldReactOverlaysBelowSeq, withErrorSnap.legacyTopErrorOrderSeq);
+    assert.equal(manager.triggerTopLegacyModalBack(), "consumed");
+    assert.deepEqual(order, ["HudB", "HudB", "CommonErrorPanel"]);
+
+    // clearLegacyForegroundPanelReport zeroes all orderSeq fields and yieldReactOverlaysBelowSeq.
+    manager.clearLegacyForegroundPanelReport();
+    const clearedSnap = surfaceBridge.getSnapshot();
+    assert.equal(clearedSnap.legacyTopErrorOrderSeq, 0);
+    assert.equal(clearedSnap.legacyBlockOrderSeq, 0);
+    assert.equal(clearedSnap.legacyModalMaxOrderSeq, 0);
+    assert.equal(clearedSnap.yieldReactOverlaysBelowSeq, 0);
+});
+
 test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, cleanup, and no-DOM error rethrow", async () => {
     let coordinatorUninstallCount = 0;
+    let adapterUninstallCount = 0;
     const internal = {
         Graphics_Constants : { DisplayLayerId : { Bottom : 9, Scene : 8, Hud1 : 6, Notify0 : 3, Notify1 : 2 } },
         Utils_ClientErrorCode : {
@@ -668,7 +718,12 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
             },
         },
         Ui_Utils_UiSizerHelpers             : { init() {} },
-        UiBridges_LegacyUiBridgeAdapter     : { install() {} },
+        UiBridges_LegacyUiBridgeAdapter     : {
+            install() {},
+            uninstallForTest() {
+                ++adapterUninstallCount;
+            },
+        },
         UiBridges_LegacyScenePanelSync      : { install : () => () => {} },
         Stages_BoardRuntime                 : { install() {}, uninstallForTest() {} },
     };
@@ -821,6 +876,7 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
     // Uninstall releases lease (canvas hidden), clears report & exemptions, uninstalls DomHost.
     shell.uninstallForTest();
     assert.equal(coordinatorUninstallCount, 1);
+    assert.equal(adapterUninstallCount, 1);
     assert.equal(registeredLegacyModalBackHandler, null);
     assert.equal(legacyModalBackReleaseCount, 1);
     assert.equal(surfaceBridge.getSnapshot().isCanvasActive, false);

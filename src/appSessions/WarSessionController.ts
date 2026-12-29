@@ -377,15 +377,10 @@ export async function replayForwardEnd(war: ReplayWar_Model_RwWarBase.RwWarBase)
 
     await _runtimeAdapter.checkAndCallLater();
 
-    UiBridges_AppUiBridge.openBlock({
+    await UiBridges_AppUiBridge.withBlock({
         title   : _runtimeAdapter.getText(Lang_TextType.TextType.B0088),
         content : _runtimeAdapter.getText(Lang_TextType.TextType.A0040),
-    });
-    try {
-        await war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1);
-    } finally {
-        UiBridges_AppUiBridge.closeBlock();
-    }
+    }, () => war.loadCheckpoint(war.getAllCheckpointInfoArray().length - 1));
 
     await _runtimeAdapter.checkAndCallLater();
     return true;

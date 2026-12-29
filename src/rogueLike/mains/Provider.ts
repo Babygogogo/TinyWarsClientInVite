@@ -296,6 +296,20 @@ export function getIsAwaitingValidation(): boolean {
     return _isAwaitingValidation;
 }
 
+const _RLW_VALIDATION_BLOCK_KEY = "rlw-validation";
+
+export function acquireValidationBlock(): void {
+    UiBridges_AppUiBridge.acquireBlock({
+        key     : _RLW_VALIDATION_BLOCK_KEY,
+        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
+        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
+    });
+}
+
+export function releaseValidationBlock(): void {
+    UiBridges_AppUiBridge.releaseBlockByKey(_RLW_VALIDATION_BLOCK_KEY);
+}
+
 export async function recoverOnReconnect(): Promise<void> {
     if (!_isAwaitingValidation) {
         return;
@@ -303,7 +317,7 @@ export async function recoverOnReconnect(): Promise<void> {
     _isAwaitingValidation = false;
 
     const worldSave = await getWorldSave(true);
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     if (worldSave?.getPendingLevelClear() != null) {
         openRlwFlowForWorldSave(worldSave);
     } else if ((worldSave == null) || (worldSave.getPhase() !== RogueLike_Constants.RunPhase.InWar)) {
@@ -315,14 +329,11 @@ export async function recoverOnReconnect(): Promise<void> {
 
 function _onNotifyMsgRlwSubmitLevelClear(): void {
     _isAwaitingValidation = true;
-    UiBridges_AppUiBridge.openBlock({
-        title   : Lang_Utils.getText(Lang_TextType.TextType.RlwValidating),
-        content : Lang_Utils.getText(Lang_TextType.TextType.A1032),
-    });
+    acquireValidationBlock();
 }
 function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mapping["MsgRlwSubmitLevelClearFailed"]): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024;
     UiBridges_AppUiBridge.showAlert({
@@ -335,13 +346,13 @@ function _onNotifyMsgRlwSubmitLevelClearFailed(data: Notifications_Mapping.Mappi
 }
 function _onNotifyMsgRlwLevelClearValidated(): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     Helpers_GameFlow.gotoRlwCampPanel();
     UiBridges_AppUiBridge.openRlwPostBattleConfirm();
 }
 function _onNotifyMsgRlwLevelClearValidatedFailed(data: Notifications_Mapping.Mapping["MsgRlwLevelClearValidatedFailed"]): void {
     _isAwaitingValidation = false;
-    UiBridges_AppUiBridge.closeBlock();
+    releaseValidationBlock();
     const errorCode = (data?.msg.getErrorCode() ?? 0) as Utils_ServerErrorCode.ServerErrorCode;
     const isMapOutdated = (errorCode === Utils_ServerErrorCode.ServerErrorCode.RlwValidator_0022)
         || (errorCode === Utils_ServerErrorCode.ServerErrorCode.NmhRlw_0024);

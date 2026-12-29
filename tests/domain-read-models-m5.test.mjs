@@ -324,6 +324,9 @@ function createBaseInternal(serverTimeRef) {
     UiBridges_AppUiBridge: {
       openBlock: () => {},
       closeBlock: () => {},
+      acquireBlock: () => () => {},
+      releaseBlockByKey: () => false,
+      withBlock: async (_opts, task) => await task(),
       showAlert: () => {},
       openRlwPostBattleConfirm: () => {},
       openRlwTalentReward: () => {},
