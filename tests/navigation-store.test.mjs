@@ -629,6 +629,8 @@ function createIsolatedLegacyScenePanelSync() {
 
   const modules = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
@@ -1198,6 +1200,8 @@ function createIsolatedGameFlow() {
 
   const modules = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
     ['Helpers_GameFlow', 'helpers/GameFlow'],

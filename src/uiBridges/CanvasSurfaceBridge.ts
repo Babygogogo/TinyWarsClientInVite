@@ -12,11 +12,24 @@ export type CanvasSurfaceSnapshot = Readonly<{
     activeLegacyModalPanelIds      : readonly string[];
     shouldYieldOpaquePage          : boolean;
     shouldYieldOverlayInput        : boolean;
+    legacyTopErrorOrderSeq         : number;
+    legacyBlockOrderSeq            : number;
+    legacyModalMaxOrderSeq         : number;
+    mapPreviewOrderSeq             : number;
+    yieldReactOverlaysBelowSeq     : number;
     webglContextState              : WebGlContextState;
     contextLostCount               : number;
     contextRestoredCount           : number;
     revision                       : number;
 }>;
+
+export interface LegacyPanelStateUpdate {
+    readonly foregroundPanelIds : readonly string[];
+    readonly modalPanelIds      : readonly string[];
+    readonly topErrorOrderSeq?  : number;
+    readonly blockOrderSeq?     : number;
+    readonly modalMaxOrderSeq?  : number;
+}
 
 export type CanvasSurfaceListener =
     AuxiliaryTypes_ExternalStore.StoreListener<CanvasSurfaceSnapshot>;
@@ -30,6 +43,11 @@ const _INITIAL_SNAPSHOT: CanvasSurfaceSnapshot = Object.freeze({
     activeLegacyModalPanelIds      : _EMPTY_PANEL_IDS,
     shouldYieldOpaquePage          : false,
     shouldYieldOverlayInput        : false,
+    legacyTopErrorOrderSeq         : 0,
+    legacyBlockOrderSeq            : 0,
+    legacyModalMaxOrderSeq         : 0,
+    mapPreviewOrderSeq             : 0,
+    yieldReactOverlaysBelowSeq     : 0,
     webglContextState              : "ok",
     contextLostCount               : 0,
     contextRestoredCount           : 0,
@@ -39,6 +57,50 @@ const _INITIAL_SNAPSHOT: CanvasSurfaceSnapshot = Object.freeze({
 const _store = AuxiliaryTypes_ExternalStore.createExternalStore<CanvasSurfaceSnapshot>(
     _INITIAL_SNAPSHOT,
 );
+let _nextModalOrderSeq = 0;
+
+export function allocateModalOrderSeq(): number {
+    return ++_nextModalOrderSeq;
+}
+
+function _normalizeOrderSeq(value: number | undefined): number {
+    return ((typeof value === "number") && Number.isFinite(value) && (value > 0))
+        ? Math.floor(value)
+        : 0;
+}
+
+function _computeYieldReactOverlaysBelowSeq(
+    topErrorSeq   : number,
+    blockSeq      : number,
+    modalMaxSeq   : number,
+    mapPreviewSeq : number,
+): number {
+    return Math.max(topErrorSeq, blockSeq, modalMaxSeq, mapPreviewSeq);
+}
+
+function _hasAddedPanelId(prevIds: readonly string[], nextIds: readonly string[]): boolean {
+    const prevSet = new Set(prevIds);
+    for (const id of nextIds) {
+        if (!prevSet.has(id)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function _resolveCompatModalMaxOrderSeq(
+    prevModalIds         : readonly string[],
+    prevModalMaxOrderSeq : number,
+    nextModalIds         : readonly string[],
+): number {
+    if (nextModalIds.length === 0) {
+        return 0;
+    }
+    if ((prevModalMaxOrderSeq === 0) || _hasAddedPanelId(prevModalIds, nextModalIds)) {
+        return allocateModalOrderSeq();
+    }
+    return prevModalMaxOrderSeq;
+}
 
 function _computeShouldYieldOpaquePage(
     isMapPreviewActive             : boolean,
@@ -102,6 +164,11 @@ export function setCanvasActive(isActive: boolean): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : prev.webglContextState,
             contextLostCount               : prev.contextLostCount,
             contextRestoredCount           : prev.contextRestoredCount,
@@ -124,6 +191,11 @@ export function setBoardActive(isActive: boolean): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : prev.webglContextState,
             contextLostCount               : prev.contextLostCount,
             contextRestoredCount           : prev.contextRestoredCount,
@@ -138,6 +210,7 @@ export function setMapPreviewActive(isActive: boolean): CanvasSurfaceSnapshot {
         if (prev.isMapPreviewActive === nextValue) {
             return prev;
         }
+        const nextMapPreviewOrderSeq = nextValue ? allocateModalOrderSeq() : 0;
         return Object.freeze({
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
@@ -146,10 +219,20 @@ export function setMapPreviewActive(isActive: boolean): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(nextValue, prev.activeLegacyForegroundPanelIds),
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(nextValue, prev.activeLegacyModalPanelIds),
-            webglContextState              : prev.webglContextState,
-            contextLostCount               : prev.contextLostCount,
-            contextRestoredCount           : prev.contextRestoredCount,
-            revision                       : prev.revision + 1,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : nextMapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+                prev.legacyModalMaxOrderSeq,
+                nextMapPreviewOrderSeq,
+            ),
+            webglContextState    : prev.webglContextState,
+            contextLostCount     : prev.contextLostCount,
+            contextRestoredCount : prev.contextRestoredCount,
+            revision             : prev.revision + 1,
         });
     });
 }
@@ -170,6 +253,11 @@ export function setActiveLegacyForegroundPanelIds(
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, normalized),
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : prev.webglContextState,
             contextLostCount               : prev.contextLostCount,
             contextRestoredCount           : prev.contextRestoredCount,
@@ -186,6 +274,11 @@ export function setActiveLegacyModalPanelIds(
         if (_areStringArraysEqual(prev.activeLegacyModalPanelIds, normalized)) {
             return prev;
         }
+        const nextModalMaxOrderSeq = _resolveCompatModalMaxOrderSeq(
+            prev.activeLegacyModalPanelIds,
+            prev.legacyModalMaxOrderSeq,
+            normalized,
+        );
         return Object.freeze({
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
@@ -194,10 +287,20 @@ export function setActiveLegacyModalPanelIds(
             activeLegacyModalPanelIds      : normalized,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, normalized),
-            webglContextState              : prev.webglContextState,
-            contextLostCount               : prev.contextLostCount,
-            contextRestoredCount           : prev.contextRestoredCount,
-            revision                       : prev.revision + 1,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+                nextModalMaxOrderSeq,
+                prev.mapPreviewOrderSeq,
+            ),
+            webglContextState    : prev.webglContextState,
+            contextLostCount     : prev.contextLostCount,
+            contextRestoredCount : prev.contextRestoredCount,
+            revision             : prev.revision + 1,
         });
     });
 }
@@ -216,6 +319,13 @@ export function setActiveLegacyPanelIds(params: {
         }
         const nextForeground = isForegroundSame ? prev.activeLegacyForegroundPanelIds : normalizedForeground;
         const nextModal      = isModalSame ? prev.activeLegacyModalPanelIds : normalizedModal;
+        const nextModalMaxOrderSeq = isModalSame
+            ? prev.legacyModalMaxOrderSeq
+            : _resolveCompatModalMaxOrderSeq(
+                prev.activeLegacyModalPanelIds,
+                prev.legacyModalMaxOrderSeq,
+                nextModal,
+            );
         return Object.freeze({
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
@@ -224,10 +334,63 @@ export function setActiveLegacyPanelIds(params: {
             activeLegacyModalPanelIds      : nextModal,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, nextForeground),
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, nextModal),
-            webglContextState              : prev.webglContextState,
-            contextLostCount               : prev.contextLostCount,
-            contextRestoredCount           : prev.contextRestoredCount,
-            revision                       : prev.revision + 1,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+                nextModalMaxOrderSeq,
+                prev.mapPreviewOrderSeq,
+            ),
+            webglContextState    : prev.webglContextState,
+            contextLostCount     : prev.contextLostCount,
+            contextRestoredCount : prev.contextRestoredCount,
+            revision             : prev.revision + 1,
+        });
+    });
+}
+
+export function setActiveLegacyPanelState(params: LegacyPanelStateUpdate): CanvasSurfaceSnapshot {
+    const normalizedForeground = _normalizePanelIds(params.foregroundPanelIds);
+    const normalizedModal      = _normalizePanelIds(params.modalPanelIds);
+    const nextTopErrorOrderSeq = _normalizeOrderSeq(params.topErrorOrderSeq);
+    const nextBlockOrderSeq    = _normalizeOrderSeq(params.blockOrderSeq);
+    const nextModalMaxOrderSeq = _normalizeOrderSeq(params.modalMaxOrderSeq);
+    return _store.update((prev) => {
+        const isForegroundSame = _areStringArraysEqual(prev.activeLegacyForegroundPanelIds, normalizedForeground);
+        const isModalSame      = _areStringArraysEqual(prev.activeLegacyModalPanelIds, normalizedModal);
+        const isOrderSame      = (prev.legacyTopErrorOrderSeq === nextTopErrorOrderSeq)
+            && (prev.legacyBlockOrderSeq === nextBlockOrderSeq)
+            && (prev.legacyModalMaxOrderSeq === nextModalMaxOrderSeq);
+        if (isForegroundSame && isModalSame && isOrderSame) {
+            return prev;
+        }
+        const nextForeground = isForegroundSame ? prev.activeLegacyForegroundPanelIds : normalizedForeground;
+        const nextModal      = isModalSame ? prev.activeLegacyModalPanelIds : normalizedModal;
+        return Object.freeze({
+            isCanvasActive                 : prev.isCanvasActive,
+            isBoardActive                  : prev.isBoardActive,
+            isMapPreviewActive             : prev.isMapPreviewActive,
+            activeLegacyForegroundPanelIds : nextForeground,
+            activeLegacyModalPanelIds      : nextModal,
+            shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, nextForeground),
+            shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, nextModal),
+            legacyTopErrorOrderSeq         : nextTopErrorOrderSeq,
+            legacyBlockOrderSeq            : nextBlockOrderSeq,
+            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+                nextTopErrorOrderSeq,
+                nextBlockOrderSeq,
+                nextModalMaxOrderSeq,
+                prev.mapPreviewOrderSeq,
+            ),
+            webglContextState    : prev.webglContextState,
+            contextLostCount     : prev.contextLostCount,
+            contextRestoredCount : prev.contextRestoredCount,
+            revision             : prev.revision + 1,
         });
     });
 }
@@ -245,6 +408,11 @@ export function reportWebGlContextLost(): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : "lost",
             contextLostCount               : prev.contextLostCount + 1,
             contextRestoredCount           : prev.contextRestoredCount,
@@ -266,6 +434,11 @@ export function reportWebGlContextRestored(): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : "ok",
             contextLostCount               : prev.contextLostCount,
             contextRestoredCount           : prev.contextRestoredCount + 1,
@@ -287,6 +460,11 @@ export function reportWebGlContextUnrecoverable(): CanvasSurfaceSnapshot {
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
             webglContextState              : "unrecoverable",
             contextLostCount               : prev.contextLostCount,
             contextRestoredCount           : prev.contextRestoredCount,
@@ -296,5 +474,6 @@ export function reportWebGlContextUnrecoverable(): CanvasSurfaceSnapshot {
 }
 
 export function resetForTest(): void {
+    _nextModalOrderSeq = 0;
     _store.reset(true);
 }

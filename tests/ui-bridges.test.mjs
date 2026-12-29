@@ -839,6 +839,9 @@ test('LegacyUiBridgeAdapter.install() delegates all 31 AppUiBridge methods and 4
   }
 
   for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['UiBridges_WarUiBridge', 'uiBridges/WarUiBridge'],
     ['UiBridges_LegacyUiBridgeAdapter', 'uiBridges/LegacyUiBridgeAdapter'],

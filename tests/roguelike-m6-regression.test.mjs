@@ -258,6 +258,8 @@ const runtime = (async () => {
     ['Networks_MessageCodes', 'networks/MessageCodes'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['AuxiliaryTypes_ChunkSync', 'auxiliaryTypes/ChunkSync'],
     ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
     ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],
@@ -365,6 +367,7 @@ test('Reconnect recovery restores PendingLevelClear after disconnect during vali
   })
   setServerSaveForPoll(wsWithPending, null)
 
+  internal.UiBridges_AppUiBridge.openBlock({ title : 'Validating', content : 'A1032' })
   await provider.recoverOnReconnect()
 
   assert.equal(provider.getIsAwaitingValidation(), false)
@@ -394,6 +397,7 @@ test('Reconnect recovery unblocks CommonBlockPanel if offline validation failed'
   setServerSaveForPoll(wsInWar, null)
 
   provider.setIsAwaitingValidation(true)
+  internal.UiBridges_AppUiBridge.openBlock({ title : 'Validating', content : 'A1032' })
   await provider.recoverOnReconnect()
 
   assert.equal(provider.getIsAwaitingValidation(), false)
@@ -419,6 +423,7 @@ test('Map update/disable error codes (SaveWar/Submit/Validated) show A1036 guida
   assert.ok(flowEvents.includes('gotoRlwCampPanel'))
 
   // 2. MsgRlwSubmitLevelClearFailed with NmhRlw_0024
+  internal.UiBridges_AppUiBridge.openBlock({ title : 'Validating', content : 'A1032' })
   resetEvents()
   provider.setIsAwaitingValidation(true)
   internal.Notifications_Dispatcher.dispatch('MsgRlwSubmitLevelClearFailed', {
@@ -430,6 +435,7 @@ test('Map update/disable error codes (SaveWar/Submit/Validated) show A1036 guida
   assert.equal(openedPanels[0].data.getContent(), 'A1036')
 
   // 3. MsgRlwLevelClearValidatedFailed with RlwValidator_0022
+  internal.UiBridges_AppUiBridge.openBlock({ title : 'Validating', content : 'A1032' })
   resetEvents()
   provider.setIsAwaitingValidation(true)
   internal.Notifications_Dispatcher.dispatch('MsgRlwLevelClearValidatedFailed', {

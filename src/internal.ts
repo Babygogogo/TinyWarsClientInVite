@@ -14,6 +14,7 @@ export * as UiBridges_BoardViewFactory from "./uiBridges/BoardViewFactory.ts";
 export * as UiBridges_MapPreviewBridge from "./uiBridges/MapPreviewBridge.ts";
 export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts";
 export * as UiBridges_CanvasSurfaceBridge from "./uiBridges/CanvasSurfaceBridge.ts";
+export * as AppSessions_BlockStore from "./appSessions/BlockStore.ts";
 export * as Helpers_AssetLoader from "./helpers/AssetLoader.ts";
 export * as WarSettings_PageDataTypes from "./warSettings/PageDataTypes.ts";
 export * as ReplayWar_Types from "./replayWar/Types.ts";

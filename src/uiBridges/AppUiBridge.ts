@@ -1,7 +1,8 @@
-import type {
-    AuxiliaryTypes_AuxiliaryTypes,
-    GameConfigs_GameConfig,
-    Lang_TextType,
+import {
+    AppSessions_BlockStore,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type GameConfigs_GameConfig,
+    type Lang_TextType,
 } from "../internal.ts";
 import type { MapRawData } from "../proto/schema/CommonProto/Map/MapRawData.ts";
 import type { WorldSave } from "../proto/schema/CommonProto/RogueLike/WorldSave.ts";
@@ -325,6 +326,65 @@ let _baseHandler: AppUiBridgeHandler = { ..._DEFAULT_HANDLER };
 let _handler: AppUiBridgeHandler     = { ..._DEFAULT_HANDLER };
 const _patchStack: Array<{ token: number; patch: Partial<AppUiBridgeHandler> }> = [];
 let _nextPatchToken = 0;
+let _subscribedBlockStoreEpoch = -1;
+let _lastSyncedBlockSignature: string | null = null;
+
+function _getBlockStore(): typeof AppSessions_BlockStore | null {
+    return ((AppSessions_BlockStore as typeof AppSessions_BlockStore | undefined) != null)
+        && (typeof AppSessions_BlockStore.getResetEpoch === "function")
+        ? AppSessions_BlockStore
+        : null;
+}
+
+function _getBlockSignature(entry: AppSessions_BlockStore.BlockEntry | null): string | null {
+    if (entry == null) {
+        return null;
+    }
+    return JSON.stringify([entry.title ?? null, entry.content ?? null]);
+}
+
+function _syncBlockToHandler(snapshot: AppSessions_BlockStore.BlockStoreSnapshot): void {
+    if (snapshot.activeEntry != null) {
+        if (!_hasCustomHandler("openBlock")) {
+            _lastSyncedBlockSignature = null;
+            return;
+        }
+        const nextSignature = _getBlockSignature(snapshot.activeEntry);
+        if (_lastSyncedBlockSignature === nextSignature) {
+            return;
+        }
+        _lastSyncedBlockSignature = nextSignature;
+        _handler.openBlock({
+            title   : snapshot.activeEntry.title,
+            content : snapshot.activeEntry.content,
+        });
+        return;
+    }
+
+    if (_lastSyncedBlockSignature == null) {
+        return;
+    }
+    _lastSyncedBlockSignature = null;
+    if (_hasCustomHandler("closeBlock")) {
+        _handler.closeBlock();
+    }
+}
+
+function _ensureBlockStoreSynced(): void {
+    const blockStore = _getBlockStore();
+    if (blockStore == null) {
+        return;
+    }
+    const currentEpoch = blockStore.getResetEpoch();
+    if (_subscribedBlockStoreEpoch === currentEpoch) {
+        return;
+    }
+    _subscribedBlockStoreEpoch = currentEpoch;
+    _lastSyncedBlockSignature = null;
+    blockStore.subscribe((snapshot) => {
+        _syncBlockToHandler(snapshot);
+    });
+}
 
 function _applyPartial(target: AppUiBridgeHandler, patch: Partial<AppUiBridgeHandler>): void {
     const dest = target as unknown as Record<string, unknown>;
@@ -337,12 +397,30 @@ function _applyPartial(target: AppUiBridgeHandler, patch: Partial<AppUiBridgeHan
     }
 }
 
-function _recomputeHandler(): void {
+function _recomputeHandler(resetBlockSync = false): void {
+    const prevOpenBlock = _handler.openBlock;
+    const prevCloseBlock = _handler.closeBlock;
     const next: AppUiBridgeHandler = { ..._baseHandler };
     for (const entry of _patchStack) {
         _applyPartial(next, entry.patch);
     }
     _handler = next;
+
+    const didBlockHandlerChange = resetBlockSync
+        || (prevOpenBlock !== _handler.openBlock)
+        || (prevCloseBlock !== _handler.closeBlock);
+    if (didBlockHandlerChange) {
+        _lastSyncedBlockSignature = null;
+    }
+
+    const blockStore = _getBlockStore();
+    if (blockStore == null) {
+        return;
+    }
+    _ensureBlockStoreSynced();
+    if (didBlockHandlerChange && _hasCustomHandler("openBlock") && (blockStore.getActiveEntry() != null)) {
+        _syncBlockToHandler(blockStore.getSnapshot());
+    }
 }
 
 function _hasCustomHandler<K extends keyof AppUiBridgeHandler>(key: K): boolean {
@@ -370,7 +448,7 @@ export function setHandler(handler: Partial<AppUiBridgeHandler> | null): void {
     }
     _baseHandler = nextBase;
     _patchStack.length = 0;
-    _recomputeHandler();
+    _recomputeHandler(handler == null);
 }
 
 export function resetHandler(): void {
@@ -380,7 +458,7 @@ export function resetHandler(): void {
 export function patchHandler(patch: Partial<AppUiBridgeHandler>): () => void {
     const token = ++_nextPatchToken;
     _patchStack.push({ token : token, patch : { ...patch } });
-    _recomputeHandler();
+    _recomputeHandler(false);
 
     let revoked = false;
     return () => {
@@ -391,7 +469,7 @@ export function patchHandler(patch: Partial<AppUiBridgeHandler>): () => void {
         const index = _patchStack.findIndex(entry => entry.token === token);
         if (index >= 0) {
             _patchStack.splice(index, 1);
-            _recomputeHandler();
+            _recomputeHandler(false);
         }
     };
 }
@@ -416,12 +494,36 @@ export function showError(content: string): void {
     _handler.showError(content);
 }
 
+export function acquireBlock(options: AppSessions_BlockStore.BlockAcquireOptions): () => void {
+    _ensureBlockStoreSynced();
+    return AppSessions_BlockStore.acquireBlock(options);
+}
+
+export function releaseBlockByKey(key: string): boolean {
+    _ensureBlockStoreSynced();
+    return AppSessions_BlockStore.releaseBlockByKey(key);
+}
+
+export function withBlock<T>(
+    options : AppSessions_BlockStore.BlockAcquireOptions,
+    task    : () => Promise<T> | T,
+): Promise<T> {
+    _ensureBlockStoreSynced();
+    return AppSessions_BlockStore.withBlock(options, task);
+}
+
 export function openBlock(options: BlockOptions): void {
-    _handler.openBlock(options);
+    _ensureBlockStoreSynced();
+    AppSessions_BlockStore.acquireBlock({
+        title   : options.title,
+        content : options.content,
+        key     : AppSessions_BlockStore.LEGACY_DEFAULT_BLOCK_KEY,
+    });
 }
 
 export function closeBlock(): void {
-    _handler.closeBlock();
+    _ensureBlockStoreSynced();
+    AppSessions_BlockStore.releaseBlockByKey(AppSessions_BlockStore.LEGACY_DEFAULT_BLOCK_KEY);
 }
 
 export function showHelp(options: HelpOptions): void {

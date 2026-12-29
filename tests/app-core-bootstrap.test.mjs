@@ -453,12 +453,13 @@ function createIsolatedAppCore(options = {}) {
   const moduleList = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
     ['Helpers_AppEnv', 'helpers/AppEnv'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
-    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
     ['AppSessions_ClientErrorReporter', 'appSessions/ClientErrorReporter'],
     ['AppSessions_AppCore', 'appSessions/AppCore'],
   ]

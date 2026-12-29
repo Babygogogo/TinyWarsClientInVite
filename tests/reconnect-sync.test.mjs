@@ -226,10 +226,6 @@ function createReconnectAppCoreHarness() {
       reportWebGlUnrecoverable: () => false,
       resetForTest: () => {},
     },
-    UiBridges_CanvasSurfaceBridge: {
-      getSnapshot: () => ({ webglContextState: 'ok' }),
-      subscribe: () => () => {},
-    },
     AppSessions_WarInputController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_WarHudStore: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },
@@ -285,6 +281,8 @@ function createReconnectAppCoreHarness() {
 
   for (const [name, filename] of [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['Helpers_AppEnv', 'helpers/AppEnv'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],

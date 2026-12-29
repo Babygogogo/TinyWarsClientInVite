@@ -2,6 +2,7 @@ import {
     AppSessions_ActiveWarStore,
     AppSessions_AuthController,
     AppSessions_AuthUserStore,
+    AppSessions_BlockStore,
     AppSessions_ClientErrorReporter,
     AppSessions_DomainReadModelRegistry,
     AppSessions_LangStore,
@@ -405,6 +406,7 @@ export function resetForTest(): void {
     AppSessions_LocalSettingsStore.reset();
     AppSessions_LocalSettingsController.resetForTest();
     AppSessions_SessionDraftStore.resetForTest();
+    AppSessions_BlockStore.resetForTest();
     AppSessions_NavigationStore.resetForTest();
     AppSessions_ActiveWarStore.reset();
     Lobby_BadgeController.resetForTest();

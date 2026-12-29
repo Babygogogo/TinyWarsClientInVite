@@ -150,6 +150,7 @@ function createIsolatedHarness() {
   const files = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
     ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
     ['GamePanels_Manager', 'gamePanels/Manager'],
   ]
@@ -896,6 +897,7 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
   const files = [
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
     ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
     ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
@@ -1046,5 +1048,6 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
     drafts.resetForTest()
     registry.resetForTest()
     surfaceBridge.resetForTest()
+    internal.AppSessions_BlockStore.resetForTest()
   }
 })

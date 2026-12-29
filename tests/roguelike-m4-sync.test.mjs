@@ -173,6 +173,8 @@ const runtime = (async () => {
     ['LocalData_Utils', 'localData/Utils'],
     ['AuxiliaryTypes_CachedDataAccessor', 'auxiliaryTypes/CachedDataAccessor'],
     ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
     ['AuxiliaryTypes_ChunkSync', 'auxiliaryTypes/ChunkSync'],
     ['AppSessions_DomainReadModelRegistry', 'appSessions/DomainReadModelRegistry'],
     ['AuxiliaryTypes_ReadResource', 'auxiliaryTypes/ReadResource'],

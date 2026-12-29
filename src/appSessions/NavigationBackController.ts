@@ -1,4 +1,6 @@
 import {
+    AppSessions_BlockStore,
+    AppSessions_NavigationOverlayCoordinator,
     AppSessions_NavigationStore,
     type AppSessions_NavigationTypes,
     Lang_TextType,
@@ -30,6 +32,7 @@ export interface BackRequestOverrides {
     readonly closeMapPreview?          : () => void;
     readonly getNavigationSnapshot?    : () => AppSessions_NavigationTypes.NavigationSnapshot;
     readonly getCanvasSurfaceSnapshot? : () => UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot;
+    readonly getBlockSnapshot?         : () => AppSessions_BlockStore.BlockStoreSnapshot;
 }
 
 export interface NavigationBackControllerRuntimeAdapter {
@@ -46,6 +49,8 @@ export interface NavigationBackControllerRuntimeAdapter {
     subscribeNavigation      : (listener: (snapshot: AppSessions_NavigationTypes.NavigationSnapshot) => void) => () => void;
     getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot;
     subscribeCanvasSurface   : (listener: (snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot) => void) => () => void;
+    getBlockSnapshot         : () => AppSessions_BlockStore.BlockStoreSnapshot;
+    subscribeBlock           : (listener: (snapshot: AppSessions_BlockStore.BlockStoreSnapshot) => void) => () => void;
 }
 
 const _defaultRuntimeAdapter: NavigationBackControllerRuntimeAdapter = {
@@ -101,6 +106,8 @@ const _defaultRuntimeAdapter: NavigationBackControllerRuntimeAdapter = {
     subscribeNavigation      : (listener) => AppSessions_NavigationStore.subscribe(listener),
     getCanvasSurfaceSnapshot : () => UiBridges_CanvasSurfaceBridge.getSnapshot(),
     subscribeCanvasSurface   : (listener) => UiBridges_CanvasSurfaceBridge.subscribe(listener),
+    getBlockSnapshot         : () => AppSessions_BlockStore.getSnapshot(),
+    subscribeBlock           : (listener) => AppSessions_BlockStore.subscribe(listener),
 };
 
 let _runtimeAdapter         : NavigationBackControllerRuntimeAdapter = _defaultRuntimeAdapter;
@@ -128,11 +135,29 @@ function _rearmSentinel(): void {
 
 function _hasNonRootOrActiveFloatingUi(): boolean {
     const navSnapshot = _runtimeAdapter.getNavigationSnapshot();
-    const surface = _runtimeAdapter.getCanvasSurfaceSnapshot();
+    const surfaceSnapshot = _runtimeAdapter.getCanvasSurfaceSnapshot();
+    const blockSnapshot = _runtimeAdapter.getBlockSnapshot();
+    const resolution = AppSessions_NavigationOverlayCoordinator.resolveCrossStackModalState(
+        navSnapshot,
+        surfaceSnapshot,
+        blockSnapshot,
+    );
     return (!AppSessions_NavigationStore.isRootRoute(navSnapshot.currentRoute))
-        || (navSnapshot.overlayStack.length > 0)
-        || surface.isMapPreviewActive
-        || (surface.activeLegacyModalPanelIds.length > 0);
+        || resolution.hasActiveFloatingUi;
+}
+
+function _invokeLegacyModalBackHandler(): AppSessions_NavigationTypes.BackResult {
+    if (_legacyModalBackHandler == null) {
+        return "blocked";
+    }
+    let legacyResult: AppSessions_NavigationTypes.LegacyModalBackResult;
+    try {
+        legacyResult = _legacyModalBackHandler();
+    } catch (error) {
+        Logger.warn("NavigationBackController legacyModalBackHandler threw.", error);
+        return "blocked";
+    }
+    return legacyResult === "consumed" ? "consumed" : "blocked";
 }
 
 function _onStateChangedForSentinel(): void {
@@ -210,51 +235,52 @@ export function requestBack(
 ): AppSessions_NavigationTypes.BackResult {
     const getSurface = overrides?.getCanvasSurfaceSnapshot ?? _runtimeAdapter.getCanvasSurfaceSnapshot;
     const getNav = overrides?.getNavigationSnapshot ?? _runtimeAdapter.getNavigationSnapshot;
+    const getBlock = overrides?.getBlockSnapshot ?? _runtimeAdapter.getBlockSnapshot;
     const surface = getSurface();
-
-    // Priority 1: Active legacy modal panels.
-    if (surface.activeLegacyModalPanelIds.length > 0) {
-        if (source === "escape") {
-            return "yieldToLegacy";
-        }
-        if (_legacyModalBackHandler == null) {
-            return "blocked";
-        }
-        let legacyResult: AppSessions_NavigationTypes.LegacyModalBackResult;
-        try {
-            legacyResult = _legacyModalBackHandler();
-        } catch (error) {
-            Logger.warn("NavigationBackController legacyModalBackHandler threw.", error);
-            return "blocked";
-        }
-        return legacyResult === "consumed" ? "consumed" : "blocked";
-    }
-
     const navSnapshot = getNav();
-    const overlayStack = navSnapshot.overlayStack;
+    const blockSnapshot = getBlock();
+    const resolution = AppSessions_NavigationOverlayCoordinator.resolveCrossStackModalState(
+        navSnapshot,
+        surface,
+        blockSnapshot,
+    );
+    const target = resolution.activeTopTarget;
 
-    // Priority 2: Map preview.
-    if (surface.isMapPreviewActive) {
-        const topOverlay = overlayStack.length > 0 ? overlayStack[overlayStack.length - 1] : null;
-        if ((topOverlay != null) && topOverlay.blocking && (!topOverlay.dismissibleByEscape)) {
+    switch (target.kind) {
+        case "topErrorLegacy":
+            if (source === "escape") {
+                return "yieldToLegacy";
+            }
+            return _invokeLegacyModalBackHandler();
+        case "topErrorReact":
+            if (!target.dismissibleByEscape) {
+                return "blocked";
+            }
+            AppSessions_NavigationStore.closeOverlay(target.overlayId, source === "escape" ? "escape" : "back");
+            return "consumed";
+        case "block":
             return "blocked";
-        }
-        const closeMapPreview = overrides?.closeMapPreview ?? _runtimeAdapter.closeMapPreview;
-        closeMapPreview();
-        return "consumed";
-    }
-
-    // Priority 3: React overlay stack.
-    for (let i = overlayStack.length - 1; i >= 0; --i) {
-        const entry = overlayStack[i];
-        if ((!entry.dismissibleByEscape) && entry.blocking) {
-            return "blocked";
-        }
-        if (entry.dismissibleByEscape) {
-            const reason: AppSessions_NavigationTypes.OverlayCloseReason = source === "escape" ? "escape" : "back";
-            AppSessions_NavigationStore.closeOverlay(entry.overlayId, reason);
+        case "legacyModal":
+            if (source === "escape") {
+                return "yieldToLegacy";
+            }
+            return _invokeLegacyModalBackHandler();
+        case "mapPreview": {
+            if (!resolution.canDismissMapPreview) {
+                return "blocked";
+            }
+            const closeMapPreview = overrides?.closeMapPreview ?? _runtimeAdapter.closeMapPreview;
+            closeMapPreview();
             return "consumed";
         }
+        case "reactOverlay":
+            if (!target.dismissibleByEscape) {
+                return target.blocking ? "blocked" : "noop";
+            }
+            AppSessions_NavigationStore.closeOverlay(target.overlayId, source === "escape" ? "escape" : "back");
+            return "consumed";
+        case "none":
+            break;
     }
 
     // Priority 4: War routes.
@@ -349,6 +375,11 @@ export function installBrowserBackSentinel(): () => void {
             _onStateChangedForSentinel();
         }
     });
+    const unsubscribeBlock = adapter.subscribeBlock(() => {
+        if (isActive) {
+            _onStateChangedForSentinel();
+        }
+    });
 
     const uninstall = () => {
         if (_uninstallSentinel !== uninstall) {
@@ -357,8 +388,9 @@ export function installBrowserBackSentinel(): () => void {
         isActive = false;
         _uninstallSentinel = null;
         removePopState();
-        unsubscribeNavigation();
+        unsubscribeBlock();
         unsubscribeCanvasSurface();
+        unsubscribeNavigation();
         _clearExitWindowTimer();
         _sentinelState = "inactive";
     };

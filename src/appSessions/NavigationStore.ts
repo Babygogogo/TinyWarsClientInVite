@@ -1,7 +1,9 @@
 import {
+    AppSessions_BlockStore,
     AppSessions_SessionDraftStore,
     AuxiliaryTypes_ExternalStore,
     Logger,
+    UiBridges_CanvasSurfaceBridge,
     type AppSessions_NavigationTypes,
 } from "../internal.ts";
 
@@ -16,7 +18,9 @@ export interface ClearOverlaysOptions {
 export type OverlayPatch = Partial<Pick<
     AppSessions_NavigationTypes.OverlayEntry,
     "blocking" | "dismissibleByEscape" | "scope" | "preserveOnLoginReset" | "layer" | "draftId"
->>;
+>> & {
+    readonly bringToFront? : boolean;
+};
 
 interface PendingDismissal {
     readonly overlayId : string;
@@ -545,12 +549,13 @@ export function resetStack(
     const isLoginReset = options?.isLoginReset === true;
     const force = options?.force === true;
     const isStackSame = _areStacksEqual(prev.mainStack, frozenRoutes);
+    const clearedBlocks = isLoginReset ? AppSessions_BlockStore.clearOnLoginReset() : 0;
     const { kept, removed } = _partitionOverlays(
         prev.overlayStack,
         entry => (isLoginReset ? !entry.preserveOnLoginReset : entry.scope === "route"),
     );
 
-    if ((!force) && isStackSame && (removed.length === 0)) {
+    if ((!force) && isStackSame && (removed.length === 0) && (clearedBlocks === 0)) {
         return prev;
     }
 
@@ -587,6 +592,9 @@ export function pushOverlay(input: AppSessions_NavigationTypes.PushOverlayInput)
         ? prev.overlayStack.filter(entry => entry.overlayId !== overlayId)
         : prev.overlayStack;
 
+    const orderSeq = input.orderSeq !== undefined
+        ? input.orderSeq
+        : UiBridges_CanvasSurfaceBridge.allocateModalOrderSeq();
     const entry: AppSessions_NavigationTypes.OverlayEntry = Object.freeze({
         overlayId            : overlayId,
         panelId              : input.panelId,
@@ -597,6 +605,7 @@ export function pushOverlay(input: AppSessions_NavigationTypes.PushOverlayInput)
         preserveOnLoginReset : input.preserveOnLoginReset ?? false,
         layer                : input.layer ?? 0,
         draftId              : input.draftId ?? null,
+        orderSeq             : orderSeq,
         revision             : existing != null ? existing.revision + 1 : 1,
     });
 
@@ -630,9 +639,11 @@ export function updateOverlay(overlayId: string, patch: OverlayPatch): boolean {
     const preserveOnLoginReset = patch.preserveOnLoginReset !== undefined ? patch.preserveOnLoginReset : existing.preserveOnLoginReset;
     const layer                = patch.layer !== undefined ? patch.layer : existing.layer;
     const draftId              = patch.draftId !== undefined ? patch.draftId : existing.draftId;
+    const bringToFront         = patch.bringToFront === true;
 
     if (
-        Object.is(blocking, existing.blocking)
+        (!bringToFront)
+        && Object.is(blocking, existing.blocking)
         && Object.is(dismissibleByEscape, existing.dismissibleByEscape)
         && Object.is(scope, existing.scope)
         && Object.is(preserveOnLoginReset, existing.preserveOnLoginReset)
@@ -642,6 +653,9 @@ export function updateOverlay(overlayId: string, patch: OverlayPatch): boolean {
         return true;
     }
 
+    const orderSeq = bringToFront
+        ? UiBridges_CanvasSurfaceBridge.allocateModalOrderSeq()
+        : existing.orderSeq;
     const updated: AppSessions_NavigationTypes.OverlayEntry = Object.freeze({
         overlayId            : existing.overlayId,
         panelId              : existing.panelId,
@@ -652,11 +666,17 @@ export function updateOverlay(overlayId: string, patch: OverlayPatch): boolean {
         preserveOnLoginReset : preserveOnLoginReset,
         layer                : layer,
         draftId              : draftId,
+        orderSeq             : orderSeq,
         revision             : existing.revision + 1,
     });
 
     const nextOverlays = prev.overlayStack.slice();
-    nextOverlays[index] = updated;
+    if (bringToFront) {
+        nextOverlays.splice(index, 1);
+        nextOverlays.push(updated);
+    } else {
+        nextOverlays[index] = updated;
+    }
 
     const nextSnapshot: AppSessions_NavigationTypes.NavigationSnapshot = Object.freeze({
         mainStack    : prev.mainStack,

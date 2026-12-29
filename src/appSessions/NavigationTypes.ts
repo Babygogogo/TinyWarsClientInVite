@@ -84,6 +84,7 @@ export interface OverlayEntry {
     readonly preserveOnLoginReset : boolean;
     readonly layer                : number;
     readonly draftId              : string | null;
+    readonly orderSeq             : number;
     readonly revision             : number;
 }
 
@@ -97,6 +98,7 @@ export interface PushOverlayInput {
     readonly preserveOnLoginReset? : boolean;
     readonly layer?                : number;
     readonly draftId?              : string | null;
+    readonly orderSeq?             : number;
     readonly onDismiss?            : (reason: OverlayCloseReason) => void;
 }
 
