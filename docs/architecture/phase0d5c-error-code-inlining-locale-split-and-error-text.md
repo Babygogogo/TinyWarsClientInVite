@@ -483,10 +483,10 @@ export function getErrorText(code: Utils_ServerErrorCode.ServerErrorCode | Utils
 - [x] 记录 `dist/assets/core-*.js` 与 `CommonText.{0,1,2}.-*.json` 体积对比（对照基线：`core-*.js` **5,839.2 KB raw / 827.9 KB gz**、`CommonText-*.json` **1,164.9 KB raw / 266.2 KB gz**），确认零残余枚举对象键；如运行了本地临时检查脚本则清理。
 
 ### Phase 4：本地 Vite + `chrome-devtools-local` 真实 Chrome 四场景 E2E 验收
-1. **首屏单语阻塞加载 + 副语后台预拉**：清理缓存并以中文/英文分别冷启动，检查 Network 面板首屏仅阻塞请求当前语种 `CommonText.{0|1}.*.json`（~80–84 KB gz），主语种就绪进入登录页后自动在后台静默拉取副语种，**不请求**第 3 语种 `CommonText.2.*.json`。
-2. **双语副标题与原生语言名**：进入大厅与任意 `*MainMenuPanel`，确认主/副语双语副标题正常显示且无闪烁报错；打开语言切换列表确认 3 个原生语言名（`中文` / `English` / `Español`）正常显示。
-3. **首次切西班牙语按需拉包 + 断网失败回退**：点击切换到西班牙语，确认触发并加载 `CommonText.2.*.json` 且界面立即切换；在 DevTools Offline / 拦截该请求条件下从干净缓存首次切未加载语种，确认弹出 `A0014` Toast，原语种、屏幕文案与 `localStorage` 均保持不变。
-4. **西语报错原生显示与零异常**：在西班牙语状态下触发错误提示（例如调用 `getErrorText` 核验或触发登录校验/限流提示），确认直接展示原生西班牙语文案而非 `A0153`，且 Console 零未捕获报错。
+- [x] **首屏单语阻塞加载 + 副语后台预拉**：清理缓存并以中文/英文分别冷启动，检查 Network 面板首屏仅阻塞请求当前语种 `CommonText.{0|1}.*.json`（~80–84 KB gz），主语种就绪进入登录页后自动在后台静默拉取副语种，**不请求**第 3 语种 `CommonText.2.*.json`。
+- [x] **双语副标题与原生语言名**：进入大厅与任意 `*MainMenuPanel`，确认主/副语双语副标题正常显示且无闪烁报错；打开语言切换列表确认 3 个原生语言名（`中文` / `English` / `Español`）正常显示。
+- [x] **首次切西班牙语按需拉包 + 断网失败回退**：点击切换到西班牙语，确认触发并加载 `CommonText.2.*.json` 且界面立即切换；在 DevTools Offline / 拦截该请求条件下从干净缓存首次切未加载语种，确认弹出 `A0014` Toast，原语种、屏幕文案与 `localStorage` 均保持不变。
+- [x] **西语报错原生显示与零异常**：在西班牙语状态下触发错误提示（例如调用 `getErrorText` 核验或触发登录校验/限流提示），确认直接展示原生西班牙语文案而非 `A0153`，且 Console 零未捕获报错。
 
 ---
 
@@ -508,9 +508,29 @@ export function getErrorText(code: Utils_ServerErrorCode.ServerErrorCode | Utils
 
 ---
 
-## 9. Phase 4 验收结果记录（待实施后填写）
+## 9. Phase 4 验收结果记录（2026-12-29）
 
-- 场景 1（首屏单语阻塞 + 副语后台预拉）：待填写
-- 场景 2（双语副标题与 3 个原生语言名）：待填写
-- 场景 3（首次切西语按需拉包 + 断网失败 Toast 保持原语种）：待填写
-- 场景 4（西语错误提示原生显示 + Console 零报错）：待填写
+- **运行环境与零代码改动**：
+  - 复用宿主机预存 MySQL `3306`（PID `6756`）、`vite dev` `5173`（PID `34116`）与调试 Chrome `9222`（PID `35712`，保留预存标签页 `4`）；
+  - 临时启动 `vite preview --host 127.0.0.1 --port 4173 --strictPort`（PID `19536`，验证 Phase 3 AST 内联生产产物 `dist/`）与本地 `Twgs.MainServer`（`dotnet run --no-build`，WebSocket `4000` / Orleans `11111` & `30001`，PID `37876`）；
+  - 通过 `chrome-devtools-local` `navigate_page` `initScript` 仅在浏览器内存中将 `wss://ws_legacy.tinywars.online` 重定向至 `ws://127.0.0.1:4000`（`window.WebSocket.__twLocalRedirected === true`），零源码 / `appsettings*.json` / 根 `README.md` 改动；四个场景使用独立 `isolatedContext` 标签页（`p0d5c-prod-zh`、`p0d5c-prod-en`、`p0d5c-dev-main`、`p0d5c-dev-offline`）。
+- **场景 1（首屏单语阻塞加载 + 副语后台预拉）**：
+  - **生产中文冷启动**（`vite preview :4173`，`p0d5c-prod-zh`，`localStorage.TinyWarsStorage_Legacy_Language = "0"`）：`core-DbZ-MRta.js`（`200`，`4,735,497 B` decoded / `669,216 B` encoded）加载正常；`CommonText.0-p6WwAco7.json`（`200`，`startTime: 174.2 ms` → `responseEnd: 182.6 ms`，`85,273 B` encoded / `370,510 B` decoded）完成后才发起 `CommonText.1-DFvE5CBc.json`（`200`，`startTime: 186.1 ms` → `responseEnd: 194.3 ms`，`81,862 B` encoded / `403,963 B` decoded）；`0` 次 `CommonText.2-*.json` 或单体 `CommonText-*.json` 请求；Console `error` `0` 条；截图确认中文登录页与 `中文` / `English` / `Español` 列表正常渲染。
+  - **生产英文冷启动**（`vite preview :4173`，`p0d5c-prod-en`，空 `localStorage` 默认英文 `1`）：`CommonText.1-DFvE5CBc.json`（`200`，`startTime: 180.2 ms` → `responseEnd: 189.9 ms`，`81,862 B` encoded / `403,963 B` decoded）完成后才发起 `CommonText.0-p6WwAco7.json`（`200`，`startTime: 194.1 ms` → `responseEnd: 201.8 ms`，`85,273 B` encoded / `370,510 B` decoded）；`0` 次 `CommonText.2-*.json` 或单体请求；Console `error` `0` 条。
+  - **开发服中文冷启动**（`vite dev :5173`，`p0d5c-dev-main`，`Language = "0"`）：Network 仅拉取 `/src/lang/CommonText.0.json?no-inline`（`200`, `reqid=3224`）与 `/src/lang/CommonText.1.json?no-inline`（`200`, `reqid=3226`），`0` 次 `CommonText.2.json` 请求；`AppSessions_LangStore.getSnapshot()` 为 `{ languageType: 0, isTextLoaded: true, loadedLanguages: [0, 1], loadingLanguageType: null, revision: 2 }`，`isLanguageLoaded(0/1/2)` 为 `true / true / false`；`UserLoginBackgroundPanel._listLanguage` 在未拉取西语包时渲染 `["中文", "English", "Español"]`；Console `error` `0` 条。
+- **场景 2（双语副标题与 3 个原生语言名）**：
+  - 经 `AppSessions_AuthController.loginAsGuest()` 登录本地 `Twgs.MainServer`（不记录任何 Token 或密码）进入大厅；
+  - `LobbyBottomPanel` 双语标签：`["我的履历", "My Profile"]`、`["在线聊天", "Online Chat"]`、`["地图编辑", "Map Editor"]`、`["游戏数据", "Game Chart"]`；
+  - `SpmMainMenuPanel` 双语标签：`["战役", "Campaign"]`、`["肉鸽", "RogueLike"]`、`["挑战模式", "War Room"]`、`["自定义模式", "Custom Mode"]`、`["继续战斗", "Continue"]`；
+  - 打开 `UserMiscSettingsPanel` → `CommonChooseSingleNumberPanel` 语言选择框，选项文本及 `Lang_Utils.getLanguageTypeName(0/1/2)` 均为 `["中文", "English", "Español"]`，此时 `isLanguageLoaded(2)` 仍为 `false`（未触发西语拉包），Console `error` `0` 条。
+- **场景 3（首次切西语按需拉包 + 断网失败回退与恢复重试）**：
+  - **开发服 UI 切换**（`p0d5c-dev-main`）：在 `CommonChooseSingleNumberPanel` 双击确认西班牙语后，Network 按需拉取 `/src/lang/CommonText.2.json?no-inline`（`200`, `reqid=3237`）；`LangStore.getSnapshot()` 更新为 `{ languageType: 2, isTextLoaded: true, loadedLanguages: [0, 1, 2], loadingLanguageType: null, revision: 6 }`；`localStorage.TinyWarsStorage_Legacy_Language` 更新为 `"2"`；`LobbyBottomPanel` 切换为 `["Mi Perfil", "My Profile"]`、`["Chat En línea", "Online Chat"]`、`["Editor de Mapas", "Map Editor"]`、`["Tabla de Juego", "Game Chart"]`；`SpmMainMenuPanel` 切换为 `["Campaña", "Campaign"]`、`["RogueLike", "RogueLike"]`、`["Sala de Guerra", "War Room"]`、`["Modo Personalizado", "Custom Mode"]`、`["Continuar", "Continue"]`；Console `error` `0` 条。
+  - **生产包画布点击切换**（`p0d5c-prod-en`）：在生产英文登录页向 `<canvas>` `Español` 项中心（`(106.67, 581.33)`）派发真实 `pointerdown` / `pointerup`，按需拉取 `CommonText.2-CIJNWnW2.json`（`200`，`startTime: 75883.9 ms` → `responseEnd: 75893.1 ms`，`92,729 B` encoded / `451,595 B` decoded），`localStorage` 变为 `"2"`，截图确认登录页切为 `Cuenta` / `Contraseña` / `Recordar Contraseña` / `Ingresar` / `Registrarse*` / `Visitantes`（注：`Export Map Cache` 仍为英文，属 `langTextGenerator/src/CommonText.ts` 既有源文案，不在 `0D-5c` 改动范围），Console `error` `0` 条。
+  - **断网失败回滚与在线重试**（`p0d5c-dev-offline`）：干净缓存中文冷启动（`loadedLanguages: [0, 1]`、`isLanguageLoaded(2) === false`）后开启 `Offline` 网络模拟并调用 `Lang_Utils.changeLanguageType(2)` → 返回 `false`；Network 记录 `GET /src/lang/CommonText.2.json?no-inline` 失败（`net::ERR_INTERNET_DISCONNECTED`, `reqid=3233`，Console 产生该 1 条浏览器网络错误）；`FloatText` 弹出中文 `A0014` Toast（`"发生网络错误，请稍后再试。亦可尝试刷新浏览器。"`）；`currentLang` 保持 `0`、`LangStore` 为 `{ languageType: 0, isTextLoaded: true, loadedLanguages: [0, 1], loadingLanguageType: null, revision: 4 }`、`localStorage` 保持 `"0"`、登录按钮保持 `"登录"`；恢复在线后重试 `Lang_Utils.changeLanguageType(2)` 返回 `true`，`loadedLanguages` 更新为 `[0, 1, 2]`、`languageType: 2`、`localStorage: "2"`、登录按钮切换为 `"Ingresar"`。
+- **场景 4（西语错误提示原生显示 + Console 零异常）**：
+  - 在 `p0d5c-dev-main` 西语状态下核验全部 **196** 条 `Lang_ErrorText.ErrorText`：`NoError` 返回 `""`，其余 **195** 条均精确匹配原生西语 `[2]` 译文，**`0` 条**回退至 `A0153`（`"Por favor, notifique al equipo desarrollador."`）；抽查 `UserGuestPrivilege_0000` 为 `"No disponible para invitados. Por favor, regístrate. :)"`（无 `Error <code>:` 前缀），`Common_RequestTooFrequent_0001` 为 `"Error 3: Demasiadas solicitudes. Por favor, inténtelo de nuevo más tarde."`。
+  - 登出后保持西语，触发客户端校验 `loginWithPassword("a", "b")` 弹出西语 `A0001` Toast（`"Cuenta no válida"`）；向本地 `Twgs.MainServer` 发起零落库 `guest_` 前缀注册校验：`ExeUserRegister_ExeWithSocket_0001`（`14842`）与 `ExeUserRegister_ExeWithSocket_0004`（`14845`）均精确返回对应错误码并在 `FloatText` 弹出原生西语 Toast（`"Error 14842: La cuenta no puede comenzar con \"guest_\"."`、`"Error 14845: El apodo no puede comenzar con \"guest_\"."`）；Console `error` `0` 条。
+- **清理确认**：
+  - 已关闭全部 4 个临时 Chrome 标签页（`28`/`29`/`30`/`31`），保留预存标签页 `4`；
+  - 已停止临时启动的 `vite preview`（`4173`）与 `Twgs.MainServer`（`4000`/`11111`/`30001`），端口已释放，保留预存 `5173`/`3306`/`9222`；
+  - 无额外临时脚本或截图落盘，三仓工作树干净（仅本次文档更新），零源码 / `appsettings*.json` / 根 `README.md` 改动，零密钥或 Token 写入文档。
