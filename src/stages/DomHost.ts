@@ -303,6 +303,10 @@ export function install(options?: DomHostInstallOptions): () => void {
     return uninstall;
 }
 
+export function isInstalled(): boolean {
+    return _uninstall != null;
+}
+
 export function setWebGlFallbackOverlayEnabled(enabled: boolean): void {
     _isWebGlFallbackOverlayEnabled = Boolean(enabled);
     if (_uninstall != null) {

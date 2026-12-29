@@ -11,6 +11,7 @@ export * as UiBridges_PanelOpenDataMap from "./uiBridges/PanelOpenDataMap.ts";
 export * as UiBridges_PanelOverrideRegistry from "./uiBridges/PanelOverrideRegistry.ts";
 export * as UiBridges_BoardCameraBridge from "./uiBridges/BoardCameraBridge.ts";
 export * as UiBridges_BoardViewFactory from "./uiBridges/BoardViewFactory.ts";
+export * as UiBridges_LegacyRuntime from "./uiBridges/LegacyRuntime.ts";
 export * as UiBridges_MapPreviewBridge from "./uiBridges/MapPreviewBridge.ts";
 export * as AuxiliaryTypes_ExternalStore from "./auxiliaryTypes/ExternalStore.ts";
 export * as UiBridges_CanvasSurfaceBridge from "./uiBridges/CanvasSurfaceBridge.ts";
