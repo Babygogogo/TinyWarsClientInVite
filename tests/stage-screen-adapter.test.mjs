@@ -34,7 +34,7 @@ function originalCalculateStageSize(screenWidth, screenHeight, stageScale) {
   }
 }
 
-async function createStageManagerHarness({ viewport = { width: 1280, height: 720 } } = {}) {
+async function createStageManagerHarness({ viewport = { width: 1280, height: 720 }, isRenderLoopAttached } = {}) {
   const player = new web.WebPlayer()
   const bounds = { ...viewport, top: 0 }
   const layers = []
@@ -43,6 +43,9 @@ async function createStageManagerHarness({ viewport = { width: 1280, height: 720
   let getBoundingClientRectCount = 0
   let setContentSizeCalls = 0
   let screenAdapterAtSetContentSize = null
+  let sizerInitCalls = 0
+  let sizerResetCalls = 0
+  let renderLoopAttached = isRenderLoopAttached
   const startTickCallbacks = []
   const stopTickCallbacks = []
   const removedStageListeners = []
@@ -115,9 +118,14 @@ async function createStageManagerHarness({ viewport = { width: 1280, height: 720
         return val
       },
     },
-    Stages_EgretHost: {
-      getWebPlayer: () => player,
-    },
+    Stages_EgretHost: isRenderLoopAttached === undefined
+      ? {
+          getWebPlayer: () => player,
+        }
+      : {
+          getWebPlayer: () => player,
+          getSnapshot: () => ({ isRenderLoopAttached: renderLoopAttached }),
+        },
     Utils_ClientErrorCode: {
       ClientErrorCode: {
         StageManager_AddLayer_00: 1,
@@ -127,6 +135,10 @@ async function createStageManagerHarness({ viewport = { width: 1280, height: 720
       UiLayer: class {
         resize(width, height) { Object.assign(this, { width, height }) }
       },
+    },
+    Ui_Utils_UiSizerHelpers: {
+      init() { ++sizerInitCalls },
+      resetForTest() { ++sizerResetCalls },
     },
   }
   const context = vm.createContext({ DOMRect: class {} })
@@ -152,6 +164,9 @@ async function createStageManagerHarness({ viewport = { width: 1280, height: 720
     getSetContentSizeCalls: () => setContentSizeCalls,
     getScreenAdapterAtSetContentSize: () => screenAdapterAtSetContentSize,
     getResizeListener: () => resize,
+    getSizerInitCalls: () => sizerInitCalls,
+    getSizerResetCalls: () => sizerResetCalls,
+    setRenderLoopAttached: value => { renderLoopAttached = value },
     startTickCallbacks,
     stopTickCallbacks,
     removedStageListeners,
@@ -368,4 +383,199 @@ test('StageManager.init without options keeps legacyScaled default mode', async 
   const expected = originalCalculateStageSize(1280, 720, 100)
   assert.equal(harness.stage.stageWidth, expected.stageWidth)
   assert.equal(harness.stage.stageHeight, expected.stageHeight)
+})
+
+test('StageManager.init and resetForTest symmetrically manage Ui_Utils_UiSizerHelpers', async () => {
+  const harness = await createStageManagerHarness()
+  assert.equal(harness.getSizerInitCalls(), 0)
+  assert.equal(harness.getSizerResetCalls(), 0)
+
+  harness.manager.init(harness.stage)
+  assert.equal(harness.getSizerInitCalls(), 1)
+  assert.equal(harness.getSizerResetCalls(), 0)
+
+  harness.manager.resetForTest()
+  assert.equal(harness.getSizerInitCalls(), 1)
+  assert.equal(harness.getSizerResetCalls(), 1)
+})
+
+test('Ui_Utils_UiSizerHelpers.init is idempotent and resetForTest removes tick callback and clears queue', async () => {
+  const createSizerHarness = async ({ withRemoveTickCallback = true } = {}) => {
+    const added = []
+    const removed = []
+    const timerModel = {
+      addTickCallback(cb, priority) {
+        added.push({ cb, priority })
+      },
+    }
+    if (withRemoveTickCallback) {
+      timerModel.removeTickCallback = cb => {
+        removed.push(cb)
+      }
+    }
+    const deps = {
+      Timer_TimerModel: timerModel,
+      Numbers_Constants: { MaxValue: Number.MAX_VALUE, DegToRad: Math.PI / 180 },
+      Stages_StageManager: { getStage: () => ({}) },
+      Numbers_Utils: { getValueInRange: ({ rawValue }) => rawValue },
+      Ui_Components_UiContainer: { UiContainer: class {} },
+      Ui_Types_UiHorizontalAlign: { UiHorizontalAlign: { Left: 0, Center: 1, Right: 2 } },
+      Ui_Types_UiVerticalAlign: { UiVerticalAlign: { Top: 0, Middle: 1, Bottom: 2 } },
+    }
+    const context = vm.createContext({})
+    const internal = new vm.SyntheticModule(Object.keys(deps), function () {
+      for (const [name, value] of Object.entries(deps)) this.setExport(name, value)
+    }, { context })
+    const mod = new vm.SourceTextModule(
+      sourceFor(new URL('../src/ui/utils/UiSizerHelpers.ts', import.meta.url)),
+      { context },
+    )
+    await mod.link(() => internal)
+    await mod.evaluate()
+    return { helpers: mod.namespace, added, removed }
+  }
+
+  const h = await createSizerHarness()
+  let optionsReads = 0
+  const fakeSizerInfo = {
+    getSizer: () => ({ getParent: () => null }),
+    getHasEverApplied: () => false,
+    getIsEnabled: () => false,
+    getSizerOptions: () => {
+      ++optionsReads
+      return null
+    },
+  }
+
+  assert.equal(h.helpers.isInitialized(), false)
+
+  // resetForTest while uninitialized skips removeTickCallback and still clears queued entries
+  h.helpers.addAutoSizerInfo(fakeSizerInfo, false)
+  h.helpers.resetForTest()
+  assert.equal(h.helpers.isInitialized(), false)
+  assert.equal(h.removed.length, 0)
+
+  // init is idempotent
+  h.helpers.init()
+  h.helpers.init()
+  assert.equal(h.helpers.isInitialized(), true)
+  assert.equal(h.added.length, 1)
+  assert.equal(h.added[0].priority, -1)
+
+  // Entry queued before uninitialized resetForTest was cleared
+  h.added[0].cb()
+  assert.equal(optionsReads, 0)
+
+  // Queue entry, reset, then re-init and invoke tick: removed exact cb and cleared queue
+  h.helpers.addAutoSizerInfo(fakeSizerInfo, false)
+  h.helpers.resetForTest()
+  assert.equal(h.helpers.isInitialized(), false)
+  assert.equal(h.removed.length, 1)
+  assert.equal(h.removed[0], h.added[0].cb)
+
+  h.helpers.init()
+  assert.equal(h.helpers.isInitialized(), true)
+  assert.equal(h.added.length, 2)
+  h.added[1].cb()
+  assert.equal(optionsReads, 0)
+
+  // resetForTest safely handles missing removeTickCallback
+  const hNoRemove = await createSizerHarness({ withRemoveTickCallback: false })
+  hNoRemove.helpers.init()
+  assert.equal(hNoRemove.helpers.isInitialized(), true)
+  hNoRemove.helpers.resetForTest()
+  assert.equal(hNoRemove.helpers.isInitialized(), false)
+})
+
+test('StageManager.getCanvasBoundingClientRect bypasses cache while paused and respects invalidateCanvasBoundsCache', async () => {
+  const harness = await createStageManagerHarness({
+    viewport: { width: 1280, height: 720 },
+    isRenderLoopAttached: true,
+  })
+  const { manager, bounds } = harness
+  manager.init(harness.stage)
+
+  // Active render loop caches within the same frame
+  const rect1 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect1.width, 1280)
+  assert.equal(harness.getBoundingClientRectCount(), 1)
+  bounds.width = 1400
+  const rect2 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect2.width, 1280)
+  assert.equal(harness.getBoundingClientRectCount(), 1)
+
+  // Explicit invalidation forces re-read
+  manager.invalidateCanvasBoundsCache()
+  const rect3 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect3.width, 1400)
+  assert.equal(harness.getBoundingClientRectCount(), 2)
+
+  // Paused render loop bypasses cache on every read
+  harness.setRenderLoopAttached(false)
+  bounds.width = 800
+  const rect4 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect4.width, 800)
+  assert.equal(harness.getBoundingClientRectCount(), 3)
+  bounds.width = 640
+  const rect5 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect5.width, 640)
+  assert.equal(harness.getBoundingClientRectCount(), 4)
+
+  // Returning to active render loop reads fresh once (paused reads left isUpdated false), then resumes caching
+  harness.setRenderLoopAttached(true)
+  bounds.width = 1024
+  const rect6 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect6.width, 1024)
+  assert.equal(harness.getBoundingClientRectCount(), 5)
+  bounds.width = 1920
+  const rect7 = manager.getCanvasBoundingClientRect()
+  assert.equal(rect7.width, 1024)
+  assert.equal(harness.getBoundingClientRectCount(), 5)
+})
+
+test('StageManager.calculateViewportVisualScale and getViewportVisualScale match design table', async () => {
+  const harness = await createStageManagerHarness({ viewport: { width: 1920, height: 1080 } })
+  const { manager, stage } = harness
+
+  // legacyScaled always returns 1
+  for (const [w, h] of [[390, 844], [1280, 720], [1920, 1080], [3840, 2160], [0, 0], [Number.NaN, 1080]]) {
+    assert.equal(manager.calculateViewportVisualScale('legacyScaled', w, h), 1)
+  }
+
+  // viewport resolution table
+  for (const [w, h, expected] of [
+    [390, 844, 1],
+    [844, 390, 1],
+    [960, 540, 1],
+    [1280, 720, 1280 / 960],
+    [1920, 1080, 2],
+    [2560, 1440, 2560 / 960],
+    [3840, 2160, 4],
+    [2560, 720, 720 / 540],
+    [0, 0, 1],
+    [-1920, 1080, 1],
+    [1920, -1080, 1],
+    [Number.NaN, 1080, 1],
+    [1920, Number.POSITIVE_INFINITY, 1],
+  ]) {
+    assert.equal(manager.calculateViewportVisualScale('viewport', w, h), expected)
+  }
+
+  // getViewportVisualScale before init returns 1 even in viewport mode
+  manager.setScreenAdapterMode('viewport')
+  assert.equal(manager.getViewportVisualScale(), 1)
+
+  // In legacyScaled after init returns 1
+  manager.resetForTest()
+  stage.stageWidth = 1920
+  stage.stageHeight = 1080
+  manager.init(stage, { screenAdapterMode: 'legacyScaled' })
+  assert.equal(manager.getViewportVisualScale(), 1)
+
+  // In viewport mode reflects live stage dimensions
+  manager.setScreenAdapterMode('viewport')
+  assert.equal(manager.getViewportVisualScale(), 2)
+  stage.stageWidth = 390
+  stage.stageHeight = 844
+  assert.equal(manager.getViewportVisualScale(), 1)
 })

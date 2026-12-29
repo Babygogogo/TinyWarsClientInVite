@@ -255,7 +255,6 @@ function createLegacyShellModeHarness() {
     let ensureLegacyUiReadyCalls = 0;
     let ensureLegacyMainResourcesReadyCalls = 0;
     let bootstrapCalls = 0;
-    let sizerInitCalls = 0;
 
     const internal = {
         Graphics_Constants    : { DisplayLayerId : DisplayLayerId },
@@ -306,12 +305,6 @@ function createLegacyShellModeHarness() {
             uninstallForTest : () => {
                 ++coordinatorUninstallCount;
                 calls.push("BwWarHudCoordinator.uninstallForTest");
-            },
-        },
-        Ui_Utils_UiSizerHelpers : {
-            init : () => {
-                ++sizerInitCalls;
-                calls.push("UiSizerHelpers.init");
             },
         },
         UiBridges_LegacyUiBridgeAdapter : {
@@ -506,7 +499,6 @@ function createLegacyShellModeHarness() {
         getEnsureLegacyUiReadyCalls         : () => ensureLegacyUiReadyCalls,
         getEnsureLegacyMainResourcesCalls   : () => ensureLegacyMainResourcesReadyCalls,
         getBootstrapCalls                   : () => bootstrapCalls,
-        getSizerInitCalls                   : () => sizerInitCalls,
     };
 }
 
@@ -970,7 +962,6 @@ test("LegacyUiShell supports hybrid dynamic render lease, full/hybrid mode isola
         assert.equal(h.getStageScaleApplierCalls().length, 0);
         assert.equal(h.getAdapterInstallCount(), 1);
         assert.equal(typeof h.getRegisteredLegacyModalBackHandler(), "function");
-        assert.equal(h.getSizerInitCalls(), 1);
 
         // Idle hybrid holds no render lease and keeps canvas hidden.
         assert.deepEqual(Array.from(h.activeLeaseOwners), []);

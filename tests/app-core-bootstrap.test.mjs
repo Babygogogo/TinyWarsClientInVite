@@ -1620,9 +1620,6 @@ function createLegacyShellHarness(overrides = {}) {
       init: () => calls.push('BwWarHudCoordinator.init'),
       uninstallForTest: () => calls.push('BwWarHudCoordinator.uninstallForTest'),
     },
-    Ui_Utils_UiSizerHelpers: {
-      init: () => calls.push('UiSizerHelpers.init'),
-    },
     Stages_EgretHost: {
       acquireRenderLease: owner => {
         calls.push(`Stages_EgretHost.acquireRenderLease:${owner}`)
@@ -1761,7 +1758,6 @@ test('LegacyUiShell.install() runs initializers + acquires legacy-ui-shell rende
     'NavigationBackController.setLegacyModalBackHandler:fn',
     'LocalSettingsController.setStageScaleApplier:fn',
     'BwWarHudCoordinator.init',
-    'UiSizerHelpers.init',
     'Stages_EgretHost.acquireRenderLease:legacy-ui-shell',
   ])
   assert.deepEqual(h.domHostUnsubscribeCount, [0])

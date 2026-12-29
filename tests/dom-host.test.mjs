@@ -726,7 +726,6 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
                 ++coordinatorUninstallCount;
             },
         },
-        Ui_Utils_UiSizerHelpers             : { init() {} },
         UiBridges_LegacyUiBridgeAdapter     : {
             install() {},
             uninstallForTest() {
@@ -925,7 +924,6 @@ test("LegacyUiShell.install({ mode: 'full' }) and uninstallForTest() preserve ex
             init() {},
             uninstallForTest() {},
         },
-        Ui_Utils_UiSizerHelpers         : { init() {} },
         UiBridges_LegacyUiBridgeAdapter : {
             install() {},
             uninstallForTest() {},

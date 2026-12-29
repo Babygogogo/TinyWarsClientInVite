@@ -13,7 +13,6 @@ import {
     Logger,
     Stages_DomHost,
     Stages_EgretHost,
-    Ui_Utils_UiSizerHelpers,
     UiBridges_AppUiBridge,
     type UiBridges_LegacyRuntime,
     UiBridges_LegacyScenePanelSync,
@@ -128,8 +127,6 @@ export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOpti
         BaseWar_View_BwWarHudCoordinator.init();
         _installedWarHudCoordinator = true;
     }
-
-    Ui_Utils_UiSizerHelpers.init();
 
     if (isFull) {
         _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-shell");

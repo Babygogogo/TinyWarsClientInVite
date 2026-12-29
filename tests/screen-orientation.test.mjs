@@ -65,6 +65,7 @@ async function createScreen(isMobile) {
         resize(width, height) { Object.assign(this, { width, height }) }
       },
     },
+    Ui_Utils_UiSizerHelpers: { init() {}, resetForTest() {} },
   }
   const context = vm.createContext({ DOMRect: class {} })
   const internal = new vm.SyntheticModule(Object.keys(dependencies), function () {

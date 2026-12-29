@@ -5,6 +5,7 @@ import {
     Helpers_PointerInput,
     Helpers_Misc,
     Ui_Components_UiLayer,
+    Ui_Utils_UiSizerHelpers,
     type Ui_Interfaces_IUiLayer,
     Egret_Egret,
     Utils_ClientErrorCode,
@@ -39,6 +40,7 @@ export function init(stg: Egret_Egret.Stage, options?: StageManagerInitOptions):
     Egret_Egret.startTick(_resetCanvasBoundsUpdated, undefined);
 
     Helpers_PointerInput.enable();
+    Ui_Utils_UiSizerHelpers.init();
 
     stg.orientation = Egret_Egret.OrientationMode.AUTO;
     Egret_Sys.ScreenAdapterHelper.screenAdapter = new ScreenAdapter();
@@ -76,10 +78,25 @@ export function setScreenAdapterMode(mode: ScreenAdapterMode): void {
     }
 }
 
+export function invalidateCanvasBoundsCache(): void {
+    _canvasBoundsInfo.isUpdated = false;
+}
+
 export function getCanvasBoundingClientRect(): DOMRect {
+    const isRenderLoopAttached = Stages_EgretHost.getSnapshot?.()?.isRenderLoopAttached ?? true;
+    if (!isRenderLoopAttached) {
+        _canvasBoundsInfo.isUpdated = false;
+        const rect = Helpers_Misc.getExisted(
+            Stages_EgretHost.getWebPlayer()?.canvas.getBoundingClientRect(),
+        );
+        _canvasBoundsInfo.rect = rect;
+        return rect;
+    }
     if (!_canvasBoundsInfo.isUpdated) {
         _canvasBoundsInfo.isUpdated = true;
-        _canvasBoundsInfo.rect      = Helpers_Misc.getExisted(Stages_EgretHost.getWebPlayer()?.canvas.getBoundingClientRect());
+        _canvasBoundsInfo.rect      = Helpers_Misc.getExisted(
+            Stages_EgretHost.getWebPlayer()?.canvas.getBoundingClientRect(),
+        );
     }
     return Helpers_Misc.getExisted(_canvasBoundsInfo.rect);
 }
@@ -155,6 +172,37 @@ export function calculateStageSizeForMode(
     }
 }
 
+export function calculateViewportVisualScale(
+    mode        : ScreenAdapterMode,
+    stageWidth  : number,
+    stageHeight : number,
+): number {
+    if (mode !== "viewport") {
+        return 1;
+    }
+    if (!Number.isFinite(stageWidth) || !Number.isFinite(stageHeight) || (stageWidth <= 0) || (stageHeight <= 0)) {
+        return 1;
+    }
+    return Math.max(
+        1,
+        Math.min(
+            stageWidth / Stages_Constants.Dimension.DesignWidth,
+            stageHeight / Stages_Constants.Dimension.DesignMinHeight,
+        ),
+    );
+}
+
+export function getViewportVisualScale(): number {
+    if (_screenAdapterMode !== "viewport") {
+        return 1;
+    }
+    return calculateViewportVisualScale(
+        _screenAdapterMode,
+        _stage?.stageWidth ?? 0,
+        _stage?.stageHeight ?? 0,
+    );
+}
+
 export function resetForTest(): void {
     if ((_stage != null) && (typeof _stage.removeEventListener === "function")) {
         _stage.removeEventListener(Egret_Egret.Event.RESIZE, _onStageResize, undefined);
@@ -165,6 +213,7 @@ export function resetForTest(): void {
     if (Egret_Sys?.ScreenAdapterHelper != null) {
         Egret_Sys.ScreenAdapterHelper.screenAdapter = undefined;
     }
+    Ui_Utils_UiSizerHelpers?.resetForTest?.();
     _stage                      = undefined;
     _stageScale                 = Stages_Constants.Scale.MinScale;
     _screenAdapterMode          = "legacyScaled";

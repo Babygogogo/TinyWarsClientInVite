@@ -17,8 +17,26 @@ import {
     type Egret_Egret,
 } from "../../internalBoard.ts";
 
+let _isInitialized = false;
+
+export function isInitialized(): boolean {
+    return _isInitialized;
+}
+
 export function init(): void {
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized = true;
     Timer_TimerModel.addTickCallback(applyAutoSizerInfoDict, -1);
+}
+
+export function resetForTest(): void {
+    if (_isInitialized) {
+        _isInitialized = false;
+        Timer_TimerModel.removeTickCallback?.(applyAutoSizerInfoDict);
+    }
+    AutoSizerInfoDict.clear();
 }
 
 export function loadSizerOptions(sizer: Ui_Interfaces_IUiComponent.IUiComponent, skinAttrs: Ui_Types_UiSkinAttrs.UiSkinAttrs): void {
