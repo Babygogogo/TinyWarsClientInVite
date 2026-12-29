@@ -2,7 +2,7 @@
 
 > **定位**：在 `npm install react` 前，打通 React overlay、`MapPreview`、Legacy `GamePanels_Manager`、`Block` 遮罩与 `CommonErrorPanel`（`Top` 层）之间的**跨栈模态叠放/让位/返回键统一仲裁协议**，并建立 Core 单例 `AppSessions_BlockStore` 以替代散落的双栈直调与非引用计数 `CommonBlockPanel`。
 >
-> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定（见 §1.2）。本文档为**设计与施工规格**，尚未改动源码。
+> **对齐状态**：2026-12-29 `/grill-me` 5 项核心决策已全部锁定（见 §1.2）；Phase 1～4 已全部实施、验证并记录验收结果（见 §7「Phase 4 验收结果记录」）。
 >
 > **前置阶段**：`0A`～`0E-3b`、`0D-1`～`0D-5c` 已完成（Client `8924661f` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -549,6 +549,38 @@ export function resolveCrossStackModalState(
 | 3 | 从大厅/回放列表触发加载回放（或跨路由 `withBlock` 流程）观察 `LegacyScenePanelSync` 切场景瞬间 | 切换完成前 `CommonBlockPanel` 未被提前清掉；加载完成后准确释放，无永久锁屏 |
 | 4 | 在活跃 `Block` 期间触发 `CommonErrorPanel`（`Top` 层） | 错误弹窗盖在 `Block` 之上且可被正常关闭，不发生死锁；关闭后若 `Block` 仍在则继续阻塞 |
 
-### Phase 4 验收结果记录
+### Phase 4 验收结果记录（2026-12-29）
 
-> *（待 Phase 1～4 实施完成后回填：提交/改动范围、测试输出摘要、Chrome 版本与 4 场景实测结论及截图/日志路径。）*
+- **关联提交与运行环境**：
+  - 提交范围：`89cdbfe4`（设计文档）、`9a906955`（Phase 1：Core `BlockStore`、统一 `orderSeq`、跨栈仲裁）、`0f193c27`（Phase 2：Legacy 基础设施与全部 16 个业务调用点迁移）、`be2b593e`（Phase 3：单测与 `CommonBlockPanel` AST 守护）。
+  - 浏览器与工具：`chrome-devtools-local` MCP（`http://127.0.0.1:9222`），`Chrome/159.0.0.0`（Windows x64）；零仓库源码 / `appsettings*.json` / `README.md` / 外部仓改动。
+  - 服务配置：复用预存 Vite dev `http://127.0.0.1:5173/`、MySQL `3306` 与调试 Chrome `9222`；场景 3 临时启动本地 `Twgs.MainServer`（`dotnet run --no-build`，`ws://127.0.0.1:4000`），验收后临时启动 `vite preview`（`http://127.0.0.1:4173/`）进行生产包冒烟检查。
+- **自动化基线验证（全部退出码 `0`）**：
+  - `npm run check`（`tsc --noEmit`）：通过（`0` 错误）。
+  - `npm test`：**921 / 921** 通过，`0` 失败、`0` 跳过（`151.99s`），覆盖 `BlockStore`、`CanvasSurfaceBridge`、`NavigationOverlayCoordinator`、`NavigationBackController`、`LegacyScenePanelSync`、`LegacyUiBridgeAdapter`/`AppUiBridge`、`GamePanels_Manager`、`CommonBlockPanel` 8 文件白名单 AST 守护及正负合成用例、`AppCore`、`DomainReadModelRegistry`（**84** 条目）与客户端 Push 监听（**97** 条唯一消息）。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过，`0` 失败（`9.71s`）。
+  - `npm run build`（`tsc && vite build`）：成功（`2.57s`）；主要产物：`index-WllEQ9ac.js` `3.05 kB`（gz `1.48 kB`）、`board-DJo7Tv1l.js` `467.14 kB`（gz `125.23 kB`）、`legacy-CNukqOGv.js` `2,669.96 kB`（gz `396.87 kB`）、`core-CE0wY1in.js` `4,742.58 kB`（gz `674.16 kB`）。
+- **场景 1（并发 2 层 `Block`：匿名 + keyed 去重、返回拦截、LIFO 回退与解锁，`p0e4a1-e2e`）**：
+  - 打开底层 `CommonHelpPanel`（`legacyModalMaxOrderSeq: 4`）→ 申请匿名层 `Block-1 (Anon)`（`token: 1`, `orderSeq: 5`, `legacyBlockOrderSeq: 6`）→ 确认 `CommonBlockPanel` 位于 `activeLegacyForegroundPanelIds` 且**不在** `activeLegacyModalPanelIds` 内，`activeTopTarget: { kind: "block" }`。
+  - 申请 `key: "e2e-key"` 的 `Block-2 (Keyed v1)`（`token: 2`），再以同 key 申请 `Block-2 (Keyed v2)`（`token: 3`, `orderSeq: 8`, `legacyBlockOrderSeq: 10`）；栈长度保持 `2`（原地去重刷新），调用过期 `release2Old()` 为 noop，运行面板文本稳定显示 `"Block-2 (Keyed v2)"` / `"Keyed v2 content"`，`shouldHoldInputGate: false`、`modalBlockerHeld: false`、`pointerBlocked: false`、`kbBlocked: false`（内联截图已核实遮罩覆盖底层面板）。
+  - 依次触发真实 `Escape`、`window.TW_HANDLE_BACK_BUTTON()`（返回 `true`）与 `window.history.back()`（URL 未变、`sentinelState: "armed"`）：全部被 `Block` 拦截，双面板保持打开、路由保持 `Login`。
+  - 调用 `releaseBlockByKey("e2e-key")` 返回 `true`（二次调用返回 `false`），遮罩原地 LIFO 回退为 `"Block-1 (Anon)"` / `"Layer 1 content"`；再次按真实 `Escape` 仍被拦截；释放 `Block-1`（二次调用幂等）后 `CommonBlockPanel` 关闭、`legacyBlockOrderSeq: 0`，此时按真实 `Escape` 顺利关闭底层 `CommonHelpPanel`（`legacyModalMaxOrderSeq: 0`）。
+- **场景 2（`React overlay R1 → Legacy modal LM → React overlay R2` 跨栈嵌套与退栈）**：
+  - `Escape` 退栈实测：`R1(seq=12)` 持 `InputGate`（`isOverlayYielded("e2e-r1"): false`）→ `LM(seq=13)` 压住 `R1`（`yieldReactOverlaysBelowSeq: 13`, `isOverlayYielded("e2e-r1"): true`, `activeTopTarget: { kind: "legacyModal", orderSeq: 13 }`, `modalBlockerHeld: false`）→ `R2(seq=14)` 重新持 `InputGate`（`isOverlayYielded("e2e-r2"): false`, `isOverlayYielded("e2e-r1"): true`, `activeTopTarget: { kind: "reactOverlay", overlayId: "e2e-r2", orderSeq: 14 }`）。连续 3 次真实 `Escape` 依次关闭：`R2`（交还 `LM`）→ `LM`（`legacyModalMaxOrderSeq: 0`, `R1` 恢复可见并重持 `InputGate`）→ `R1`（`activeTopTarget: { kind: "none" }`, `modalBlockerHeld: false`）。
+  - `bringToFront` 与 `browserPopState` 实测：`R1b(15) → LM-b(16) → R2b(17)` 后第 1 次 `history.back()` 仅关 `R2b`；调用 `updateOverlay("e2e-r1b", { bringToFront: true })` 后 `R1b` 升至 `orderSeq: 18`（高于 `LM-b: 16`、`isOverlayYielded: false`、`modalBlockerHeld: true`），后续 2 次 `history.back()` 依次关闭 `R1b` → `LM-b`。另测普通 `R1c(19) → LM-c(20) → R2c(21)` 连续 3 次 `history.back()` 严格按 `R2c → LM-c → R1c` 退栈，URL 未变且 `sentinelState` 保持 `"armed"`。
+- **场景 3（跨路由 `withBlock`、`LegacyScenePanelSync` 豁免、真实回放加载与登录重置）**：
+  - 连接本地 `Twgs.MainServer` 并以游客账号静默登录进入 `Lobby`（`userId: 1000031`，未记录任何 Token 或密码）。
+  - 跨路由 `withBlock`：`Lobby → RwReplayList → LobbyMenu(Spm) → Lobby` 每次路由同步后均确认 `CommonBlockPanel` 保持打开（`RwReplayList` 中 `legacyBlockOrderSeq: 29`，内联截图已核实遮罩覆盖回放列表与地图预览）；`withBlock` resolve 后干净释放（`hasActiveBlock: false`, `blockOpen: false`, `legacyBlockOrderSeq: 0`）。
+  - 真实回放加载：在 `withBlock` 内拉取本地真实回放 `#1` 并执行 `await Helpers_GameFlow.gotoReplayWar(data, 1)`，进入 `ReplayWar` 场景且 `RwTopPanel` 打开瞬间 `midReplayBlockOpen: true`、`midReplayActive: true`；流程结束后自动关闭（`afterReleaseBlockOpen: false`, `afterReleaseLegacyBlockOrderSeq: 0`）。
+  - 异常与登录重置：`withBlock` 跨路由后抛错（`"simulated load failure"`）仍释放遮罩（无锁屏）；同时持有普通与 `preserveOnLoginReset: true` 两个 `Block` 执行 `Helpers_GameFlow.gotoLogin()` 后，普通条目被清除、仅保留 `preserveOnLoginReset: true` 条目且释放后在 `Login` 页正常关闭；仅持普通 `Block` 执行 `resetRoute({ type: "Login" }, { isLoginReset: true, force: true })` 时在场景同步前即已清空 `BlockStore`（`entriesLen: 0`）并平滑关闭面板。
+- **场景 4（`CommonErrorPanel` `Top` 层 Priority `0a` 穿透活跃 `Block` `0b`）**：
+  - 依次打开 `CommonHelpPanel`（`seq: 80`）→ `CommonBlockPanel`（`seq: 82`）→ `UiBridges_AppUiBridge.showError(...)` 触发 `CommonErrorPanel`（`seq: 83`）：`yieldReactOverlaysBelowSeq: 83`，`activeLegacyModalPanelIds: ["CommonErrorPanel", "CommonHelpPanel"]`（不含 `CommonBlockPanel`），`activeTopTarget: { kind: "topErrorLegacy" }`，`shouldHoldInputGate: false`、`modalBlockerHeld: false`（内联截图已核实 `"Internal Error"` 弹窗位于 `Block` 之上）。
+  - 分别通过真实 `Escape`、`window.history.back()` 与 `window.TW_HANDLE_BACK_BUTTON()`（返回 `true`）验证 3 次：每次均**仅关闭** `CommonErrorPanel`（`legacyTopErrorOrderSeq: 0`），`Block` 与底层 `CommonHelpPanel` 保持打开，`activeTopTarget` 恢复为 `{ kind: "block" }`。
+  - 关闭错误弹窗后再次按真实 `Escape` 确认 `Block` 恢复拦截；释放 `Block`（`legacyBlockOrderSeq: 0`）后按真实 `Escape` 顺利关闭 `CommonHelpPanel`，终态归零（`activeTopTarget: { kind: "none" }`, `overlayCount: 0`, `hasActiveBlock: false`）。
+  - Console 校验：全流程 **0** 条 JS / 应用运行期错误（仅存在切换本地服前默认远端 `wss://ws_legacy.tinywars.online/` 的 WebSocket 握手协议头错误记录）。
+- **生产包 `vite preview` 冒烟（`p0e4a1-prod`, `http://127.0.0.1:4173/`）**：
+  - 登录页 `<canvas>`（`1280x720`）正常渲染、loading 遮罩消失（内联截图已核实），**0** 条 JS / 应用运行期错误（仅预期的默认远端 `wss://ws_legacy.tinywars.online/` 握手错误 3 次）。
+- **清理确认**：
+  - 已关闭全部临时 Chrome 标签页（`32`/`33`），保留预存标签页 `4`。
+  - 已停止全部临时后台服务（`Twgs.MainServer` `4000`/`11111`/`30001` 与 `vite preview` `4173`），确认端口已释放且保留预存 `3306`/`5173`/`9222`。
+  - 三仓（`TinyWarsClientInVite`、`TinyWarsExternals`、`TinyWarsGameServerCs`）无临时脚本、截图或多余日志落盘；本次仅更新本文档并提交推送，未写任何密钥或 Token。
