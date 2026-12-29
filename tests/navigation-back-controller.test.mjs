@@ -1074,3 +1074,65 @@ test('NavigationBackController unwinds React -> Legacy -> React and interleaved 
     env.cleanup()
   }
 })
+
+test('NavigationBackController.handleDomEscape ignores Ctrl/Alt/Meta Escape combinations', async () => {
+  const env = await createBackControllerEnv()
+  const makeEvent = (overrides = {}) => {
+    let prevented = false
+    let stopped = false
+    return {
+      key: 'Escape',
+      defaultPrevented: false,
+      isComposing: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      preventDefault() { prevented = true },
+      stopPropagation() { stopped = true },
+      get prevented() { return prevented },
+      get stopped() { return stopped },
+      ...overrides,
+    }
+  }
+
+  try {
+    const modifierCases = [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { ctrlKey: true, altKey: true },
+      { ctrlKey: true, metaKey: true },
+      { altKey: true, metaKey: true },
+      { ctrlKey: true, altKey: true, metaKey: true },
+    ]
+
+    // Dismissible overlay stays open and events are untouched.
+    env.nav.pushOverlay({ overlayId: 'd1', panelId: 'Dismissible', dismissibleByEscape: true })
+    for (const mods of modifierCases) {
+      const ev = makeEvent(mods)
+      assert.equal(env.back.handleDomEscape(ev), 'noop', JSON.stringify(mods))
+      assert.equal(ev.prevented, false)
+      assert.equal(ev.stopped, false)
+      assert.equal(env.nav.getOverlayStack().length, 1)
+    }
+
+    // Blocking non-dismissible overlay / active BlockStore also ignores modified Escape.
+    const releaseBlock = env.blockStore.acquireBlock({ title: 'Busy', content: 'Wait' })
+    for (const mods of modifierCases) {
+      const ev = makeEvent(mods)
+      assert.equal(env.back.handleDomEscape(ev), 'noop', `blocked:${JSON.stringify(mods)}`)
+      assert.equal(ev.prevented, false)
+      assert.equal(ev.stopped, false)
+    }
+    releaseBlock()
+
+    // Plain Escape still closes dismissible overlay and stops propagation.
+    const plain = makeEvent()
+    assert.equal(env.back.handleDomEscape(plain), 'consumed')
+    assert.equal(plain.prevented, true)
+    assert.equal(plain.stopped, true)
+    assert.equal(env.nav.getOverlayStack().length, 0)
+  } finally {
+    env.cleanup()
+  }
+})

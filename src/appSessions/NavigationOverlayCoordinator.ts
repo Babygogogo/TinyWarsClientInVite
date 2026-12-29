@@ -64,14 +64,16 @@ const _defaultRuntimeAdapter: NavigationOverlayCoordinatorRuntimeAdapter = {
         if ((typeof document === "undefined") || (typeof document.addEventListener !== "function")) {
             return () => {};
         }
-        document.addEventListener("keydown", listener, true);
+        document.addEventListener("keydown", listener, false);
         let isRemoved = false;
         return () => {
             if (isRemoved) {
                 return;
             }
             isRemoved = true;
-            document.removeEventListener("keydown", listener, true);
+            if (typeof document.removeEventListener === "function") {
+                document.removeEventListener("keydown", listener, false);
+            }
         };
     },
 };

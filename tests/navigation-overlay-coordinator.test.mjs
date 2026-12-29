@@ -571,3 +571,168 @@ test('createOverlayBackedOverride brings reopened overlay to front above Legacy 
     env.cleanup()
   }
 })
+
+test('NavigationOverlayCoordinator uses document bubble phase for 3-layer Escape yielding with KbManager', async () => {
+  const docCalls = []
+  const winCalls = []
+  const docListeners = new Map()
+  const winListeners = new Map()
+
+  const addEntry = (map, calls, type, fn, options) => {
+    const capture = typeof options === 'boolean' ? options : Boolean(options?.capture)
+    calls.push({ op: 'add', type, fn, capture })
+    const list = map.get(type) ?? []
+    list.push({ fn, capture })
+    map.set(type, list)
+  }
+  const removeEntry = (map, calls, type, fn, options) => {
+    const capture = typeof options === 'boolean' ? options : Boolean(options?.capture)
+    calls.push({ op: 'remove', type, fn, capture })
+    const list = map.get(type)
+    if (!list) return
+    const idx = list.findIndex(item => item.fn === fn && item.capture === capture)
+    if (idx >= 0) list.splice(idx, 1)
+  }
+
+  const mockDoc = {
+    activeElement: null,
+    createElement(tag) {
+      if (!['video', 'source'].includes(tag)) throw new Error(`Unexpected DOM initialization: ${tag}`)
+      return { setAttribute() {}, appendChild() {}, addEventListener() {} }
+    },
+    addEventListener(type, fn, options) { addEntry(docListeners, docCalls, type, fn, options) },
+    removeEventListener(type, fn, options) { removeEntry(docListeners, docCalls, type, fn, options) },
+  }
+  const mockWin = {
+    URL,
+    Number,
+    addEventListener(type, fn, options) { addEntry(winListeners, winCalls, type, fn, options) },
+    removeEventListener(type, fn, options) { removeEntry(winListeners, winCalls, type, fn, options) },
+  }
+
+  const load = await loadInternalModules({ document: mockDoc, window: mockWin })
+  const internal = await load(internalPath)
+  const coordinator = internal.AppSessions_NavigationOverlayCoordinator
+  const nav = internal.AppSessions_NavigationStore
+  const drafts = internal.AppSessions_SessionDraftStore
+  const surface = internal.UiBridges_CanvasSurfaceBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const inputGate = internal.Helpers_InputGate
+  const kbManager = internal.Keyboard_KbManager
+  const KeyCode = internal.Keyboard_KbTypes.KeyCode
+
+  coordinator.resetForTest()
+  kbManager.resetForTest()
+  nav.resetForTest()
+  drafts.resetForTest()
+  surface.resetForTest()
+  blockStore.resetForTest()
+  inputGate.resetForTest()
+
+  const kbEvents = []
+  function dispatchThreeLayerEscape({ innerHandler = null, overrides = {} } = {}) {
+    let defaultPrevented = false
+    let propagationStopped = false
+    const event = {
+      key: 'Escape',
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      isComposing: false,
+      repeat: false,
+      target: null,
+      get defaultPrevented() { return defaultPrevented },
+      preventDefault() { defaultPrevented = true },
+      stopPropagation() { propagationStopped = true },
+      ...overrides,
+    }
+
+    // Layer 1: React root (#tw-modal-root / #tw-ui-root) bubble
+    innerHandler?.(event)
+    if (propagationStopped) {
+      return { defaultPrevented, propagationStopped }
+    }
+
+    // Layer 2: document bubble (NavigationOverlayCoordinator)
+    for (const entry of (docListeners.get('keydown') ?? []).slice()) {
+      if (!entry.capture) {
+        entry.fn(event)
+        if (propagationStopped) {
+          return { defaultPrevented, propagationStopped }
+        }
+      }
+    }
+
+    // Layer 3: window bubble (KbManager)
+    for (const entry of (winListeners.get('keydown') ?? []).slice()) {
+      if (!entry.capture) {
+        entry.fn(event)
+        if (propagationStopped) {
+          return { defaultPrevented, propagationStopped }
+        }
+      }
+    }
+
+    return { defaultPrevented, propagationStopped }
+  }
+
+  try {
+    kbManager.init()
+    kbManager.addListener(data => { kbEvents.push(data) }, null)
+    const uninstall = coordinator.install()
+
+    assert.equal(docCalls.length, 1)
+    assert.equal(docCalls[0].op, 'add')
+    assert.equal(docCalls[0].type, 'keydown')
+    assert.equal(docCalls[0].capture, false)
+    assert.equal((winListeners.get('keydown') ?? []).filter(e => !e.capture).length, 1)
+
+    nav.pushOverlay({ overlayId: 'outer', panelId: 'OuterModal', dismissibleByEscape: true })
+
+    // 1. Inner React widget calls stopPropagation(): outer overlay stays open and KbManager does not fire.
+    const rStop = dispatchThreeLayerEscape({
+      innerHandler: event => { event.stopPropagation() },
+    })
+    assert.deepEqual(rStop, { defaultPrevented: false, propagationStopped: true })
+    assert.equal(nav.getOverlayStack().length, 1)
+    assert.equal(kbEvents.length, 0)
+
+    // 2. Inner React widget calls preventDefault(): outer overlay stays open and KbManager does not fire.
+    const rPrevent = dispatchThreeLayerEscape({
+      innerHandler: event => { event.preventDefault() },
+    })
+    assert.deepEqual(rPrevent, { defaultPrevented: true, propagationStopped: false })
+    assert.equal(nav.getOverlayStack().length, 1)
+    assert.equal(kbEvents.length, 0)
+
+    // 3. Unhandled Escape bubbles to document, closes outer overlay, stops propagation before KbManager.
+    const rClose = dispatchThreeLayerEscape()
+    assert.deepEqual(rClose, { defaultPrevented: true, propagationStopped: true })
+    assert.equal(nav.getOverlayStack().length, 0)
+    assert.equal(kbEvents.length, 0)
+
+    // 4. With no overlay active, Escape bubbles past document to window (KbManager).
+    const rPass = dispatchThreeLayerEscape()
+    assert.deepEqual(rPass, { defaultPrevented: false, propagationStopped: false })
+    assert.equal(kbEvents.length, 1)
+    assert.equal(kbEvents[0].newKeys.has(KeyCode.Escape), true)
+
+    // Uninstall removes document bubble listener idempotently.
+    uninstall()
+    uninstall()
+    assert.equal((docListeners.get('keydown') ?? []).length, 0)
+    const removeCalls = docCalls.filter(c => c.op === 'remove')
+    assert.equal(removeCalls.length, 1)
+    assert.equal(removeCalls[0].type, 'keydown')
+    assert.equal(removeCalls[0].capture, false)
+  } finally {
+    coordinator.resetForTest()
+    kbManager.resetForTest()
+    nav.resetForTest()
+    drafts.resetForTest()
+    surface.resetForTest()
+    blockStore.resetForTest()
+    inputGate.resetForTest()
+  }
+})

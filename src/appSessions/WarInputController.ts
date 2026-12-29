@@ -194,13 +194,15 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
         return;
     }
 
-    const newKeys = data.newKeys;
-    const allKeys = data.allKeys;
+    const newKeys      = data.newKeys;
+    const allKeys      = data.allKeys;
+    const hasKeyCtrl   = allKeys.has(Keyboard_KbTypes.KeyCode.Control);
+    const hasKeyAlt    = allKeys.has(Keyboard_KbTypes.KeyCode.Alt);
+    const hasCtrlOrAlt = hasKeyCtrl || hasKeyAlt;
 
     if ((entry.kind === "ReplayWar") || (entry.kind === "HalfwayReplayWar")) {
         const replayWar = entry.war;
-        const hasKeyAlt = allKeys.has(Keyboard_KbTypes.KeyCode.Alt);
-        if (newKeys.has(Keyboard_KbTypes.KeyCode.Num3)) {
+        if ((!hasKeyCtrl) && newKeys.has(Keyboard_KbTypes.KeyCode.Num3)) {
             _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             data.isHandled = true;
             if (hasKeyAlt) {
@@ -210,7 +212,7 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             }
             return;
         }
-        if (newKeys.has(Keyboard_KbTypes.KeyCode.Num2)) {
+        if ((!hasKeyCtrl) && newKeys.has(Keyboard_KbTypes.KeyCode.Num2)) {
             _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             data.isHandled = true;
             if (hasKeyAlt) {
@@ -220,7 +222,7 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             }
             return;
         }
-        if (newKeys.has(Keyboard_KbTypes.KeyCode.Num1)) {
+        if ((!hasKeyCtrl) && newKeys.has(Keyboard_KbTypes.KeyCode.Num1)) {
             _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             data.isHandled = true;
             if (hasKeyAlt) {
@@ -230,7 +232,7 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             }
             return;
         }
-        if (newKeys.has(Keyboard_KbTypes.KeyCode.Whitespace)) {
+        if ((!hasCtrlOrAlt) && newKeys.has(Keyboard_KbTypes.KeyCode.Whitespace)) {
             _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonNeutral01);
             data.isHandled = true;
             if (allKeys.has(Keyboard_KbTypes.KeyCode.Shift)) {
@@ -258,15 +260,15 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
 
     const cursorGridIndex = cursor.getGridIndex();
 
-    if (newKeys.has(Keyboard_KbTypes.KeyCode.J) || newKeys.has(Keyboard_KbTypes.KeyCode.Enter)) {
+    if ((!hasCtrlOrAlt) && (newKeys.has(Keyboard_KbTypes.KeyCode.J) || newKeys.has(Keyboard_KbTypes.KeyCode.Enter))) {
         data.isHandled = true;
         _runtimeAdapter.dispatchCursorTapped(cursorGridIndex, cursorGridIndex);
 
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.K)) {
+    } else if ((!hasCtrlOrAlt) && newKeys.has(Keyboard_KbTypes.KeyCode.K)) {
         data.isHandled = true;
         actionPlanner.cancelCurrentState();
 
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.S) && allKeys.has(Keyboard_KbTypes.KeyCode.Control)) {
+    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.S) && hasKeyCtrl && (!hasKeyAlt)) {
         if (entry.kind === "MapEditorWar") {
             data.isHandled = true;
 
@@ -288,15 +290,15 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             });
         }
 
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.I)) {
+    } else if ((!hasCtrlOrAlt) && newKeys.has(Keyboard_KbTypes.KeyCode.I)) {
         data.isHandled = true;
         _focusIdleGrid(entry, actionPlanner, w => w.getIdleBuildingGridIndex());
 
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.U)) {
+    } else if ((!hasCtrlOrAlt) && newKeys.has(Keyboard_KbTypes.KeyCode.U)) {
         data.isHandled = true;
         _focusIdleGrid(entry, actionPlanner, w => w.getIdleUnitGridIndex());
 
-    } else if (newKeys.has(Keyboard_KbTypes.KeyCode.Y)) {
+    } else if ((!hasCtrlOrAlt) && newKeys.has(Keyboard_KbTypes.KeyCode.Y)) {
         data.isHandled = true;
         if (_canControlActiveWarTurn(entry)) {
             if (war.getDrawVoteManager().checkNeedVoteBeforeEndTurn(war.getPlayerIndexInTurn())) {
@@ -314,7 +316,7 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             _runtimeAdapter.playShortSfx(Sounds_Constants.ShortSfxCode.ButtonForbidden01);
         }
 
-    } else if (allKeys.has(Keyboard_KbTypes.KeyCode.Q) || allKeys.has(Keyboard_KbTypes.KeyCode.E)) {
+    } else if ((!hasCtrlOrAlt) && (allKeys.has(Keyboard_KbTypes.KeyCode.Q) || allKeys.has(Keyboard_KbTypes.KeyCode.E))) {
         data.isHandled = true;
 
         const zoomOut = allKeys.has(Keyboard_KbTypes.KeyCode.Q);
@@ -330,7 +332,7 @@ function _onKeyboard(data: Keyboard_KbTypes.EventData): void {
             }
         }
 
-    } else if ((!allKeys.has(Keyboard_KbTypes.KeyCode.Control)) && Keyboard_KbManager.checkHasDirectionKeys(allKeys)) {
+    } else if ((!hasCtrlOrAlt) && Keyboard_KbManager.checkHasDirectionKeys(allKeys)) {
         data.isHandled = true;
 
         const time               = _runtimeAdapter.getNow();

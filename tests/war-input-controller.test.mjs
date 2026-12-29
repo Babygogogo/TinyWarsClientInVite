@@ -457,8 +457,8 @@ test('install() is idempotent, picks up pre-existing active war, registers warBa
   assert.equal(env.controller.getActiveWar(), war)
   assert.equal(env.hasWarBackHandler(), true)
 
-  env.doc.dispatch('keydown', createKeyEvent('j'))
-  env.doc.dispatch('keyup', createKeyEvent('j'))
+  env.win.dispatch('keydown', createKeyEvent('j'))
+  env.win.dispatch('keyup', createKeyEvent('j'))
   assert.deepEqual(env.tappedEvents, [[2, 1, 2, 1]])
 
   uninstall1()
@@ -467,8 +467,8 @@ test('install() is idempotent, picks up pre-existing active war, registers warBa
   assert.equal(env.controller.getActiveWar(), null)
   assert.equal(env.hasWarBackHandler(), false)
 
-  env.doc.dispatch('keydown', createKeyEvent('j'))
-  env.doc.dispatch('keyup', createKeyEvent('j'))
+  env.win.dispatch('keydown', createKeyEvent('j'))
+  env.win.dispatch('keyup', createKeyEvent('j'))
   assert.equal(env.tappedEvents.length, 1)
 
   env.controller.resetForTest()
@@ -575,12 +575,12 @@ test('keyboard handles J/Enter/K, does not handle Escape, and ignores busy/stopp
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war })
   env.controller.install()
 
-  env.doc.dispatch('keydown', createKeyEvent('j'))
-  env.doc.dispatch('keyup', createKeyEvent('j'))
-  env.doc.dispatch('keydown', createKeyEvent('Enter'))
-  env.doc.dispatch('keyup', createKeyEvent('Enter'))
-  env.doc.dispatch('keydown', createKeyEvent('k'))
-  env.doc.dispatch('keyup', createKeyEvent('k'))
+  env.win.dispatch('keydown', createKeyEvent('j'))
+  env.win.dispatch('keyup', createKeyEvent('j'))
+  env.win.dispatch('keydown', createKeyEvent('Enter'))
+  env.win.dispatch('keyup', createKeyEvent('Enter'))
+  env.win.dispatch('keydown', createKeyEvent('k'))
+  env.win.dispatch('keyup', createKeyEvent('k'))
   assert.deepEqual(env.tappedEvents, [
     [3, 2, 3, 2],
     [3, 2, 3, 2],
@@ -592,8 +592,8 @@ test('keyboard handles J/Enter/K, does not handle Escape, and ignores busy/stopp
   const removeSpy = env.kbManager.addListener(data => {
     escapeHandled = data.isHandled
   }, null, -10)
-  env.doc.dispatch('keydown', createKeyEvent('Escape'))
-  env.doc.dispatch('keyup', createKeyEvent('Escape'))
+  env.win.dispatch('keydown', createKeyEvent('Escape'))
+  env.win.dispatch('keyup', createKeyEvent('Escape'))
   removeSpy()
   assert.equal(escapeHandled, false)
 
@@ -610,8 +610,8 @@ test('keyboard handles J/Enter/K, does not handle Escape, and ignores busy/stopp
     mutate(busyWar)
     env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: busyWar })
     env.tappedEvents.length = 0
-    env.doc.dispatch('keydown', createKeyEvent('j'))
-    env.doc.dispatch('keyup', createKeyEvent('j'))
+    env.win.dispatch('keydown', createKeyEvent('j'))
+    env.win.dispatch('keyup', createKeyEvent('j'))
     assert.deepEqual(env.tappedEvents, [])
   }
 
@@ -627,54 +627,54 @@ test('Ctrl+S triggers manual save only in MapEditorWar with 500ms debounce, 10s 
   const spwWar = createFakeWar(env)
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
   env.setNow(100)
-  env.doc.dispatch('keydown', createKeyEvent('Control'))
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
-  env.doc.dispatch('keyup', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keyup', createKeyEvent('Control'))
   await flushAsync()
   assert.deepEqual(env.saveCalls, [])
 
   // Active MapEditorWar: first Ctrl+S works even at small timestamp (100ms)
   const editorWar = createFakeWar(env)
   env.activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: editorWar })
-  env.doc.dispatch('keydown', createKeyEvent('Control'))
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keydown', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
   await flushAsync()
   assert.deepEqual(env.saveCalls, ['manual'])
 
   // Within 500ms -> debounced silently
   env.setNow(400)
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
   await flushAsync()
   assert.deepEqual(env.saveCalls, ['manual'])
   assert.deepEqual(env.toastLangs, [])
 
   // Between 500ms and 10_000ms -> A0421 cooldown toast
   env.setNow(1000)
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
   await flushAsync()
   assert.deepEqual(env.saveCalls, ['manual'])
   assert.deepEqual(env.toastLangs, [env.TextType.A0421])
 
   // Holding Ctrl+S with key repeat must NOT move cursor down (WASD S)
   env.draggedEvents.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true, repeat: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
-  env.doc.dispatch('keyup', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true, repeat: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keyup', createKeyEvent('Control'))
   assert.deepEqual(env.draggedEvents, [])
 
   // After 10_000ms -> triggers manual save and catches rejection via Logger.warn
   const boom = new Error('manual save boom')
   env.setSaveImpl(async () => { throw boom })
   env.setNow(11_000)
-  env.doc.dispatch('keydown', createKeyEvent('Control'))
-  env.doc.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
-  env.doc.dispatch('keyup', createKeyEvent('s'))
-  env.doc.dispatch('keyup', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('Control'))
+  env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+  env.win.dispatch('keyup', createKeyEvent('s'))
+  env.win.dispatch('keyup', createKeyEvent('Control'))
   await flushAsync()
   assert.equal(env.warnCalls.length, 1)
   assert.equal(env.warnCalls[0][0], 'WarInputController manual save failed.')
@@ -692,8 +692,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   const spwWar = createFakeWar(env, { userId: null })
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war: spwWar })
   for (const key of ['i', 'u', 'y']) {
-    env.doc.dispatch('keydown', createKeyEvent(key))
-    env.doc.dispatch('keyup', createKeyEvent(key))
+    env.win.dispatch('keydown', createKeyEvent(key))
+    env.win.dispatch('keyup', createKeyEvent(key))
   }
   assert.deepEqual(env.sfxCalls, [
     env.ShortSfxCode.ButtonForbidden01,
@@ -706,10 +706,10 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   // SPW authorized with no idle targets
   env.sfxCalls.length = 0
   spwWar.userId = 10
-  env.doc.dispatch('keydown', createKeyEvent('i'))
-  env.doc.dispatch('keyup', createKeyEvent('i'))
-  env.doc.dispatch('keydown', createKeyEvent('u'))
-  env.doc.dispatch('keyup', createKeyEvent('u'))
+  env.win.dispatch('keydown', createKeyEvent('i'))
+  env.win.dispatch('keyup', createKeyEvent('i'))
+  env.win.dispatch('keydown', createKeyEvent('u'))
+  env.win.dispatch('keyup', createKeyEvent('u'))
   assert.equal(env.idleCalls.length, 2)
   assert.deepEqual(env.sfxCalls, [
     env.ShortSfxCode.ButtonForbidden01,
@@ -725,8 +725,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   })
   env.activeWarStore.setActiveWar({ kind: 'MultiPlayerWar', war: mpwWar })
   env.sfxCalls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('i'))
-  env.doc.dispatch('keyup', createKeyEvent('i'))
+  env.win.dispatch('keydown', createKeyEvent('i'))
+  env.win.dispatch('keyup', createKeyEvent('i'))
   assert.deepEqual(mpwWar.calls, [
     ['cursor.setGridIndex', 4, 2],
     ['cursor.updateView'],
@@ -734,8 +734,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
     ['gve.showEffectAiming', 4, 2, 800],
   ])
   mpwWar.calls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('u'))
-  env.doc.dispatch('keyup', createKeyEvent('u'))
+  env.win.dispatch('keydown', createKeyEvent('u'))
+  env.win.dispatch('keyup', createKeyEvent('u'))
   assert.deepEqual(mpwWar.calls, [
     ['cursor.setGridIndex', 1, 3],
     ['cursor.updateView'],
@@ -750,8 +750,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   // Y blocked by required draw vote
   mpwWar.needVote = true
   env.sfxCalls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('y'))
-  env.doc.dispatch('keyup', createKeyEvent('y'))
+  env.win.dispatch('keydown', createKeyEvent('y'))
+  env.win.dispatch('keyup', createKeyEvent('y'))
   assert.deepEqual(env.toasts, [`text:${env.TextType.A0034}`])
   assert.deepEqual(env.sfxCalls, [env.ShortSfxCode.ButtonForbidden01])
   assert.equal(env.confirms.length, 0)
@@ -759,8 +759,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   // Y opens confirm dialog and callback calls applyRequestingPlayerEndTurn
   mpwWar.needVote = false
   env.sfxCalls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('y'))
-  env.doc.dispatch('keyup', createKeyEvent('y'))
+  env.win.dispatch('keydown', createKeyEvent('y'))
+  env.win.dispatch('keyup', createKeyEvent('y'))
   assert.equal(env.confirms.length, 1)
   assert.equal(env.confirms[0].getTitle(), `text:${env.TextType.B0036}`)
   assert.equal(env.confirms[0].getContent(), 'end-turn-hint')
@@ -771,8 +771,8 @@ test('I/U/Y enforce SPW/MPW turn permissions, focus idle grids, and handle draw 
   // MPW unauthorized turn
   mpwWar.playerIndexInTurn = 1
   env.sfxCalls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('y'))
-  env.doc.dispatch('keyup', createKeyEvent('y'))
+  env.win.dispatch('keydown', createKeyEvent('y'))
+  env.win.dispatch('keyup', createKeyEvent('y'))
   assert.deepEqual(env.sfxCalls, [env.ShortSfxCode.ButtonForbidden01])
   assert.equal(env.confirms.length, 1)
 
@@ -786,10 +786,10 @@ test('Q/E zoom around cursor stage center via BoardCameraBridge and ignore dual 
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war })
   env.controller.install()
 
-  env.doc.dispatch('keydown', createKeyEvent('q'))
-  env.doc.dispatch('keyup', createKeyEvent('q'))
-  env.doc.dispatch('keydown', createKeyEvent('e'))
-  env.doc.dispatch('keyup', createKeyEvent('e'))
+  env.win.dispatch('keydown', createKeyEvent('q'))
+  env.win.dispatch('keyup', createKeyEvent('q'))
+  env.win.dispatch('keydown', createKeyEvent('e'))
+  env.win.dispatch('keyup', createKeyEvent('e'))
   assert.deepEqual(env.zoomCalls, [
     { stageX: 120, stageY: 230, isZoomIn: false },
     { stageX: 120, stageY: 230, isZoomIn: true },
@@ -797,19 +797,19 @@ test('Q/E zoom around cursor stage center via BoardCameraBridge and ignore dual 
 
   // Pressing Q and E simultaneously is ignored (first press of Q zooms out once; pressing E while Q held does not zoom; releasing E while Q still held zooms out again)
   env.zoomCalls.length = 0
-  env.doc.dispatch('keydown', createKeyEvent('q'))
+  env.win.dispatch('keydown', createKeyEvent('q'))
   assert.equal(env.zoomCalls.length, 1)
-  env.doc.dispatch('keydown', createKeyEvent('e'))
+  env.win.dispatch('keydown', createKeyEvent('e'))
   assert.equal(env.zoomCalls.length, 1)
-  env.doc.dispatch('keyup', createKeyEvent('e'))
+  env.win.dispatch('keyup', createKeyEvent('e'))
   assert.equal(env.zoomCalls.length, 2)
-  env.doc.dispatch('keyup', createKeyEvent('q'))
+  env.win.dispatch('keyup', createKeyEvent('q'))
   assert.equal(env.zoomCalls.length, 2)
 
   // Null rect is safely ignored
   env.setStageRectForGrid(() => null)
-  env.doc.dispatch('keydown', createKeyEvent('e'))
-  env.doc.dispatch('keyup', createKeyEvent('e'))
+  env.win.dispatch('keydown', createKeyEvent('e'))
+  env.win.dispatch('keyup', createKeyEvent('e'))
   assert.equal(env.zoomCalls.length, 2)
 
   env.controller.resetForTest()
@@ -849,8 +849,8 @@ test('WASD maps visual directions across all 8 BoardViewTransformIds and enforce
         mapSize,
         transformId,
       )
-      env.doc.dispatch('keydown', createKeyEvent(key))
-      env.doc.dispatch('keyup', createKeyEvent(key))
+      env.win.dispatch('keydown', createKeyEvent(key))
+      env.win.dispatch('keyup', createKeyEvent(key))
       assert.deepEqual(
         env.draggedEvents,
         [[start.getX(), start.getY(), expectedLogical.getX(), expectedLogical.getY()]],
@@ -864,26 +864,26 @@ test('WASD maps visual directions across all 8 BoardViewTransformIds and enforce
   env.activeWarStore.setActiveWar({ kind: 'SinglePlayerWar', war })
   env.draggedEvents.length = 0
   env.setNow(1000)
-  env.doc.dispatch('keydown', createKeyEvent('d'))
+  env.win.dispatch('keydown', createKeyEvent('d'))
   assert.equal(env.draggedEvents.length, 1)
 
   env.setNow(1200)
-  env.doc.dispatch('keydown', createKeyEvent('d', { repeat: true }))
+  env.win.dispatch('keydown', createKeyEvent('d', { repeat: true }))
   assert.equal(env.draggedEvents.length, 1)
 
   env.setNow(1350)
-  env.doc.dispatch('keydown', createKeyEvent('d', { repeat: true }))
+  env.win.dispatch('keydown', createKeyEvent('d', { repeat: true }))
   assert.equal(env.draggedEvents.length, 2)
 
   env.setNow(1400)
-  env.doc.dispatch('keydown', createKeyEvent('d', { repeat: true }))
+  env.win.dispatch('keydown', createKeyEvent('d', { repeat: true }))
   assert.equal(env.draggedEvents.length, 2)
 
   env.setNow(1450)
-  env.doc.dispatch('keydown', createKeyEvent('d', { repeat: true }))
+  env.win.dispatch('keydown', createKeyEvent('d', { repeat: true }))
   assert.equal(env.draggedEvents.length, 3)
 
-  env.doc.dispatch('keyup', createKeyEvent('d'))
+  env.win.dispatch('keyup', createKeyEvent('d'))
   env.controller.resetForTest()
   env.activeWarStore.reset()
 })
@@ -899,43 +899,43 @@ test('replay keyboard shortcuts handle all 8 combos, fall through to board keys,
     env.replayCalls.length = 0
 
     // Num3 -> forwardEnd
-    env.doc.dispatch('keydown', createKeyEvent('3'))
-    env.doc.dispatch('keyup', createKeyEvent('3'))
+    env.win.dispatch('keydown', createKeyEvent('3'))
+    env.win.dispatch('keyup', createKeyEvent('3'))
     await flushAsync()
     // Alt+Num3 -> rewindBegin
-    env.doc.dispatch('keydown', createKeyEvent('Alt'))
-    env.doc.dispatch('keydown', createKeyEvent('3'))
-    env.doc.dispatch('keyup', createKeyEvent('3'))
-    env.doc.dispatch('keyup', createKeyEvent('Alt'))
+    env.win.dispatch('keydown', createKeyEvent('Alt', { altKey: true }))
+    env.win.dispatch('keydown', createKeyEvent('3', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('3', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('Alt'))
     await flushAsync()
     // Num2 -> forwardTurn
-    env.doc.dispatch('keydown', createKeyEvent('2'))
-    env.doc.dispatch('keyup', createKeyEvent('2'))
+    env.win.dispatch('keydown', createKeyEvent('2'))
+    env.win.dispatch('keyup', createKeyEvent('2'))
     await flushAsync()
     // Alt+Num2 -> rewindTurn
-    env.doc.dispatch('keydown', createKeyEvent('Alt'))
-    env.doc.dispatch('keydown', createKeyEvent('2'))
-    env.doc.dispatch('keyup', createKeyEvent('2'))
-    env.doc.dispatch('keyup', createKeyEvent('Alt'))
+    env.win.dispatch('keydown', createKeyEvent('Alt', { altKey: true }))
+    env.win.dispatch('keydown', createKeyEvent('2', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('2', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('Alt'))
     await flushAsync()
     // Num1 -> forwardAction
-    env.doc.dispatch('keydown', createKeyEvent('1'))
-    env.doc.dispatch('keyup', createKeyEvent('1'))
+    env.win.dispatch('keydown', createKeyEvent('1'))
+    env.win.dispatch('keyup', createKeyEvent('1'))
     await flushAsync()
     // Alt+Num1 -> rewindAction
-    env.doc.dispatch('keydown', createKeyEvent('Alt'))
-    env.doc.dispatch('keydown', createKeyEvent('1'))
-    env.doc.dispatch('keyup', createKeyEvent('1'))
-    env.doc.dispatch('keyup', createKeyEvent('Alt'))
+    env.win.dispatch('keydown', createKeyEvent('Alt', { altKey: true }))
+    env.win.dispatch('keydown', createKeyEvent('1', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('1', { altKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('Alt'))
     await flushAsync()
     // Space -> togglePlayPause
-    env.doc.dispatch('keydown', createKeyEvent(' '))
-    env.doc.dispatch('keyup', createKeyEvent(' '))
+    env.win.dispatch('keydown', createKeyEvent(' '))
+    env.win.dispatch('keyup', createKeyEvent(' '))
     // Shift+Space -> playSingleAction
-    env.doc.dispatch('keydown', createKeyEvent('Shift'))
-    env.doc.dispatch('keydown', createKeyEvent(' '))
-    env.doc.dispatch('keyup', createKeyEvent(' '))
-    env.doc.dispatch('keyup', createKeyEvent('Shift'))
+    env.win.dispatch('keydown', createKeyEvent('Shift', { shiftKey: true }))
+    env.win.dispatch('keydown', createKeyEvent(' ', { shiftKey: true }))
+    env.win.dispatch('keyup', createKeyEvent(' ', { shiftKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('Shift'))
 
     assert.deepEqual(
       env.replayCalls.map(([name]) => name),
@@ -955,8 +955,8 @@ test('replay keyboard shortcuts handle all 8 combos, fall through to board keys,
 
     // Non-replay key (WASD) still falls through to board cursor navigation
     env.draggedEvents.length = 0
-    env.doc.dispatch('keydown', createKeyEvent('d'))
-    env.doc.dispatch('keyup', createKeyEvent('d'))
+    env.win.dispatch('keydown', createKeyEvent('d'))
+    env.win.dispatch('keyup', createKeyEvent('d'))
     assert.deepEqual(env.draggedEvents, [[1, 1, 2, 1]])
 
     // Priority 0 modal listener intercepts 1/2/3/J/WASD before priority -1 WarInputController
@@ -967,8 +967,8 @@ test('replay keyboard shortcuts handle all 8 combos, fall through to board keys,
     env.tappedEvents.length = 0
     env.draggedEvents.length = 0
     for (const key of ['1', '2', '3', 'j', 'd']) {
-      env.doc.dispatch('keydown', createKeyEvent(key))
-      env.doc.dispatch('keyup', createKeyEvent(key))
+      env.win.dispatch('keydown', createKeyEvent(key))
+      env.win.dispatch('keyup', createKeyEvent(key))
     }
     removeModal()
     assert.equal(env.replayCalls.length, 0)
@@ -984,8 +984,8 @@ test('replay keyboard shortcuts handle all 8 combos, fall through to board keys,
   try {
     env.setReplayAsyncImpl(async () => { throw boom })
     env.activeWarStore.setActiveWar({ kind: 'ReplayWar', war: createFakeWar(env) })
-    env.doc.dispatch('keydown', createKeyEvent('3'))
-    env.doc.dispatch('keyup', createKeyEvent('3'))
+    env.win.dispatch('keydown', createKeyEvent('3'))
+    env.win.dispatch('keyup', createKeyEvent('3'))
     await flushAsync()
     assert.equal(unhandledCount, 0)
     assert.equal(env.warnCalls.length, 1)
@@ -1047,4 +1047,128 @@ test('right-click cancel applies Idle in MPW/SPW, skips busy/null states, respec
 
   env.controller.resetForTest()
   env.activeWarStore.reset()
+})
+
+test('WarInputController ignores unintended Ctrl/Alt/Meta modifier combos across board, editor, and replay shortcuts', async () => {
+  const env = createIsolatedEnv()
+  env.controller.install()
+
+  const handledStates = []
+  const removeSpy = env.kbManager.addListener(data => {
+    handledStates.push(data.isHandled)
+  }, null, -10)
+
+  try {
+    // 1. Ordinary wars (SPW & MPW): single keys with Ctrl/Alt/Meta produce zero side effects.
+    for (const warKind of ['SinglePlayerWar', 'MultiPlayerWar']) {
+      const war = createFakeWar(env, {
+        cursorX: 2,
+        cursorY: 1,
+        idleBuilding: new env.GridIndex(4, 2),
+        idleUnit: new env.GridIndex(1, 3),
+      })
+      env.activeWarStore.setActiveWar({ kind: warKind, war })
+      env.tappedEvents.length = 0
+      env.draggedEvents.length = 0
+      env.zoomCalls.length = 0
+      env.confirms.length = 0
+      env.idleCalls.length = 0
+      env.sfxCalls.length = 0
+      war.calls.length = 0
+      handledStates.length = 0
+
+      for (const key of ['j', 'Enter', 'k', 'i', 'u', 'y', 'q', 'e', 'w', 'a', 's', 'd']) {
+        for (const mods of [{ ctrlKey: true }, { altKey: true }, { ctrlKey: true, altKey: true }]) {
+          env.win.dispatch('keydown', createKeyEvent(key, mods))
+          env.win.dispatch('keyup', createKeyEvent(key, mods))
+        }
+      }
+      for (const key of ['j', 'k', 'y', 'q', 'w']) {
+        env.win.dispatch('keydown', createKeyEvent(key, { metaKey: true }))
+        env.win.dispatch('keyup', createKeyEvent(key, { metaKey: true }))
+      }
+
+      assert.equal(env.tappedEvents.length, 0, warKind)
+      assert.equal(env.draggedEvents.length, 0, warKind)
+      assert.equal(env.zoomCalls.length, 0, warKind)
+      assert.equal(env.confirms.length, 0, warKind)
+      assert.equal(env.idleCalls.length, 0, warKind)
+      assert.equal(env.sfxCalls.length, 0, warKind)
+      assert.equal(war.calls.length, 0, warKind)
+      assert.ok(handledStates.every(flag => flag === false), warKind)
+    }
+
+    // 2. MapEditorWar: Ctrl+Alt+S / Alt+S / Meta+S do not save or move cursor; clean Ctrl+S saves.
+    const editorWar = createFakeWar(env, { cursorX: 2, cursorY: 1 })
+    env.activeWarStore.setActiveWar({ kind: 'MapEditorWar', war: editorWar })
+    env.saveCalls.length = 0
+    env.draggedEvents.length = 0
+    env.setNow(20_000)
+    for (const mods of [{ ctrlKey: true, altKey: true }, { altKey: true }, { metaKey: true }]) {
+      env.win.dispatch('keydown', createKeyEvent('s', mods))
+      env.win.dispatch('keyup', createKeyEvent('s', mods))
+    }
+    await flushAsync()
+    assert.deepEqual(env.saveCalls, [])
+    assert.deepEqual(env.draggedEvents, [])
+
+    env.win.dispatch('keydown', createKeyEvent('s', { ctrlKey: true }))
+    env.win.dispatch('keyup', createKeyEvent('s'))
+    await flushAsync()
+    assert.deepEqual(env.saveCalls, ['manual'])
+
+    // 3. ReplayWar & HalfwayReplayWar: invalid modifier combos ignored; legal combos still work.
+    for (const warKind of ['ReplayWar', 'HalfwayReplayWar']) {
+      const replayWar = createFakeWar(env, { cursorX: 1, cursorY: 1 })
+      env.activeWarStore.setActiveWar({ kind: warKind, war: replayWar })
+      env.replayCalls.length = 0
+      env.sfxCalls.length = 0
+      handledStates.length = 0
+
+      for (const key of ['1', '2', '3']) {
+        for (const mods of [{ ctrlKey: true }, { ctrlKey: true, altKey: true }]) {
+          env.win.dispatch('keydown', createKeyEvent(key, mods))
+          env.win.dispatch('keyup', createKeyEvent(key, mods))
+        }
+      }
+      for (const mods of [
+        { ctrlKey: true },
+        { altKey: true },
+        { ctrlKey: true, shiftKey: true },
+        { altKey: true, shiftKey: true },
+      ]) {
+        env.win.dispatch('keydown', createKeyEvent(' ', mods))
+        env.win.dispatch('keyup', createKeyEvent(' ', mods))
+      }
+      for (const key of ['1', ' ']) {
+        env.win.dispatch('keydown', createKeyEvent(key, { metaKey: true }))
+        env.win.dispatch('keyup', createKeyEvent(key, { metaKey: true }))
+      }
+
+      assert.equal(env.replayCalls.length, 0, warKind)
+      assert.equal(env.sfxCalls.length, 0, warKind)
+      assert.ok(handledStates.every(flag => flag === false), warKind)
+
+      // Legal combos still function cleanly.
+      env.win.dispatch('keydown', createKeyEvent('1'))
+      env.win.dispatch('keyup', createKeyEvent('1'))
+      env.win.dispatch('keydown', createKeyEvent('1', { altKey: true }))
+      env.win.dispatch('keyup', createKeyEvent('1', { altKey: true }))
+      env.win.dispatch('keydown', createKeyEvent(' '))
+      env.win.dispatch('keyup', createKeyEvent(' '))
+      env.win.dispatch('keydown', createKeyEvent(' ', { shiftKey: true }))
+      env.win.dispatch('keyup', createKeyEvent(' ', { shiftKey: true }))
+      await flushAsync()
+      assert.deepEqual(
+        env.replayCalls.map(([name]) => name),
+        ['forwardAction', 'rewindAction', 'togglePlayPause', 'playSingleAction'],
+        warKind,
+      )
+      assert.equal(env.sfxCalls.length, 4, warKind)
+    }
+  } finally {
+    removeSpy()
+    env.controller.resetForTest()
+    env.activeWarStore.reset()
+  }
 })

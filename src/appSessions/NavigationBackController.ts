@@ -334,7 +334,15 @@ export function handleDomEscape(
     event      : KeyboardEvent,
     overrides? : BackRequestOverrides,
 ): AppSessions_NavigationTypes.BackResult {
-    if (event.defaultPrevented || event.isComposing || (event.key === "Process") || (event.key !== "Escape")) {
+    if (
+        event.defaultPrevented
+        || event.isComposing
+        || (event.key === "Process")
+        || (event.key !== "Escape")
+        || Boolean(event.ctrlKey)
+        || Boolean(event.altKey)
+        || Boolean(event.metaKey)
+    ) {
         return "noop";
     }
     const result = requestBack("escape", overrides);
