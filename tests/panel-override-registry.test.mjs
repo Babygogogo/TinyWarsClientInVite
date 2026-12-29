@@ -980,16 +980,18 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
     assert.equal(entry1.source, 'override')
     assert.equal(entry1.panelId, 'OverlayBackedPanel')
     assert.equal(entry1.layer, 7)
+    assert.ok(entry1.orderSeq > 0)
     assert.equal(drafts.getDraft(entry1.draftId), data1)
     assert.equal(surfaceBridge.getSnapshot().activeLegacyForegroundPanelIds.length, 0)
     assert.equal(blockerCount, 1)
 
-    // 2. Re-open reuses overlayId and GCs previous draft.
+    // 2. Re-open reuses overlayId, bumps orderSeq via bringToFront, and GCs previous draft.
     const data2 = { step: 2 }
     await manager.openPanel(cfg, data2)
     assert.equal(nav.getOverlayStack().length, 1)
     const entry2 = nav.getOverlayStack()[0]
     assert.equal(entry2.overlayId, entry1.overlayId)
+    assert.ok(entry2.orderSeq > entry1.orderSeq)
     assert.equal(drafts.hasDraft(entry1.draftId), false)
     assert.equal(drafts.getDraft(entry2.draftId), data2)
 

@@ -1005,6 +1005,102 @@ test('LegacyUiBridgeAdapter.install() back-syncs active BlockStore entry and uni
   internal.AppSessions_BlockStore.resetForTest()
 })
 
+test('AppUiBridge integrates with BlockStore via LEGACY_DEFAULT_BLOCK_KEY, lazy dedup sync, late back-sync, and withBlock', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const bridge = internal.UiBridges_AppUiBridge
+  const blockStore = internal.AppSessions_BlockStore
+
+  const events = []
+  const installRecorder = () => {
+    bridge.setHandler({
+      openBlock: opts => events.push(['open', opts.title, opts.content]),
+      closeBlock: () => events.push(['close']),
+    })
+  }
+
+  try {
+    blockStore.resetForTest()
+    bridge.resetHandler()
+    installRecorder()
+
+    // openBlock / closeBlock map to LEGACY_DEFAULT_BLOCK_KEY and coexist with unkeyed / other keys.
+    bridge.openBlock({ title: 'Legacy', content: 'Default' })
+    assert.equal(blockStore.getActiveEntry().key, blockStore.LEGACY_DEFAULT_BLOCK_KEY)
+    assert.deepEqual(events, [['open', 'Legacy', 'Default']])
+
+    // Identical title+content refresh on top is deduplicated.
+    bridge.openBlock({ title: 'Legacy', content: 'Default' })
+    assert.deepEqual(events, [['open', 'Legacy', 'Default']])
+
+    // Stacking another key / unkeyed block updates top without intermediate closeBlock.
+    const releaseUnkeyed = bridge.acquireBlock({ title: 'Unkeyed', content: 'Mid' })
+    const releaseOtherKey = bridge.acquireBlock({ key: 'rlw', title: 'RLW', content: 'Top' })
+    assert.deepEqual(events, [
+      ['open', 'Legacy', 'Default'],
+      ['open', 'Unkeyed', 'Mid'],
+      ['open', 'RLW', 'Top'],
+    ])
+
+    // Calling closeBlock() only removes LEGACY_DEFAULT_BLOCK_KEY and does not disturb top entries.
+    bridge.closeBlock()
+    assert.equal(blockStore.getSnapshot().entries.length, 2)
+    assert.equal(blockStore.getActiveEntry().title, 'RLW')
+    assert.equal(events.filter(e => e[0] === 'close').length, 0)
+
+    // Releasing top falls back to Unkeyed without intermediate closeBlock; releasing last emits one close.
+    assert.equal(bridge.releaseBlockByKey('rlw'), true)
+    assert.equal(bridge.releaseBlockByKey('rlw'), false)
+    assert.deepEqual(events.at(-1), ['open', 'Unkeyed', 'Mid'])
+    releaseOtherKey()
+    releaseUnkeyed()
+    assert.deepEqual(events.at(-1), ['close'])
+    assert.equal(events.filter(e => e[0] === 'close').length, 1)
+
+    // Late-install setHandler and patchHandler back-sync active entry; resetHandler clears sync signature.
+    events.length = 0
+    bridge.resetHandler()
+    const releaseLate = bridge.acquireBlock({ title: 'Late', content: 'Waiting' })
+    assert.deepEqual(events, [])
+
+    installRecorder()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting']])
+
+    const patchEvents = []
+    const revokePatch = bridge.patchHandler({
+      openBlock: opts => patchEvents.push(['patchOpen', opts.title, opts.content]),
+      closeBlock: () => patchEvents.push(['patchClose']),
+    })
+    assert.deepEqual(patchEvents, [['patchOpen', 'Late', 'Waiting']])
+    revokePatch()
+
+    events.length = 0
+    bridge.resetHandler()
+    installRecorder()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting']])
+    releaseLate()
+    assert.deepEqual(events, [['open', 'Late', 'Waiting'], ['close']])
+
+    // withBlock drives open/close cleanly on both resolve and reject.
+    events.length = 0
+    const result = await bridge.withBlock({ title: 'Task', content: 'Ok' }, async () => 'val')
+    assert.equal(result, 'val')
+    assert.deepEqual(events, [['open', 'Task', 'Ok'], ['close']])
+
+    events.length = 0
+    await assert.rejects(
+      () => bridge.withBlock({ title: 'Fail', content: 'Err' }, async () => {
+        throw new Error('bridge boom')
+      }),
+      /bridge boom/,
+    )
+    assert.deepEqual(events, [['open', 'Fail', 'Err'], ['close']])
+  } finally {
+    bridge.resetHandler()
+    blockStore.resetForTest()
+  }
+})
+
 test('CommonAlertPanel settlement latch handles confirm, forced close, and openViaRunningPanel replacement', async () => {
   const { panel, events } = createPanelHarness('common/view/CommonAlertPanel')
   let ok = 0

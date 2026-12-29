@@ -269,6 +269,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/appSessions/NavigationStore.ts'), 'Expected src/appSessions/NavigationStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationOverlayCoordinator.ts'), 'Expected src/appSessions/NavigationOverlayCoordinator.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/NavigationBackController.ts'), 'Expected src/appSessions/NavigationBackController.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/BlockStore.ts'), 'Expected src/appSessions/BlockStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/baseWar/model/BwHudHelpers.ts'), 'Expected src/baseWar/model/BwHudHelpers.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/WarHudStore.ts'), 'Expected src/appSessions/WarHudStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/MeEditorStore.ts'), 'Expected src/appSessions/MeEditorStore.ts to be scanned')
@@ -1208,4 +1209,135 @@ export function bad(newDataArray: unknown[], item: unknown) {
   const joined = badViolations.join('\n')
   assert.match(joined, /MaxLengthForListRecent/)
   assert.match(joined, /splice/)
+})
+
+const COMMON_BLOCK_PANEL_ALLOWLIST = new Set([
+  'src/gamePanels/Dict.ts',
+  'src/gamePanels/Manager.ts',
+  'src/common/view/CommonBlockPanel.ts',
+  'src/uiBridges/LegacyUiBridgeAdapter.ts',
+  'src/uiBridges/LegacyScenePanelSync.ts',
+  'src/uiBridges/LegacyUiShell.ts',
+  'src/uiBridges/PanelOpenDataMap.ts',
+  'src/internalLegacy.ts',
+])
+
+function findForbiddenCommonBlockPanelReferences(sourceFile, rel) {
+  const violations = []
+
+  function scan(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      if (
+        node.moduleSpecifier
+        && ts.isStringLiteral(node.moduleSpecifier)
+        && /(?:^|\/)CommonBlockPanel(?:\.ts)?$/.test(node.moduleSpecifier.text)
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> module specifier "${node.moduleSpecifier.text}"`)
+      }
+      if (node.importClause) ts.forEachChild(node.importClause, scan)
+      if (node.exportClause) ts.forEachChild(node.exportClause, scan)
+      return
+    }
+    if (ts.isIdentifier(node) && (node.text === 'CommonBlockPanel' || node.text === 'Common_View_CommonBlockPanel')) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.text}`)
+    } else if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+      && node.text === 'CommonBlockPanel'
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> "${node.text}"`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('src files outside the 8-file infrastructure allowlist contain zero CommonBlockPanel references', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const scannedFiles = new Set()
+  const matchedAllowlist = new Set()
+  const violations = []
+
+  for (const sourceFile of program.getSourceFiles()) {
+    if (sourceFile.isDeclarationFile) continue
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!rel.startsWith('src/') || rel.startsWith('src/proto/')) continue
+    if (COMMON_BLOCK_PANEL_ALLOWLIST.has(rel)) {
+      matchedAllowlist.add(rel)
+      continue
+    }
+    scannedFiles.add(rel)
+    violations.push(...findForbiddenCommonBlockPanelReferences(sourceFile, rel))
+  }
+
+  for (const file of listReactSourceFiles(path.join(root, 'src', 'react'))) {
+    const rel = toPosixRelative(file)
+    if (scannedFiles.has(rel)) continue
+    if (COMMON_BLOCK_PANEL_ALLOWLIST.has(rel)) {
+      matchedAllowlist.add(rel)
+      continue
+    }
+    scannedFiles.add(rel)
+    const scriptKind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    const sourceFile = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
+    violations.push(...findForbiddenCommonBlockPanelReferences(sourceFile, rel))
+  }
+
+  assert.ok(scannedFiles.size > 500, `Expected >500 scanned src files, got ${scannedFiles.size}`)
+  for (const allowedFile of COMMON_BLOCK_PANEL_ALLOWLIST) {
+    assert.ok(matchedAllowlist.has(allowedFile), `Stale CommonBlockPanel allowlist entry (file not found): ${allowedFile}`)
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected CommonBlockPanel references outside infrastructure allowlist:\n${violations.join('\n')}`,
+  )
+})
+
+test('findForbiddenCommonBlockPanelReferences catches synthetic violations and allows AppUiBridge block helpers and comments', () => {
+  const sampleFile = path.join(root, 'src', 'replayWar', 'view', 'SyntheticPanel.ts')
+  const goodSource = `
+import { UiBridges_AppUiBridge } from "../../internalLegacy.ts";
+// CommonBlockPanel is managed internally by AppSessions_BlockStore and LegacyUiBridgeAdapter.
+export async function ok(task: () => Promise<void>) {
+  const release = UiBridges_AppUiBridge.acquireBlock({ title: "T", content: "C" });
+  release();
+  UiBridges_AppUiBridge.releaseBlockByKey("k");
+  await UiBridges_AppUiBridge.withBlock({ title: "T", content: "C" }, task);
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenCommonBlockPanelReferences(goodSf, 'src/replayWar/view/SyntheticPanel.ts'), [])
+
+  const badSource = `
+import { Common_View_CommonBlockPanel } from "../../internalLegacy.ts";
+import * as Blk from "../common/view/CommonBlockPanel.ts";
+export function bad(GamePanels_Dict: any, dict: any) {
+  void GamePanels_Dict.getDict().CommonBlockPanel;
+  void dict["CommonBlockPanel"];
+  void dict[\`CommonBlockPanel\`];
+  const { CommonBlockPanel } = dict;
+  const id = "CommonBlockPanel";
+  void Common_View_CommonBlockPanel;
+  void Blk;
+  void CommonBlockPanel;
+  void id;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenCommonBlockPanelReferences(badSf, 'src/replayWar/view/SyntheticPanel.ts')
+  assert.ok(badViolations.length >= 7, `Expected >=7 violations, got:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /Common_View_CommonBlockPanel/)
+  assert.match(joined, /module specifier "\.\.\/common\/view\/CommonBlockPanel\.ts"/)
+  assert.match(joined, /-> CommonBlockPanel/)
+  assert.match(joined, /-> "CommonBlockPanel"/)
 })

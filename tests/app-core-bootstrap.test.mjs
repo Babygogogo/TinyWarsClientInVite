@@ -533,6 +533,7 @@ function createIsolatedAppCore(options = {}) {
     core: rawInternal.AppSessions_AppCore,
     clientErrorReporter: rawInternal.AppSessions_ClientErrorReporter,
     canvasSurfaceBridge: rawInternal.UiBridges_CanvasSurfaceBridge,
+    blockStore: rawInternal.AppSessions_BlockStore,
     store: rawInternal.AppSessions_NavigationStore,
     activeWarStore: rawInternal.AppSessions_ActiveWarStore,
     draftStore: rawInternal.AppSessions_SessionDraftStore,
@@ -2422,5 +2423,32 @@ test('AppCore delegates errors to ClientErrorReporter, reports langText & WebGL 
     env.appEnv.resetForTest()
     env.canvasSurfaceBridge.resetForTest()
     env.core.resetForTest()
+  }
+})
+
+test('AppCore.resetForTest clears BlockStore and login reset preserves only preserveOnLoginReset entries', () => {
+  const env = createIsolatedAppCore()
+  try {
+    env.core.resetForTest()
+    env.store.resetForTest()
+    env.blockStore.resetForTest()
+
+    // resetForTest clears all active BlockStore entries (including preserveOnLoginReset).
+    env.blockStore.acquireBlock({ title: 'Normal', content: 'A' })
+    env.blockStore.acquireBlock({ title: 'Preserved', content: 'B', preserveOnLoginReset: true })
+    assert.equal(env.blockStore.getSnapshot().entries.length, 2)
+    env.core.resetForTest()
+    assert.equal(env.blockStore.hasActiveBlock(), false)
+    assert.equal(env.blockStore.getSnapshot().revision, 0)
+
+    // Login reset (isLoginReset: true) clears normal entries while preserving preserveOnLoginReset: true entries.
+    env.blockStore.acquireBlock({ title: 'NormalLogin', content: 'Drop' })
+    env.blockStore.acquireBlock({ title: 'PreservedLogin', content: 'Keep', preserveOnLoginReset: true })
+    env.store.resetRoute({ type: 'Login' }, { isLoginReset: true, force: true })
+    assert.deepEqual(Array.from(env.blockStore.getSnapshot().entries, e => e.title), ['PreservedLogin'])
+  } finally {
+    env.core.resetForTest()
+    env.blockStore.resetForTest()
+    env.store.resetForTest()
   }
 })

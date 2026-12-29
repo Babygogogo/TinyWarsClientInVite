@@ -13,11 +13,14 @@ async function createBackControllerEnv() {
   const back = internal.AppSessions_NavigationBackController
   const nav = internal.AppSessions_NavigationStore
   const surface = internal.UiBridges_CanvasSurfaceBridge
+  const blockStore = internal.AppSessions_BlockStore
+  const DisplayLayerId = internal.Graphics_Constants.DisplayLayerId
   const sounds = internal.Sounds_Constants
 
   back.resetForTest()
   nav.resetForTest()
   surface.resetForTest()
+  blockStore.resetForTest()
 
   const events = []
   const timers = new Map()
@@ -93,12 +96,15 @@ async function createBackControllerEnv() {
     back.resetForTest()
     nav.resetForTest()
     surface.resetForTest()
+    blockStore.resetForTest()
   }
 
   return {
     back,
     nav,
     surface,
+    blockStore,
+    DisplayLayerId,
     events,
     timers,
     firePopState,
@@ -750,5 +756,321 @@ test('NavigationBackController integrates with real WarInputController across Es
     back.resetForTest()
     nav.resetForTest()
     surface.resetForTest()
+  }
+})
+
+test('NavigationBackController lets Priority 0a (Top error) penetrate Priority 0b (Block) and respects non-error layer 0', async () => {
+  const env = await createBackControllerEnv()
+  try {
+    let legacyBackCalls = 0
+    let legacyBackReply = 'consumed'
+    env.back.setLegacyModalBackHandler(() => {
+      ++legacyBackCalls
+      return legacyBackReply
+    })
+
+    const releaseBlock = env.blockStore.acquireBlock({ title: 'Busy', content: 'Wait' })
+
+    // Non-error React overlay with default layer 0 (Top) must NOT penetrate Block.
+    env.nav.pushOverlay({
+      overlayId: 'regularTopLayer',
+      panelId: 'RegularModal',
+      layer: env.DisplayLayerId.Top,
+      blocking: true,
+      dismissibleByEscape: true,
+    })
+    for (const source of ['escape', 'browserPopState', 'apkBack', 'ui']) {
+      assert.equal(env.back.requestBack(source), 'blocked')
+    }
+    assert.equal(env.nav.getOverlayStack().length, 1)
+    assert.equal(legacyBackCalls, 0)
+
+    // Legacy CommonErrorPanel (Top) penetrates Block.
+    const legacyErrSeq = env.surface.allocateModalOrderSeq()
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['CommonErrorPanel'],
+      modalPanelIds: ['CommonErrorPanel'],
+      topErrorOrderSeq: legacyErrSeq,
+    })
+    assert.equal(env.back.requestBack('escape'), 'yieldToLegacy')
+    assert.equal(legacyBackCalls, 0)
+
+    for (const source of ['browserPopState', 'apkBack', 'ui']) {
+      legacyBackReply = 'consumed'
+      assert.equal(env.back.requestBack(source), 'consumed')
+      legacyBackReply = 'blocked'
+      assert.equal(env.back.requestBack(source), 'blocked')
+    }
+    assert.equal(legacyBackCalls, 6)
+
+    // React CommonErrorPanel (Top) with higher orderSeq penetrates both Legacy error and Block.
+    const dismissed = []
+    env.nav.pushOverlay({
+      overlayId: 'errEscape',
+      panelId: 'CommonErrorPanel',
+      source: 'override',
+      layer: env.DisplayLayerId.Top,
+      blocking: true,
+      dismissibleByEscape: true,
+      onDismiss: r => dismissed.push(['errEscape', r]),
+    })
+    assert.equal(env.back.requestBack('escape'), 'consumed')
+    assert.deepEqual(dismissed, [['errEscape', 'escape']])
+
+    for (const source of ['browserPopState', 'apkBack', 'ui']) {
+      env.nav.pushOverlay({
+        overlayId: `err-${source}`,
+        panelId: 'CommonErrorPanel',
+        source: 'override',
+        layer: env.DisplayLayerId.Top,
+        blocking: true,
+        dismissibleByEscape: true,
+        onDismiss: r => dismissed.push([source, r]),
+      })
+      assert.equal(env.back.requestBack(source), 'consumed')
+    }
+    assert.deepEqual(dismissed, [
+      ['errEscape', 'escape'],
+      ['browserPopState', 'back'],
+      ['apkBack', 'back'],
+      ['ui', 'back'],
+    ])
+
+    // Non-dismissible React CommonErrorPanel blocks all 4 sources without closing.
+    env.nav.pushOverlay({
+      overlayId: 'errLocked',
+      panelId: 'CommonErrorPanel',
+      source: 'override',
+      layer: env.DisplayLayerId.Top,
+      blocking: true,
+      dismissibleByEscape: false,
+    })
+    for (const source of ['escape', 'browserPopState', 'apkBack', 'ui']) {
+      assert.equal(env.back.requestBack(source), 'blocked')
+    }
+    assert.equal(env.nav.getOverlayStack().some(e => e.overlayId === 'errLocked'), true)
+
+    // Newer Legacy CommonErrorPanel with higher orderSeq wins back over React CommonErrorPanel.
+    const newerLegacyErrSeq = env.surface.allocateModalOrderSeq()
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['CommonErrorPanel'],
+      modalPanelIds: ['CommonErrorPanel'],
+      topErrorOrderSeq: newerLegacyErrSeq,
+    })
+    assert.equal(env.back.requestBack('escape'), 'yieldToLegacy')
+    legacyBackReply = 'consumed'
+    assert.equal(env.back.requestBack('apkBack'), 'consumed')
+
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      topErrorOrderSeq: 0,
+    })
+    releaseBlock()
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('NavigationBackController Priority 0b (Block) blocks all 4 back sources and re-arms 2s exit sentinel', async () => {
+  const env = await createBackControllerEnv()
+  try {
+    let legacyBackCalls = 0
+    env.back.setLegacyModalBackHandler(() => {
+      ++legacyBackCalls
+      return 'consumed'
+    })
+
+    env.nav.resetStack([{ type: 'Lobby' }, { type: 'LobbyMenu', menu: 'Mcr' }])
+    env.nav.pushOverlay({ overlayId: 'ov', panelId: 'Modal', dismissibleByEscape: true })
+    env.surface.setMapPreviewActive(true)
+    const legacySeq = env.surface.allocateModalOrderSeq()
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['LegacyModal'],
+      modalPanelIds: ['LegacyModal'],
+      modalMaxOrderSeq: legacySeq,
+    })
+    const releaseBlock = env.blockStore.acquireBlock({ title: 'Loading', content: 'Wait' })
+
+    for (const source of ['escape', 'browserPopState', 'apkBack', 'ui']) {
+      assert.equal(env.back.requestBack(source), 'blocked')
+    }
+    assert.equal(env.back.handleNativeBack(), true)
+    let prevented = false
+    let stopped = false
+    const escRes = env.back.handleDomEscape({
+      key: 'Escape',
+      defaultPrevented: false,
+      isComposing: false,
+      preventDefault() { prevented = true },
+      stopPropagation() { stopped = true },
+    })
+    assert.equal(escRes, 'blocked')
+    assert.equal(prevented, true)
+    assert.equal(stopped, true)
+    assert.equal(legacyBackCalls, 0)
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 0)
+    assert.equal(env.nav.getOverlayStack().length, 1)
+    assert.equal(env.nav.getCurrentRoute().type, 'LobbyMenu')
+
+    // Re-arming 2s root exit sentinel when Block or Legacy Top error opens.
+    releaseBlock()
+    env.nav.clearOverlays()
+    env.surface.setMapPreviewActive(false)
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      modalMaxOrderSeq: 0,
+    })
+    env.nav.resetRoute({ type: 'Lobby' }, { force: true })
+
+    env.back.installBrowserBackSentinel()
+    env.firePopState()
+    assert.equal(env.back.getSentinelState(), 'awaitingSecondExit')
+    env.events.length = 0
+    const releaseSentinelBlock = env.blockStore.acquireBlock({ title: 'Hold', content: 'Wait' })
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.equal(env.timers.size, 0)
+    assert.equal(env.events.filter(e => e[0] === 'clearTimer').length, 1)
+    assert.equal(env.events.filter(e => e[0] === 'pushSentinel').length, 1)
+    releaseSentinelBlock()
+
+    env.firePopState()
+    assert.equal(env.back.getSentinelState(), 'awaitingSecondExit')
+    env.events.length = 0
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['CommonErrorPanel'],
+      modalPanelIds: ['CommonErrorPanel'],
+      topErrorOrderSeq: env.surface.allocateModalOrderSeq(),
+    })
+    assert.equal(env.back.getSentinelState(), 'armed')
+    assert.equal(env.timers.size, 0)
+    assert.equal(env.events.filter(e => e[0] === 'clearTimer').length, 1)
+    assert.equal(env.events.filter(e => e[0] === 'pushSentinel').length, 1)
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('NavigationBackController unwinds React -> Legacy -> React and interleaved MapPreview by unified orderSeq', async () => {
+  const env = await createBackControllerEnv()
+  try {
+    let legacyBackCalls = 0
+    env.back.setLegacyModalBackHandler(() => {
+      ++legacyBackCalls
+      return 'consumed'
+    })
+
+    // React R1 (seq=1) -> Legacy Modal (seq=2) -> React R2 (seq=3)
+    const dismissed = []
+    env.nav.pushOverlay({
+      overlayId: 'r1',
+      panelId: 'R1',
+      dismissibleByEscape: true,
+      onDismiss: r => dismissed.push(['r1', r]),
+    })
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['LegacyM'],
+      modalPanelIds: ['LegacyM'],
+      modalMaxOrderSeq: env.surface.allocateModalOrderSeq(),
+    })
+    env.nav.pushOverlay({
+      overlayId: 'r2',
+      panelId: 'R2',
+      dismissibleByEscape: true,
+      onDismiss: r => dismissed.push(['r2', r]),
+    })
+
+    assert.equal(env.back.requestBack('browserPopState'), 'consumed')
+    assert.deepEqual(dismissed, [['r2', 'back']])
+    assert.equal(legacyBackCalls, 0)
+
+    assert.equal(env.back.requestBack('escape'), 'yieldToLegacy')
+    assert.equal(env.back.requestBack('apkBack'), 'consumed')
+    assert.equal(legacyBackCalls, 1)
+    assert.deepEqual(dismissed, [['r2', 'back']])
+
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      modalMaxOrderSeq: 0,
+    })
+    assert.equal(env.back.requestBack('escape'), 'consumed')
+    assert.deepEqual(dismissed, [['r2', 'back'], ['r1', 'escape']])
+
+    // MapPreview(1) -> React(2, dismissible) -> first back closes React, second closes MapPreview.
+    dismissed.length = 0
+    env.events.length = 0
+    env.surface.setMapPreviewActive(true)
+    env.nav.pushOverlay({
+      overlayId: 'overPreview',
+      panelId: 'OverPreview',
+      dismissibleByEscape: true,
+      onDismiss: r => dismissed.push(['overPreview', r]),
+    })
+    assert.equal(env.back.requestBack('escape'), 'consumed')
+    assert.deepEqual(dismissed, [['overPreview', 'escape']])
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 0)
+
+    assert.equal(env.back.requestBack('escape'), 'consumed')
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 1)
+    env.surface.setMapPreviewActive(false)
+
+    // Legacy(1) -> MapPreview(2) -> first back closes MapPreview, second hits Legacy.
+    env.events.length = 0
+    legacyBackCalls = 0
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['Legacy1'],
+      modalPanelIds: ['Legacy1'],
+      modalMaxOrderSeq: env.surface.allocateModalOrderSeq(),
+    })
+    env.surface.setMapPreviewActive(true)
+    assert.equal(env.back.requestBack('ui'), 'consumed')
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 1)
+    assert.equal(legacyBackCalls, 0)
+    env.surface.setMapPreviewActive(false)
+    assert.equal(env.back.requestBack('ui'), 'consumed')
+    assert.equal(legacyBackCalls, 1)
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      modalMaxOrderSeq: 0,
+    })
+
+    // MapPreview(1) -> Legacy(2) -> first back hits Legacy, second closes MapPreview.
+    env.events.length = 0
+    legacyBackCalls = 0
+    env.surface.setMapPreviewActive(true)
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['Legacy2'],
+      modalPanelIds: ['Legacy2'],
+      modalMaxOrderSeq: env.surface.allocateModalOrderSeq(),
+    })
+    assert.equal(env.back.requestBack('apkBack'), 'consumed')
+    assert.equal(legacyBackCalls, 1)
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 0)
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      modalMaxOrderSeq: 0,
+    })
+    assert.equal(env.back.requestBack('apkBack'), 'consumed')
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 1)
+    env.surface.setMapPreviewActive(false)
+
+    // React(1, blocking, !dismissible) -> MapPreview(2) -> canDismissMapPreview is false -> blocked.
+    env.events.length = 0
+    env.nav.pushOverlay({
+      overlayId: 'hardBlock',
+      panelId: 'HardBlock',
+      blocking: true,
+      dismissibleByEscape: false,
+    })
+    env.surface.setMapPreviewActive(true)
+    assert.equal(env.back.requestBack('escape'), 'blocked')
+    assert.equal(env.back.requestBack('browserPopState'), 'blocked')
+    assert.equal(env.events.filter(e => e[0] === 'closeMapPreview').length, 0)
+  } finally {
+    env.cleanup()
   }
 })

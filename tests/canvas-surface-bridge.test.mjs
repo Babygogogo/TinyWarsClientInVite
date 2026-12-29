@@ -126,6 +126,11 @@ test("CanvasSurfaceBridge initializes with a frozen stable snapshot", async () =
     assert.equal(s0.isMapPreviewActive, false);
     assert.equal(s0.shouldYieldOpaquePage, false);
     assert.equal(s0.shouldYieldOverlayInput, false);
+    assert.equal(s0.legacyTopErrorOrderSeq, 0);
+    assert.equal(s0.legacyBlockOrderSeq, 0);
+    assert.equal(s0.legacyModalMaxOrderSeq, 0);
+    assert.equal(s0.mapPreviewOrderSeq, 0);
+    assert.equal(s0.yieldReactOverlaysBelowSeq, 0);
     assert.equal(s0.webglContextState, "ok");
     assert.equal(s0.contextLostCount, 0);
     assert.equal(s0.contextRestoredCount, 0);
@@ -392,4 +397,153 @@ test("CanvasSurfaceBridge tracks WebGL context lifecycle transitions idempotentl
     assert.equal(sReset.contextLostCount, 0);
     assert.equal(sReset.contextRestoredCount, 0);
     assert.equal(sReset.revision, 0);
+});
+
+test("CanvasSurfaceBridge manages unified modal orderSeq, setActiveLegacyPanelState, normalization, and legacy setter compatibility", async () => {
+    const bridge = await loadBridge();
+    const received = [];
+    const unsubscribe = bridge.subscribe((snapshot) => {
+        received.push(snapshot);
+    });
+
+    // allocateModalOrderSeq() is strictly increasing and resets to 1 after resetForTest().
+    assert.equal(bridge.allocateModalOrderSeq(), 1);
+    assert.equal(bridge.allocateModalOrderSeq(), 2);
+    assert.equal(bridge.allocateModalOrderSeq(), 3);
+    bridge.resetForTest();
+    assert.equal(bridge.allocateModalOrderSeq(), 1);
+
+    const unsub2 = bridge.subscribe((snapshot) => {
+        received.push(snapshot);
+    });
+    received.length = 0;
+
+    // setMapPreviewActive allocates mapPreviewOrderSeq and updates yieldReactOverlaysBelowSeq; disabling clears to 0.
+    const sPreviewOn = bridge.setMapPreviewActive(true);
+    assert.equal(sPreviewOn.mapPreviewOrderSeq, 2);
+    assert.equal(sPreviewOn.yieldReactOverlaysBelowSeq, 2);
+
+    const sLost = bridge.reportWebGlContextLost();
+    assert.equal(sLost.webglContextState, "lost");
+
+    // setActiveLegacyPanelState writes all fields atomically, preserves mapPreviewOrderSeq & WebGL state, and computes max.
+    const sState = bridge.setActiveLegacyPanelState({
+        foregroundPanelIds : ["HudTop", "ModalA", ""],
+        modalPanelIds      : ["ModalA", "CommonErrorPanel"],
+        topErrorOrderSeq   : 10,
+        blockOrderSeq      : 6,
+        modalMaxOrderSeq   : 4,
+    });
+    assert.deepEqual(Array.from(sState.activeLegacyForegroundPanelIds), ["HudTop", "ModalA"]);
+    assert.deepEqual(Array.from(sState.activeLegacyModalPanelIds), ["CommonErrorPanel", "ModalA"]);
+    assert.equal(sState.legacyTopErrorOrderSeq, 10);
+    assert.equal(sState.legacyBlockOrderSeq, 6);
+    assert.equal(sState.legacyModalMaxOrderSeq, 4);
+    assert.equal(sState.mapPreviewOrderSeq, 2);
+    assert.equal(sState.yieldReactOverlaysBelowSeq, 10);
+    assert.equal(sState.webglContextState, "lost");
+    assert.equal(sState.contextLostCount, 1);
+
+    // Semantically equivalent setActiveLegacyPanelState is a strict no-op.
+    const revBeforeNoop = sState.revision;
+    const countBeforeNoop = received.length;
+    const sStateNoop = bridge.setActiveLegacyPanelState({
+        foregroundPanelIds : ["ModalA", "HudTop", ""],
+        modalPanelIds      : ["CommonErrorPanel", "ModalA", "CommonErrorPanel"],
+        topErrorOrderSeq   : 10.9,
+        blockOrderSeq      : 6.1,
+        modalMaxOrderSeq   : 4.9,
+    });
+    assert.equal(Object.is(sStateNoop, sState), true);
+    assert.equal(sStateNoop.revision, revBeforeNoop);
+    assert.equal(received.length, countBeforeNoop);
+
+    // Normalization clamps invalid values to 0 and floors positive finite values.
+    const sNorm = bridge.setActiveLegacyPanelState({
+        foregroundPanelIds : ["HudTop"],
+        modalPanelIds      : ["ModalA"],
+        topErrorOrderSeq   : -5,
+        blockOrderSeq      : Number.NaN,
+        modalMaxOrderSeq   : Number.POSITIVE_INFINITY,
+    });
+    assert.equal(sNorm.legacyTopErrorOrderSeq, 0);
+    assert.equal(sNorm.legacyBlockOrderSeq, 0);
+    assert.equal(sNorm.legacyModalMaxOrderSeq, 0);
+    assert.equal(sNorm.yieldReactOverlaysBelowSeq, 2);
+
+    const sFloor = bridge.setActiveLegacyPanelState({
+        foregroundPanelIds : ["HudTop"],
+        modalPanelIds      : ["ModalA"],
+        topErrorOrderSeq   : 0,
+        blockOrderSeq      : 0,
+        modalMaxOrderSeq   : 7.8,
+    });
+    assert.equal(sFloor.legacyModalMaxOrderSeq, 7);
+    assert.equal(sFloor.yieldReactOverlaysBelowSeq, 7);
+
+    // Disabling MapPreview clears mapPreviewOrderSeq while preserving legacy modal orderSeq.
+    const sPreviewOff = bridge.setMapPreviewActive(false);
+    assert.equal(sPreviewOff.mapPreviewOrderSeq, 0);
+    assert.equal(sPreviewOff.yieldReactOverlaysBelowSeq, 7);
+
+    // setActiveLegacyForegroundPanelIds never alters modal orderSeq or yieldReactOverlaysBelowSeq.
+    const sFg = bridge.setActiveLegacyForegroundPanelIds(["HudOnly"]);
+    assert.equal(sFg.legacyTopErrorOrderSeq, 0);
+    assert.equal(sFg.legacyBlockOrderSeq, 0);
+    assert.equal(sFg.legacyModalMaxOrderSeq, 7);
+    assert.equal(sFg.yieldReactOverlaysBelowSeq, 7);
+
+    // Legacy setter compatibility: setActiveLegacyModalPanelIds.
+    const sClear = bridge.setActiveLegacyModalPanelIds([]);
+    assert.equal(sClear.legacyModalMaxOrderSeq, 0);
+    assert.equal(sClear.yieldReactOverlaysBelowSeq, 0);
+
+    const sAddA = bridge.setActiveLegacyModalPanelIds(["A"]);
+    const seqA = sAddA.legacyModalMaxOrderSeq;
+    assert.ok(seqA > 0);
+    assert.equal(sAddA.yieldReactOverlaysBelowSeq, seqA);
+
+    const sAddAB = bridge.setActiveLegacyModalPanelIds(["A", "B"]);
+    const seqAB = sAddAB.legacyModalMaxOrderSeq;
+    assert.ok(seqAB > seqA);
+    assert.equal(sAddAB.yieldReactOverlaysBelowSeq, seqAB);
+
+    const sDropB = bridge.setActiveLegacyModalPanelIds(["A"]);
+    assert.equal(sDropB.legacyModalMaxOrderSeq, seqAB);
+    assert.equal(sDropB.yieldReactOverlaysBelowSeq, seqAB);
+
+    const sEmptyModal = bridge.setActiveLegacyModalPanelIds([]);
+    assert.equal(sEmptyModal.legacyModalMaxOrderSeq, 0);
+    assert.equal(sEmptyModal.yieldReactOverlaysBelowSeq, 0);
+
+    // Legacy setter compatibility: setActiveLegacyPanelIds.
+    const sPair1 = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["Fg1"],
+        modalPanelIds      : ["M1"],
+    });
+    const seqM1 = sPair1.legacyModalMaxOrderSeq;
+    assert.ok(seqM1 > 0);
+
+    const sPairFgOnly = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["Fg1", "Fg2"],
+        modalPanelIds      : ["M1"],
+    });
+    assert.equal(sPairFgOnly.legacyModalMaxOrderSeq, seqM1);
+
+    const sPairAddM2 = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["Fg1", "Fg2"],
+        modalPanelIds      : ["M1", "M2"],
+    });
+    assert.ok(sPairAddM2.legacyModalMaxOrderSeq > seqM1);
+
+    const sPairClearModal = bridge.setActiveLegacyPanelIds({
+        foregroundPanelIds : ["Fg1", "Fg2"],
+        modalPanelIds      : [],
+    });
+    assert.equal(sPairClearModal.legacyModalMaxOrderSeq, 0);
+    assert.equal(sPairClearModal.yieldReactOverlaysBelowSeq, 0);
+
+    unsubscribe();
+    unsub2();
+    bridge.resetForTest();
 });
