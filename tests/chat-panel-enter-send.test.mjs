@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 
 const panelSourcePath = new URL('../src/chat/view/ChatPanel.ts', import.meta.url)
+const chatUtilsSourcePath = new URL('../src/chat/Utils.ts', import.meta.url)
 
 function createHarness() {
   const source = readFileSync(panelSourcePath, 'utf8')
@@ -68,8 +69,8 @@ function createHarness() {
       getTimestampForNextReqAllMessages() {
         return nextReqAllMessagesTimestamp
       },
-      setTimestampForNextReqAllMessages(ts) {
-        nextReqAllMessagesTimestamp = ts
+      setTimestampForNextReqAllMessages(timestamp) {
+        nextReqAllMessagesTimestamp = timestamp
       },
     },
     Chat_Constants: {
@@ -100,6 +101,9 @@ function createHarness() {
     },
     Keyboard_KbTypes: { KeyCode },
     Lang_Utils: {
+      getText(textType) {
+        return String(textType)
+      },
       getFormattedText(textType, ...args) {
         return `${textType}:${args.join(',')}`
       },
@@ -148,6 +152,24 @@ function createHarness() {
     },
     WarTypes_Constants: {},
   }
+
+  const chatUtilsCompiled = ts.transpileModule(readFileSync(chatUtilsSourcePath, 'utf8'), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.CommonJS,
+    },
+  }).outputText
+  const chatUtilsCtx = {
+    exports: {},
+    require(specifier) {
+      if (/\/internal(?:\.ts)?$/.test(specifier)) {
+        return internal
+      }
+      throw new Error(`Unexpected require in Chat_Utils: ${specifier}`)
+    },
+  }
+  vm.runInNewContext(chatUtilsCompiled, chatUtilsCtx)
+  internal.Chat_Utils = chatUtilsCtx.exports
 
   const ctx = {
     exports: {},
@@ -228,7 +250,7 @@ function createHarness() {
     setIsShowingCloseAnimation(v) { isShowingCloseAnimation = v },
     setIsKeyboardBlocked(v) { isKeyboardBlocked = v },
     setSelectedTarget(target) { selectedTarget = target },
-    setServerTimestamp(ts) { serverTimestamp = ts },
+    setServerTimestamp(timestamp) { serverTimestamp = timestamp },
     dispatchInputKeyDown,
   }
 }
@@ -356,4 +378,21 @@ test('ChatPanel._onTouchedBtnRefresh calls reqGetAllMessages({ forceFull: true }
   harness.setServerTimestamp(130)
   harness.panel._onTouchedBtnRefresh()
   assert.deepEqual(plainCalls(), [{ forceFull: true }, { forceFull: true }])
+})
+
+test('ChatPanel._onTouchedBtnSend normalizes CRLF/LF newlines via Chat_Utils and shows B0375 when over MaxMessageLength', () => {
+  const harness = createHarness()
+  harness.setSelectedTarget({ toCategory: 1, toTarget: 77 })
+
+  harness.inputState.text = '  hello\r\nworld\n!  '
+  harness.panel._onTouchedBtnSend()
+  assert.deepEqual(harness.sentMessages, [
+    { content: 'hello world !', toCategory: 1, toTarget: 77 },
+  ])
+  assert.deepEqual(harness.floatTexts, [])
+
+  harness.inputState.text = 'x'.repeat(201)
+  harness.panel._onTouchedBtnSend()
+  assert.equal(harness.sentMessages.length, 1)
+  assert.deepEqual(harness.floatTexts, ['B0375'])
 })

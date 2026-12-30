@@ -1,11 +1,11 @@
 import {
+    AppSessions_UserSettingsController,
     Helpers_Misc,
     Users_Model,
     Sounds_SoundPlayer,
     Helpers_PointerInput,
-    Users_Proxy,
     Sounds_Constants,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     Ui_Components_UiPanel,
     type Egret_Egret,
     type Ui_Interfaces_IUiButton,
@@ -14,7 +14,6 @@ import {
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiLayout,
 } from "../../internalLegacy.ts";
-import { UserOpacitySettings } from "../../proto/schema/CommonProto/User/UserOpacitySettings.ts";
 
 export type OpenData = void;
 export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
@@ -56,7 +55,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnDefault!                   : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnConfirm!                   : Ui_Interfaces_IUiButton.IUiButton;
 
-    private _prevOpacitySettings                    = new UserOpacitySettings();
+    private _isConfirming                           = false;
 
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
@@ -87,9 +86,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
     }
     protected override async _doApplyOpenData(): Promise<void> {
-        this._prevOpacitySettings = Users_Model.getSelfSettingsOpacitySettings()?.clone() ?? new UserOpacitySettings();
+        this._isConfirming = false;
+        AppSessions_UserSettingsController.beginOpacityPreview();
 
         this._updateView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        if (!this._isConfirming) {
+            AppSessions_UserSettingsController.revertOpacityPreview();
+        }
+
+        await super._onClosed();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -110,9 +117,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const group             = this._groupUnitOpacity;
         const width             = group.getUnscaledWidth();
         const point             = group.globalToLocal(data.stageX, data.stageY);
-        const opacitySettings   = Users_Model.getSelfSettingsOpacitySettings() ?? new UserOpacitySettings();
-        opacitySettings.setUnitOpacity(Math.round(Math.max(0, Math.min(point.x, width)) / width * 100));
-        Users_Model.setSelfSettingsOpacitySettings(opacitySettings);
+        const unitOpacity = Math.round(Math.max(0, Math.min(point.x, width)) / width * 100);
+        AppSessions_UserSettingsController.previewOpacity({ unitOpacity : unitOpacity });
 
         this._updateGroupUnitOpacity();
     }
@@ -128,9 +134,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const group             = this._groupTileBaseOpacity;
         const width             = group.getUnscaledWidth();
         const point             = group.globalToLocal(data.stageX, data.stageY);
-        const opacitySettings   = Users_Model.getSelfSettingsOpacitySettings() ?? new UserOpacitySettings();
-        opacitySettings.setTileBaseOpacity(Math.round(Math.max(0, Math.min(point.x, width)) / width * 100));
-        Users_Model.setSelfSettingsOpacitySettings(opacitySettings);
+        const tileBaseOpacity = Math.round(Math.max(0, Math.min(point.x, width)) / width * 100);
+        AppSessions_UserSettingsController.previewOpacity({ tileBaseOpacity : tileBaseOpacity });
 
         this._updateGroupTileBaseOpacity();
     }
@@ -146,9 +151,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const group             = this._groupTileObjectOpacity;
         const width             = group.getUnscaledWidth();
         const point             = group.globalToLocal(data.stageX, data.stageY);
-        const opacitySettings   = Users_Model.getSelfSettingsOpacitySettings() ?? new UserOpacitySettings();
-        opacitySettings.setTileObjectOpacity(Math.round(Math.max(0, Math.min(point.x, width)) / width * 100));
-        Users_Model.setSelfSettingsOpacitySettings(opacitySettings);
+        const tileObjectOpacity = Math.round(Math.max(0, Math.min(point.x, width)) / width * 100);
+        AppSessions_UserSettingsController.previewOpacity({ tileObjectOpacity : tileObjectOpacity });
 
         this._updateGroupTileObjectOpacity();
     }
@@ -164,41 +168,27 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         const group             = this._groupTileDecoratorOpacity;
         const width             = group.getUnscaledWidth();
         const point             = group.globalToLocal(data.stageX, data.stageY);
-        const opacitySettings   = Users_Model.getSelfSettingsOpacitySettings() ?? new UserOpacitySettings();
-        opacitySettings.setTileDecorationOpacity(Math.round(Math.max(0, Math.min(point.x, width)) / width * 100));
-        Users_Model.setSelfSettingsOpacitySettings(opacitySettings);
+        const tileDecorationOpacity = Math.round(Math.max(0, Math.min(point.x, width)) / width * 100);
+        AppSessions_UserSettingsController.previewOpacity({ tileDecorationOpacity : tileDecorationOpacity });
 
         this._updateGroupTileDecorationOpacity();
     }
 
     private _onTouchedBtnClose(): void {
-        Users_Model.setSelfSettingsOpacitySettings(this._prevOpacitySettings);
+        AppSessions_UserSettingsController.revertOpacityPreview();
         this.closePanel();
     }
     private _onTouchedBtnDefault(): void {
-        Users_Model.setSelfSettingsOpacitySettings(UserOpacitySettings.fromJson({
-            unitOpacity           : 100,
-            tileBaseOpacity       : 100,
-            tileDecorationOpacity : 100,
-            tileObjectOpacity     : 100,
-        }));
+        AppSessions_UserSettingsController.resetOpacityPreviewToDefault();
 
         this._updateView();
     }
     private _onTouchedBtnConfirm(): void {
-        const opacitySettings       = Users_Model.getSelfSettingsOpacitySettings() ?? new UserOpacitySettings();
-        const prevOpacitySettings   = this._prevOpacitySettings;
-        if (((opacitySettings.getTileBaseOpacity() ?? 100) !== (prevOpacitySettings.getTileBaseOpacity() ?? 100))             ||
-            ((opacitySettings.getTileDecorationOpacity() ?? 100) !== (prevOpacitySettings.getTileDecorationOpacity() ?? 100)) ||
-            ((opacitySettings.getTileObjectOpacity() ?? 100) !== (prevOpacitySettings.getTileObjectOpacity() ?? 100))         ||
-            ((opacitySettings.getUnitOpacity() ?? 100) !== (prevOpacitySettings.getUnitOpacity() ?? 100))
-        ) {
-            Users_Proxy.reqUserSetSettings({
-                opacitySettings : opacitySettings.toJson(),
-                coBgmSettings   : [],
-            });
+        if (this._isConfirming) {
+            return;
         }
-
+        this._isConfirming = true;
+        void AppSessions_UserSettingsController.commitOpacityPreview();
         this.closePanel();
     }
 

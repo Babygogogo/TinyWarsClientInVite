@@ -400,6 +400,11 @@ test("tri-barrels cleanly partition all implementation modules without overlap o
     assert.equal(coreNamespaces.has("AppSessions_UnloadGuard"), true, "AppSessions_UnloadGuard must be exported from internal.ts");
     assert.equal(boardNamespaces.has("AppSessions_UnloadGuard"), false, "AppSessions_UnloadGuard must not be exported from internalBoard.ts");
     assert.equal(legacyNamespaces.has("AppSessions_UnloadGuard"), false, "AppSessions_UnloadGuard must not be exported from internalLegacy.ts");
+    for (const ns of ["Chat_Utils", "Wars_Utils", "AppSessions_UserSettingsController"]) {
+        assert.equal(coreNamespaces.has(ns), true, `${ns} must be exported from internal.ts`);
+        assert.equal(boardNamespaces.has(ns), false, `${ns} must not be exported from internalBoard.ts`);
+        assert.equal(legacyNamespaces.has(ns), false, `${ns} must not be exported from internalLegacy.ts`);
+    }
 });
 
 test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) and Main.ts uses two-stage Core-First dynamic barrel imports", () => {
@@ -881,6 +886,9 @@ test("core modules initialize as native ESM without board or legacy UI exports",
     assert.ok("Stages_DomHost" in internal);
     assert.ok("UiBridges_BoardViewFactory" in internal);
     assert.ok("UiBridges_LegacyRuntime" in internal);
+    assert.ok("Chat_Utils" in internal);
+    assert.ok("Wars_Utils" in internal);
+    assert.ok("AppSessions_UserSettingsController" in internal);
     assert.ok("Tiles_TileViewData" in internal);
     assert.ok("Units_UnitViewData" in internal);
 

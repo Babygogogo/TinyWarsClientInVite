@@ -19,6 +19,7 @@ import {
     WarOperations_Constants,
     WarRules_Utils_CommonData,
     Wars_Constants,
+    Wars_Utils,
     type Ui_Interfaces_IUiButton,
     type Ui_Interfaces_IUiLabel,
     type Ui_Interfaces_IUiScrollList,
@@ -177,9 +178,9 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             const warEventIdArray   = openData.instanceWarRule.getWarEventFullData()?.getEventArray().map(v => v.getEventId()) ?? [];
             if ((warEventFullData) && (warEventIdArray?.length)) {
                 GamePanels_Manager.openPanel(GamePanels_Dict.getDict().CommonWarEventListPanel, {
-                    warEventFullData,
-                    warEventIdArray,
-                    gameConfig : openData.gameConfig,
+                    warEventFullData : warEventFullData,
+                    warEventIdArray  : warEventIdArray,
+                    gameConfig       : openData.gameConfig,
                 });
             }
 
@@ -378,7 +379,7 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             charRestrict : null,
             tips         : null,
             callback     : text => {
-                const newValue = text || null;
+                const newValue = Wars_Utils.normalizeWarName(text) || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -400,7 +401,7 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             charRestrict : `0-9`,
             tips         : Lang_Utils.getFormattedText(Lang_TextType.TextType.F0068, Wars_Constants.Misc.MaxPasswordLength),
             callback     : text => {
-                const newValue = text || null;
+                const newValue = Wars_Utils.normalizeWarPassword(text) || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -422,7 +423,7 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             charRestrict : null,
             tips         : null,
             callback     : text => {
-                const newValue = text || null;
+                const newValue = Wars_Utils.normalizeWarComment(text) || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }
@@ -628,7 +629,7 @@ class SettingsRenderer extends Ui_Components_UiListItemRenderer.UiListItemRender
             charRestrict : null,
             tips         : null,
             callback     : text => {
-                const newValue = text || null;
+                const newValue = Wars_Utils.normalizeSpmSaveSlotComment(text) || null;
                 if (newValue != currentValue) {
                     callback(newValue);
                 }

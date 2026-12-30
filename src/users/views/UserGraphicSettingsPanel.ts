@@ -1,14 +1,12 @@
 import {
     AppSessions_LocalSettingsController,
-    GameVersions_Utils,
+    AppSessions_UserSettingsController,
     GamePanels_Dict,
-    Users_Model,
     LocalData_Storage,
     Lang_Utils,
     Helpers_AppEnv,
     Helpers_Compatibility,
     GamePanels_Manager,
-    Users_Proxy,
     FloatText,
     Lang_Constants, Lang_TextType,
     Graphics_Constants,
@@ -56,6 +54,8 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     private readonly _btnSetOrientation!        : Ui_Interfaces_IUiButton.IUiButton;
     private readonly _btnSetStageScaler!        : Ui_Interfaces_IUiButton.IUiButton;
 
+    private _unsubscribeUserSettingsController  : (() => void) | null = null;
+
     public updateOnLoadedSkin(): void {
         this._setNotifyListenerArray([
             { type : "LanguageChanged",                                     callback : this._onNotifyLanguageChanged },
@@ -77,14 +77,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._enableDefaultOpenAndCloseAnimation(this._imgMask, this._group, 2);
 
         this._uiSwitchNewTexture.setCallbackOnTouch(() => {
-            if (GameVersions_Utils.getCurrentGameEssentialConfig().textureResolutionTypeId === Graphics_Constants.TextureResolutionId.Trilogy) {
-                FloatText.showLang(Lang_TextType.TextType.YouCanNotDoThisRightNow);
-            } else {
-                Users_Proxy.reqUserSetSettings({
-                    unitAndTileTextureVersion : Users_Model.getSelfSettingsTextureVersion() === Graphics_Constants.TextureVersionId.V1 ? Graphics_Constants.TextureVersionId.V0 : Graphics_Constants.TextureVersionId.V1,
-                    coBgmSettings             : [],
-                });
-            }
+            AppSessions_UserSettingsController.toggleTextureVersion();
         });
         this._uiSwitchUnitAnimation.setCallbackOnTouch(() => {
             AppSessions_LocalSettingsController.setShowUnitAnimation(!LocalData_Storage.getShowUnitAnimation());
@@ -99,32 +92,49 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
             this._updateUiSwitchWeatherAnimation(true);
         });
         this._uiSwitchShowGridBorder.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isShowGridBorder : !Users_Model.getSelfSettingsIsShowGridBorder(),
-                coBgmSettings    : [],
-            });
+            AppSessions_UserSettingsController.toggleShowGridBorder();
         });
         this._uiSwitchUnitFlickering.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isUnitFlickeringOnFullEnergy : !Users_Model.getSelfSettingsIsUnitFlickeringOnFullEnergy(),
-                coBgmSettings                : [],
-            });
+            AppSessions_UserSettingsController.toggleUnitFlickeringOnFullEnergy();
         });
         this._uiSwitchUnitMoveFaster.setCallbackOnTouch(() => {
-            const pct = Users_Model.getSelfSettingsUnitMoveAniSpeedMultiplierPct();
-            Users_Proxy.reqUserSetSettings({
-                unitMoveAniSpeedMultiplierPct : pct === 100 ? 300 : 100,
-                coBgmSettings                 : [],
-            });
+            AppSessions_UserSettingsController.toggleUnitMoveFaster();
         });
         this._uiSwitchScreenVibration.setCallbackOnTouch(() => {
-            Users_Proxy.reqUserSetSettings({
-                isScreenVibrationEnabled : !Users_Model.getSelfSettingsIsScreenVibrationEnabled(),
-                coBgmSettings            : [],
-            });
+            AppSessions_UserSettingsController.toggleScreenVibrationEnabled();
         });
 
         this._updateView();
+    }
+    protected override _doApplyOpenData(): void {
+        this._subscribeUserSettingsController();
+        this._updateView();
+    }
+    protected override async _onClosed(): Promise<void> {
+        this._unsubscribeFromUserSettingsController();
+        await super._onClosed();
+    }
+
+    private _subscribeUserSettingsController(): void {
+        if (this._unsubscribeUserSettingsController == null) {
+            this._unsubscribeUserSettingsController = AppSessions_UserSettingsController.subscribe(() => {
+                this._onUserSettingsControllerChanged();
+            });
+        }
+    }
+    private _unsubscribeFromUserSettingsController(): void {
+        const unsubscribe = this._unsubscribeUserSettingsController;
+        if (unsubscribe != null) {
+            this._unsubscribeUserSettingsController = null;
+            unsubscribe();
+        }
+    }
+    private _onUserSettingsControllerChanged(): void {
+        this._updateUiSwitchNewTexture(true);
+        this._updateUiSwitchShowGridBorder(true);
+        this._updateUiSwitchUnitFlickering(true);
+        this._updateUiSwitchUnitMoveFaster(true);
+        this._updateUiSwitchScreenVibration(true);
     }
 
     private _onNotifyLanguageChanged(): void {
@@ -188,7 +198,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         GamePanels_Manager.openPanel(GamePanels_Dict.getDict().UserSetStageScalePanel, void 0);
     }
 
-    private async _updateView(): Promise<void> {
+    private _updateView(): void {
         this._updateComponentsForLanguage();
 
         this._updateUiSwitchNewTexture(false);
@@ -216,16 +226,28 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._btnSetStageScaler.setLangText(Lang_TextType.TextType.B0558);
     }
     private _updateUiSwitchNewTexture(isTween: boolean): void {
-        this._uiSwitchNewTexture.setIsSwitchOn(Users_Model.getSelfSettingsTextureVersion() === Graphics_Constants.TextureVersionId.V1, isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().textureVersion === Graphics_Constants.TextureVersionId.V1;
+        if ((!isTween) || (this._uiSwitchNewTexture.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchNewTexture.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateUiSwitchShowGridBorder(isTween: boolean): void {
-        this._uiSwitchShowGridBorder.setIsSwitchOn(Users_Model.getSelfSettingsIsShowGridBorder(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isShowGridBorder;
+        if ((!isTween) || (this._uiSwitchShowGridBorder.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchShowGridBorder.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateUiSwitchUnitFlickering(isTween: boolean): void {
-        this._uiSwitchUnitFlickering.setIsSwitchOn(Users_Model.getSelfSettingsIsUnitFlickeringOnFullEnergy(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isUnitFlickeringOnFullEnergy;
+        if ((!isTween) || (this._uiSwitchUnitFlickering.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchUnitFlickering.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateUiSwitchUnitMoveFaster(isTween: boolean): void {
-        this._uiSwitchUnitMoveFaster.setIsSwitchOn(Users_Model.getSelfSettingsUnitMoveAniSpeedMultiplierPct() !== 100, isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().unitMoveAniSpeedMultiplierPct !== 100;
+        if ((!isTween) || (this._uiSwitchUnitMoveFaster.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchUnitMoveFaster.setIsSwitchOn(isOn, isTween);
+        }
     }
     private _updateUiSwitchUnitAnimation(isTween: boolean): void {
         this._uiSwitchUnitAnimation.setIsSwitchOn(LocalData_Storage.getShowUnitAnimation(), isTween);
@@ -237,6 +259,9 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
         this._uiSwitchWeatherAnimation.setIsSwitchOn(LocalData_Storage.getShowWeatherAnimation(), isTween);
     }
     private _updateUiSwitchScreenVibration(isTween: boolean): void {
-        this._uiSwitchScreenVibration.setIsSwitchOn(Users_Model.getSelfSettingsIsScreenVibrationEnabled(), isTween);
+        const isOn = AppSessions_UserSettingsController.getEffectiveSettings().isScreenVibrationEnabled;
+        if ((!isTween) || (this._uiSwitchScreenVibration.getIsSwitchOn() !== isOn)) {
+            this._uiSwitchScreenVibration.setIsSwitchOn(isOn, isTween);
+        }
     }
 }

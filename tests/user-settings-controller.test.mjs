@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import ts from "typescript";
 import { loadInternalModules } from "./helpers/load-modules.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -424,5 +427,486 @@ test("UserSettingsController drops stale in-flight responses on disconnect/logou
         assert.equal(entries.some(e => e.id.includes("UserSettingsController")), false);
     } finally {
         controller.resetForTest();
+    }
+});
+
+test("Users_Model.reqTickSelfSettingsUnitOpacity delegates to AppSessions_UserSettingsController.tickUnitOpacity", async () => {
+    const load = await loadInternalModules();
+    const controller = await load(path.join(srcDir, "appSessions", "UserSettingsController.ts"));
+    const usersModel = await load(path.join(srcDir, "users", "Model.ts"));
+    const { UserOpacitySettings } = await load(path.join(srcDir, "proto", "schema", "CommonProto", "User", "UserOpacitySettings.ts"));
+
+    let currentOpacity = 100;
+    const rpcCalls = [];
+    controller.resetForTest();
+    controller.setRuntimeAdapterForTest({
+        getSelfOpacitySettings : () => UserOpacitySettings.fromJson({ unitOpacity : currentOpacity }),
+        reqUserSetSettings     : async (payload) => {
+            rpcCalls.push(payload);
+            return { ok : true, data : {} };
+        },
+    });
+
+    try {
+        usersModel.reqTickSelfSettingsUnitOpacity();
+        for (let i = 0; i < 6; ++i) {
+            await Promise.resolve();
+        }
+        assert.equal(rpcCalls.length, 1);
+        assert.deepEqual(toPlain(rpcCalls[0]), {
+            opacitySettings : { unitOpacity : 75 },
+            coBgmSettings   : [],
+        });
+
+        currentOpacity = 50;
+        usersModel.reqTickSelfSettingsUnitOpacity();
+        for (let i = 0; i < 6; ++i) {
+            await Promise.resolve();
+        }
+        assert.equal(rpcCalls.length, 2);
+        assert.deepEqual(toPlain(rpcCalls[1]), {
+            opacitySettings : { unitOpacity : 0 },
+            coBgmSettings   : [],
+        });
+    } finally {
+        controller.resetForTest();
+    }
+});
+
+test("AST guard: Legacy settings panels and Users_Model.reqTickSelfSettingsUnitOpacity use UserSettingsController without direct Users_Proxy or proto mutation", () => {
+    function parseTs(relPath) {
+        const fullPath = path.join(srcDir, relPath);
+        return ts.createSourceFile(fullPath, readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    }
+
+    function collectIdentifiers(rootNode) {
+        const names = new Set();
+        function scan(node) {
+            if (ts.isIdentifier(node)) {
+                names.add(node.text);
+            }
+            ts.forEachChild(node, scan);
+        }
+        scan(rootNode);
+        return names;
+    }
+
+    function collectPropertyAccesses(rootNode, objectName) {
+        const members = new Set();
+        function scan(node) {
+            if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === objectName) {
+                members.add(node.name.text);
+            }
+            ts.forEachChild(node, scan);
+        }
+        scan(rootNode);
+        return members;
+    }
+
+    const forbiddenOpacitySetters = [
+        "setUnitOpacity",
+        "setTileBaseOpacity",
+        "setTileObjectOpacity",
+        "setTileDecorationOpacity",
+    ];
+
+    const panelExpectations = [
+        {
+            relPath : path.join("users", "views", "UserGraphicSettingsPanel.ts"),
+            methods : [
+                "toggleTextureVersion",
+                "toggleShowGridBorder",
+                "toggleUnitFlickeringOnFullEnergy",
+                "toggleUnitMoveFaster",
+                "toggleScreenVibrationEnabled",
+                "getEffectiveSettings",
+                "subscribe",
+            ],
+        },
+        {
+            relPath : path.join("users", "views", "UserMiscSettingsPanel.ts"),
+            methods : [
+                "toggleAutoScrollMap",
+                "toggleReplayResultVisible",
+                "toggleSetPathMode",
+                "toggleCanAcceptNotFollowingMessages",
+                "getEffectiveSettings",
+                "subscribe",
+            ],
+        },
+        {
+            relPath : path.join("users", "views", "UserSetOpacityPanel.ts"),
+            methods : [
+                "beginOpacityPreview",
+                "previewOpacity",
+                "resetOpacityPreviewToDefault",
+                "revertOpacityPreview",
+                "commitOpacityPreview",
+            ],
+        },
+    ];
+
+    for (const { relPath, methods } of panelExpectations) {
+        const source = parseTs(relPath);
+        const identifiers = collectIdentifiers(source);
+        assert.equal(identifiers.has("Users_Proxy"), false, `${relPath} must not reference Users_Proxy`);
+        assert.equal(identifiers.has("UserOpacitySettings"), false, `${relPath} must not import or reference UserOpacitySettings`);
+        for (const setter of forbiddenOpacitySetters) {
+            assert.equal(identifiers.has(setter), false, `${relPath} must not mutate opacity proto via ${setter}`);
+        }
+        const controllerCalls = collectPropertyAccesses(source, "AppSessions_UserSettingsController");
+        for (const method of methods) {
+            assert.equal(controllerCalls.has(method), true, `${relPath} must call AppSessions_UserSettingsController.${method}`);
+        }
+    }
+
+    const modelSource = parseTs(path.join("users", "Model.ts"));
+    let tickFn = null;
+    for (const stmt of modelSource.statements) {
+        if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === "reqTickSelfSettingsUnitOpacity") {
+            tickFn = stmt;
+            break;
+        }
+    }
+    assert.ok(tickFn && tickFn.body, "Expected reqTickSelfSettingsUnitOpacity declaration in src/users/Model.ts");
+    const tickIds = collectIdentifiers(tickFn.body);
+    assert.equal(tickIds.has("Users_Proxy"), false, "reqTickSelfSettingsUnitOpacity must not reference Users_Proxy");
+    const tickCalls = collectPropertyAccesses(tickFn.body, "AppSessions_UserSettingsController");
+    assert.equal(tickCalls.has("tickUnitOpacity"), true, "reqTickSelfSettingsUnitOpacity must delegate to AppSessions_UserSettingsController.tickUnitOpacity");
+});
+
+test("Legacy settings panels runtime harness: selective switch tweening, subscription lifecycle, and opacity preview/confirm/revert", async () => {
+    function compileLegacyPanel(relPath, internal) {
+        const fullPath = path.join(srcDir, relPath);
+        const compiled = ts.transpileModule(readFileSync(fullPath, "utf8"), {
+            compilerOptions : {
+                target : ts.ScriptTarget.ES2023,
+                module : ts.ModuleKind.CommonJS,
+            },
+        }).outputText;
+        const ctx = {
+            exports : {},
+            require(specifier) {
+                if (/\/internalLegacy(?:\.ts)?$/.test(specifier)) {
+                    return internal;
+                }
+                throw new Error(`Unexpected require in ${relPath}: ${specifier}`);
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        return ctx.exports.Panel;
+    }
+
+    function createFakeSwitch() {
+        let isOn = false;
+        let callback = null;
+        const calls = [];
+        return {
+            calls,
+            get tweenCalls() {
+                return calls.filter(c => c.isTween).length;
+            },
+            setCallbackOnTouch(cb) {
+                callback = cb;
+            },
+            tap() {
+                callback?.();
+            },
+            getIsSwitchOn() {
+                return isOn;
+            },
+            setIsSwitchOn(nextOn, isTween) {
+                isOn = nextOn;
+                calls.push({ isOn : nextOn, isTween });
+            },
+        };
+    }
+
+    function createFakeLabel() {
+        return { setLangText() {}, setText() {} };
+    }
+
+    function createFakeLayout() {
+        return { arrangeItems() {} };
+    }
+
+    function createFakeOpacityGroup() {
+        return {
+            getUnscaledWidth : () => 200,
+            globalToLocal    : (x, y) => ({ x, y }),
+        };
+    }
+
+    class FakeUiPanel {
+        _setNotifyListenerArray() {}
+        _setUiListenerArray() {}
+        _setIsTouchMaskEnabled() {}
+        _setIsCloseOnTouchedMask() {}
+        _enableKeyEscapeToClosePanel() {}
+        _enableDefaultOpenAndCloseAnimation() {}
+        async _onClosed() {}
+        closePanel() {
+            this._closePanelCount = (this._closePanelCount ?? 0) + 1;
+        }
+    }
+
+    // 1. UserGraphicSettingsPanel & UserMiscSettingsPanel subscription and selective tweening.
+    {
+        const subscribers = new Set();
+        let effective = makeAuthSettings();
+        const notify = () => {
+            for (const listener of [...subscribers]) {
+                listener();
+            }
+        };
+        const controllerMock = {
+            subscribe(listener) {
+                subscribers.add(listener);
+                return () => subscribers.delete(listener);
+            },
+            getEffectiveSettings : () => effective,
+            toggleTextureVersion() {
+                effective = makeAuthSettings({ ...effective, textureVersion : effective.textureVersion === 1 ? 0 : 1 });
+                notify();
+            },
+            toggleShowGridBorder() {
+                effective = makeAuthSettings({ ...effective, isShowGridBorder : !effective.isShowGridBorder });
+                notify();
+            },
+            toggleUnitFlickeringOnFullEnergy() {
+                effective = makeAuthSettings({ ...effective, isUnitFlickeringOnFullEnergy : !effective.isUnitFlickeringOnFullEnergy });
+                notify();
+            },
+            toggleUnitMoveFaster() {
+                effective = makeAuthSettings({ ...effective, unitMoveAniSpeedMultiplierPct : effective.unitMoveAniSpeedMultiplierPct === 100 ? 300 : 100 });
+                notify();
+            },
+            toggleScreenVibrationEnabled() {
+                effective = makeAuthSettings({ ...effective, isScreenVibrationEnabled : !effective.isScreenVibrationEnabled });
+                notify();
+            },
+            toggleAutoScrollMap() {
+                effective = makeAuthSettings({ ...effective, isAutoScrollMap : !effective.isAutoScrollMap });
+                notify();
+            },
+            toggleReplayResultVisible() {
+                effective = makeAuthSettings({ ...effective, isReplayResultVisible : !effective.isReplayResultVisible });
+                notify();
+            },
+            toggleSetPathMode() {
+                effective = makeAuthSettings({ ...effective, isSetPathMode : !effective.isSetPathMode });
+                notify();
+            },
+            toggleCanAcceptNotFollowingMessages() {
+                effective = makeAuthSettings({ ...effective, canAcceptNotFollowingMessages : !effective.canAcceptNotFollowingMessages });
+                notify();
+            },
+        };
+        const commonInternal = {
+            AppSessions_LocalSettingsController : { setShowUnitAnimation() {}, setShowTileAnimation() {}, setShowWeatherAnimation() {} },
+            AppSessions_UserSettingsController  : controllerMock,
+            FloatText                           : { showLang() {} },
+            GamePanels_Dict                     : { getDict : () => ({}) },
+            GamePanels_Manager                  : { openPanel() {} },
+            Graphics_Constants                  : { TextureVersionId : { V0 : 0, V1 : 1 } },
+            Helpers_AppEnv                      : { getApkBridge : () => null },
+            Helpers_Compatibility               : { isPc : true },
+            Lang_Constants                      : { UndefinedError : "?", LanguageType : { Chinese : 0, English : 1, Spanish : 2 } },
+            Lang_TextType                       : { TextType : new Proxy({}, { get : (_t, k) => String(k) }) },
+            Lang_Utils                          : { getText : k => String(k), getLanguageTypeName : () => "EN", getCurrentLanguageType : () => 0 },
+            LocalData_Storage                   : { getShowUnitAnimation : () => true, getShowTileAnimation : () => true, getShowWeatherAnimation : () => true },
+            Sounds_Constants                    : { ShortSfxCode : { ButtonNeutral01 : 1 } },
+            Sounds_SoundPlayer                  : { playShortSfx() {} },
+            Ui_Components_UiPanel               : { UiPanel : FakeUiPanel },
+        };
+
+        const GraphicPanel = compileLegacyPanel(path.join("users", "views", "UserGraphicSettingsPanel.ts"), commonInternal);
+        const graphic = new GraphicPanel();
+        graphic._labelTitle = createFakeLabel();
+        graphic._labelNewTexture = createFakeLabel();
+        graphic._labelShowGridBorder = createFakeLabel();
+        graphic._labelUnitFlickering = createFakeLabel();
+        graphic._labelUnitMoveFaster = createFakeLabel();
+        graphic._labelUnitAnimation = createFakeLabel();
+        graphic._labelTileAnimation = createFakeLabel();
+        graphic._labelWeatherAnimation = createFakeLabel();
+        graphic._labelScreenVibration = createFakeLabel();
+        graphic._btnSetOpacity = createFakeLabel();
+        graphic._btnSetOrientation = createFakeLabel();
+        graphic._btnSetStageScaler = createFakeLabel();
+        graphic._uiSwitchNewTexture = createFakeSwitch();
+        graphic._uiSwitchShowGridBorder = createFakeSwitch();
+        graphic._uiSwitchUnitFlickering = createFakeSwitch();
+        graphic._uiSwitchUnitMoveFaster = createFakeSwitch();
+        graphic._uiSwitchUnitAnimation = createFakeSwitch();
+        graphic._uiSwitchTileAnimation = createFakeSwitch();
+        graphic._uiSwitchWeatherAnimation = createFakeSwitch();
+        graphic._uiSwitchScreenVibration = createFakeSwitch();
+
+        graphic.updateOnLoadedSkin();
+        graphic._doApplyOpenData();
+        assert.equal(subscribers.size, 1);
+
+        graphic._uiSwitchShowGridBorder.tap();
+        assert.equal(graphic._uiSwitchShowGridBorder.getIsSwitchOn(), true);
+        assert.equal(graphic._uiSwitchShowGridBorder.tweenCalls, 1);
+        for (const untouched of [
+            graphic._uiSwitchNewTexture,
+            graphic._uiSwitchUnitFlickering,
+            graphic._uiSwitchUnitMoveFaster,
+            graphic._uiSwitchScreenVibration,
+        ]) {
+            assert.equal(untouched.tweenCalls, 0);
+        }
+
+        // Rollback notifies subscriber and tweens only the rolled-back switch.
+        effective = makeAuthSettings({ ...effective, isShowGridBorder : false });
+        notify();
+        assert.equal(graphic._uiSwitchShowGridBorder.getIsSwitchOn(), false);
+        assert.equal(graphic._uiSwitchShowGridBorder.tweenCalls, 2);
+        assert.equal(graphic._uiSwitchNewTexture.tweenCalls, 0);
+
+        await graphic._onClosed();
+        assert.equal(subscribers.size, 0);
+
+        const MiscPanel = compileLegacyPanel(path.join("users", "views", "UserMiscSettingsPanel.ts"), commonInternal);
+        const misc = new MiscPanel();
+        misc._labelTitle = createFakeLabel();
+        misc._labelLanguage = createFakeLabel();
+        misc._btnLanguage = createFakeLabel();
+        misc._groupHelpAutoScrollMap = createFakeLayout();
+        misc._labelAutoScrollMap = createFakeLabel();
+        misc._groupHelpIsReplayResultVisible = createFakeLayout();
+        misc._labelIsReplayResultVisible = createFakeLabel();
+        misc._groupHelpSetPath = createFakeLayout();
+        misc._labelSetPath = createFakeLabel();
+        misc._groupHelpCanAcceptNotFollowingMessages = createFakeLayout();
+        misc._labelCanAcceptNotFollowingMessages = createFakeLabel();
+        misc._uiSwitchAutoScrollMap = createFakeSwitch();
+        misc._uiSwitchIsReplayResultVisible = createFakeSwitch();
+        misc._uiSwitchSetPath = createFakeSwitch();
+        misc._uiSwitchCanAcceptNotFollowingMessages = createFakeSwitch();
+
+        misc.updateOnLoadedSkin();
+        misc._doApplyOpenData();
+        assert.equal(subscribers.size, 1);
+
+        misc._uiSwitchAutoScrollMap.tap();
+        assert.equal(misc._uiSwitchAutoScrollMap.getIsSwitchOn(), true);
+        assert.equal(misc._uiSwitchAutoScrollMap.tweenCalls, 1);
+        for (const untouched of [
+            misc._uiSwitchIsReplayResultVisible,
+            misc._uiSwitchSetPath,
+            misc._uiSwitchCanAcceptNotFollowingMessages,
+        ]) {
+            assert.equal(untouched.tweenCalls, 0);
+        }
+
+        effective = makeAuthSettings({ ...effective, isAutoScrollMap : false });
+        notify();
+        assert.equal(misc._uiSwitchAutoScrollMap.getIsSwitchOn(), false);
+        assert.equal(misc._uiSwitchAutoScrollMap.tweenCalls, 2);
+        assert.equal(misc._uiSwitchSetPath.tweenCalls, 0);
+
+        await misc._onClosed();
+        assert.equal(subscribers.size, 0);
+    }
+
+    // 2. UserSetOpacityPanel preview / default / revert / external close / confirm lifecycle.
+    {
+        const calls = [];
+        const opacityInternal = {
+            AppSessions_UserSettingsController : {
+                beginOpacityPreview() {
+                    calls.push(["begin"]);
+                },
+                previewOpacity(partial) {
+                    calls.push(["preview", { ...partial }]);
+                },
+                resetOpacityPreviewToDefault() {
+                    calls.push(["default"]);
+                },
+                revertOpacityPreview() {
+                    calls.push(["revert"]);
+                },
+                commitOpacityPreview() {
+                    calls.push(["commit"]);
+                    return Promise.resolve(true);
+                },
+            },
+            Helpers_Misc          : { getExisted : v => v },
+            Helpers_PointerInput  : { PointerEventType : { PressMove : "PressMove" } },
+            Lang_Constants        : {},
+            Lang_TextType         : { TextType : new Proxy({}, { get : (_t, k) => String(k) }) },
+            Sounds_Constants      : { ShortSfxCode : { ButtonCancel01 : 1 } },
+            Sounds_SoundPlayer    : { playShortSfx() {} },
+            Ui_Components_UiPanel : { UiPanel : FakeUiPanel },
+            Users_Model           : { getSelfSettingsOpacitySettings : () => null },
+        };
+
+        const OpacityPanel = compileLegacyPanel(path.join("users", "views", "UserSetOpacityPanel.ts"), opacityInternal);
+        const panel = new OpacityPanel();
+        panel._labelTitle = createFakeLabel();
+        panel._labelUnitTitle = createFakeLabel();
+        panel._labelTileBaseTitle = createFakeLabel();
+        panel._labelTileObjectTitle = createFakeLabel();
+        panel._labelTileDecoratorTitle = createFakeLabel();
+        panel._btnConfirm = createFakeLabel();
+        panel._btnDefault = createFakeLabel();
+        panel._btnClose = createFakeLabel();
+        panel._layoutUnit = createFakeLayout();
+        panel._layoutTileBase = createFakeLayout();
+        panel._layoutTileDecoration = createFakeLayout();
+        panel._layoutTileObject = createFakeLayout();
+        panel._layoutContent = createFakeLayout();
+        panel._groupUnitOpacity = createFakeOpacityGroup();
+        panel._groupTileBaseOpacity = createFakeOpacityGroup();
+        panel._groupTileObjectOpacity = createFakeOpacityGroup();
+        panel._groupTileDecoratorOpacity = createFakeOpacityGroup();
+        panel._imgUnitPoint = { setX() {} };
+        panel._imgUnitBar = { setUnscaledManualWidth() {} };
+        panel._labelUnitOpacity = createFakeLabel();
+        panel._imgTileBasePoint = { setX() {} };
+        panel._imgTileBaseBar = { setUnscaledManualWidth() {} };
+        panel._labelTileBaseOpacity = createFakeLabel();
+        panel._imgTileObjectPoint = { setX() {} };
+        panel._imgTileObjectBar = { setUnscaledManualWidth() {} };
+        panel._labelTileObjectOpacity = createFakeLabel();
+        panel._imgTileDecoratorPoint = { setX() {} };
+        panel._imgTileDecoratorBar = { setUnscaledManualWidth() {} };
+        panel._labelTileDecoratorOpacity = createFakeLabel();
+
+        // Cancel flow: begin -> drag all 4 -> default -> close button -> revert.
+        await panel._doApplyOpenData();
+        panel._handleTouchGroupUnitOpacity({ data : { stageX : 50, stageY : 0 } });
+        panel._handleTouchGroupTileBaseOpacity({ data : { stageX : 100, stageY : 0 } });
+        panel._handleTouchGroupTileObjectOpacity({ data : { stageX : 150, stageY : 0 } });
+        panel._handleTouchGroupTileDecorationOpacity({ data : { stageX : 200, stageY : 0 } });
+        panel._onTouchedBtnDefault();
+        panel._onTouchedBtnClose();
+        assert.equal(panel._closePanelCount, 1);
+        assert.deepEqual(calls, [
+            ["begin"],
+            ["preview", { unitOpacity : 25 }],
+            ["preview", { tileBaseOpacity : 50 }],
+            ["preview", { tileObjectOpacity : 75 }],
+            ["preview", { tileDecorationOpacity : 100 }],
+            ["default"],
+            ["revert"],
+        ]);
+
+        // External close (without confirm) reverts safely.
+        calls.length = 0;
+        await panel._doApplyOpenData();
+        await panel._onClosed();
+        assert.deepEqual(calls, [["begin"], ["revert"]]);
+
+        // Confirm flow: begin -> confirm -> _onClosed must NOT revert in-flight commit.
+        calls.length = 0;
+        await panel._doApplyOpenData();
+        panel._onTouchedBtnConfirm();
+        await panel._onClosed();
+        assert.equal(panel._closePanelCount, 2);
+        assert.deepEqual(calls, [["begin"], ["commit"]]);
     }
 });

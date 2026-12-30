@@ -4,6 +4,7 @@ import {
     AuxiliaryTypes_ChatToTarget,
     Chat_Provider,
     Chat_Constants,
+    Chat_Utils,
     CoopCustomRoom_Model_CcrModel,
     MultiPlayerWar_Model_MpwWar,
     Chat_Gateway,
@@ -249,16 +250,17 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
     }
 
     private _onTouchedBtnSend(): void {
-        const content = (this._inputMessage.getInputText() ?? ``).trim();
-        if (content) {
-            if (content.length > Chat_Constants.Common.MaxMessageLength) {
+        const validation = Chat_Utils.validateMessageContent(this._inputMessage.getInputText() ?? ``);
+        if (!validation.ok) {
+            if (validation.reason === "tooLong") {
                 FloatText.show(Lang_Utils.getText(Lang_TextType.TextType.B0375));
-            } else {
-                const data = this._listTarget.getFirstSelectedData();
-                if (data != null) {
-                    Chat_Gateway.reqChatAddMessage(content, data.toCategory, data.toTarget);
-                }
             }
+            return;
+        }
+
+        const data = this._listTarget.getFirstSelectedData();
+        if (data != null) {
+            Chat_Gateway.reqChatAddMessage(validation.normalized, data.toCategory, data.toTarget);
         }
     }
 
@@ -350,7 +352,7 @@ export class Panel extends Ui_Components_UiPanel.UiPanel<OpenData> {
 
         const dataArray : DataForMessageRenderer[] = [];
         for (const message of Chat_Provider.getMessagesForCategory(chatData.toCategory).get(chatData.toTarget) || []) {
-            dataArray.push({ message });
+            dataArray.push({ message : message });
         }
         labelNoMessage.setIsVisible(!dataArray.length);
         await listMessage.bindData(dataArray);
@@ -717,8 +719,8 @@ function getLatestTimestamp(index: number, msgList: ChatMessage[] | null): { ind
         timestamp = Math.max(timestamp, msg.getTimestamp());
     }
     return {
-        index,
-        timestamp,
+        index     : index,
+        timestamp : timestamp,
     };
 }
 function checkHasDataForChatCategoryAndTarget({ dict, toTarget, toCategory }: {

@@ -1,6 +1,7 @@
 import {
     AppSessions_AuthUserStore,
     AppSessions_DomainReadModelRegistry,
+    AppSessions_UserSettingsController,
     AutoTourneys_Constants,
     AuxiliaryTypes_CachedDataAccessor,
     AuxiliaryTypes_ReadResource,
@@ -602,16 +603,7 @@ export function setSelfSettingsOpacitySettings(opacitySettings: UserOpacitySetti
     Notifications_Dispatcher.dispatch("UserSettingsOpacitySettingsChanged");
 }
 export function reqTickSelfSettingsUnitOpacity(): void {
-    const unitOpacity = getSelfSettingsOpacitySettings()?.getUnitOpacity();
-    if ((unitOpacity === 100) || (unitOpacity == null)) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 75 }, coBgmSettings : [] });
-    } else if (unitOpacity === 75) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 50 }, coBgmSettings : [] });
-    } else if (unitOpacity === 50) {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 0 }, coBgmSettings : [] });
-    } else {
-        Users_Proxy.reqUserSetSettings({ opacitySettings : { unitOpacity : 100 }, coBgmSettings : [] });
-    }
+    void AppSessions_UserSettingsController.tickUnitOpacity();
 }
 function mergeSelfSettingsOpacitySettings(newOpacitySettings: UserOpacitySettings): void {
     const selfSettings = getSelfSettings();

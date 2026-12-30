@@ -488,6 +488,18 @@ test("Full-repository AST guard: src/**/*.{ts,tsx} has zero forbidden or unknown
     assert.ok(totalReplacements > 5000, `Expected >5000 constant-map replacements across src/, got ${totalReplacements}`);
 });
 
+test("src/networks/Manager.ts classifyRpcFailure uses only static 3-segment constant-map references", () => {
+    const registry = loadConstantMapsFromSources(srcDir);
+    const managerPath = path.join(srcDir, "networks", "Manager.ts");
+    const result = transformConstantMapReferences(managerPath, readFileSync(managerPath, "utf8"), registry);
+    assert.deepEqual(
+        result.violations,
+        [],
+        `Found forbidden constant-map references in src/networks/Manager.ts:\n${result.violations.map(v => `${v.line}:${v.column} [${v.kind}] ${v.message} (${v.snippet})`).join("\n")}`,
+    );
+    assert.ok(result.replacementCount >= 35, `Expected >=35 constant-map replacements in src/networks/Manager.ts, got ${result.replacementCount}`);
+});
+
 test("Production dist assets inline constant maps and ship only split CommonText.{0,1,2}.json", (t) => {
     if (!existsSync(distAssetsDir)) {
         t.skip("dist/assets not built yet");

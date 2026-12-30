@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import ts from "typescript";
 import { loadInternalModules } from "./helpers/load-modules.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -77,4 +79,73 @@ test("Chat_Utils normalizes trim and CRLF/LF newlines and enforces empty / MaxMe
         reason     : "tooLong",
     });
     assert.equal(chatUtils.checkIsValidMessageContent(over201), false);
+});
+
+test("AST guard: CommonWarBasicSettingsPage and ChatPanel delegate normalization/validation to Wars_Utils and Chat_Utils", () => {
+    const parseTs = (relPath) => {
+        const fullPath = path.join(srcDir, relPath);
+        return ts.createSourceFile(fullPath, readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    };
+    const collectCalls = (rootNode, objectName) => {
+        const members = new Set();
+        function scan(node) {
+            if (
+                ts.isCallExpression(node)
+                && ts.isPropertyAccessExpression(node.expression)
+                && ts.isIdentifier(node.expression.expression)
+                && node.expression.expression.text === objectName
+            ) {
+                members.add(node.expression.name.text);
+            }
+            ts.forEachChild(node, scan);
+        }
+        scan(rootNode);
+        return members;
+    };
+
+    const warSettingsSource = parseTs(path.join("common", "view", "CommonWarBasicSettingsPage.ts"));
+    const warsUtilsCalls = collectCalls(warSettingsSource, "Wars_Utils");
+    for (const fnName of [
+        "normalizeWarName",
+        "normalizeWarPassword",
+        "normalizeWarComment",
+        "normalizeSpmSaveSlotComment",
+    ]) {
+        assert.equal(warsUtilsCalls.has(fnName), true, `CommonWarBasicSettingsPage.ts must call Wars_Utils.${fnName}`);
+    }
+
+    const chatPanelSource = parseTs(path.join("chat", "view", "ChatPanel.ts"));
+    let sendMethod = null;
+    function findSendMethod(node) {
+        if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "_onTouchedBtnSend") {
+            sendMethod = node;
+            return;
+        }
+        ts.forEachChild(node, findSendMethod);
+    }
+    findSendMethod(chatPanelSource);
+    assert.ok(sendMethod && sendMethod.body, "Expected _onTouchedBtnSend in src/chat/view/ChatPanel.ts");
+
+    const chatUtilsCalls = collectCalls(sendMethod.body, "Chat_Utils");
+    assert.equal(chatUtilsCalls.has("validateMessageContent"), true, "_onTouchedBtnSend must call Chat_Utils.validateMessageContent");
+
+    let passedNormalized = false;
+    function findSendCall(node) {
+        if (
+            ts.isCallExpression(node)
+            && ts.isPropertyAccessExpression(node.expression)
+            && ts.isIdentifier(node.expression.expression)
+            && node.expression.expression.text === "Chat_Gateway"
+            && node.expression.name.text === "reqChatAddMessage"
+            && node.arguments.length >= 1
+        ) {
+            const firstArg = node.arguments[0];
+            if (ts.isPropertyAccessExpression(firstArg) && firstArg.name.text === "normalized") {
+                passedNormalized = true;
+            }
+        }
+        ts.forEachChild(node, findSendCall);
+    }
+    findSendCall(sendMethod.body);
+    assert.equal(passedNormalized, true, "_onTouchedBtnSend must pass validation.normalized to Chat_Gateway.reqChatAddMessage");
 });
