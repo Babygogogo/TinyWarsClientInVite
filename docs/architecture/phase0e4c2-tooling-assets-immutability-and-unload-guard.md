@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4c2**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `CommonProto.proto` / **零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` 内容改动 / **零** `default.res.json` 改动 / **零** `index.html` 改动 / **零** `internalBoard.ts` 与 `internalLegacy.ts` 改动；仅在 `src/internal.ts` 末尾追加 1 项 `AppSessions_UnloadGuard`）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4B / 5A`**（见 §1.2）；本轮仅落盘设计与施工文档，未修改任何源码与测试。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4B / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（Client `refactor_for_ui_2`：`4d678135` + `ce0d2af6` + `e349052d` + `4a5ec195` + 本次 Phase 4 验收回写；Server `c1e2cc05` / Externals `bb8e78ed2` 零改动；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4c1`、`0D-1`～`0D-6b2` 已全部完成（Client `refactor_for_ui_2` @ `a2b04c53` / Server @ `c1e2cc05` / Externals @ `bb8e78ed2`）。
 >
@@ -507,9 +507,38 @@ export function resetForTest(): void;
 
 ---
 
-## 8. Phase 4 验收结果记录（待实施后回写）
+## 8. Phase 4 验收结果记录（2026-12-30）
 
-- **单仓提交基线**：待回写
-- **自动化验证结果**（`npx eslint .` / `npm run check` / `npm run testEgretCircleRef` / 全量 `npm test` / `npm run build` / `dist/` 零 `AllSkins` 残留核验）：待回写
-- **真实 Chrome（`chrome-devtools-local` MCP）3 场景 E2E（`vite dev` & `vite preview`）**：待回写
-- **红线与清理确认**（`DomainReadModelRegistry` = `84`、`KnownPanelOpenDataMap` = `134`、Push = `23/97`、`CommonBlockPanel` = `8`、无临时文件、未改根 `README.md`、Server/Externals 工作区干净）：待回写
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：
+    - `4d678135`：设计与实施文档落盘。
+    - `ce0d2af6`：Phase 1（强化 `inlineConstantMaps.ts` / `eslint.config.ts` / `utils/publisher/index.js`，并将 `AllSkins.json` 从 Core `AssetLoader` 剥离至 Legacy）。
+    - `e349052d`：Phase 2（`MapThumbnailRenderer` 幂等租约与延迟 revoke、`Helpers_Text.format()` 非抛错逐段降级、`NormalMapModel` 7 处 `updateOnMsgMm*` 不可变克隆更新与持久化、新建 `AppSessions_UnloadGuard` 并追加至 `src/internal.ts` L792、接入 `AppCore.bootstrap()` 并行预热 `SpriteManifest` 与 `"meEditor"` 脏状态守卫）。
+    - `4a5ec195`：Phase 3（补齐 §7.2 测试矩阵边界用例、修复本次改动文件 lint 问题并校验构建/产物门禁）。
+    - 本次 Phase 4：完成全量自动化门禁、`dist/` 静态核验与真实 Chrome（`chrome-devtools-local` MCP）`vite preview` & `vite dev` 双环境 3 场景冒烟 E2E，并回写本验收记录。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`c1e2cc05`（工作区干净）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`bb8e78ed2`（工作区干净）。
+- **自动化验证结果（`TinyWarsClientInVite`）**：
+  - `npx eslint`（21 个 Phase 0E-4c2 改动文件：`utils/vite/inlineConstantMaps.ts`、`eslint.config.ts`、`utils/publisher/index.js`、8 个 `src/` 文件、10 个 `tests/` 文件）：exit `0`（`0` 错误，`0` 警告）。
+  - `npx eslint .`：确认 `dist/**` 已忽略（`0` 个 `dist/` 文件被扫描）；退出码 `1` 仅来自 `1,828` 个未改动存量文件（`src/`、`tests/`、`utils/fileCopier/*.js`）的历史 lint 问题（`35,018` errors，`166` warnings），按范围约束未触碰存量文件或放宽 `eslint.config.ts`。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`13.90s`）。
+  - 定向 10 文件测试矩阵（§7.2：`constant-map-inlining`、`publisher`、`egret-host`、`internal-modules`、`map-thumbnail-renderer`、`lang-split-and-error-text`、`domain-read-models-m3`、`unload-guard`、`app-core-bootstrap`、`infra-egret-boundary`）：exit `0`，**118 / 118** 通过（`0` 失败，`0` 跳过，`52.81s`）。
+  - 全量 `npm test`：exit `0`，**1051 / 1051** 通过（`0` 失败，`0` 取消，`0` 跳过，`204.26s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3234` modules，Vite `2.99s`）；产物：`rolldown-runtime-XKyaHtl9.js` `726 B`（gz `0.42 kB`）、`index-CR3sBG-g.js` `5,095 B`（gz `2.34 kB`）、`board-Ca54EfOg.js` `512,558 B`（gz `137.56 kB`）、`legacy-BGPWSuGn.js` `2,711,790 B`（gz `408.55 kB`）、`core-CmmXa2v_.js` `4,994,450 B`（gz `743.42 kB`）、`AllSkins-BTNAzpvL.json` `1,777,549 B`（gz `100.60 kB`）。
+  - `dist/` 静态核验：`dist/index.html` 含 `0` 个 `board`/`legacy`/`AllSkins` 预载；`dist/assets/AllSkins-*.json` 恰好 `1` 个（`AllSkins-BTNAzpvL.json`）；`core-CmmXa2v_.js` 含 **`0`** 处 `"AllSkins"`；`board-Ca54EfOg.js` 含 **`0`** 处 hashed `AllSkins-*.json` 资产引用与 **`0`** 处 Core glob `../assets/resource/AllSkins.json`（仅保留 `ResManager.ts` 中的虚拟路径字符串常量 `"resource/AllSkins.json"`，符合 `tests/internal-modules.test.mjs` 断言）；`legacy-BGPWSuGn.js` 精确引用 `AllSkins-BTNAzpvL.json`（`1` 处）。
+  - 服务端构建前置核验（`dotnet build TinyWarsGameServerCs.sln --no-restore -m:1`）：exit `0`（`0` 警告，`0` 错误）。
+- **真实 Chrome（`chrome-devtools-local` MCP）3 场景冒烟 E2E**（本地 `Twgs.MainServer` `DevelopmentA` `http://127.0.0.1:4000` + MySQL `3306`；隔离上下文复用同一游客账号 `1000041`，零源码改动、零 DB 存档写入、零 Token/密码落盘）：
+  - **`vite preview`（`http://127.0.0.1:4173/`，产物 `core-CmmXa2v_.js` / `board-Ca54EfOg.js` / `legacy-BGPWSuGn.js`）**：
+    1. **场景 1（启动预热与 `AllSkins` 按需链路）**：冷启动网络序 `index-CR3sBG-g.js` → `core-CmmXa2v_.js` → `rolldown-runtime-XKyaHtl9.js` → `legacy-BGPWSuGn.js` → `board-Ca54EfOg.js` → `default.res-Bs0kwCB1.json` → `AllSkins-BTNAzpvL.json`（HTTP `200`，仅在 Legacy 加载后拉取），本地资源零 404/失败；`#outLoadingLayer` 退出、`VisualAssets_SpriteManifest.getSnapshot()` 为 `{ isInitialized: true, loadedSheetCount: 0, revision: 1 }`；切至本地 WS 后完成 `fetchHttpBootstrap()` 与游客登录进入大厅（截图确认）。
+    2. **场景 2（地图编辑器 `UnloadGuard` 真机验证）**：进入内存地图编辑器时 `MeEditorStore` `{ isActive: true, isMapModified: false }`、`UnloadGuard` `{ isInstalled: true, registeredGuardCount: 1, hasDirtyGuard: false, dirtyIds: [] }`，派发合成 `beforeunload` `defaultPrevented: false`；在 `(0, 0)` 落笔将地形由 `1` 改为 `3`（Sea）后 `war.getIsMapModified() === true`、`MeEditorStore.isMapModified === true`、`UnloadGuard.hasDirtyGuard() === true`、`dirtyIds: ["meEditor"]`，合成 `beforeunload` `defaultPrevented: true`（截图确认）；退回大厅后复位为 `{ isActive: false, isMapModified: false, hasDirtyGuard: false, dirtyIds: [], defaultPrevented: false }`。
+    3. **场景 3（文本降级、缩略图租约与无回归冒烟）**：`Helpers_Text.format()` 6 组异常用例（缺参/非数字/非法 `%q`/尾部孤立 `%`/混合句 `"50% done %s"`/越界精度 `"%.101f"`）均零抛错、输出精确降级文本并触发对应 `Logger.warn`；`MapThumbnailRenderer.acquireMapRawDataThumbnail`（地图 `1`）返回 `blob:` URL，租约计数 `1 → 0 → 0`（双次 `release()` 幂等）；创建内存 `SinglePlayerWar`（`slotIndex: null`）并依次打开/关闭 `BwWarInfoPanel`、`SpwWarMenuPanel` 与大厅 `CommonAlertPanel`（截图确认）；除切换 `serverUrl` 前默认 prod `ws_legacy.tinywars.online` 握手/CORS 报错外，**`0`** 应用错误、**`0`** 未捕获异常。
+  - **`vite dev`（`http://127.0.0.1:5175/`）**：
+    1. **场景 1**：`ResManager.checkIsLegacySkinsLoaded() === true`、`getLegacySkinsUrl() === "/src/assets/resource/AllSkins.json?no-inline"`（HTTP `200`）、`SpriteManifest` `{ isInitialized: true, loadedSheetCount: 0, revision: 1 }`、`http://127.0.0.1:4000/api/bootstrap` 与 `/api/config/A0000000.bin?h=7f152b6cda25` 均 HTTP `200`，本地请求零 404/失败，复用游客 `1000041` 进入大厅（截图确认）。
+    2. **场景 2**：干净态 `hasDirtyGuard: false` / `dirtyIds: []` / `defaultPrevented: false`；落笔 `(0, 0)`（`1 → 3`）后 `warModified: true` / `isMapModified: true` / `hasDirtyGuard: true` / `dirtyIds: ["meEditor"]` / `defaultPrevented: true`（截图确认）；退回大厅后全部复位为 `false` / `[]`。
+    3. **场景 3**：`Helpers_Text.format()` 6 组异常用例、`MapThumbnailRenderer` 租约计数 `1 → 0 → 0`、内存 `SinglePlayerWar` + `BwWarInfoPanel` / `SpwWarMenuPanel` / `CommonAlertPanel` 开合全部通过（截图确认）；除切换 `serverUrl` 前默认 prod `ws_legacy.tinywars.online` 报错外，**`0`** 应用错误、**`0`** 未捕获异常。
+- **红线与清理确认**：
+  - `src/internal.ts` 仅末尾 L792 追加 1 行 `AppSessions_UnloadGuard`；`src/internalBoard.ts` 与 `src/internalLegacy.ts` 零改动。
+  - `AppSessions_DomainReadModelRegistry` = **`84`** 项（79 ReadResources / 4 list stores / 1 controller）、`KnownPanelOpenDataMap` = **`134`** 项、客户端 Push 监听 = **`97`** 条唯一消息（`tests/ws-rpc-manager.test.mjs` 通过）、`CommonBlockPanel` = **`8`** 文件白名单、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` & 零 `Ui_Utils_UiSizerHelpers`。
+  - 已登出全部临时会话、关闭全部临时 Chrome 标签页（仅保留预存标签页 `4`）、停止并确认清理 `Twgs.MainServer` / `vite dev`（`5175`）/ `vite preview`（`4173`）全部后台任务。
+  - 三仓无临时文件、未改动根 `README.md`，`TinyWarsGameServerCs` 与 `TinyWarsExternals` 工作区完全干净。
