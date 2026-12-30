@@ -28,7 +28,7 @@ Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsCli
 ### `ConfigGenerator` (`../TinyWarsExternals/utils/ConfigGenerator/`)
 - **Authoritative sources**: 7 active workbooks explicitly listed in `index.ts` (`Files`): `configSrc/FullConfigA0000000.xlsx` (Legacy), `FullConfigB0000000.xlsx`–`FullConfigB0000003.xlsx` (Test), `FullConfigC0000000.xlsx` (Dor), `FullConfigD0000000.xlsx` (Trilogy). Each is a complete independent version sharing the same schema; migrate each independently. Do **not** edit `oldConfigSrc/` or Excel `~$*` lock files.
 - **Generator source**: `index.ts` (`publish.bat` runs `node index.js` directly; run `tsc` or `npm start` first if `index.ts` changes).
-- **Outputs**: Matching binary copies written to `TinyWarsClientInVite/src/assets/resource/config/FullConfig*.bin` and `TinyWarsGameServerCs/Resource/GameConfiguration/FullConfig*.bin` (legacy client/server copies are commented out).
+- **Outputs**: Binary outputs are written **only** to `TinyWarsGameServerCs/Resource/GameConfiguration/FullConfig*.bin` (single source of truth; the old client copy under `TinyWarsClientInVite/src/assets/resource/config/` has been removed, clients fetch configs via HTTP `/api/config/{ver}.bin` with IndexedDB `StoreGameConfig` caching, and client unit tests read server fixtures through `tests/helpers/load-game-config.mjs`, overridable via `TW_GAME_CONFIG_DIR`).
 - **Spreadsheet & CO skill rules**: See [excel-config-and-co-skills.md](./references/excel-config-and-co-skills.md).
 
 ### `ErrorCodeGenerator` (`../TinyWarsExternals/utils/ErrorCodeGenerator/`)
@@ -70,7 +70,7 @@ Work spans three sibling repositories under `d:\Project\TinyWars\`: `TinyWarsCli
 
 ## 3. Verification Checklist
 1. Compare decoded generated `.bin` configurations structurally against the intended parsed workbook data (do not rely solely on `ConfigGenerator`'s raw/decoded JSON length sanity check).
-2. Verify each `.bin` copy is byte-identical across client and server destinations (and byte-identical to originals for layout-only workbook edits).
+2. Verify each generated `.bin` in `TinyWarsGameServerCs/Resource/GameConfiguration/` is byte-identical to originals for layout-only workbook edits, and confirm no `.bin` files exist under `TinyWarsClientInVite/src/assets/resource/config/`.
 3. For CO skill migrations, compare every CO and skill group before/after: ID validity & uniqueness, effect totals keyed by full condition tuple, ordered non-migrated effects, and `showZone` behavior.
 4. Run full offline server legality validation for every active version using a temporary external console harness referencing `Twgs.Common`: parse each `.bin` with `FullConfig.Parser`, assert `getErrorCode() == NoError`, construct `GcData`, and verify cloned invalid/missing-condition and zero/empty-effect rejection cases.
 5. Test actual runtime behavior: matching/nonmatching categories, CO-onboard exemptions, skill-area boundaries, positive/negative stacking, absent effects, affected unit call sites, and agreeing attribute helpers.

@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6a**（三仓联动：服务端从 `ClientErrorReportService` 抽离共享 `HttpOriginPolicy` 与 `HttpRateLimiter`、`GcManager` 启动期缓存原始/预压缩 gzip 配置字节与 SHA-256 `ETag`、Kestrel 新增 `GET / HEAD / OPTIONS` 的 `/healthz` + `/api/bootstrap` + `/api/config/{ver}.bin`；`TinyWarsExternals` `ConfigGenerator` 收口为仅写服务端唯一真源、删除 `TinyWarsClientInVite/src/assets/resource/config/` 全部 7 份 `.bin`、新建 `tests/helpers/load-game-config.mjs` 迁移 19 份客户端业务单测；客户端抽离共享 `Urls_Utils.deriveServerHttpUrl`、`AssetLoader` 负向 glob 双重排除 `.bin`、IndexedDB 无损增量升 `v10` 新增 `StoreGameConfig`、`GameConfigs_Provider.GameConfigResource` 升级为 `createLayeredReadResource`、`AppCore.bootstrap()` 并行非阻塞预热 `/api/bootstrap` 与最新配置并在失败时无缝降级既有 WS 链路；以及双仓单测、零 `.bin` 防回退守卫、`dist/` 产物校验、管道规则文档同步与本地 `Twgs.MainServer` + 真实 Chrome 4 场景 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 6 项核心决策已全部锁定为 **`1A / 2A / 3C / 3b-A / 4A / 5A`**（见 §1.2）；本文为设计与施工蓝图，尚未开始编码实施。
+> **对齐状态**：2026-12-30 `/grill-me` 6 项核心决策已全部锁定为 **`1A / 2A / 3C / 3b-A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（基线提交：Server `5d6f50b5`、Externals `e674708ce`、Client `b1e006dd` + `0bc459e9` + Phase 4 文档/验收回写；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4b2b`、`0D-1`～`0D-5c` 已完成（Client `9ac1b517` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -779,19 +779,40 @@ const _gameConfigController = AuxiliaryTypes_ReadResource.createLayeredReadResou
 
 ---
 
-## 8. 验收结果记录（待实施后填写）
+## 8. 验收结果记录（2026-12-30）
 
-> 实施完成并通过全部校验与真机 E2E 后，按下列模板回填实际输出与证据摘要。
-
-- **服务端构建与测试**：`dotnet build` / `dotnet test`（待执行）
-- **Externals 变更核验**：`ConfigGenerator/index.ts` 与 `index.js` 停写客户端目录、`src/assets/resource/config/` 已清空（待执行）
-- **客户端类型检查 / 单测 / 构建 / `dist/` 校验**：
-  - `npm run check`（待执行）
-  - `npm test`（待执行；含 `DomainReadModelRegistry` = `84`、Push = `23/97` 与零 `.bin` 守卫）
-  - `npm run build` + `dist/` 零 `FullConfig*.bin` 检查（待执行）
-  - `npx eslint <touched files>`（待执行）
-- **真实 Chrome（`chrome-devtools-local` MCP）4 场景 E2E**（`vite dev` 与 `vite preview`）：
-  1. 冷启并行预热 + gzip/ETag/immutable + IDB `v10` 落库（待执行）
-  2. 刷新热启零 `/api/config/*.bin` 请求（待执行）
-  3. `/healthz` `200` / `503` CORS 与 `no-store`（待执行）
-  4. 屏蔽 `/api/bootstrap` 静默降级至 WS 正常登录（待执行）
+- **关联提交基线**：
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`5d6f50b5`（Phase 1：共享 `HttpOriginPolicy`/`HttpRateLimiter`、`GcManager` 预压缩/SHA-256/`ETag` 缓存、`/healthz` + `/api/bootstrap` + `/api/config/{ver}.bin` 与单测）
+  - `TinyWarsExternals`（`refactor_for_ui`）：`e674708ce`（Phase 2：`ConfigGenerator/index.ts` 与 `index.js` 停写客户端目录）
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`b1e006dd`（Phase 2：删除 7 份客户端 `.bin` 并新增 `tests/helpers/load-game-config.mjs` 迁移单测）、`0bc459e9`（Phase 3：共享 `Urls_Utils.deriveServerHttpUrl`、负向 glob、IDB `v10` `StoreGameConfig`、`GameConfigs_Provider` 分层缓存、`AppCore` 并行预热、守卫与测试），以及本次 Phase 4（同步 `AGENTS.md` L12 与 `.agents/skills/tinywars-proto-config-pipeline/SKILL.md` L31/L73 + 本验收记录）。
+- **服务端构建与测试（`TinyWarsGameServerCs`）**：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`29.27s`）。
+  - `dotnet test Twgs.MainServer.Tests --no-build --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`，**171 / 171** 通过（`0` 失败，`0` 跳过，`7s`）；注：首次与客户端 `npm run build` + `npm test` 并行高负载运行期间出现 4 条 36s Kestrel WS receive 超时，单独复跑即全绿。
+  - 定向过滤 `HttpBootstrapAndConfig|NetEndpointAndStartup|ClientErrorReport`：**27 / 27** 通过（`0` 失败，`0` 跳过，`865ms`）。
+- **Externals 变更与单一真源核验**：
+  - `TinyWarsExternals/utils/ConfigGenerator/index.ts`（L265/L269）与 `index.js`（L255/L259）均已停止复制至 `TinyWarsClientInVite`，仅输出至 `TinyWarsGameServerCs/Resource/GameConfiguration/`。
+  - `TinyWarsClientInVite/src/assets/resource/config` 不存在（`Test-Path` 返回 `False`）；服务端 `Resource/GameConfiguration/` 完整保留全部 7 份 `FullConfig*.bin`（`A0000000`、`B0000000`–`B0000003`、`C0000000`、`D0000000`）。
+- **客户端类型检查 / 单测 / 构建 / `dist/` 校验（`TinyWarsClientInVite`）**：
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npx eslint src/urls/Utils.ts src/appSessions/ClientErrorReporter.ts src/helpers/AssetLoader.ts src/localData/Utils.ts src/localData/Storage.ts src/gameConfigs/Provider.ts src/appSessions/AppCore.ts src/timer/TimerModel.ts`：exit `0`（`0` 错误，`0` 警告）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`31.06s`）。
+  - `npm test`：exit `0`，**994 / 994** 通过（`0` 失败，`0` 跳过，`175.35s`）；关键红线与守卫全部通过：`DomainReadModelRegistry` = **`84`**、客户端 Push 监听 = **`23` 文件 / `97` 条唯一消息**、`AppCore.bootstrap()` HTTP bootstrap 并行预热、全部 19 份迁移单测与零 `.bin` / 禁 `resource/config/FullConfig` 防回退守卫。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3232` modules，`8.10s`）；主要产物：`rolldown-runtime-XKyaHtl9.js` `726 B`、`index-DQKICpzp.js` `4,194 B`、`board-CrlOYtBc.js` `511,621 B`、`legacy-qIV6x8bp.js` `2,710,448 B`、`core-BcT4HojU.js` `4,964,489 B`、`AllSkins-BTNAzpvL.json` `1,777,549 B`。
+  - `dist/` 物理产物检查：`totalBinFiles=0`、`coreFiles=core-BcT4HojU.js`、`coreFullConfigBinHits=0`。
+- **真实 Chrome（`chrome-devtools-local` MCP）4 场景 E2E**（本地 `Twgs.MainServer` `DevelopmentA` `http://127.0.0.1:4000` + MySQL `3306`；隔离上下文标签页通过 `navigate_page.initScript` 仅在浏览器内存重定向 `ws_legacy.tinywars.online` 至 `127.0.0.1:4000`，零源码改动、零 Token 输出或落盘）：
+  1. **冷启并行预热 + gzip/`ETag`/`immutable` + IDB `v10` 落库（`vite dev` `5175` & `vite preview` `4173`）**：
+     - `vite dev`（`5175`）：`#outLoadingLayer` 移除；`GET /api/bootstrap` 返回 `200`（`access-control-allow-origin: *`、`cache-control: no-store`、`content-length: 207`、无 `server` 头，含 `schemaVersion: 1`、`serverVersion: "DevelopmentA"`、`latestConfigVersion: "A0000000"`、`serverTimestamp`、`configHashes.A0000000`）；`GET /api/config/A0000000.bin?h=7f152b6cda25` 返回 `200`（`content-encoding: gzip`、`content-length: 34205`、`vary: Accept-Encoding`、`etag: W/"7f152b6cda255b480b26041043044b127d4e3ea7b6f62f133008e75bfa7bb1e0"`、`cache-control: public, max-age=31536000, immutable`、`access-control-allow-origin: *`、`access-control-expose-headers: ETag`、无 `server` 头）。IndexedDB `NewTinyWarsDb_Legacy` 升级为 `v10`（`20` 张表，含 `GameConfig`），记录 `{ key: "A0000000", value: { sha256: "7f152b6c...bb1e0", compressedBytes: Uint8Array(33308) } }`；游客静默登录（`userId: 1000036`）进入 `Lobby`，`getLatestGameConfig()` 返回 `A0000000`（`tileCount: 47`、`unitCount: 26`），并实际进入 `Replay #1`（`route: { type: "ReplayWar", replayId: 1 }`，`configVersion: "A0000000"`，全程零额外 `/api/config/*` 请求、零控制台错误）。
+     - `vite preview`（`4173`）：生产产物 `index-DQKICpzp.js` / `core-BcT4HojU.js` / `board-CrlOYtBc.js` / `legacy-qIV6x8bp.js` 正常加载；同样发出 `GET /api/bootstrap`（`200`，`no-store`，`ACA-Origin: *`）与 `GET /api/config/A0000000.bin?h=7f152b6cda25`（`200`，`gzip`，`ETag`，`immutable`，`ACA-Origin: *`，`Access-Control-Expose-Headers: ETag`，无 `server` 头），写入 IDB `v10` `GameConfig["A0000000"]`（`Uint8Array(33308)`），`0` 控制台错误。
+  2. **刷新热启零 `/api/config/*.bin` 请求（`vite dev` `5175` & `vite preview` `4173`，均启用 `ignoreCache: true`）**：
+     - `vite dev`（`5175`）：仅发出 `GET /api/bootstrap`（`200`），**`0`** 次 `/api/config/*` 请求，`getLatestGameConfig()` 直接命中 IDB 返回 `A0000000`（`tileCount: 47`、`unitCount: 26`），`0` 控制台错误。
+     - `vite preview`（`4173`）：仅发出 `GET /api/bootstrap`（`200`），**`0`** 次 `/api/config/*` 请求，`#outLoadingLayer` 移除，`0` 控制台错误。
+  3. **`/healthz` `200` / `503` CORS 与 `no-store`**：
+     - 浏览器跨域实测（来自 `http://127.0.0.1:5175/`）：`GET /healthz` → `200 {"status":"ok"}`（`access-control-allow-origin: *`、`cache-control: no-store`、`content-length: 15`、无 `server` 头）；`HEAD /healthz` → `200` 空体（同头）；`OPTIONS /healthz` → `204`（`access-control-allow-origin: *`、`access-control-allow-methods: GET, HEAD, OPTIONS`、`access-control-allow-headers: If-None-Match`、`access-control-max-age: 86400`、`cache-control: no-store`、无 `server` 头）。
+     - 停机 `503` 验证：因执行工具通道无法向交互式后台任务发送 raw `SIGINT` 触发优雅排空，`503` 由真实 Kestrel 环回集成测试 `HttpBootstrapAndConfigTests.Healthz_HandlesReadyUnreadyMethodsCorsAndNoRateLimit` 确定性覆盖通过（`503 {"status":"unavailable"}` + `ACA-Origin: *` + `no-store` + 无限流；所属过滤套件 `27 / 27` 通过）。
+  4. **屏蔽 `/api/bootstrap` 静默降级至 WS 正常登录**：
+     - `vite dev` 子场景 4a（保留 IDB）：控制台仅输出 warn `[GameConfigs_Provider] HTTP bootstrap failed; falling back to WebSocket: TypeError: Failed to fetch`，**`0`** 错误、无弹窗、`gotoLogin()` 不阻塞，WS 连接后经 `MsgCommonLatestConfigVersion` 获取 `A0000000` 并复用游客 Token 登录进入 `Lobby`，`getLatestGameConfig()` 命中本地 IDB（`0` `/api/config/*` 请求）。
+     - `vite dev` 子场景 4b（删除 `NewTinyWarsDb_Legacy`、保留 `localStorage` 游客 Token）：同样仅 warn、`0` 错误、WS 获取 `A0000000` 并登录进入 `Lobby`；`getLatestGameConfig()` 降级为无参 `GET /api/config/A0000000.bin`（`200`、`cache-control: public, max-age=60, must-revalidate`、`content-encoding: gzip`、`etag: W/"7f152b6c...bb1e0"`、`access-control-allow-origin: *`、`access-control-expose-headers: ETag`、`vary: Accept-Encoding`）并重新落盘 IDB `v10`（`Uint8Array(33308)`）。
+     - `vite preview`（`4173`）：同样仅输出降级 warn、`0` 错误、无弹窗、Login 界面正常渲染并建立 WS 连接。
+- **清理确认**：
+  - 已关闭临时隔离标签页 `49`、`50`（保留预存标签页 `4`）；已停止全部临时后台服务（`Twgs.MainServer` `4000`/`11111`/`30001`、`vite dev` `5175`、`vite preview` `4173`），并确认上述端口均已释放（预存 `3306`/`5173`/`5174`/`9222` 保持正常）。
+  - 三仓无临时脚本、截图或多余未跟踪文件，根 `README.md` 未改动。
