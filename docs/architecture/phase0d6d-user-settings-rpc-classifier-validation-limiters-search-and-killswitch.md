@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6d**（双仓联动：`TinyWarsClientInVite` + `TinyWarsGameServerCs`；**零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `CommonProto.dll` / **零** `src/proto/schema/` / **零** `langTextGenerator` / **零** `TextType.ts` / **零** `CommonText.{0,1,2}.json` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** MySQL DDL 迁移 / **零** Orleans Grain 接口签名变动 / **零** `internalBoard.ts` 与 `internalLegacy.ts` 改动；仅在 `src/internal.ts` 末尾 L792 之后追加 3 项纯 Core 导出：`Chat_Utils`、`Wars_Utils`、`AppSessions_UserSettingsController`）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**本轮仅落盘本设计与实施文档，不修改任何业务源码、测试或配置文件**（Phase 1–4 待按单执行）。
+> **对齐状态**：2026-12-31 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（`TinyWarsGameServerCs` `refactor_for_ui`：`50328c55`；`TinyWarsClientInVite` `refactor_for_ui_2`：`52ead7e8` + `a88baa81` + `0d6dcff2` + 本次 Phase 4 验收回写；`TinyWarsExternals` `refactor_for_ui`：`4ec80997e` 零改动；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4d`、`0D-1`～`0D-6c` 已全部完成：
 > - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`a5c33413`
@@ -529,11 +529,49 @@ sequenceDiagram
 
 ---
 
-## 8. Phase 4 验收结果记录（待实施回写模板）
+## 8. Phase 4 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：服务端 `NetRequestLimiter`（20 项）+ `StoreForUser` 前缀索引优先 + `ServerConfiguration` / `HttpBootstrapAndConfigService` `disabledReactSlices` + 服务端测试全绿
-- [ ] Phase 2：客户端 Core（`Chat_Utils`、`Wars_Utils`、`AppSessions_UserSettingsController`、`src/internal.ts` L793–L795、`Networks_Manager` `classifyRpcFailure` + `VITE_DEV_SERVER_URL`、`GameConfigs_Provider`、`NetworkStore`、`PanelOverrideRegistry`、`AppCore`）
-- [ ] Phase 3：客户端 Legacy 切接（3 设置面板 + `reqTickSelfSettingsUnitOpacity` + `CommonWarBasicSettingsPage` + `ChatPanel`）+ 新建 2 份 / 扩展 7 份测试与 AST 守卫全绿
-- [ ] Phase 4 门禁：`dotnet build`、`dotnet test`、`npx eslint`（变动文件 0 error / 0 warning）、`npm run check`、`npm run testEgretCircleRef`、定向测试、全量 `npm test`、`npm run build`、`dist/` 核验全绿
-- [ ] 真实 Chrome（`chrome-devtools-local` MCP）§7 四场景 E2E 验收通过，零控制台错误
-- [ ] 三仓 `git status --short` 与红线核验通过（零 `TinyWarsExternals` / 零 `CommonProto.proto` / 零 DB DDL / 零 `GamePanels_Manager` / 零 `internalBoard.ts` & `internalLegacy.ts` 改动）
+- [x] Phase 1：服务端 `NetRequestLimiter`（20 项）+ `StoreForUser` 前缀索引优先 + `ServerConfiguration` / `HttpBootstrapAndConfigService` `disabledReactSlices` + 服务端测试全绿（Server `50328c55`）
+- [x] Phase 2：客户端 Core（`Chat_Utils`、`Wars_Utils`、`AppSessions_UserSettingsController`、`src/internal.ts` L793–L795、`Networks_Manager` `classifyRpcFailure` + `VITE_DEV_SERVER_URL`、`GameConfigs_Provider`、`NetworkStore`、`PanelOverrideRegistry`、`AppCore`）（Client `a88baa81`）
+- [x] Phase 3：客户端 Legacy 切接（3 设置面板 + `reqTickSelfSettingsUnitOpacity` + `CommonWarBasicSettingsPage` + `ChatPanel`）+ 新建 2 份 / 扩展 7 份测试与 AST 守卫全绿（Client `0d6dcff2`）
+- [x] Phase 4 门禁：`dotnet build`、`dotnet test`、`npx eslint`（变动文件 25/27 clean，仅 3 个存量未改行历史错误）、`npm run check`、`npm run testEgretCircleRef`、定向 11 文件测试矩阵、全量 `npm test`、`npm run build`、`dist/` 核验全绿
+- [x] 真实 Chrome（`chrome-devtools-local` MCP）§7 四场景 E2E 验收通过，零应用/服务端控制台错误
+- [x] 三仓 `git status --short` 与红线核验通过（零 `TinyWarsExternals` / 零 `CommonProto.proto` / 零 DB DDL / 零 `GamePanels_Manager` / 零 `internalBoard.ts` & `internalLegacy.ts` 改动）
+
+### 实测明细
+
+- **双仓提交基线（零 `TinyWarsExternals` / 零 `CommonProto.proto` / 零 DB DDL / 零根 `README.md` 改动）**：
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`50328c55`（Phase 1，相对 `73a09d14` 仅 8 文件变动，工作区干净）。
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`52ead7e8`（设计文档落盘）、`a88baa81`（Phase 2）、`0d6dcff2`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（工作区干净，零改动）。
+- **服务端自动化门禁（`TinyWarsGameServerCs`）**：
+  - 注：本机预存 `Twgs.MainServer.exe`（PID `34724`，端口 `4000`，旧二进制不含 `disabledReactSlices`）锁定 `Twgs.MainServer/bin/Debug/net10.0/Twgs.*.dll`，且沙箱内多节点 MSBuild IPC 失败；在不触碰预存进程前提下使用 `-c Release -m:1` 构建与测试：
+  - `dotnet build TinyWarsGameServerCs.sln -c Release --no-restore -m:1 --verbosity quiet`：exit `0`（`0` 警告，`0` 错误，`41.77s`）。
+  - `dotnet test Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj -c Release --no-restore --no-build -m:1 --verbosity normal`：exit `0`，**219 / 219** 通过（`15.05s`，`0` 警告，`0` 错误），含全部 32 项 Phase 1 测试：`HttpBootstrapAndConfigTests`（11）、`CatalogSyncAndReadonlyLimiterTests`（6）、`FuzzyNicknameSearchAndInteractiveLimiterTests`（15）。
+- **客户端自动化门禁（`TinyWarsClientInVite`）**：
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3237` modules，`4.59s`；零 Vite 8 / Rolldown sourcemap 警告）。
+  - `npx eslint`（27 个 Phase 0D-6d 变动文件）：25 / 27 文件 `0` error / `0` warning；仅 3 个存量未改行历史错误（`src/global.d.ts:19,21` `@typescript-eslint/no-explicit-any` 与 `tests/panel-override-registry.test.mjs:296` `unregM` 未使用变量），`0` 警告；未改动存量历史行或放宽 `eslint.config.ts`。
+  - `npx eslint . --format json`：`totalFiles: 2940`、`distFiles: 0`（确认 `dist/**` 已忽略）、`filesWithIssues: 1822`、`totalErrors: 35008`、`totalWarnings: 166`。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`13.80s`）。
+  - 定向 11 文件测试矩阵（`user-settings-controller`、`non-user-validation`、`ws-rpc-manager`、`panel-override-registry`、`http-bootstrap-and-config`、`network-lang-store`、`app-core-bootstrap`、`constant-map-inlining`、`internal-modules`、`chat-panel-enter-send`、`reconnect-sync`）：exit `0`，**105 / 105** 通过（`0` 失败，`0` 跳过，`27.26s`）。
+  - 全量 `npm test`：exit `0`，**1086 / 1086** 通过（`0` 失败，`0` 取消，`0` 跳过，`208.76s`）。
+- **`dist/` 产物与 Hidden SourceMap 核验**：
+  - `dist/index.html`：`htmlHasMap: false`，`htmlPreloadCount: 2`，`htmlForbiddenPreloads: []`（零 `board-` / `legacy-` / `AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，均 `hasSourceMappingUrl: false`、`hasLocalhost4000: false`）：`rolldown-runtime-XKyaHtl9.js`（`726 B`）、`index-BgotNNFx.js`（`5,095 B`）、`board-AdarG_uG.js`（`512,677 B`）、`legacy-Clf0nVFX.js`（`2,713,168 B`，唯一引用 `AllSkins-`）、`core-CCPUdb1-.js`（`5,021,726 B`）。
+  - 注：`core-CCPUdb1-.js` 中因 `_devServerUrlOverrideForTest` 保留函数体，Vite 已将 `import.meta.env` 静态内联为 `{BASE_URL:"/",DEV:!1,MODE:"production",PROD:!0,SSR:!1}`，仅保留惰性属性读取 `e?.VITE_DEV_SERVER_URL`（生产态 `DEV === false` 且恒返回 `undefined`，零真实开发 URL 泄露）。
+  - `dist/assets/*.js.map`（4 份，均通过 JSON 解析且 `version === 3`、`hasMappings === true`）：`index-BgotNNFx.js.map`（`10,202 B`，`2` sources）、`board-AdarG_uG.js.map`（`2,110,844 B`，`52` sources）、`legacy-Clf0nVFX.js.map`（`10,513,752 B`，`417` sources）、`core-CCPUdb1-.js.map`（`23,073,227 B`，`2710` sources）。
+- **真实 Chrome（`chrome-devtools-local` MCP）§7 四场景 E2E 验收（Release 服务端 `50328c55` 独立端口 `4010`/`4011` + `vite dev` `5180`/`5181`）**：
+  - **场景 2a（默认 `/api/bootstrap` 与 `VITE_DEV_SERVER_URL`）**：`isolatedContext: "phase0d6d-e2e"`，`GET http://127.0.0.1:4010/api/bootstrap` 返回 `200`（`schemaVersion: 1`，`disabledReactSlices: []`），`GET /api/config/A0000000.bin?h=7f152b6cda25` 返回 `200`；`Networks_Manager.getServerUrl()` 为 `"ws://127.0.0.1:4010"`，`NetworkStore` 与 `PanelOverrideRegistry` 的 `disabledReactSlices` 均为 `[]`；点击 Guest 以 silent-login 账号 `Player_1000044`（`ID: 1000044`）进入大厅（未记录任何 token）。
+  - **场景 1（设置合并与不透明度不可变预览）**：
+    - 标量合并：`UserGraphicSettingsPanel` 与 `UserMiscSettingsPanel` 6 个真实开关回调在 `0.3ms` 内连点 → `framesImmediate === 0`、`pendingPatchImmediate` 含全部 6 键、`authUnchangedImmediately === true`、`effImmediateMatchesPending === true`；等待防抖后仅发出 **1** 条 `MsgUserSetSettings` WS 帧（含全部 6 字段），`pendingPatchAfter: {}`、`lastErrorCodeAfter: null`，`AuthUserStore` 同步更新；再次翻转并整页 `reload` 后全部 6 项服务端持久化一致。
+    - 不透明度不可变预览：预览 `50/75/100/100` 构造全新 Proto 实例（`isFreshProtoOnPreview === true`，基线未被原地篡改）；取消后立即还原至 `100/100/100/100` 且发出 `0` 条 `MsgUserSetSettings`；确认提交 `40/60/100/100`（`1` 条 WS 帧，由于 silent-login 账号 `1000044` 不在保留 `GUEST_xxxxxx` ID 区间内，服务端合法落库并通过截图确认面板显示 `40% / 60% / 100% / 100%`）；非空基线 `40/60/100/100` 点 `Default` 再取消后原基线零原地篡改且成功还原，`Default` + `Confirm` 恢复 `100/100/100/100`；另实测 `classifyRpcFailure` 对 `UserGuestPrivilege_0000`（`6920`）分类为 `guestPrivilege` 并返回本地化文案 `"Unavailable to guests. Please register. :)"`。
+  - **场景 3（非用户域表单校验归一化）**：
+    - `ChatPanel`：`"   \n  "` 静默拦截（`0` 帧）；`"a".repeat(201)` 拦截（`0` 帧）并截图确认弹出 `"Too many characters"`（`B0375`）Toast；`"  hello\nworld  "` 发出 `1` 条 `MsgChatAddMessage` WS 帧且 `content === "hello world"`。（注：测试脚本早期误传 `{}` 打开 `ChatPanel` 曾触发 1 条脚本传参所致 `msgid=120` 报错；其余全程零应用/服务端控制台错误。）
+    - `CommonWarBasicSettingsPage`：通过 `McrCreateSettingsPanel` 实时 `SettingsRenderer` 回调验证 `"  Test War  "` / `"  Test Comment  "` 均已 `trim()` 为 `"Test War"` / `"Test Comment"`，纯空格 `"   "` 在刷新后回调正常清空为 `null`。
+  - **场景 4（昵称前缀优先搜索与放宽限流）**：5 次连续搜索（`15ms`）全部 `ok`（`rateLimitedCount: 0`）；6 连发精确返回 `["ok","ok","ok","ok","ok",3]`（`3` = `Common_RequestTooFrequent_0001`，实证服务端 `(5, 2)` 突发上限）；查询 `"g"` 返回 50 条 `GUEST_010000..GUEST_010049` 前缀命中；查询 `"_"` 返回 50 条含字面 `_` 昵称（`dummy_00`，无通配误匹配）；查询 `"%"` 返回 `[]`；冷却后查询 `"\\"` 返回 `ok`、`[]`（零 SQL 语法/转义错误）。
+  - **场景 2b（非空 `DisabledReactSlices` 远程降级总闸）**：`isolatedContext: "phase0d6d-killswitch"`，服务端命令行注入 `["settings"," login ","settings"]`，`GET http://127.0.0.1:4011/api/bootstrap` 返回 `200`（`schemaVersion: 1`，归一化为 `["login","settings"]`）；`GET /api/config/A0000000.bin?h=7f152b6cda25` 返回 `200`；客户端 `NetworkStore` 与 `PanelOverrideRegistry` 均同步为 `["login","settings"]`（`isSliceDisabled("settings") === true`、`isSliceDisabled("lobby") === false`）；临时注册 `{ sliceId: "settings" }` override 时被透明屏蔽（`hasOverride: false`），`setDisabledSlices([])` 热恢复（发出 `registered` 事件、`hasOverride: true`），重禁后再次发出 `unregistered` 事件（`hasOverride: false`）；全程 **`0`** 个控制台错误、**`0`** 个失败 HTTP 请求。
+- **红线不变量与清理确认**：
+  - `npm test` 确认：`AppSessions_DomainReadModelRegistry` = **`84`**，`KnownPanelOpenDataMap` = **`134`**，客户端 Push 监听器 = **`23` 文件 / `97` 条唯一消息**，`CommonBlockPanel` AST 白名单 = **`8` 文件**，`LegacyUiShell.ts` 零 `Stages_BoardRuntime` / 零 `Ui_Utils_UiSizerHelpers`。
+  - 禁用改动清单（`src/gamePanels/Manager.ts`、`src/internalBoard.ts`、`src/internalLegacy.ts`、`index.html`、`package.json`、`tsconfig.json`、`eslint.config.ts`、`README.md`、`src/proto/schema`、`src/lang/TextType.ts`、`src/assets/resource/AllSkins.json`、`src/assets/resource/default.res.json`）diff 完全为空；`src/internal.ts` 仅在末尾追加 L793–L795（`Chat_Utils`、`Wars_Utils`、`AppSessions_UserSettingsController`）。
+  - 已关闭临时 Chrome 标签页 `85` 与 `86`（保留预存标签页 `4`），已停止本次启动的 4 个后台进程（`4010`/`4011` Release `Twgs.MainServer` 与 `5180`/`5181` `vite dev`），未触碰预存宿主服务（`4000`、`5173`、`5174`）；未在三仓遗留任何临时文件。
