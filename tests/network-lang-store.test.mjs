@@ -72,6 +72,7 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   store.reset()
   const s0 = store.getSnapshot()
   assert.equal(Object.isFrozen(s0), true)
+  assert.equal(Object.isFrozen(s0.disabledReactSlices), true)
   assert.deepEqual(
     {
       status: s0.status,
@@ -87,6 +88,7 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       clientCompatibilityReason: s0.clientCompatibilityReason,
       requiredMinClientVersion: s0.requiredMinClientVersion,
       serverProtocolVersion: s0.serverProtocolVersion,
+      disabledReactSlices: Array.from(s0.disabledReactSlices),
       revision: s0.revision,
     },
     {
@@ -103,6 +105,7 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       clientCompatibilityReason: 'none',
       requiredMinClientVersion: null,
       serverProtocolVersion: null,
+      disabledReactSlices: [],
       revision: 0,
     },
   )
@@ -207,12 +210,24 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   assert.equal(sCompatCleared.serverProtocolVersion, null)
   assert.equal(seen.length, 6)
 
+  // disabledReactSlices deduplicates equal arrays (no revision bump), freezes copies, and clears to empty.
+  assert.equal(store.updateState({ disabledReactSlices: [] }), sCompatCleared)
+  const sDisabled = store.updateState({ disabledReactSlices: ['lobby', 'settings'] })
+  assert.equal(sDisabled.revision, 7)
+  assert.equal(Object.isFrozen(sDisabled.disabledReactSlices), true)
+  assert.deepEqual(Array.from(sDisabled.disabledReactSlices), ['lobby', 'settings'])
+  assert.equal(store.updateState({ disabledReactSlices: ['lobby', 'settings'] }), sDisabled)
+  const sDisabledCleared = store.updateState({ disabledReactSlices: [] })
+  assert.equal(sDisabledCleared.revision, 8)
+  assert.deepEqual(Array.from(sDisabledCleared.disabledReactSlices), [])
+  assert.equal(seen.length, 8)
+
   // Idempotent unsubscribe.
   unsub()
   unsub()
   const s3 = store.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
-  assert.equal(s3.revision, 7)
-  assert.equal(seen.length, 6)
+  assert.equal(s3.revision, 9)
+  assert.equal(seen.length, 8)
 
   // reset() restores initial snapshot and clears listeners.
   let calledAfterReset = false

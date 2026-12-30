@@ -20,8 +20,13 @@ export type PanelOverrideChangeEvent =
 
 export type PanelOverrideChangeListener = (event: PanelOverrideChangeEvent) => void;
 
+export interface PanelOverrideRegisterOptions {
+    readonly sliceId? : string;
+}
+
 export type PanelOverrideSnapshot = Readonly<{
     registeredPanelIds : readonly string[];
+    disabledSlices     : readonly string[];
     revision           : number;
 }>;
 
@@ -30,26 +35,98 @@ export type PanelOverrideSnapshotListener = (snapshot: PanelOverrideSnapshot) =>
 interface OverrideEntry {
     readonly token   : number;
     readonly handler : PanelOverrideHandler<unknown>;
+    readonly sliceId : string | null;
 }
 
-const _EMPTY_PANEL_IDS: readonly string[] = Object.freeze([]);
-const _overrideMap                        = new Map<string, OverrideEntry>();
-const _changeListeners                    = new Set<PanelOverrideChangeListener>();
-const _snapshotListeners                  = new Set<PanelOverrideSnapshotListener>();
-let _nextToken                            = 0;
-let _snapshotRevision                     = 0;
-let _snapshot: PanelOverrideSnapshot      = Object.freeze({
-    registeredPanelIds : _EMPTY_PANEL_IDS,
+const _EMPTY_STRING_LIST: readonly string[] = Object.freeze([]);
+const _overrideMap                          = new Map<string, OverrideEntry>();
+const _changeListeners                      = new Set<PanelOverrideChangeListener>();
+const _snapshotListeners                    = new Set<PanelOverrideSnapshotListener>();
+let _disabledSliceSet                       = new Set<string>();
+let _disabledSlices: readonly string[]      = _EMPTY_STRING_LIST;
+let _nextToken                              = 0;
+let _snapshotRevision                       = 0;
+let _snapshot: PanelOverrideSnapshot        = Object.freeze({
+    registeredPanelIds : _EMPTY_STRING_LIST,
+    disabledSlices     : _EMPTY_STRING_LIST,
     revision           : 0,
 });
 
+function _normalizeSliceId(raw: string | undefined): string | null {
+    if (typeof raw !== "string") {
+        return null;
+    }
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+}
+
+function _normalizeDisabledSlices(slices: readonly string[]): readonly string[] {
+    if (slices.length === 0) {
+        return _EMPTY_STRING_LIST;
+    }
+    const unique = new Set<string>();
+    for (const item of slices) {
+        if (typeof item !== "string") {
+            continue;
+        }
+        const trimmed = item.trim();
+        if (trimmed.length > 0) {
+            unique.add(trimmed);
+        }
+    }
+    return unique.size === 0
+        ? _EMPTY_STRING_LIST
+        : Object.freeze(Array.from(unique).sort());
+}
+
+function _areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+    if (a === b) {
+        return true;
+    }
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; ++i) {
+        if (a[i] !== b[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function _isPanelOrSliceDisabled(panelId: string, sliceId: string | null): boolean {
+    if (_disabledSliceSet.has("*")) {
+        return true;
+    }
+    if (_disabledSliceSet.has(panelId)) {
+        return true;
+    }
+    return (sliceId !== null) && _disabledSliceSet.has(sliceId);
+}
+
+function _isEntryActive(panelId: string, entry: OverrideEntry): boolean {
+    return !_isPanelOrSliceDisabled(panelId, entry.sliceId);
+}
+
+function _collectActivePanelIds(): string[] {
+    const activeIds: string[] = [];
+    for (const [panelId, entry] of _overrideMap.entries()) {
+        if (_isEntryActive(panelId, entry)) {
+            activeIds.push(panelId);
+        }
+    }
+    return activeIds;
+}
+
 function _syncSnapshot(): void {
-    const nextIds = _overrideMap.size === 0
-        ? _EMPTY_PANEL_IDS
-        : Object.freeze(Array.from(_overrideMap.keys()).sort());
+    const activeIds = _collectActivePanelIds();
+    const nextIds = activeIds.length === 0
+        ? _EMPTY_STRING_LIST
+        : Object.freeze(activeIds.sort());
     ++_snapshotRevision;
     _snapshot = Object.freeze({
         registeredPanelIds : nextIds,
+        disabledSlices     : _disabledSlices,
         revision           : _snapshotRevision,
     });
     for (const listener of Array.from(_snapshotListeners)) {
@@ -69,31 +146,38 @@ function _emitChange(event: PanelOverrideChangeEvent): void {
 }
 
 export function registerOverride<K extends UiBridges_PanelOpenDataMap.KnownPanelId>(
-    panelId : K,
-    handler : PanelOverrideHandler<UiBridges_PanelOpenDataMap.KnownPanelOpenDataMap[K]>,
+    panelId  : K,
+    handler  : PanelOverrideHandler<UiBridges_PanelOpenDataMap.KnownPanelOpenDataMap[K]>,
+    options? : PanelOverrideRegisterOptions,
 ): () => void;
 export function registerOverride<T = unknown, P extends string = string>(
-    panelId : P extends UiBridges_PanelOpenDataMap.KnownPanelId ? never : P,
-    handler : PanelOverrideHandler<T>,
+    panelId  : P extends UiBridges_PanelOpenDataMap.KnownPanelId ? never : P,
+    handler  : PanelOverrideHandler<T>,
+    options? : PanelOverrideRegisterOptions,
 ): () => void;
 export function registerOverride(
-    panelId : string,
-    handler : PanelOverrideHandler<never>,
+    panelId  : string,
+    handler  : PanelOverrideHandler<never>,
+    options? : PanelOverrideRegisterOptions,
 ): () => void {
     if (_overrideMap.has(panelId)) {
         throw new Error(`PanelOverrideRegistry.registerOverride() duplicate override for panelId: ${panelId}.`);
     }
 
     const token = ++_nextToken;
-    _overrideMap.set(panelId, {
+    const entry: OverrideEntry = {
         token   : token,
         handler : handler as PanelOverrideHandler<unknown>,
-    });
-    _syncSnapshot();
-    _emitChange({
-        type    : "registered",
-        panelId : panelId,
-    });
+        sliceId : _normalizeSliceId(options?.sliceId),
+    };
+    _overrideMap.set(panelId, entry);
+    if (_isEntryActive(panelId, entry)) {
+        _syncSnapshot();
+        _emitChange({
+            type    : "registered",
+            panelId : panelId,
+        });
+    }
 
     return () => {
         const current = _overrideMap.get(panelId);
@@ -101,39 +185,110 @@ export function registerOverride(
             return;
         }
 
+        const wasActive = _isEntryActive(panelId, current);
         _overrideMap.delete(panelId);
+        if (wasActive) {
+            _syncSnapshot();
+            _emitChange({
+                type    : "unregistered",
+                panelId : panelId,
+            });
+        }
+    };
+}
+
+export function unregisterOverride(panelId: AnyPanelId): boolean {
+    const current = _overrideMap.get(panelId);
+    if (current == null) {
+        return false;
+    }
+
+    const wasActive = _isEntryActive(panelId, current);
+    _overrideMap.delete(panelId);
+    if (wasActive) {
         _syncSnapshot();
         _emitChange({
             type    : "unregistered",
             panelId : panelId,
         });
-    };
-}
-
-export function unregisterOverride(panelId: AnyPanelId): boolean {
-    if (!_overrideMap.has(panelId)) {
-        return false;
     }
-
-    _overrideMap.delete(panelId);
-    _syncSnapshot();
-    _emitChange({
-        type    : "unregistered",
-        panelId : panelId,
-    });
     return true;
 }
 
+export function setDisabledSlices(slices: readonly string[]): boolean {
+    const nextSlices = _normalizeDisabledSlices(slices);
+    if (_areStringArraysEqual(_disabledSlices, nextSlices)) {
+        return false;
+    }
+
+    const wasActiveMap = new Map<string, boolean>();
+    for (const [panelId, entry] of _overrideMap.entries()) {
+        wasActiveMap.set(panelId, _isEntryActive(panelId, entry));
+    }
+
+    _disabledSlices = nextSlices;
+    _disabledSliceSet = new Set(nextSlices);
+
+    const transitionEvents: PanelOverrideChangeEvent[] = [];
+    for (const panelId of Array.from(_overrideMap.keys()).sort()) {
+        const entry = _overrideMap.get(panelId);
+        if (entry == null) {
+            continue;
+        }
+        const wasActive = wasActiveMap.get(panelId) === true;
+        const isActive = _isEntryActive(panelId, entry);
+        if (wasActive && (!isActive)) {
+            transitionEvents.push({
+                type    : "unregistered",
+                panelId : panelId,
+            });
+        } else if ((!wasActive) && isActive) {
+            transitionEvents.push({
+                type    : "registered",
+                panelId : panelId,
+            });
+        }
+    }
+
+    _syncSnapshot();
+    for (const event of transitionEvents) {
+        _emitChange(event);
+    }
+    return true;
+}
+
+export function getDisabledSlices(): readonly string[] {
+    return _disabledSlices;
+}
+
+export function isSliceDisabled(sliceId: string): boolean {
+    if (_disabledSliceSet.has("*")) {
+        return true;
+    }
+    const normalized = _normalizeSliceId(sliceId);
+    return (normalized !== null) && _disabledSliceSet.has(normalized);
+}
+
+export function isPanelOverrideDisabled(panelId: AnyPanelId): boolean {
+    const entry = _overrideMap.get(panelId);
+    return _isPanelOrSliceDisabled(panelId, entry?.sliceId ?? null);
+}
+
 export function getOverride(panelId: AnyPanelId): PanelOverrideHandler<unknown> | null {
-    return _overrideMap.get(panelId)?.handler ?? null;
+    const entry = _overrideMap.get(panelId);
+    if ((entry == null) || (!_isEntryActive(panelId, entry))) {
+        return null;
+    }
+    return entry.handler;
 }
 
 export function hasOverride(panelId: AnyPanelId): boolean {
-    return _overrideMap.has(panelId);
+    const entry = _overrideMap.get(panelId);
+    return (entry != null) && _isEntryActive(panelId, entry);
 }
 
 export function getRegisteredPanelIds(): string[] {
-    return Array.from(_overrideMap.keys());
+    return _collectActivePanelIds();
 }
 
 export function getSnapshot(): PanelOverrideSnapshot {
@@ -167,9 +322,11 @@ export function subscribeChange(listener: PanelOverrideChangeListener): () => vo
 }
 
 export function resetForTest(): void {
-    const hadEntries = _overrideMap.size > 0;
+    const hadSnapshotState = (_snapshot.registeredPanelIds.length > 0) || (_disabledSlices.length > 0);
     _overrideMap.clear();
-    if (hadEntries) {
+    _disabledSliceSet = new Set<string>();
+    _disabledSlices = _EMPTY_STRING_LIST;
+    if (hadSnapshotState) {
         _syncSnapshot();
     }
     _emitChange({ type : "reset" });

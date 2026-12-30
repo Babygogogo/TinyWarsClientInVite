@@ -25,6 +25,7 @@ export interface HttpBootstrapInfo {
     readonly configHashes        : Readonly<Record<string, string>>;
     readonly minClientVersion    : string;
     readonly protocolVersion     : number | null;
+    readonly disabledReactSlices : readonly string[];
 }
 
 export interface ClientCompatibilityResult {
@@ -50,13 +51,14 @@ export interface GameConfigsRuntimeAdapter {
     readonly now               : () => number;
 }
 
-const BOOTSTRAP_ENDPOINT_PATH  = "/api/bootstrap";
-const CONFIG_ENDPOINT_PREFIX   = "/api/config/";
-const CONFIG_ENDPOINT_SUFFIX   = ".bin";
-const BOOTSTRAP_TIMEOUT_MS     = 5_000;
-const CONFIG_FETCH_TIMEOUT_MS  = 10_000;
-const HASH_QUERY_PREFIX_LENGTH = 12;
-const CLIENT_VERSION_REGEX     = /^(\d+)\.(\d+)\.(\d+)$/;
+const BOOTSTRAP_ENDPOINT_PATH    = "/api/bootstrap";
+const CONFIG_ENDPOINT_PREFIX     = "/api/config/";
+const CONFIG_ENDPOINT_SUFFIX     = ".bin";
+const BOOTSTRAP_TIMEOUT_MS       = 5_000;
+const CONFIG_FETCH_TIMEOUT_MS    = 10_000;
+const HASH_QUERY_PREFIX_LENGTH   = 12;
+const CLIENT_VERSION_REGEX       = /^(\d+)\.(\d+)\.(\d+)$/;
+const _EMPTY_DISABLED_REACT_SLICES: readonly string[] = Object.freeze([]);
 
 const _defaultRuntimeAdapter: GameConfigsRuntimeAdapter = {
     getServerUrl : () => Networks_Manager.getServerUrl(),
@@ -241,6 +243,26 @@ function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
         protocolVersion = obj.protocolVersion;
     }
 
+    let disabledReactSlices: readonly string[] = _EMPTY_DISABLED_REACT_SLICES;
+    if (obj.disabledReactSlices !== undefined) {
+        if (!Array.isArray(obj.disabledReactSlices)) {
+            return null;
+        }
+        const uniqueSlices = new Set<string>();
+        for (const item of obj.disabledReactSlices) {
+            if (typeof item !== "string") {
+                return null;
+            }
+            const trimmed = item.trim();
+            if (trimmed.length > 0) {
+                uniqueSlices.add(trimmed);
+            }
+        }
+        disabledReactSlices = uniqueSlices.size === 0
+            ? _EMPTY_DISABLED_REACT_SLICES
+            : Object.freeze(Array.from(uniqueSlices).sort());
+    }
+
     return Object.freeze({
         schemaVersion       : 1,
         serverVersion       : obj.serverVersion,
@@ -249,6 +271,7 @@ function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
         configHashes        : Object.freeze(normalizedHashes),
         minClientVersion    : minClientVersion,
         protocolVersion     : protocolVersion,
+        disabledReactSlices : disabledReactSlices,
     });
 }
 

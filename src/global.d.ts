@@ -1,6 +1,10 @@
 import { type GameVersions_Constants } from "./internal.ts";
 
 declare global {
+    interface ImportMetaEnv {
+        readonly VITE_DEV_SERVER_URL? : string;
+    }
+
     interface Window {
         readonly CLIENT_VERSION             : string;
         readonly GAME_VERSION               : GameVersions_Constants.TypeName;

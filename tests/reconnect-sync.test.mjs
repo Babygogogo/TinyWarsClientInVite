@@ -277,6 +277,14 @@ function createReconnectAppCoreHarness() {
     AppSessions_AuthUserStore: { reset: () => {} },
     AppSessions_LocalSettingsStore: { reset: () => {} },
     AppSessions_LocalSettingsController: { resetForTest: () => {} },
+    AppSessions_UserSettingsController: {
+      handleNetworkDisconnected: () => {},
+      handleUserLogout: () => {},
+      resetForTest: () => {},
+    },
+    UiBridges_PanelOverrideRegistry: {
+      setDisabledSlices: () => false,
+    },
     AppSessions_DomainReadModelRegistry: {
       handleNetworkDisconnected: () => { calls.push('Registry.handleNetworkDisconnected') },
       handleReconnected: () => { calls.push('Registry.handleReconnected') },

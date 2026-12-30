@@ -267,6 +267,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   assert.equal(Object.isFrozen(initial.registeredPanelIds), true)
   assert.deepEqual(toPlain(initial), {
     registeredPanelIds: [],
+    disabledSlices: [],
     revision: 0,
   })
 
@@ -299,6 +300,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   assert.equal(Object.isFrozen(sortedSnap.registeredPanelIds), true)
   assert.deepEqual(toPlain(sortedSnap), {
     registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    disabledSlices: [],
     revision: 3,
   })
 
@@ -323,6 +325,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   unregA1()
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelM', 'PanelZ'],
+    disabledSlices: [],
     revision: 4,
   })
 
@@ -331,6 +334,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const snapAfterReadd = registry.getSnapshot()
   assert.deepEqual(toPlain(snapAfterReadd), {
     registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    disabledSlices: [],
     revision: 5,
   })
   const snapCountBeforeStale = snapEvents.length
@@ -342,6 +346,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   assert.equal(registry.unregisterOverride('PanelM'), true)
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelA', 'PanelZ'],
+    disabledSlices: [],
     revision: 6,
   })
 
@@ -350,8 +355,10 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const afterResetNonEmpty = registry.getSnapshot()
   assert.equal(Object.isFrozen(afterResetNonEmpty), true)
   assert.equal(Object.isFrozen(afterResetNonEmpty.registeredPanelIds), true)
+  assert.equal(Object.isFrozen(afterResetNonEmpty.disabledSlices), true)
   assert.deepEqual(toPlain(afterResetNonEmpty), {
     registeredPanelIds: [],
+    disabledSlices: [],
     revision: 7,
   })
 
@@ -368,6 +375,7 @@ test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChang
   const unregAfterReset = registry.registerOverride('PanelB', h2)
   assert.deepEqual(toPlain(registry.getSnapshot()), {
     registeredPanelIds: ['PanelB'],
+    disabledSlices: [],
     revision: 8,
   })
   assert.deepEqual(snapEvents.at(-1), ['inner', 8, ['PanelB']])
@@ -1190,5 +1198,105 @@ test('PanelOverrideRegistry integrates end-to-end with NavigationOverlayCoordina
     registry.resetForTest()
     surfaceBridge.resetForTest()
     internal.AppSessions_BlockStore.resetForTest()
+  }
+})
+
+test('PanelOverrideRegistry disabledSlices transparently hides sliceId/panelId/wildcard overrides, hot-restores without re-registering, and closes running override in GamePanels_Manager', async () => {
+  const { registry, manager, createFakePanelClass } = createIsolatedHarness()
+  const changeEvents = []
+  const unsub = registry.subscribeChange(event => changeEvents.push([event.type, event.panelId ?? null]))
+
+  const settingsHandler = { open: async () => {}, close: async () => {} }
+  const lobbyHandler = { open: async () => {}, close: async () => {} }
+  const settingsCfg = {
+    panelId: 'SettingsPanel',
+    cls: createFakePanelClass(),
+    skinName: 'SettingsPanel.exml',
+    layer: 5,
+    needCache: false,
+  }
+
+  try {
+    const unregSettings = registry.registerOverride('SettingsPanel', settingsHandler, { sliceId: 'settings' })
+    registry.registerOverride('LobbyPanel', lobbyHandler, { sliceId: 'lobby' })
+    assert.deepEqual(Array.from(registry.getRegisteredPanelIds()).sort(), ['LobbyPanel', 'SettingsPanel'])
+
+    // Open overridden panel first.
+    await manager.openPanel(settingsCfg, {})
+    assert.equal(manager.checkIsPanelOpen(settingsCfg), true)
+
+    // No-op empty setDisabledSlices returns false.
+    assert.equal(registry.setDisabledSlices([]), false)
+
+    // Disabling "settings" hides SettingsPanel transparently, emits unregistered, and closes running override.
+    changeEvents.length = 0
+    assert.equal(registry.setDisabledSlices(['  settings  ', 'settings', '']), true)
+    await flushMicrotasks()
+    assert.deepEqual(Array.from(registry.getDisabledSlices()), ['settings'])
+    assert.equal(registry.isSliceDisabled('settings'), true)
+    assert.equal(registry.isSliceDisabled('lobby'), false)
+    assert.equal(registry.isPanelOverrideDisabled('SettingsPanel'), true)
+    assert.equal(registry.isPanelOverrideDisabled('LobbyPanel'), false)
+    assert.equal(registry.hasOverride('SettingsPanel'), false)
+    assert.equal(registry.getOverride('SettingsPanel'), null)
+    assert.deepEqual(Array.from(registry.getRegisteredPanelIds()), ['LobbyPanel'])
+    assert.deepEqual(Array.from(registry.getSnapshot().disabledSlices), ['settings'])
+    assert.deepEqual(changeEvents, [['unregistered', 'SettingsPanel']])
+    assert.equal(manager.checkIsPanelOpen(settingsCfg), false)
+
+    // Duplicate registration still rejects even while hidden.
+    assert.throws(
+      () => registry.registerOverride('SettingsPanel', settingsHandler, { sliceId: 'settings' }),
+      /duplicate override for panelId: SettingsPanel/,
+    )
+
+    // Equivalent list is a no-op.
+    assert.equal(registry.setDisabledSlices(['settings']), false)
+
+    // Disabling by panelId hides LobbyPanel.
+    changeEvents.length = 0
+    assert.equal(registry.setDisabledSlices(['LobbyPanel', 'settings']), true)
+    assert.equal(registry.hasOverride('LobbyPanel'), false)
+    assert.deepEqual(Array.from(registry.getRegisteredPanelIds()), [])
+    assert.deepEqual(changeEvents, [['unregistered', 'LobbyPanel']])
+
+    // Wildcard "*" disables everything including newly registered entries.
+    changeEvents.length = 0
+    assert.equal(registry.setDisabledSlices(['*']), true)
+    assert.equal(registry.isSliceDisabled('anything'), true)
+    assert.equal(registry.isPanelOverrideDisabled('UnknownPanel'), true)
+    assert.equal(changeEvents.length, 0)
+    const unregExtra = registry.registerOverride('ExtraPanel', lobbyHandler, { sliceId: 'extra' })
+    assert.equal(registry.hasOverride('ExtraPanel'), false)
+    assert.equal(changeEvents.length, 0)
+
+    // Clearing disabled slices hot-restores all retained entries without re-registering.
+    changeEvents.length = 0
+    assert.equal(registry.setDisabledSlices([]), true)
+    assert.deepEqual(Array.from(registry.getRegisteredPanelIds()).sort(), ['ExtraPanel', 'LobbyPanel', 'SettingsPanel'])
+    assert.equal(registry.getOverride('SettingsPanel'), settingsHandler)
+    assert.deepEqual(changeEvents, [
+      ['registered', 'ExtraPanel'],
+      ['registered', 'LobbyPanel'],
+      ['registered', 'SettingsPanel'],
+    ])
+
+    // Unregistering while disabled deletes entry silently.
+    assert.equal(registry.setDisabledSlices(['settings']), true)
+    changeEvents.length = 0
+    unregSettings()
+    assert.equal(changeEvents.length, 0)
+    assert.equal(registry.setDisabledSlices([]), true)
+    assert.deepEqual(Array.from(registry.getRegisteredPanelIds()).sort(), ['ExtraPanel', 'LobbyPanel'])
+
+    unregExtra()
+    registry.setDisabledSlices(['settings'])
+    const revBeforeReset = registry.getSnapshot().revision
+    registry.resetForTest()
+    assert.deepEqual(Array.from(registry.getDisabledSlices()), [])
+    assert.equal(registry.getSnapshot().revision, revBeforeReset + 1)
+  } finally {
+    unsub()
+    registry.resetForTest()
   }
 })

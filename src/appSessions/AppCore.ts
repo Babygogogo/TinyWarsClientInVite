@@ -17,6 +17,7 @@ import {
     AppSessions_NetworkStore,
     AppSessions_SessionDraftStore,
     AppSessions_UnloadGuard,
+    AppSessions_UserSettingsController,
     AppSessions_WarHudStore,
     AppSessions_WarInputController,
     AppSessions_WarSessionController,
@@ -84,6 +85,7 @@ import {
     Timer_TimerProxy,
     UiBridges_AppUiBridge,
     UiBridges_CanvasSurfaceBridge,
+    UiBridges_PanelOverrideRegistry,
     Urls_Utils,
     Users_Model,
     Users_Proxy,
@@ -591,6 +593,7 @@ export function resetForTest(): void {
     AppSessions_AuthController.resetForTest();
     AppSessions_LocalSettingsStore.reset();
     AppSessions_LocalSettingsController.resetForTest();
+    AppSessions_UserSettingsController.resetForTest();
     AppSessions_SessionDraftStore.resetForTest();
     AppSessions_BlockStore.resetForTest();
     AppSessions_NavigationStore.resetForTest();
@@ -602,6 +605,7 @@ export function resetForTest(): void {
     Timer_TimerModel.resetForTest?.();
     ++_bootstrapGeneration;
     GameConfigs_Provider.resetForTest?.();
+    UiBridges_PanelOverrideRegistry.setDisabledSlices([]);
     AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 
@@ -645,11 +649,19 @@ function _showClientUpdateConfirm(reason: AppSessions_NetworkStore.ClientCompati
 }
 
 function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void {
+    const disabledReactSlices = Array.isArray(info.disabledReactSlices)
+        ? info.disabledReactSlices
+        : [];
+    UiBridges_PanelOverrideRegistry.setDisabledSlices(disabledReactSlices);
+
     const compatibility = GameConfigs_Provider.evaluateBootstrapCompatibility?.(
         info,
         Helpers_AppEnv.getClientVersion(),
     );
     if (compatibility == null) {
+        AppSessions_NetworkStore.updateState({
+            disabledReactSlices : disabledReactSlices,
+        });
         return;
     }
 
@@ -658,6 +670,7 @@ function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void
         clientCompatibilityReason : compatibility.reason,
         requiredMinClientVersion  : compatibility.requiredMinClientVersion,
         serverProtocolVersion     : compatibility.serverProtocolVersion,
+        disabledReactSlices       : disabledReactSlices,
     });
 
     if (compatibility.status === "updateRecommended") {
@@ -1077,6 +1090,7 @@ function _onNotifyNetworkConnected(): void {
 
 function _onNotifyNetworkDisconnected(): void {
     AppSessions_DomainReadModelRegistry.handleNetworkDisconnected();
+    AppSessions_UserSettingsController.handleNetworkDisconnected();
 }
 
 function _onMsgCommonServerDisconnect(): void {
@@ -1208,6 +1222,7 @@ function _resetToLogin(): void {
     _hasOnceWentToLobby = false;
     Users_Model.updateOnMsgUserLogout();
     AppSessions_DomainReadModelRegistry.handleUserLogout();
+    AppSessions_UserSettingsController.handleUserLogout();
     RogueLike_Mains_Provider.resetUserSaveCache();
     Helpers_GameFlow.gotoLogin();
 }

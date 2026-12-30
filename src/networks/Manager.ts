@@ -3,6 +3,7 @@ import {
     GameVersions_Utils,
     Helpers_AppEnv,
     Helpers_Misc,
+    Lang_Utils,
     Logger,
     Networks_MessageCodes,
     Networks_WebsocketConnection,
@@ -20,6 +21,37 @@ import {
 const RECONNECT_INITIAL_DELAY_MS  = 1000;
 const RECONNECT_MAX_DELAY_MS      = 8000;
 const DEFAULT_RPC_TIMEOUT_MS      = 15_000;
+const DEV_WS_URL_REGEX            = /^wss?:\/\/\S+$/i;
+
+export interface DevServerUrlOverrideForTest {
+    readonly isViteDev? : boolean;
+    readonly url?       : string | null;
+}
+
+let _devServerUrlOverrideForTest: DevServerUrlOverrideForTest | null = null;
+
+export function setDevServerUrlOverrideForTest(override: DevServerUrlOverrideForTest | null): void {
+    _devServerUrlOverrideForTest = override === null ? null : { ...override };
+}
+
+function _resolveDevServerUrlOverride(): string | null {
+    const env = (import.meta as { readonly env?: { readonly DEV?: unknown; readonly VITE_DEV_SERVER_URL?: unknown } }).env;
+    const isViteDev = (_devServerUrlOverrideForTest !== null) && (_devServerUrlOverrideForTest.isViteDev !== undefined)
+        ? _devServerUrlOverrideForTest.isViteDev
+        : (env?.DEV === true);
+    if ((!isViteDev) || (!Helpers_AppEnv.isDevelopClient())) {
+        return null;
+    }
+
+    const rawUrl = (_devServerUrlOverrideForTest !== null) && (_devServerUrlOverrideForTest.url !== undefined)
+        ? _devServerUrlOverrideForTest.url
+        : env?.VITE_DEV_SERVER_URL;
+    if (typeof rawUrl !== "string") {
+        return null;
+    }
+    const trimmed = rawUrl.trim();
+    return DEV_WS_URL_REGEX.test(trimmed) ? trimmed : null;
+}
 
 // 此函数严格来说不应该放在这里，但目前放在这里比较方便
 export function checkAndOverrideGameVersion(): void {
@@ -28,8 +60,7 @@ export function checkAndOverrideGameVersion(): void {
     }
 }
 function getFullUrl(): string {
-    return GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
-    // return "ws://localhost:4000";
+    return _resolveDevServerUrlOverride() ?? GameVersions_Utils.getCurrentGameEssentialConfig()?.serverUrl;
 }
 export function getServerUrl(): string {
     return getFullUrl();
@@ -52,6 +83,154 @@ export type RpcFailureReason =
     | "timeout"
     | "protocolError"
     | "aborted";
+
+export type RpcErrorCategory =
+    | "aborted"
+    | "networkTransient"
+    | "rateLimited"
+    | "authRequired"
+    | "guestPrivilege"
+    | "serverRejected"
+    | "protocolError";
+
+export type ClassifiedRpcFailure = Readonly<{
+    category             : RpcErrorCategory;
+    reason               : RpcFailureReason;
+    errorCode            : Utils_ServerErrorCode.ServerErrorCode | null;
+    isRetryable          : boolean;
+    shouldIgnoreSilently : boolean;
+    localizedMessage     : string;
+}>;
+
+export type RpcFailureInput =
+    | { readonly ok?: false; readonly reason: "serverError"; readonly errorCode?: Utils_ServerErrorCode.ServerErrorCode | null }
+    | { readonly ok?: false; readonly reason: Exclude<RpcFailureReason, "serverError">; readonly errorCode?: undefined };
+
+function _safeGetLocalizedErrorText(errorCode: Utils_ServerErrorCode.ServerErrorCode): string {
+    try {
+        return Lang_Utils.getErrorText(errorCode);
+    } catch {
+        return "";
+    }
+}
+
+export function classifyRpcFailure(failure: RpcFailureInput): ClassifiedRpcFailure {
+    if (failure.reason === "aborted") {
+        return Object.freeze({
+            category             : "aborted",
+            reason               : "aborted",
+            errorCode            : null,
+            isRetryable          : false,
+            shouldIgnoreSilently : true,
+            localizedMessage     : "",
+        });
+    }
+
+    if (
+        (failure.reason === "notConnected")
+        || (failure.reason === "disconnected")
+        || (failure.reason === "timeout")
+    ) {
+        return Object.freeze({
+            category             : "networkTransient",
+            reason               : failure.reason,
+            errorCode            : null,
+            isRetryable          : true,
+            shouldIgnoreSilently : false,
+            localizedMessage     : "",
+        });
+    }
+
+    if (failure.reason === "protocolError") {
+        return Object.freeze({
+            category             : "protocolError",
+            reason               : "protocolError",
+            errorCode            : null,
+            isRetryable          : false,
+            shouldIgnoreSilently : false,
+            localizedMessage     : "",
+        });
+    }
+
+    const errorCode = failure.errorCode ?? null;
+    const localizedMessage = errorCode !== null ? _safeGetLocalizedErrorText(errorCode) : "";
+    switch (errorCode) {
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0002:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0003:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0004:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0005:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0006:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0007:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0008:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0009:
+            return Object.freeze({
+                category             : "rateLimited",
+                reason               : "serverError",
+                errorCode            : errorCode,
+                isRetryable          : true,
+                shouldIgnoreSilently : false,
+                localizedMessage     : localizedMessage,
+            });
+
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0001:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0002:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0003:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0004:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0005:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0006:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0007:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0008:
+        case Utils_ServerErrorCode.ServerErrorCode.Common_UserNotLoggedIn_0009:
+        case Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0002:
+        case Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserLoginBySessionToken_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001:
+        case Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002:
+        case Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003:
+        case Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserLogin_0001:
+            return Object.freeze({
+                category             : "authRequired",
+                reason               : "serverError",
+                errorCode            : errorCode,
+                isRetryable          : false,
+                shouldIgnoreSilently : false,
+                localizedMessage     : localizedMessage,
+            });
+
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0000:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0001:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0002:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0003:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0004:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0005:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0006:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0007:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0008:
+        case Utils_ServerErrorCode.ServerErrorCode.UserGuestPrivilege_0009:
+            return Object.freeze({
+                category             : "guestPrivilege",
+                reason               : "serverError",
+                errorCode            : errorCode,
+                isRetryable          : false,
+                shouldIgnoreSilently : false,
+                localizedMessage     : localizedMessage,
+            });
+
+        default:
+            return Object.freeze({
+                category             : "serverRejected",
+                reason               : "serverError",
+                errorCode            : errorCode,
+                isRetryable          : false,
+                shouldIgnoreSilently : false,
+                localizedMessage     : localizedMessage,
+            });
+    }
+}
 
 export type RpcResult<T> =
     | { readonly ok: true; readonly data: T }

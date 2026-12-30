@@ -790,3 +790,6 @@ export * as BaseWar_Model_BwHudHelpers from "./baseWar/model/BwHudHelpers.ts";
 export * as AppSessions_WarHudStore from "./appSessions/WarHudStore.ts";
 export * as AppSessions_MeEditorStore from "./appSessions/MeEditorStore.ts";
 export * as AppSessions_UnloadGuard from "./appSessions/UnloadGuard.ts";
+export * as Chat_Utils from "./chat/Utils.ts";
+export * as Wars_Utils from "./wars/Utils.ts";
+export * as AppSessions_UserSettingsController from "./appSessions/UserSettingsController.ts";

@@ -869,3 +869,154 @@ test('mergeRpcRequestOptions() preserves defaults reference when overrides is om
     { timeoutMs: 60_000, silentErrorToast: true, signal: sig },
   )
 })
+
+test('classifyRpcFailure() classifies all 7 RPC failure categories and handles localizedMessage fallback', async () => {
+  const env = await createRpcEnv()
+  const { classifyRpcFailure } = env.manager
+  const { ServerErrorCode } = env
+
+  // 1. aborted
+  assert.deepEqual({ ...classifyRpcFailure({ reason: 'aborted' }) }, {
+    category: 'aborted',
+    reason: 'aborted',
+    errorCode: null,
+    isRetryable: false,
+    shouldIgnoreSilently: true,
+    localizedMessage: '',
+  })
+
+  // 2. networkTransient
+  for (const reason of ['notConnected', 'disconnected', 'timeout']) {
+    assert.deepEqual({ ...classifyRpcFailure({ reason }) }, {
+      category: 'networkTransient',
+      reason,
+      errorCode: null,
+      isRetryable: true,
+      shouldIgnoreSilently: false,
+      localizedMessage: '',
+    })
+  }
+
+  // 3. protocolError
+  assert.deepEqual({ ...classifyRpcFailure({ reason: 'protocolError' }) }, {
+    category: 'protocolError',
+    reason: 'protocolError',
+    errorCode: null,
+    isRetryable: false,
+    shouldIgnoreSilently: false,
+    localizedMessage: '',
+  })
+
+  // 4. rateLimited (0000..0009) — without CommonText loaded, localizedMessage falls back to "".
+  for (let i = 0; i <= 9; ++i) {
+    const code = ServerErrorCode[`Common_RequestTooFrequent_000${i}`]
+    const res = classifyRpcFailure({ reason: 'serverError', errorCode: code })
+    assert.equal(Object.isFrozen(res), true)
+    assert.equal(res.category, 'rateLimited')
+    assert.equal(res.isRetryable, true)
+    assert.equal(res.shouldIgnoreSilently, false)
+    assert.equal(res.errorCode, code)
+    assert.equal(res.localizedMessage, '')
+  }
+
+  // 5. authRequired
+  const authCodes = [
+    ...Array.from({ length: 10 }, (_, i) => ServerErrorCode[`Common_UserNotLoggedIn_000${i}`]),
+    ServerErrorCode.ExeUserLoginBySessionToken_0000,
+    ServerErrorCode.ExeUserLoginBySessionToken_0002,
+    ServerErrorCode.GrainUser_ExeUserLoginBySessionToken_0000,
+    ServerErrorCode.ExeUserSilentLogin_0001,
+    ServerErrorCode.ExeUserSilentLogin_0002,
+    ServerErrorCode.ExeUserSilentLogin_0003,
+    ServerErrorCode.GrainUser_ExeUserSilentLogin_0000,
+    ServerErrorCode.GrainUser_ExeUserLogin_0001,
+  ]
+  for (const code of authCodes) {
+    const res = classifyRpcFailure({ reason: 'serverError', errorCode: code })
+    assert.equal(res.category, 'authRequired')
+    assert.equal(res.isRetryable, false)
+    assert.equal(res.errorCode, code)
+  }
+
+  // 6. guestPrivilege (0000..0009)
+  for (let i = 0; i <= 9; ++i) {
+    const code = ServerErrorCode[`UserGuestPrivilege_000${i}`]
+    const res = classifyRpcFailure({ reason: 'serverError', errorCode: code })
+    assert.equal(res.category, 'guestPrivilege')
+    assert.equal(res.isRetryable, false)
+    assert.equal(res.errorCode, code)
+  }
+
+  // 7. serverRejected fallback when CommonText is unavailable
+  const otherRes = classifyRpcFailure({
+    reason: 'serverError',
+    errorCode: ServerErrorCode.MsgUserSetSettings0000,
+  })
+  assert.deepEqual({ ...otherRes }, {
+    category: 'serverRejected',
+    reason: 'serverError',
+    errorCode: ServerErrorCode.MsgUserSetSettings0000,
+    isRetryable: false,
+    shouldIgnoreSilently: false,
+    localizedMessage: '',
+  })
+
+  // 8. When CommonText is initialized, localizedMessage matches Lang_Utils.getErrorText(code).
+  const loadWithLang = await loadInternalModules({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    }),
+  })
+  const managerWithLang = await loadWithLang(path.join(srcDir, 'networks', 'Manager.ts'))
+  const langCommonText = await loadWithLang(path.join(srcDir, 'lang', 'CommonText.ts'))
+  const langUtils = await loadWithLang(path.join(srcDir, 'lang', 'Utils.ts'))
+  const { TextType } = await loadWithLang(path.join(srcDir, 'lang', 'TextType.ts'))
+  const { ServerErrorCode: SrvCodes } = await loadWithLang(path.join(srcDir, 'utils', 'ServerErrorCode.ts'))
+  langCommonText.CommonText[TextType.A0153] = ['Unknown Error', 'Unknown Error', 'Error']
+  langCommonText.CommonText[TextType.B0452] = ['Error', 'Error', 'Error']
+  langUtils.setCurrentLanguageType(0)
+  const expectedMsg = langUtils.getErrorText(SrvCodes.Common_RequestTooFrequent_0000)
+  assert.ok(expectedMsg.length > 0)
+  assert.equal(
+    managerWithLang.classifyRpcFailure({
+      reason: 'serverError',
+      errorCode: SrvCodes.Common_RequestTooFrequent_0000,
+    }).localizedMessage,
+    expectedMsg,
+  )
+})
+
+test('getServerUrl() applies VITE_DEV_SERVER_URL only when isViteDev && isDevelopClient() and URL is ws(s)://', async () => {
+  const env = await createRpcEnv({ devLog: false })
+  const appEnv = await env.load(path.join(srcDir, 'helpers', 'AppEnv.ts'))
+  const gameVersionsUtils = await env.load(path.join(srcDir, 'gameVersions', 'Utils.ts'))
+  const defaultUrl = gameVersionsUtils.getCurrentGameEssentialConfig().serverUrl
+
+  try {
+    // Non-develop client ignores override even when isViteDev=true.
+    env.manager.setDevServerUrlOverrideForTest({ isViteDev: true, url: 'ws://localhost:4000' })
+    assert.equal(env.manager.getServerUrl(), defaultUrl)
+
+    // Develop client with isViteDev=false ignores override.
+    appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
+    env.manager.setDevServerUrlOverrideForTest({ isViteDev: false, url: 'ws://localhost:4000' })
+    assert.equal(env.manager.getServerUrl(), defaultUrl)
+
+    // Develop client with isViteDev=true accepts valid ws:// and wss:// URLs (trimmed).
+    env.manager.setDevServerUrlOverrideForTest({ isViteDev: true, url: '  ws://127.0.0.1:4000  ' })
+    assert.equal(env.manager.getServerUrl(), 'ws://127.0.0.1:4000')
+    env.manager.setDevServerUrlOverrideForTest({ isViteDev: true, url: 'wss://dev.example.com/ws' })
+    assert.equal(env.manager.getServerUrl(), 'wss://dev.example.com/ws')
+
+    // Invalid URLs fall back to default serverUrl.
+    for (const invalid of ['', '   ', 'http://localhost:4000', 'ftp://localhost:4000', 'ws://has space', null]) {
+      env.manager.setDevServerUrlOverrideForTest({ isViteDev: true, url: invalid })
+      assert.equal(env.manager.getServerUrl(), defaultUrl, `Expected fallback for ${String(invalid)}`)
+    }
+  } finally {
+    env.manager.setDevServerUrlOverrideForTest(null)
+    appEnv.resetForTest()
+  }
+})

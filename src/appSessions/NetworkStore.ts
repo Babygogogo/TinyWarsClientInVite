@@ -42,12 +42,15 @@ export type NetworkSnapshot = Readonly<{
     clientCompatibilityReason : ClientCompatibilityReason;
     requiredMinClientVersion  : string | null;
     serverProtocolVersion     : number | null;
+    disabledReactSlices       : readonly string[];
     revision                  : number;
 }>;
 
 export type NetworkStatePatch = Partial<Omit<NetworkSnapshot, "revision">>;
 
 export type NetworkListener = AuxiliaryTypes_ExternalStore.StoreListener<NetworkSnapshot>;
+
+const _EMPTY_DISABLED_REACT_SLICES: readonly string[] = Object.freeze([]);
 
 const _INITIAL_SNAPSHOT: NetworkSnapshot = Object.freeze({
     status                    : "idle",
@@ -63,8 +66,24 @@ const _INITIAL_SNAPSHOT: NetworkSnapshot = Object.freeze({
     clientCompatibilityReason : "none",
     requiredMinClientVersion  : null,
     serverProtocolVersion     : null,
+    disabledReactSlices       : _EMPTY_DISABLED_REACT_SLICES,
     revision                  : 0,
 });
+
+function _areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+    if (a === b) {
+        return true;
+    }
+    if (a.length !== b.length) {
+        return false;
+    }
+    for (let i = 0; i < a.length; ++i) {
+        if (!Object.is(a[i], b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
 
 const _store = AuxiliaryTypes_ExternalStore.createExternalStore<NetworkSnapshot>(_INITIAL_SNAPSHOT);
 
@@ -91,6 +110,13 @@ export function updateState(patch: NetworkStatePatch): NetworkSnapshot {
         const clientCompatibilityReason = patch.clientCompatibilityReason !== undefined ? patch.clientCompatibilityReason : prev.clientCompatibilityReason;
         const requiredMinClientVersion  = patch.requiredMinClientVersion !== undefined ? patch.requiredMinClientVersion : prev.requiredMinClientVersion;
         const serverProtocolVersion     = patch.serverProtocolVersion !== undefined ? patch.serverProtocolVersion : prev.serverProtocolVersion;
+        const disabledReactSlices       = patch.disabledReactSlices === undefined
+            ? prev.disabledReactSlices
+            : (_areStringArraysEqual(prev.disabledReactSlices, patch.disabledReactSlices)
+                ? prev.disabledReactSlices
+                : (patch.disabledReactSlices.length === 0
+                    ? _EMPTY_DISABLED_REACT_SLICES
+                    : Object.freeze([...patch.disabledReactSlices])));
 
         if (
             Object.is(status, prev.status)
@@ -106,6 +132,7 @@ export function updateState(patch: NetworkStatePatch): NetworkSnapshot {
             && Object.is(clientCompatibilityReason, prev.clientCompatibilityReason)
             && Object.is(requiredMinClientVersion, prev.requiredMinClientVersion)
             && Object.is(serverProtocolVersion, prev.serverProtocolVersion)
+            && Object.is(disabledReactSlices, prev.disabledReactSlices)
         ) {
             return prev;
         }
@@ -124,6 +151,7 @@ export function updateState(patch: NetworkStatePatch): NetworkSnapshot {
             clientCompatibilityReason : clientCompatibilityReason,
             requiredMinClientVersion  : requiredMinClientVersion,
             serverProtocolVersion     : serverProtocolVersion,
+            disabledReactSlices       : disabledReactSlices,
             revision                  : prev.revision + 1,
         });
     });

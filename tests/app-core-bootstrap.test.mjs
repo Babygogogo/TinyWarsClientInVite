@@ -53,6 +53,8 @@ function createIsolatedAppCore(options = {}) {
   let authUserStoreResetCalls = 0
   let localSettingsStoreResetCalls = 0
   let localSettingsControllerResetCalls = 0
+  let userSettingsControllerResetCalls = 0
+  const panelOverrideDisabledSlicesHistory = []
   let lobbyBadgeGatewayResetCalls = 0
   let lobbyBadgeControllerResetCalls = 0
   let chatGatewayResetCalls = 0
@@ -529,6 +531,25 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_LocalSettingsController.resetForTest')
       },
     },
+    AppSessions_UserSettingsController: {
+      handleNetworkDisconnected: () => {
+        events.push('AppSessions_UserSettingsController.handleNetworkDisconnected')
+      },
+      handleUserLogout: () => {
+        events.push('AppSessions_UserSettingsController.handleUserLogout')
+      },
+      resetForTest: () => {
+        ++userSettingsControllerResetCalls
+        events.push('AppSessions_UserSettingsController.resetForTest')
+      },
+    },
+    UiBridges_PanelOverrideRegistry: {
+      setDisabledSlices: slices => {
+        panelOverrideDisabledSlicesHistory.push(Array.from(slices))
+        events.push('UiBridges_PanelOverrideRegistry.setDisabledSlices')
+        return true
+      },
+    },
     AppSessions_DomainReadModelRegistry: {
       handleNetworkDisconnected: () => {
         ++registryDisconnectCalls
@@ -698,6 +719,8 @@ function createIsolatedAppCore(options = {}) {
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
     getLocalSettingsControllerResetCalls() { return localSettingsControllerResetCalls },
+    getUserSettingsControllerResetCalls() { return userSettingsControllerResetCalls },
+    panelOverrideDisabledSlicesHistory,
     getLobbyBadgeGatewayResetCalls() { return lobbyBadgeGatewayResetCalls },
     getLobbyBadgeControllerResetCalls() { return lobbyBadgeControllerResetCalls },
     getChatGatewayResetCalls() { return chatGatewayResetCalls },
@@ -888,10 +911,13 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.ok(events.includes('RogueLike_Mains_Provider.recoverOnReconnect'))
   assert.ok(events.includes('AppSessions_DomainReadModelRegistry.handleReconnected'))
 
-  // NetworkDisconnected aborts pending domain read models via registry.
+  // NetworkDisconnected aborts pending domain read models via registry and resets settings controller.
   events.length = 0
   dispatcher.dispatch('NetworkDisconnected')
-  assert.deepEqual(events, ['AppSessions_DomainReadModelRegistry.handleNetworkDisconnected'])
+  assert.deepEqual(events, [
+    'AppSessions_DomainReadModelRegistry.handleNetworkDisconnected',
+    'AppSessions_UserSettingsController.handleNetworkDisconnected',
+  ])
   assert.equal(env.getRegistryDisconnectCalls(), 1)
 
   // Logout resets to Login.
@@ -901,6 +927,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'AppSessions_DomainReadModelRegistry.handleUserLogout',
+    'AppSessions_UserSettingsController.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
     'gotoLogin',
   ])
@@ -989,6 +1016,7 @@ test('AppCore with requireUiReadyForLobby: true enters Lobby once when uiReady a
   assert.deepEqual(events, [
     'Users_Model.updateOnMsgUserLogout',
     'AppSessions_DomainReadModelRegistry.handleUserLogout',
+    'AppSessions_UserSettingsController.handleUserLogout',
     'RogueLike_Mains_Provider.resetUserSaveCache',
     'gotoLogin',
   ])
@@ -3850,11 +3878,15 @@ test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on Netw
     assert.equal(confirms[0].getTextForConfirm(), 'text:2672')
     assert.equal(confirms[0].getTextForCancel(), 'text:2673')
     assert.equal(confirms[0].showButtonClose, true)
-    assert.deepEqual({ ...env.networkStorePatches.at(-1) }, {
+    assert.deepEqual({
+      ...env.networkStorePatches.at(-1),
+      disabledReactSlices: Array.from(env.networkStorePatches.at(-1).disabledReactSlices),
+    }, {
       clientCompatibilityStatus: 'updateRecommended',
       clientCompatibilityReason: 'minClientVersion',
       requiredMinClientVersion: '26.1230.0001',
       serverProtocolVersion: 1,
+      disabledReactSlices: [],
     })
 
     // Reconnect refreshes with 15_000ms cooldown, ensures latest config, and does NOT show duplicate confirm.
@@ -3938,4 +3970,48 @@ test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on Netw
     env.core.resetForTest()
     env.appEnv.resetForTest()
   }
+})
+
+test('AppCore syncs disabledReactSlices on bootstrap and reconnect, wires UserSettingsController lifecycle, and clears kill-switch on resetForTest', async () => {
+  const flush = async (count = 10) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  const env = createIsolatedAppCore({
+    fetchHttpBootstrap: async () => ({
+      latestConfigVersion: 'D0000000',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['settings'],
+    }),
+  })
+  await env.core.bootstrap({
+    autoConnectNetwork: false,
+    installGlobalErrorHandlers: false,
+    applyScreenOrientation: false,
+    installAudioGestureUnlock: false,
+  })
+  await flush()
+
+  assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [['settings']])
+  assert.deepEqual(env.networkStorePatches.at(-1).disabledReactSlices, ['settings'])
+
+  // Reconnect updates disabledReactSlices to [].
+  env.setFetchHttpBootstrapImpl(async () => ({
+    latestConfigVersion: 'D0000000',
+    minClientVersion: '',
+    protocolVersion: 1,
+    disabledReactSlices: [],
+  }))
+  env.dispatcher.dispatch('NetworkConnected')
+  await flush()
+
+  assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [['settings'], []])
+  assert.deepEqual(env.networkStorePatches.at(-1).disabledReactSlices, [])
+
+  env.core.resetForTest()
+  assert.equal(env.getUserSettingsControllerResetCalls(), 1)
+  assert.deepEqual(env.panelOverrideDisabledSlicesHistory.at(-1), [])
 })

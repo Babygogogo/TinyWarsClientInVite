@@ -778,7 +778,7 @@ test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluati
         assert.equal(provider.GameConfigResource.getSnapshot("D0000000").data, null);
         assert.equal(provider.GameConfigResource.getSnapshot("D0000000").status, "idle");
 
-        // 5. Invalid minClientVersion / protocolVersion schemas return null.
+        // 5. Invalid minClientVersion / protocolVersion / disabledReactSlices schemas return null.
         const invalidExtras = [
             { minClientVersion : 123 },
             { minClientVersion : null },
@@ -788,6 +788,10 @@ test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluati
             { protocolVersion : 1.5 },
             { protocolVersion : "1" },
             { protocolVersion : null },
+            { disabledReactSlices : "settings" },
+            { disabledReactSlices : null },
+            { disabledReactSlices : [123] },
+            { disabledReactSlices : ["settings", null] },
         ];
         for (const extra of invalidExtras) {
             payloadFactory = () => createJsonResponse({
@@ -800,6 +804,21 @@ test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluati
             });
             assert.equal(await provider.fetchHttpBootstrap({ forceRefresh : true }), null, `Expected null for ${JSON.stringify(extra)}`);
         }
+
+        // 6. disabledReactSlices defaults to frozen [] when absent and trims/deduplicates/sorts/freezes when present.
+        assert.deepEqual(Array.from(legacyInfo.disabledReactSlices), []);
+        assert.equal(Object.isFrozen(legacyInfo.disabledReactSlices), true);
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.3",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_005,
+            configHashes        : { D0000000 : hash2 },
+            disabledReactSlices : ["  settings ", "lobby", "", "   ", "settings", "*"],
+        });
+        const withDisabled = await provider.fetchHttpBootstrap({ forceRefresh : true });
+        assert.equal(Object.isFrozen(withDisabled.disabledReactSlices), true);
+        assert.deepEqual(Array.from(withDisabled.disabledReactSlices), ["*", "lobby", "settings"]);
     } finally {
         provider.resetForTest();
     }
