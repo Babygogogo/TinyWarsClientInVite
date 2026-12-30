@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4b2b**（纯 Core 视觉资产、动画时钟与高频 Store 补缺：`VisualAssets_SpriteManifest` 解析 TexturePacker `meta.sheetsize` 并补齐零依赖响应式快照；`Common_Model_CommonModel` 收口全部 4 路动画时钟、接入 `GameHidden`/`GameShown` 自动暂停恢复、`UnitFlashTick` 翻转去重、停播/暂停防白帧、`resetForTest()` 接入 `AppCore` 并提供隔离 100ms 网格的 `IconAnimationClockSnapshot`；`Timer_TimerModel` 补齐精简秒级快照并在 `AppCore.resetForTest()` 对称复位；`UiBridges_PanelOverrideRegistry` 在零 Barrel 变动前提下补齐字典序冻结快照与 `subscribe`；`AppSessions_AuthUserStore` 补全 `privileges.{canLogin,canChat}`、`profile.ownMedalArray`、`settings.coBgmSettings` 与新切片 `records.{mapRatings,cawHighScores,canRegisterAutoTourney}` 并消除 `Users_Model.ts` 全部 3 处 `_syncAuthUserStore(true)` 权宜刷新；以及 2 条零白名单 AST 守卫、新建 `common-model-clock.test.mjs`、扩展 6 份既有测试与真实 Chrome 3 场景冒烟 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；待进入 Phase 1～4 实施。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；Phase 1～4 已全部实施、验证并记录验收结果（见 §8「Phase 4 验收结果记录」）。
 >
 > **前置基线**：`0A`～`0E-4b2a`、`0D-1`～`0D-5c` 已完成（Client `86517b10` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -774,6 +774,33 @@ export interface AuthUserProjectionInput {
 | 2 | **`GameHidden` / `GameShown` 切后台暂停与恢复（`vite dev`）**：战局内触发隐藏事件，验证 `isPaused: true`、`isUnitFlashVisible: false` 且 4 路动画时钟停跳；等待数秒后触发恢复事件，验证时钟按用户偏好恢复且无白帧卡死 | 暂停期零 tick 推进、恢复后无缝续播，单位动画与闪烁视觉正常 |
 | 3 | **`SpriteManifest` 真实图集尺寸校验与 `vite preview` 生产包回归**：① `vite dev` 下核验真实加载的 `common_json` / `unit_*` / `tileBase_*` 帧返回正整数 `sheetW`/`sheetH` 且与对应 WebP `naturalWidth`/`naturalHeight` 完全一致；② `vite preview` 生产包跑通冷启动 → 登录 → 大厅 → 战局 | `sheetW`/`sheetH` 与真实纹理尺寸 100% 吻合；生产包零回归、Console 零 JS/应用运行期错误 |
 
-### Phase 4 验收结果记录（待实施后回填）
+### Phase 4 验收结果记录（2026-12-30）
 
-> 待按单完成 Phase 1～4 实施与真实 Chrome 3 场景冒烟 E2E 后，在此记录关联提交、自动化基线结果、`eslint`、构建产物体积与 Chrome 实测数据。
+- **关联提交与运行环境**：
+  - 提交范围：`45c6bc4d`（设计文档）、`d49ffe9a`（Phase 1：`SpriteManifest` `meta.sheetsize`/快照与 `CommonModel` 动画时钟收敛 + `AppCore.resetForTest()` 接线）、`0c7df21f`（Phase 2：`TimerModel` 与 `PanelOverrideRegistry` 快照 + `AppCore.resetForTest()` 接线）、`df1e40f6`（Phase 3：`AuthUserStore` 6 切片投影补全并消除 `Users_Model` 全部 3 处 `_syncAuthUserStore(true)`），以及本次 Phase 4（修复 `CommonModel.ts` 既有 27 处 `object-shorthand` ESLint 错误、`tests/infra-egret-boundary.test.mjs` 新增 2 条零白名单 AST 守卫及正负合成用例 + 本验收记录）。
+  - 浏览器与工具：`chrome-devtools-local` MCP（`http://127.0.0.1:9222`），`Chrome/159.0.0.0`（Windows x64）；未改动 `src/internal.ts`、`src/internalBoard.ts`、`src/internalLegacy.ts`、`TinyWarsGameServerCs`、`TinyWarsExternals`、`README.md`、`AGENTS.md` 或任何生成产物。
+  - 服务配置：复用预存 MySQL `3306`、预存 Vite dev（`5173`/`5174`）与调试 Chrome `9222`；验收期临时启动并清理 `Twgs.MainServer`（`dotnet run --no-build`，`ws://127.0.0.1:4000` / Orleans `11111`/`30001`）、纯净 Vite dev（`http://127.0.0.1:5175/`）与 `vite preview`（`http://127.0.0.1:4173/`）。
+- **自动化基线验证（全部退出码 `0`）**：
+  - `npm run check`（`tsc --noEmit`）：通过（`0` 错误，`19s`）。
+  - 专项 7 文件测试（`common-model-clock`、`infra-egret-boundary`、`visual-assets-sprite-manifest`、`timer-heartbeat`、`panel-override-registry`、`auth-user-store`、`app-core-bootstrap`）：**90 / 90** 通过（`50.00s`）。
+  - `npm test`：**987 / 987** 通过，`0` 失败、`0` 跳过（`167.66s`）；红线不变：`DomainReadModelRegistry` **84** 项、客户端 Push 监听 **23** 文件 / **97** 条唯一消息、`CommonBlockPanel` **8** 文件白名单、`inlineConstantMapsPlugin` 守卫，以及本次新增 `Users_Model.ts` 零 `_syncAuthUserStore(true)`/`forceBumpRevision: true` 与 `CommonModel.ts` 零未保存句柄裸 `setInterval` 守卫（均含正负合成用例）全部通过。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过（`12.63s`）。
+  - `npx eslint`（全部 7 个修改源文件：`SpriteManifest.ts`、`CommonModel.ts`、`TimerModel.ts`、`PanelOverrideRegistry.ts`、`AuthUserStore.ts`、`users/Model.ts`、`AppCore.ts`）：**0 错误、0 警告**（已修复 `CommonModel.ts` 5 处既有对象字面量的 27 处 `object-shorthand` 报错，按 `eslint.config.ts` 规整为显式键值对与冒号对齐）。
+  - `npm run build`（`tsc && vite build`）：成功（`vite v8.3.4`，`3239` modules transformed，`2.92s`）；主要产物：`rolldown-runtime-XKyaHtl9.js` `0.72 kB`（gz `0.42 kB`）、`index-ZBbTFO2N.js` `4.19 kB`（gz `1.85 kB`）、`board-DAirvlqK.js` `511.62 kB`（gz `137.26 kB`）、`legacy-DieGN6ig.js` `2,710.44 kB`（gz `408.18 kB`）、`core-a7h31rvx.js` `4,959.44 kB`（gz `733.20 kB`）、`AllSkins-BTNAzpvL.json` `1,777.54 kB`（gz `100.60 kB`）。
+- **Chrome E2E 场景 1～3 实测结果**：
+  - **场景 1（`vite dev` `http://127.0.0.1:5175/` + 本地服 `ws://127.0.0.1:4000` 启动/登录/战局时钟与 `AuthUserStore` 6 切片投影）**：
+    - `#outLoadingLayer` 移除，内存重定向至本地服并游客登录（`userId: 1000035`，未打印或落盘任何 Token），经 Lobby 进入 `Replay #1`（`route: { type: "ReplayWar", replayId: 1 }`，`isTileTicking: true`、`isUnitTicking: true`）。
+    - `Timer_TimerModel`：`Object.isFrozen === true`，`2.3s` 观察窗口 `serverTimestamp` `1798597598 → 1798597600`（`+2`）、`revision` `57 → 59`（`+2`）、`subscriberTicks === 2`。
+    - `Common_Model_CommonModel`：`Object.isFrozen === true`，`1.6s` 观察窗口 `tileDelta === 8`、`unitDelta === 13`、`stateDelta === 2`、`gridDelta === 16`、`revisionDelta === 24`、`subscriberTicks === 24`（100ms 网格跳动与 `IconAnimationClockSnapshot` 完全隔离）。
+    - `AppSessions_AuthUserStore`：完整 6 切片 `["auth","profile","privileges","settings","relations","records","revision"]`，`isLoggedIn: true`、`userId: 1000035`、`isSilentAccount: true`、`privileges.{canLogin: true, canChat: true}`、`profileOwnMedalCount: 0`、`settingsCoBgmCount: 0`、`records: { mapRatingsCount: 0, cawHighScoresCount: 0, canRegisterAutoTourney: false }`，`unfrozenPaths: []`、`protoViolations: []`。Console 错误消息：`0` 条。
+  - **场景 2（`vite dev` `http://127.0.0.1:5175/` `GameHidden`/`GameShown` 切后台暂停与恢复）**：
+    - 在 `Replay #1` 内通过 `requestAnimationFrame` 精确命中满能量闪光帧（`wasFlashVisibleBeforeHide: true`），派发 `Helpers_Compatibility` 监听的 `qbrowserVisibilityChange`（`hidden: true`）：立即触发 `flashDispatchesDuringHide === 1`，`isUnitFlashVisible: false`、`isTileTicking: false`、`isUnitTicking: false`、`isPaused: true`（`revision: 1040`）。
+    - 保持隐藏 `2000ms`：`tile: 0`、`unit: 0`、`state: 0`、`grid: 0`、`revision: 0`，`stillPaused: true`、`flashStillFalse: true`。
+    - 派发 `qbrowserVisibilityChange`（`hidden: false`）：立即恢复 `isPaused: false`、`isTileTicking: true`、`isUnitTicking: true`；续播 `1500ms` 后 `tile: 7`、`unit: 29`、`state: 2`、`grid: 15`、`revision: 24`；截图核实棋盘单位正常、无白帧卡死。
+  - **场景 3（`SpriteManifest` 真实图集尺寸校验与 `vite preview` `http://127.0.0.1:4173/` 生产包回归）**：
+    - **Part A（`vite dev` `http://127.0.0.1:5175/`）**：`VisualAssets_SpriteManifest` 订阅收到 `4` 次快照推进（`{ isInitialized: true, loadedSheetCount: 3, revision: 4 }`）；3 份真实图集帧全部 `kind: "sheetFrame"`、`isFrozen: true` 且 `sheetW`/`sheetH` 与磁盘 JSON 及 Chrome `Image.decode()` 后的 `naturalWidth`/`naturalHeight` 100% 一致：`common_json`（`1749×128`）、`unit_res01_ver01_json`（`1720×1720`）、`tileBase_res01_ver01_json`（`1015×1794`）。
+    - **Part B（`vite preview` `http://127.0.0.1:4173/` 生产包）**：冷启动 `1280×720`、`#outLoadingLayer` 移除、`.egret-player` 保持 `position: "fixed"`；浏览器内经短生命周期 Cookie（立即清除，零 Token 字节落出浏览器）复用同游客账号 `Player_1000035`，内存重定向 WebSocket 至本地服，经真实 UI 点击跑通 **Login → Lobby → Multi Player → Replays → Replay #1（`mapId: 302`，`20×15`）→ Turn 1**，截图核实渲染正常。Console 共 `104` 条消息，**0** 条 JS/应用运行期错误（仅重定向前默认远端 `wss://ws_legacy.tinywars.online/` 握手报错 `3` 次）。
+- **清理确认**：
+  - 已清理 `5175` 与 `4173` 临时 `localStorage`/cookie，关闭临时标签页 `47`、`48`，仅保留预存标签页 `4`。
+  - 已停止全部临时后台服务（`Twgs.MainServer` `4000`/`11111`/`30001`、`vite dev` `5175`、`vite preview` `4173`），核实上述端口均已释放，预存 `3306`/`5173`/`5174`/`9222` 保持正常。
+  - 三仓（`TinyWarsClientInVite`、`TinyWarsExternals`、`TinyWarsGameServerCs`）无临时脚本、截图或多余日志落盘，未记录任何密钥或 Token。

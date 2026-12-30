@@ -2248,3 +2248,474 @@ export function bad(fn: (e: KeyboardEvent) => void) {
   assert.match(joined, /addEventListener\("keydown", \.\.\., \{ capture: true \}\)/)
   assert.match(joined, /removeEventListener\("keydown", \.\.\., true\)/)
 })
+
+function findForbiddenUsersModelForceBumpRevision(sourceFile, rel) {
+  const constStringBindings = new Map()
+  const constBoolBindings = new Map()
+  const constObjectBindings = new Map()
+  const syncFnAliases = new Set(['_syncAuthUserStore'])
+  const violations = []
+
+  function collectConstBindings(node) {
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && node.parent
+      && ts.isVariableDeclarationList(node.parent)
+      && (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      const init = unwrapExpr(node.initializer)
+      if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+        constStringBindings.set(node.name.text, init.text)
+      } else if (init.kind === ts.SyntaxKind.TrueKeyword) {
+        constBoolBindings.set(node.name.text, true)
+      } else if (init.kind === ts.SyntaxKind.FalseKeyword) {
+        constBoolBindings.set(node.name.text, false)
+      } else if (ts.isObjectLiteralExpression(init)) {
+        constObjectBindings.set(node.name.text, init)
+      }
+    }
+    ts.forEachChild(node, collectConstBindings)
+  }
+  collectConstBindings(sourceFile)
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectSyncAliases(node) {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+        const init = unwrapExpr(node.initializer)
+        if (ts.isIdentifier(init) && syncFnAliases.has(init.text) && !syncFnAliases.has(node.name.text)) {
+          syncFnAliases.add(node.name.text)
+          changed = true
+        }
+      }
+      ts.forEachChild(node, collectSyncAliases)
+    }
+    collectSyncAliases(sourceFile)
+  }
+
+  function resolveStringValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+      return unwrapped.text
+    }
+    if (ts.isIdentifier(unwrapped) && constStringBindings.has(unwrapped.text)) {
+      return constStringBindings.get(unwrapped.text)
+    }
+    return null
+  }
+
+  function resolveBoolValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (unwrapped.kind === ts.SyntaxKind.TrueKeyword) {
+      return true
+    }
+    if (unwrapped.kind === ts.SyntaxKind.FalseKeyword) {
+      return false
+    }
+    if (ts.isIdentifier(unwrapped) && constBoolBindings.has(unwrapped.text)) {
+      return constBoolBindings.get(unwrapped.text)
+    }
+    if (ts.isPrefixUnaryExpression(unwrapped) && unwrapped.operator === ts.SyntaxKind.ExclamationToken) {
+      const inner = resolveBoolValue(unwrapped.operand)
+      return inner === null ? null : !inner
+    }
+    return null
+  }
+
+  function resolvePropertyKey(nameNode) {
+    if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode) || ts.isNoSubstitutionTemplateLiteral(nameNode)) {
+      return nameNode.text
+    }
+    if (ts.isComputedPropertyName(nameNode)) {
+      return resolveStringValue(nameNode.expression)
+    }
+    return null
+  }
+
+  function resolveObjectForceBumpBool(objNode, visited) {
+    let forceVal = null
+    for (const prop of objNode.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        const spreadTarget = unwrapExpr(prop.expression)
+        if (ts.isObjectLiteralExpression(spreadTarget)) {
+          const inner = resolveObjectForceBumpBool(spreadTarget, visited)
+          if (inner !== null) forceVal = inner
+        } else if (
+          ts.isIdentifier(spreadTarget)
+          && constObjectBindings.has(spreadTarget.text)
+          && !visited.has(spreadTarget.text)
+        ) {
+          visited.add(spreadTarget.text)
+          const inner = resolveObjectForceBumpBool(constObjectBindings.get(spreadTarget.text), visited)
+          visited.delete(spreadTarget.text)
+          if (inner !== null) forceVal = inner
+        }
+      } else if (ts.isPropertyAssignment(prop)) {
+        if (resolvePropertyKey(prop.name) === 'forceBumpRevision') {
+          forceVal = resolveBoolValue(prop.initializer)
+        }
+      } else if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'forceBumpRevision') {
+        forceVal = constBoolBindings.has('forceBumpRevision') ? constBoolBindings.get('forceBumpRevision') : null
+      }
+    }
+    return forceVal
+  }
+
+  function scan(node) {
+    if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      const callee = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(callee)
+        && syncFnAliases.has(callee.text)
+        && resolveBoolValue(node.arguments[0]) === true
+      ) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> ${callee.text}(true)`)
+      }
+    } else if (ts.isObjectLiteralExpression(node)) {
+      if (resolveObjectForceBumpBool(node, new Set()) === true) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> { forceBumpRevision: true }`)
+      }
+    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const lhs = unwrapExpr(node.left)
+      const isForceBumpTarget = (
+        ts.isPropertyAccessExpression(lhs)
+        && lhs.name.text === 'forceBumpRevision'
+      ) || (
+        ts.isElementAccessExpression(lhs)
+        && resolveStringValue(lhs.argumentExpression) === 'forceBumpRevision'
+      )
+      if (isForceBumpTarget && resolveBoolValue(node.right) === true) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> forceBumpRevision = true`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('Users_Model.ts contains zero _syncAuthUserStore(true) calls and zero forceBumpRevision: true overrides (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const modelRel = 'src/users/Model.ts'
+  const modelSf = program.getSourceFile(path.join(root, modelRel))
+  assert.ok(modelSf != null, `Expected ${modelRel} in TS program`)
+  assert.equal(hasIdentifier(modelSf, '_syncAuthUserStore'), true, `Expected ${modelRel} to define _syncAuthUserStore`)
+  assert.equal(hasIdentifier(modelSf, 'AppSessions_AuthUserStore'), true, `Expected ${modelRel} to reference AppSessions_AuthUserStore`)
+  assert.equal(hasIdentifier(modelSf, 'applyProjection'), true, `Expected ${modelRel} to call applyProjection`)
+
+  const violations = findForbiddenUsersModelForceBumpRevision(modelSf, modelRel)
+  assert.deepEqual(violations, [], `Unexpected forceBumpRevision violations in ${modelRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenUsersModelForceBumpRevision catches _syncAuthUserStore(true) and forceBumpRevision: true variants while allowing normal projection and forceBumpRevision: false', () => {
+  const sampleFile = path.join(root, 'src', 'users', 'SyntheticModel.ts')
+  const goodSource = `
+// Do not call _syncAuthUserStore(true) or pass forceBumpRevision: true.
+interface ProjectionLike {
+  forceBumpRevision?: boolean;
+}
+const NO_FORCE = false;
+function _syncAuthUserStore(flag?: boolean) {
+  return flag;
+}
+export function ok(applyProjection: (p: ProjectionLike) => void) {
+  const label = "forceBumpRevision";
+  void label;
+  _syncAuthUserStore();
+  _syncAuthUserStore(false);
+  _syncAuthUserStore(NO_FORCE);
+  applyProjection({ forceBumpRevision: false });
+  applyProjection({ forceBumpRevision: NO_FORCE });
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenUsersModelForceBumpRevision(goodSf, 'src/users/SyntheticModel.ts'), [])
+
+  const badSource = `
+const FORCE = true;
+const KEY = "forceBumpRevision";
+const forceBumpRevision = true;
+const OPTS = { forceBumpRevision: true };
+function _syncAuthUserStore(flag?: boolean) {
+  return flag;
+}
+export function bad(applyProjection: (p: any) => void, payload: any) {
+  _syncAuthUserStore(true);
+  _syncAuthUserStore(FORCE);
+  _syncAuthUserStore(!false);
+  const sync = _syncAuthUserStore;
+  sync(true);
+  applyProjection({ auth: {}, forceBumpRevision: true });
+  applyProjection({ auth: {}, "forceBumpRevision": true });
+  applyProjection({ auth: {}, [KEY]: FORCE });
+  applyProjection({ auth: {}, forceBumpRevision });
+  applyProjection({ ...OPTS });
+  payload.forceBumpRevision = true;
+  payload["forceBumpRevision"] = true;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenUsersModelForceBumpRevision(badSf, 'src/users/SyntheticModel.ts')
+  assert.equal(badViolations.length, 12, `Expected 12 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /_syncAuthUserStore\(true\)/)
+  assert.match(joined, /sync\(true\)/)
+  assert.match(joined, /\{ forceBumpRevision: true \}/)
+  assert.match(joined, /forceBumpRevision = true/)
+})
+
+function findForbiddenBareSetIntervalCalls(sourceFile, rel) {
+  const constStringBindings = new Map()
+  const globalObjectAliases = new Set(['globalThis', 'window', 'self'])
+  const setIntervalAliases = new Set(['setInterval'])
+  const violations = []
+  const reportedCalls = new Set()
+
+  function collectConstStrings(node) {
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && node.parent
+      && ts.isVariableDeclarationList(node.parent)
+      && (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      const init = unwrapExpr(node.initializer)
+      if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+        constStringBindings.set(node.name.text, init.text)
+      }
+    }
+    ts.forEachChild(node, collectConstStrings)
+  }
+  collectConstStrings(sourceFile)
+
+  function resolveStringValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+      return unwrapped.text
+    }
+    if (ts.isIdentifier(unwrapped) && constStringBindings.has(unwrapped.text)) {
+      return constStringBindings.get(unwrapped.text)
+    }
+    return null
+  }
+
+  function resolvePropertyKey(nameNode) {
+    if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode) || ts.isNoSubstitutionTemplateLiteral(nameNode)) {
+      return nameNode.text
+    }
+    if (ts.isComputedPropertyName(nameNode)) {
+      return resolveStringValue(nameNode.expression)
+    }
+    return null
+  }
+
+  function isGlobalObjectExpr(expr) {
+    const unwrapped = unwrapExpr(expr)
+    return ts.isIdentifier(unwrapped) && globalObjectAliases.has(unwrapped.text)
+  }
+
+  function isSetIntervalCallee(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isIdentifier(unwrapped) && setIntervalAliases.has(unwrapped.text)) {
+      return true
+    }
+    if (
+      ts.isPropertyAccessExpression(unwrapped)
+      && isGlobalObjectExpr(unwrapped.expression)
+      && unwrapped.name.text === 'setInterval'
+    ) {
+      return true
+    }
+    if (
+      ts.isElementAccessExpression(unwrapped)
+      && isGlobalObjectExpr(unwrapped.expression)
+      && resolveStringValue(unwrapped.argumentExpression) === 'setInterval'
+    ) {
+      return true
+    }
+    if (
+      ts.isPropertyAccessExpression(unwrapped)
+      && (unwrapped.name.text === 'call' || unwrapped.name.text === 'apply')
+      && isSetIntervalCallee(unwrapped.expression)
+    ) {
+      return true
+    }
+    return false
+  }
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectAliases(node) {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        const init = unwrapExpr(node.initializer)
+        if (ts.isIdentifier(node.name)) {
+          if (isGlobalObjectExpr(init) && !globalObjectAliases.has(node.name.text)) {
+            globalObjectAliases.add(node.name.text)
+            changed = true
+          }
+          if (isSetIntervalCallee(init) && !setIntervalAliases.has(node.name.text)) {
+            setIntervalAliases.add(node.name.text)
+            changed = true
+          }
+        } else if (ts.isObjectBindingPattern(node.name) && isGlobalObjectExpr(init)) {
+          for (const element of node.name.elements) {
+            const prop = element.propertyName ?? element.name
+            if (
+              resolvePropertyKey(prop) === 'setInterval'
+              && ts.isIdentifier(element.name)
+              && !setIntervalAliases.has(element.name.text)
+            ) {
+              setIntervalAliases.add(element.name.text)
+              changed = true
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, collectAliases)
+    }
+    collectAliases(sourceFile)
+  }
+
+  function isSetIntervalCall(node) {
+    return ts.isCallExpression(node) && isSetIntervalCallee(node.expression)
+  }
+
+  function checkDiscardedExpression(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isVoidExpression(unwrapped)) {
+      checkDiscardedExpression(unwrapped.expression)
+      return
+    }
+    if (isSetIntervalCall(unwrapped)) {
+      if (!reportedCalls.has(unwrapped)) {
+        reportedCalls.add(unwrapped)
+        const { line } = sourceFile.getLineAndCharacterOfPosition(unwrapped.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> bare ${unwrapped.expression.getText(sourceFile)}(...)`)
+      }
+      return
+    }
+    if (ts.isBinaryExpression(unwrapped)) {
+      const kind = unwrapped.operatorToken.kind
+      if (kind === ts.SyntaxKind.CommaToken) {
+        checkDiscardedExpression(unwrapped.left)
+        checkDiscardedExpression(unwrapped.right)
+      } else if (
+        kind === ts.SyntaxKind.AmpersandAmpersandToken
+        || kind === ts.SyntaxKind.BarBarToken
+        || kind === ts.SyntaxKind.QuestionQuestionToken
+      ) {
+        checkDiscardedExpression(unwrapped.right)
+      }
+      return
+    }
+    if (ts.isConditionalExpression(unwrapped)) {
+      checkDiscardedExpression(unwrapped.whenTrue)
+      checkDiscardedExpression(unwrapped.whenFalse)
+    }
+  }
+
+  function scan(node) {
+    if (ts.isExpressionStatement(node)) {
+      checkDiscardedExpression(node.expression)
+    } else if (ts.isVoidExpression(node)) {
+      checkDiscardedExpression(node.expression)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('CommonModel.ts contains zero unassigned bare setInterval calls (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const cmRel = 'src/common/model/CommonModel.ts'
+  const cmSf = program.getSourceFile(path.join(root, cmRel))
+  assert.ok(cmSf != null, `Expected ${cmRel} in TS program`)
+  assert.equal(hasIdentifier(cmSf, 'setInterval'), true, `Expected ${cmRel} to call setInterval`)
+  assert.equal(hasIdentifier(cmSf, 'clearInterval'), true, `Expected ${cmRel} to call clearInterval`)
+  assert.equal(hasIdentifier(cmSf, '_intervalIdForTileAnimation'), true, `Expected ${cmRel} to track _intervalIdForTileAnimation`)
+  assert.equal(hasIdentifier(cmSf, '_intervalIdForGridAnimation'), true, `Expected ${cmRel} to track _intervalIdForGridAnimation`)
+  assert.equal(hasIdentifier(cmSf, '_intervalIdForStateIndicator'), true, `Expected ${cmRel} to track _intervalIdForStateIndicator`)
+
+  const violations = findForbiddenBareSetIntervalCalls(cmSf, cmRel)
+  assert.deepEqual(violations, [], `Unexpected bare setInterval calls in ${cmRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenBareSetIntervalCalls catches unassigned bare setInterval calls while allowing handle assignments and returns', () => {
+  const sampleFile = path.join(root, 'src', 'common', 'model', 'SyntheticCommonModel.ts')
+  const goodSource = `
+// Bare setInterval(fn, 100) is forbidden in CommonModel.ts.
+export function ok(fn: () => void, handles: any[], state: { timer: any }, customScheduler: { setInterval: (cb: () => void, ms: number) => number }) {
+  let _id: any = null;
+  _id = setInterval(fn, 100);
+  _id = globalThis.setInterval(fn, 200);
+  const h = window.setInterval(fn, 300);
+  handles.push(globalThis.setInterval(fn, 400));
+  state.timer ??= setInterval(fn, 500);
+  customScheduler.setInterval(fn, 100);
+  void _id;
+  void h;
+  const make = () => setInterval(fn, 700);
+  void make;
+  function start() {
+    return globalThis.setInterval(fn, 600);
+  }
+  return start();
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenBareSetIntervalCalls(goodSf, 'src/common/model/SyntheticCommonModel.ts'), [])
+
+  const badSource = `
+export function bad(fn: () => void, ready: boolean, clear: () => void) {
+  setInterval(fn, 100);
+  globalThis.setInterval(fn, 100);
+  window.setInterval(fn, 100);
+  self.setInterval(fn, 100);
+  globalThis["setInterval"](fn, 100);
+  window[\`setInterval\`](fn, 100);
+  const SET_INT = "setInterval";
+  globalThis[SET_INT](fn, 100);
+  void setInterval(fn, 100);
+  (globalThis.setInterval(fn, 100));
+  ready && setInterval(fn, 100);
+  ready ? window.setInterval(fn, 100) : clear();
+  const schedule = globalThis.setInterval;
+  schedule(fn, 100);
+  const { setInterval: si } = globalThis;
+  si(fn, 100);
+  const fire = () => void globalThis.setInterval(fn, 100);
+  return fire;
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenBareSetIntervalCalls(badSf, 'src/common/model/SyntheticCommonModel.ts')
+  assert.equal(badViolations.length, 14, `Expected 14 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /bare setInterval\(\.\.\.\)/)
+  assert.match(joined, /bare globalThis\.setInterval\(\.\.\.\)/)
+  assert.match(joined, /bare window\.setInterval\(\.\.\.\)/)
+  assert.match(joined, /bare self\.setInterval\(\.\.\.\)/)
+  assert.match(joined, /bare globalThis\["setInterval"\]\(\.\.\.\)/)
+  assert.match(joined, /bare globalThis\[SET_INT\]\(\.\.\.\)/)
+  assert.match(joined, /bare schedule\(\.\.\.\)/)
+  assert.match(joined, /bare si\(\.\.\.\)/)
+})

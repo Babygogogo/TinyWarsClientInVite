@@ -469,7 +469,7 @@ export function getCachedUnitFlashImageSource({ version, skinId, unitType }: {
 
     const dict2 = Helpers_Misc.getExisted(dict1.get(skinId));
     if (!dict2.has(unitType)) {
-        dict2.set(unitType, Helpers_ImageSource.getUnitFlash({ version, skinId, unitType }));
+        dict2.set(unitType, Helpers_ImageSource.getUnitFlash({ version : version, skinId : skinId, unitType : unitType }));
     }
 
     return Helpers_Misc.getExisted(dict2.get(unitType));
@@ -522,7 +522,13 @@ export function getCachedTileBaseImageSource({ version, themeType, skinId, baseT
     if (cfg.tick !== tickCount) {
         cfg.tick    = tickCount;
         cfg.source  = Helpers_ImageSource.getTileBase({
-            version, themeType, skinId, baseType, isDark, shapeId, tickCount,
+            version   : version,
+            themeType : themeType,
+            skinId    : skinId,
+            baseType  : baseType,
+            isDark    : isDark,
+            shapeId   : shapeId,
+            tickCount : tickCount,
         });
     }
 
@@ -580,7 +586,13 @@ export function getCachedTileDecorationImageSource({ version, themeType, skinId,
     if (cfg.tick !== tickCount) {
         cfg.tick    = tickCount;
         cfg.source  = Helpers_ImageSource.getTileDecoration({
-            version, themeType, skinId, tileDecorationType, isDark, shapeId, tickCount,
+            version            : version,
+            themeType          : themeType,
+            skinId             : skinId,
+            tileDecorationType : tileDecorationType,
+            isDark             : isDark,
+            shapeId            : shapeId,
+            tickCount          : tickCount,
         });
     }
 
@@ -634,7 +646,13 @@ export function getCachedTileObjectImageSource({ version, themeType, skinId, obj
     if (cfg.tick !== tickCount) {
         cfg.tick    = tickCount;
         cfg.source  = Helpers_ImageSource.getTileObject({
-            version, themeType, skinId, objectType, isDark, shapeId, tickCount,
+            version    : version,
+            themeType  : themeType,
+            skinId     : skinId,
+            objectType : objectType,
+            isDark     : isDark,
+            shapeId    : shapeId,
+            tickCount  : tickCount,
         });
     }
 
@@ -656,7 +674,7 @@ export function getCachedTileBuffImageSource({ version, buffType, isDark }: {
 
     const dict2 = Helpers_Misc.getExisted(dict1.get(buffType));
     if (!dict2.has(isDark)) {
-        dict2.set(isDark, Helpers_ImageSource.getTileBuff({ version, buffType, isDark }));
+        dict2.set(isDark, Helpers_ImageSource.getTileBuff({ version : version, buffType : buffType, isDark : isDark }));
     }
 
     return Helpers_Misc.getExisted(dict2.get(isDark));
