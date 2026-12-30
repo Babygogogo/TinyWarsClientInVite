@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6b2**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `CommonProto.proto` / **零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` 改动，直接复用 `0D-6b1` 已预发布的三语文案 `A1082` / `A1083`：`LocalData_IndexedDbAccessor` 暴露健康态 `ExternalStore` 快照与写入变更钩子、`Store1Impl` / `Store2Impl` 补充按 key / key1 精准失效 `_cache` 接口并对齐 `setData` 至 `tx.oncomplete`、`LocalData_Storage` 建立 20 个 IDB Store 统一注册表与 `localStorage` 逻辑键写入钩子、`Lang_Utils` / `LocalSettingsController` / `AuthController` 补齐防回环远端应用入口、新建 `AppSessions_CrossTabSync` 实现 `BroadcastChannel` 主通道 + `window.storage` 兜底与微任务合并、`AppCore` 接入单次防重 `A1082` 刷新确认框与 `A1083` 降级 Toast，以及完整单测矩阵、静态守卫与真实 Chrome 双 Tab 3 场景 E2E 验收方案）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5C`**（见 §1.2）。**本轮仅落盘设计与实施文档，不修改任何代码**；代码施工阶段预期验收标准按 5A 标准完整记录于 §6–§7，待审阅后启动 Phase 1–4 实施与验收回写。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5C`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（Client `refactor_for_ui_2`：`3e6563f4` + `5fe97467` + `ad8eea1a` + 本次 Phase 4 修复与验收回写；Server `c1e2cc05` / Externals `bb8e78ed2` 零改动；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4b2b`、`0D-1`～`0D-6b1` 已完成（Client `f3744acb` / Server `c1e2cc05` / Externals `bb8e78ed2`）。
 >
@@ -668,9 +668,36 @@ export interface CrossTabSyncRuntimeAdapter {
 
 ---
 
-## 8. 验收结果记录（待实施后回写）
+## 8. 验收结果记录（2026-12-30）
 
-- **当前状态**：已完成 `/grill-me` 决策锁定（`1A / 2A / 3A / 4A / 5C`）与本设计与实施文档落盘；**尚未修改任何业务代码、测试或配置**。
-- **待回写项（施工完成后填写）**：
-  - Phase 1–3：修改文件提交基线、ESLint、`npm run check`、定向守卫（`DomainReadModelRegistry` = `84`、Push 监听 = `23` 文件 / `97` 条）、全量 `npm test`、`npm run build` 产物与 `dist/` 常量内联校验。
-  - Phase 4：`vite dev` 与 `vite preview` 真实 Chrome 双 Tab 3 场景 E2E 结果与清理确认。
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：
+    - `3e6563f4`：Phase 1（`IndexedDbAccessor` 健康态 `ExternalStore`、精准 `_cache` 失效、`setData` 对齐 `tx.oncomplete`、`LocalData_Storage` 20-store 注册表与 `subscribeLocalKeyWrite`、`AppCore` 单次防重 `A1082`/`A1083` 提示）。
+    - `5fe97467`：Phase 2（`Lang_Utils.applyRemoteLanguageType`、`LocalSettingsController.applyRemoteSettings`、`AuthController.syncFromStorage`、`AppSessions_CrossTabSync` 总线、`src/internal.ts` L579 导出与 `AppCore` 接入）。
+    - `ad8eea1a`：Phase 3（新建 `tests/cross-tab-sync.test.mjs`、扩展 4 份既有单测与 `Lang_Utils` lint 修复）。
+    - 本次 Phase 4：修复真实 Chrome 启动期 `versionError` E2E 捕获的 `AppCore.ts` 订阅顺序 bug、补强回归断言，并回写本验收记录。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`c1e2cc05`（工作区干净）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`bb8e78ed2`（工作区干净）。
+- **Phase 4 真实浏览器联调捕获并修复的问题（1 项）**：
+  - **启动期 `versionError` 的 `A1082` 确认框被 `gotoLogin()` 立即关闭（`vite dev` Tab C 捕获）**：原 [AppCore.ts](file:///d:/Project/TinyWars/TinyWarsClientInVite/src/appSessions/AppCore.ts) 中 `_subscribeIdbHealth()` 位于 `Helpers_GameFlow.gotoLogin()` 之前；启动期已处于 `versionError` 时，`_subscribeIdbHealth()` 立即打开 `CommonConfirmPanel`（`A1082`）并置位 `_hasNotifiedIdbNeedsRefresh = true`，紧接着 `gotoLogin()` 触发 `LegacyScenePanelSync` 的 `case "Login": closeAllPanelsExcept(...)` 将其立刻关闭且不再重弹。修复：将 `_subscribeIdbHealth()` 移至 `Helpers_GameFlow.gotoLogin()` 之后；并在 `tests/app-core-bootstrap.test.mjs` 增加 `['onBeforeFirstLoginScene', 'route:Login', expected]` 时序回归断言（同时在 `vite dev` 与 `vite preview` Tab C 复验通过）。
+- **Phase 1–3 终态验证（修复后代码，`TinyWarsClientInVite`）**：
+  - `npx eslint src/localData/IndexedDbAccessor.ts src/localData/Storage.ts src/lang/Utils.ts src/appSessions/LocalSettingsController.ts src/appSessions/AuthController.ts src/appSessions/CrossTabSync.ts src/appSessions/AppCore.ts`：exit `0`（`0` 错误，`0` 警告）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`9.67s`）。
+  - 定向守卫与 Phase 0D-6b2 单测（10 文件：`internal-modules`、`constant-map-inlining`、`infra-egret-boundary`、`domain-read-models-lifecycle`、`ws-rpc-manager`、`cross-tab-sync`、`indexed-db-accessors`、`local-settings-controller`、`app-core-bootstrap`、`session-logout-and-disconnect-recovery`）：exit `0`，**175 / 175** 通过（`109.87s`）；关键红线：`DomainReadModelRegistry` = **`84`**、客户端 Push 监听 = **`23` 文件 / `97` 条唯一消息**。
+  - 全量 `npm test`：exit `0`，**1021 / 1021** 通过（`0` 失败，`0` 取消，`0` 跳过，`178.80s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3233` modules，Vite `11.14s`）；产物：`rolldown-runtime-XKyaHtl9.js` `726 B`、`index-5_oLy22S.js` `4,194 B`、`board-CqIQNWuS.js` `511,674 B`、`legacy-Q_lpfaa_.js` `2,710,494 B`、`core-s4w31oez.js` `4,985,842 B`、`AllSkins-BTNAzpvL.json` `1,777,549 B`。
+  - `dist/` 常量内联校验（`core-s4w31oez.js`）：`UNINLINED_TEXTTYPE=0`、`UNINLINED_A1082=0`、`UNINLINED_A1083=0`、`UNINLINED_B0025=0`、`HAS_CROSS_TAB_CHANNEL=True`。
+- **Phase 4 真实 Chrome（`chrome-devtools-local` MCP）双 Tab 3 场景 E2E**（本地 `Twgs.MainServer` `DevelopmentA` `http://127.0.0.1:4000` + MySQL `3306`；隔离上下文 + 临时测试账号 `p0d6b2_user1`，仅经 `navigate_page.initScript` 在浏览器内存重定向 `ws_legacy.tinywars.online` 并挂载被动 `BroadcastChannel`/`Storage`/`IDBObjectStore` spy；零源码改动、零 Token/密码落盘）：
+  - **`vite dev`（`5175`，起始中文 locale `0`）**：
+    1. **场景 1（语言 + 本地设置实时热同步与零回环）**：Tab A 切换中文 `0` → 英文 `1`、调整音频并调用 `persistAudioSettings()`（6 次持久化音频写入与 2 次画面开关写入合并为 **1** 条 `settingsChanged`）、关闭瓦片/单位动画（Tab A 仅发 2 条信封：`languageChanged` + `settingsChanged`）→ Tab B 无需刷新立即切换为英文 UI（截图确认），`LangStore`/`LocalSettingsStore`/`SoundPlayer` 全量对齐、`iconAnimationSnapshot` 为 `{ isTileTicking: false, isUnitTicking: false }`，且 `lsWritesCount=0`、`bcPostedCount=0`（`bcReceivedCount=2`）、`0` 控制台错误。随后 Tab A 切至未预取西语 `2` 并重新开启瓦片/单位动画 → Tab B 异步加载西语包（`loadedLanguages=[0,1,2]`）热生效（截图确认）且 `{ isTileTicking: true, isUnitTicking: true }`，`lsWritesCount=0`、`bcPostedCount=0`。
+    2. **场景 2（记住会话跨 Tab 快照同步 + `0D-6b1` 守卫共存）**：Part 2a 登录页写入占位会话键后 Tab A 仅发 **1** 条 `sessionChanged`（`hasTokenLeak=false`），Tab B `AuthController` 快照即时变为 `{ hasSavedSession: true, savedAccount: "p0d6b2_user1" }`，清除后即时归零（两端均 `lsWritesCount=0`、`bcPostedCount=0`）。Part 2b 注册临时账号 `p0d6b2_user1` 并双 Tab 记密登录（`43` 字符 Token）后，Tab A 调用 `reqUserSetPassword` 成功：Tab A 保持登录态且持有轮换后的新 `43` 字符 Token（`tokenChanged=true`、`savedMatchesActive=true`），总线仅发 `1` 条 `sessionChanged` 且零明文 Token 泄露（`leakedBefore=false`、`leakedAfter=false`）；Tab B 退回登录页并显示 `A1076` 提示与 `已记住密码，可直接登录`（截图确认），`AuthController` 快照收敛至 `{ phase: "idle", hasSavedSession: true, savedAccount: "p0d6b2_user1" }`，`bcPostedCount=0`、`lsWrites=[]`、`0` 控制台错误。
+    3. **场景 3（IDB 精准缓存失效 + `A1082`/`A1083` 单次防重提示）**：Part 3a `StoreGameConfig` 双键预热后复读 `get=0, getAll=0`；Tab A 仅修改 `__p0d6b2_k1__` 并广播 `idbMutated(store1, GameConfig, keys, ["__p0d6b2_k1__"])` → Tab B 读未改 `__p0d6b2_k2__` 命中内存（`v1-b`，`get=0, getAll=0`）、读已改 `__p0d6b2_k1__` 精准重读 IDB（`v2-a` / `[9,8,7]`，`get=1, getAll=0`）、调 `getAllDataDict()` 复位 `_hasCalledGetAllData` 后重读全表（`get=1, getAll=1`），`lsWritesCount=0`、`bcPostedCount=0`。Part 3b 升级主库至 `v11` 触发 `onversionchange` → Tab B 进入 `closedByVersionChange` / `needsRefresh=true`，弹出中文 `B0025` + `A1082` 确认框（截图确认），按 `k` 取消后关闭且再次 `initDatabase()` 不重弹（`0` 控制台错误）；同上下文新开 Tab C（启动期 `versionError` / `lastErrorName="VersionError"`）在 `AppCore.ts` 修复后确认框稳定保留在登录页上方（截图确认），按 `k` 关闭后不再重弹（`0` 控制台错误）。Part 3c 在独立隔离上下文禁用 `window.indexedDB` 启动 Tab D → 进入 `degraded` / `lastErrorName="Unavailable"`，登录页捕获 `FloatText` 含 `A1083` 英文文案且仅弹 **1** 次（截图确认），`0` 控制台错误。
+  - **`vite preview`（`4173`，终态构建产物 `core-s4w31oez.js`，起始英文 locale `1`）**：
+    1. **场景 1（语言 + 本地设置实时热同步与零回环）**：Tab A 切换英文 `1` → 中文 `0` + 音频/动画关闭（合并为 `1` 条 `settingsChanged`）→ Tab B 热切为中文 UI（截图确认），`SoundPlayer`/`LocalSettingsStore`/`iconAnimationSnapshot`（`isTileTicking=false, isUnitTicking=false`）全量对齐，`lsWritesCount=0`、`bcPostedCount=0`、`bcReceivedCount=2`、`0` 控制台错误；回切英文 `1` 并恢复动画开启后 Tab B 对称恢复。
+    2. **场景 2（记住会话跨 Tab 快照同步 + 真实 TOCTOU 竞态协同）**：Part 2a 登录页写入/清除会话键同步正常（`hasTokenLeak=false`、`0` 回写）。Part 2b 复用 `p0d6b2_user1` 双 Tab 登录后改密，实测触发真实 Chromium 跨 Tab TOCTOU 竞态（Tab B 旧镜像误删 `SavedSessionToken` / `SavedSessionAccount` 并发出 `1` 条 `sessionChanged`），Tab A 的 `0D-6b1` 2s 守卫立即写回新 `43` 字符 Token（Tab A 共发 `3` 条 `sessionChanged`）；最终 Tab A 保持登录态且 `tokenChanged=true`、`savedMatchesActive=true`，Tab B 回到英文登录页并显示 `p0d6b2_user1` 与 `Saved — click Login directly`（截图确认），`AuthController` 快照收敛至 `{ phase: "idle", hasSavedSession: true, savedAccount: "p0d6b2_user1" }`，两端总线零明文 Token 泄露，`0` 控制台错误。
+    3. **场景 3（IDB 精准缓存失效 + `A1082`/`A1083` 单次防重提示）**：Part 3a `StoreGameConfig` 精准失效指标完全一致（未改键 `get=0`、已改键 `get=1` 返回 `v2-a` / `[9,8,7]`、`getAllDataDict()` `getAll=1`、`lsWritesCount=0`、`bcPostedCount=0`）。Part 3b `onversionchange` → Tab B 进入 `closedByVersionChange` 并弹出英文 `Disconnected` + `A1082` 确认框（截图确认），按 `k` 取消后再次 `initDatabase()` 不重弹（`0` 控制台错误）；同上下文新开 Tab C（启动期 `versionError`）确认英文 `A1082` 确认框在生产包中同样稳定保留（截图确认，`0` 控制台错误）。Part 3c 在独立隔离上下文仅对 `NewTinyWarsDb_*` 注入 `onblocked` 超时（不干扰旧库），`5s` 超时后进入 `degraded` / `lastErrorName="NonRetryableBlockedTimeoutError"`，英文 `A1083` 轻 Toast 仅弹 **1** 次（截图确认），`0` 控制台错误。
+- **清理确认**：
+  - 已关闭全部临时 Chrome 标签页（仅保留预存标签页 `4`）；已停止 `Twgs.MainServer`、`vite dev`（`5175`）与 `vite preview`（`4173`）并确认 `4000`/`11111`/`30001`/`5175`/`4173` 全部释放（预存 `3306`/`9222` 保持正常）。
+  - 已删除临时 MySQL 测试账号 `p0d6b2_user1` 与关联 `UserSession` 行（`remainingTempUsers=0`、`remainingTempSessions=0`、`intactSeedAccounts=6` 即 `babygogogo` 与 `babytest1..5` 完好）。
+  - 已清空任务 scratch 临时目录（`scratchRemaining=0`），三仓无临时文件、未改动根 `README.md`。

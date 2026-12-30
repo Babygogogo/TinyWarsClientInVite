@@ -3172,13 +3172,18 @@ test('AppCore IDB health prompts show A1082 confirm once, A1083 toast once, igno
     env.core.resetForTest()
   }
 
-  // 2. Startup-time degraded/versionError fires strictly AFTER onBeforeFirstLoginScene
+  // 2. Startup-time degraded/versionError fires strictly AFTER onBeforeFirstLoginScene and Login route transition
   for (const state of ['degraded', 'versionError']) {
     const order = []
     const env = createIsolatedAppCore({
       storageInit: async () => {
         order.push('storageInit')
       },
+    })
+    env.store.subscribe(snapshot => {
+      if (snapshot.currentRoute.type === 'Login') {
+        order.push('route:Login')
+      }
     })
     env.uiBridge.setHandler({
       showConfirm: opts => order.push(`confirm:${opts.getContent()}`),
@@ -3197,7 +3202,7 @@ test('AppCore IDB health prompts show A1082 confirm once, A1083 toast once, igno
       },
     })
     const expected = state === 'versionError' ? `confirm:text:${1082}` : `toast:text:${1083}`
-    assert.deepEqual(order.slice(-2), ['onBeforeFirstLoginScene', expected])
+    assert.deepEqual(order.slice(-3), ['onBeforeFirstLoginScene', 'route:Login', expected])
     env.core.resetForTest()
   }
 })

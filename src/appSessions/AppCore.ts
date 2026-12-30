@@ -410,8 +410,8 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     }
 
     await options.onBeforeFirstLoginScene?.();
-    _subscribeIdbHealth();
     Helpers_GameFlow.gotoLogin();
+    _subscribeIdbHealth();
 }
 
 export function setUiReady(isReady: boolean): void {
