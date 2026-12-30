@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const filename = fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/CoSkillCfg.ts', import.meta.url))
@@ -741,7 +742,7 @@ test('All 7 generated FullConfig*.bin files decode cleanly with new UnitCoOnboar
     'FullConfigC0000000',
     'FullConfigD0000000',
   ]) {
-    const buf = readFileSync(new URL(`../src/assets/resource/config/${name}.bin`, import.meta.url))
+    const buf = readGameConfigBytes(`${name}.bin`)
     const cfg = FullConfig.decode(buf)
     assert.ok(cfg.getCoSkill().length > 0, `${name} should decode CoSkill rows`)
   }

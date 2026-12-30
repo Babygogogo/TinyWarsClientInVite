@@ -6,6 +6,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { loadCommonTextTriple } from './helpers/load-common-text.mjs'
 import { loadInternalModules, loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const internalModule = await loadInternalModules()
@@ -29,7 +30,7 @@ const runtime = (async () => {
     Object.assign(proto, await protoLoader(fileURLToPath(new URL(`../src/proto/schema/CommonProto/${name}.ts`, import.meta.url))))
   }
 
-  const bytes = readFileSync(new URL('../src/assets/resource/config/FullConfigD0000000.bin', import.meta.url))
+  const bytes = readGameConfigBytes('D0000000')
   const baseGcData = new internal.GameConfigs_GameConfig.GameConfig('D0000000', proto.FullConfig.decode(bytes))
   const commonTextJson = loadCommonTextTriple()
   Object.assign(internal.Lang_CommonText.CommonText, commonTextJson)

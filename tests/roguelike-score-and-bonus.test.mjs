@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -116,7 +117,7 @@ const runtime = (async () => {
 })()
 
 function loadGameConfig(internal, FullConfig, version) {
-  const bytes = readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url))
+  const bytes = readGameConfigBytes(version)
   return new internal.GameConfigs_GameConfig.GameConfig(version, FullConfig.decode(bytes))
 }
 

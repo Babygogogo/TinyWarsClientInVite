@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/WarSerialization/SerialPlayer.ts', import.meta.url)))
@@ -767,7 +768,7 @@ test('All generated FullConfig*.bin files preserve migrated targetsCount/targetR
   ]
 
   for (const file of configFiles) {
-    const bytes = readFileSync(new URL(`../src/assets/resource/config/${file}`, import.meta.url))
+    const bytes = readGameConfigBytes(file)
     const cfg = FullConfig.decode(bytes)
     const skillById = new Map(cfg.getCoSkill().map(s => [s.getSkillId(), s]))
     const gameConfig = { getCoSkillCfg: id => skillById.get(id) ?? null }

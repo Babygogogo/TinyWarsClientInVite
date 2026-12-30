@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -177,7 +178,7 @@ const load = await loadInternalModulesWithConfigAsset({
   clearTimeout: () => {},
   fetch: (url) => {
     if (url === 'memory://FullConfigD0000000.bin') {
-      const buf = readFileSync(path.join(srcDir, 'assets', 'resource', 'config', 'FullConfigD0000000.bin'))
+      const buf = readGameConfigBytes('FullConfigD0000000.bin')
       return Promise.resolve({
         ok: true,
         status: 200,

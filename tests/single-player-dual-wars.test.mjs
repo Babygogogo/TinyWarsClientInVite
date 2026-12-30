@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadInternalModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const compiled = new Map()
 let realRuntime
@@ -684,7 +685,7 @@ test('real inner/outer executors synchronize movement, fog discovery, AI turns a
   const { WoContainer } = await schema('WarOperation/WoContainer')
   const version = 'D0000000'
   const config = new internal.GameConfigs_GameConfig.GameConfig(version, FullConfig.decode(
-    readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)),
+    readGameConfigBytes(version),
   ))
   const emptyCo = internal.Cos_Constants.CoId.Empty
   const baseType = internal.TileBases_Utils.getDefaultTileBaseType()

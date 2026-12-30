@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const CLIENT_ERR_INVALID_ACTION_STATE = 1003720
 
@@ -325,7 +326,7 @@ test('all generated configurations migrate selfUnitActionState into unitAttribut
   }
 
   for (const [version, expectedSkills] of Object.entries(expectedByVersion)) {
-    const config = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const config = FullConfig.decode(readGameConfigBytes(version))
     const effects = config.getCoSkill().filter(skill => skill.getInstantManual()?.getUnitAttributes()?.getSelfActionState())
     assert.deepEqual(
       Array.from(effects, e => e.getSkillId()),

@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { loadModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = (async () => {
   const module = await loadModules(fileURLToPath(new URL('../src/proto/schema/CommonProto/Config/FullConfig.ts', import.meta.url)))
@@ -79,7 +80,7 @@ const runtime = (async () => {
     }
   }
   const { FullConfig, SelfUnitCommonAttributes, CoSkillCfg } = proto
-  const raw = FullConfig.decode(readFileSync(new URL('../src/assets/resource/config/FullConfigD0000000.bin', import.meta.url)))
+  const raw = FullConfig.decode(readGameConfigBytes('D0000000'))
   const gameConfig = new internal.GameConfigs_GameConfig.GameConfig('D0000000', raw)
   const panelSource = ts.createSourceFile('panel.ts',
     readFileSync(new URL('../src/common/view/CommonDamageCalculatorPanel.ts', import.meta.url), 'utf8'),
@@ -529,7 +530,7 @@ test('tile repair uses the tile, current weather and CO area, with additive perc
   test('repair migration preserves the ten effects without modifying globally shared skills or tile repair', async () => {
     const { FullConfig } = await runtime
     for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-      const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+      const raw = FullConfig.decode(readGameConfigBytes(version))
       const skills = new Map(raw.getCoSkill().map(s => [s.getSkillId(), s]))
       const expected = version === 'A0000000' ? [[61001, 'getPassiveSkillIds', 2, 0]]
         : ['B0000001', 'B0000002', 'D0000000'].includes(version)
@@ -657,7 +658,7 @@ test('counterattack permission only disables on explicit false with matching sha
 test('counterattack permission migration preserves all Grimm skill groups and all-weather conditions', async () => {
   const { FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const skills = new Map(raw.getCoSkill().map(skill => [skill.getSkillId(), skill]))
     const effects = []
     for (const co of raw.getCoBasic()) {
@@ -750,7 +751,7 @@ test('counterattack immunity requires its flag and all shared filters in the hel
 test('counterattack immunity migration preserves Sonja groups and all-weather conditions in every config', async () => {
   const { FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const skills = new Map(raw.getCoSkill().map(skill => [skill.getSkillId(), skill]))
     const effects = []
     for (const co of raw.getCoBasic()) {
@@ -844,7 +845,7 @@ test('invisibility requires its flag and shared filters; CO units bypass only th
 test('migrated invisibility remains limited to the original CO groups and condition tuples in all six configs', async () => {
   const { FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const skills = new Map(raw.getCoSkill().map(skill => [skill.getSkillId(), skill]))
     const effects = []
     for (const co of raw.getCoBasic()) {
@@ -1169,7 +1170,7 @@ test('move-cost serialization distinguishes explicitly zero cost from a missing 
 test('migrated move-cost skills preserve weather filters and do not modify shared all-CO skills', async () => {
   const { internal, FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const config = new internal.GameConfigs_GameConfig.GameConfig(version, raw)
     const sharedSkill = config.getCoSkillCfg(99999999)
     if (version.startsWith('D')) assert.ok(sharedSkill)
@@ -1404,7 +1405,7 @@ test('unit vision passes its own tile and current weather to stacked range and p
 test('merged vision skills retain selective infantry vision without duplicating the all-unit common effect', async () => {
   const { internal, FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const gameConfig = new internal.GameConfigs_GameConfig.GameConfig(version, raw)
     const ids = gameConfig.getCoBasicCfg(10000).getSuperPowerSkillIds()
     for (const unit of raw.getUnitTemplate()) {
@@ -1423,7 +1424,7 @@ test('merged vision skills retain selective infantry vision without duplicating 
 test('migrated skill groups retain all-unit range and separate indirect-unit-only range without double counting', async () => {
   const { internal, FullConfig } = await runtime
   for (const version of ['A0000000', 'B0000000', 'B0000001', 'B0000002', 'C0000000', 'D0000000']) {
-    const raw = FullConfig.decode(readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)))
+    const raw = FullConfig.decode(readGameConfigBytes(version))
     const gameConfig = new internal.GameConfigs_GameConfig.GameConfig(version, raw)
     const groups = [
       [gameConfig.getCoBasicCfg(12000).getPassiveSkillIds(), () => 1],

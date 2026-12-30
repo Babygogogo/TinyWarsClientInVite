@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { loadInternalModules } from './helpers/load-modules.mjs'
+import { readGameConfigBytes } from './helpers/load-game-config.mjs'
 
 const runtime = loadInternalModules().then(async module => {
   const internal = await module(fileURLToPath(new URL('../src/internal.ts', import.meta.url)))
@@ -19,7 +19,7 @@ const runtime = loadInternalModules().then(async module => {
 
 function buildConfigWithRebornSkill({ FullConfig, CoSkillCfg, GameConfig, version = 'C0000000', skillId, coId, rebornNewUnitTypeId, unitCategoryId = 1 }) {
   const rawFullConfig = FullConfig.decode(
-    readFileSync(new URL(`../src/assets/resource/config/FullConfig${version}.bin`, import.meta.url)),
+    readGameConfigBytes(version),
   )
   rawFullConfig.getCoSkill().push(CoSkillCfg.fromJson({
     skillId,
@@ -204,7 +204,7 @@ test('WoPlayerDeleteUnit reborns unit with Idle state, inherited HP/CO/promotion
   const GridIndex = internal.AuxiliaryTypes_GridIndex.GridIndex
   const grid = (x, y = 0) => new GridIndex(x, y)
 
-  const baseRaw = FullConfig.decode(readFileSync(new URL('../src/assets/resource/config/FullConfigC0000000.bin', import.meta.url)))
+  const baseRaw = FullConfig.decode(readGameConfigBytes('C0000000'))
   const baseConfig = new internal.GameConfigs_GameConfig.GameConfig('C0000000', baseRaw)
   const unitTemplates = baseConfig.getAllUnitTypeArray().map(id => baseConfig.getUnitTemplateCfg(id))
   const cheapCfg = unitTemplates.find(v => v.getProductionCost() > 0 && v.getPrimaryWeaponMaxAmmo() != null)
