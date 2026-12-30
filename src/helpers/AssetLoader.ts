@@ -1,7 +1,10 @@
 import { Logger } from "../internal.ts";
 
 const _modules = import.meta.glob<{ default: string }>(
-    "../assets/**/*.*",
+    [
+        "../assets/**/*.*",
+        "!../assets/resource/config/*.bin",
+    ],
     {
         query : "?url",
         eager : true,

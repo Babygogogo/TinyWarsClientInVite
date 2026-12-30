@@ -9,6 +9,7 @@ import {
     Lang_Constants,
     Networks_Manager,
     UiBridges_CanvasSurfaceBridge,
+    Urls_Utils,
 } from "../internal.ts";
 
 export type ClientErrorKind =
@@ -104,37 +105,8 @@ let _textEncoder: TextEncoder | null | undefined            = undefined;
 const _recentSignatures                                     = new Map<string, number>();
 
 export function deriveEndpointUrl(serverUrl: string | null | undefined): string | null {
-    if (typeof serverUrl !== "string") {
-        return null;
-    }
-
-    const trimmed = serverUrl.trim();
-    if (trimmed.length === 0) {
-        return null;
-    }
-
-    let parsed: URL;
-    try {
-        parsed = new URL(trimmed);
-    } catch {
-        return null;
-    }
-
-    let targetProtocol: string;
-    if ((parsed.protocol === "wss:") || (parsed.protocol === "https:")) {
-        targetProtocol = "https:";
-    } else if ((parsed.protocol === "ws:") || (parsed.protocol === "http:")) {
-        targetProtocol = "http:";
-    } else {
-        return null;
-    }
-
-    if (!parsed.host) {
-        return null;
-    }
-
-    const basePath = parsed.pathname.replace(/\/+$/, "");
-    return `${targetProtocol}//${parsed.host}${basePath}${ENDPOINT_PATH}`;
+    // Lazy call avoids TDZ because Urls_Utils is exported after this module in internal.ts.
+    return Urls_Utils.deriveServerHttpUrl(serverUrl, ENDPOINT_PATH);
 }
 
 export function formatRouteSummary(route: AppSessions_NavigationTypes.MainRoute): string {

@@ -2719,3 +2719,98 @@ export function bad(fn: () => void, ready: boolean, clear: () => void) {
   assert.match(joined, /bare schedule\(\.\.\.\)/)
   assert.match(joined, /bare si\(\.\.\.\)/)
 })
+
+function findForbiddenBundledGameConfigReferences(sourceFile, rel) {
+  const pattern = /resource\/config\/FullConfig/i
+  const violations = []
+
+  function scan(node) {
+    if (
+      ts.isStringLiteral(node)
+      || ts.isNoSubstitutionTemplateLiteral(node)
+      || ts.isTemplateHead(node)
+      || ts.isTemplateMiddle(node)
+      || ts.isTemplateTail(node)
+    ) {
+      if (pattern.test(node.text)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> "${node.text}"`)
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+function collectFilesRecursively(dir, out = []) {
+  if (!existsSync(dir)) return out
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) collectFilesRecursively(full, out)
+    else out.push(full)
+  }
+  return out
+}
+
+test('src/assets/resource/config contains zero .bin files and src/ contains zero resource/config/FullConfig references', () => {
+  const configDir = path.join(root, 'src', 'assets', 'resource', 'config')
+  const binFiles = collectFilesRecursively(configDir)
+    .filter(file => file.toLowerCase().endsWith('.bin'))
+    .map(toPosixRelative)
+  assert.deepEqual(binFiles, [], `Unexpected bundled config .bin files found:\n${binFiles.join('\n')}`)
+
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const scannedFiles = new Set()
+  const violations = []
+  for (const sourceFile of program.getSourceFiles()) {
+    if (sourceFile.isDeclarationFile) continue
+    const rel = toPosixRelative(sourceFile.fileName)
+    if (!rel.startsWith('src/') || rel.startsWith('src/proto/')) continue
+    scannedFiles.add(rel)
+    violations.push(...findForbiddenBundledGameConfigReferences(sourceFile, rel))
+  }
+  for (const file of listReactSourceFiles(path.join(root, 'src', 'react'))) {
+    const rel = toPosixRelative(file)
+    if (scannedFiles.has(rel)) continue
+    scannedFiles.add(rel)
+    const scriptKind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKind)
+    violations.push(...findForbiddenBundledGameConfigReferences(sf, rel))
+  }
+
+  assert.ok(scannedFiles.size > 500, `Expected >500 scanned src files, got ${scannedFiles.size}`)
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected bundled FullConfig path references in src/:\n${violations.join('\n')}`,
+  )
+})
+
+test('findForbiddenBundledGameConfigReferences catches literal and template references while allowing HTTP /api/config/ paths', () => {
+  const sampleFile = path.join(root, 'src', 'gameConfigs', 'SyntheticProvider.ts')
+  const goodSource = `
+export function ok(ver: string) {
+  return \`/api/config/\${ver}.bin\`;
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(findForbiddenBundledGameConfigReferences(goodSf, 'src/gameConfigs/SyntheticProvider.ts'), [])
+
+  const badSource = `
+export function bad(ver: string) {
+  const a = "resource/config/FullConfigD0000000.bin";
+  const b = \`resource/config/FullConfig\${ver}.bin\`;
+  const c = \`../assets/resource/config/FullConfigA0000000.bin\`;
+  return [a, b, c];
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenBundledGameConfigReferences(badSf, 'src/gameConfigs/SyntheticProvider.ts')
+  assert.equal(badViolations.length, 3, `Expected 3 violations, got:\n${badViolations.join('\n')}`)
+})

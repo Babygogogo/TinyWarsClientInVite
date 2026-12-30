@@ -126,6 +126,7 @@ function createVmRunner(internal, extraModules = {}) {
     const ctx = {
       console,
       Uint8Array,
+      URL,
       setTimeout: globalThis.setTimeout,
       clearTimeout: globalThis.clearTimeout,
       exports: exportsObj,
@@ -271,9 +272,13 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
 
   const internal = {
     Logger: { warn: () => {} },
-    Timer_TimerModel: { getServerTimestamp: () => serverTime },
+    Timer_TimerModel: {
+      getServerTimestamp: () => serverTime,
+      checkAndUpdateServerTimestamp: () => {},
+    },
     Networks_Manager: {
       isConnected: () => true,
+      getServerUrl: () => 'wss://ws_test.tinywars.online',
       RpcError: FakeRpcError,
     },
     Utils_ServerErrorCode: {
@@ -291,13 +296,6 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
     GameConfigs_GameConfig: {
       GameConfig: FakeGameConfig,
     },
-    Helpers_AssetLoader: {
-      fetchBinary: (virtualPath) => {
-        const d = createDeferred()
-        fetchDeferredMap.set(virtualPath, d)
-        return d.promise
-      },
-    },
     Helpers_Text: {
       getNumText: (n, len) => String(n).padStart(len, '0'),
     },
@@ -311,6 +309,10 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
     LocalData_Storage: {
       getShowTileAnimation: () => false,
       getShowUnitAnimation: () => false,
+      StoreGameConfig: {
+        getData: async () => null,
+        setData: async () => {},
+      },
     },
     Helpers_FrameScheduler: { startFrameLoop: () => ({ cancel: () => {} }) },
     Helpers_ImageSource: {},
@@ -325,6 +327,7 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
 
   const run = createVmRunner(internal, extraModules)
   internal.Helpers_Misc = run('helpers/Misc.ts')
+  internal.Urls_Utils = run('urls/Utils.ts')
   internal.AuxiliaryTypes_CachedDataAccessor = run('auxiliaryTypes/CachedDataAccessor.ts')
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
@@ -335,6 +338,20 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
   const registry = internal.AppSessions_DomainReadModelRegistry
   const gc = internal.GameConfigs_Provider
   const cm = internal.Common_Model_CommonModel
+
+  const makeOkBinResponse = (bytes) => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    arrayBuffer: async () => new Uint8Array(bytes).buffer,
+  })
+  gc.setRuntimeAdapterForTest({
+    fetch: (url) => {
+      const d = createDeferred()
+      fetchDeferredMap.set(url, d)
+      return d.promise
+    },
+  })
 
   // LatestVersionResource happy path, single-write Active Fetch Token, & public logout preservation
   const pVer = gc.getLatestConfigVersion()
@@ -349,26 +366,31 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
 
   // GameConfigResource happy path
   const pCfg1 = gc.getGameConfig('V0000042')
-  const d1 = fetchDeferredMap.get('resource/config/FullConfigV0000042.bin')
+  await flushMicrotasks(16)
+  const d1 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000042.bin')
   assert.ok(d1)
-  d1.resolve(new Uint8Array([1, 2, 3]).buffer)
+  d1.resolve(makeOkBinResponse([1, 2, 3]))
   const cfg1 = await pCfg1
   assert.equal(cfg1.version, 'V0000042')
   assert.deepEqual(cfg1.raw, { bytesLen: 3 })
 
   // GameConfigResource abort mid-fetch discards late completion
   const pCfg2 = gc.GameConfigResource.load('V0000043')
-  const d2 = fetchDeferredMap.get('resource/config/FullConfigV0000043.bin')
+  await flushMicrotasks(16)
+  const d2 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000043.bin')
+  assert.ok(d2)
   registry.handleNetworkDisconnected()
   assert.equal(await pCfg2, null)
-  d2.resolve(new Uint8Array([4, 5]).buffer)
-  await flushMicrotasks()
+  d2.resolve(makeOkBinResponse([4, 5]))
+  await flushMicrotasks(16)
   assert.equal(gc.GameConfigResource.getSnapshot('V0000043').status, 'idle')
   assert.equal(gc.GameConfigResource.getSnapshot('V0000043').data, null)
 
   // GameConfigResource fetch rejection resolves null & records error state
   const pCfgErr = gc.GameConfigResource.load('V0000044')
-  const dErr = fetchDeferredMap.get('resource/config/FullConfigV0000044.bin')
+  await flushMicrotasks(16)
+  const dErr = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000044.bin')
+  assert.ok(dErr)
   const fetchErr = new Error('network down')
   dErr.reject(fetchErr)
   assert.equal(await pCfgErr, null)
@@ -377,36 +399,42 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
 
   // GameConfigResource ABA race: request #1 aborted, request #2 started, late #1 reject/resolve cannot affect #2
   const pAba1 = gc.GameConfigResource.load('V0000045')
-  const dAba1 = fetchDeferredMap.get('resource/config/FullConfigV0000045.bin')
+  await flushMicrotasks(16)
+  const dAba1 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000045.bin')
+  assert.ok(dAba1)
   registry.handleNetworkDisconnected()
   assert.equal(await pAba1, null)
 
   const pAba2 = gc.GameConfigResource.load('V0000045')
-  const dAba2 = fetchDeferredMap.get('resource/config/FullConfigV0000045.bin')
+  await flushMicrotasks(16)
+  const dAba2 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000045.bin')
   assert.notEqual(dAba2, dAba1)
   assert.equal(gc.GameConfigResource.getSnapshot('V0000045').isFetching, true)
 
   dAba1.reject(new Error('stale req #1 error'))
-  await flushMicrotasks()
+  await flushMicrotasks(16)
   assert.equal(gc.GameConfigResource.getSnapshot('V0000045').isFetching, true)
   assert.equal(gc.GameConfigResource.getSnapshot('V0000045').status, 'loading')
 
-  dAba2.resolve(new Uint8Array([9, 8, 7]).buffer)
+  dAba2.resolve(makeOkBinResponse([9, 8, 7]))
   const cfgAba2 = await pAba2
   assert.equal(cfgAba2.version, 'V0000045')
   assert.deepEqual(toPlain(cfgAba2.raw), { bytesLen: 3 })
 
   // Late resolve of an earlier aborted request cannot overwrite newer ready data
   const pAba3 = gc.GameConfigResource.load('V0000046')
-  const dAba3 = fetchDeferredMap.get('resource/config/FullConfigV0000046.bin')
+  await flushMicrotasks(16)
+  const dAba3 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000046.bin')
+  assert.ok(dAba3)
   registry.handleNetworkDisconnected()
   assert.equal(await pAba3, null)
   const pAba4 = gc.GameConfigResource.load('V0000046')
-  const dAba4 = fetchDeferredMap.get('resource/config/FullConfigV0000046.bin')
-  dAba4.resolve(new Uint8Array([1]).buffer)
+  await flushMicrotasks(16)
+  const dAba4 = fetchDeferredMap.get('https://ws_test.tinywars.online/api/config/V0000046.bin')
+  dAba4.resolve(makeOkBinResponse([1]))
   assert.deepEqual(toPlain((await pAba4).raw), { bytesLen: 1 })
-  dAba3.resolve(new Uint8Array([1, 2, 3, 4]).buffer)
-  await flushMicrotasks()
+  dAba3.resolve(makeOkBinResponse([1, 2, 3, 4]))
+  await flushMicrotasks(16)
   assert.deepEqual(toPlain(gc.GameConfigResource.getSnapshot('V0000046').data.raw), { bytesLen: 1 })
 
   // CoStatisticsResource happy path & single-write Active Fetch Token

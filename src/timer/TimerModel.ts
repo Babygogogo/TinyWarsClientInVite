@@ -117,7 +117,10 @@ function _syncTimerSnapshot(): void {
 export function getServerTimestamp(): number {
     return _serverTimestamp;
 }
-function checkAndUpdateServerTimestamp(timestamp: number): void {
+export function checkAndUpdateServerTimestamp(timestamp: number): void {
+    if ((!Number.isFinite(timestamp)) || (timestamp <= 0)) {
+        return;
+    }
     if ((!_serverTimestamp) || (Math.abs(timestamp - _serverTimestamp) > 3)) {
         _serverTimestamp = timestamp;
         _syncTimerSnapshot();

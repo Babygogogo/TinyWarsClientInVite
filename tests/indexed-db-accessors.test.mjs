@@ -36,7 +36,7 @@ function testDatabases(name, callback) {
       storageName: `LocalData_${prefix}Storage`,
       accessorName: `LocalData_${prefix}IndexedDbAccessor`,
       logPrefix: deprecated ? 'Deprecated IndexedDB' : 'IndexedDB',
-      storeCount: deprecated ? 3 : 19,
+      storeCount: deprecated ? 3 : 20,
     }))
   }
 }
@@ -180,14 +180,14 @@ test('IndexedDB accessors keep separate connections and upgrades preserve existi
 
   await current.init()
   const newConnection = databases.get(utils.getNewDatabaseName())
-  assert.equal(newConnection.created.length, 19)
+  assert.equal(newConnection.created.length, 20)
   assert.notEqual(newConnection.database, oldConnection.database)
   await current.init()
   assert.equal(opened.length, 3, 'Calling init while already open must reuse the open connection')
 
   currentAccessor.resetForTest()
   await current.init()
-  assert.equal(newConnection.created.length, 19, 'Existing current stores must not be recreated')
+  assert.equal(newConnection.created.length, 20, 'Existing current stores must not be recreated')
   assert.deepEqual(newConnection.deleted, [], 'Upgrades must not delete existing current stores')
 
   for (const [storage, connection] of [[legacy, oldConnection], [current, newConnection]]) {

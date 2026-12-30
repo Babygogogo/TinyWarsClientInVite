@@ -381,7 +381,7 @@ test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempoten
   }
 })
 
-test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTTP failures, and ArrayBuffer responses', async () => {
+test('Helpers_AssetLoader excludes bundled config bins via negative glob, resolves virtual paths, safely handles empty glob, HTTP failures, and ArrayBuffer responses', async () => {
   const fetchCalls = []
   let mockResponse = { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([7, 8]).buffer }
   const load = await loadInternalModules({
@@ -394,10 +394,11 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
 
   // In Node VM, meta.glob returns {} -> getAssetUrl safely returns '' and fetchBinary returns null without calling fetch.
   assert.equal(assetLoader.getAssetUrl('resource/config/FullConfigB0000000.bin'), '')
-  assert.equal(await assetLoader.fetchBinary('resource/config/FullConfigB0000000.bin'), null)
+  assert.equal(assetLoader.getAssetUrl('resource/assets/sound/effect/attack.m4a'), '')
+  assert.equal(await assetLoader.fetchBinary('resource/assets/sound/effect/attack.m4a'), null)
   assert.equal(fetchCalls.length, 0)
 
-  // Verify exact Vite glob key resolution ('../assets/' + normalized virtualPath) and fetch handling.
+  // Verify exact Vite glob patterns (including negative config/*.bin exclusion) and fetch handling.
   const compiled = ts.transpileModule(readFileSync(path.join(srcDir, 'helpers', 'AssetLoader.ts'), 'utf8'), {
     compilerOptions: {
       target: ts.ScriptTarget.ES2023,
@@ -407,6 +408,7 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   }).outputText
   const warnings = []
   const errors = []
+  const globCalls = []
   const context = vm.createContext({
     fetch: async url => {
       fetchCalls.push(url)
@@ -417,10 +419,13 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
     context,
     identifier: path.join(srcDir, 'helpers', 'AssetLoader.ts'),
     initializeImportMeta(meta) {
-      meta.glob = () => ({
-        '../assets/resource/config/FullConfigB0000000.bin': { default: '/assets/FullConfigB0000000-hash.bin' },
-        '../assets/resource/assets/sound/effect/attack.m4a': { default: '/assets/attack-hash.m4a' },
-      })
+      meta.glob = (patterns, opts) => {
+        globCalls.push({ patterns, opts })
+        return {
+          '../assets/resource/assets/sound/effect/attack.m4a': { default: '/assets/attack-hash.m4a' },
+          '../assets/resource/assets/ui/sample.png': { default: '/assets/sample-hash.png' },
+        }
+      }
     },
   })
   const internalStub = new vm.SyntheticModule(['Logger'], function () {
@@ -432,14 +437,24 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   await mod.link(() => internalStub)
   await mod.evaluate()
 
-  assert.equal(mod.namespace.getAssetUrl('resource/config/FullConfigB0000000.bin'), '/assets/FullConfigB0000000-hash.bin')
+  assert.equal(globCalls.length, 1)
+  assert.deepEqual(Array.from(globCalls[0].patterns), [
+    '../assets/**/*.*',
+    '!../assets/resource/config/*.bin',
+  ])
+  assert.deepEqual({ ...globCalls[0].opts }, {
+    query: '?url',
+    eager: true,
+  })
+  assert.equal(mod.namespace.getAssetUrl('resource/config/FullConfigB0000000.bin'), '')
+  assert.equal(mod.namespace.getAssetUrl('resource/assets/ui/sample.png'), '/assets/sample-hash.png')
   assert.equal(mod.namespace.getAssetUrl('/resource/assets/sound/effect/attack.m4a'), '/assets/attack-hash.m4a')
 
-  const okBuf = await mod.namespace.fetchBinary('resource/config/FullConfigB0000000.bin')
+  const okBuf = await mod.namespace.fetchBinary('resource/assets/ui/sample.png')
   assert.deepEqual(Array.from(new Uint8Array(okBuf)), [7, 8])
 
   mockResponse = { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }
-  assert.equal(await mod.namespace.fetchBinary('resource/config/FullConfigB0000000.bin'), null)
+  assert.equal(await mod.namespace.fetchBinary('resource/assets/ui/sample.png'), null)
   assert.equal(errors.length, 1)
 
   mockResponse = Promise.reject(new Error('network down'))
@@ -447,8 +462,8 @@ test('Helpers_AssetLoader resolves virtual paths, safely handles empty glob, HTT
   assert.equal(loadErr, null)
   assert.equal(errors.length, 2)
   assert.deepEqual(fetchCalls, [
-    '/assets/FullConfigB0000000-hash.bin',
-    '/assets/FullConfigB0000000-hash.bin',
+    '/assets/sample-hash.png',
+    '/assets/sample-hash.png',
     '/assets/attack-hash.m4a',
   ])
 })

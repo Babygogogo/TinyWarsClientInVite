@@ -215,9 +215,9 @@ const runtime = (async () => {
   }
 })()
 
-test('LocalData_Utils returns IndexedDB version 9 and Gateway registers only the 2 MsgRlw push listeners', async () => {
+test('LocalData_Utils returns IndexedDB version 10 and Gateway registers only the 2 MsgRlw push listeners', async () => {
   const { internal, registeredListeners } = await runtime
-  assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 9)
+  assert.equal(internal.LocalData_Utils.getNewDatabaseVersion(), 10)
 
   registeredListeners.clear()
   internal.RogueLike_Mains_Gateway.init()

@@ -500,6 +500,47 @@ export const StoreMpwUnitStatistics = new LocalData_IndexedDbAccessor.Store2<Mpw
     decode    : encodedData   => MpwCommonGetUnitStatisticsResponse.decode(Helpers_Gzip.decompress(encodedData)),
 });
 
+export interface CachedGameConfigData {
+    readonly sha256   : string;
+    readonly rawBytes : Uint8Array;
+}
+
+export interface EncodedCachedGameConfigData {
+    readonly sha256          : string;
+    readonly compressedBytes : Uint8Array;
+}
+
+function isUint8Array(value: unknown): value is Uint8Array {
+    return (value instanceof Uint8Array)
+        || (Object.prototype.toString.call(value) === "[object Uint8Array]");
+}
+
+export const StoreGameConfig = new LocalData_IndexedDbAccessor.Store1<string, CachedGameConfigData, EncodedCachedGameConfigData>({
+    storeName : "GameConfig",
+    encode    : data => ({
+        sha256          : data.sha256,
+        compressedBytes : Helpers_Gzip.compress(data.rawBytes),
+    }),
+    decode : encoded => {
+        if (
+            (encoded == null)
+            || (typeof encoded !== "object")
+            || (typeof encoded.sha256 !== "string")
+            || (!isUint8Array(encoded.compressedBytes))
+        ) {
+            throw new Error("Invalid cached GameConfig record.");
+        }
+        const rawBytes = Helpers_Gzip.decompress(encoded.compressedBytes);
+        if (!isUint8Array(rawBytes)) {
+            throw new Error("Invalid decompressed GameConfig bytes.");
+        }
+        return {
+            sha256   : encoded.sha256,
+            rawBytes : rawBytes,
+        };
+    },
+});
+
 const STORAGE_SCHEMA: LocalData_IndexedDbAccessor.IndexedDbSchemaDefinition = {
     stores : [
         StoreNormalMapBriefData,
@@ -521,6 +562,7 @@ const STORAGE_SCHEMA: LocalData_IndexedDbAccessor.IndexedDbSchemaDefinition = {
         StoreMpwWatchWarData,
         StoreMpwOngoingWarData,
         StoreMpwUnitStatistics,
+        StoreGameConfig,
     ],
     migrations : [],
 };

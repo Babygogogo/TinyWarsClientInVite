@@ -50,6 +50,11 @@ function createIsolatedAppCore(options = {}) {
   let chatGatewayResetCalls = 0
   let commonModelResetCalls = 0
   let timerModelResetCalls = 0
+  let gameConfigsResetCalls = 0
+  let bootstrapFetchCalls = 0
+  const ensureLoadedVersions = []
+  let fetchHttpBootstrapImpl = options.fetchHttpBootstrap ?? (async () => null)
+  let storageInitImpl = options.storageInit ?? (async () => {})
   const chatMessages = []
   const consoleWarns = []
   let registryDisconnectCalls = 0
@@ -119,7 +124,11 @@ function createIsolatedAppCore(options = {}) {
       isAudioSupported: () => audioSupportedImpl(),
     },
     LocalData_Storage: {
-      init: async () => { events.push('LocalData_Storage.init') },
+      init: async () => {
+        events.push('LocalData_Storage.init')
+        await storageInitImpl()
+        events.push('LocalData_Storage.init:done')
+      },
       purgeLegacyPassword: () => { events.push('LocalData_Storage.purgeLegacyPassword') },
       syncGlobalSettingsToStore: () => { events.push('LocalData_Storage.syncGlobalSettingsToStore') },
       getScreenOrientation: () => 0,
@@ -129,7 +138,24 @@ function createIsolatedAppCore(options = {}) {
       init: async () => { events.push('LocalData_DeprecatedStorage.init') },
     },
     GameConfigs_Gateway: { init: () => { events.push('GameConfigs_Gateway.init') } },
-    GameConfigs_Provider: { init: () => { events.push('GameConfigs_Provider.init') } },
+    GameConfigs_Provider: {
+      init: () => { events.push('GameConfigs_Provider.init') },
+      fetchHttpBootstrap: () => {
+        ++bootstrapFetchCalls
+        events.push('GameConfigs_Provider.fetchHttpBootstrap')
+        return fetchHttpBootstrapImpl()
+      },
+      resetForTest: () => {
+        ++gameConfigsResetCalls
+        events.push('GameConfigs_Provider.resetForTest')
+      },
+      GameConfigResource: {
+        ensureLoaded: version => {
+          ensureLoadedVersions.push(version)
+          events.push(`GameConfigs_Provider.GameConfigResource.ensureLoaded:${version}`)
+        },
+      },
+    },
     Chat_Gateway: {
       init: () => { events.push('Chat_Gateway.init') },
       reqChatAddMessage: (content, toCategory, toTarget) => {
@@ -476,6 +502,7 @@ function createIsolatedAppCore(options = {}) {
     ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
     ['Notifications_Dispatcher', 'notifications/Dispatcher'],
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
+    ['Urls_Utils', 'urls/Utils'],
     ['AppSessions_ClientErrorReporter', 'appSessions/ClientErrorReporter'],
     ['AppSessions_AppCore', 'appSessions/AppCore'],
   ]
@@ -545,6 +572,11 @@ function createIsolatedAppCore(options = {}) {
     getChatGatewayResetCalls() { return chatGatewayResetCalls },
     getCommonModelResetCalls() { return commonModelResetCalls },
     getTimerModelResetCalls() { return timerModelResetCalls },
+    getGameConfigsResetCalls() { return gameConfigsResetCalls },
+    getBootstrapFetchCalls() { return bootstrapFetchCalls },
+    ensureLoadedVersions,
+    setFetchHttpBootstrapImpl(fn) { fetchHttpBootstrapImpl = fn },
+    setStorageInitImpl(fn) { storageInitImpl = fn },
     getRegistryDisconnectCalls() { return registryDisconnectCalls },
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
@@ -2771,5 +2803,110 @@ test('AppCore.resetForTest clears BlockStore and login reset preserves only pres
     env.core.resetForTest()
     env.blockStore.resetForTest()
     env.store.resetForTest()
+  }
+})
+
+test('AppCore.bootstrap() prefetches HTTP bootstrap in parallel non-blockingly, warms latest config after IDB init, supports opt-out, ignores failure, and cancels stale warmup on resetForTest', async () => {
+  const flush = async (count = 10) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  // 1. Parallel non-blocking prefetch: starts before storage finishes, does NOT block gotoLogin,
+  //    and invokes ensureLoaded only after storage init completes.
+  {
+    const storageDeferred = createDeferred()
+    const bootstrapDeferred = createDeferred()
+    const env = createIsolatedAppCore({
+      storageInit: () => storageDeferred.promise,
+      fetchHttpBootstrap: () => bootstrapDeferred.promise,
+    })
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+    await flush()
+    assert.equal(env.getBootstrapFetchCalls(), 1)
+    assert.ok(env.events.includes('LocalData_Storage.init'))
+    assert.equal(env.events.includes('LocalData_Storage.init:done'), false)
+    assert.equal(env.ensureLoadedVersions.length, 0)
+
+    storageDeferred.resolve()
+    await bootPromise
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.equal(env.ensureLoadedVersions.length, 0)
+
+    bootstrapDeferred.resolve({ latestConfigVersion: 'D0000000' })
+    await flush()
+    assert.deepEqual(env.ensureLoadedVersions, ['D0000000'])
+    assert.ok(
+      env.events.indexOf('LocalData_Storage.init:done')
+      < env.events.indexOf('GameConfigs_Provider.GameConfigResource.ensureLoaded:D0000000'),
+    )
+    env.core.resetForTest()
+    assert.equal(env.getGameConfigsResetCalls(), 1)
+  }
+
+  // 2. prefetchHttpBootstrap: false skips bootstrap fetch and ensureLoaded.
+  {
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: async () => ({ latestConfigVersion: 'D0000000' }),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    await flush()
+    assert.equal(env.getBootstrapFetchCalls(), 0)
+    assert.equal(env.ensureLoadedVersions.length, 0)
+    env.core.resetForTest()
+  }
+
+  // 3. Returning null or rejecting does not block gotoLogin and triggers zero error UI / toasts.
+  for (const mode of ['null', 'reject']) {
+    const shownErrors = []
+    const shownToasts = []
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: mode === 'null'
+        ? async () => null
+        : async () => { throw new Error('bootstrap boom') },
+    })
+    env.uiBridge.setHandler({
+      showError: text => shownErrors.push(text),
+      showToast: text => shownToasts.push(text),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+    await flush()
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.deepEqual(shownErrors, [])
+    assert.deepEqual(shownToasts, [])
+    assert.equal(env.ensureLoadedVersions.length, 0)
+    env.core.resetForTest()
+  }
+
+  // 4. resetForTest() invalidates in-flight bootstrap promise so late resolution skips ensureLoaded.
+  {
+    const staleDeferred = createDeferred()
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => staleDeferred.promise,
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+    })
+    assert.equal(env.getBootstrapFetchCalls(), 1)
+    env.core.resetForTest()
+    staleDeferred.resolve({ latestConfigVersion: 'D0000001' })
+    await flush()
+    assert.equal(env.ensureLoadedVersions.length, 0)
   }
 })

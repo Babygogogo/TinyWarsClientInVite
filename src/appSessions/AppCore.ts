@@ -127,6 +127,11 @@ export interface AppCoreBootstrapOptions {
      * 默认为 true。
      */
     installAudioGestureUnlock?    : boolean;
+    /**
+     * 为 true 时在 bootstrap 期与 LocalData_Storage.init() 并行非阻塞预热 GET /api/bootstrap 及最新配置。
+     * 默认为 true。
+     */
+    prefetchHttpBootstrap?        : boolean;
 }
 
 const _AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
@@ -166,6 +171,7 @@ let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
 let _autoReloginGeneration                                            = 0;
+let _bootstrapGeneration                                              = 0;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -209,6 +215,10 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     });
 
     Networks_Manager.checkAndOverrideGameVersion();
+    const bootstrapGeneration  = ++_bootstrapGeneration;
+    const httpBootstrapPromise = (options.prefetchHttpBootstrap !== false)
+        ? (GameConfigs_Provider.fetchHttpBootstrap?.() ?? null)
+        : null;
     Keyboard_KbManager.init();
     Helpers_Compatibility.init({
         preventBrowserBack : options.preventBrowserBack === true,
@@ -224,6 +234,19 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     ]);
     LocalData_Storage.purgeLegacyPassword();
     LocalData_Storage.syncGlobalSettingsToStore();
+
+    if (httpBootstrapPromise != null) {
+        void Promise.resolve(httpBootstrapPromise).then(
+            info => {
+                if ((bootstrapGeneration === _bootstrapGeneration) && (info?.latestConfigVersion)) {
+                    GameConfigs_Provider.GameConfigResource?.ensureLoaded(info.latestConfigVersion);
+                }
+            },
+            () => {
+                // Defensive swallow; fetchHttpBootstrap already logs and resolves null.
+            },
+        );
+    }
 
     await options.onStorageReady?.();
 
@@ -414,6 +437,8 @@ export function resetForTest(): void {
     Chat_Gateway.resetForTest();
     Common_Model_CommonModel.resetForTest?.();
     Timer_TimerModel.resetForTest?.();
+    ++_bootstrapGeneration;
+    GameConfigs_Provider.resetForTest?.();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 

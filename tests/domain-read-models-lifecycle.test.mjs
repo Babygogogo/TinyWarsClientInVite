@@ -62,12 +62,8 @@ async function loadInternalModulesWithConfigAsset(globals = {}) {
         context,
         identifier: filename,
         initializeImportMeta(meta) {
-          // Provide a single synthetic config asset entry so GameConfigResource.load('1', true)
-          // exercises AssetLoader.fetchBinary -> stubbed hanging fetch.
-          meta.glob = () => ({
-            '../assets/resource/config/FullConfig1.bin': { default: 'memory://FullConfig1.bin' },
-            '../assets/resource/config/FullConfigD0000000.bin': { default: 'memory://FullConfigD0000000.bin' },
-          })
+          // Bundled FullConfig*.bin assets were removed; GameConfigResource now fetches over HTTP.
+          meta.glob = () => ({})
         },
       }))
     }
@@ -177,14 +173,22 @@ const load = await loadInternalModulesWithConfigAsset({
   setTimeout: () => 0,
   clearTimeout: () => {},
   fetch: (url) => {
-    if (url === 'memory://FullConfigD0000000.bin') {
+    if (/\/api\/config\/D0000000\.bin(?:\?|$)/.test(url)) {
       const buf = readGameConfigBytes('FullConfigD0000000.bin')
       return Promise.resolve({
         ok: true,
         status: 200,
+        headers: { get: () => null },
         async arrayBuffer() {
           return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
         },
+      })
+    }
+    if (/\/api\/bootstrap(?:\?|$)/.test(url)) {
+      return Promise.resolve({
+        ok: false,
+        status: 503,
+        headers: { get: () => null },
       })
     }
     return new Promise(() => {})
@@ -415,6 +419,7 @@ async function bootstrapHeadlessAppCore() {
     autoConnectNetwork: false,
     installGlobalErrorHandlers: false,
     applyScreenOrientation: false,
+    prefetchHttpBootstrap: false,
   })
   // Suppress disconnected-send toast lookups because initLangText is stubbed in headless test mode.
   internal.Networks_Manager.setFeedbackHandler(null)
