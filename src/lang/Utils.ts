@@ -1090,7 +1090,7 @@ export function getLanguageText({ textArray, languageType = getCurrentLanguageTy
         return null;
     }
 
-    const secondaryText = getLanguageText({ textArray, languageType : getSecondaryLanguageType(languageType), useAlternate : false });
+    const secondaryText = getLanguageText({ textArray : textArray, languageType : getSecondaryLanguageType(languageType), useAlternate : false });
     if (secondaryText) {
         return secondaryText;
     } else {
@@ -1105,8 +1105,8 @@ export function concatLanguageTextList(textList: AuxiliaryTypes_AuxiliaryTypes.U
     return strList.join(`, `);
 }
 export function getJoinedShortLanguageText(textArray: AuxiliaryTypes_AuxiliaryTypes.Undefinable<LanguageText[]>, limit?: number): string {
-    const rawText1 = getLanguageText({ textArray, languageType : getCurrentLanguageType(), useAlternate : false })?.trim() || `----`;
-    const rawText2 = getLanguageText({ textArray, languageType : getSecondaryLanguageType(), useAlternate : false })?.trim() || `----`;
+    const rawText1 = getLanguageText({ textArray : textArray, languageType : getCurrentLanguageType(), useAlternate : false })?.trim() || `----`;
+    const rawText2 = getLanguageText({ textArray : textArray, languageType : getSecondaryLanguageType(), useAlternate : false })?.trim() || `----`;
     if (!limit) {
         return `${rawText1}\n${rawText2}`;
     } else {

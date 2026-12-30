@@ -878,3 +878,183 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
   }
   assert.equal(env.getWindowListenerCount('storage'), 0)
 })
+
+test('CrossTabSync BroadcastChannel + window.storage coexist with rotated SavedSessionToken 2s guard and converge passive observer tab', async () => {
+  const sharedMap = new Map()
+  const channels = new Set()
+  const posted = []
+
+  class FakeBroadcastChannel {
+    constructor(name) {
+      this.name = name
+      this.onmessage = null
+      this.closed = false
+      channels.add(this)
+    }
+    postMessage(msg) {
+      const cloned = structuredClone(msg)
+      posted.push(cloned)
+      queueMicrotask(() => {
+        for (const peer of Array.from(channels)) {
+          if (peer === this || peer.closed || peer.name !== this.name) continue
+          peer.onmessage?.({ data: structuredClone(cloned) })
+        }
+      })
+    }
+    close() {
+      this.closed = true
+      channels.delete(this)
+    }
+  }
+
+  async function createCoexistTab() {
+    const winListeners = new Map()
+    const storage = {
+      getItem: key => (sharedMap.has(key) ? sharedMap.get(key) : null),
+      setItem: (key, value) => { sharedMap.set(key, String(value)) },
+      removeItem: key => { sharedMap.delete(key) },
+    }
+    const win = {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'TEST',
+      localStorage: storage,
+      BroadcastChannel: FakeBroadcastChannel,
+      location: { href: 'https://tinywars.example/' },
+      history: { pushState() {} },
+      addEventListener(type, fn) {
+        let list = winListeners.get(type)
+        if (!list) {
+          list = []
+          winListeners.set(type, list)
+        }
+        list.push(fn)
+      },
+      removeEventListener(type, fn) {
+        const list = winListeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      },
+      indexedDB: {
+        open: () => {
+          const req = {
+            result: { onclose: null },
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          }
+          queueMicrotask(() => req.onsuccess?.())
+          return req
+        },
+      },
+    }
+    const load = await loadInternalModules({
+      console: { ...console, warn: () => {} },
+      Uint8Array: globalThis.Uint8Array,
+      ArrayBuffer: globalThis.ArrayBuffer,
+      BroadcastChannel: FakeBroadcastChannel,
+      window: win,
+    })
+    const internal = await load(internalPath)
+    const { MessageContainer } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MessageContainer.ts'))
+    internal.Lang_CommonText.CommonText[internal.Lang_TextType.TextType.A0014] = ['net-offline', 'net-offline', 'net-offline']
+    internal.UiBridges_AppUiBridge.setHandler({
+      showToast: () => {},
+      showToastLang: () => {},
+      showConfirm: () => {},
+      showAlert: () => {},
+    })
+    await internal.AppSessions_AppCore.bootstrap({
+      initLangText: async () => {},
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    return {
+      internal,
+      MessageContainer,
+      emitStorage: event => {
+        for (const fn of Array.from(winListeners.get('storage') ?? [])) {
+          fn(event)
+        }
+      },
+      cleanup() {
+        internal.AppSessions_AppCore.resetForTest()
+        internal.UiBridges_AppUiBridge.resetHandler()
+        internal.Helpers_Compatibility.resetForTest()
+      },
+    }
+  }
+
+  const tabA = await createCoexistTab()
+  const tabB = await createCoexistTab()
+  try {
+    const tokenKey = tabA.internal.LocalData_Storage.getSavedSessionTokenStorageKey()
+    const accountKey = tabA.internal.LocalData_Storage.getSavedSessionAccountStorageKey()
+
+    const loginMsg = tabA.MessageContainer.fromJson({
+      MsgUserLogin: {
+        s: {
+          sessionToken: 'token-before',
+          sessionExpireTime: 999999,
+          userSelfInfo: { userId: 42, nickname: 'tester' },
+        },
+      },
+    }).getMsgUserLogin().getS()
+    const pwdMsg = tabA.MessageContainer.fromJson({
+      MsgUserSetPassword: {
+        s: {
+          sessionToken: 'token-after',
+          sessionExpireTime: 1999999,
+        },
+      },
+    }).getMsgUserSetPassword().getS()
+
+    tabA.internal.Users_Model.setSelfAccount('tester01')
+    tabA.internal.LocalData_Storage.setIsRememberSession(true)
+    tabA.internal.Users_Model.updateOnMsgUserLogin(loginMsg, true)
+    tabA.internal.LocalData_Storage.setSavedSessionToken('token-before')
+    tabA.internal.LocalData_Storage.setSavedSessionAccount('tester01')
+    await flushMicrotasks()
+
+    // Rotate password on Tab A -> arms 2s guard and writes token-after
+    posted.length = 0
+    tabA.internal.Users_Model.updateOnMsgUserSetPassword(pwdMsg)
+    assert.equal(tabA.internal.LocalData_Storage.getSavedSessionToken(), 'token-after')
+    assert.equal(tabA.internal.LocalData_Storage.getSavedSessionAccount(), 'tester01')
+
+    // Simulate stale sibling wiping both keys + firing storage & remote BroadcastChannel sessionChanged
+    sharedMap.delete(tokenKey)
+    sharedMap.delete(accountKey)
+    tabA.emitStorage({ key: tokenKey, oldValue: 'token-after', newValue: null })
+    for (const ch of channels) {
+      ch.onmessage?.({
+        data: {
+          v: 1,
+          senderId: 'stale-sibling-tab',
+          seq: 1,
+          payload: { kind: 'sessionChanged' },
+        },
+      })
+    }
+    await flushMicrotasks()
+
+    // Guard restores token-after & tester01; Tab A stays logged in; Tab B converges cleanly; zero plaintext tokens on bus
+    assert.equal(sharedMap.get(tokenKey), 'token-after')
+    assert.equal(sharedMap.get(accountKey), 'tester01')
+    assert.equal(tabA.internal.Users_Model.getIsLoggedIn(), true)
+    assert.equal(tabA.internal.AppSessions_AuthController.getSnapshot().hasSavedSession, true)
+    assert.equal(tabA.internal.AppSessions_AuthController.getSnapshot().savedAccount, 'tester01')
+    assert.equal(tabB.internal.AppSessions_AuthController.getSnapshot().hasSavedSession, true)
+    assert.equal(tabB.internal.AppSessions_AuthController.getSnapshot().savedAccount, 'tester01')
+    assert.equal(JSON.stringify(posted).includes('token-after'), false)
+    assert.equal(JSON.stringify(posted).includes('token-before'), false)
+  } finally {
+    tabA.cleanup()
+    tabB.cleanup()
+  }
+})

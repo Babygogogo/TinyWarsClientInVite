@@ -1261,6 +1261,7 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(internal.Helpers_Compatibility.isPreventBrowserBackEnabled(), false)
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), true)
     assert.equal(internal.AppSessions_WarInputController.isInstalled(), true)
+    assert.equal(internal.AppSessions_CrossTabSync.isInstalled(), true)
     assert.equal(internal.AppSessions_NavigationBackController.getSentinelState(), 'armed')
     assert.equal(typeof trackedGlobals.window.TW_HANDLE_BACK_BUTTON, 'function')
     assert.equal(pushStateCalls.length, 1)
@@ -1451,6 +1452,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     activeWarCalled = false
     draftCalled = false
     core.resetForTest()
+    assert.equal(internal.AppSessions_CrossTabSync.isInstalled(), false)
+    assert.equal(winListeners.get('storage')?.length ?? 0, 0)
     assert.equal(pubCtrl.resource.getSnapshot('k').status, 'idle')
     assert.equal(userCtrl.resource.getSnapshot('k').status, 'idle')
     assert.equal(overlayCoordinator.isModalBlockerHeld(), false)
@@ -3279,5 +3282,80 @@ test('AppCore ignores DeprecatedIndexedDbAccessor health transitions on real int
   } finally {
     internal.AppSessions_AppCore.resetForTest()
     internal.UiBridges_AppUiBridge.resetHandler()
+  }
+
+  // Deprecated DB open failure (degraded) while main DB opens cleanly must NOT prompt A1083
+  {
+    const load2 = await loadInternalModules({
+      console: { ...console, warn: () => {} },
+      window: {
+        URL,
+        Number,
+        GAME_VERSION: 'Test',
+        CLIENT_VERSION: 'TEST',
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {},
+          removeItem: () => {},
+        },
+        location: { href: 'https://tinywars.example/' },
+        history: { pushState() {} },
+        addEventListener() {},
+        removeEventListener() {},
+        indexedDB: {
+          open(name) {
+            const nameStr = String(name)
+            const isOld = nameStr === 'TinyWarsDb_Test'
+            const req = {
+              result: isOld ? null : {
+                objectStoreNames: { contains: () => true },
+                createObjectStore() {},
+                close() {},
+                onversionchange: null,
+                onclose: null,
+              },
+              error: isOld ? new Error('deprecated db open failed') : null,
+              onsuccess: null,
+              onerror: null,
+              onupgradeneeded: null,
+            }
+            queueMicrotask(() => {
+              if (isOld) req.onerror?.()
+              else req.onsuccess?.()
+            })
+            return req
+          },
+        },
+      },
+    })
+    const internal2 = await load2(internalPath)
+    const T2 = internal2.Lang_TextType.TextType
+    const CT2 = internal2.Lang_CommonText.CommonText
+    CT2[T2.B0025] = ['title', 'title', 'title']
+    CT2[T2.A1082] = ['refresh-needed', 'refresh-needed', 'refresh-needed']
+    CT2[T2.A1083] = ['degraded-mode', 'degraded-mode', 'degraded-mode']
+    const confirms2 = []
+    const toasts2 = []
+    internal2.UiBridges_AppUiBridge.setHandler({
+      showConfirm: opts => confirms2.push(opts),
+      showToast: text => toasts2.push(text),
+    })
+    try {
+      await internal2.AppSessions_AppCore.bootstrap({
+        initLangText: async () => {},
+        autoConnectNetwork: false,
+        installGlobalErrorHandlers: false,
+        applyScreenOrientation: false,
+        installAudioGestureUnlock: false,
+        prefetchHttpBootstrap: false,
+      })
+      assert.equal(internal2.LocalData_IndexedDbAccessor.getHealthSnapshot().connectionState, 'open')
+      assert.equal(internal2.LocalData_DeprecatedIndexedDbAccessor.getConnectionState(), 'degraded')
+      assert.equal(confirms2.length, 0)
+      assert.equal(toasts2.length, 0)
+    } finally {
+      internal2.AppSessions_AppCore.resetForTest()
+      internal2.UiBridges_AppUiBridge.resetHandler()
+    }
   }
 })

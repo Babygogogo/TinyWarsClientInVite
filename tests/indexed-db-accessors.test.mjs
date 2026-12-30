@@ -1579,6 +1579,23 @@ test('IndexedDbAccessor health ExternalStore tracks lifecycle transitions, lastE
   assert.equal(accessor.getHealthSnapshot().isDegraded, true)
   assert.equal(accessor.getHealthSnapshot().lastErrorName, 'InvalidStateError')
 
+  // degraded -> connecting -> open clears lastErrorName back to null and deduplicates repeated open
+  const recoverSnapshots = []
+  const unsubRecover = accessor.subscribeHealth(snap => recoverSnapshots.push(snap))
+  activeConn = createDatabase([])
+  openMode = 'success'
+  openError = null
+  await accessor.initDatabase(() => {})
+  assert.deepEqual(recoverSnapshots.map(s => [s.connectionState, s.lastErrorName]), [
+    ['connecting', 'InvalidStateError'],
+    ['open', null],
+  ])
+  const revAfterOpen = accessor.getHealthSnapshot().revision
+  await accessor.initDatabase(() => {})
+  assert.equal(accessor.getHealthSnapshot().revision, revAfterOpen)
+  assert.equal(recoverSnapshots.length, 2)
+  unsubRecover()
+
   // VersionError -> versionError with needsRefresh=true and lastErrorName="VersionError"
   accessor.resetForTest()
   openMode = 'error'
@@ -1769,6 +1786,56 @@ test('Store1 and Store2 setData wait for tx.oncomplete, emit mutations only on c
     assert.equal(await store.getData(1), 'next')
   }
 
+  // 1b. Verify Store2.setData also waits for tx.oncomplete before resolving or emitting mutation
+  {
+    let deferredTx = null
+    let putReq = null
+    const manualDb = {
+      close() {},
+      transaction() {
+        deferredTx = {
+          error: null,
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore() {
+            return {
+              get() {
+                const req = { result: undefined, onsuccess: null, onerror: null }
+                queueMicrotask(() => req.onsuccess?.())
+                return req
+              },
+              put() {
+                putReq = { result: undefined, error: null, onsuccess: null, onerror: null }
+                return putReq
+              },
+            }
+          },
+        }
+        return deferredTx
+      },
+    }
+    activeDb = manualDb
+    mod.resetForTest()
+    await mod.initDatabase(() => {})
+    const store2 = new mod.Store2({ storeName: 'ManualS2', encode: v => v, decode: v => v })
+    const events2 = []
+    mod.subscribeMutation(evt => events2.push(evt))
+
+    let resolved2 = false
+    const setPromise2 = store2.setData(10, 20, 'next2').then(() => { resolved2 = true })
+    putReq.onsuccess?.()
+    await flushMicrotasks()
+    assert.equal(resolved2, false, 'Store2.setData must wait for tx.oncomplete')
+    assert.equal(events2.length, 0, 'Store2 mutation must not emit before tx.oncomplete')
+
+    deferredTx.oncomplete?.()
+    await setPromise2
+    assert.equal(resolved2, true)
+    assert.deepEqual(plain(events2), [{ storeKind: 'store2', storeName: 'ManualS2', op: 'keyPairs', keyPairs: [[10, 20]] }])
+    assert.equal(await store2.getData(10, 20), 'next2')
+  }
+
   // 2. Abort on commit leaves cache clean and emits zero mutations; committed writes emit properly; >128 folds to "all"
   {
     let shouldAbort = false
@@ -1918,6 +1985,13 @@ test('LocalData_Storage exposes 20-store IDB registry, invalidateIdbStoreCache r
   for (const [exportName] of exportedStores) {
     const storeName = exportName.slice('Store'.length)
     assert.equal(storage.IDB_STORE_REGISTRY.has(storeName), true, `Missing registry entry for ${storeName}`)
+  }
+  for (const [storeName, entry] of storage.IDB_STORE_REGISTRY.entries()) {
+    assert.equal(
+      storage.invalidateIdbStoreCache({ storeKind: entry.kind, storeName, op: 'all' }),
+      true,
+      `Expected invalidateIdbStoreCache(op: "all") to succeed for ${storeName}`,
+    )
   }
 
   // Invalid routing safely returns false
