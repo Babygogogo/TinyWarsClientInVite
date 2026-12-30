@@ -28,14 +28,14 @@ export async function reqCampaignCreateWar({ slotIndex, slotExtraData, campaignI
     campaignId          : number;
     campaignMapId       : number;
     playerCoInfoArray   : PlayerCoInfo[];
-}): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]>> {
+}, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignCreateWar"]>> {
     const res = await Networks_Manager.request("MsgCampaignCreateWar", c => {
         c.setSlotIndex(slotIndex);
         c.setSlotExtraData(slotExtraData);
         c.setCampaignId(campaignId);
         c.setCampaignMapId(campaignMapId);
         c.setPlayerCoInfoArray(playerCoInfoArray);
-    });
+    }, options);
     if (res.ok) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignCreateWar(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignCreateWar", { msg : res.data });
@@ -45,15 +45,13 @@ export async function reqCampaignCreateWar({ slotIndex, slotExtraData, campaignI
     return res;
 }
 
-export async function reqCampaignSaveWar(war: SinglePlayerWars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]>> {
+export async function reqCampaignSaveWar(war: SinglePlayerWars_War.War, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignSaveWar"]>> {
     const innerWar = SinglePlayerWars_ProviderForDualWars.getInnerWarForOuterWar(war);
     const res = await Networks_Manager.request("MsgCampaignSaveWar", c => {
         c.setSlotIndex(war.getSaveSlotIndex());
         c.setSlotExtraData(war.getSaveSlotExtraData());
         c.setCompressedWarData(Helpers_Gzip.compress((innerWar ?? war).serialize().encode()));
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await SinglePlayerMode_Model_SpmModel.updateOnMsgCampaignSaveWar(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignSaveWar", { msg : res.data });
@@ -61,12 +59,10 @@ export async function reqCampaignSaveWar(war: SinglePlayerWars_War.War): Promise
     return res;
 }
 
-export async function reqCampaignValidateWar(war: Campaigns_Wars_War.War): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]>> {
+export async function reqCampaignValidateWar(war: Campaigns_Wars_War.War, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignValidateWar"]>> {
     const res = await Networks_Manager.request("MsgCampaignValidateWar", c => {
         c.setWarData(war.serializeForValidation());
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         _applyMsgCampaignValidateWar(res.data);
     }
@@ -82,16 +78,16 @@ function _onPushMsgCampaignValidateWar(data: Networks_Manager.ResponseMapping["M
     }
 }
 
-export async function reqCampaignGetCampaignInfoArray(campaignIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfoArray"]>> {
+export async function reqCampaignGetCampaignInfoArray(campaignIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfoArray"]>> {
     return Networks_Manager.request("MsgCampaignGetCampaignInfoArray", c => {
         c.setCampaignIdArray([...campaignIdArray]);
-    });
+    }, options);
 }
 
-export async function reqCampaignGetCampaignInfo(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]>> {
+export async function reqCampaignGetCampaignInfo(campaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignInfo"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetCampaignInfo", c => {
         c.setCampaignId(campaignId);
-    });
+    }, options);
     if (res.ok) {
         Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignInfo(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignInfo", { msg : res.data });
@@ -99,8 +95,8 @@ export async function reqCampaignGetCampaignInfo(campaignId: number): Promise<Ne
     return res;
 }
 
-export async function reqCampaignGetEnabledCampaignIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]>> {
-    const res = await Networks_Manager.request("MsgCampaignGetEnabledCampaignIdArray", () => {});
+export async function reqCampaignGetEnabledCampaignIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetEnabledCampaignIdArray"]>> {
+    const res = await Networks_Manager.request("MsgCampaignGetEnabledCampaignIdArray", () => {}, options);
     if (res.ok) {
         Campaigns_Mains_Provider.updateOnMsgCampaignGetEnabledCampaignIdArray(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetEnabledCampaignIdArray", { msg : res.data });
@@ -108,13 +104,11 @@ export async function reqCampaignGetEnabledCampaignIdArray(): Promise<Networks_M
     return res;
 }
 
-export async function reqCampaignGetMapRawData(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]>> {
+export async function reqCampaignGetMapRawData(campaignId: number, campaignMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawData"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetMapRawData", c => {
         c.setCampaignId(campaignId);
         c.setCampaignMapId(campaignMapId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await Campaigns_Mains_Provider.updateOnMsgCampaignGetMapRawData(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetMapRawData", { msg : res.data });
@@ -122,20 +116,18 @@ export async function reqCampaignGetMapRawData(campaignId: number, campaignMapId
     return res;
 }
 
-export async function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>> {
+export async function reqCampaignGetMapRawDataArray(campaignId: number, campaignMapIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapRawDataArray"]>> {
     return Networks_Manager.request("MsgCampaignGetMapRawDataArray", c => {
         c.setCampaignId(campaignId);
         c.setCampaignMapIdArray([...campaignMapIdArray]);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
 }
 
-export async function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]>> {
+export async function reqCampaignGetMapTimestamp(campaignId: number, campaignMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetMapTimestamp"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetMapTimestamp", c => {
         c.setCampaignId(campaignId);
         c.setCampaignMapId(campaignMapId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgCampaignGetMapTimestamp(res.data);
     }
@@ -151,10 +143,10 @@ async function _onPushMsgCampaignGetMapTimestamp(data: Networks_Manager.Response
     }
 }
 
-export async function reqCampaignGetAllMapTimestampArray(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]>> {
+export async function reqCampaignGetAllMapTimestampArray(campaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetAllMapTimestampArray"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetAllMapTimestampArray", c => {
         c.setCampaignId(campaignId);
-    });
+    }, options);
     if (res.ok) {
         const syncRes = await Campaigns_Mains_Provider.updateOnMsgCampaignGetAllMapTimestampArray(res.data);
         if (!syncRes.ok) {
@@ -165,10 +157,10 @@ export async function reqCampaignGetAllMapTimestampArray(campaignId: number): Pr
     return res;
 }
 
-export async function reqCampaignGetCampaignLeaderboard(campaignId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]>> {
+export async function reqCampaignGetCampaignLeaderboard(campaignId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignLeaderboard"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetCampaignLeaderboard", c => {
         c.setCampaignId(campaignId);
-    });
+    }, options);
     if (res.ok) {
         Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignLeaderboard(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignLeaderboard", { msg : res.data });
@@ -176,11 +168,11 @@ export async function reqCampaignGetCampaignLeaderboard(campaignId: number): Pro
     return res;
 }
 
-export async function reqCampaignGetCampaignMapLeaderboard(campaignId: number, campaignMapId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]>> {
+export async function reqCampaignGetCampaignMapLeaderboard(campaignId: number, campaignMapId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCampaignGetCampaignMapLeaderboard"]>> {
     const res = await Networks_Manager.request("MsgCampaignGetCampaignMapLeaderboard", c => {
         c.setCampaignId(campaignId);
         c.setCampaignMapId(campaignMapId);
-    });
+    }, options);
     if (res.ok) {
         Campaigns_Mains_Provider.updateOnMsgCampaignGetCampaignMapLeaderboard(res.data);
         Notifications_Dispatcher.dispatch("MsgCampaignGetCampaignMapLeaderboard", { msg : res.data });

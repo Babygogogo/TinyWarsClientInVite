@@ -21,8 +21,8 @@ export function init(): void {
     ], null);
 }
 
-export async function reqMpwCommonGetJoinedMpwIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetJoinedMpwIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMpwCommonGetJoinedMpwIdArray", () => {});
+export async function reqMpwCommonGetJoinedMpwIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetJoinedMpwIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMpwCommonGetJoinedMpwIdArray", () => {}, options);
     if (res.ok) {
         MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetJoinedMpwIdArray(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetJoinedMpwIdArray", { msg: res.data });
@@ -30,10 +30,10 @@ export async function reqMpwCommonGetJoinedMpwIdArray(): Promise<Networks_Manage
     return res;
 }
 
-export async function reqMpwCommonGetWarTimestamp(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestamp"]>> {
+export async function reqMpwCommonGetWarTimestamp(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestamp"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonGetWarTimestamp", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwCommonGetWarTimestamp(res.data);
     }
@@ -54,30 +54,28 @@ async function _onPushMsgMpwCommonBroadcastGameStart(data: Networks_Manager.Resp
     await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonBroadcastGameStart(data);
 }
 
-export async function reqMpwCommonGetWarTimestampArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestampArray"]>> {
+export async function reqMpwCommonGetWarTimestampArray(warIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarTimestampArray"]>> {
     return Networks_Manager.request("MsgMpwCommonGetWarTimestampArray", c => {
         c.setWarIdArray([...warIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMpwCommonGetWarSettingsArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettingsArray"]>> {
+export async function reqMpwCommonGetWarSettingsArray(warIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettingsArray"]>> {
     return Networks_Manager.request("MsgMpwCommonGetWarSettingsArray", c => {
         c.setWarIdArray([...warIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMpwCommonGetWarProgressInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfoArray"]>> {
+export async function reqMpwCommonGetWarProgressInfoArray(warIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfoArray"]>> {
     return Networks_Manager.request("MsgMpwCommonGetWarProgressInfoArray", c => {
         c.setWarIdArray([...warIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMpwCommonContinueWar(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonContinueWar"]>> {
+export async function reqMpwCommonContinueWar(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonContinueWar"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonContinueWar", c => {
         c.setWarId(warId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonContinueWar(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonContinueWar", { msg: res.data });
@@ -87,14 +85,12 @@ export async function reqMpwCommonContinueWar(warId: number): Promise<Networks_M
     return res;
 }
 
-export async function reqMpwCommonSyncWar(war: BaseWar_Model_War.War, requestType: Wars_Constants.SyncRequestTypeId): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSyncWar"]>> {
+export async function reqMpwCommonSyncWar(war: BaseWar_Model_War.War, requestType: Wars_Constants.SyncRequestTypeId, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSyncWar"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonSyncWar", c => {
         c.setWarId(war.getWarId());
         c.setExecutedActionsCount(war.getExecutedOperationManager().getExecutedOperationsCount());
         c.setRequestType(requestType);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         MultiPlayerWar_Model_MpwModel.updateOnPlayerSyncWar(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonSyncWar", { msg: res.data });
@@ -102,10 +98,10 @@ export async function reqMpwCommonSyncWar(war: BaseWar_Model_War.War, requestTyp
     return res;
 }
 
-export async function reqMpwCommonGetWarSettings(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettings"]>> {
+export async function reqMpwCommonGetWarSettings(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarSettings"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonGetWarSettings", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetWarSettings(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetWarSettings", { msg: res.data });
@@ -113,10 +109,10 @@ export async function reqMpwCommonGetWarSettings(warId: number): Promise<Network
     return res;
 }
 
-export async function reqMpwCommonGetWarProgressInfo(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfo"]>> {
+export async function reqMpwCommonGetWarProgressInfo(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetWarProgressInfo"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonGetWarProgressInfo", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetWarProgressInfo(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetWarProgressInfo", { msg: res.data });
@@ -124,13 +120,13 @@ export async function reqMpwCommonGetWarProgressInfo(warId: number): Promise<Net
     return res;
 }
 
-export async function reqMpwCommonMarkGrid(warId: number, gridIdArrayForAddMark: number[], gridIdArrayForDeleteMark: number[], markTypeId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonMarkGrid"]>> {
+export async function reqMpwCommonMarkGrid(warId: number, gridIdArrayForAddMark: number[], gridIdArrayForDeleteMark: number[], markTypeId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonMarkGrid"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonMarkGrid", c => {
         c.setWarId(warId);
         c.setGridIdArrayForAddMark(gridIdArrayForAddMark);
         c.setGridIdArrayForDeleteMark(gridIdArrayForDeleteMark);
         c.setMarkTypeId(markTypeId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwCommonMarkGrid(res.data);
     }
@@ -146,11 +142,11 @@ function _onPushMsgMpwCommonMarkGrid(data: Networks_Manager.ResponseMapping["Msg
     }
 }
 
-export async function reqMpwCommonSetHiddenGridMarkTypeIdList(warId: number, hiddenGridMarkTypeIdList: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSetHiddenGridMarkTypeIdList"]>> {
+export async function reqMpwCommonSetHiddenGridMarkTypeIdList(warId: number, hiddenGridMarkTypeIdList: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSetHiddenGridMarkTypeIdList"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonSetHiddenGridMarkTypeIdList", c => {
         c.setWarId(warId);
         c.setHiddenGridMarkTypeIdList(hiddenGridMarkTypeIdList);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwCommonSetHiddenGridMarkTypeIdList(res.data);
     }
@@ -166,11 +162,11 @@ function _onPushMsgMpwCommonSetHiddenGridMarkTypeIdList(data: Networks_Manager.R
     }
 }
 
-export async function reqMpwCommonSetGridMarkList(warId: number, list: GridIdAndMarkTypeId[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSetGridMarkList"]>> {
+export async function reqMpwCommonSetGridMarkList(warId: number, list: GridIdAndMarkTypeId[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonSetGridMarkList"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonSetGridMarkList", c => {
         c.setWarId(warId);
         c.setGridMarkList(list);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwCommonSetGridMarkList(res.data);
     }
@@ -186,12 +182,10 @@ function _onPushMsgMpwCommonSetGridMarkList(data: Networks_Manager.ResponseMappi
     }
 }
 
-export async function reqMpwCommonGetHalfwayReplayData(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetHalfwayReplayData"]>> {
+export async function reqMpwCommonGetHalfwayReplayData(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetHalfwayReplayData"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonGetHalfwayReplayData", c => {
         c.setWarId(warId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetHalfwayReplayData(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwGetHalfwayReplayData", { msg: res.data });
@@ -201,10 +195,10 @@ export async function reqMpwCommonGetHalfwayReplayData(warId: number): Promise<N
     return res;
 }
 
-export async function reqMpwCommonGetUnitStatistics(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetUnitStatistics"]>> {
+export async function reqMpwCommonGetUnitStatistics(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonGetUnitStatistics"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonGetUnitStatistics", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         await MultiPlayerWar_Model_MpwModel.updateOnMsgMpwCommonGetUnitStatistics(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwCommonGetUnitStatistics", { msg: res.data });
@@ -214,23 +208,21 @@ export async function reqMpwCommonGetUnitStatistics(warId: number): Promise<Netw
     return res;
 }
 
-export async function reqMpwCommonHandleBoot(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonHandleBoot"]>> {
+export async function reqMpwCommonHandleBoot(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwCommonHandleBoot"]>> {
     const res = await Networks_Manager.request("MsgMpwCommonHandleBoot", c => {
         c.setWarId(warId);
-    }, {
-        silentErrorToast : true,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ silentErrorToast : true }, options));
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMpwCommonHandleBoot", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMpwExecuteWarOperation(war: BaseWar_Model_War.War, actionContainer: WoContainer): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwExecuteWarOperation"]>> {
+export async function reqMpwExecuteWarOperation(war: BaseWar_Model_War.War, actionContainer: WoContainer, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwExecuteWarOperation"]>> {
     const res = await Networks_Manager.request("MsgMpwExecuteWarOperation", c => {
         c.setWarId(war.getWarId());
         c.setActionContainer(actionContainer);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwExecuteWarOperation(res.data);
     }

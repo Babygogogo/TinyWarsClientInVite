@@ -64,13 +64,7 @@ export async function reqLoginBySessionToken(
     const res = await Networks_Manager.request("MsgUserLoginBySessionToken", c => {
         c.setSessionToken(sessionToken);
         c.setIsAutoRelogin(isAutoRelogin);
-    }, options == null
-        ? undefined
-        : {
-            timeoutMs        : options.timeoutMs,
-            silentErrorToast : options.silentErrorToast,
-            signal           : options.signal,
-        });
+    }, Networks_Manager.mergeRpcRequestOptions({}, options));
     if (res.ok) {
         Users_Model.updateOnMsgUserLoginBySessionToken(res.data, sessionToken, options?.isPersistent);
         const compatibleMsg = new UserLoginResponse();
@@ -161,8 +155,8 @@ export async function reqUserRegister(
     return res;
 }
 
-export async function reqLogout(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogout"]>> {
-    const res = await Networks_Manager.request("MsgUserLogout", () => {});
+export async function reqLogout(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogout"]>> {
+    const res = await Networks_Manager.request("MsgUserLogout", () => {}, options);
     if (res.ok) {
         _applyMsgUserLogout(res.data);
     }
@@ -177,10 +171,10 @@ function _onPushMsgUserLogout(data: Networks_Manager.ResponseMapping["MsgUserLog
     }
 }
 
-export async function reqUserGetPublicInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]>> {
+export async function reqUserGetPublicInfo(userId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfo"]>> {
     const res = await Networks_Manager.request("MsgUserGetPublicInfo", c => {
         c.setUserId(userId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserGetPublicInfo(res.data);
     }
@@ -196,34 +190,32 @@ function _onPushMsgUserGetPublicInfo(data: Networks_Manager.ResponseMapping["Msg
     }
 }
 
-export async function reqUserGetPublicInfoArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>> {
+export async function reqUserGetPublicInfoArray(userIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetPublicInfoArray"]>> {
     const res = await Networks_Manager.request("MsgUserGetPublicInfoArray", c => {
         c.setUserIdArray([...userIdArray]);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserGetPublicInfoArray", { msg : res.data });
     }
     return res;
 }
 
-export async function reqUserGetBriefInfoArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfoArray"]>> {
+export async function reqUserGetBriefInfoArray(userIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfoArray"]>> {
     return Networks_Manager.request("MsgUserGetBriefInfoArray", c => {
         c.setUserIdArray([...userIdArray]);
-    });
+    }, options);
 }
 
-export async function reqUserGetOnlineStateArray(userIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineStateArray"]>> {
+export async function reqUserGetOnlineStateArray(userIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineStateArray"]>> {
     return Networks_Manager.request("MsgUserGetOnlineStateArray", c => {
         c.setUserIdArray([...userIdArray]);
-    });
+    }, options);
 }
 
-export async function reqUserGetBriefInfo(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]>> {
+export async function reqUserGetBriefInfo(userId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetBriefInfo"]>> {
     const res = await Networks_Manager.request("MsgUserGetBriefInfo", c => {
         c.setUserId(userId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserGetBriefInfo(res.data);
     }
@@ -239,10 +231,10 @@ function _onPushMsgUserGetBriefInfo(data: Networks_Manager.ResponseMapping["MsgU
     }
 }
 
-export async function reqUserGetOnlineState(userId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]>> {
+export async function reqUserGetOnlineState(userId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineState"]>> {
     const res = await Networks_Manager.request("MsgUserGetOnlineState", c => {
         c.setUserId(userId);
-    });
+    }, options);
     if (res.ok) {
         Users_Model.updateOnMsgUserGetOnlineState(res.data);
         Notifications_Dispatcher.dispatch("MsgUserGetOnlineState", { msg : res.data });
@@ -250,11 +242,11 @@ export async function reqUserGetOnlineState(userId: number): Promise<Networks_Ma
     return res;
 }
 
-export async function reqUserGetUsersByNickname(nickname: string, isFollowing: boolean | null): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]>> {
+export async function reqUserGetUsersByNickname(nickname: string, isFollowing: boolean | null, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetUsersByNickname"]>> {
     const res = await Networks_Manager.request("MsgUserGetUsersByNickname", c => {
         c.setNickname(nickname);
         c.setIsFollowing(isFollowing);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserGetUsersByNickname", { msg : res.data });
     }
@@ -309,8 +301,8 @@ function _onPushMsgUserSetDiscordInfo(data: Networks_Manager.ResponseMapping["Ms
     }
 }
 
-export async function reqUserGetOnlineUserIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]>> {
-    const res = await Networks_Manager.request("MsgUserGetOnlineUserIdArray", () => {});
+export async function reqUserGetOnlineUserIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserGetOnlineUserIdArray"]>> {
+    const res = await Networks_Manager.request("MsgUserGetOnlineUserIdArray", () => {}, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserGetOnlineUserIdArray", { msg : res.data });
     }
@@ -551,12 +543,7 @@ export async function reqUserRequestEmailVerificationCode(
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]>> {
     const res = await Networks_Manager.request("MsgUserRequestEmailVerificationCode", c => {
         c.setEmailAddress(address);
-    }, {
-        timeoutMs : 60_000,
-        ...(options?.silentErrorToast !== undefined ? { silentErrorToast : options.silentErrorToast } : {}),
-        ...(options?.signal !== undefined ? { signal : options.signal } : {}),
-        ...(options?.timeoutMs !== undefined ? { timeoutMs : options.timeoutMs } : {}),
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         _applyMsgUserRequestEmailVerificationCode(res.data);
     } else if (res.data != null) {
@@ -602,12 +589,7 @@ export async function reqUserRequestPasswordVerificationCode(
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]>> {
     const res = await Networks_Manager.request("MsgUserRequestPasswordVerificationCode", c => {
         c.setAccount(account);
-    }, {
-        timeoutMs : 60_000,
-        ...(options?.silentErrorToast !== undefined ? { silentErrorToast : options.silentErrorToast } : {}),
-        ...(options?.signal !== undefined ? { signal : options.signal } : {}),
-        ...(options?.timeoutMs !== undefined ? { timeoutMs : options.timeoutMs } : {}),
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCode", { msg : res.data });
     } else if (res.data != null) {

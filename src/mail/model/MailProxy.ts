@@ -25,10 +25,10 @@ function _onPushMsgMailGetMail(data: Networks_Manager.ResponseMapping["MsgMailGe
     Notifications_Dispatcher.dispatch("MsgMailGetMail", { msg: data });
 }
 
-export async function reqMailDeleteMail(mailId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMailDeleteMail"]>> {
+export async function reqMailDeleteMail(mailId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMailDeleteMail"]>> {
     const res = await Networks_Manager.request("MsgMailDeleteMail", c => {
         c.setMailId(mailId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMailDeleteMail(res.data);
     }
@@ -44,11 +44,11 @@ function _onPushMsgMailDeleteMail(data: Networks_Manager.ResponseMapping["MsgMai
     }
 }
 
-export async function reqMailSetIsNew(mailId: number, isNew: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMailSetIsNew"]>> {
+export async function reqMailSetIsNew(mailId: number, isNew: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMailSetIsNew"]>> {
     const res = await Networks_Manager.request("MsgMailSetIsNew", c => {
         c.setMailId(mailId);
         c.setIsNew(isNew);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMailSetIsNew(res.data);
     }

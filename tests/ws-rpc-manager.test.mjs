@@ -832,3 +832,40 @@ test('request() supports AbortSignal pre-abort, in-flight abort, late response s
     unsub()
   }
 })
+
+test('mergeRpcRequestOptions() preserves defaults reference when overrides is omitted and overrides strictly by !== undefined', async () => {
+  const env = await createRpcEnv()
+  const { mergeRpcRequestOptions } = env.manager
+
+  const defaults = { timeoutMs: 60_000 }
+  assert.equal(mergeRpcRequestOptions(defaults), defaults)
+  assert.equal(mergeRpcRequestOptions(defaults, undefined), defaults)
+  assert.equal(mergeRpcRequestOptions(defaults, null), defaults)
+
+  assert.deepEqual(
+    { ...mergeRpcRequestOptions({ timeoutMs: 60_000 }, { silentErrorToast: true }) },
+    { timeoutMs: 60_000, silentErrorToast: true, signal: undefined },
+  )
+
+  assert.deepEqual(
+    { ...mergeRpcRequestOptions({ silentErrorToast: true }, { silentErrorToast: false }) },
+    { timeoutMs: undefined, silentErrorToast: false, signal: undefined },
+  )
+
+  const sig = createTrackedAbortSignal().signal
+  const merged = mergeRpcRequestOptions(
+    { timeoutMs: 60_000, silentErrorToast: true },
+    { timeoutMs: 10_000, signal: sig },
+  )
+  assert.equal(merged.timeoutMs, 10_000)
+  assert.equal(merged.silentErrorToast, true)
+  assert.equal(merged.signal, sig)
+
+  assert.deepEqual(
+    { ...mergeRpcRequestOptions(
+      { timeoutMs: 60_000, silentErrorToast: true, signal: sig },
+      { timeoutMs: undefined, silentErrorToast: undefined, signal: undefined },
+    ) },
+    { timeoutMs: 60_000, silentErrorToast: true, signal: sig },
+  )
+})

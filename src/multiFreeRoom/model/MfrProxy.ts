@@ -17,30 +17,28 @@ export function init(): void {
     ], null);
 }
 
-export async function reqCreateRoom(param: MfrCreateRoomRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrCreateRoom"]>> {
-    const res = await Networks_Manager.request("MsgMfrCreateRoom", param, {
-        timeoutMs : 60_000,
-    });
+export async function reqCreateRoom(param: MfrCreateRoomRequest, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrCreateRoom"]>> {
+    const res = await Networks_Manager.request("MsgMfrCreateRoom", param, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrCreateRoom", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrJoinRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrJoinRoom"]>> {
+export async function reqMfrJoinRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrJoinRoom"]>> {
     const res = await Networks_Manager.request("MsgMfrJoinRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrJoinRoom", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrDeleteRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrDeleteRoom"]>> {
+export async function reqMfrDeleteRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrDeleteRoom"]>> {
     const res = await Networks_Manager.request("MsgMfrDeleteRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMfrDeleteRoom(res.data);
     }
@@ -55,10 +53,10 @@ function _onPushMsgMfrDeleteRoom(data: Networks_Manager.ResponseMapping["MsgMfrD
     }
 }
 
-export async function reqMfrExitRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrExitRoom"]>> {
+export async function reqMfrExitRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrExitRoom"]>> {
     const res = await Networks_Manager.request("MsgMfrExitRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMfrExitRoom(res.data);
     }
@@ -73,90 +71,90 @@ function _onPushMsgMfrExitRoom(data: Networks_Manager.ResponseMapping["MsgMfrExi
     }
 }
 
-export async function reqMfrDeletePlayer(roomId: number, playerIndex: number, forbidReentrance: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrDeletePlayer"]>> {
+export async function reqMfrDeletePlayer(roomId: number, playerIndex: number, forbidReentrance: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrDeletePlayer"]>> {
     const res = await Networks_Manager.request("MsgMfrDeletePlayer", c => {
         c.setRoomId(roomId);
         c.setPlayerIndex(playerIndex);
         c.setForbidReentrance(forbidReentrance);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrDeletePlayer", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrAddDummy(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrAddDummy"]>> {
+export async function reqMfrAddDummy(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrAddDummy"]>> {
     const res = await Networks_Manager.request("MsgMfrAddDummy", c => {
         c.setRoomId(roomId);
         c.setPlayerIndex(playerIndex);
         c.setCoId(coId);
         c.setUnitAndTileSkinId(unitAndTileSkinId);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrAddDummy", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrSetDummySettings(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetDummySettings"]>> {
+export async function reqMfrSetDummySettings(roomId: number, playerIndex: number, coId: number, unitAndTileSkinId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetDummySettings"]>> {
     const res = await Networks_Manager.request("MsgMfrSetDummySettings", c => {
         c.setRoomId(roomId);
         c.setPlayerIndex(playerIndex);
         c.setCoId(coId);
         c.setUnitAndTileSkinId(unitAndTileSkinId);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrSetDummySettings", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrInvite(roomId: number, userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrInvite"]>> {
+export async function reqMfrInvite(roomId: number, userIdArray: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrInvite"]>> {
     const res = await Networks_Manager.request("MsgMfrInvite", c => {
         c.setRoomId(roomId);
         c.setUserIdArray(userIdArray);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrInvite", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrSetReady(roomId: number, isReady: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetReady"]>> {
+export async function reqMfrSetReady(roomId: number, isReady: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetReady"]>> {
     const res = await Networks_Manager.request("MsgMfrSetReady", c => {
         c.setRoomId(roomId);
         c.setIsReady(isReady);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrSetReady", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrSetSelfSettings(data: MfrSetSelfSettingsRequest): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetSelfSettings"]>> {
-    const res = await Networks_Manager.request("MsgMfrSetSelfSettings", data);
+export async function reqMfrSetSelfSettings(data: MfrSetSelfSettingsRequest, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrSetSelfSettings"]>> {
+    const res = await Networks_Manager.request("MsgMfrSetSelfSettings", data, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrSetSelfSettings", { msg: res.data });
     }
     return res;
 }
 
-export async function reqMfrGetRoomStaticInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomStaticInfoArray"]>> {
+export async function reqMfrGetRoomStaticInfoArray(roomIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomStaticInfoArray"]>> {
     return Networks_Manager.request("MsgMfrGetRoomStaticInfoArray", c => {
         c.setRoomIdArray([...roomIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMfrGetRoomPlayerInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomPlayerInfoArray"]>> {
+export async function reqMfrGetRoomPlayerInfoArray(roomIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomPlayerInfoArray"]>> {
     return Networks_Manager.request("MsgMfrGetRoomPlayerInfoArray", c => {
         c.setRoomIdArray([...roomIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMfrGetRoomStaticInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomStaticInfo"]>> {
+export async function reqMfrGetRoomStaticInfo(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomStaticInfo"]>> {
     const res = await Networks_Manager.request("MsgMfrGetRoomStaticInfo", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgMfrGetRoomStaticInfo(res.data);
     }
@@ -172,10 +170,10 @@ async function _onPushMsgMfrGetRoomStaticInfo(data: Networks_Manager.ResponseMap
     }
 }
 
-export async function reqMfrGetRoomPlayerInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomPlayerInfo"]>> {
+export async function reqMfrGetRoomPlayerInfo(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetRoomPlayerInfo"]>> {
     const res = await Networks_Manager.request("MsgMfrGetRoomPlayerInfo", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMfrGetRoomPlayerInfo(res.data);
     }
@@ -191,8 +189,8 @@ function _onPushMsgMfrGetRoomPlayerInfo(data: Networks_Manager.ResponseMapping["
     }
 }
 
-export async function reqMfrGetJoinableRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetJoinableRoomIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMfrGetJoinableRoomIdArray", () => {});
+export async function reqMfrGetJoinableRoomIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetJoinableRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMfrGetJoinableRoomIdArray", () => {}, options);
     if (res.ok) {
         MultiFreeRoom_Model_MfrModel.setJoinableRoomIdArray(res.data.getRoomIdArray());
         Notifications_Dispatcher.dispatch("MsgMfrGetJoinableRoomIdArray", { msg: res.data });
@@ -200,8 +198,8 @@ export async function reqMfrGetJoinableRoomIdArray(): Promise<Networks_Manager.R
     return res;
 }
 
-export async function reqMfrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetJoinedRoomIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMfrGetJoinedRoomIdArray", () => {});
+export async function reqMfrGetJoinedRoomIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMfrGetJoinedRoomIdArray", () => {}, options);
     if (res.ok) {
         _applyMsgMfrGetJoinedRoomIdArray(res.data);
     }
@@ -217,10 +215,10 @@ function _onPushMsgMfrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqMfrStartWar(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrStartWar"]>> {
+export async function reqMfrStartWar(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMfrStartWar"]>> {
     const res = await Networks_Manager.request("MsgMfrStartWar", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMfrStartWar", { msg: res.data });
     }

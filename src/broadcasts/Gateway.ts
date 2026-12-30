@@ -12,38 +12,38 @@ export function init(): void {
     ], null);
 }
 
-export async function reqBroadcastAddMessage(textList: LanguageText[], startTime: number, endTime: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]>> {
+export async function reqBroadcastAddMessage(textList: LanguageText[], startTime: number, endTime: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastAddMessage"]>> {
     const res = await Networks_Manager.request("MsgBroadcastAddMessage", c => {
         c.setTextList(textList);
         c.setStartTime(startTime);
         c.setEndTime(endTime);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgBroadcastAddMessage", { msg: res.data });
     }
     return res;
 }
 
-export async function reqBroadcastDeleteMessage(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]>> {
+export async function reqBroadcastDeleteMessage(messageId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDeleteMessage"]>> {
     const res = await Networks_Manager.request("MsgBroadcastDeleteMessage", c => {
         c.setMessageId(messageId);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgBroadcastDeleteMessage", { msg: res.data });
     }
     return res;
 }
 
-export async function reqBroadcastDoBroadcast(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]>> {
-    const res = await Networks_Manager.request("MsgBroadcastDoBroadcast", () => {});
+export async function reqBroadcastDoBroadcast(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastDoBroadcast"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastDoBroadcast", () => {}, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgBroadcastDoBroadcast", { msg: res.data });
     }
     return res;
 }
 
-export async function reqBroadcastGetAllMessageIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]>> {
-    const res = await Networks_Manager.request("MsgBroadcastGetAllMessageIdArray", () => {});
+export async function reqBroadcastGetAllMessageIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetAllMessageIdArray"]>> {
+    const res = await Networks_Manager.request("MsgBroadcastGetAllMessageIdArray", () => {}, options);
     if (res.ok) {
         _applyMsgBroadcastGetAllMessageIdArray(res.data);
     }
@@ -59,16 +59,16 @@ function _onPushMsgBroadcastGetAllMessageIdArray(data: Networks_Manager.Response
     }
 }
 
-export async function reqBroadcastGetMessageDataArray(messageIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageDataArray"]>> {
+export async function reqBroadcastGetMessageDataArray(messageIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageDataArray"]>> {
     return Networks_Manager.request("MsgBroadcastGetMessageDataArray", c => {
         c.setMessageIdArray([...messageIdArray]);
-    });
+    }, options);
 }
 
-export async function reqBroadcastGetMessageData(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]>> {
+export async function reqBroadcastGetMessageData(messageId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgBroadcastGetMessageData"]>> {
     const res = await Networks_Manager.request("MsgBroadcastGetMessageData", c => {
         c.setMessageId(messageId);
-    });
+    }, options);
     if (res.ok) {
         Broadcasts_Provider.updateOnMsgBroadcastGetMessageData(res.data);
         Notifications_Dispatcher.dispatch("MsgBroadcastGetMessageData", { msg: res.data });

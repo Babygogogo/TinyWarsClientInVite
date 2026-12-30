@@ -21,8 +21,8 @@ export function init(): void {
     ]);
 }
 
-export async function reqAtGetGlobalSettings(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]>> {
-    const res = await Networks_Manager.request("MsgAtGetGlobalSettings", () => {});
+export async function reqAtGetGlobalSettings(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetGlobalSettings"]>> {
+    const res = await Networks_Manager.request("MsgAtGetGlobalSettings", () => {}, options);
     if (res.ok) {
         _applyMsgAtGetGlobalSettings(res.data);
     }
@@ -38,94 +38,94 @@ function _onPushMsgAtGetGlobalSettings(data: Networks_Manager.ResponseMapping["M
     }
 }
 
-export async function reqAtSetGlobalSettings(isEnabled: boolean, interval: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]>> {
+export async function reqAtSetGlobalSettings(isEnabled: boolean, interval: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetGlobalSettings"]>> {
     const res = await Networks_Manager.request("MsgAtSetGlobalSettings", c => {
         const globalSettings = c.createIfNotExistsGlobalSettings();
         globalSettings.setIsEnabled(isEnabled);
         globalSettings.setInterval(interval);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtSetGlobalSettings", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtCreateTourney(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtCreateTourney"]>> {
-    const res = await Networks_Manager.request("MsgAtCreateTourney", () => {});
+export async function reqAtCreateTourney(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtCreateTourney"]>> {
+    const res = await Networks_Manager.request("MsgAtCreateTourney", () => {}, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtCreateTourney", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtDeleteLastTourney(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]>> {
-    const res = await Networks_Manager.request("MsgAtDeleteLastTourney", () => {});
+export async function reqAtDeleteLastTourney(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteLastTourney"]>> {
+    const res = await Networks_Manager.request("MsgAtDeleteLastTourney", () => {}, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtDeleteLastTourney", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtSetRegistrationDuration(tourneyId: number, duration: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]>> {
+export async function reqAtSetRegistrationDuration(tourneyId: number, duration: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetRegistrationDuration"]>> {
     const res = await Networks_Manager.request("MsgAtSetRegistrationDuration", c => {
         c.setTourneyId(tourneyId);
         c.setDuration(duration);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtSetRegistrationDuration", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtSetAdjustmentDuration(tourneyId: number, duration: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]>> {
+export async function reqAtSetAdjustmentDuration(tourneyId: number, duration: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetAdjustmentDuration"]>> {
     const res = await Networks_Manager.request("MsgAtSetAdjustmentDuration", c => {
         c.setTourneyId(tourneyId);
         c.setDuration(duration);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtSetAdjustmentDuration", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtSetInitialBrackets(tourneyId: number, bracketArray: InitialBracket[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]>> {
+export async function reqAtSetInitialBrackets(tourneyId: number, bracketArray: InitialBracket[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetInitialBrackets"]>> {
     const res = await Networks_Manager.request("MsgAtSetInitialBrackets", c => {
         c.setTourneyId(tourneyId);
         c.setInitialBracketArray(bracketArray);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtSetInitialBrackets", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtDeleteUser(tourneyId: number, userIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteUser"]>> {
+export async function reqAtDeleteUser(tourneyId: number, userIdArray: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtDeleteUser"]>> {
     const res = await Networks_Manager.request("MsgAtDeleteUser", c => {
         c.setTourneyId(tourneyId);
         c.setUserIdArray(userIdArray);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtDeleteUser", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtSetMapPool(tourneyId: number, mapInfoArray: SimpleMapInfo[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetMapPool"]>> {
+export async function reqAtSetMapPool(tourneyId: number, mapInfoArray: SimpleMapInfo[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetMapPool"]>> {
     const res = await Networks_Manager.request("MsgAtSetMapPool", c => {
         c.setTourneyId(tourneyId);
         c.setSimpleMapInfoArray(mapInfoArray);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgAtSetMapPool", { msg : res.data });
     }
     return res;
 }
 
-export async function reqAtSetName(tourneyId: number, nameArray: LanguageText[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetName"]>> {
+export async function reqAtSetName(tourneyId: number, nameArray: LanguageText[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetName"]>> {
     const res = await Networks_Manager.request("MsgAtSetName", c => {
         c.setTourneyId(tourneyId);
         c.setNameArray(nameArray);
-    });
+    }, options);
     if (res.ok) {
         await AutoTourneys_Mains_Provider.updateOnMsgAtSetName(res.data);
         Notifications_Dispatcher.dispatch("MsgAtSetName", { msg : res.data });
@@ -133,11 +133,11 @@ export async function reqAtSetName(tourneyId: number, nameArray: LanguageText[])
     return res;
 }
 
-export async function reqAtSetBootTimer(tourneyId: number, bootTimerParams: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]>> {
+export async function reqAtSetBootTimer(tourneyId: number, bootTimerParams: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtSetBootTimer"]>> {
     const res = await Networks_Manager.request("MsgAtSetBootTimer", c => {
         c.setTourneyId(tourneyId);
         c.setBootTimerParams(bootTimerParams);
-    });
+    }, options);
     if (res.ok) {
         await AutoTourneys_Mains_Provider.updateOnMsgAtSetBootTimer(res.data);
         Notifications_Dispatcher.dispatch("MsgAtSetBootTimer", { msg : res.data });
@@ -145,8 +145,8 @@ export async function reqAtSetBootTimer(tourneyId: number, bootTimerParams: numb
     return res;
 }
 
-export async function reqAtGetPhaseInfo(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]>> {
-    const res = await Networks_Manager.request("MsgAtGetPhaseInfo", () => {});
+export async function reqAtGetPhaseInfo(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetPhaseInfo"]>> {
+    const res = await Networks_Manager.request("MsgAtGetPhaseInfo", () => {}, options);
     if (res.ok) {
         _applyMsgAtGetPhaseInfo(res.data);
     }
@@ -162,10 +162,10 @@ function _onPushMsgAtGetPhaseInfo(data: Networks_Manager.ResponseMapping["MsgAtG
     }
 }
 
-export async function reqAtGetRegistrationInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]>> {
+export async function reqAtGetRegistrationInfo(tourneyId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetRegistrationInfo"]>> {
     const res = await Networks_Manager.request("MsgAtGetRegistrationInfo", c => {
         c.setTourneyId(tourneyId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtGetRegistrationInfo(res.data);
     }
@@ -181,10 +181,10 @@ function _onPushMsgAtGetRegistrationInfo(data: Networks_Manager.ResponseMapping[
     }
 }
 
-export async function reqAtGetTourneyInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]>> {
+export async function reqAtGetTourneyInfo(tourneyId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetTourneyInfo"]>> {
     const res = await Networks_Manager.request("MsgAtGetTourneyInfo", c => {
         c.setTourneyId(tourneyId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtGetTourneyInfo(res.data);
     }
@@ -200,10 +200,10 @@ function _onPushMsgAtGetTourneyInfo(data: Networks_Manager.ResponseMapping["MsgA
     }
 }
 
-export async function reqAtGetFullMapInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]>> {
+export async function reqAtGetFullMapInfo(tourneyId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullMapInfo"]>> {
     const res = await Networks_Manager.request("MsgAtGetFullMapInfo", c => {
         c.setTourneyId(tourneyId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtGetFullMapInfo(res.data);
     }
@@ -219,10 +219,10 @@ function _onPushMsgAtGetFullMapInfo(data: Networks_Manager.ResponseMapping["MsgA
     }
 }
 
-export async function reqAtGetFullBracketInfo(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]>> {
+export async function reqAtGetFullBracketInfo(tourneyId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetFullBracketInfo"]>> {
     const res = await Networks_Manager.request("MsgAtGetFullBracketInfo", c => {
         c.setTourneyId(tourneyId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtGetFullBracketInfo(res.data);
     }
@@ -238,10 +238,10 @@ function _onPushMsgAtGetFullBracketInfo(data: Networks_Manager.ResponseMapping["
     }
 }
 
-export async function reqAtGetUserArray(tourneyId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetUserArray"]>> {
+export async function reqAtGetUserArray(tourneyId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtGetUserArray"]>> {
     const res = await Networks_Manager.request("MsgAtGetUserArray", c => {
         c.setTourneyId(tourneyId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtGetUserArray(res.data);
     }
@@ -257,11 +257,11 @@ function _onPushMsgAtGetUserArray(data: Networks_Manager.ResponseMapping["MsgAtG
     }
 }
 
-export async function reqAtRegister(tourneyId: number, isRegister: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtRegister"]>> {
+export async function reqAtRegister(tourneyId: number, isRegister: boolean, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtRegister"]>> {
     const res = await Networks_Manager.request("MsgAtRegister", c => {
         c.setTourneyId(tourneyId);
         c.setIsRegister(isRegister);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgAtRegister(res.data);
     }

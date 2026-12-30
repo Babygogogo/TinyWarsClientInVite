@@ -22,8 +22,8 @@ export function init(): void {
     ]);
 }
 
-export async function reqMmrGetMaxConcurrentCount(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]>> {
-    const res = await Networks_Manager.request("MsgMmrGetMaxConcurrentCount", () => {});
+export async function reqMmrGetMaxConcurrentCount(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetMaxConcurrentCount"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetMaxConcurrentCount", () => {}, options);
     if (res.ok) {
         _applyMsgMmrGetMaxConcurrentCount(res.data);
     }
@@ -40,8 +40,8 @@ function _onPushMsgMmrGetMaxConcurrentCount(data: Networks_Manager.ResponseMappi
     }
 }
 
-export async function reqMmrGetBootTimerDaysRange(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]>> {
-    const res = await Networks_Manager.request("MsgMmrGetBootTimerDaysRange", () => {});
+export async function reqMmrGetBootTimerDaysRange(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBootTimerDaysRange"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetBootTimerDaysRange", () => {}, options);
     if (res.ok) {
         _applyMsgMmrGetBootTimerDaysRange(res.data);
     }
@@ -57,11 +57,11 @@ function _onPushMsgMmrGetBootTimerDaysRange(data: Networks_Manager.ResponseMappi
     }
 }
 
-export async function reqMmrSetBootTimerDaysRange(rangeForStd: number[], rangeForFog: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]>> {
+export async function reqMmrSetBootTimerDaysRange(rangeForStd: number[], rangeForFog: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBootTimerDaysRange"]>> {
     const res = await Networks_Manager.request("MsgMmrSetBootTimerDaysRange", c => {
         c.setRangeForStd(rangeForStd);
         c.setRangeForFog(rangeForFog);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMmrSetBootTimerDaysRange(res.data);
     }
@@ -77,16 +77,16 @@ function _onPushMsgMmrSetBootTimerDaysRange(data: Networks_Manager.ResponseMappi
     }
 }
 
-export async function reqMmrGetRoomPublicInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfoArray"]>> {
+export async function reqMmrGetRoomPublicInfoArray(roomIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfoArray"]>> {
     return Networks_Manager.request("MsgMmrGetRoomPublicInfoArray", c => {
         c.setRoomIdArray([...roomIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMmrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]>> {
+export async function reqMmrGetRoomPublicInfo(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetRoomPublicInfo"]>> {
     const res = await Networks_Manager.request("MsgMmrGetRoomPublicInfo", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgMmrGetRoomPublicInfo(res.data);
     }
@@ -102,8 +102,8 @@ async function _onPushMsgMmrGetRoomPublicInfo(data: Networks_Manager.ResponseMap
     }
 }
 
-export async function reqMmrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMmrGetJoinedRoomIdArray", () => {});
+export async function reqMmrGetJoinedRoomIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetJoinedRoomIdArray", () => {}, options);
     if (res.ok) {
         _applyMsgMmrGetJoinedRoomIdArray(res.data);
     }
@@ -119,11 +119,11 @@ function _onPushMsgMmrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqMmrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]>> {
+export async function reqMmrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedCoIdArray"]>> {
     const res = await Networks_Manager.request("MsgMmrSetBannedCoIdArray", c => {
         c.setRoomId(roomId);
         c.setBannedCoIdArray(bannedCoIdArray);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgMmrSetBannedCoIdArray(res.data);
     }
@@ -139,11 +139,11 @@ async function _onPushMsgMmrSetBannedCoIdArray(data: Networks_Manager.ResponseMa
     }
 }
 
-export async function reqMmrSetMaxConcurrentCount(maxCountForStd: number, maxCountForFog: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]>> {
+export async function reqMmrSetMaxConcurrentCount(maxCountForStd: number, maxCountForFog: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetMaxConcurrentCount"]>> {
     const res = await Networks_Manager.request("MsgMmrSetMaxConcurrentCount", c => {
         c.setMaxCountForStd(maxCountForStd);
         c.setMaxCountForFog(maxCountForFog);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMmrSetMaxConcurrentCount(res.data);
     }
@@ -160,8 +160,8 @@ function _onPushMsgMmrSetMaxConcurrentCount(data: Networks_Manager.ResponseMappi
     }
 }
 
-export async function reqMmrGetBannedNormalMapIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMmrGetBannedNormalMapIdArray", () => {});
+export async function reqMmrGetBannedNormalMapIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrGetBannedNormalMapIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMmrGetBannedNormalMapIdArray", () => {}, options);
     if (res.ok) {
         _applyMsgMmrGetBannedNormalMapIdArray(res.data);
     }
@@ -177,11 +177,11 @@ function _onPushMsgMmrGetBannedNormalMapIdArray(data: Networks_Manager.ResponseM
     }
 }
 
-export async function reqMmrSetBannedNormalMapIdArray(normalMapIdArrayForStd: number[], normalMapIdArrayForFog: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]>> {
+export async function reqMmrSetBannedNormalMapIdArray(normalMapIdArrayForStd: number[], normalMapIdArrayForFog: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetBannedNormalMapIdArray"]>> {
     const res = await Networks_Manager.request("MsgMmrSetBannedNormalMapIdArray", c => {
         c.setBannedNormalMapIdArrayForStd(normalMapIdArrayForStd);
         c.setBannedNormalMapIdArrayForFog(normalMapIdArrayForFog);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMmrSetBannedNormalMapIdArray(res.data);
     }
@@ -197,12 +197,12 @@ function _onPushMsgMmrSetBannedNormalMapIdArray(data: Networks_Manager.ResponseM
     }
 }
 
-export async function reqMmrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]>> {
+export async function reqMmrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMmrSetSelfSettings"]>> {
     const res = await Networks_Manager.request("MsgMmrSetSelfSettings", c => {
         c.setRoomId(roomId);
         c.setCoId(coId);
         c.setUnitAndTileSkinId(unitAndTileSkinId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgMmrSetSelfSettings(res.data);
     }

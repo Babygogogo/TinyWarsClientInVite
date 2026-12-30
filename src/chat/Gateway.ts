@@ -62,12 +62,13 @@ export async function reqChatAddMessage(
     content     : string,
     toCategory  : Chat_Constants.ToCategoryId,
     toTarget    : number,
+    options?    : Networks_Manager.RpcRequestOptions,
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatAddMessage"]>> {
     const res = await Networks_Manager.request("MsgChatAddMessage", c => {
         c.setToCategory(toCategory);
         c.setToTarget(toTarget);
         c.setContent(content);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgChatAddMessage(res.data);
     }
@@ -83,7 +84,87 @@ function _onPushMsgChatAddMessage(data: Networks_Manager.ResponseMapping["MsgCha
     }
 }
 
-export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Promise<GetAllMessagesRpcResult> {
+function _stripAbortSignal(
+    rpcOptions?: Networks_Manager.RpcRequestOptions,
+): Networks_Manager.RpcRequestOptions | undefined {
+    if (rpcOptions == null) {
+        return undefined;
+    }
+    if ((rpcOptions.timeoutMs === undefined) && (rpcOptions.silentErrorToast === undefined)) {
+        return undefined;
+    }
+    return {
+        timeoutMs        : rpcOptions.timeoutMs,
+        silentErrorToast : rpcOptions.silentErrorToast,
+    };
+}
+
+function _raceWithAbortSignal(
+    promise : Promise<GetAllMessagesRpcResult>,
+    signal? : AbortSignal,
+): Promise<GetAllMessagesRpcResult> {
+    if (signal == null) {
+        return promise;
+    }
+    if (signal.aborted) {
+        return Promise.resolve({
+            ok     : false,
+            reason : "aborted",
+        });
+    }
+    return new Promise<GetAllMessagesRpcResult>((resolve, reject) => {
+        let settled = false;
+        const onAbort = (): void => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            cleanup();
+            resolve({
+                ok     : false,
+                reason : "aborted",
+            });
+        };
+        const cleanup = (): void => {
+            if (typeof signal.removeEventListener === "function") {
+                signal.removeEventListener("abort", onAbort);
+            }
+        };
+        if (typeof signal.addEventListener === "function") {
+            signal.addEventListener("abort", onAbort, { once : true });
+        }
+        promise.then(
+            result => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                cleanup();
+                resolve(result);
+            },
+            error => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                cleanup();
+                reject(error);
+            },
+        );
+    });
+}
+
+export async function reqGetAllMessages(
+    options?    : ReqGetAllMessagesOptions,
+    rpcOptions? : Networks_Manager.RpcRequestOptions,
+): Promise<GetAllMessagesRpcResult> {
+    if (rpcOptions?.signal?.aborted) {
+        return {
+            ok     : false,
+            reason : "aborted",
+        };
+    }
+
     const forceFull = options?.forceFull === true;
     const selfUserId = Users_Model.getSelfUserId() ?? null;
 
@@ -94,6 +175,7 @@ export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Pro
             _pendingForceFull = true;
             if (_pendingForceFullPromise == null) {
                 const queuedGeneration = _syncGeneration;
+                const queuedRpcOptions = _stripAbortSignal(rpcOptions);
                 const basePromise = _inFlightSync.promise;
                 _pendingForceFullPromise = basePromise.then(async (baseRes) => {
                     if ((queuedGeneration !== _syncGeneration) || (!_pendingForceFull)) {
@@ -101,12 +183,12 @@ export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Pro
                     }
                     _pendingForceFull = false;
                     _pendingForceFullPromise = null;
-                    return await reqGetAllMessages({ forceFull : true });
+                    return await reqGetAllMessages({ forceFull : true }, queuedRpcOptions);
                 });
             }
-            return _pendingForceFullPromise;
+            return _raceWithAbortSignal(_pendingForceFullPromise, rpcOptions?.signal);
         } else {
-            return _inFlightSync.promise;
+            return _raceWithAbortSignal(_inFlightSync.promise, rpcOptions?.signal);
         }
     }
 
@@ -119,6 +201,7 @@ export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Pro
     const sinceMessageId = canUseIncremental ? snap.lastSyncedMessageId : 0;
     const isFull = forceFull || (sinceMessageId <= 0);
     const generation = _syncGeneration;
+    const sharedRpcOptions = _stripAbortSignal(rpcOptions);
 
     const inFlightEntry: InFlightSyncEntry = {
         promise       : null as unknown as Promise<GetAllMessagesRpcResult>,
@@ -131,6 +214,7 @@ export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Pro
         generation       : generation,
         allowGapFallback : true,
         inFlightEntry    : inFlightEntry,
+        rpcOptions       : sharedRpcOptions,
     }).finally(() => {
         if ((generation === _syncGeneration) && (_inFlightSync === inFlightEntry)) {
             _inFlightSync = null;
@@ -138,7 +222,7 @@ export async function reqGetAllMessages(options?: ReqGetAllMessagesOptions): Pro
     });
     inFlightEntry.promise = promise;
     _inFlightSync = inFlightEntry;
-    return promise;
+    return _raceWithAbortSignal(promise, rpcOptions?.signal);
 }
 async function _executeGetAllMessagesSync(params: {
     readonly sinceMessageId   : number;
@@ -146,13 +230,12 @@ async function _executeGetAllMessagesSync(params: {
     readonly generation       : number;
     readonly allowGapFallback : boolean;
     readonly inFlightEntry    : InFlightSyncEntry;
+    readonly rpcOptions       : Networks_Manager.RpcRequestOptions | undefined;
 }): Promise<GetAllMessagesRpcResult> {
-    const { sinceMessageId, requestUserId, generation, allowGapFallback, inFlightEntry } = params;
+    const { sinceMessageId, requestUserId, generation, allowGapFallback, inFlightEntry, rpcOptions } = params;
     const res = await Networks_Manager.request("MsgChatGetAllMessages", c => {
         c.setSinceMessageId(sinceMessageId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, rpcOptions));
     if ((generation !== _syncGeneration) || ((Users_Model.getSelfUserId() ?? null) !== requestUserId)) {
         return res;
     }
@@ -193,6 +276,7 @@ async function _executeGetAllMessagesSync(params: {
             generation       : generation,
             allowGapFallback : false,
             inFlightEntry    : inFlightEntry,
+            rpcOptions       : rpcOptions,
         });
     }
 
@@ -204,13 +288,14 @@ export async function reqUpdateReadProgress(
     toCategory  : Chat_Constants.ToCategoryId,
     toTarget    : number,
     timestamp   = Timer_TimerModel.getServerTimestamp(),
+    options?    : Networks_Manager.RpcRequestOptions,
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatUpdateReadProgress"]>> {
     const res = await Networks_Manager.request("MsgChatUpdateReadProgress", c => {
         const progress = c.createIfNotExistsProgress();
         progress.setToCategory(toCategory);
         progress.setToTarget(toTarget);
         progress.setTimestamp(timestamp);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgChatUpdateReadProgress(res.data);
     }
@@ -226,8 +311,8 @@ function _onPushMsgChatUpdateReadProgress(data: Networks_Manager.ResponseMapping
     }
 }
 
-export async function reqGetAllReadProgressList(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatGetAllReadProgressList"]>> {
-    const res = await Networks_Manager.request("MsgChatGetAllReadProgressList", () => {});
+export async function reqGetAllReadProgressList(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatGetAllReadProgressList"]>> {
+    const res = await Networks_Manager.request("MsgChatGetAllReadProgressList", () => {}, options);
     if (res.ok) {
         Chat_Provider.resetAllReadProgress(res.data.getList());
         Notifications_Dispatcher.dispatch("MsgChatGetAllReadProgressList", { msg : res.data });
@@ -235,10 +320,10 @@ export async function reqGetAllReadProgressList(): Promise<Networks_Manager.RpcR
     return res;
 }
 
-export async function reqChatDeleteMessage(messageId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatDeleteMessage"]>> {
+export async function reqChatDeleteMessage(messageId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgChatDeleteMessage"]>> {
     const res = await Networks_Manager.request("MsgChatDeleteMessage", c => {
         c.setMessageId(messageId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgChatDeleteMessage(res.data);
     }

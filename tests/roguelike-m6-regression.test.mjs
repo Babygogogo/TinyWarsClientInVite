@@ -173,6 +173,13 @@ const runtime = (async () => {
     Networks_Manager: {
       isConnected: () => true,
       RpcError: MockRpcError,
+      mergeRpcRequestOptions: (defaults, overrides) => overrides == null
+        ? defaults
+        : {
+          timeoutMs: overrides.timeoutMs !== undefined ? overrides.timeoutMs : defaults.timeoutMs,
+          silentErrorToast: overrides.silentErrorToast !== undefined ? overrides.silentErrorToast : defaults.silentErrorToast,
+          signal: overrides.signal !== undefined ? overrides.signal : defaults.signal,
+        },
       mapRpcResult: (res, map) => {
         if (res.ok) return { ok: true, data: map(res.data) }
         if (res.reason === 'serverError') return { ok: false, reason: 'serverError', errorCode: res.errorCode }

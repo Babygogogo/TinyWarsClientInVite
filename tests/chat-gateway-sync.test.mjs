@@ -22,8 +22,11 @@ async function createChatGatewayHarness(initialUserId = 100) {
   const { ChatMessage } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'Chat', 'ChatMessage.ts'))
   const { C: GetAllC } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatGetAllMessages', 'C.ts'))
   const { S: GetAllS } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatGetAllMessages', 'S.ts'))
+  const { C: UpdateReadC } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatUpdateReadProgress', 'C.ts'))
+  const { S: UpdateReadS } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatUpdateReadProgress', 'S.ts'))
   const { S: AddMsgS } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatAddMessage', 'S.ts'))
   const { S: DelMsgS } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'NetMessage', 'MsgChatDeleteMessage', 'S.ts'))
+  const { mergeRpcRequestOptions } = await load(path.join(srcDir, 'networks', 'Manager.ts'))
 
   let selfUserId = initialUserId
   let serverTimestamp = 1000
@@ -51,6 +54,7 @@ async function createChatGatewayHarness(initialUserId = 100) {
       MessageCodes: MSG_CODES,
     },
     Networks_Manager: {
+      mergeRpcRequestOptions,
       addPushListeners: listeners => {
         for (const entry of listeners) {
           pushHandlers.set(entry.msgCode, entry.callback)
@@ -63,27 +67,51 @@ async function createChatGatewayHarness(initialUserId = 100) {
         }
       },
       request: (msgName, buildC, options) => {
-        if (msgName !== 'MsgChatGetAllMessages') {
-          throw new Error(`Unexpected RPC request: ${msgName}`)
+        if (msgName === 'MsgChatGetAllMessages') {
+          const c = new GetAllC()
+          buildC(c)
+          let resolvePromise
+          let rejectPromise
+          const promise = new Promise((resolve, reject) => {
+            resolvePromise = resolve
+            rejectPromise = reject
+          })
+          const req = {
+            msgName,
+            sinceMessageId: c.getSinceMessageId(),
+            options,
+            timeoutMs: options?.timeoutMs,
+            silentErrorToast: options?.silentErrorToast,
+            signal: options?.signal,
+            resolve: data => resolvePromise({ ok: true, data }),
+            fail: (reason = 'disconnected') => resolvePromise({ ok: false, reason }),
+            reject: err => rejectPromise(err),
+          }
+          rpcRequests.push(req)
+          return promise
         }
-        const c = new GetAllC()
-        buildC(c)
-        let resolvePromise
-        let rejectPromise
-        const promise = new Promise((resolve, reject) => {
-          resolvePromise = resolve
-          rejectPromise = reject
-        })
-        const req = {
-          msgName,
-          sinceMessageId: c.getSinceMessageId(),
-          timeoutMs: options?.timeoutMs,
-          resolve: data => resolvePromise({ ok: true, data }),
-          fail: (reason = 'disconnected') => resolvePromise({ ok: false, reason }),
-          reject: err => rejectPromise(err),
+        if (msgName === 'MsgChatUpdateReadProgress') {
+          const c = new UpdateReadC()
+          buildC(c)
+          const progress = c.getProgress()
+          let resolvePromise
+          const promise = new Promise(resolve => { resolvePromise = resolve })
+          const req = {
+            msgName,
+            toCategory: progress?.getToCategory(),
+            toTarget: progress?.getToTarget(),
+            timestamp: progress?.getTimestamp(),
+            options,
+            timeoutMs: options?.timeoutMs,
+            silentErrorToast: options?.silentErrorToast,
+            signal: options?.signal,
+            resolve: data => resolvePromise({ ok: true, data }),
+            fail: (reason = 'disconnected') => resolvePromise({ ok: false, reason }),
+          }
+          rpcRequests.push(req)
+          return promise
         }
-        rpcRequests.push(req)
-        return promise
+        throw new Error(`Unexpected RPC request: ${msgName}`)
       },
     },
   }
@@ -152,6 +180,16 @@ async function createChatGatewayHarness(initialUserId = 100) {
     handler(DelMsgS.fromJson({ messageId }))
   }
 
+  const makeUpdateReadResponse = ({ toCategory, toTarget, timestamp }) => (
+    UpdateReadS.fromJson({
+      progress: {
+        toCategory,
+        toTarget,
+        timestamp,
+      },
+    })
+  )
+
   internal.Chat_Gateway.init()
 
   return {
@@ -167,9 +205,10 @@ async function createChatGatewayHarness(initialUserId = 100) {
     pushHandlers,
     getPushRemoveCalls: () => pushRemoveCalls,
     setSelfUserId: id => { selfUserId = id },
-    setServerTimestamp: ts => { serverTimestamp = ts },
+    setServerTimestamp: timestamp => { serverTimestamp = timestamp },
     makeChatMsg,
     makeGetAllResponse,
+    makeUpdateReadResponse,
     pushAddMessage,
     pushDeleteMessage,
     cleanup() {
@@ -538,6 +577,166 @@ test('Chat_Gateway drops stale responses and cancels queued forceFull on Network
     h.Chat_Gateway.resetForTest()
     assert.equal(h.getPushRemoveCalls(), removeCallsBefore + 1)
     assert.equal(h.pushHandlers.size, 0)
+  } finally {
+    h.cleanup()
+  }
+})
+
+function createTrackedAbortSignal() {
+  let aborted = false
+  let addCalls = 0
+  let removeCalls = 0
+  const listeners = new Set()
+  const signal = {
+    get aborted() {
+      return aborted
+    },
+    addEventListener(type, listener) {
+      if (type !== 'abort') return
+      ++addCalls
+      listeners.add(listener)
+    },
+    removeEventListener(type, listener) {
+      if (type !== 'abort') return
+      ++removeCalls
+      listeners.delete(listener)
+    },
+  }
+  return {
+    signal,
+    abort() {
+      if (aborted) return
+      aborted = true
+      for (const listener of [...listeners]) {
+        listeners.delete(listener)
+        listener({})
+      }
+    },
+    getStats: () => ({ addCalls, removeCalls, activeListeners: listeners.size }),
+  }
+}
+
+test('Chat_Gateway reqGetAllMessages isolates per-caller AbortSignal across shared single-flight and queued forceFull syncs with zero listener leaks', async () => {
+  const h = await createChatGatewayHarness(100)
+  try {
+    // 1. Pre-aborted signal returns aborted immediately without sending RPC or attaching listeners.
+    const preSig = createTrackedAbortSignal()
+    preSig.abort()
+    const preRes = await h.Chat_Gateway.reqGetAllMessages(undefined, { signal: preSig.signal })
+    assert.deepEqual({ ...preRes }, { ok: false, reason: 'aborted' })
+    assert.equal(h.rpcRequests.length, 0)
+    assert.deepEqual(preSig.getStats(), { addCalls: 0, removeCalls: 0, activeListeners: 0 })
+
+    // 2. Shared _inFlightSync: caller A aborts, underlying RPC continues without signal, caller B succeeds.
+    const sigA = createTrackedAbortSignal()
+    const sigB = createTrackedAbortSignal()
+    const pA = h.Chat_Gateway.reqGetAllMessages(undefined, { signal: sigA.signal, silentErrorToast: true })
+    assert.equal(h.rpcRequests.length, 1)
+    assert.equal(h.rpcRequests[0].timeoutMs, 60_000)
+    assert.equal(h.rpcRequests[0].silentErrorToast, true)
+    assert.equal(h.rpcRequests[0].signal, undefined)
+
+    const pB = h.Chat_Gateway.reqGetAllMessages(undefined, { signal: sigB.signal })
+    assert.equal(h.rpcRequests.length, 1)
+    assert.deepEqual(sigA.getStats(), { addCalls: 1, removeCalls: 0, activeListeners: 1 })
+    assert.deepEqual(sigB.getStats(), { addCalls: 1, removeCalls: 0, activeListeners: 1 })
+
+    sigA.abort()
+    assert.deepEqual({ ...(await pA) }, { ok: false, reason: 'aborted' })
+    assert.deepEqual(sigA.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    const baseResp = h.makeGetAllResponse({
+      isIncremental: false,
+      messageList: [h.makeChatMsg(10)],
+      activeMessageIdList: [10],
+    })
+    h.rpcRequests[0].resolve(baseResp)
+    const rB = await pB
+    assert.equal(rB.ok, true)
+    assert.equal(rB.data, baseResp)
+    assert.equal(h.Chat_Provider.getMessage(10)?.getContent(), 'msg-10')
+    assert.deepEqual(sigB.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    // 3. Queued forceFull isolation: caller 2 aborts before incremental completes, caller 3 still gets follow-up forceFull.
+    const pInc = h.Chat_Gateway.reqGetAllMessages()
+    assert.equal(h.rpcRequests.length, 2)
+    assert.equal(h.rpcRequests[1].sinceMessageId, 10)
+
+    const sigQ2 = createTrackedAbortSignal()
+    const sigQ3 = createTrackedAbortSignal()
+    const pQ2 = h.Chat_Gateway.reqGetAllMessages({ forceFull: true }, { signal: sigQ2.signal, silentErrorToast: true })
+    const pQ3 = h.Chat_Gateway.reqGetAllMessages({ forceFull: true }, { signal: sigQ3.signal })
+
+    sigQ2.abort()
+    assert.deepEqual({ ...(await pQ2) }, { ok: false, reason: 'aborted' })
+    assert.deepEqual(sigQ2.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    h.rpcRequests[1].resolve(h.makeGetAllResponse({
+      isIncremental: true,
+      messageList: [h.makeChatMsg(11)],
+      activeMessageIdList: [10, 11],
+    }))
+    assert.equal((await pInc).ok, true)
+
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(h.rpcRequests.length, 3)
+    assert.equal(h.rpcRequests[2].sinceMessageId, 0)
+    assert.equal(h.rpcRequests[2].timeoutMs, 60_000)
+    assert.equal(h.rpcRequests[2].silentErrorToast, true)
+    assert.equal(h.rpcRequests[2].signal, undefined)
+
+    const fullResp = h.makeGetAllResponse({
+      isIncremental: false,
+      messageList: [h.makeChatMsg(10), h.makeChatMsg(11), h.makeChatMsg(12)],
+      activeMessageIdList: [10, 11, 12],
+    })
+    h.rpcRequests[2].resolve(fullResp)
+    const rQ3 = await pQ3
+    assert.equal(rQ3.ok, true)
+    assert.equal(rQ3.data, fullResp)
+    assert.equal(h.Chat_Provider.getMessage(12)?.getContent(), 'msg-12')
+    assert.deepEqual(sigQ3.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('Chat_Gateway reqUpdateReadProgress supports 2/3/4 args and forwards rpcOptions', async () => {
+  const h = await createChatGatewayHarness(100)
+  try {
+    h.setServerTimestamp(5000)
+    const cat = h.Chat_Constants.ToCategoryId.Private
+
+    // 2-arg: uses default server timestamp, undefined options
+    const p1 = h.Chat_Gateway.reqUpdateReadProgress(cat, 200)
+    assert.equal(h.rpcRequests[0].timestamp, 5000)
+    assert.equal(h.rpcRequests[0].options, undefined)
+    h.rpcRequests[0].resolve(h.makeUpdateReadResponse({ toCategory: cat, toTarget: 200, timestamp: 5000 }))
+    assert.equal((await p1).ok, true)
+
+    // 3-arg: explicit timestamp, undefined options
+    const p2 = h.Chat_Gateway.reqUpdateReadProgress(cat, 201, 6000)
+    assert.equal(h.rpcRequests[1].timestamp, 6000)
+    assert.equal(h.rpcRequests[1].options, undefined)
+    h.rpcRequests[1].resolve(h.makeUpdateReadResponse({ toCategory: cat, toTarget: 201, timestamp: 6000 }))
+    assert.equal((await p2).ok, true)
+
+    // 4-arg: explicit timestamp + options forwarded verbatim
+    const opts3 = { silentErrorToast: true, timeoutMs: 3_000, signal: createTrackedAbortSignal().signal }
+    const p3 = h.Chat_Gateway.reqUpdateReadProgress(cat, 202, 7000, opts3)
+    assert.equal(h.rpcRequests[2].timestamp, 7000)
+    assert.equal(h.rpcRequests[2].options, opts3)
+    h.rpcRequests[2].resolve(h.makeUpdateReadResponse({ toCategory: cat, toTarget: 202, timestamp: 7000 }))
+    assert.equal((await p3).ok, true)
+
+    // 4-arg: undefined timestamp defaults to server timestamp + forwards options
+    h.setServerTimestamp(8000)
+    const opts4 = { silentErrorToast: true }
+    const p4 = h.Chat_Gateway.reqUpdateReadProgress(cat, 203, undefined, opts4)
+    assert.equal(h.rpcRequests[3].timestamp, 8000)
+    assert.equal(h.rpcRequests[3].options, opts4)
+    h.rpcRequests[3].resolve(h.makeUpdateReadResponse({ toCategory: cat, toTarget: 203, timestamp: 8000 }))
+    assert.equal((await p4).ok, true)
   } finally {
     h.cleanup()
   }

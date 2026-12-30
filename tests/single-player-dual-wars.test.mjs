@@ -426,6 +426,13 @@ test('campaign and ranked save requests persist full inner data and current oute
   const dependencies = {
     SinglePlayerWars_ProviderForDualWars: { getInnerWarForOuterWar: war => { assert.equal(war, outer); return inner } },
     Networks_Manager: {
+      mergeRpcRequestOptions: (defaults, overrides) => overrides == null
+        ? defaults
+        : {
+          timeoutMs: overrides.timeoutMs !== undefined ? overrides.timeoutMs : defaults.timeoutMs,
+          silentErrorToast: overrides.silentErrorToast !== undefined ? overrides.silentErrorToast : defaults.silentErrorToast,
+          signal: overrides.signal !== undefined ? overrides.signal : defaults.signal,
+        },
       request: async (msgName, buildC) => {
         const c = {}
         buildC({

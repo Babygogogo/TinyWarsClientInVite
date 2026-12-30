@@ -64,6 +64,20 @@ export type RpcRequestOptions = {
     readonly signal?           : AbortSignal;
 };
 
+export function mergeRpcRequestOptions(
+    defaults  : RpcRequestOptions,
+    overrides?: RpcRequestOptions,
+): RpcRequestOptions {
+    if (overrides == null) {
+        return defaults;
+    }
+    return {
+        timeoutMs        : overrides.timeoutMs !== undefined ? overrides.timeoutMs : defaults.timeoutMs,
+        silentErrorToast : overrides.silentErrorToast !== undefined ? overrides.silentErrorToast : defaults.silentErrorToast,
+        signal           : overrides.signal !== undefined ? overrides.signal : defaults.signal,
+    };
+}
+
 type NetMessageData = NonNullable<ReturnType<MessageContainer["getMessageData"]>>;
 type RequestableNetMessageData = Extract<NetMessageData, { getC(): unknown }>;
 

@@ -12,37 +12,37 @@ export function init(): void {
     ]);
 }
 
-export function reqGmDeleteMcrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMcrRoom"]>> {
+export function reqGmDeleteMcrRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMcrRoom"]>> {
     return Networks_Manager.request("MsgGmDeleteMcrRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
 }
-export function reqGmDeleteMfrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMfrRoom"]>> {
+export function reqGmDeleteMfrRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMfrRoom"]>> {
     return Networks_Manager.request("MsgGmDeleteMfrRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
 }
-export function reqGmDeleteMmrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMmrRoom"]>> {
+export function reqGmDeleteMmrRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMmrRoom"]>> {
     return Networks_Manager.request("MsgGmDeleteMmrRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
 }
-export function reqGmDeleteMrrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMrrRoom"]>> {
+export function reqGmDeleteMrrRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteMrrRoom"]>> {
     return Networks_Manager.request("MsgGmDeleteMrrRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
 }
-export function reqGmDeleteCcrRoom(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteCcrRoom"]>> {
+export function reqGmDeleteCcrRoom(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmDeleteCcrRoom"]>> {
     return Networks_Manager.request("MsgGmDeleteCcrRoom", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
 }
 
-export async function reqGmSetUserPrivilege(userId: number, userPrivilege: UserPrivilege): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]>> {
+export async function reqGmSetUserPrivilege(userId: number, userPrivilege: UserPrivilege, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmSetUserPrivilege"]>> {
     const res = await Networks_Manager.request("MsgGmSetUserPrivilege", c => {
         c.setUserId(userId);
         c.setUserPrivilege(userPrivilege);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgGmSetUserPrivilege(res.data);
     }
@@ -58,23 +58,21 @@ function _onPushMsgGmSetUserPrivilege(data: Networks_Manager.ResponseMapping["Ms
     }
 }
 
-export async function reqGmAddUserMedal(userId: number, medalId: number, expireTimestamp: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]>> {
+export async function reqGmAddUserMedal(userId: number, medalId: number, expireTimestamp: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmAddUserMedal"]>> {
     const res = await Networks_Manager.request("MsgGmAddUserMedal", c => {
         c.setUserId(userId);
         c.setMedalId(medalId);
         c.setExpireTimestamp(expireTimestamp);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgGmAddUserMedal", { msg: res.data });
     }
     return res;
 }
 
-export function reqGmUpdateReplayInfo(minReplayId: number, maxReplayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmUpdateReplayInfo"]>> {
+export function reqGmUpdateReplayInfo(minReplayId: number, maxReplayId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgGmUpdateReplayInfo"]>> {
     return Networks_Manager.request("MsgGmUpdateReplayInfo", c => {
         c.setMinReplayId(minReplayId);
         c.setMaxReplayId(maxReplayId);
-    }, {
-        timeoutMs : 120_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 120_000 }, options));
 }

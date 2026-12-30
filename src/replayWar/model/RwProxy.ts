@@ -12,12 +12,10 @@ export function init(): void {
     ], null);
 }
 
-export async function reqReplayGetData(replayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetData"]>> {
+export async function reqReplayGetData(replayId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetData"]>> {
     const res = await Networks_Manager.request("MsgReplayGetData", c => {
         c.setReplayId(replayId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await ReplayWar_Model_RwModel.updateOnMsgReplayGetData(res.data);
         Notifications_Dispatcher.dispatch("MsgReplayGetData", { msg: res.data });
@@ -25,10 +23,10 @@ export async function reqReplayGetData(replayId: number): Promise<Networks_Manag
     return res;
 }
 
-export async function reqReplayGetReplayInfo(replayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfo"]>> {
+export async function reqReplayGetReplayInfo(replayId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfo"]>> {
     const res = await Networks_Manager.request("MsgReplayGetReplayInfo", c => {
         c.setReplayId(replayId);
-    });
+    }, options);
     if (res.ok) {
         await ReplayWar_Model_RwModel.updateOnMsgReplayGetReplayInfo(res.data);
         Notifications_Dispatcher.dispatch("MsgReplayGetReplayInfo", { msg: res.data });
@@ -36,24 +34,22 @@ export async function reqReplayGetReplayInfo(replayId: number): Promise<Networks
     return res;
 }
 
-export async function reqReplayGetReplayInfoArray(replayIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfoArray"]>> {
+export async function reqReplayGetReplayInfoArray(replayIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetReplayInfoArray"]>> {
     return Networks_Manager.request("MsgReplayGetReplayInfoArray", c => {
         c.setReplayIdArray([...replayIdArray]);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
 }
 
-export async function reqReplayGetSelfRatingArray(replayIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRatingArray"]>> {
+export async function reqReplayGetSelfRatingArray(replayIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRatingArray"]>> {
     return Networks_Manager.request("MsgReplayGetSelfRatingArray", c => {
         c.setReplayIdArray([...replayIdArray]);
-    });
+    }, options);
 }
 
-export async function reqReplayGetSelfRating(replayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRating"]>> {
+export async function reqReplayGetSelfRating(replayId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetSelfRating"]>> {
     const res = await Networks_Manager.request("MsgReplayGetSelfRating", c => {
         c.setReplayId(replayId);
-    });
+    }, options);
     if (res.ok) {
         ReplayWar_Model_RwModel.updateOnMsgReplayGetSelfRating(res.data);
         Notifications_Dispatcher.dispatch("MsgReplayGetSelfRating", { msg: res.data });
@@ -61,11 +57,11 @@ export async function reqReplayGetSelfRating(replayId: number): Promise<Networks
     return res;
 }
 
-export async function reqReplaySetSelfRating(replayId: number, rating: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplaySetSelfRating"]>> {
+export async function reqReplaySetSelfRating(replayId: number, rating: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplaySetSelfRating"]>> {
     const res = await Networks_Manager.request("MsgReplaySetSelfRating", c => {
         c.setReplayId(replayId);
         c.setRating(rating);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgReplaySetSelfRating(res.data);
     }
@@ -81,10 +77,8 @@ function _onPushMsgReplaySetSelfRating(data: Networks_Manager.ResponseMapping["M
     }
 }
 
-export async function reqReplayGetAllInfoVersions(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetAllInfoVersions"]>> {
-    const res = await Networks_Manager.request("MsgReplayGetAllInfoVersions", () => {}, {
-        timeoutMs : 60_000,
-    });
+export async function reqReplayGetAllInfoVersions(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetAllInfoVersions"]>> {
+    const res = await Networks_Manager.request("MsgReplayGetAllInfoVersions", () => {}, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         const syncRes = await ReplayWar_Model_RwModel.updateOnMsgReplayGetAllInfoVersions(res.data);
         if (!syncRes.ok) {
@@ -95,10 +89,10 @@ export async function reqReplayGetAllInfoVersions(): Promise<Networks_Manager.Rp
     return res;
 }
 
-export async function reqMsgReplayGetInfoVersion(replayId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetInfoVersion"]>> {
+export async function reqMsgReplayGetInfoVersion(replayId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgReplayGetInfoVersion"]>> {
     const res = await Networks_Manager.request("MsgReplayGetInfoVersion", c => {
         c.setReplayId(replayId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgReplayGetInfoVersion(res.data);
     }

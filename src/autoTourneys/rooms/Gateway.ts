@@ -15,16 +15,16 @@ export function init(): void {
     ]);
 }
 
-export async function reqAtrGetRoomPublicInfoArray(roomIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfoArray"]>> {
+export async function reqAtrGetRoomPublicInfoArray(roomIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfoArray"]>> {
     return Networks_Manager.request("MsgAtrGetRoomPublicInfoArray", c => {
         c.setRoomIdArray([...roomIdArray]);
-    });
+    }, options);
 }
 
-export async function reqAtrGetRoomPublicInfo(roomId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]>> {
+export async function reqAtrGetRoomPublicInfo(roomId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetRoomPublicInfo"]>> {
     const res = await Networks_Manager.request("MsgAtrGetRoomPublicInfo", c => {
         c.setRoomId(roomId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgAtrGetRoomPublicInfo(res.data);
     }
@@ -40,8 +40,8 @@ async function _onPushMsgAtrGetRoomPublicInfo(data: Networks_Manager.ResponseMap
     }
 }
 
-export async function reqAtrGetJoinedRoomIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]>> {
-    const res = await Networks_Manager.request("MsgAtrGetJoinedRoomIdArray", () => {});
+export async function reqAtrGetJoinedRoomIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrGetJoinedRoomIdArray"]>> {
+    const res = await Networks_Manager.request("MsgAtrGetJoinedRoomIdArray", () => {}, options);
     if (res.ok) {
         _applyMsgAtrGetJoinedRoomIdArray(res.data);
     }
@@ -57,11 +57,11 @@ function _onPushMsgAtrGetJoinedRoomIdArray(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqAtrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]>> {
+export async function reqAtrSetBannedCoIdArray(roomId: number, bannedCoIdArray: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetBannedCoIdArray"]>> {
     const res = await Networks_Manager.request("MsgAtrSetBannedCoIdArray", c => {
         c.setRoomId(roomId);
         c.setBannedCoIdArray(bannedCoIdArray);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgAtrSetBannedCoIdArray(res.data);
     }
@@ -77,12 +77,12 @@ async function _onPushMsgAtrSetBannedCoIdArray(data: Networks_Manager.ResponseMa
     }
 }
 
-export async function reqAtrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]>> {
+export async function reqAtrSetSelfSettings(roomId: number, coId: number, unitAndTileSkinId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgAtrSetSelfSettings"]>> {
     const res = await Networks_Manager.request("MsgAtrSetSelfSettings", c => {
         c.setRoomId(roomId);
         c.setCoId(coId);
         c.setUnitAndTileSkinId(unitAndTileSkinId);
-    });
+    }, options);
     if (res.ok) {
         await _applyMsgAtrSetSelfSettings(res.data);
     }

@@ -10,10 +10,9 @@ export function init(): void {
 
 export async function reqCommonHeartbeat(
     counter: number,
+    options?: Networks_Manager.RpcRequestOptions,
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgCommonHeartbeat"]>> {
     return await Networks_Manager.request("MsgCommonHeartbeat", c => {
         c.setCounter(counter);
-    }, {
-        timeoutMs : HEARTBEAT_TIMEOUT_MS,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : HEARTBEAT_TIMEOUT_MS }, options));
 }

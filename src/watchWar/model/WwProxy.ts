@@ -19,7 +19,7 @@ export async function reqMpwWatchGetRequestableWarIdArray({ warId, coCategoryId,
     userId?                 : number | null;
     playersCountUnneutral?  : number | null;
     warName?                : string | null;
-}): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestableWarIdArray"]>> {
+}, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestableWarIdArray"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchGetRequestableWarIdArray", c => {
         c.setWarId(warId);
         c.setCoCategoryId(coCategoryId);
@@ -27,7 +27,7 @@ export async function reqMpwWatchGetRequestableWarIdArray({ warId, coCategoryId,
         c.setUserId(userId);
         c.setPlayersCountUnneutral(playersCountUnneutral);
         c.setWarName(warName);
-    });
+    }, options);
     if (res.ok) {
         WatchWar_Model_WwModel.setRequestableWarIdArray(res.data.getWarIdArray());
         Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestableWarIdArray", { msg : res.data });
@@ -35,8 +35,8 @@ export async function reqMpwWatchGetRequestableWarIdArray({ warId, coCategoryId,
     return res;
 }
 
-export async function reqMpwWatchGetOngoingWarIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOngoingWarIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMpwWatchGetOngoingWarIdArray", () => {});
+export async function reqMpwWatchGetOngoingWarIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOngoingWarIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMpwWatchGetOngoingWarIdArray", () => {}, options);
     if (res.ok) {
         WatchWar_Model_WwModel.setOngoingWarIdArray(res.data.getWarIdArray());
         Notifications_Dispatcher.dispatch("MsgMpwWatchGetOngoingWarInfos", { msg : res.data });
@@ -44,8 +44,8 @@ export async function reqMpwWatchGetOngoingWarIdArray(): Promise<Networks_Manage
     return res;
 }
 
-export async function reqMpwWatchRequestedWarIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestedWarIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMpwWatchGetRequestedWarIdArray", () => {});
+export async function reqMpwWatchRequestedWarIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetRequestedWarIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMpwWatchGetRequestedWarIdArray", () => {}, options);
     if (res.ok) {
         WatchWar_Model_WwModel.setRequestedWarIdArray(res.data.getWarIdArray());
         Notifications_Dispatcher.dispatch("MsgMpwWatchGetRequestedWarIdArray", { msg : res.data });
@@ -53,8 +53,8 @@ export async function reqMpwWatchRequestedWarIdArray(): Promise<Networks_Manager
     return res;
 }
 
-export async function reqMpwWatchWatchedWarIdArray(): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetWatchedWarIdArray"]>> {
-    const res = await Networks_Manager.request("MsgMpwWatchGetWatchedWarIdArray", () => {});
+export async function reqMpwWatchWatchedWarIdArray(options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetWatchedWarIdArray"]>> {
+    const res = await Networks_Manager.request("MsgMpwWatchGetWatchedWarIdArray", () => {}, options);
     if (res.ok) {
         WatchWar_Model_WwModel.setWatchedWarIdArray(res.data.getWarIdArray());
         Notifications_Dispatcher.dispatch("MsgMpwWatchGetWatchedWarInfos", { msg : res.data });
@@ -62,46 +62,44 @@ export async function reqMpwWatchWatchedWarIdArray(): Promise<Networks_Manager.R
     return res;
 }
 
-export async function reqWatchMakeRequest(warId: number, dstUserIds: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchMakeRequest"]>> {
+export async function reqWatchMakeRequest(warId: number, dstUserIds: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchMakeRequest"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchMakeRequest", c => {
         c.setWarId(warId);
         c.setDstUserIds(dstUserIds);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMpwWatchMakeRequest", { msg : res.data });
     }
     return res;
 }
 
-export async function reqWatchHandleRequest(warId: number, acceptSrcUserIds: number[], declineSrcUserIds: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchHandleRequest"]>> {
+export async function reqWatchHandleRequest(warId: number, acceptSrcUserIds: number[], declineSrcUserIds: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchHandleRequest"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchHandleRequest", c => {
         c.setWarId(warId);
         c.setAcceptSrcUserIds(acceptSrcUserIds);
         c.setDeclineSrcUserIds(declineSrcUserIds);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMpwWatchHandleRequest", { msg : res.data });
     }
     return res;
 }
 
-export async function reqWatchDeleteWatcher(warId: number, watcherUserIds: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchDeleteWatcher"]>> {
+export async function reqWatchDeleteWatcher(warId: number, watcherUserIds: number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchDeleteWatcher"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchDeleteWatcher", c => {
         c.setWarId(warId);
         c.setWatcherUserIds(watcherUserIds);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgMpwWatchDeleteWatcher", { msg : res.data });
     }
     return res;
 }
 
-export async function reqWatchContinueWar(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchContinueWar"]>> {
+export async function reqWatchContinueWar(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchContinueWar"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchContinueWar", c => {
         c.setWarId(warId);
-    }, {
-        timeoutMs : 60_000,
-    });
+    }, Networks_Manager.mergeRpcRequestOptions({ timeoutMs : 60_000 }, options));
     if (res.ok) {
         await WatchWar_Model_WwModel.updateOnMsgMpwWatchContinueWar(res.data);
         Notifications_Dispatcher.dispatch("MsgMpwWatchContinueWar", { msg : res.data });
@@ -109,22 +107,22 @@ export async function reqWatchContinueWar(warId: number): Promise<Networks_Manag
     return res;
 }
 
-export async function reqMpwWatchGetIncomingInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfoArray"]>> {
+export async function reqMpwWatchGetIncomingInfoArray(warIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfoArray"]>> {
     return Networks_Manager.request("MsgMpwWatchGetIncomingInfoArray", c => {
         c.setWarIdArray([...warIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMpwWatchGetOutgoingInfoArray(warIdArray: readonly number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfoArray"]>> {
+export async function reqMpwWatchGetOutgoingInfoArray(warIdArray: readonly number[], options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfoArray"]>> {
     return Networks_Manager.request("MsgMpwWatchGetOutgoingInfoArray", c => {
         c.setWarIdArray([...warIdArray]);
-    });
+    }, options);
 }
 
-export async function reqMpwWatchGetIncomingInfo(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfo"]>> {
+export async function reqMpwWatchGetIncomingInfo(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetIncomingInfo"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchGetIncomingInfo", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwWatchGetIncomingInfo(res.data);
     }
@@ -140,10 +138,10 @@ function _onPushMsgMpwWatchGetIncomingInfo(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqMpwWatchGetOutgoingInfo(warId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfo"]>> {
+export async function reqMpwWatchGetOutgoingInfo(warId: number, options?: Networks_Manager.RpcRequestOptions): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgMpwWatchGetOutgoingInfo"]>> {
     const res = await Networks_Manager.request("MsgMpwWatchGetOutgoingInfo", c => {
         c.setWarId(warId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgMpwWatchGetOutgoingInfo(res.data);
     }
