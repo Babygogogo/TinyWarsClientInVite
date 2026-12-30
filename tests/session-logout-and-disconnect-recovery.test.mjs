@@ -797,6 +797,8 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
   try {
     const tokenKey = env.storage.getSavedSessionTokenStorageKey()
     const accountKey = env.storage.getSavedSessionAccountStorageKey()
+    const baseStorageListeners = env.getWindowListenerCount('storage')
+    assert.equal(baseStorageListeners, 1)
 
     const loginMsg = env.MessageContainer.fromJson({
       MsgUserLogin: {
@@ -825,7 +827,7 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
 
     assert.equal(env.storage.getSavedSessionToken(), 'token-after')
     assert.equal(env.storage.getSavedSessionAccount(), 'tester01')
-    assert.equal(env.getWindowListenerCount('storage'), 1)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners + 1)
 
     // Simulate sibling tab's stale TOCTOU removeItem arriving right after our write.
     env.storage.clearSavedSessionToken()
@@ -833,6 +835,9 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
     env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
     assert.equal(env.storage.getSavedSessionToken(), 'token-after')
     assert.equal(env.storage.getSavedSessionAccount(), 'tester01')
+    await flushMicrotasks()
+    assert.equal(env.authCtrl.getSnapshot().hasSavedSession, true)
+    assert.equal(env.authCtrl.getSnapshot().savedAccount, 'tester01')
 
     // Simulate account-only wipe while token still matches rotated token.
     env.storage.clearSavedSessionAccount()
@@ -849,15 +854,15 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
     env.storage.clearSavedSessionToken()
     env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
     assert.equal(env.storage.getSavedSessionToken(), null)
-    assert.equal(env.getWindowListenerCount('storage'), 0)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners)
 
     // Also verifies clearActiveSession disarms an active guard listener.
     env.storage.setIsRememberSession(true)
     env.usersModel.updateOnMsgUserLogin(loginMsg, true)
     env.usersModel.updateOnMsgUserSetPassword(pwdMsg)
-    assert.equal(env.getWindowListenerCount('storage'), 1)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners + 1)
     env.usersModel.clearActiveSession()
-    assert.equal(env.getWindowListenerCount('storage'), 0)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners)
     env.storage.clearSavedSessionToken()
     env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
     assert.equal(env.storage.getSavedSessionToken(), null)
@@ -865,10 +870,11 @@ test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU stor
     // Also verifies updateOnMsgUserLogout disarms an active guard listener.
     env.usersModel.updateOnMsgUserLogin(loginMsg, true)
     env.usersModel.updateOnMsgUserSetPassword(pwdMsg)
-    assert.equal(env.getWindowListenerCount('storage'), 1)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners + 1)
     env.usersModel.updateOnMsgUserLogout()
-    assert.equal(env.getWindowListenerCount('storage'), 0)
+    assert.equal(env.getWindowListenerCount('storage'), baseStorageListeners)
   } finally {
     env.cleanup()
   }
+  assert.equal(env.getWindowListenerCount('storage'), 0)
 })

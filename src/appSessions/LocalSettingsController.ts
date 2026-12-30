@@ -220,6 +220,67 @@ export function setShowExportMapCachePopup(show: boolean): void {
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+// Cross-tab remote apply (no storage writes, no APK calls)
+////////////////////////////////////////////////////////////////////////////////////////////////////
+export function applyRemoteSettings(patch: AppSessions_LocalSettingsStore.LocalSettingsPatchInput): void {
+    const prev = AppSessions_LocalSettingsStore.getSnapshot();
+    const next = AppSessions_LocalSettingsStore.updateSlices(patch);
+
+    if (patch.audio != null) {
+        if ((patch.audio.isMainMute !== undefined) && (next.audio.isMainMute !== prev.audio.isMainMute)) {
+            _runtimeAdapter.setMainMute(next.audio.isMainMute);
+        }
+        if ((patch.audio.mainVolume !== undefined) && (next.audio.mainVolume !== prev.audio.mainVolume)) {
+            _runtimeAdapter.setMainVolume(next.audio.mainVolume);
+        }
+        if ((patch.audio.isBgmMute !== undefined) && (next.audio.isBgmMute !== prev.audio.isBgmMute)) {
+            _runtimeAdapter.setBgmMute(next.audio.isBgmMute);
+        }
+        if ((patch.audio.bgmVolume !== undefined) && (next.audio.bgmVolume !== prev.audio.bgmVolume)) {
+            _runtimeAdapter.setBgmVolume(next.audio.bgmVolume);
+        }
+        if ((patch.audio.isEffectMute !== undefined) && (next.audio.isEffectMute !== prev.audio.isEffectMute)) {
+            _runtimeAdapter.setEffectMute(next.audio.isEffectMute);
+        }
+        if ((patch.audio.effectVolume !== undefined) && (next.audio.effectVolume !== prev.audio.effectVolume)) {
+            _runtimeAdapter.setEffectVolume(next.audio.effectVolume);
+        }
+    }
+
+    if (patch.graphics != null) {
+        if ((patch.graphics.showTileAnimation !== undefined) && (next.graphics.showTileAnimation !== prev.graphics.showTileAnimation)) {
+            if (next.graphics.showTileAnimation) {
+                _runtimeAdapter.startTileAnimationTick();
+            } else {
+                _runtimeAdapter.stopTileAnimationTick();
+            }
+        }
+        if ((patch.graphics.showUnitAnimation !== undefined) && (next.graphics.showUnitAnimation !== prev.graphics.showUnitAnimation)) {
+            if (next.graphics.showUnitAnimation) {
+                _runtimeAdapter.startUnitAnimationTick();
+            } else {
+                _runtimeAdapter.stopUnitAnimationTick();
+            }
+        }
+        if ((patch.graphics.showWeatherAnimation !== undefined) && (next.graphics.showWeatherAnimation !== prev.graphics.showWeatherAnimation)) {
+            _runtimeAdapter.dispatchWeatherAnimationChanged();
+        }
+    }
+
+    if (patch.mapEditor != null) {
+        if ((patch.mapEditor.showAutoAdjustToggle !== undefined) && (next.mapEditor.showAutoAdjustToggle !== prev.mapEditor.showAutoAdjustToggle)) {
+            _runtimeAdapter.dispatchAutoAdjustToggleChanged();
+        }
+    }
+
+    if (patch.display != null) {
+        if ((patch.display.stageScale !== undefined) && (next.display.stageScale !== prev.display.stageScale)) {
+            _stageScaleApplier?.(next.display.stageScale);
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
 // Test helpers
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export function setRuntimeAdapterForTest(adapter: Partial<LocalSettingsControllerRuntimeAdapter> | null): void {

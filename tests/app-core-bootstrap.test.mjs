@@ -38,6 +38,9 @@ function createIsolatedAppCore(options = {}) {
   let backControllerInstallCalls = 0
   let backControllerUninstallCalls = 0
   let backControllerResetCalls = 0
+  let crossTabSyncInstallCalls = 0
+  let crossTabSyncUninstallCalls = 0
+  let crossTabSyncResetCalls = 0
   const backControllerInstallOptions = []
   let networkStoreResetCalls = 0
   const networkStorePatches = []
@@ -408,6 +411,23 @@ function createIsolatedAppCore(options = {}) {
         events.push('AppSessions_NavigationBackController.resetForTest')
       },
     },
+    AppSessions_CrossTabSync: {
+      install: () => {
+        ++crossTabSyncInstallCalls
+        events.push('AppSessions_CrossTabSync.install')
+        let unsubscribed = false
+        return () => {
+          if (unsubscribed) return
+          unsubscribed = true
+          ++crossTabSyncUninstallCalls
+          events.push('AppSessions_CrossTabSync.uninstall')
+        }
+      },
+      resetForTest: () => {
+        ++crossTabSyncResetCalls
+        events.push('AppSessions_CrossTabSync.resetForTest')
+      },
+    },
     AppSessions_NetworkStore: {
       getSnapshot: () => ({ status: networkStatus }),
       updateState: patch => {
@@ -601,6 +621,9 @@ function createIsolatedAppCore(options = {}) {
     getBackControllerInstallCalls() { return backControllerInstallCalls },
     getBackControllerUninstallCalls() { return backControllerUninstallCalls },
     getBackControllerResetCalls() { return backControllerResetCalls },
+    getCrossTabSyncInstallCalls() { return crossTabSyncInstallCalls },
+    getCrossTabSyncUninstallCalls() { return crossTabSyncUninstallCalls },
+    getCrossTabSyncResetCalls() { return crossTabSyncResetCalls },
     backControllerInstallOptions,
     chatMessages,
     consoleWarns,
@@ -700,6 +723,12 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getOverlayCoordinatorInstallCalls(), 1)
   assert.ok(events.includes('AppSessions_NavigationBackController.install'))
   assert.equal(env.getBackControllerInstallCalls(), 1)
+  assert.ok(events.includes('AppSessions_CrossTabSync.install'))
+  assert.equal(env.getCrossTabSyncInstallCalls(), 1)
+  assert.ok(events.indexOf('LocalData_Storage.syncGlobalSettingsToStore') < events.indexOf('AppSessions_CrossTabSync.install'))
+  assert.ok(events.indexOf('Lang_Utils.init') < events.indexOf('AppSessions_CrossTabSync.install'))
+  assert.ok(events.indexOf('AppSessions_AuthController.init') < events.indexOf('AppSessions_CrossTabSync.install'))
+  assert.ok(events.indexOf('AppSessions_CrossTabSync.install') < events.indexOf('onBeforeFirstLoginScene'))
   assert.deepEqual(
     env.backControllerInstallOptions.map(c => ({ enableBrowserBackSentinel: c?.enableBrowserBackSentinel })),
     [{ enableBrowserBackSentinel: true }],
@@ -745,6 +774,8 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getOverlayCoordinatorResetCalls(), 1)
   assert.equal(env.getBackControllerUninstallCalls(), 1)
   assert.equal(env.getBackControllerResetCalls(), 1)
+  assert.equal(env.getCrossTabSyncUninstallCalls(), 1)
+  assert.equal(env.getCrossTabSyncResetCalls(), 1)
   assert.equal(env.getNetworkStoreResetCalls(), 1)
   assert.equal(env.getLangStoreResetCalls(), 1)
   assert.equal(env.getAuthUserStoreResetCalls(), 1)

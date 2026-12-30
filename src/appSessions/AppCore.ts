@@ -4,6 +4,7 @@ import {
     AppSessions_AuthUserStore,
     AppSessions_BlockStore,
     AppSessions_ClientErrorReporter,
+    AppSessions_CrossTabSync,
     AppSessions_DomainReadModelRegistry,
     AppSessions_LangStore,
     AppSessions_LocalSettingsController,
@@ -214,6 +215,7 @@ let _uninstallWarHudStore: (() => void) | null                        = null;
 let _uninstallMeEditorStore: (() => void) | null                      = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
+let _uninstallCrossTabSync: (() => void) | null                       = null;
 let _unsubscribeCanvasSurface: (() => void) | null                    = null;
 let _lastObservedWebGlState: UiBridges_CanvasSurfaceBridge.WebGlContextState = "ok";
 let _unsubscribeIdbHealth: (() => void) | null                        = null;
@@ -398,6 +400,9 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         enableBrowserBackSentinel : shouldEnableBackSentinel,
     });
 
+    _uninstallCrossTabSync?.();
+    _uninstallCrossTabSync = AppSessions_CrossTabSync.install();
+
     if (options.installAudioGestureUnlock !== false) {
         _installAudioGestureUnlock();
     } else {
@@ -481,6 +486,10 @@ export function resetForTest(): void {
     _uninstallBackController?.();
     _uninstallBackController = null;
     AppSessions_NavigationBackController.resetForTest();
+
+    _uninstallCrossTabSync?.();
+    _uninstallCrossTabSync = null;
+    AppSessions_CrossTabSync.resetForTest();
 
     _unsubscribeCanvasSurface?.();
     _unsubscribeCanvasSurface = null;

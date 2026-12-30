@@ -259,6 +259,7 @@ function createReconnectAppCoreHarness() {
     AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationBackController: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_CrossTabSync: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NetworkStore: { getSnapshot: () => ({ status: 'disconnected' }), updateState: () => {}, reset: () => {} },
     AppSessions_LangStore: { reset: () => {} },
     AppSessions_AuthUserStore: { reset: () => {} },

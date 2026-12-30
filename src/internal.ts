@@ -576,6 +576,7 @@ export * as Users_Proxy from "./users/Proxy.ts";
 export * as UiBridges_MapPreviewActions from "./uiBridges/MapPreviewActions.ts";
 export * as Users_Utils from "./users/Utils.ts";
 export * as AppSessions_AuthController from "./appSessions/AuthController.ts";
+export * as AppSessions_CrossTabSync from "./appSessions/CrossTabSync.ts";
 export * as ValueAndComparators_Constants from "./valueAndComparators/Constants.ts";
 export * as ValueAndComparators_Utils from "./valueAndComparators/Utils.ts";
 export * as ValueArrayAndPredicates_Utils from "./valueArrayAndPredicates/Utils.ts";

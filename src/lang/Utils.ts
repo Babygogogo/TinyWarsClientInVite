@@ -137,6 +137,51 @@ export async function changeLanguageType(language: Lang_Constants.LanguageType):
     _prefetchSecondaryLanguage(language);
     return true;
 }
+export async function applyRemoteLanguageType(language: Lang_Constants.LanguageType): Promise<boolean> {
+    if (!checkIsValidLanguageType(language)) {
+        return false;
+    }
+
+    const generation = ++_switchGeneration;
+    if (getCurrentLanguageType() === language) {
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        return true;
+    }
+
+    if (Lang_CommonText.isLanguageLoaded(language)) {
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        setCurrentLanguageType(language);
+        Notifications_Dispatcher.dispatch("LanguageChanged");
+        _prefetchSecondaryLanguage(language);
+        return true;
+    }
+
+    AppSessions_LangStore.setLoadingLanguageType(language);
+    try {
+        await Lang_CommonText.ensureLanguageLoaded(language);
+    } catch (error: unknown) {
+        if (generation !== _switchGeneration) {
+            return false;
+        }
+        AppSessions_LangStore.setLoadingLanguageType(null);
+        try {
+            Logger.warn(`Failed to apply remote language ${language}:`, error);
+        } catch {
+            // ignore logging failures in minimal environments
+        }
+        return false;
+    }
+
+    if (generation !== _switchGeneration) {
+        return false;
+    }
+
+    AppSessions_LangStore.setLoadingLanguageType(null);
+    setCurrentLanguageType(language);
+    Notifications_Dispatcher.dispatch("LanguageChanged");
+    _prefetchSecondaryLanguage(language);
+    return true;
+}
 export function getSecondaryLanguageType(t = getCurrentLanguageType()): Lang_Constants.LanguageType {
     switch (t) {
         case Lang_Constants.LanguageType.Chinese   : return Lang_Constants.LanguageType.English;

@@ -179,6 +179,11 @@ export function subscribe(listener: AuxiliaryTypes_ExternalStore.StoreListener<A
     return _store.subscribe(listener);
 }
 
+export function syncFromStorage(): void {
+    const prevPhase = _store.getSnapshot().phase;
+    _syncSnapshot(prevPhase === "submitting" ? { phase : "submitting" } : undefined);
+}
+
 export function resetForTest(): void {
     _removeNotifyListeners?.();
     _removeNotifyListeners = null;
