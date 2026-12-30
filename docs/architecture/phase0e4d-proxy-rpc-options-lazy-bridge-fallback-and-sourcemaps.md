@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4d**（100% 单仓纯前端 `TinyWarsClientInVite`、**零** `TinyWarsGameServerCs` / **零** `TinyWarsExternals` / **零** `CommonProto.proto` / **零** `langTextGenerator` / **零** `.exml` / **零** `AllSkins.json` / **零** `default.res.json` / **零** `index.html` / **零** 三份 Barrel 改动 / **零** `MapPreviewBridge` & `BoardCameraBridge` 改动 / **零** `SpriteManifest` 改动）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2D / 3A / 4A / 5A`**（见 §1.2）；当前状态：**待实施（本轮仅落盘设计文档，不改源码）**。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2D / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（Client `refactor_for_ui_2`：`8bc86dbe` + `912d2e3e` + `ddda5224` + `cc686087` + 本次 Phase 4 验收回写；Server `73a09d14` / Externals `4ec80997e` 零改动；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4c2`、`0D-1`～`0D-6c` 已全部完成（Client `refactor_for_ui_2` @ `7fc14a6b` / Server @ `73a09d14` / Externals @ `4ec80997e`）。
 >
@@ -510,12 +510,39 @@ await core.AppSessions_AppCore.bootstrap({
 
 ---
 
-## 8. Phase 4 验收结果记录（待实施后回写）
+## 8. Phase 4 验收结果记录（2026-12-31）
 
-- [ ] Phase 1：`mergeRpcRequestOptions` + 27 个 Proxy/Gateway（280 `req*` / 42 处默认值合并）+ `Chat_Gateway` 单飞独立 `abort`
-- [ ] Phase 2：`AppUiBridge` / `WarUiBridge` `getBaseHandlerToken()` + `LegacyRuntime.installLazyBridgeFallback()`（31 + 4 项）
-- [ ] Phase 3：`vite.config.ts` `sourcemap: "hidden"`（含 Rolldown 警告核验）+ `utils/publisher/index.js` `.map` 隔离归档 + 新建 1 份 / 扩展 6 份测试
-- [ ] Phase 4 门禁：`npx eslint .` / `npm run check` / `npm test` / `npm run build` 全绿
-- [ ] `dist/` 产物校验：零 `sourceMappingURL=`、`.js.map` 齐全、模拟发布隔离归档通过
-- [ ] Chrome 冒烟验证（`chrome-devtools-local` MCP）通过，控制台零错误
-- [ ] 三仓 `git status --short` 核验：仅 Client 含预期改动，Server / Externals 零改动
+- [x] Phase 1：`mergeRpcRequestOptions` + 27 个 Proxy/Gateway（280 `req*` / 42 处默认值合并）+ `Chat_Gateway` 单飞独立 `abort`（Client `912d2e3e`）
+- [x] Phase 2：`AppUiBridge` / `WarUiBridge` `getBaseHandlerToken()` + `LegacyRuntime.installLazyBridgeFallback()`（31 + 4 项）（Client `ddda5224`）
+- [x] Phase 3：`vite.config.ts` `sourcemap: "hidden"`（构建期零 Rolldown sourcemap 警告，`inlineConstantMaps.ts` 无需改动）+ `utils/publisher/index.js` `.map` 隔离归档 + 新建 1 份 / 扩展 6 份测试（Client `cc686087`）
+- [x] Phase 4 门禁：`npx eslint`（22 个干净变动文件 `0` error / `0` warning；`npx eslint .` 确认 `dist/**` 已忽略）、`npm run check`、`npm run testEgretCircleRef`、定向 7 文件矩阵、全量 `npm test`、`npm run build` 全绿
+- [x] `dist/` 产物校验：零 `sourceMappingURL=`、`.js.map` 齐全（4 份 V3 map）、模拟发布隔离归档通过并已清理临时目录
+- [x] Chrome 冒烟验证（`chrome-devtools-local` MCP，`vite preview`）通过，零 `.map` 请求，控制台零错误
+- [x] 三仓 `git status --short` 核验：仅 Client 含预期 Phase 4 文档提交（并保留原有未暂存 `src/networks/Manager.ts` 本地开发 URL 覆盖，未暂存/未提交），Server / Externals 零改动
+
+### 实测明细
+
+- **单仓提交基线（零 `TinyWarsGameServerCs` / `TinyWarsExternals` / `CommonProto.proto` / 根 `README.md` 改动）**：
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`8bc86dbe`（设计文档落盘）、`912d2e3e`（Phase 1）、`ddda5224`（Phase 2）、`cc686087`（Phase 3）及本次 Phase 4 验收回写。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`73a09d14`（工作区干净）。
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（工作区干净）。
+- **自动化验证结果（`TinyWarsClientInVite`）**：
+  - `npx eslint`（22 个 Phase 0E-4d 干净变动文件）：exit `0`（`0` errors，`0` warnings）。
+  - `npx eslint . --format json`：`totalFiles: 2935`，`distFiles: 0`（确认 `dist/**` 已忽略），存量未改动文件与原有未暂存 `src/networks/Manager.ts` 合计 `filesWithIssues: 1827`、`totalErrors: 35017`、`totalWarnings: 166`（未改动存量历史行或放宽 `eslint.config.ts`）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` errors）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`9.44s`）。
+  - 定向 7 文件测试矩阵（§7.2：`proxy-rpc-options`、`ws-rpc-manager`、`chat-gateway-sync`、`legacy-runtime`、`ui-bridges`、`publisher`、`internal-modules`）：exit `0`，**77 / 77** 通过（`0` 失败，`0` 跳过，`18.46s`；含 `Production dist JS chunks emit hidden sourcemaps without sourceMappingURL comments` 与 `Client registers exact 97 unique push listeners`）。
+  - 全量 `npm test`：exit `0`，**1070 / 1070** 通过（`0` 失败，`0` 取消，`0` 跳过，`191.03s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3234` modules，`2.20s`）；构建日志扫描 `sourcemap|warning|warn|error` 仅含既有 `chunkSizeWarningLimit` 提示，**`0`** 条 Vite 8 / Rolldown sourcemap 警告（`utils/vite/inlineConstantMaps.ts` 保持零改动）。
+- **`dist/` 产物核验与 Publisher 隔离归档演练**：
+  - `dist/index.html`：含 `0` 处 `.js.map` 引用，`<link>` 仅含 `favicon.ico`（`0` 个 `board-`/`legacy-`/`AllSkins-` 预载）。
+  - `dist/assets/*.js`（5 份，全部确认 `0` 处 `sourceMappingURL=`）：`rolldown-runtime-XKyaHtl9.js`（`726 B`）、`index-DZeZR3K5.js`（`5,095 B`）、`board-BsvDZlF8.js`（`512,558 B`）、`legacy-V3rvoKUU.js`（`2,711,790 B`）、`core-DWUKhzLx.js`（`5,007,812 B`）。
+  - `dist/assets/*.js.map`（4 份，均通过 JSON 解析且 `version === 3`、`sources.length > 0`、`mappings.length > 0`）：`index-DZeZR3K5.js.map`（`10,202 B`，`2` sources）、`board-BsvDZlF8.js.map`（`2,110,785 B`，`52` sources）、`legacy-V3rvoKUU.js.map`（`10,510,467 B`，`417` sources）、`core-DWUKhzLx.js.map`（`23,013,891 B`，`2707` sources）。
+  - 临时目录演练（`os.tmpdir()/tw-phase0e4d-pub-drill-*`）：`copyDistToRelease` 输出 `389` 个文件且 **`0`** 个 `.map` 文件；`getSourceMapArchiveDir(releaseDir, "26.1231.0015")` 精确返回 `release.sourcemaps/26.1231.0015`；`archiveSourceMaps` 返回 `4` 并完整保留 `assets/<chunk>.js.map` 层级与字节大小；演练后临时目录已删除并确认不存在。
+- **真实 Chrome（`chrome-devtools-local` MCP）`vite preview` 冒烟验证**：
+  - 环境：复用本机已运行 `Twgs.MainServer`（`DevelopmentA`，`http://127.0.0.1:4000/healthz` -> `{"status":"ok"}`，MySQL `3306`）；临时启动 `vite preview`（`http://127.0.0.1:4173/`）；使用 `isolatedContext: "phase0e4d-preview"`。
+  - 启动与 Hidden SourceMap 核验：`#outLoadingLayer` 正常退出、`<canvas>` 渲染 `1280×720`；`AllSkins-BTNAzpvL.json` 在 `legacy-V3rvoKUU.js` 之后加载（`200`）；`http://localhost:4000/api/bootstrap` 与 `/api/config/A0000000.bin?h=7f152b6cda25` 均返回 `200`；`performance.getEntriesByType("resource")` 与全部 34 条网络请求中 **`0`** 个 `.map` 请求；实时 `fetch` 全部 5 份 `.js` 响应体均 `hasSourceMappingURL: false`。
+  - 主流程冒烟：登录页点击蓝色 `Guest` 按钮成功以游客 `Player_1000043`（`ID: 1000043`）进入大厅（截图确认）；打开 `Online Chat` 并点击刷新触发 `Chat_Gateway.reqGetAllMessages`，正常展示 `"No Messages"`（截图确认）；关闭聊天并打开 `My Profile` 触发 `Users_Proxy` 拉取，正常展示 `User ID: 1000043` / 注册与活跃时间 / `Rank Score: 1200 (Unlisted)`（截图确认）；全程 **`0`** 个控制台错误、**`0`** 个失败 HTTP 请求。
+- **红线与清理确认**：
+  - `git diff --stat 8bc86dbe..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts package.json tsconfig.json eslint.config.ts index.html README.md src/singlePlayerWars/LocalGateway.ts src/uiBridges/MapPreviewBridge.ts src/uiBridges/BoardCameraBridge.ts src/stages/MapPreviewHost.ts src/stages/BoardHost.ts src/visualAssets/SpriteManifest.ts src/helpers/ImageSource.ts` 完全为空。
+  - 已关闭临时 Chrome 标签页 `84`（仅保留预存标签页 `4`），已停止本次临时启动的 `vite preview` 进程（未触碰预存 `Twgs.MainServer` PID `34724` 与 `vite dev` PID `34116`）；未在三仓遗留任何临时文件。
