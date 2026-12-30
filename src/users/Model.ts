@@ -71,6 +71,9 @@ let _selfSilentLoginToken       : string | null = null;
 let _activeSessionToken         : string | null = null;
 let _activeSessionExpireTime    : number | null = null;
 let _activeSessionIsPersistent  = false;
+const ROTATED_SESSION_GUARD_MS                                                    = 2_000;
+let _rotatedSessionGuardCleanup : (() => void) | null                             = null;
+let _rotatedSessionGuardTimerId : ReturnType<typeof globalThis.setTimeout> | null = null;
 const _userPublicInfoController = AuxiliaryTypes_ReadResource.createMemoryReadResource<number, UserPublicInfo>({
     accessor : new AuxiliaryTypes_CachedDataAccessor.CachedDataAccessor<number, UserPublicInfo>({
         maxBatchSize : 16,
@@ -329,12 +332,83 @@ export function getSelfAccount(): string | null {
     return _selfAccount;
 }
 
+function _disarmRotatedSavedSessionGuard(): void {
+    if (_rotatedSessionGuardTimerId != null) {
+        globalThis.clearTimeout(_rotatedSessionGuardTimerId);
+        _rotatedSessionGuardTimerId = null;
+    }
+    const cleanup = _rotatedSessionGuardCleanup;
+    _rotatedSessionGuardCleanup = null;
+    cleanup?.();
+}
+
+function _persistAndGuardRotatedSavedSession(sessionToken: string, account: string | null): void {
+    _disarmRotatedSavedSessionGuard();
+    LocalData_Storage.setSavedSessionToken(sessionToken);
+    if (account) {
+        LocalData_Storage.setSavedSessionAccount(account);
+    }
+
+    if ((typeof window === "undefined") || (typeof window.addEventListener !== "function")) {
+        return;
+    }
+
+    const tokenKey   = LocalData_Storage.getSavedSessionTokenStorageKey?.();
+    const accountKey = LocalData_Storage.getSavedSessionAccountStorageKey?.();
+    if ((tokenKey == null) || (accountKey == null)) {
+        return;
+    }
+
+    const onStorage = (event: StorageEvent): void => {
+        if (
+            (!_isLoggedIn)
+            || (_activeSessionToken !== sessionToken)
+            || (!_activeSessionIsPersistent)
+            || (!LocalData_Storage.getIsRememberSession())
+        ) {
+            _disarmRotatedSavedSessionGuard();
+            return;
+        }
+
+        const resolvedAccount = account ?? _selfAccount ?? LocalData_Storage.getSavedSessionAccount();
+        const isEmptyNewValue = (event.newValue == null) || (event.newValue.length === 0);
+        if ((event.key === tokenKey) && (event.oldValue === sessionToken) && isEmptyNewValue) {
+            LocalData_Storage.setSavedSessionToken(sessionToken);
+            if (resolvedAccount) {
+                LocalData_Storage.setSavedSessionAccount(resolvedAccount);
+            }
+        } else if (
+            (event.key === accountKey)
+            && (resolvedAccount != null)
+            && (event.oldValue === resolvedAccount)
+            && isEmptyNewValue
+            && (LocalData_Storage.getSavedSessionToken() === sessionToken)
+        ) {
+            LocalData_Storage.setSavedSessionAccount(resolvedAccount);
+        }
+    };
+
+    window.addEventListener("storage", onStorage);
+    _rotatedSessionGuardCleanup = () => {
+        if (typeof window.removeEventListener === "function") {
+            window.removeEventListener("storage", onStorage);
+        }
+    };
+    const timerId = globalThis.setTimeout(() => {
+        _disarmRotatedSavedSessionGuard();
+    }, ROTATED_SESSION_GUARD_MS);
+    (timerId as unknown as { unref?: () => void })?.unref?.();
+    _rotatedSessionGuardTimerId = timerId;
+}
+
 export function setActiveSession(token: string, expireTime: number | null, isPersistent: boolean): void {
+    _disarmRotatedSavedSessionGuard();
     _activeSessionToken        = token;
     _activeSessionExpireTime   = expireTime;
     _activeSessionIsPersistent = isPersistent;
 }
 export function clearActiveSession(): void {
+    _disarmRotatedSavedSessionGuard();
     _activeSessionToken        = null;
     _activeSessionExpireTime   = null;
     _activeSessionIsPersistent = false;
@@ -694,11 +768,8 @@ export function updateOnMsgUserSetPassword(data: UserSetPasswordResponse): void 
         const isPersistent = _activeSessionIsPersistent;
         setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, isPersistent);
         if (isPersistent && LocalData_Storage.getIsRememberSession()) {
-            LocalData_Storage.setSavedSessionToken(sessionToken);
             const account = _selfAccount ?? LocalData_Storage.getSavedSessionAccount();
-            if (account) {
-                LocalData_Storage.setSavedSessionAccount(account);
-            }
+            _persistAndGuardRotatedSavedSession(sessionToken, account);
         }
     }
 }
@@ -724,10 +795,7 @@ export function updateOnMsgUserCompleteAccount(data: UserCompleteAccountResponse
     if (sessionToken) {
         setActiveSession(sessionToken, data.getSessionExpireTime?.() ?? null, true);
         if (LocalData_Storage.getIsRememberSession()) {
-            LocalData_Storage.setSavedSessionToken(sessionToken);
-            if (account) {
-                LocalData_Storage.setSavedSessionAccount(account);
-            }
+            _persistAndGuardRotatedSavedSession(sessionToken, account ?? null);
         }
     }
 

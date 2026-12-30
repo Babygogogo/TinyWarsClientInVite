@@ -158,7 +158,9 @@ const _defaultHealthProbeRuntimeAdapter: HealthProbeRuntimeAdapter = {
     random       : () => Math.random(),
     isGameHidden : () => Helpers_Compatibility.getIsGameHidden(),
     setTimeout   : (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-    clearTimeout : handle => { globalThis.clearTimeout(handle); },
+    clearTimeout : handle => {
+        globalThis.clearTimeout(handle);
+    },
     getServerUrl : () => Networks_Manager.getServerUrl(),
 };
 

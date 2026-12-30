@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6b1**（三仓联动、**零 `CommonProto.proto` 改动**：`TinyWarsExternals` `langTextGenerator` 一次补齐 11 条三语文案含 2 条 `0D-6b2` 预留；`TinyWarsGameServerCs` 扩充 `LogoutTypeId` 至 7 项、修复 GM 封禁漏撤全部 `UserSession`、`UserConnectionMap` / `INetService` 新增原子 `removeUserConnectionsBySessionId` / `deleteUserConnectionsBySessionId` 实现主动登出按 `(userId, sessionId)` 联动踢出同会话其它连接、全量改发精准登出原因；`TinyWarsClientInVite` 按 `activeSessionToken` 比对防误杀清理本地 Token、扩展 `NetworkStore` 断连与探活状态、导出 `Networks_Manager.manualReconnect()`、`AppCore` 实现 `MsgCommonServerDisconnect` 后的 `/healthz` 退避自动探活恢复 + 手动立即重连确认框；以及完整双仓单测、既有守卫复验与本地 `Twgs.MainServer` + 真实 Chrome 3 场景 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**待实施**（基线提交：Client `181342bf` / Server `5d6f50b5` / Externals `e674708ce`）。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（基线提交：Client `c999a502` + `9a1b13c5` + 本次 Phase 4 修复与验收回写 / Server `c1e2cc05` / Externals `bb8e78ed2`；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4b2b`、`0D-1`～`0D-6a` 已完成（Client `181342bf` / Server `5d6f50b5` / Externals `e674708ce`）。
 >
@@ -621,9 +621,39 @@ export interface HealthProbeRuntimeAdapter {
 
 ---
 
-## 8. 验收结果记录（待实施阶段回写）
+## 8. 验收结果记录（2026-12-30）
 
-- **Phase 1（`TinyWarsExternals` `langTextGenerator`）**：待执行。
-- **Phase 2（`TinyWarsGameServerCs` 构建与测试）**：待执行。
-- **Phase 3（`TinyWarsClientInVite` 类型检查、单测、守卫与构建）**：待执行。
-- **Phase 4（本地 `Twgs.MainServer` + 真实 Chrome 3 场景 E2E，`vite dev` & `vite preview`）**：待执行。
+- **三仓提交基线**：
+  - `TinyWarsExternals`（`refactor_for_ui`）：`bb8e78ed2`（Phase 1：在 `langTextGenerator/src/CommonText.ts` 新增 11 条三语文案 `A1075`–`A1083` 与 `B1570`–`B1571`）。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`c1e2cc05`（Phase 2：`LogoutTypeId` 扩至 `0`–`6`、GM 封禁 `revokeAllSessionsForUserAsync`、`UserConnectionMap.removeUserConnectionsBySessionId`、主动登出同 `sessionId` 兄弟连接 `SessionRevoked` 联动踢出及单测）。
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`c999a502`（Phase 1 自动生成 `TextType.ts` 与 `CommonText.{0,1,2}.json`）、`9a1b13c5`（Phase 3：`LogoutTypeId` 显式 `0`–`6`、`cleanupLocalTokensForLogoutReason`、`NetworkStore` 断连/探活状态、`Networks_Manager.manualReconnect`、`AppCore` `/healthz` 单飞退避恢复与维护确认框及单测），以及本次 Phase 4（修复 `AppCore.ts:161` `brace-style` lint、修复真实 Chrome 联调捕获的跨 Tab `localStorage` TOCTOU 竞态、补充单测与本验收记录）。
+- **Phase 1（`TinyWarsExternals` & 客户端多语言产物）**：
+  - 校验 `src/lang/TextType.ts`（`A1075`–`A1083` = `1075`–`1083`、`B1570`–`B1571` = `2670`–`2671`）与 `src/lang/CommonText.{0,1,2}.json` 全部 11 条中/英/西三语文案均与 §3.1 逐字一致。
+- **Phase 2（`TinyWarsGameServerCs` 构建与测试）**：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`24.90s`）。
+  - 全量 `dotnet test Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj --no-build --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`，**174 / 174** 通过（`0` 失败，`0` 跳过，`10s`）。
+  - 定向过滤 `AuthFlowAndRevocation|GracefulShutdown|HttpBootstrapAndConfig`：exit `0`，**24 / 24** 通过（`0` 失败，`0` 跳过，`1s`）。
+- **Phase 4 真实浏览器联调捕获并修复的问题（2 项）**：
+  1. **`src/appSessions/AppCore.ts:161` ESLint `brace-style`**：将单行箭头块展开为多行（修复后 Phase 3–4 涉及的 5 个修改文件 ESLint 均 `0` 错误 `0` 警告；另注 `src/users/Constants.ts` 中 `Common` 枚举第 7/8/11 行的 3 处 `@typescript-eslint/no-duplicate-enum-values` 为既有历史问题，未改动）。
+  2. **跨 Tab `localStorage` TOCTOU 竞态（`vite preview` 场景 2b 捕获）**：Tab 1（后台改密发起页）写入新 `tokenAfter` 与 Tab 2（前台被踢兄弟页）基于 Chromium 异步镜像读取旧 `tokenBefore` 后执行 `removeItem` 落在同一毫秒（`wall=1798610829969`），导致旧镜像误删刚写入的新 `SavedSessionToken`。修复：`src/localData/Storage.ts` 导出 `getSavedSessionTokenStorageKey()` / `getSavedSessionAccountStorageKey()`；`src/users/Model.ts` 在 `updateOnMsgUserSetPassword` 与 `updateOnMsgUserCompleteAccount` 写入新持久会话时启用 2 秒自过期 `storage` 事件保护器 `_persistAndGuardRotatedSavedSession()`（仅在仍处于同一持久登录态、开启记住登录且 `newValue` 为空时恢复被误删的 Token/账号，并在 `setActiveSession`/`clearActiveSession`/`updateOnMsgUserLogout`/关闭记住登录/超时时立即撤防）；在 `tests/session-logout-and-disconnect-recovery.test.mjs` 新增覆盖恢复、非空覆盖不误拦与撤防边界的单元测试。
+- **Phase 3 终态验证（`TinyWarsClientInVite`）**：
+  - `npx eslint src/localData/Storage.ts src/users/Model.ts src/appSessions/AppCore.ts src/appSessions/NetworkStore.ts src/networks/Manager.ts`：exit `0`（`0` 错误，`0` 警告）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`10.27s`）。
+  - 定向守卫与新增单测（`internal-modules`、`constant-map-inlining`、`infra-egret-boundary`、`domain-read-models-lifecycle`、`ws-rpc-manager`、`session-logout-and-disconnect-recovery`）：exit `0`，**65 / 65** 通过（`45.61s`）；关键红线：`DomainReadModelRegistry` = **`84`**、客户端 Push 监听 = **`23` 文件 / `97` 条唯一消息**。
+  - 全量 `npm test`：exit `0`，**1003 / 1003** 通过（`0` 失败，`0` 跳过，`166.63s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3232` modules，`2.50s`）；产物：`rolldown-runtime-XKyaHtl9.js` `726 B`、`index-xZQrdXl_.js` `4,194 B`、`board-Da1XbZ9p.js` `511,621 B`、`legacy-v4PWciyH.js` `2,710,448 B`、`core-vPdl1zgv.js` `4,969,910 B`、`AllSkins-BTNAzpvL.json` `1,777,549 B`。
+  - `dist/` 常量内联校验：`coreFile core-vPdl1zgv.js unInlinedTextTypeHits 0 []`。
+- **Phase 4 真实 Chrome（`chrome-devtools-local` MCP）3 场景 E2E**（本地 `Twgs.MainServer` `DevelopmentA` `http://127.0.0.1:4000` + MySQL `3306`；隔离测试账号 `p0d6b1_admin`/`p0d6b1_user1`，仅通过 `navigate_page.initScript` 在浏览器内存重定向 `ws_legacy.tinywars.online`，零源码改动、零 Token/密码落盘）：
+  - **`vite dev`（`5175`，中文 locale `0`）**：
+    1. **同 `sessionId` 双 Tab 登出联动**：Tab A 记密登录进大厅 → 同上下文 Tab B 使用同一 `SavedSessionToken` 登录进大厅 → Tab A `logout()` 返回 reason `0` 并提示 `A0005`（`您已成功退出登陆，欢迎再次进入游戏。`）→ Tab B 立即收到 reason `6`（`SessionRevoked`）并提示 `A1078`（`当前登录会话已失效，请重新登录。`，截图确认）跳回登录页；两页刷新均无失效“已记住会话”残留；MySQL `UserSession` 为 `0`；`0` 控制台错误。
+    2. **GM 封禁撤会话 + 改密防误杀**：管理员封禁 `p0d6b1_user1` 后目标端立即收到 reason `3`（`AccountBanned`）并提示 `A1075`（`您的账号已被封禁，已自动下线。`，截图确认）、清空本地 `SavedSessionToken`/`SavedSessionAccount`/`hasSavedSession=false`，MySQL `UserSession` 从 `1` 归 `0`；解封后重放旧 Token 返回 `18475`（`ExeUserLoginBySessionToken_0002`）。改密测试中，发起页保留新 43 字符 Token 且与活跃会话一致；同浏览器兄弟页收到 reason `4`（`PasswordChanged`）提示 `A1076`（`账号密码已修改，请重新登录。`，截图确认）且未删除新 Token；另一隔离设备页收到 reason `4` 提示 `A1076` 并清空自身失效 Token；`0` 控制台错误。
+    3. **`MsgCommonServerDisconnect` 优雅停服 → `/healthz` 退避与重启自动恢复**：经 Win32 `CTRL_BREAK_EVENT` 优雅停服（日志确认 `[StopAsync] Start!`、`Draining 2 active WebSocket connection(s).`、`Completed. RemainingConnections=0`）→ 弹出维护确认框（标题 `B0025` `连接已断开`、正文 `A1079`、按钮 `B1570` `立即重连` / `B1571` `稍候`，截图确认）并按 `5s → 10s → 15s → 30s ±15%` 退避探活；按 `j` 触发手动立即重连（确认框关闭且不重复弹出）；重启 `Twgs.MainServer` 后下一次 `/healthz` 返回 `200 {"status":"ok"}`，提示 `A1081`（`服务器已恢复，正在自动重连……`）与 `A0007`（`已成功连接服务器。`），自动重连并经 `attemptAutoRelogin()` 无感恢复登录态大厅（后台管理员标签页亦自动恢复）；仅存在停服窗口预期的 `net::ERR_CONNECTION_REFUSED`，`0` 应用侧错误。
+  - **`vite preview`（`4173`，英文 locale `1`，全真实 `<canvas>` UI 点击/输入，加载终态产物 `core-vPdl1zgv.js`）**：
+    1. **同 `sessionId` 双 Tab 登出联动**：Tab A 经 UI 登录后 Tab B 免密一键登录 → Tab A 经设置面板登出提示 `Logout successfully.`（`A0005`，截图确认）→ Tab B 立即提示 `Your login session has been revoked. Please log in again.`（`A1078`，截图确认）并跳回登录页，刷新后无失效会话残留，`0` 控制台错误。
+    2. **GM 封禁 + 改密跨进程 TOCTOU 保护复验**：管理员封禁后目标端提示 `Your account has been banned. You have been logged out.`（`A1075`，截图确认），本地 Token 清空、MySQL `UserSession` 归 `0`；解封后写回旧 Token 刷新并一键登录被拒绝且自动清理。双 Tab 改密复验中，被动 `Storage`  spy 记录到 `wall=1798611331502` Tab 1 写入新 Token 与 Tab 2 同毫秒旧镜像 `removeItem` 误删后，`+2ms`（`1798611331504`）与 `+3ms`（`1798611331505`）保护器自动恢复 `SavedSessionToken`（`43` 字符且 `!== tokenBefore`）与 `SavedSessionAccount`（`p0d6b1_user1`），Tab 2 提示 `Your password has been changed. Please log in again.`（`A1076`，截图确认）并跳回登录页；`0` 控制台错误。
+    3. **`MsgCommonServerDisconnect` 优雅停服 → `/healthz` 手动 `A1080` → 重启 `A1081` 自动恢复**：优雅停服（WS close `code: 1000, wasClean: true`，日志确认 `Draining 1 active WebSocket connection(s).` / `RemainingConnections=0`）→ 弹出英文维护确认框（`Disconnected` / `A1079` / `Reconnect` / `Wait`，截图确认）→ 自动探活失败后按 `j` 触发手动重连，截图确认提示 `The server is still under maintenance. Please try again later.`（`A1080`）且确认框不重复弹出 → 重启服务端后 `/healthz` 返回 `200 {"status":"ok"}`，`+6ms` 创建并打开新 WS，截图确认同时提示 `Server is back online. Reconnecting...`（`A1081`）与 `Connected to server successfully.`（`A0007`），无感保持登录态大厅；仅存在停服窗口预期的 3 次 `net::ERR_CONNECTION_REFUSED`，`0` 应用侧错误。
+- **清理确认**：
+  - 已关闭全部临时 Chrome 标签页（仅保留预存标签页 `4`）；已停止 `Twgs.MainServer`、`vite dev`（`5175`）与 `vite preview`（`4173`）并确认 `4000`/`11111`/`30001`/`5175`/`4173` 全部释放（预存 `3306`/`9222` 保持正常）。
+  - 已删除临时 MySQL 测试账号与关联会话（`remainingTempUsers=0`，`intactSeedAccounts=6` 即 `babygogogo` 与 `babytest1..5` 完好）。
+  - 已清空任务 scratch 临时目录（`scratchRemaining=0`），三仓无临时文件、未改动根 `README.md`。

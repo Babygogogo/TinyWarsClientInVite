@@ -105,6 +105,13 @@ export function clearSavedSessionAccount(): void {
     deleteValue(KEY_SAVED_SESSION_ACCOUNT);
 }
 
+export function getSavedSessionTokenStorageKey(): string {
+    return LocalData_Utils.getKeyPrefix() + KEY_SAVED_SESSION_TOKEN;
+}
+export function getSavedSessionAccountStorageKey(): string {
+    return LocalData_Utils.getKeyPrefix() + KEY_SAVED_SESSION_ACCOUNT;
+}
+
 export function setIsRememberSession(remember: boolean): void {
     setValue(KEY_REMEMBER_SESSION, remember ? VALUE_TRUE : VALUE_FALSE);
 }

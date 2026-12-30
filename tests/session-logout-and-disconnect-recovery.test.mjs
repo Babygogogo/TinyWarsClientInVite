@@ -270,6 +270,14 @@ async function createCoreTestEnv(options = {}) {
     netMgr: internal.Networks_Manager,
     navStore: internal.AppSessions_NavigationStore,
     dispatcher: internal.Notifications_Dispatcher,
+    emitWindowEvent(type, event) {
+      for (const fn of [...(winListeners.get(type) ?? [])]) {
+        fn(event)
+      }
+    },
+    getWindowListenerCount(type) {
+      return (winListeners.get(type) ?? []).length
+    },
     cleanup() {
       internal.AppSessions_AppCore.resetForTest()
       internal.UiBridges_AppUiBridge.resetHandler()
@@ -779,6 +787,87 @@ test('AppCore.resetForTest cancels active probe timer and in-flight timeout via 
       data: makeFrame(0, env.MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()),
     })
     assert.equal(fakeTimers.timers.size, 0)
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('Users_Model guards rotated SavedSessionToken against cross-tab TOCTOU storage wipes without overriding real updates', async () => {
+  const env = await createCoreTestEnv()
+  try {
+    const tokenKey = env.storage.getSavedSessionTokenStorageKey()
+    const accountKey = env.storage.getSavedSessionAccountStorageKey()
+
+    const loginMsg = env.MessageContainer.fromJson({
+      MsgUserLogin: {
+        s: {
+          sessionToken: 'token-before',
+          sessionExpireTime: 999999,
+          userSelfInfo: { userId: 42, nickname: 'tester' },
+        },
+      },
+    }).getMsgUserLogin().getS()
+    env.usersModel.setSelfAccount('tester01')
+    env.storage.setIsRememberSession(true)
+    env.usersModel.updateOnMsgUserLogin(loginMsg, true)
+    env.storage.setSavedSessionToken('token-before')
+    env.storage.setSavedSessionAccount('tester01')
+
+    const pwdMsg = env.MessageContainer.fromJson({
+      MsgUserSetPassword: {
+        s: {
+          sessionToken: 'token-after',
+          sessionExpireTime: 1999999,
+        },
+      },
+    }).getMsgUserSetPassword().getS()
+    env.usersModel.updateOnMsgUserSetPassword(pwdMsg)
+
+    assert.equal(env.storage.getSavedSessionToken(), 'token-after')
+    assert.equal(env.storage.getSavedSessionAccount(), 'tester01')
+    assert.equal(env.getWindowListenerCount('storage'), 1)
+
+    // Simulate sibling tab's stale TOCTOU removeItem arriving right after our write.
+    env.storage.clearSavedSessionToken()
+    env.storage.clearSavedSessionAccount()
+    env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
+    assert.equal(env.storage.getSavedSessionToken(), 'token-after')
+    assert.equal(env.storage.getSavedSessionAccount(), 'tester01')
+
+    // Simulate account-only wipe while token still matches rotated token.
+    env.storage.clearSavedSessionAccount()
+    env.emitWindowEvent('storage', { key: accountKey, oldValue: 'tester01', newValue: null })
+    assert.equal(env.storage.getSavedSessionAccount(), 'tester01')
+
+    // Must NOT overwrite a non-empty token written by another legitimate login.
+    env.storage.setSavedSessionToken('token-other-login')
+    env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: 'token-other-login' })
+    assert.equal(env.storage.getSavedSessionToken(), 'token-other-login')
+
+    // Must NOT restore when Remember Session was turned off, and disarms listener cleanly.
+    env.storage.setIsRememberSession(false)
+    env.storage.clearSavedSessionToken()
+    env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
+    assert.equal(env.storage.getSavedSessionToken(), null)
+    assert.equal(env.getWindowListenerCount('storage'), 0)
+
+    // Also verifies clearActiveSession disarms an active guard listener.
+    env.storage.setIsRememberSession(true)
+    env.usersModel.updateOnMsgUserLogin(loginMsg, true)
+    env.usersModel.updateOnMsgUserSetPassword(pwdMsg)
+    assert.equal(env.getWindowListenerCount('storage'), 1)
+    env.usersModel.clearActiveSession()
+    assert.equal(env.getWindowListenerCount('storage'), 0)
+    env.storage.clearSavedSessionToken()
+    env.emitWindowEvent('storage', { key: tokenKey, oldValue: 'token-after', newValue: null })
+    assert.equal(env.storage.getSavedSessionToken(), null)
+
+    // Also verifies updateOnMsgUserLogout disarms an active guard listener.
+    env.usersModel.updateOnMsgUserLogin(loginMsg, true)
+    env.usersModel.updateOnMsgUserSetPassword(pwdMsg)
+    assert.equal(env.getWindowListenerCount('storage'), 1)
+    env.usersModel.updateOnMsgUserLogout()
+    assert.equal(env.getWindowListenerCount('storage'), 0)
   } finally {
     env.cleanup()
   }
