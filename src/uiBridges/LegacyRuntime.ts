@@ -1,6 +1,9 @@
 import {
     AppSessions_ClientErrorReporter,
+    Logger,
+    UiBridges_AppUiBridge,
     type UiBridges_PanelOpenDataMap,
+    UiBridges_WarUiBridge,
 } from "../internal.ts";
 
 export type LegacyShellMode = "full" | "hybrid";
@@ -46,6 +49,14 @@ const _INITIAL_SNAPSHOT: LegacyRuntimeSnapshot = Object.freeze({
     revision         : 0,
 });
 
+interface LazyFallbackState {
+    readonly uninstall  : () => void;
+    readonly generation : number;
+    appToken            : number;
+    warToken            : number;
+    readyPromise        : Promise<boolean> | null;
+}
+
 let _handle                        : LegacyRuntimeHandle | null = null;
 let _handleToken                   = 0;
 let _loader                        : LegacyLoader | null = null;
@@ -59,6 +70,7 @@ let _listeners                     = new Set<LegacyRuntimeListener>();
 let _reportedLegacyChunkErrors     = new WeakSet<object>();
 let _hasLastReportedPrimitiveError = false;
 let _lastReportedPrimitiveError    : unknown = undefined;
+let _lazyFallbackActive            : LazyFallbackState | null = null;
 
 function _createSnapshot(
     status           : LegacyLoadStatus,
@@ -307,6 +319,203 @@ export function checkIsLegacyPanelOpen(panelId: string): boolean {
     return handle.checkIsPanelOpenById(panelId);
 }
 
+function _ensureLegacyBridgeReady(active: LazyFallbackState): Promise<boolean> {
+    if ((_lazyFallbackActive !== active) || (_resetGeneration !== active.generation)) {
+        return Promise.resolve(false);
+    }
+    if (active.readyPromise != null) {
+        return active.readyPromise;
+    }
+
+    const readyPromise = (async (): Promise<boolean> => {
+        try {
+            const handle = await ensureLegacyLoaded();
+            if ((_lazyFallbackActive !== active) || (_resetGeneration !== active.generation)) {
+                return false;
+            }
+            if (handle.getInstalledMode() !== "full") {
+                await handle.ensureLegacyEmbeddedReady();
+            }
+            if ((_lazyFallbackActive !== active) || (_resetGeneration !== active.generation)) {
+                return false;
+            }
+            return true;
+        } catch (error) {
+            Logger.warn("[LegacyRuntime] lazy bridge fallback failed to load legacy runtime.", error);
+            return false;
+        }
+    })().finally(() => {
+        if (active.readyPromise === readyPromise) {
+            active.readyPromise = null;
+        }
+    });
+
+    active.readyPromise = readyPromise;
+    return readyPromise;
+}
+
+function _safeInvokeFallbackCallback(methodName: string, callback?: () => unknown): void {
+    if (callback == null) {
+        return;
+    }
+    try {
+        const result = callback();
+        if ((result != null) && (typeof (result as PromiseLike<unknown>).then === "function")) {
+            void Promise.resolve(result).catch(error => {
+                Logger.warn(`[LegacyRuntime] lazy bridge fallback callback rejected in ${methodName}.`, error);
+            });
+        }
+    } catch (error) {
+        Logger.warn(`[LegacyRuntime] lazy bridge fallback callback threw in ${methodName}.`, error);
+    }
+}
+
+function _runLazyAppReplay(
+    active     : LazyFallbackState,
+    methodName : string,
+    replay     : () => void,
+    onFallback?: () => void,
+): void {
+    void _ensureLegacyBridgeReady(active).then(ok => {
+        if (ok && (UiBridges_AppUiBridge.getBaseHandlerToken() !== active.appToken)) {
+            try {
+                replay();
+            } catch (error) {
+                Logger.warn(`[LegacyRuntime] lazy bridge replay threw in AppUiBridge.${methodName}.`, error);
+            }
+            return;
+        }
+        if (ok) {
+            Logger.warn(`[LegacyRuntime] AppUiBridge base handler was not replaced after legacy load in ${methodName}; skipping replay to prevent recursion.`);
+        }
+        onFallback?.();
+    });
+}
+
+async function _runLazyWarReplay(
+    active     : LazyFallbackState,
+    methodName : string,
+    replay     : () => Promise<void>,
+): Promise<void> {
+    const ok = await _ensureLegacyBridgeReady(active);
+    if (ok && (UiBridges_WarUiBridge.getBaseHandlerToken() !== active.warToken)) {
+        return replay();
+    }
+    if (ok) {
+        Logger.warn(`[LegacyRuntime] WarUiBridge base handler was not replaced after legacy load in ${methodName}; skipping replay to prevent recursion.`);
+    }
+    return undefined;
+}
+
+export function isLazyBridgeFallbackInstalled(): boolean {
+    return _lazyFallbackActive != null;
+}
+
+export function installLazyBridgeFallback(): () => void {
+    if (_lazyFallbackActive != null) {
+        return _lazyFallbackActive.uninstall;
+    }
+
+    let isUninstalled = false;
+    let isInstalling  = true;
+
+    const state: LazyFallbackState = {
+        uninstall : () => {
+            if (isUninstalled) {
+                return;
+            }
+            isUninstalled = true;
+            if (_lazyFallbackActive === state) {
+                _lazyFallbackActive = null;
+            }
+            if (UiBridges_AppUiBridge.getBaseHandlerToken() === state.appToken) {
+                UiBridges_AppUiBridge.clearBaseHandler();
+            }
+            if (UiBridges_WarUiBridge.getBaseHandlerToken() === state.warToken) {
+                UiBridges_WarUiBridge.clearBaseHandler();
+            }
+        },
+        generation   : _resetGeneration,
+        appToken     : -1,
+        warToken     : -1,
+        readyPromise : null,
+    };
+
+    const triggerOpenBlockFallback = (): void => {
+        void _ensureLegacyBridgeReady(state).then(ok => {
+            if (ok && (UiBridges_AppUiBridge.getBaseHandlerToken() === state.appToken)) {
+                Logger.warn("[LegacyRuntime] AppUiBridge base handler was not replaced after legacy load in openBlock; skipping replay to prevent recursion.");
+            }
+        });
+    };
+
+    const lazyAppHandler: UiBridges_AppUiBridge.AppUiBridgeHandler = {
+        showToast     : text => _runLazyAppReplay(state, "showToast", () => UiBridges_AppUiBridge.showToast(text)),
+        showToastLang : textType => _runLazyAppReplay(state, "showToastLang", () => UiBridges_AppUiBridge.showToastLang(textType)),
+        showAlert     : options => _runLazyAppReplay(state, "showAlert", () => UiBridges_AppUiBridge.showAlert(options), () => _safeInvokeFallbackCallback("showAlert", options.callbackOnClose ?? options.callback)),
+        showConfirm   : options => _runLazyAppReplay(state, "showConfirm", () => UiBridges_AppUiBridge.showConfirm(options), () => _safeInvokeFallbackCallback("showConfirm", options.callbackOnClose ?? options.callbackOnCancel)),
+        showError     : content => _runLazyAppReplay(state, "showError", () => UiBridges_AppUiBridge.showError(content)),
+        openBlock     : () => {
+            if (isInstalling) {
+                void Promise.resolve().then(() => {
+                    if ((_lazyFallbackActive === state) && (UiBridges_AppUiBridge.getBaseHandlerToken() === state.appToken)) {
+                        triggerOpenBlockFallback();
+                    }
+                });
+                return;
+            }
+            triggerOpenBlockFallback();
+        },
+        closeBlock                : () => {},
+        showHelp                  : options => _runLazyAppReplay(state, "showHelp", () => UiBridges_AppUiBridge.showHelp(options)),
+        inputText                 : options => _runLazyAppReplay(state, "inputText", () => UiBridges_AppUiBridge.inputText(options), () => _safeInvokeFallbackCallback("inputText", options.callbackOnCancel)),
+        inputInteger              : options => _runLazyAppReplay(state, "inputInteger", () => UiBridges_AppUiBridge.inputInteger(options), () => _safeInvokeFallbackCallback("inputInteger", options.callbackOnCancel)),
+        inputNullableInteger      : options => _runLazyAppReplay(state, "inputNullableInteger", () => UiBridges_AppUiBridge.inputNullableInteger(options), () => _safeInvokeFallbackCallback("inputNullableInteger", options.callbackOnCancel)),
+        inputShortLangText        : options => _runLazyAppReplay(state, "inputShortLangText", () => UiBridges_AppUiBridge.inputShortLangText(options), () => _safeInvokeFallbackCallback("inputShortLangText", options.callbackOnCancel)),
+        inputLanguageText         : options => _runLazyAppReplay(state, "inputLanguageText", () => UiBridges_AppUiBridge.inputLanguageText(options), () => _safeInvokeFallbackCallback("inputLanguageText", options.callbackOnCancel)),
+        inputDuration             : options => _runLazyAppReplay(state, "inputDuration", () => UiBridges_AppUiBridge.inputDuration(options), () => _safeInvokeFallbackCallback("inputDuration", options.callbackOnCancel)),
+        chooseSingleNumber        : options => _runLazyAppReplay(state, "chooseSingleNumber", () => UiBridges_AppUiBridge.chooseSingleNumber(options), () => _safeInvokeFallbackCallback("chooseSingleNumber", options.callbackOnCancel)),
+        chooseMultiNumber         : options => _runLazyAppReplay(state, "chooseMultiNumber", () => UiBridges_AppUiBridge.chooseMultiNumber(options), () => _safeInvokeFallbackCallback("chooseMultiNumber", options.callbackOnCancel)),
+        chooseMultiInteger        : options => _runLazyAppReplay(state, "chooseMultiInteger", () => UiBridges_AppUiBridge.chooseMultiInteger(options), () => _safeInvokeFallbackCallback("chooseMultiInteger", options.callbackOnCancel)),
+        chooseCoAndColor          : options => _runLazyAppReplay(state, "chooseCoAndColor", () => UiBridges_AppUiBridge.chooseCoAndColor(options), () => _safeInvokeFallbackCallback("chooseCoAndColor", options.callbackOnCancel)),
+        chooseSingleMapEditorSlot : options => _runLazyAppReplay(state, "chooseSingleMapEditorSlot", () => UiBridges_AppUiBridge.chooseSingleMapEditorSlot(options), () => _safeInvokeFallbackCallback("chooseSingleMapEditorSlot", options.callbackOnCancel)),
+        chooseSingleSkinId        : options => _runLazyAppReplay(state, "chooseSingleSkinId", () => UiBridges_AppUiBridge.chooseSingleSkinId(options), () => _safeInvokeFallbackCallback("chooseSingleSkinId", options.callbackOnCancel)),
+        chooseSingleCoId          : options => _runLazyAppReplay(state, "chooseSingleCoId", () => UiBridges_AppUiBridge.chooseSingleCoId(options), () => _safeInvokeFallbackCallback("chooseSingleCoId", options.callbackOnCancel)),
+        chooseMultiUnitType       : options => _runLazyAppReplay(state, "chooseMultiUnitType", () => UiBridges_AppUiBridge.chooseMultiUnitType(options), () => _safeInvokeFallbackCallback("chooseMultiUnitType", options.callbackOnCancel)),
+        chooseSingleNormalMapId   : options => _runLazyAppReplay(state, "chooseSingleNormalMapId", () => UiBridges_AppUiBridge.chooseSingleNormalMapId(options), () => _safeInvokeFallbackCallback("chooseSingleNormalMapId", options.callbackOnCancel)),
+        chooseSingleSpmSaveSlot   : options => _runLazyAppReplay(state, "chooseSingleSpmSaveSlot", () => UiBridges_AppUiBridge.chooseSingleSpmSaveSlot(options), () => _safeInvokeFallbackCallback("chooseSingleSpmSaveSlot", options.callbackOnCancel)),
+        showMap                   : options => _runLazyAppReplay(state, "showMap", () => UiBridges_AppUiBridge.showMap(options)),
+        showCoInfo                : options => _runLazyAppReplay(state, "showCoInfo", () => UiBridges_AppUiBridge.showCoInfo(options)),
+        showUserInfo              : userId => _runLazyAppReplay(state, "showUserInfo", () => UiBridges_AppUiBridge.showUserInfo(userId)),
+        isChatPanelOpen           : () => hasHandle() && checkIsLegacyPanelOpen("ChatPanel"),
+        openRlwPostBattleConfirm  : () => _runLazyAppReplay(state, "openRlwPostBattleConfirm", () => UiBridges_AppUiBridge.openRlwPostBattleConfirm()),
+        openRlwTalentReward       : () => _runLazyAppReplay(state, "openRlwTalentReward", () => UiBridges_AppUiBridge.openRlwTalentReward()),
+        openRlwRunSummary         : options => _runLazyAppReplay(state, "openRlwRunSummary", () => UiBridges_AppUiBridge.openRlwRunSummary(options)),
+    };
+
+    const lazyWarHandler: UiBridges_WarUiBridge.WarUiBridgeHandler = {
+        showBeginTurn       : options => _runLazyWarReplay(state, "showBeginTurn", () => UiBridges_WarUiBridge.showBeginTurn(options)),
+        showCaptureProgress : options => _runLazyWarReplay(state, "showCaptureProgress", () => UiBridges_WarUiBridge.showCaptureProgress(options)),
+        showBigDialogue     : options => _runLazyWarReplay(state, "showBigDialogue", () => UiBridges_WarUiBridge.showBigDialogue(options)),
+        showSmallDialogue   : options => _runLazyWarReplay(state, "showSmallDialogue", () => UiBridges_WarUiBridge.showSmallDialogue(options)),
+    };
+
+    _lazyFallbackActive = state;
+    try {
+        UiBridges_AppUiBridge.setBaseHandler(lazyAppHandler);
+        state.appToken = UiBridges_AppUiBridge.getBaseHandlerToken();
+        UiBridges_WarUiBridge.setBaseHandler(lazyWarHandler);
+        state.warToken = UiBridges_WarUiBridge.getBaseHandlerToken();
+    } catch (error) {
+        state.uninstall();
+        throw error;
+    } finally {
+        isInstalling = false;
+    }
+
+    return state.uninstall;
+}
+
 export function getSnapshot(): LegacyRuntimeSnapshot {
     return _snapshot;
 }
@@ -326,6 +535,7 @@ export function subscribe(listener: LegacyRuntimeListener): () => void {
 }
 
 export function resetForTest(): void {
+    const activeFallback = _lazyFallbackActive;
     ++_resetGeneration;
     ++_handleToken;
     _handle                    = null;
@@ -339,4 +549,5 @@ export function resetForTest(): void {
     _listeners                 = new Set<LegacyRuntimeListener>();
     _reportedLegacyChunkErrors = new WeakSet<object>();
     _clearLastReportedPrimitiveError();
+    activeFallback?.uninstall();
 }

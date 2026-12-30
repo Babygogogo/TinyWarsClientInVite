@@ -1682,3 +1682,453 @@ test("LegacyUiShell hybrid mode switches screenAdapterMode viewport <-> legacySc
         h.domHost.resetForTest();
     }
 });
+
+test("UiBridges_LegacyRuntime.installLazyBridgeFallback handles idempotency, patch preservation, zero-download read/close, and single-flight replay", async () => {
+    const load = await loadInternalModules();
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+    const app = internal.UiBridges_AppUiBridge;
+    const war = internal.UiBridges_WarUiBridge;
+    const blockStore = internal.AppSessions_BlockStore;
+
+    const resetAll = () => {
+        lr.resetForTest();
+        app.resetHandler();
+        war.resetHandler();
+        blockStore.resetForTest();
+    };
+
+    try {
+        resetAll();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+
+        // Pre-existing React patches must survive install and uninstall.
+        const patchEvents = [];
+        const revokeToast = app.patchHandler({
+            showToast : (text) => patchEvents.push(["toast", text]),
+        });
+        const revokeBeginTurn = war.patchHandler({
+            showBeginTurn : async (opts) => {
+                patchEvents.push(["beginTurn", opts.nickname]);
+            },
+        });
+
+        const uninstall1 = lr.installLazyBridgeFallback();
+        const uninstall2 = lr.installLazyBridgeFallback();
+        assert.equal(uninstall1, uninstall2);
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), true);
+
+        app.showToast("patched-before-load");
+        await war.showBeginTurn({ gameConfig : {}, playerIndex : 1, teamIndex : 1, nickname : "PatchedP1", coId : 0, unitAndTileSkinId : 1 });
+        assert.deepEqual(patchEvents, [
+            ["toast", "patched-before-load"],
+            ["beginTurn", "PatchedP1"],
+        ]);
+
+        // Zero-download isChatPanelOpen and closeBlock before load.
+        let loaderCalls = 0;
+        lr.registerLegacyLoader(async () => {
+            ++loaderCalls;
+            return createStubHandle("should-not-load");
+        });
+        assert.equal(app.isChatPanelOpen(), false);
+        app.closeBlock();
+        assert.equal(loaderCalls, 0);
+
+        // With a handle already registered, isChatPanelOpen delegates without invoking loader.
+        const unregReadHandle = lr.registerHandle(createStubHandle("chat-check", {
+            checkIsPanelOpenById : (panelId) => panelId === "ChatPanel",
+        }));
+        assert.equal(app.isChatPanelOpen(), true);
+        app.closeBlock();
+        assert.equal(loaderCalls, 0);
+        unregReadHandle();
+
+        // Uninstall clears fallback base handlers and preserves patches; stale uninstall after re-install is a no-op.
+        uninstall1();
+        uninstall1();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+        app.showToast("still-patched");
+        assert.deepEqual(patchEvents.at(-1), ["toast", "still-patched"]);
+        revokeToast();
+        revokeBeginTurn();
+
+        const reinstallUninstall = lr.installLazyBridgeFallback();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), true);
+        uninstall1(); // stale
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), true);
+        reinstallUninstall();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+
+        // Single-flight load across concurrent AppUiBridge + WarUiBridge calls with accurate replay and mid-load patch respect.
+        resetAll();
+        const loaderDeferred = createDeferred();
+        let ensureReadyCalls = 0;
+        const baseCalls = [];
+        const midLoadPatchCalls = [];
+        let captureResolve = null;
+        let currentMode = null;
+
+        const realHandle = createStubHandle("real", {
+            getInstalledMode          : () => currentMode,
+            ensureLegacyEmbeddedReady : async () => {
+                ++ensureReadyCalls;
+                currentMode = "hybrid";
+                app.setBaseHandler({
+                    showError        : (content) => baseCalls.push(["showError", content]),
+                    showHelp         : (opts) => baseCalls.push(["showHelp", opts.getContent()]),
+                    chooseSingleCoId : (opts) => {
+                        baseCalls.push(["chooseSingleCoId", opts.currentCoId]);
+                        opts.callbackOnConfirm(42);
+                    },
+                    showUserInfo : (userId) => baseCalls.push(["showUserInfo", userId]),
+                });
+                war.setBaseHandler({
+                    showCaptureProgress : (opts) => new Promise((resolve) => {
+                        baseCalls.push(["showCaptureProgress", opts.newValue]);
+                        captureResolve = resolve;
+                    }),
+                    showBigDialogue : async (opts) => {
+                        baseCalls.push(["showBigDialogue", opts.actionData.id]);
+                    },
+                });
+            },
+        });
+
+        loaderCalls = 0;
+        lr.registerLegacyLoader(() => {
+            ++loaderCalls;
+            return loaderDeferred.promise;
+        });
+
+        const uninstallSingleFlight = lr.installLazyBridgeFallback();
+        app.showError("err-1");
+        app.showHelp({ getContent : () => "help-1" });
+        app.showUserInfo(7);
+        const coPromise = app.chooseSingleCoIdAsync({
+            currentCoId        : 5,
+            availableCoIdArray : [5, 42],
+            gameConfig         : {},
+            isBan              : false,
+        });
+        let captureDone = false;
+        const capturePromise = war.showCaptureProgress({ maxValue : 20, currentValue : 5, newValue : 15 }).then(() => {
+            captureDone = true;
+        });
+        const dialoguePromise = war.showBigDialogue({ war : {}, actionData : { id : 99 } });
+
+        // Install a React patch while legacy is still loading; replay must respect it.
+        const revokeMidLoad = app.patchHandler({
+            showUserInfo : (userId) => midLoadPatchCalls.push(["showUserInfo", userId]),
+        });
+        assert.equal(loaderCalls, 1);
+
+        loaderDeferred.resolve(realHandle);
+        await dialoguePromise;
+        const coResult = await coPromise;
+        assert.deepEqual({ ...coResult }, { type : "selected", coId : 42 });
+        assert.equal(loaderCalls, 1);
+        assert.equal(ensureReadyCalls, 1);
+        assert.equal(captureDone, false);
+        assert.deepEqual(midLoadPatchCalls, [["showUserInfo", 7]]);
+        assert.deepEqual(baseCalls, [
+            ["showError", "err-1"],
+            ["showHelp", "help-1"],
+            ["chooseSingleCoId", 5],
+            ["showCaptureProgress", 15],
+            ["showBigDialogue", 99],
+        ]);
+        captureResolve();
+        await capturePromise;
+        assert.equal(captureDone, true);
+        revokeMidLoad();
+
+        // Safe uninstall after full takeover must NOT clear the real base handlers.
+        const appTokenAfterTakeover = app.getBaseHandlerToken();
+        const warTokenAfterTakeover = war.getBaseHandlerToken();
+        uninstallSingleFlight();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+        assert.equal(app.getBaseHandlerToken(), appTokenAfterTakeover);
+        assert.equal(war.getBaseHandlerToken(), warTokenAfterTakeover);
+        app.showError("after-uninstall");
+        assert.deepEqual(baseCalls.at(-1), ["showError", "after-uninstall"]);
+
+        // Full mode skips ensureLegacyEmbeddedReady when already installed in "full".
+        resetAll();
+        let fullEnsureReadyCalls = 0;
+        const fullToasts = [];
+        lr.registerLegacyLoader(async () => createStubHandle("full", {
+            getInstalledMode          : () => "full",
+            ensureLegacyEmbeddedReady : async () => {
+                ++fullEnsureReadyCalls;
+            },
+        }));
+        const unregFull = lr.registerHandle(createStubHandle("full", {
+            getInstalledMode          : () => "full",
+            ensureLegacyEmbeddedReady : async () => {
+                ++fullEnsureReadyCalls;
+                app.setBaseHandler({});
+            },
+        }));
+        const uninstallFull = lr.installLazyBridgeFallback();
+        // Replace with a loader that switches baseHandler without calling ensureLegacyEmbeddedReady.
+        unregFull();
+        let fullModeCalls = 0;
+        lr.registerLegacyLoader(async () => {
+            ++fullModeCalls;
+            app.setBaseHandler({
+                showToast : (text) => fullToasts.push(text),
+            });
+            return createStubHandle("full-real", {
+                getInstalledMode          : () => "full",
+                ensureLegacyEmbeddedReady : async () => {
+                    ++fullEnsureReadyCalls;
+                },
+            });
+        });
+        app.showToast("full-mode-toast");
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(fullModeCalls, 1);
+        assert.equal(fullEnsureReadyCalls, 0);
+        assert.deepEqual(fullToasts, ["full-mode-toast"]);
+        uninstallFull();
+    } finally {
+        resetAll();
+    }
+});
+
+test("UiBridges_LegacyRuntime.installLazyBridgeFallback handles openBlock sync, failure settlement, recursion guard, partial takeover, and resetForTest", async () => {
+    const load = await loadInternalModules();
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+    const app = internal.UiBridges_AppUiBridge;
+    const war = internal.UiBridges_WarUiBridge;
+    const blockStore = internal.AppSessions_BlockStore;
+
+    const resetAll = () => {
+        lr.resetForTest();
+        app.resetHandler();
+        war.resetHandler();
+        blockStore.resetForTest();
+    };
+
+    try {
+        // 1a. openBlock stays active across load -> real openBlock called once, release calls closeBlock once.
+        resetAll();
+        const blockEvents = [];
+        let blockDeferred = createDeferred();
+        lr.registerLegacyLoader(() => blockDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        const release1 = app.acquireBlock({ title : "Loading", content : "Please wait" });
+        blockDeferred.resolve(createStubHandle("blk-1", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    openBlock  : (opts) => blockEvents.push(["open", opts.title, opts.content]),
+                    closeBlock : () => blockEvents.push(["close"]),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(blockEvents, [["open", "Loading", "Please wait"]]);
+        release1();
+        assert.deepEqual(blockEvents, [["open", "Loading", "Please wait"], ["close"]]);
+
+        // 1b. openBlock released before load completes -> real openBlock called 0 times.
+        resetAll();
+        blockEvents.length = 0;
+        blockDeferred = createDeferred();
+        lr.registerLegacyLoader(() => blockDeferred.promise);
+        lr.installLazyBridgeFallback();
+
+        const release2 = app.acquireBlock({ title : "Transient", content : "Gone" });
+        release2();
+        blockDeferred.resolve(createStubHandle("blk-2", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    openBlock  : (opts) => blockEvents.push(["open", opts.title, opts.content]),
+                    closeBlock : () => blockEvents.push(["close"]),
+                });
+            },
+        }));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(blockEvents, []);
+
+        // 1c. Pre-existing active block before installLazyBridgeFallback triggers lazy load and opens strictly once.
+        resetAll();
+        blockEvents.length = 0;
+        let preBlockLoaderCalls = 0;
+        lr.registerLegacyLoader(async () => {
+            ++preBlockLoaderCalls;
+            return createStubHandle("blk-pre", {
+                getInstalledMode          : () => null,
+                ensureLegacyEmbeddedReady : async () => {
+                    app.setBaseHandler({
+                        openBlock  : (opts) => blockEvents.push(["open", opts.title, opts.content]),
+                        closeBlock : () => blockEvents.push(["close"]),
+                    });
+                },
+            });
+        });
+        const releasePre = app.acquireBlock({ title : "PreExisting", content : "Active" });
+        assert.equal(preBlockLoaderCalls, 0);
+        lr.installLazyBridgeFallback();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(preBlockLoaderCalls, 1);
+        assert.deepEqual(blockEvents, [["open", "PreExisting", "Active"]]);
+        releasePre();
+        assert.deepEqual(blockEvents, [["open", "PreExisting", "Active"], ["close"]]);
+
+        // 2. Chunk 404/rejection settles all 19 *Async methods, direct Alert/Confirm, throwing callbacks, and all 4 WarUiBridge methods safely.
+        resetAll();
+        lr.registerLegacyLoader(async () => {
+            throw new Error("chunk-404");
+        });
+        lr.installLazyBridgeFallback();
+
+        assert.equal(await app.alertAsync({ getTitle : () => "t", getContent : () => "c" }), undefined);
+        assert.equal(await app.confirmAsync({ getContent : () => "c" }), false);
+        assert.equal(await app.confirmChoiceAsync({ getContent : () => "c" }), "dismiss");
+        assert.equal(await app.inputTextAsync({ title : "t", currentValue : "", tips : null, maxChars : 10, charRestrict : null }), null);
+        assert.equal(await app.inputIntegerAsync({ getTitle : () => "t", currentValue : 1, minValue : 0, maxValue : 10 }), null);
+        assert.deepEqual({ ...(await app.inputNullableIntegerAsync({ getTitle : () => "t", currentValue : 1, minValue : 0, maxValue : 10 })) }, { confirmed : false });
+        assert.equal(await app.inputShortLangTextAsync({ currentTextArray : [], maxTextLength : 10 }), null);
+        assert.equal(await app.inputLanguageTextAsync({ maxLength : 10, currentTextArray : null, getTitle : () => "t" }), null);
+        assert.equal(await app.inputDurationAsync({ title : "t", currentValue : 60, minValue : 0, maxValue : 3600, tips : null }), null);
+        assert.equal(await app.chooseSingleNumberAsync({ currentNumber : 0, availableNumberArray : [0], getTitleText : () => "t", getNumberMainText : () => "m" }), null);
+        assert.equal(await app.chooseMultiNumberAsync({ currentNumberArray : [], availableNumberArray : [1], getTitleText : () => "t", getNumberMainText : () => "m" }), null);
+        assert.equal(await app.chooseMultiIntegerAsync({ currentIntegerArray : [], availableIntegerArray : [1], getTitleText : () => "t" }), null);
+        assert.equal(await app.chooseCoAndColorAsync({ gcData : {}, availableCoIdArray : [0], availableSkinIdArray : [1], currentCoId : 0, currentSkinId : 1 }), null);
+        assert.equal(await app.chooseSingleMapEditorSlotAsync({ currentSlotIndex : 0, needConfirmOverwrite : false, needNonEmptySlot : false, getHelpText : null }), null);
+        assert.equal(await app.chooseSingleSkinIdAsync({ currentSkinId : 1, availableSkinIdArray : [1] }), null);
+        assert.deepEqual({ ...(await app.chooseSingleCoIdAsync({ currentCoId : 0, availableCoIdArray : [0], gameConfig : {}, isBan : false })) }, { type : "cancelled" });
+        assert.equal(await app.chooseMultiUnitTypeAsync({ gameConfig : {}, currentUnitTypeArray : [], availableUnitTypeArray : [1] }), null);
+        assert.equal(await app.chooseSingleNormalMapIdAsync({ availableNormalMapIdArray : [1], getTitleText : () => "t" }), null);
+        assert.equal(await app.chooseSingleSpmSaveSlotAsync({ currentSlotIndex : 0, needComment : false, needConfirmOverwrite : false }), null);
+
+        // Direct showAlert (callbackOnClose ?? callback) & showConfirm (callbackOnClose ?? callbackOnCancel, never callback).
+        const directEvents = [];
+        app.showAlert({ getTitle : () => "t", getContent : () => "c", callback : () => directEvents.push("alert-cb") });
+        app.showAlert({ getTitle : () => "t", getContent : () => "c", callback : () => directEvents.push("alert-cb-skip"), callbackOnClose : () => directEvents.push("alert-close") });
+        app.showConfirm({ getContent : () => "c", callback : () => directEvents.push("confirm-ok-bad"), callbackOnCancel : () => directEvents.push("confirm-cancel") });
+        app.showConfirm({ getContent : () => "c", callback : () => directEvents.push("confirm-ok-bad2"), callbackOnCancel : () => directEvents.push("confirm-cancel-skip"), callbackOnClose : () => directEvents.push("confirm-close") });
+        // Throwing fallback callback must be caught without unhandled rejection.
+        app.inputText({
+            title            : "t",
+            currentValue     : "",
+            tips             : null,
+            maxChars         : 10,
+            charRestrict     : null,
+            callback         : () => {},
+            callbackOnCancel : () => {
+                throw new Error("sync-cancel-boom");
+            },
+        });
+        app.showToast("fail-toast");
+        app.showToastLang(0);
+        app.showMap({});
+        app.showCoInfo({ gameConfig : {}, coId : 0 });
+        app.openRlwPostBattleConfirm();
+        app.openRlwTalentReward();
+        app.openRlwRunSummary({});
+
+        await Promise.all([
+            war.showBeginTurn({ gameConfig : {}, playerIndex : 1, teamIndex : 1, nickname : "P1", coId : 0, unitAndTileSkinId : 1 }),
+            war.showCaptureProgress({ maxValue : 20, currentValue : 5, newValue : 15 }),
+            war.showBigDialogue({ war : {}, actionData : {} }),
+            war.showSmallDialogue({ war : {}, actionData : {} }),
+        ]);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(directEvents, ["alert-cb", "alert-close", "confirm-cancel", "confirm-close"]);
+
+        // Recovery after transient failure works when a healthy loader is registered.
+        const recoveredToasts = [];
+        lr.registerLegacyLoader(async () => createStubHandle("recovered", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                app.setBaseHandler({
+                    showToast : (text) => recoveredToasts.push(text),
+                });
+            },
+        }));
+        app.showToast("recovered-msg");
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(recoveredToasts, ["recovered-msg"]);
+
+        // 3. Token unchanged (broken mock fails to replace baseHandler) must NEVER recurse infinitely.
+        resetAll();
+        lr.registerLegacyLoader(async () => createStubHandle("broken-no-install"));
+        lr.installLazyBridgeFallback();
+        const noRecursionEvents = [];
+        app.showError("no-recursion-err");
+        app.showAlert({ getTitle : () => "t", getContent : () => "c", callbackOnClose : () => noRecursionEvents.push("alert-fb") });
+        app.showConfirm({ getContent : () => "c", callback : () => noRecursionEvents.push("confirm-ok-bad"), callbackOnCancel : () => noRecursionEvents.push("confirm-fb") });
+        app.acquireBlock({ title : "NoRec", content : "NoRec" });
+        const noRecInput = await app.inputIntegerAsync({ getTitle : () => "t", currentValue : 1, minValue : 0, maxValue : 10 });
+        await Promise.all([
+            war.showBeginTurn({ gameConfig : {}, playerIndex : 1, teamIndex : 1, nickname : "P1", coId : 0, unitAndTileSkinId : 1 }),
+            war.showCaptureProgress({ maxValue : 20, currentValue : 5, newValue : 15 }),
+            war.showBigDialogue({ war : {}, actionData : {} }),
+            war.showSmallDialogue({ war : {}, actionData : {} }),
+        ]);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(noRecInput, null);
+        assert.deepEqual(noRecursionEvents, ["alert-fb", "confirm-fb"]);
+
+        // 4. uninstall() during in-flight load skips ensureLegacyEmbeddedReady and settles callers safely.
+        resetAll();
+        const inFlightDeferred = createDeferred();
+        let skippedEnsureReadyCalls = 0;
+        lr.registerLegacyLoader(() => inFlightDeferred.promise);
+        const uninstallMidLoad = lr.installLazyBridgeFallback();
+        const midLoadConfirmPromise = app.confirmAsync({ getContent : () => "c" });
+        const midLoadWarPromise = war.showSmallDialogue({ war : {}, actionData : {} });
+        uninstallMidLoad();
+        inFlightDeferred.resolve(createStubHandle("late", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                ++skippedEnsureReadyCalls;
+            },
+        }));
+        assert.equal(await midLoadConfirmPromise, false);
+        assert.equal(await midLoadWarPromise, undefined);
+        assert.equal(skippedEnsureReadyCalls, 0);
+
+        // 5. Partial takeover: uninstall clears only the bridge still holding fallback token.
+        resetAll();
+        const uninstallPartial = lr.installLazyBridgeFallback();
+        app.setBaseHandler({ showToast : () => {} });
+        const takenOverAppToken = app.getBaseHandlerToken();
+        const fallbackWarToken = war.getBaseHandlerToken();
+        uninstallPartial();
+        assert.equal(app.getBaseHandlerToken(), takenOverAppToken);
+        assert.equal(war.getBaseHandlerToken() > fallbackWarToken, true);
+
+        // 6. resetForTest() symmetrically tears down active fallback and leaves taken-over adapters intact.
+        resetAll();
+        const uninstallReset = lr.installLazyBridgeFallback();
+        const beforeResetAppToken = app.getBaseHandlerToken();
+        const beforeResetWarToken = war.getBaseHandlerToken();
+        lr.resetForTest();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+        assert.equal(app.getBaseHandlerToken() > beforeResetAppToken, true);
+        assert.equal(war.getBaseHandlerToken() > beforeResetWarToken, true);
+        const afterResetAppToken = app.getBaseHandlerToken();
+        uninstallReset(); // now a no-op
+        assert.equal(app.getBaseHandlerToken(), afterResetAppToken);
+
+        lr.installLazyBridgeFallback();
+        app.setBaseHandler({ showToast : () => {} });
+        war.setBaseHandler({ showBeginTurn : async () => {} });
+        const takenApp = app.getBaseHandlerToken();
+        const takenWar = war.getBaseHandlerToken();
+        lr.resetForTest();
+        assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
+        assert.equal(app.getBaseHandlerToken(), takenApp);
+        assert.equal(war.getBaseHandlerToken(), takenWar);
+    } finally {
+        resetAll();
+    }
+});

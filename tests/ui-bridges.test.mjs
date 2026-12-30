@@ -2225,3 +2225,51 @@ test('src/FloatText.ts contains zero Egret_*/Stages_*/Ui_*/Tween_* and zero UiBr
   scan(sourceFile)
   assert.deepEqual(violations, [], `Unexpected forbidden references in src/FloatText.ts:\n${violations.join('\n')}`)
 })
+
+test('AppUiBridge and WarUiBridge getBaseHandlerToken increments on base mutations and stays stable on patchHandler/revoke', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(new URL('../src/internal.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const app = internal.UiBridges_AppUiBridge
+  const war = internal.UiBridges_WarUiBridge
+
+  try {
+    for (const [name, bridge] of [['AppUiBridge', app], ['WarUiBridge', war]]) {
+      let prev = bridge.getBaseHandlerToken()
+      assert.equal(typeof prev, 'number', `${name} token should be a number`)
+
+      bridge.setHandler({})
+      const afterSetHandler = bridge.getBaseHandlerToken()
+      assert.equal(afterSetHandler > prev, true, `${name} setHandler should increment token`)
+      prev = afterSetHandler
+
+      bridge.setBaseHandler({})
+      const afterSetBase = bridge.getBaseHandlerToken()
+      assert.equal(afterSetBase > prev, true, `${name} setBaseHandler should increment token`)
+      prev = afterSetBase
+
+      const revoke1 = bridge.patchHandler({})
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} patchHandler #1 must not change token`)
+      const revoke2 = bridge.patchHandler({})
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} patchHandler #2 must not change token`)
+
+      revoke1()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} revoke #1 must not change token`)
+      revoke1()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} idempotent revoke #1 must not change token`)
+      revoke2()
+      assert.equal(bridge.getBaseHandlerToken(), prev, `${name} revoke #2 must not change token`)
+
+      bridge.clearBaseHandler()
+      const afterClearBase = bridge.getBaseHandlerToken()
+      assert.equal(afterClearBase > prev, true, `${name} clearBaseHandler should increment token`)
+      prev = afterClearBase
+
+      bridge.resetHandler()
+      const afterReset = bridge.getBaseHandlerToken()
+      assert.equal(afterReset > prev, true, `${name} resetHandler should increment token`)
+    }
+  } finally {
+    app.resetHandler()
+    war.resetHandler()
+  }
+})

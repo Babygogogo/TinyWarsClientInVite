@@ -48,6 +48,11 @@ let _baseHandler: WarUiBridgeHandler = { ..._DEFAULT_HANDLER };
 let _handler: WarUiBridgeHandler     = { ..._DEFAULT_HANDLER };
 const _patchStack: Array<{ token: number; patch: Partial<WarUiBridgeHandler> }> = [];
 let _nextPatchToken = 0;
+let _baseHandlerToken = 0;
+
+export function getBaseHandlerToken(): number {
+    return _baseHandlerToken;
+}
 
 function _applyPartial(target: WarUiBridgeHandler, patch: Partial<WarUiBridgeHandler>): void {
     const dest = target as unknown as Record<string, unknown>;
@@ -74,6 +79,7 @@ export function setHandler(handler: Partial<WarUiBridgeHandler> | null): void {
         _applyPartial(nextBase, handler);
     }
     _baseHandler = nextBase;
+    ++_baseHandlerToken;
     _patchStack.length = 0;
     _recomputeHandler();
 }
@@ -88,6 +94,7 @@ export function setBaseHandler(handler: Partial<WarUiBridgeHandler> | null): voi
         _applyPartial(nextBase, handler);
     }
     _baseHandler = nextBase;
+    ++_baseHandlerToken;
     _recomputeHandler();
 }
 

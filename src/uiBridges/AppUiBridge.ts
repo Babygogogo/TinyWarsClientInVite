@@ -326,8 +326,13 @@ let _baseHandler: AppUiBridgeHandler = { ..._DEFAULT_HANDLER };
 let _handler: AppUiBridgeHandler     = { ..._DEFAULT_HANDLER };
 const _patchStack: Array<{ token: number; patch: Partial<AppUiBridgeHandler> }> = [];
 let _nextPatchToken = 0;
+let _baseHandlerToken = 0;
 let _subscribedBlockStoreEpoch = -1;
 let _lastSyncedBlockSignature: string | null = null;
+
+export function getBaseHandlerToken(): number {
+    return _baseHandlerToken;
+}
 
 function _getBlockStore(): typeof AppSessions_BlockStore | null {
     return ((AppSessions_BlockStore as typeof AppSessions_BlockStore | undefined) != null)
@@ -447,6 +452,7 @@ export function setHandler(handler: Partial<AppUiBridgeHandler> | null): void {
         _applyPartial(nextBase, handler);
     }
     _baseHandler = nextBase;
+    ++_baseHandlerToken;
     _patchStack.length = 0;
     _recomputeHandler(handler == null);
 }
@@ -461,6 +467,7 @@ export function setBaseHandler(handler: Partial<AppUiBridgeHandler> | null): voi
         _applyPartial(nextBase, handler);
     }
     _baseHandler = nextBase;
+    ++_baseHandlerToken;
     _recomputeHandler(false);
 }
 
