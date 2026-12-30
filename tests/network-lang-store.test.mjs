@@ -83,6 +83,10 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       disconnectReason: s0.disconnectReason,
       healthProbeStatus: s0.healthProbeStatus,
       nextHealthProbeDelayMs: s0.nextHealthProbeDelayMs,
+      clientCompatibilityStatus: s0.clientCompatibilityStatus,
+      clientCompatibilityReason: s0.clientCompatibilityReason,
+      requiredMinClientVersion: s0.requiredMinClientVersion,
+      serverProtocolVersion: s0.serverProtocolVersion,
       revision: s0.revision,
     },
     {
@@ -95,6 +99,10 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       disconnectReason: 'none',
       healthProbeStatus: 'idle',
       nextHealthProbeDelayMs: null,
+      clientCompatibilityStatus: 'ok',
+      clientCompatibilityReason: 'none',
+      requiredMinClientVersion: null,
+      serverProtocolVersion: null,
       revision: 0,
     },
   )
@@ -169,12 +177,42 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   assert.equal(sProbeCleared.healthProbeStatus, 'probing')
   assert.equal(seen.length, 4)
 
+  // Client compatibility fields participate in dedupe and explicit null clearing.
+  const sCompat = store.updateState({
+    clientCompatibilityStatus: 'updateRecommended',
+    clientCompatibilityReason: 'minClientVersion',
+    requiredMinClientVersion: '26.1230.0001',
+    serverProtocolVersion: 2,
+  })
+  assert.equal(sCompat.revision, 5)
+  assert.equal(sCompat.clientCompatibilityStatus, 'updateRecommended')
+  assert.equal(sCompat.clientCompatibilityReason, 'minClientVersion')
+  assert.equal(sCompat.requiredMinClientVersion, '26.1230.0001')
+  assert.equal(sCompat.serverProtocolVersion, 2)
+  assert.equal(
+    store.updateState({
+      clientCompatibilityStatus: 'updateRecommended',
+      clientCompatibilityReason: 'minClientVersion',
+      requiredMinClientVersion: '26.1230.0001',
+      serverProtocolVersion: 2,
+    }),
+    sCompat,
+  )
+  const sCompatCleared = store.updateState({
+    requiredMinClientVersion: null,
+    serverProtocolVersion: null,
+  })
+  assert.equal(sCompatCleared.revision, 6)
+  assert.equal(sCompatCleared.requiredMinClientVersion, null)
+  assert.equal(sCompatCleared.serverProtocolVersion, null)
+  assert.equal(seen.length, 6)
+
   // Idempotent unsubscribe.
   unsub()
   unsub()
   const s3 = store.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
-  assert.equal(s3.revision, 5)
-  assert.equal(seen.length, 4)
+  assert.equal(s3.revision, 7)
+  assert.equal(seen.length, 6)
 
   // reset() restores initial snapshot and clears listeners.
   let calledAfterReset = false

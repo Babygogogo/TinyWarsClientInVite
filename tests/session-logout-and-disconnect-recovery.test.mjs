@@ -33,8 +33,6 @@ function createFakeTimers() {
     },
     clearTimeout: id => {
       timers.delete(id)
-      // Track cleared ids for cleanup assertions.
-      timers.size // no-op read
     },
     clearTimeoutTracked(id) {
       this.cleared.push(id)
@@ -1056,5 +1054,174 @@ test('CrossTabSync BroadcastChannel + window.storage coexist with rotated SavedS
   } finally {
     tabA.cleanup()
     tabB.cleanup()
+  }
+})
+
+test('Guest auto-relogin VM flow: missing/invalid sessionToken falls back to MsgUserSilentLogin(isAutoRelogin=true), transient failure preserves token, invalid/banned resets to Login', async () => {
+  const env = await createCoreTestEnv()
+  try {
+    const { ServerErrorCode } = env.internal.Utils_ServerErrorCode
+    env.netMgr.init()
+    const ws1 = env.instances.at(-1)
+    ws1.readyState = env.MockWebSocket.OPEN
+    ws1.emit('open')
+    await flushMicrotasks()
+
+    const seedGuestInLobby = (sessionToken) => {
+      env.storage.setSilentLoginToken('$guest123:secret')
+      env.usersModel.updateOnMsgUserSilentLogin({
+        getSilentToken: () => '$guest123:secret',
+        getSessionToken: () => sessionToken ?? undefined,
+        getSessionExpireTime: () => 99999,
+        getUserSelfInfo: () => null,
+      })
+      if (!sessionToken) {
+        env.usersModel.clearActiveSession()
+      }
+      env.core.markEnteredLobby()
+      env.navStore.resetRoute({ type: 'Lobby' }, { force: true })
+    }
+
+    const fireReconnectTimer = () => {
+      const before = env.instances.length
+      for (const [id, entry] of [...env.wsTimers.timers.entries()]) {
+        if (entry.delay === 1000) {
+          env.wsTimers.timers.delete(id)
+          entry.cb()
+          if (env.instances.length > before) {
+            return env.instances.at(-1)
+          }
+        }
+      }
+      throw new Error(`Expected reconnect timer to create a new WebSocket (timers=${JSON.stringify([...env.wsTimers.timers.values()].map(v => v.delay))})`)
+    }
+
+    // 1. Missing sessionToken on reconnect -> MsgUserSilentLogin(isAutoRelogin=true) succeeds seamlessly.
+    seedGuestInLobby(null)
+    ws1.emit('close')
+    const ws2 = fireReconnectTimer()
+    ws2.readyState = env.MockWebSocket.OPEN
+    ws2.emit('open')
+    await flushMicrotasks()
+
+    const silentFrame1 = ws2.sent
+      .map(frame => {
+        const { requestId, payload } = readFrame(frame)
+        return { requestId, decoded: env.MessageContainer.decode(payload) }
+      })
+      .find(entry => entry.decoded.getMsgUserSilentLogin() != null)
+    assert.ok(silentFrame1, 'expected MsgUserSilentLogin on reconnect when guest sessionToken is missing')
+    assert.equal(silentFrame1.decoded.getMsgUserSilentLogin().getC().getSilentToken(), '$guest123:secret')
+    assert.equal(silentFrame1.decoded.getMsgUserSilentLogin().getC().getIsAutoRelogin(), true)
+
+    ws2.emit('message', {
+      data: makeFrame(
+        silentFrame1.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserSilentLogin: {
+            s: {
+              errorCode: 0,
+              silentToken: '$guest123:secret',
+              sessionToken: 'guest-sess-2',
+              sessionExpireTime: 99999,
+              isAutoRelogin: true,
+            },
+          },
+        }).encode(),
+      ),
+    })
+    await flushMicrotasks()
+    assert.equal(env.usersModel.getIsLoggedIn(), true)
+    assert.equal(env.usersModel.getActiveSessionToken(), 'guest-sess-2')
+    assert.equal(env.navStore.getCurrentRoute().type, 'Lobby')
+
+    // 2. Transient failure (Common_RequestTooFrequent_0000) preserves SilentLoginToken and does NOT reset to Login.
+    seedGuestInLobby(null)
+    ws2.emit('close')
+    const ws3 = fireReconnectTimer()
+    ws3.readyState = env.MockWebSocket.OPEN
+    ws3.emit('open')
+    await flushMicrotasks()
+    const silentFrame2 = ws3.sent
+      .map(frame => {
+        const { requestId, payload } = readFrame(frame)
+        return { requestId, decoded: env.MessageContainer.decode(payload) }
+      })
+      .find(entry => entry.decoded.getMsgUserSilentLogin() != null)
+    assert.ok(silentFrame2)
+    ws3.emit('message', {
+      data: makeFrame(
+        silentFrame2.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserSilentLogin: {
+            s: {
+              errorCode: ServerErrorCode.Common_RequestTooFrequent_0000,
+              isAutoRelogin: true,
+            },
+          },
+        }).encode(),
+      ),
+    })
+    await flushMicrotasks()
+    assert.equal(env.storage.getSilentLoginToken(), '$guest123:secret')
+    assert.equal(env.usersModel.getSelfSilentLoginToken(), '$guest123:secret')
+    assert.equal(env.navStore.getCurrentRoute().type, 'Lobby')
+
+    // 3. Invalid/banned SilentLogin error (GrainUser_ExeUserSilentLogin_0001) clears token and triggers AppCore._resetToLogin().
+    seedGuestInLobby('guest-expired-sess')
+    ws3.emit('close')
+    const ws4 = fireReconnectTimer()
+    ws4.readyState = env.MockWebSocket.OPEN
+    ws4.emit('open')
+    await flushMicrotasks()
+
+    const sessFrame = ws4.sent
+      .map(frame => {
+        const { requestId, payload } = readFrame(frame)
+        return { requestId, decoded: env.MessageContainer.decode(payload) }
+      })
+      .find(entry => entry.decoded.getMsgUserLoginBySessionToken() != null)
+    assert.ok(sessFrame)
+    ws4.emit('message', {
+      data: makeFrame(
+        sessFrame.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserLoginBySessionToken: {
+            s: {
+              errorCode: ServerErrorCode.ExeUserLoginBySessionToken_0002,
+              isAutoRelogin: true,
+            },
+          },
+        }).encode(),
+      ),
+    })
+    await flushMicrotasks()
+
+    const silentFrame3 = ws4.sent
+      .map(frame => {
+        const { requestId, payload } = readFrame(frame)
+        return { requestId, decoded: env.MessageContainer.decode(payload) }
+      })
+      .find(entry => entry.decoded.getMsgUserSilentLogin() != null)
+    assert.ok(silentFrame3)
+    ws4.emit('message', {
+      data: makeFrame(
+        silentFrame3.requestId,
+        env.MessageContainer.fromJson({
+          MsgUserSilentLogin: {
+            s: {
+              errorCode: ServerErrorCode.GrainUser_ExeUserSilentLogin_0001,
+              isAutoRelogin: true,
+            },
+          },
+        }).encode(),
+      ),
+    })
+    await flushMicrotasks()
+    assert.equal(env.storage.getSilentLoginToken(), null)
+    assert.equal(env.usersModel.getSelfSilentLoginToken(), null)
+    assert.equal(env.navStore.getCurrentRoute().type, 'Login')
+  } finally {
+    env.cleanup()
   }
 })

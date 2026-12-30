@@ -60,8 +60,43 @@ function createIsolatedAppCore(options = {}) {
   let timerModelResetCalls = 0
   let gameConfigsResetCalls = 0
   let bootstrapFetchCalls = 0
+  const bootstrapFetchOptions = []
   const ensureLoadedVersions = []
   let fetchHttpBootstrapImpl = options.fetchHttpBootstrap ?? (async () => null)
+  let evaluateBootstrapCompatibilityImpl = options.evaluateBootstrapCompatibility ?? ((info, clientVersion) => {
+    if (info == null) {
+      return {
+        status: 'ok',
+        reason: 'none',
+        requiredMinClientVersion: null,
+        serverProtocolVersion: null,
+      }
+    }
+    const reqMin = typeof info.minClientVersion === 'string' && info.minClientVersion.length > 0 ? info.minClientVersion : null
+    const serverProto = typeof info.protocolVersion === 'number' ? info.protocolVersion : null
+    if (serverProto != null && serverProto !== 1) {
+      return {
+        status: 'updateRecommended',
+        reason: 'protocolVersionMismatch',
+        requiredMinClientVersion: reqMin,
+        serverProtocolVersion: serverProto,
+      }
+    }
+    if (clientVersion !== 'DEVELOP' && reqMin != null && clientVersion < reqMin) {
+      return {
+        status: 'updateRecommended',
+        reason: 'minClientVersion',
+        requiredMinClientVersion: reqMin,
+        serverProtocolVersion: serverProto,
+      }
+    }
+    return {
+      status: 'ok',
+      reason: 'none',
+      requiredMinClientVersion: reqMin,
+      serverProtocolVersion: serverProto,
+    }
+  })
   let storageInitImpl = options.storageInit ?? (async () => {})
   const chatMessages = []
   const consoleWarns = []
@@ -121,13 +156,17 @@ function createIsolatedAppCore(options = {}) {
         A1081: 1081,
         A1082: 1082,
         A1083: 1083,
+        A1084: 1084,
+        A1085: 1085,
         B1570: 2670,
         B1571: 2671,
+        B1572: 2672,
+        B1573: 2673,
       },
     },
     Lang_Utils: {
       init: () => { events.push('Lang_Utils.init') },
-      getText: code => `text:${code}`,
+      getText: options.langGetText ?? (code => `text:${code}`),
       getErrorText: code => `err:${code}`,
     },
     Networks_MessageCodes: {
@@ -192,11 +231,13 @@ function createIsolatedAppCore(options = {}) {
     GameConfigs_Gateway: { init: () => { events.push('GameConfigs_Gateway.init') } },
     GameConfigs_Provider: {
       init: () => { events.push('GameConfigs_Provider.init') },
-      fetchHttpBootstrap: () => {
+      fetchHttpBootstrap: fetchOpts => {
         ++bootstrapFetchCalls
+        bootstrapFetchOptions.push(fetchOpts)
         events.push('GameConfigs_Provider.fetchHttpBootstrap')
-        return fetchHttpBootstrapImpl()
+        return fetchHttpBootstrapImpl(fetchOpts)
       },
+      evaluateBootstrapCompatibility: (info, clientVersion) => evaluateBootstrapCompatibilityImpl(info, clientVersion),
       resetForTest: () => {
         ++gameConfigsResetCalls
         events.push('GameConfigs_Provider.resetForTest')
@@ -664,6 +705,7 @@ function createIsolatedAppCore(options = {}) {
     getTimerModelResetCalls() { return timerModelResetCalls },
     getGameConfigsResetCalls() { return gameConfigsResetCalls },
     getBootstrapFetchCalls() { return bootstrapFetchCalls },
+    bootstrapFetchOptions,
     ensureLoadedVersions,
     setFetchHttpBootstrapImpl(fn) { fetchHttpBootstrapImpl = fn },
     setStorageInitImpl(fn) { storageInitImpl = fn },
@@ -3753,5 +3795,147 @@ test('Main.ts handles vite:preloadError in startup phase with 30s cooldown and i
     // User confirming triggers reload.
     runtimeEnv.confirms[0].callback()
     assert.equal(runtimeEnv.getReloadCalls(), 1)
+  }
+})
+
+test('AppCore applies bootstrap compatibility to NetworkStore, refreshes on NetworkConnected with 15s cooldown, defers & deduplicates A1084/A1085 confirms, and handles fallbacks', async () => {
+  const flush = async (count = 10) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  // 1. Startup minClientVersion mismatch defers confirm until after gotoLogin, dedupes across reconnect, and triggers reload.
+  {
+    const confirms = []
+    let reloads = 0
+    const order = []
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000000',
+        minClientVersion: '26.1230.0001',
+        protocolVersion: 1,
+      }),
+    })
+    env.appEnv.setEnvForTest({ clientVersion: '26.1229.1000' })
+    env.core.setIdbHealthRuntimeForTest({ reloadPage: () => { ++reloads } })
+    env.store.subscribe(snapshot => {
+      if (snapshot.currentRoute.type === 'Login') {
+        order.push('route:Login')
+      }
+    })
+    env.uiBridge.setHandler({
+      showConfirm: opts => {
+        order.push('confirm')
+        confirms.push(opts)
+      },
+    })
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      onBeforeFirstLoginScene: () => {
+        order.push('onBeforeFirstLoginScene')
+        assert.equal(confirms.length, 0)
+      },
+    })
+    await flush()
+
+    assert.deepEqual(order.slice(-3), ['onBeforeFirstLoginScene', 'route:Login', 'confirm'])
+    assert.equal(confirms.length, 1)
+    assert.equal(confirms[0].getTitle(), 'text:5')
+    assert.equal(confirms[0].getContent(), 'text:1084')
+    assert.equal(confirms[0].getTextForConfirm(), 'text:2672')
+    assert.equal(confirms[0].getTextForCancel(), 'text:2673')
+    assert.equal(confirms[0].showButtonClose, true)
+    assert.deepEqual({ ...env.networkStorePatches.at(-1) }, {
+      clientCompatibilityStatus: 'updateRecommended',
+      clientCompatibilityReason: 'minClientVersion',
+      requiredMinClientVersion: '26.1230.0001',
+      serverProtocolVersion: 1,
+    })
+
+    // Reconnect refreshes with 15_000ms cooldown, ensures latest config, and does NOT show duplicate confirm.
+    env.setFetchHttpBootstrapImpl(async () => ({
+      latestConfigVersion: 'D0000001',
+      minClientVersion: '26.1230.0001',
+      protocolVersion: 2,
+    }))
+    env.dispatcher.dispatch('NetworkConnected')
+    await flush()
+    assert.equal(env.getBootstrapFetchCalls(), 2)
+    assert.deepEqual({ ...env.bootstrapFetchOptions[1] }, { minIntervalMs: 15_000 })
+    assert.deepEqual(env.ensureLoadedVersions, ['D0000000', 'D0000001'])
+    assert.equal(confirms.length, 1)
+    assert.equal(env.networkStorePatches.at(-1).clientCompatibilityReason, 'protocolVersionMismatch')
+
+    confirms[0].callback()
+    assert.equal(reloads, 1)
+
+    // resetForTest clears dedup flag so next bootstrap can prompt again with A1085 + CommonText fallback.
+    env.core.resetForTest()
+    env.appEnv.resetForTest()
+  }
+
+  // 2. protocolVersionMismatch shows A1085 even on DEVELOP and falls back when CommonText throws.
+  {
+    const confirms = []
+    const env = createIsolatedAppCore({
+      langGetText: () => { throw new Error('CommonText unavailable') },
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000000',
+        minClientVersion: '26.1230.0001',
+        protocolVersion: 2,
+      }),
+    })
+    env.appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
+    env.uiBridge.setHandler({ showConfirm: opts => confirms.push(opts) })
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    await flush()
+
+    assert.equal(confirms.length, 1)
+    assert.match(confirms[0].getTitle(), /Update Available/)
+    assert.match(confirms[0].getContent(), /protocol version/i)
+    assert.match(confirms[0].getTextForConfirm(), /Refresh/)
+    assert.match(confirms[0].getTextForCancel(), /Later/)
+
+    env.core.resetForTest()
+    env.appEnv.resetForTest()
+  }
+
+  // 3. DEVELOP skips minClientVersion prompt when protocolVersion matches.
+  {
+    const confirms = []
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000000',
+        minClientVersion: '29.1231.2359',
+        protocolVersion: 1,
+      }),
+    })
+    env.appEnv.setEnvForTest({ clientVersion: 'DEVELOP' })
+    env.uiBridge.setHandler({ showConfirm: opts => confirms.push(opts) })
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+    })
+    await flush()
+
+    assert.equal(confirms.length, 0)
+    assert.equal(env.networkStorePatches.at(-1).clientCompatibilityStatus, 'ok')
+    assert.equal(env.networkStorePatches.at(-1).clientCompatibilityReason, 'none')
+    env.core.resetForTest()
+    env.appEnv.resetForTest()
   }
 })

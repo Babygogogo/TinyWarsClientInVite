@@ -186,6 +186,13 @@ function createAuthControllerHarness() {
         ExeUserLoginBySessionToken_0001: 18474,
         ExeUserLoginBySessionToken_0002: 18475,
         GrainUser_ExeUserLoginBySessionToken_0000: 18476,
+        ExeUserSilentLogin_0000: 18098,
+        ExeUserSilentLogin_0001: 18099,
+        ExeUserSilentLogin_0002: 18100,
+        ExeUserSilentLogin_0003: 18101,
+        GrainUser_ExeUserSilentLogin_0000: 18108,
+        GrainUser_ExeUserSilentLogin_0001: 18109,
+        GrainUser_ExeUserSilentLogin_0002: 18110,
         Common_RequestTooFrequent_0000: 9001,
       },
     },
@@ -227,6 +234,7 @@ function createAuthControllerHarness() {
 
   return {
     controller,
+    usersUtils: internal.Users_Utils,
     storage,
     toasts,
     events,
@@ -237,6 +245,8 @@ function createAuthControllerHarness() {
     setServerTimestamp: v => { serverTimestamp = v },
     setLoggedIn: v => { isLoggedIn = v },
     setSilentAccount: v => { isSilentAccount = v },
+    setSelfAccount: v => { selfAccount = v },
+    setSelfSilentLoginToken: v => { selfSilentToken = v },
     setActiveSession: (tok, exp, persistent) => internal.Users_Model.setActiveSession(tok, exp, persistent),
     getActiveSession: () => ({
       token: activeSessionToken,
@@ -597,6 +607,254 @@ test('AuthController snapshot stays synced with LocalData_Storage across forced 
   assert.equal(h.controller.getSnapshot().hasSavedSession, false)
   assert.equal(h.controller.getSnapshot().savedAccount, null)
   assert.equal(h.controller.getSnapshot().phase, 'idle')
+
+  h.controller.resetForTest()
+})
+
+test('Users_Utils aligns nickname trim, Discord empty-string unbind + trim, and guest_ reserved prefix check', () => {
+  const h = createAuthControllerHarness()
+  const u = h.usersUtils
+
+  assert.equal(u.checkIsNicknameValid('Nick'), true)
+  assert.equal(u.checkIsNicknameValid(' Nick'), false)
+  assert.equal(u.checkIsNicknameValid('Nick '), false)
+  assert.equal(u.checkIsNicknameValid('  Nick  '), false)
+  assert.equal(u.checkIsNicknameValid('abc'), false)
+
+  assert.equal(u.checkIsDiscordIdValid(''), true)
+  assert.equal(u.checkIsDiscordIdValid('1234567890123456789012345'), true)
+  assert.equal(u.checkIsDiscordIdValid('12345678901234567890123456'), false)
+  assert.equal(u.checkIsDiscordIdValid(' 12345'), false)
+  assert.equal(u.checkIsDiscordIdValid('12345 '), false)
+  assert.equal(u.checkIsDiscordIdValid(' '), false)
+
+  assert.equal(u.checkIsGuestUserAccountOrNickname('guest_1'), true)
+  assert.equal(u.checkIsGuestUserAccountOrNickname('GUEST_abc'), true)
+  assert.equal(u.checkIsGuestUserAccountOrNickname('GuEsT_'), true)
+  assert.equal(u.checkIsGuestUserAccountOrNickname('guest'), false)
+  assert.equal(u.checkIsGuestUserAccountOrNickname('my_guest_1'), false)
+  assert.equal(u.checkIsGuestUserAccountOrNickname(null), false)
+  assert.equal(u.checkIsGuestUserAccountOrNickname(undefined), false)
+})
+
+test('AuthController supports silentToast, structured field errors, and signal abort forwarding across form methods', async () => {
+  const h = createAuthControllerHarness()
+  h.controller.init()
+
+  const controller = new AbortController()
+  const opts = { silentToast: true, signal: controller.signal }
+
+  // Local validation with silentToast: true emits zero global toasts and exact field names.
+  assert.equal((await h.controller.loginWithPassword('bad', 'secret123', true, opts)).field, 'account')
+  assert.equal((await h.controller.loginWithPassword('alice01', '', true, opts)).field, 'password')
+  assert.equal((await h.controller.registerAndLogin('bad', 'pass123', 'pass123', 'Nick1', opts)).field, 'account')
+  assert.equal((await h.controller.registerAndLogin('guest_123', 'pass123', 'pass123', 'Nick1', opts)).field, 'account')
+  assert.equal((await h.controller.registerAndLogin('alice01', 'bad', 'bad', 'Nick1', opts)).field, 'password')
+  assert.equal((await h.controller.registerAndLogin('alice01', 'pass123', 'pass999', 'Nick1', opts)).field, 'confirmPassword')
+  assert.equal((await h.controller.registerAndLogin('alice01', 'pass123', 'pass123', 'ab', opts)).field, 'nickname')
+  assert.equal((await h.controller.registerAndLogin('alice01', 'pass123', 'pass123', ' Nick1', opts)).field, 'nickname')
+  assert.equal((await h.controller.registerAndLogin('alice01', 'pass123', 'pass123', 'GUEST_Nick', opts)).field, 'nickname')
+  assert.equal((await h.controller.completeAccount('alice01', 'pass123', 'pass123', 'Nick1 ', opts)).field, 'nickname')
+  assert.equal((await h.controller.changePassword('', 'newpass1', 'newpass1', opts)).field, 'oldPassword')
+  assert.equal((await h.controller.changePassword('oldpass1', 'bad', 'bad', opts)).field, 'newPassword')
+  assert.equal((await h.controller.changePassword('oldpass1', 'newpass1', 'diff123', opts)).field, 'confirmPassword')
+  assert.equal((await h.controller.requestPasswordResetCode('bad', opts)).field, 'account')
+  assert.equal((await h.controller.resetPasswordWithEmail('12', 'alice01', 'newpass1', 'newpass1', opts)).field, 'verificationCode')
+  assert.equal((await h.controller.resetPasswordWithEmail('123456', 'bad', 'newpass1', 'newpass1', opts)).field, 'account')
+  assert.equal((await h.controller.resetPasswordWithEmail('123456', 'alice01', 'bad', 'bad', opts)).field, 'newPassword')
+  assert.equal((await h.controller.resetPasswordWithEmail('123456', 'alice01', 'newpass1', 'diff123', opts)).field, 'confirmPassword')
+  assert.deepEqual(h.toasts, [])
+
+  // silentToast: true forwards silentErrorToast + signal and suppresses A0004/A0867/cooldown toasts.
+  const capturedRpcOpts = []
+  h.proxyHandlers.reqUserRegister = async (_a, _p, _n, rpcOpts) => {
+    capturedRpcOpts.push({ fn: 'reqUserRegister', rpcOpts })
+    return { ok: true, data: { getAccount: () => 'alice01' } }
+  }
+  h.proxyHandlers.reqLogin = async (_a, _p, _r, _auto, rpcOpts) => {
+    capturedRpcOpts.push({ fn: 'reqLogin', rpcOpts })
+    return { ok: false, reason: 'aborted' }
+  }
+  const abortReg = await h.controller.registerAndLogin('alice01', 'pass123', 'pass123', 'Nick1', opts)
+  assert.deepEqual({ ...abortReg }, { ok: false, reason: 'aborted' })
+  assert.equal(h.controller.getSnapshot().phase, 'idle')
+  assert.equal(h.controller.getSnapshot().lastErrorCode, null)
+  assert.deepEqual(h.toasts, [])
+  assert.equal(capturedRpcOpts.length, 2)
+  assert.equal(capturedRpcOpts[0].fn, 'reqUserRegister')
+  assert.equal(capturedRpcOpts[0].rpcOpts.silentErrorToast, true)
+  assert.equal(capturedRpcOpts[0].rpcOpts.signal, controller.signal)
+  assert.equal(capturedRpcOpts[1].fn, 'reqLogin')
+  assert.equal(capturedRpcOpts[1].rpcOpts.silentErrorToast, true)
+  assert.equal(capturedRpcOpts[1].rpcOpts.signal, controller.signal)
+
+  h.setServerTimestamp(1000)
+  h.proxyHandlers.reqUserRequestPasswordVerificationCode = async (_a, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    assert.equal(rpcOpts.signal, controller.signal)
+    return { ok: true, data: { getEndTimestamp: () => 1600 } }
+  }
+  assert.deepEqual({ ...(await h.controller.requestPasswordResetCode('alice01', opts)) }, { ok: true })
+  h.setServerTimestamp(1010)
+  const cdRes = await h.controller.requestPasswordResetCode('alice01', opts)
+  assert.equal(cdRes.ok, false)
+  assert.equal(cdRes.reason, 'cooldown')
+  assert.equal(cdRes.field, 'account')
+  assert.deepEqual(h.toasts, [])
+
+  // Pre-aborted signal on requestPasswordResetCode exits before A0867 toast.
+  h.setServerTimestamp(2000)
+  const abortedController = new AbortController()
+  abortedController.abort()
+  const preAbortedReset = await h.controller.requestPasswordResetCode('alice01', { signal: abortedController.signal })
+  assert.deepEqual({ ...preAbortedReset }, { ok: false, reason: 'aborted' })
+  assert.deepEqual(h.toasts, [])
+
+  // Other RPC abort paths preserve authenticated/idle phase and do not touch lastErrorCode.
+  h.proxyHandlers.reqUserCompleteAccount = async (_a, _p, _n, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    return { ok: false, reason: 'aborted' }
+  }
+  h.proxyHandlers.reqUserSetPassword = async (_o, _n, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    return { ok: false, reason: 'aborted' }
+  }
+  h.proxyHandlers.reqUserResetPasswordWithEmail = async (_c, _a, _n, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    return { ok: false, reason: 'aborted' }
+  }
+  h.proxyHandlers.reqUserSilentLogin = async (_t, _a, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    return { ok: false, reason: 'aborted' }
+  }
+  h.storage.set('SavedSessionToken', 'saved-tok')
+  h.proxyHandlers.reqLoginBySessionToken = async (_t, _a, rpcOpts) => {
+    assert.equal(rpcOpts.silentErrorToast, true)
+    assert.equal(rpcOpts.isPersistent, true)
+    return { ok: false, reason: 'aborted' }
+  }
+  assert.deepEqual({ ...(await h.controller.completeAccount('alice01', 'pass123', 'pass123', 'Nick1', opts)) }, { ok: false, reason: 'aborted' })
+  assert.deepEqual({ ...(await h.controller.changePassword('oldpass1', 'newpass1', 'newpass1', opts)) }, { ok: false, reason: 'aborted' })
+  assert.deepEqual({ ...(await h.controller.resetPasswordWithEmail('123456', 'alice01', 'newpass1', 'newpass1', opts)) }, { ok: false, reason: 'aborted' })
+  assert.deepEqual({ ...(await h.controller.loginAsGuest(opts)) }, { ok: false, reason: 'aborted' })
+  assert.deepEqual({ ...(await h.controller.loginWithSavedSession(opts)) }, { ok: false, reason: 'aborted' })
+  assert.equal(h.controller.getSnapshot().lastErrorCode, null)
+  h.controller.resetForTest()
+})
+
+test('AuthController attemptAutoRelogin implements guest SessionToken -> SilentLogin dual-stage fallback safely', async () => {
+  const h = createAuthControllerHarness()
+  h.controller.init()
+
+  // 1. Missing activeSessionToken + guest silentLoginToken -> SilentLogin succeeds.
+  h.storage.set('SilentLoginToken', '$guest:1')
+  h.setSelfSilentLoginToken('$guest:1')
+  h.setSelfAccount(null)
+  const silentCalls = []
+  h.proxyHandlers.reqUserSilentLogin = async (tok, isAuto, rpcOpts) => {
+    silentCalls.push({ tok, isAuto, rpcOpts })
+    h.setLoggedIn(true)
+    h.setActiveSession('guest-new-sess', 9000, false)
+    return { ok: true, data: {} }
+  }
+  assert.equal(await h.controller.attemptAutoRelogin(), 'succeeded')
+  assert.equal(silentCalls.length, 1)
+  assert.equal(silentCalls[0].tok, '$guest:1')
+  assert.equal(silentCalls[0].isAuto, true)
+  assert.equal(silentCalls[0].rpcOpts.silentErrorToast, true)
+  assert.equal(h.controller.getSnapshot().phase, 'authenticated')
+
+  // 2. Expired activeSessionToken -> stage 1 invalidToken -> stage 2 SilentLogin succeeds.
+  h.setLoggedIn(false)
+  h.setActiveSession('guest-expired-sess', 100, false)
+  h.setSelfSilentLoginToken('$guest:1')
+  h.proxyHandlers.reqLoginBySessionToken = async () => ({
+    ok: false,
+    reason: 'serverError',
+    errorCode: h.errorCodes.ExeUserLoginBySessionToken_0002,
+  })
+  silentCalls.length = 0
+  assert.equal(await h.controller.attemptAutoRelogin(), 'succeeded')
+  assert.equal(silentCalls.length, 1)
+  assert.equal(h.getActiveSession().token, 'guest-new-sess')
+
+  // 3. Stage 2 invalid/bound/banned codes clear both storage and memory silentLoginToken and return invalidToken.
+  for (const badCode of [
+    h.errorCodes.ExeUserSilentLogin_0001,
+    h.errorCodes.ExeUserSilentLogin_0002,
+    h.errorCodes.ExeUserSilentLogin_0003,
+    h.errorCodes.GrainUser_ExeUserSilentLogin_0000,
+    h.errorCodes.GrainUser_ExeUserSilentLogin_0001,
+    h.errorCodes.GrainUser_ExeUserSilentLogin_0002,
+  ]) {
+    h.setLoggedIn(false)
+    h.setActiveSession(null, null, false)
+    h.storage.set('SilentLoginToken', '$guest:bad')
+    h.setSelfSilentLoginToken('$guest:bad')
+    h.setSelfAccount(null)
+    h.proxyHandlers.reqUserSilentLogin = async tok => {
+      assert.equal(tok, '$guest:bad')
+      return { ok: false, reason: 'serverError', errorCode: badCode }
+    }
+    assert.equal(await h.controller.attemptAutoRelogin(), 'invalidToken', `badCode=${badCode}`)
+    assert.equal(h.storage.has('SilentLoginToken'), false, `storage cleared for ${badCode}`)
+    assert.equal(h.getSelfSilentToken(), null, `memory cleared for ${badCode}`)
+    assert.equal(h.controller.getSnapshot().phase, 'idle')
+    assert.equal(h.controller.getSnapshot().lastErrorCode, badCode)
+  }
+
+  // 4. Stage 2 transient failure preserves silentLoginToken and returns transientFailure.
+  for (const transientRes of [
+    { ok: false, reason: 'disconnected' },
+    { ok: false, reason: 'serverError', errorCode: h.errorCodes.Common_RequestTooFrequent_0000 },
+    { ok: false, reason: 'serverError', errorCode: h.errorCodes.ExeUserSilentLogin_0000 },
+  ]) {
+    h.setLoggedIn(false)
+    h.storage.set('SilentLoginToken', '$guest:keep')
+    h.setSelfSilentLoginToken('$guest:keep')
+    h.setSelfAccount(null)
+    h.proxyHandlers.reqUserSilentLogin = async () => transientRes
+    assert.equal(await h.controller.attemptAutoRelogin(), 'transientFailure')
+    assert.equal(h.storage.get('SilentLoginToken'), '$guest:keep')
+    assert.equal(h.getSelfSilentToken(), '$guest:keep')
+  }
+
+  // 5. Stage 1 transient failure on guest must NOT fall back to SilentLogin.
+  h.setLoggedIn(false)
+  h.setActiveSession('guest-live-sess', 5000, false)
+  h.setSelfSilentLoginToken('$guest:keep')
+  let didCallSilent = false
+  h.proxyHandlers.reqLoginBySessionToken = async () => ({
+    ok: false,
+    reason: 'serverError',
+    errorCode: h.errorCodes.Common_RequestTooFrequent_0000,
+  })
+  h.proxyHandlers.reqUserSilentLogin = async () => {
+    didCallSilent = true
+    return { ok: true, data: {} }
+  }
+  assert.equal(await h.controller.attemptAutoRelogin(), 'transientFailure')
+  assert.equal(didCallSilent, false)
+  assert.equal(h.getActiveSession().token, 'guest-live-sess')
+
+  // 6. Formal account (selfAccount != null) NEVER triggers SilentLogin even if stale silentLoginToken exists.
+  h.setLoggedIn(false)
+  h.setActiveSession(null, null, false)
+  h.setSelfAccount('alice01')
+  h.setSelfSilentLoginToken('$stale:guest')
+  didCallSilent = false
+  assert.equal(await h.controller.attemptAutoRelogin(), 'skipped')
+  assert.equal(didCallSilent, false)
+
+  h.setActiveSession('formal-expired', 100, true)
+  h.proxyHandlers.reqLoginBySessionToken = async () => ({
+    ok: false,
+    reason: 'serverError',
+    errorCode: h.errorCodes.ExeUserLoginBySessionToken_0002,
+  })
+  assert.equal(await h.controller.attemptAutoRelogin(), 'invalidToken')
+  assert.equal(didCallSilent, false)
+  assert.equal(h.getSelfSilentToken(), '$stale:guest')
 
   h.controller.resetForTest()
 })

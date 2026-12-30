@@ -1,5 +1,6 @@
 import {
     AppSessions_DomainReadModelRegistry,
+    type AppSessions_NetworkStore,
     AuxiliaryTypes_CachedDataAccessor,
     AuxiliaryTypes_ReadResource,
     GameConfigs_GameConfig,
@@ -14,12 +15,29 @@ import {
 } from "../internal.ts";
 import { FullConfig } from "../proto/schema/CommonProto/Config/FullConfig.ts";
 
+export const CLIENT_PROTOCOL_VERSION = 1;
+
 export interface HttpBootstrapInfo {
     readonly schemaVersion       : number;
     readonly serverVersion       : string;
     readonly latestConfigVersion : string;
     readonly serverTimestamp     : number;
     readonly configHashes        : Readonly<Record<string, string>>;
+    readonly minClientVersion    : string;
+    readonly protocolVersion     : number | null;
+}
+
+export interface ClientCompatibilityResult {
+    readonly status                   : AppSessions_NetworkStore.ClientCompatibilityStatus;
+    readonly reason                   : AppSessions_NetworkStore.ClientCompatibilityReason;
+    readonly requiredMinClientVersion : string | null;
+    readonly serverProtocolVersion    : number | null;
+}
+
+export interface FetchHttpBootstrapOptions {
+    readonly timeoutMs?     : number;
+    readonly forceRefresh?  : boolean;
+    readonly minIntervalMs? : number;
 }
 
 export interface GameConfigsRuntimeAdapter {
@@ -29,6 +47,7 @@ export interface GameConfigsRuntimeAdapter {
     readonly writeLocalConfig  : (version: string, data: LocalData_Storage.CachedGameConfigData) => Promise<void>;
     readonly updateServerClock : (timestamp: number) => void;
     readonly getLatestViaWs    : () => ReturnType<typeof GameConfigs_Gateway.reqCommonLatestConfigVersion>;
+    readonly now               : () => number;
 }
 
 const BOOTSTRAP_ENDPOINT_PATH  = "/api/bootstrap";
@@ -37,6 +56,7 @@ const CONFIG_ENDPOINT_SUFFIX   = ".bin";
 const BOOTSTRAP_TIMEOUT_MS     = 5_000;
 const CONFIG_FETCH_TIMEOUT_MS  = 10_000;
 const HASH_QUERY_PREFIX_LENGTH = 12;
+const CLIENT_VERSION_REGEX     = /^(\d+)\.(\d+)\.(\d+)$/;
 
 const _defaultRuntimeAdapter: GameConfigsRuntimeAdapter = {
     getServerUrl : () => Networks_Manager.getServerUrl(),
@@ -50,15 +70,17 @@ const _defaultRuntimeAdapter: GameConfigsRuntimeAdapter = {
     writeLocalConfig  : (version, data) => LocalData_Storage.StoreGameConfig.setData(version, data),
     updateServerClock : timestamp => Timer_TimerModel.checkAndUpdateServerTimestamp(timestamp),
     getLatestViaWs    : () => GameConfigs_Gateway.reqCommonLatestConfigVersion(),
+    now               : () => Date.now(),
 };
 
-const _configHashes           = new Map<string, string>();
-const _configSha256ByInstance = new WeakMap<GameConfigs_GameConfig.GameConfig, string>();
-const _activeFetchCleanups    = new Set<() => void>();
-let _bootstrapInfo            : HttpBootstrapInfo | null = null;
-let _bootstrapInFlight        : Promise<HttpBootstrapInfo | null> | null = null;
-let _bootstrapGeneration      = 0;
-let _runtimeAdapter           : GameConfigsRuntimeAdapter = _defaultRuntimeAdapter;
+const _configHashes                = new Map<string, string>();
+const _configSha256ByInstance      = new WeakMap<GameConfigs_GameConfig.GameConfig, string>();
+const _activeFetchCleanups         = new Set<() => void>();
+let _bootstrapInfo                 : HttpBootstrapInfo | null = null;
+let _bootstrapInFlight             : Promise<HttpBootstrapInfo | null> | null = null;
+let _lastBootstrapFetchCompletedAtMs : number | null = null;
+let _bootstrapGeneration           = 0;
+let _runtimeAdapter                : GameConfigsRuntimeAdapter = _defaultRuntimeAdapter;
 
 function _safeGetServerUrl(): string | null | undefined {
     try {
@@ -199,19 +221,56 @@ function _parseHttpBootstrapPayload(raw: unknown): HttpBootstrapInfo | null {
         normalizedHashes[key] = value.trim().toLowerCase();
     }
 
+    let minClientVersion = "";
+    if (obj.minClientVersion !== undefined) {
+        if (typeof obj.minClientVersion !== "string") {
+            return null;
+        }
+        minClientVersion = obj.minClientVersion.trim();
+    }
+
+    let protocolVersion: number | null = null;
+    if (obj.protocolVersion !== undefined) {
+        if (
+            (typeof obj.protocolVersion !== "number")
+            || (!Number.isSafeInteger(obj.protocolVersion))
+            || (obj.protocolVersion <= 0)
+        ) {
+            return null;
+        }
+        protocolVersion = obj.protocolVersion;
+    }
+
     return Object.freeze({
         schemaVersion       : 1,
         serverVersion       : obj.serverVersion,
         latestConfigVersion : obj.latestConfigVersion.trim(),
         serverTimestamp     : obj.serverTimestamp,
         configHashes        : Object.freeze(normalizedHashes),
+        minClientVersion    : minClientVersion,
+        protocolVersion     : protocolVersion,
     });
+}
+
+function _parseClientVersionSegments(value: string): readonly [number, number, number] | null {
+    const match = CLIENT_VERSION_REGEX.exec(value.trim());
+    if (match === null) {
+        return null;
+    }
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    const patch = Number(match[3]);
+    if ((!Number.isSafeInteger(major)) || (!Number.isSafeInteger(minor)) || (!Number.isSafeInteger(patch))) {
+        return null;
+    }
+    return [major, minor, patch];
 }
 
 function _resetBootstrapState(): void {
     ++_bootstrapGeneration;
-    _bootstrapInfo     = null;
-    _bootstrapInFlight = null;
+    _bootstrapInfo                   = null;
+    _bootstrapInFlight               = null;
+    _lastBootstrapFetchCompletedAtMs = null;
     _configHashes.clear();
     for (const cleanup of Array.from(_activeFetchCleanups)) {
         cleanup();
@@ -350,9 +409,87 @@ export function init(): void {
     // nothing to do.
 }
 
-export function fetchHttpBootstrap(options?: { readonly timeoutMs?: number }): Promise<HttpBootstrapInfo | null> {
+export function compareClientVersion(current: string, required: string): -1 | 0 | 1 | null {
+    const currentSegments  = _parseClientVersionSegments(current);
+    const requiredSegments = _parseClientVersionSegments(required);
+    if ((currentSegments === null) || (requiredSegments === null)) {
+        return null;
+    }
+    for (let i = 0; i < 3; ++i) {
+        if (currentSegments[i] < requiredSegments[i]) {
+            return -1;
+        }
+        if (currentSegments[i] > requiredSegments[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+export function evaluateBootstrapCompatibility(
+    bootstrapInfo        : HttpBootstrapInfo | null,
+    currentClientVersion : string,
+): ClientCompatibilityResult {
+    if (bootstrapInfo == null) {
+        return Object.freeze({
+            status                   : "ok",
+            reason                   : "none",
+            requiredMinClientVersion : null,
+            serverProtocolVersion    : null,
+        });
+    }
+
+    const requiredMinClientVersion = bootstrapInfo.minClientVersion.length > 0
+        ? bootstrapInfo.minClientVersion
+        : null;
+    const serverProtocolVersion    = bootstrapInfo.protocolVersion;
+
+    if ((serverProtocolVersion != null) && (serverProtocolVersion !== CLIENT_PROTOCOL_VERSION)) {
+        return Object.freeze({
+            status                   : "updateRecommended",
+            reason                   : "protocolVersionMismatch",
+            requiredMinClientVersion : requiredMinClientVersion,
+            serverProtocolVersion    : serverProtocolVersion,
+        });
+    }
+
+    if (
+        (currentClientVersion !== "DEVELOP")
+        && (requiredMinClientVersion != null)
+        && (compareClientVersion(currentClientVersion, requiredMinClientVersion) === -1)
+    ) {
+        return Object.freeze({
+            status                   : "updateRecommended",
+            reason                   : "minClientVersion",
+            requiredMinClientVersion : requiredMinClientVersion,
+            serverProtocolVersion    : serverProtocolVersion,
+        });
+    }
+
+    return Object.freeze({
+        status                   : "ok",
+        reason                   : "none",
+        requiredMinClientVersion : requiredMinClientVersion,
+        serverProtocolVersion    : serverProtocolVersion,
+    });
+}
+
+export function fetchHttpBootstrap(options?: FetchHttpBootstrapOptions): Promise<HttpBootstrapInfo | null> {
     if (_bootstrapInFlight != null) {
         return _bootstrapInFlight;
+    }
+
+    const minIntervalMs = options?.minIntervalMs ?? 0;
+    if (
+        (options?.forceRefresh !== true)
+        && (minIntervalMs > 0)
+        && (_bootstrapInfo != null)
+        && (_lastBootstrapFetchCompletedAtMs != null)
+    ) {
+        const elapsed = _runtimeAdapter.now() - _lastBootstrapFetchCompletedAtMs;
+        if ((elapsed >= 0) && (elapsed < minIntervalMs)) {
+            return Promise.resolve(_bootstrapInfo);
+        }
     }
 
     const url = Urls_Utils.deriveServerHttpUrl(_safeGetServerUrl(), BOOTSTRAP_ENDPOINT_PATH);
@@ -383,12 +520,32 @@ export function fetchHttpBootstrap(options?: { readonly timeoutMs?: number }): P
                 return null;
             }
 
-            _bootstrapInfo = info;
+            const changedCachedVersions: string[] = [];
+            for (const [version, nextSha256] of Object.entries(info.configHashes)) {
+                if (!_gameConfigController.hasKey(version)) {
+                    continue;
+                }
+                const loadedData  = _gameConfigController.resource.getSnapshot(version).data;
+                const loadedHash  = loadedData != null ? (_configSha256ByInstance.get(loadedData) ?? null) : null;
+                const priorHash   = _configHashes.get(version) ?? null;
+                if (
+                    ((loadedHash != null) && (loadedHash.length > 0) && (loadedHash !== nextSha256))
+                    || ((priorHash != null) && (priorHash !== nextSha256))
+                ) {
+                    changedCachedVersions.push(version);
+                }
+            }
+
+            _bootstrapInfo                   = info;
+            _lastBootstrapFetchCompletedAtMs = _runtimeAdapter.now();
             _configHashes.clear();
             for (const [version, sha256] of Object.entries(info.configHashes)) {
                 _configHashes.set(version, sha256);
             }
             setLatestConfigVersion(info.latestConfigVersion);
+            for (const version of changedCachedVersions) {
+                GameConfigResource.invalidate(version, { clearData : true, refetch : false });
+            }
             try {
                 _runtimeAdapter.updateServerClock(info.serverTimestamp);
             } catch (error) {

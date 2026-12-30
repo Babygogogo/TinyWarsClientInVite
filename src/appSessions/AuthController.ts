@@ -13,6 +13,7 @@ import {
     Users_Proxy,
     Users_Utils,
     Utils_ServerErrorCode,
+    type Networks_Manager,
     type Notifications_Types,
 } from "../internal.ts";
 import { S as UserLogoutResponse } from "../proto/schema/CommonProto/NetMessage/MsgUserLogout/S.ts";
@@ -32,11 +33,26 @@ export type AuthControllerSnapshot = Readonly<{
     revision        : number;
 }>;
 
+export type AuthActionField =
+    | "account"
+    | "password"
+    | "confirmPassword"
+    | "oldPassword"
+    | "newPassword"
+    | "nickname"
+    | "verificationCode";
+
+export type AuthActionOptions = {
+    readonly silentToast? : boolean;
+    readonly signal?      : AbortSignal;
+};
+
 export type AuthActionResult =
     | { readonly ok: true }
     | {
         readonly ok              : false;
-        readonly reason          : "validation" | "cooldown" | "noSavedSession" | "inFlight" | "serverError" | "network";
+        readonly reason          : "validation" | "cooldown" | "noSavedSession" | "inFlight" | "serverError" | "network" | "aborted";
+        readonly field?          : AuthActionField;
         readonly validationText? : string;
         readonly errorCode?      : Utils_ServerErrorCode.ServerErrorCode;
     };
@@ -56,6 +72,15 @@ const _INVALID_SESSION_ERROR_CODES = new Set<Utils_ServerErrorCode.ServerErrorCo
     Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0000,
     Utils_ServerErrorCode.ServerErrorCode.ExeUserLoginBySessionToken_0002,
     Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserLoginBySessionToken_0000,
+]);
+
+const _INVALID_SILENT_LOGIN_ERROR_CODES = new Set<Utils_ServerErrorCode.ServerErrorCode>([
+    Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0001,
+    Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0002,
+    Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0003,
+    Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0000,
+    Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0001,
+    Utils_ServerErrorCode.ServerErrorCode.GrainUser_ExeUserSilentLogin_0002,
 ]);
 
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
@@ -128,11 +153,32 @@ function _checkIsInvalidSessionError(errorCode: Utils_ServerErrorCode.ServerErro
     return _INVALID_SESSION_ERROR_CODES.has(errorCode);
 }
 
-function _failValidation(text: string): AuthActionResult {
-    UiBridges_AppUiBridge.showToast(text);
+function _checkIsInvalidSilentLoginError(errorCode: Utils_ServerErrorCode.ServerErrorCode): boolean {
+    return _INVALID_SILENT_LOGIN_ERROR_CODES.has(errorCode);
+}
+
+function _toRpcOptions(options?: AuthActionOptions): Networks_Manager.RpcRequestOptions | undefined {
+    if (options == null) {
+        return undefined;
+    }
+    return {
+        silentErrorToast : options.silentToast,
+        signal           : options.signal,
+    };
+}
+
+function _failValidation(
+    text     : string,
+    field    : AuthActionField,
+    options? : AuthActionOptions,
+): AuthActionResult {
+    if (options?.silentToast !== true) {
+        UiBridges_AppUiBridge.showToast(text);
+    }
     return {
         ok             : false,
         reason         : "validation",
+        field          : field,
         validationText : text,
     };
 }
@@ -142,24 +188,25 @@ function _validateAccountPasswordNickname(
     rawPassword     : string,
     confirmPassword : string,
     nickname        : string,
+    options?        : AuthActionOptions,
 ): AuthActionResult | null {
     if (!Users_Utils.checkIsAccountValid(account)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0001));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0001), "account", options);
     }
-    if (account.toLocaleLowerCase().indexOf("guest_") === 0) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0367));
+    if (Users_Utils.checkIsGuestUserAccountOrNickname(account)) {
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0367), "account", options);
     }
     if (!Users_Utils.checkIsPasswordValid(rawPassword)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003), "password", options);
     }
     if (rawPassword !== confirmPassword) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147), "confirmPassword", options);
     }
     if (!Users_Utils.checkIsNicknameValid(nickname)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0002));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0002), "nickname", options);
     }
-    if (nickname.toLocaleLowerCase().indexOf("guest_") === 0) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0368));
+    if (Users_Utils.checkIsGuestUserAccountOrNickname(nickname)) {
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0368), "nickname", options);
     }
     return null;
 }
@@ -212,12 +259,13 @@ export async function loginWithPassword(
     account          : string,
     rawPassword      : string,
     rememberSession? : boolean,
+    options?         : AuthActionOptions,
 ): Promise<AuthActionResult> {
     if (!Users_Utils.checkIsAccountValid(account)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0001));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0001), "account", options);
     }
     if (!Users_Utils.checkIsLoginPasswordInputValid(rawPassword)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003), "password", options);
     }
 
     const effectiveRemember = rememberSession ?? LocalData_Storage.getIsRememberSession();
@@ -229,7 +277,7 @@ export async function loginWithPassword(
     Users_Model.setSelfAccount(account);
     _syncSnapshot({ phase : "submitting", lastErrorCode : null });
 
-    const res = await Users_Proxy.reqLogin(account, rawPassword, effectiveRemember, false);
+    const res = await Users_Proxy.reqLogin(account, rawPassword, effectiveRemember, false, _toRpcOptions(options));
     if (res.ok) {
         LocalData_Storage.setAccount(account);
         const token = res.data.getSessionToken?.();
@@ -244,6 +292,11 @@ export async function loginWithPassword(
         return { ok : true };
     }
 
+    if (res.reason === "aborted") {
+        _syncSnapshot({ phase : Users_Model.getIsLoggedIn() ? "authenticated" : "idle" });
+        return { ok : false, reason : "aborted" };
+    }
+
     if (res.reason === "serverError") {
         _syncSnapshot({
             phase         : Users_Model.getIsLoggedIn() ? "authenticated" : "idle",
@@ -256,7 +309,7 @@ export async function loginWithPassword(
     return { ok : false, reason : "network" };
 }
 
-export async function loginWithSavedSession(): Promise<AuthActionResult> {
+export async function loginWithSavedSession(options?: AuthActionOptions): Promise<AuthActionResult> {
     const token = LocalData_Storage.getSavedSessionToken();
     if (!token) {
         clearSavedSession();
@@ -270,13 +323,21 @@ export async function loginWithSavedSession(): Promise<AuthActionResult> {
     }
     _syncSnapshot({ phase : "submitting", lastErrorCode : null });
 
-    const res = await Users_Proxy.reqLoginBySessionToken(token, false, { isPersistent : true });
+    const res = await Users_Proxy.reqLoginBySessionToken(token, false, {
+        isPersistent : true,
+        ..._toRpcOptions(options),
+    });
     if (res.ok) {
         if (savedAccount) {
             LocalData_Storage.setAccount(savedAccount);
         }
         _syncSnapshot({ phase : "authenticated", lastErrorCode : null });
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        _syncSnapshot({ phase : Users_Model.getIsLoggedIn() ? "authenticated" : "idle" });
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -296,7 +357,7 @@ export async function loginWithSavedSession(): Promise<AuthActionResult> {
     return { ok : false, reason : "network" };
 }
 
-export async function loginAsGuest(): Promise<AuthActionResult> {
+export async function loginAsGuest(options?: AuthActionOptions): Promise<AuthActionResult> {
     Helpers_NoSleep.enable();
     const silentToken = LocalData_Storage.getSilentLoginToken();
     if (silentToken) {
@@ -304,10 +365,15 @@ export async function loginAsGuest(): Promise<AuthActionResult> {
     }
     _syncSnapshot({ phase : "submitting", lastErrorCode : null });
 
-    const res = await Users_Proxy.reqUserSilentLogin(silentToken, false);
+    const res = await Users_Proxy.reqUserSilentLogin(silentToken, false, _toRpcOptions(options));
     if (res.ok) {
         _syncSnapshot({ phase : "authenticated", lastErrorCode : null });
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        _syncSnapshot({ phase : Users_Model.getIsLoggedIn() ? "authenticated" : "idle" });
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -327,15 +393,20 @@ export async function registerAndLogin(
     rawPassword     : string,
     confirmPassword : string,
     nickname        : string,
+    options?        : AuthActionOptions,
 ): Promise<AuthActionResult> {
-    const validationError = _validateAccountPasswordNickname(account, rawPassword, confirmPassword, nickname);
+    const validationError = _validateAccountPasswordNickname(account, rawPassword, confirmPassword, nickname, options);
     if (validationError != null) {
         return validationError;
     }
 
     _syncSnapshot({ phase : "submitting", lastErrorCode : null });
-    const res = await Users_Proxy.reqUserRegister(account, rawPassword, nickname);
+    const res = await Users_Proxy.reqUserRegister(account, rawPassword, nickname, _toRpcOptions(options));
     if (!res.ok) {
+        if (res.reason === "aborted") {
+            _syncSnapshot({ phase : Users_Model.getIsLoggedIn() ? "authenticated" : "idle" });
+            return { ok : false, reason : "aborted" };
+        }
         if (res.reason === "serverError") {
             _syncSnapshot({ phase : "idle", lastErrorCode : res.errorCode });
             return { ok : false, reason : "serverError", errorCode : res.errorCode };
@@ -344,9 +415,11 @@ export async function registerAndLogin(
         return { ok : false, reason : "network" };
     }
 
-    UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0004));
+    if (options?.silentToast !== true) {
+        UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A0004));
+    }
     const registeredAccount = res.data.getAccount() || account;
-    return loginWithPassword(registeredAccount, rawPassword, getSnapshot().rememberSession);
+    return loginWithPassword(registeredAccount, rawPassword, getSnapshot().rememberSession, options);
 }
 
 export async function completeAccount(
@@ -354,16 +427,21 @@ export async function completeAccount(
     rawPassword     : string,
     confirmPassword : string,
     nickname        : string,
+    options?        : AuthActionOptions,
 ): Promise<AuthActionResult> {
-    const validationError = _validateAccountPasswordNickname(account, rawPassword, confirmPassword, nickname);
+    const validationError = _validateAccountPasswordNickname(account, rawPassword, confirmPassword, nickname, options);
     if (validationError != null) {
         return validationError;
     }
 
-    const res = await Users_Proxy.reqUserCompleteAccount(account, rawPassword, nickname);
+    const res = await Users_Proxy.reqUserCompleteAccount(account, rawPassword, nickname, _toRpcOptions(options));
     if (res.ok) {
         _syncSnapshot({ lastErrorCode : null });
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -377,21 +455,26 @@ export async function changePassword(
     oldPassword     : string,
     newPassword     : string,
     confirmPassword : string,
+    options?        : AuthActionOptions,
 ): Promise<AuthActionResult> {
     if (!Users_Utils.checkIsLoginPasswordInputValid(oldPassword)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003), "oldPassword", options);
     }
     if (!Users_Utils.checkIsPasswordValid(newPassword)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003), "newPassword", options);
     }
     if (newPassword !== confirmPassword) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147), "confirmPassword", options);
     }
 
-    const res = await Users_Proxy.reqUserSetPassword(oldPassword, newPassword);
+    const res = await Users_Proxy.reqUserSetPassword(oldPassword, newPassword, _toRpcOptions(options));
     if (res.ok) {
         _syncSnapshot({ lastErrorCode : null });
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -401,32 +484,52 @@ export async function changePassword(
     return { ok : false, reason : "network" };
 }
 
-export async function requestPasswordResetCode(account: string): Promise<AuthActionResult> {
+export async function requestPasswordResetCode(
+    account  : string,
+    options? : AuthActionOptions,
+): Promise<AuthActionResult> {
     if (!Users_Utils.checkIsAccountValid(account)) {
-        return _failValidation(Lang_Utils.getFormattedText(
-            Lang_TextType.TextType.F0091,
-            Lang_Utils.getText(Lang_TextType.TextType.B0170),
-        ));
+        return _failValidation(
+            Lang_Utils.getFormattedText(
+                Lang_TextType.TextType.F0091,
+                Lang_Utils.getText(Lang_TextType.TextType.B0170),
+            ),
+            "account",
+            options,
+        );
     }
 
     const cd = Emails_Constants.Common.VerificationCodeRefreshInterval
         - (Timer_TimerModel.getServerTimestamp() - _lastPasswordResetCodeRequestTimestamp);
     if (cd >= 0) {
         const text = Lang_Utils.getFormattedText(Lang_TextType.TextType.F0204, cd);
-        UiBridges_AppUiBridge.showToast(text);
+        if (options?.silentToast !== true) {
+            UiBridges_AppUiBridge.showToast(text);
+        }
         return {
             ok             : false,
             reason         : "cooldown",
+            field          : "account",
             validationText : text,
         };
     }
 
-    UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0867);
-    const res = await Users_Proxy.reqUserRequestPasswordVerificationCode(account);
+    if (options?.signal?.aborted === true) {
+        return { ok : false, reason : "aborted" };
+    }
+
+    if (options?.silentToast !== true) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0867);
+    }
+    const res = await Users_Proxy.reqUserRequestPasswordVerificationCode(account, _toRpcOptions(options));
     if (res.ok) {
         _lastPasswordResetCodeRequestTimestamp = (res.data.getEndTimestamp() ?? 0)
             - Emails_Constants.Common.VerificationCodeExpiration;
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -440,30 +543,43 @@ export async function resetPasswordWithEmail(
     account         : string,
     newPassword     : string,
     confirmPassword : string,
+    options?        : AuthActionOptions,
 ): Promise<AuthActionResult> {
     if (code.length !== Emails_Constants.Common.VerificationCodeLength) {
-        return _failValidation(Lang_Utils.getFormattedText(
-            Lang_TextType.TextType.F0091,
-            Lang_Utils.getText(Lang_TextType.TextType.B1334),
-        ));
+        return _failValidation(
+            Lang_Utils.getFormattedText(
+                Lang_TextType.TextType.F0091,
+                Lang_Utils.getText(Lang_TextType.TextType.B1334),
+            ),
+            "verificationCode",
+            options,
+        );
     }
     if (!Users_Utils.checkIsAccountValid(account)) {
-        return _failValidation(Lang_Utils.getFormattedText(
-            Lang_TextType.TextType.F0091,
-            Lang_Utils.getText(Lang_TextType.TextType.B0170),
-        ));
+        return _failValidation(
+            Lang_Utils.getFormattedText(
+                Lang_TextType.TextType.F0091,
+                Lang_Utils.getText(Lang_TextType.TextType.B0170),
+            ),
+            "account",
+            options,
+        );
     }
     if (!Users_Utils.checkIsPasswordValid(newPassword)) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0003), "newPassword", options);
     }
     if (newPassword !== confirmPassword) {
-        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147));
+        return _failValidation(Lang_Utils.getText(Lang_TextType.TextType.A0147), "confirmPassword", options);
     }
 
-    const res = await Users_Proxy.reqUserResetPasswordWithEmail(code, account, newPassword);
+    const res = await Users_Proxy.reqUserResetPasswordWithEmail(code, account, newPassword, _toRpcOptions(options));
     if (res.ok) {
         clearSavedSession();
         return { ok : true };
+    }
+
+    if (res.reason === "aborted") {
+        return { ok : false, reason : "aborted" };
     }
 
     if (res.reason === "serverError") {
@@ -504,8 +620,10 @@ export async function attemptAutoRelogin(): Promise<AutoReloginResult> {
         return "skipped";
     }
 
-    const activeToken = Users_Model.getActiveSessionToken();
-    if (!activeToken) {
+    const activeToken            = Users_Model.getActiveSessionToken();
+    const initialSilentToken     = Users_Model.getSelfSilentLoginToken();
+    const initialIsFormalAccount = Users_Model.getSelfAccount() != null;
+    if ((!activeToken) && ((!initialSilentToken) || initialIsFormalAccount)) {
         return "skipped";
     }
 
@@ -514,30 +632,70 @@ export async function attemptAutoRelogin(): Promise<AutoReloginResult> {
     _syncSnapshot({ phase : "reconnecting" });
 
     try {
-        const res = await Users_Proxy.reqLoginBySessionToken(activeToken, true, {
+        let firstStageInvalidToken = false;
+        let firstStageErrorCode: Utils_ServerErrorCode.ServerErrorCode | null = null;
+
+        if (activeToken) {
+            const res = await Users_Proxy.reqLoginBySessionToken(activeToken, true, {
+                silentErrorToast : true,
+                isPersistent     : isPersistent,
+            });
+            if (res.ok) {
+                _isAutoRelogging = false;
+                _syncSnapshot({ phase : "authenticated", lastErrorCode : null });
+                return "succeeded";
+            }
+
+            if ((res.reason === "serverError") && _checkIsInvalidSessionError(res.errorCode)) {
+                if (isPersistent || (LocalData_Storage.getSavedSessionToken() === activeToken)) {
+                    LocalData_Storage.clearSavedSessionToken();
+                    LocalData_Storage.clearSavedSessionAccount();
+                }
+                Users_Model.clearActiveSession();
+                firstStageInvalidToken = true;
+                firstStageErrorCode    = res.errorCode;
+            } else {
+                _isAutoRelogging = false;
+                _syncSnapshot({
+                    lastErrorCode : res.reason === "serverError" ? res.errorCode : null,
+                });
+                return "transientFailure";
+            }
+        }
+
+        const silentToken     = Users_Model.getSelfSilentLoginToken();
+        const isFormalAccount = Users_Model.getSelfAccount() != null;
+        if ((!silentToken) || isFormalAccount) {
+            _isAutoRelogging = false;
+            if (firstStageInvalidToken) {
+                _syncSnapshot({ phase : "idle", lastErrorCode : firstStageErrorCode });
+                return "invalidToken";
+            }
+            _syncSnapshot({ phase : Users_Model.getIsLoggedIn() ? "authenticated" : "idle" });
+            return "skipped";
+        }
+
+        const silentRes = await Users_Proxy.reqUserSilentLogin(silentToken, true, {
             silentErrorToast : true,
-            isPersistent     : isPersistent,
         });
-        if (res.ok) {
+        if (silentRes.ok) {
             _isAutoRelogging = false;
             _syncSnapshot({ phase : "authenticated", lastErrorCode : null });
             return "succeeded";
         }
 
-        if ((res.reason === "serverError") && _checkIsInvalidSessionError(res.errorCode)) {
-            if (isPersistent || (LocalData_Storage.getSavedSessionToken() === activeToken)) {
-                LocalData_Storage.clearSavedSessionToken();
-                LocalData_Storage.clearSavedSessionAccount();
-            }
+        if ((silentRes.reason === "serverError") && _checkIsInvalidSilentLoginError(silentRes.errorCode)) {
+            LocalData_Storage.clearSilentLoginToken();
+            Users_Model.setSelfSilentLoginToken(null);
             Users_Model.clearActiveSession();
             _isAutoRelogging = false;
-            _syncSnapshot({ phase : "idle", lastErrorCode : res.errorCode });
+            _syncSnapshot({ phase : "idle", lastErrorCode : silentRes.errorCode });
             return "invalidToken";
         }
 
         _isAutoRelogging = false;
         _syncSnapshot({
-            lastErrorCode : res.reason === "serverError" ? res.errorCode : null,
+            lastErrorCode : silentRes.reason === "serverError" ? silentRes.errorCode : null,
         });
         return "transientFailure";
     } finally {

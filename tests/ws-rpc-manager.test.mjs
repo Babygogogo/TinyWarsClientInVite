@@ -709,3 +709,126 @@ test('Networks_Manager.manualReconnect() respects connected guard, restores auto
   assert.equal(snap.healthProbeStatus, 'idle')
   assert.equal(snap.nextHealthProbeDelayMs, null)
 })
+
+function createTrackedAbortSignal() {
+  let aborted = false
+  let addCalls = 0
+  let removeCalls = 0
+  const listeners = new Set()
+  const signal = {
+    get aborted() {
+      return aborted
+    },
+    addEventListener(type, listener) {
+      if (type !== 'abort') return
+      ++addCalls
+      listeners.add(listener)
+    },
+    removeEventListener(type, listener) {
+      if (type !== 'abort') return
+      ++removeCalls
+      listeners.delete(listener)
+    },
+  }
+  return {
+    signal,
+    abort() {
+      if (aborted) return
+      aborted = true
+      for (const listener of [...listeners]) {
+        listeners.delete(listener)
+        listener({})
+      }
+    },
+    getStats: () => ({ addCalls, removeCalls, activeListeners: listeners.size }),
+  }
+}
+
+test('request() supports AbortSignal pre-abort, in-flight abort, late response suppression, and symmetric listener cleanup', async () => {
+  const timers = createManualTimers()
+  const env = await createRpcEnv({ timers })
+  const toasts = []
+  const pushes = []
+  env.manager.setFeedbackHandler({
+    onSendWhileDisconnected: () => toasts.push('offline'),
+    onServerError: code => toasts.push(code),
+  })
+  const unsub = env.manager.addPushListeners([
+    { msgCode: env.MessageCodes.MsgCommonHeartbeat, callback: data => pushes.push(data.getCounter()) },
+  ])
+
+  try {
+    // 1. Pre-aborted while disconnected: zero toast, zero timer, zero listeners.
+    const preOffline = createTrackedAbortSignal()
+    preOffline.abort()
+    const rPreOffline = await env.manager.request('MsgCommonHeartbeat', c => c.setCounter(1), { signal: preOffline.signal })
+    assert.deepEqual({ ...rPreOffline }, { ok: false, reason: 'aborted' })
+    assert.deepEqual(toasts, [])
+    assert.equal(timers.timeouts.size, 0)
+    assert.deepEqual(preOffline.getStats(), { addCalls: 0, removeCalls: 0, activeListeners: 0 })
+
+    // 2. Pre-aborted while connected: zero sent frame, zero timer, zero listeners.
+    const ws = env.openSocket()
+    const preOnline = createTrackedAbortSignal()
+    preOnline.abort()
+    const rPreOnline = await env.manager.request('MsgCommonHeartbeat', c => c.setCounter(2), { signal: preOnline.signal })
+    assert.deepEqual({ ...rPreOnline }, { ok: false, reason: 'aborted' })
+    assert.equal(ws.sent.length, 0)
+    assert.equal(timers.timeouts.size, 0)
+    assert.deepEqual(preOnline.getStats(), { addCalls: 0, removeCalls: 0, activeListeners: 0 })
+
+    // 3. In-flight abort: clears timeout timer, cleans up listener, ignores late MsgCommonError & normal response.
+    const inFlight = createTrackedAbortSignal()
+    const pAbort = env.manager.request('MsgCommonHeartbeat', c => c.setCounter(3), { timeoutMs: 2500, signal: inFlight.signal })
+    const abortReqId = readFrame(ws.sent.at(-1)).requestId
+    assert.equal(timers.timeouts.size, 1)
+    assert.deepEqual(inFlight.getStats(), { addCalls: 1, removeCalls: 0, activeListeners: 1 })
+    inFlight.abort()
+    assert.deepEqual({ ...(await pAbort) }, { ok: false, reason: 'aborted' })
+    assert.equal(timers.timeouts.size, 0)
+    assert.deepEqual(inFlight.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    ws.emit('message', { data: makeFrame(abortReqId, env.MessageContainer.fromJson({ MsgCommonError: { s: { errorCode: env.ServerErrorCode.NetService_Dispatch_0000 } } }).encode()) })
+    ws.emit('message', { data: makeFrame(abortReqId, env.MessageContainer.fromJson({ MsgCommonHeartbeat: { s: { counter: 3, timestamp: 123 } } }).encode()) })
+    assert.deepEqual(toasts, [])
+    assert.deepEqual(pushes, [])
+
+    // 4. Normal resolve cleans up abort listener symmetrically.
+    const normalSig = createTrackedAbortSignal()
+    const pNormal = env.manager.request('MsgCommonHeartbeat', c => c.setCounter(4), { timeoutMs: 3000, signal: normalSig.signal })
+    const normalReqId = readFrame(ws.sent.at(-1)).requestId
+    ws.emit('message', { data: makeFrame(normalReqId, env.MessageContainer.fromJson({ MsgCommonHeartbeat: { s: { counter: 4, timestamp: 456 } } }).encode()) })
+    assert.equal((await pNormal).ok, true)
+    assert.deepEqual(normalSig.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    // 5. Timeout cleans up abort listener symmetrically.
+    const timeoutSig = createTrackedAbortSignal()
+    const pTimeout = env.manager.request('MsgCommonHeartbeat', c => c.setCounter(5), { timeoutMs: 4000, signal: timeoutSig.signal })
+    assert.equal(timers.fireByDelay(4000), 1)
+    assert.deepEqual({ ...(await pTimeout) }, { ok: false, reason: 'timeout' })
+    assert.deepEqual(timeoutSig.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    // 6. Disconnect (init() reset) cleans up abort listener symmetrically.
+    const disconnectSig = createTrackedAbortSignal()
+    const pDisconnect = env.manager.request('MsgCommonHeartbeat', c => c.setCounter(6), { timeoutMs: 5000, signal: disconnectSig.signal })
+    env.manager.init()
+    assert.deepEqual({ ...(await pDisconnect) }, { ok: false, reason: 'disconnected' })
+    assert.deepEqual(disconnectSig.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+
+    // 7. sendFrame throw cleans up abort listener symmetrically.
+    const throwEnv = await createRpcEnv({
+      timers,
+      wsOptions: {
+        onSend: () => { throw new Error('send boom') },
+      },
+    })
+    throwEnv.openSocket()
+    const throwSig = createTrackedAbortSignal()
+    const rThrow = await throwEnv.manager.request('MsgCommonHeartbeat', c => c.setCounter(7), { timeoutMs: 6000, signal: throwSig.signal })
+    assert.deepEqual({ ...rThrow }, { ok: false, reason: 'disconnected' })
+    assert.deepEqual(throwSig.getStats(), { addCalls: 1, removeCalls: 1, activeListeners: 0 })
+    assert.equal(timers.timeouts.size, 0)
+  } finally {
+    unsub()
+  }
+})

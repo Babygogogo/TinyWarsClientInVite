@@ -50,7 +50,8 @@ export type RpcFailureReason =
     | "notConnected"
     | "disconnected"
     | "timeout"
-    | "protocolError";
+    | "protocolError"
+    | "aborted";
 
 export type RpcResult<T> =
     | { readonly ok: true; readonly data: T }
@@ -60,6 +61,7 @@ export type RpcResult<T> =
 export type RpcRequestOptions = {
     readonly timeoutMs?        : number;
     readonly silentErrorToast? : boolean;
+    readonly signal?           : AbortSignal;
 };
 
 type NetMessageData = NonNullable<ReturnType<MessageContainer["getMessageData"]>>;
@@ -121,6 +123,8 @@ type PendingRpcEntry = {
     readonly expectedMsgName  : string;
     readonly silentErrorToast : boolean;
     timeoutId                 : ReturnType<typeof setTimeout> | null;
+    cleanupAbortListener      : (() => void) | null;
+    settled                   : boolean;
     readonly resolve          : (result: RpcResult<unknown>) => void;
 };
 
@@ -253,6 +257,33 @@ function _notifyServerErrorIfNeeded(errorCode: Utils_ServerErrorCode.ServerError
     }
 }
 
+function _isSignalAborted(signal: AbortSignal | undefined): boolean {
+    return signal?.aborted === true;
+}
+
+function _cleanupPendingRpcEntry(entry: PendingRpcEntry): void {
+    if (entry.timeoutId != null) {
+        globalThis.clearTimeout(entry.timeoutId);
+        entry.timeoutId = null;
+    }
+    const cleanupAbortListener = entry.cleanupAbortListener;
+    if (cleanupAbortListener != null) {
+        entry.cleanupAbortListener = null;
+        cleanupAbortListener();
+    }
+}
+
+function _finalizePendingRpcEntry(requestId: number, entry: PendingRpcEntry, result: RpcResult<unknown>): void {
+    if (_pendingRpcMap.get(requestId) === entry) {
+        _pendingRpcMap.delete(requestId);
+    }
+    _cleanupPendingRpcEntry(entry);
+    if (!entry.settled) {
+        entry.settled = true;
+        entry.resolve(result);
+    }
+}
+
 function _settleAllPendingRpc(reason: "disconnected"): void {
     if (_pendingRpcMap.size === 0) {
         return;
@@ -261,16 +292,16 @@ function _settleAllPendingRpc(reason: "disconnected"): void {
     const pendingEntries = Array.from(_pendingRpcMap.values());
     _pendingRpcMap.clear();
     for (const entry of pendingEntries) {
-        if (entry.timeoutId != null) {
-            globalThis.clearTimeout(entry.timeoutId);
-            entry.timeoutId = null;
-        }
+        _cleanupPendingRpcEntry(entry);
     }
     for (const entry of pendingEntries) {
-        entry.resolve({
-            ok     : false,
-            reason : reason,
-        });
+        if (!entry.settled) {
+            entry.settled = true;
+            entry.resolve({
+                ok     : false,
+                reason : reason,
+            });
+        }
     }
 }
 
@@ -282,15 +313,12 @@ function _handleRpcResponse(requestId: number, container: MessageContainer): voi
     }
 
     _pendingRpcMap.delete(requestId);
-    if (entry.timeoutId != null) {
-        globalThis.clearTimeout(entry.timeoutId);
-        entry.timeoutId = null;
-    }
+    _cleanupPendingRpcEntry(entry);
 
     const msgData = container.getMessageData();
     if (msgData == null) {
         Logger.warn(`[NetManager] Empty messageData in RPC response for requestId=${requestId}.`);
-        entry.resolve({ ok : false, reason : "protocolError" });
+        _finalizePendingRpcEntry(requestId, entry, { ok : false, reason : "protocolError" });
         return;
     }
 
@@ -300,11 +328,11 @@ function _handleRpcResponse(requestId: number, container: MessageContainer): voi
         const errorCode = getResponseErrorCode(sData);
         if (!errorCode) {
             Logger.warn(`[NetManager] MsgCommonError without errorCode for requestId=${requestId}.`);
-            entry.resolve({ ok : false, reason : "protocolError" });
+            _finalizePendingRpcEntry(requestId, entry, { ok : false, reason : "protocolError" });
             return;
         }
         _notifyServerErrorIfNeeded(errorCode, entry.silentErrorToast);
-        entry.resolve({
+        _finalizePendingRpcEntry(requestId, entry, {
             ok        : false,
             reason    : "serverError",
             errorCode : errorCode,
@@ -314,14 +342,14 @@ function _handleRpcResponse(requestId: number, container: MessageContainer): voi
 
     if ((msgName !== entry.expectedMsgName) || (sData == null)) {
         Logger.warn(`[NetManager] Protocol mismatch for requestId=${requestId}: expected ${entry.expectedMsgName}, got ${msgName} (sData=${sData != null}).`);
-        entry.resolve({ ok : false, reason : "protocolError" });
+        _finalizePendingRpcEntry(requestId, entry, { ok : false, reason : "protocolError" });
         return;
     }
 
     const errorCode = getResponseErrorCode(sData);
     if (errorCode) {
         _notifyServerErrorIfNeeded(errorCode, entry.silentErrorToast);
-        entry.resolve({
+        _finalizePendingRpcEntry(requestId, entry, {
             ok        : false,
             reason    : "serverError",
             errorCode : errorCode,
@@ -330,7 +358,7 @@ function _handleRpcResponse(requestId: number, container: MessageContainer): voi
         return;
     }
 
-    entry.resolve({
+    _finalizePendingRpcEntry(requestId, entry, {
         ok   : true,
         data : sData,
     });
@@ -377,6 +405,14 @@ export function request<K extends keyof RequestMapping>(
     buildC   : RequestMapping[K] | ((c: RequestMapping[K]) => void),
     options? : RpcRequestOptions,
 ): Promise<RpcResult<ResponseMapping[K]>> {
+    const signal = options?.signal;
+    if (_isSignalAborted(signal)) {
+        return Promise.resolve({
+            ok     : false,
+            reason : "aborted",
+        });
+    }
+
     const connection = _webSocketConnection;
     if ((!connection) || (!connection.isConnected)) {
         _feedbackHandler?.onSendWhileDisconnected?.();
@@ -414,28 +450,52 @@ export function request<K extends keyof RequestMapping>(
         });
     }
 
+    if (_isSignalAborted(signal)) {
+        return Promise.resolve({
+            ok     : false,
+            reason : "aborted",
+        });
+    }
+
     const requestId        = _allocateRequestId();
     const timeoutMs        = options?.timeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
     const silentErrorToast = options?.silentErrorToast === true;
 
     return new Promise<RpcResult<ResponseMapping[K]>>(resolve => {
         const entry: PendingRpcEntry = {
-            expectedMsgName  : msgName,
-            silentErrorToast : silentErrorToast,
-            timeoutId        : null,
-            resolve          : result => resolve(result as RpcResult<ResponseMapping[K]>),
+            expectedMsgName      : msgName,
+            silentErrorToast     : silentErrorToast,
+            timeoutId            : null,
+            cleanupAbortListener : null,
+            settled              : false,
+            resolve              : result => resolve(result as RpcResult<ResponseMapping[K]>),
         };
         entry.timeoutId = globalThis.setTimeout(() => {
             if (_pendingRpcMap.get(requestId) !== entry) {
                 return;
             }
-            _pendingRpcMap.delete(requestId);
-            entry.timeoutId = null;
-            entry.resolve({
+            _finalizePendingRpcEntry(requestId, entry, {
                 ok     : false,
                 reason : "timeout",
             });
         }, timeoutMs);
+        if ((signal != null) && (typeof signal.addEventListener === "function")) {
+            const onAbort = (): void => {
+                if (_pendingRpcMap.get(requestId) !== entry) {
+                    return;
+                }
+                _finalizePendingRpcEntry(requestId, entry, {
+                    ok     : false,
+                    reason : "aborted",
+                });
+            };
+            entry.cleanupAbortListener = () => {
+                if (typeof signal.removeEventListener === "function") {
+                    signal.removeEventListener("abort", onAbort);
+                }
+            };
+            signal.addEventListener("abort", onAbort, { once : true });
+        }
         _pendingRpcMap.set(requestId, entry);
 
         if (Logger.isLogEnabled()) {
@@ -455,14 +515,7 @@ export function request<K extends keyof RequestMapping>(
             connection.sendFrame(requestId, encodedData);
         } catch (error) {
             Logger.warn(`[NetManager] Failed to send RPC frame for ${msgName} (requestId=${requestId}):`, error);
-            if (_pendingRpcMap.get(requestId) === entry) {
-                _pendingRpcMap.delete(requestId);
-            }
-            if (entry.timeoutId != null) {
-                globalThis.clearTimeout(entry.timeoutId);
-                entry.timeoutId = null;
-            }
-            entry.resolve({
+            _finalizePendingRpcEntry(requestId, entry, {
                 ok     : false,
                 reason : "disconnected",
             });

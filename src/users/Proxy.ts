@@ -39,13 +39,14 @@ export async function reqLogin(
     rawPassword         : string,
     isPersistentSession : boolean,
     isAutoRelogin       = false,
+    options?            : Networks_Manager.RpcRequestOptions,
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLogin"]>> {
     const res = await Networks_Manager.request("MsgUserLogin", c => {
         c.setAccount(account);
         c.setPassword(rawPassword);
         c.setIsPersistentSession(isPersistentSession);
         c.setIsAutoRelogin(isAutoRelogin);
-    });
+    }, options);
     if (res.ok) {
         Users_Model.updateOnMsgUserLogin(res.data, isPersistentSession);
         Notifications_Dispatcher.dispatch("MsgUserLogin", { msg : res.data });
@@ -58,14 +59,18 @@ export async function reqLogin(
 export async function reqLoginBySessionToken(
     sessionToken  : string,
     isAutoRelogin : boolean,
-    options?      : { readonly silentErrorToast?: boolean; readonly isPersistent?: boolean },
+    options?      : Networks_Manager.RpcRequestOptions & { readonly isPersistent?: boolean },
 ): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserLoginBySessionToken"]>> {
     const res = await Networks_Manager.request("MsgUserLoginBySessionToken", c => {
         c.setSessionToken(sessionToken);
         c.setIsAutoRelogin(isAutoRelogin);
-    }, {
-        silentErrorToast : options?.silentErrorToast,
-    });
+    }, options == null
+        ? undefined
+        : {
+            timeoutMs        : options.timeoutMs,
+            silentErrorToast : options.silentErrorToast,
+            signal           : options.signal,
+        });
     if (res.ok) {
         Users_Model.updateOnMsgUserLoginBySessionToken(res.data, sessionToken, options?.isPersistent);
         const compatibleMsg = new UserLoginResponse();
@@ -84,11 +89,15 @@ export async function reqLoginBySessionToken(
     return res;
 }
 
-export async function reqUserSilentLogin(silentToken: string | null, isAutoRelogin: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSilentLogin"]>> {
+export async function reqUserSilentLogin(
+    silentToken   : string | null,
+    isAutoRelogin : boolean,
+    options?      : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSilentLogin"]>> {
     const res = await Networks_Manager.request("MsgUserSilentLogin", c => {
         c.setSilentToken(silentToken);
         c.setIsAutoRelogin(isAutoRelogin);
-    });
+    }, options);
     if (res.ok) {
         Users_Model.updateOnMsgUserSilentLogin(res.data);
         Notifications_Dispatcher.dispatch("MsgUserSilentLogin", { msg : res.data });
@@ -105,18 +114,26 @@ export async function reqUserSilentLogin(silentToken: string | null, isAutoRelog
             Users_Model.setSelfSilentLoginToken(null);
         }
         if (res.data != null) {
+            if (res.data.getIsAutoRelogin() == null) {
+                res.data.setIsAutoRelogin(isAutoRelogin);
+            }
             Notifications_Dispatcher.dispatch("MsgUserSilentLoginFailed", { msg : res.data });
         }
     }
     return res;
 }
 
-export async function reqUserCompleteAccount(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]>> {
+export async function reqUserCompleteAccount(
+    account     : string,
+    rawPassword : string,
+    nickname    : string,
+    options?    : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserCompleteAccount"]>> {
     const res = await Networks_Manager.request("MsgUserCompleteAccount", c => {
         c.setAccount(account);
         c.setPassword(rawPassword);
         c.setNickname(nickname);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserCompleteAccount(res.data);
     }
@@ -127,12 +144,17 @@ function _applyMsgUserCompleteAccount(data: Networks_Manager.ResponseMapping["Ms
     Notifications_Dispatcher.dispatch("MsgUserCompleteAccount", { msg : data });
 }
 
-export async function reqUserRegister(account: string, rawPassword: string, nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRegister"]>> {
+export async function reqUserRegister(
+    account     : string,
+    rawPassword : string,
+    nickname    : string,
+    options?    : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRegister"]>> {
     const res = await Networks_Manager.request("MsgUserRegister", c => {
         c.setAccount(account);
         c.setPassword(rawPassword);
         c.setNickname(nickname);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserRegister", { msg : res.data });
     }
@@ -239,10 +261,13 @@ export async function reqUserGetUsersByNickname(nickname: string, isFollowing: b
     return res;
 }
 
-export async function reqSetNickname(nickname: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetNickname"]>> {
+export async function reqSetNickname(
+    nickname : string,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetNickname"]>> {
     const res = await Networks_Manager.request("MsgUserSetNickname", c => {
         c.setNickname(nickname);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetNickname(res.data);
     } else if (res.data != null) {
@@ -260,13 +285,16 @@ function _onPushMsgUserSetNickname(data: Networks_Manager.ResponseMapping["MsgUs
     }
 }
 
-export async function reqSetDiscordInfo(discordInfo: UserDiscordInfoJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]>> {
+export async function reqSetDiscordInfo(
+    discordInfo : UserDiscordInfoJson,
+    options?    : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetDiscordInfo"]>> {
     const res = await Networks_Manager.request("MsgUserSetDiscordInfo", c => {
         c.setDiscordInfo(UserDiscordInfo.fromJson(discordInfo));
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetDiscordInfo(res.data);
-    } else {
+    } else if (res.reason !== "aborted") {
         Notifications_Dispatcher.dispatch("MsgUserSetDiscordInfoFailed", { msg : res.data ?? new UserSetDiscordInfoResponse() });
     }
     return res;
@@ -289,11 +317,15 @@ export async function reqUserGetOnlineUserIdArray(): Promise<Networks_Manager.Rp
     return res;
 }
 
-export async function reqUserSetPassword(oldRawPassword: string, newRawPassword: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetPassword"]>> {
+export async function reqUserSetPassword(
+    oldRawPassword : string,
+    newRawPassword : string,
+    options?       : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetPassword"]>> {
     const res = await Networks_Manager.request("MsgUserSetPassword", c => {
         c.setOldPassword(oldRawPassword);
         c.setNewPassword(newRawPassword);
-    });
+    }, options);
     if (res.ok) {
         Users_Model.updateOnMsgUserSetPassword(res.data);
         Notifications_Dispatcher.dispatch("MsgUserSetPassword", { msg : res.data });
@@ -301,10 +333,13 @@ export async function reqUserSetPassword(oldRawPassword: string, newRawPassword:
     return res;
 }
 
-export async function reqUserSetSettings(userSettings: UserSettingsJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSettings"]>> {
+export async function reqUserSetSettings(
+    userSettings : UserSettingsJson,
+    options?     : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSettings"]>> {
     const res = await Networks_Manager.request("MsgUserSetSettings", c => {
         c.setUserSettings(UserSettings.fromJson(userSettings));
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetSettings(res.data);
     }
@@ -320,11 +355,15 @@ function _onPushMsgUserSetSettings(data: Networks_Manager.ResponseMapping["MsgUs
     }
 }
 
-export async function reqUserSetMapRating(normalMapId: number, rating: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapRating"]>> {
+export async function reqUserSetMapRating(
+    normalMapId : number,
+    rating      : number,
+    options?    : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapRating"]>> {
     const res = await Networks_Manager.request("MsgUserSetMapRating", c => {
         c.setNormalMapId(normalMapId);
         c.setRating(rating);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetMapRating(res.data);
     }
@@ -340,12 +379,17 @@ function _onPushMsgUserSetMapRating(data: Networks_Manager.ResponseMapping["MsgU
     }
 }
 
-export async function reqUserSetRelation(targetUserId: number, isFollow: boolean, isBlock: boolean): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetRelation"]>> {
+export async function reqUserSetRelation(
+    targetUserId : number,
+    isFollow     : boolean,
+    isBlock      : boolean,
+    options?     : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetRelation"]>> {
     const res = await Networks_Manager.request("MsgUserSetRelation", c => {
         c.setTargetUserId(targetUserId);
         c.setIsFollowing(isFollow);
         c.setIsBlocking(isBlock);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetRelation(res.data);
     }
@@ -361,11 +405,15 @@ function _onPushMsgUserSetRelation(data: Networks_Manager.ResponseMapping["MsgUs
     }
 }
 
-export async function reqUserModifyFavoriteReplayIdArray(addIdArray: number[], deleteIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]>> {
+export async function reqUserModifyFavoriteReplayIdArray(
+    addIdArray    : number[],
+    deleteIdArray : number[],
+    options?      : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserModifyFavoriteReplayIdArray"]>> {
     const res = await Networks_Manager.request("MsgUserModifyFavoriteReplayIdArray", c => {
         c.setAddIdArray(addIdArray);
         c.setDeleteIdArray(deleteIdArray);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserModifyFavoriteReplayIdArray(res.data);
     }
@@ -381,10 +429,13 @@ function _onPushMsgUserModifyFavoriteReplayIdArray(data: Networks_Manager.Respon
     }
 }
 
-export async function reqSetAvatarId(avatarId: number): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]>> {
+export async function reqSetAvatarId(
+    avatarId : number,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetAvatarId"]>> {
     const res = await Networks_Manager.request("MsgUserSetAvatarId", c => {
         c.setAvatarId(avatarId);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetAvatarId(res.data);
     } else if (res.data != null) {
@@ -402,10 +453,13 @@ function _onPushMsgUserSetAvatarId(data: Networks_Manager.ResponseMapping["MsgUs
     }
 }
 
-export async function reqSetMapEditorAutoSaveTime(time: AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]>> {
+export async function reqSetMapEditorAutoSaveTime(
+    time     : AuxiliaryTypes_AuxiliaryTypes.Undefinable<number>,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetMapEditorAutoSaveTime"]>> {
     const res = await Networks_Manager.request("MsgUserSetMapEditorAutoSaveTime", c => {
         c.setTime(time);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetMapEditorAutoSaveTime(res.data);
     } else if (res.data != null) {
@@ -423,11 +477,15 @@ function _onPushMsgUserSetMapEditorAutoSaveTime(data: Networks_Manager.ResponseM
     }
 }
 
-export async function reqUserSetCoBgmSettings(coCategoryId: number, bgmCodeArray: number[] | null): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]>> {
+export async function reqUserSetCoBgmSettings(
+    coCategoryId : number,
+    bgmCodeArray : number[] | null,
+    options?     : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetCoBgmSettings"]>> {
     const res = await Networks_Manager.request("MsgUserSetCoBgmSettings", c => {
         c.setCoCategoryId(coCategoryId);
         c.setBgmCodeArray(bgmCodeArray ?? []);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetCoBgmSettings(res.data);
     }
@@ -443,10 +501,13 @@ function _onPushMsgUserSetCoBgmSettings(data: Networks_Manager.ResponseMapping["
     }
 }
 
-export async function reqUserSetSceneBgmSettings(settings: SceneBgmSettingsJson): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]>> {
+export async function reqUserSetSceneBgmSettings(
+    settings : SceneBgmSettingsJson,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetSceneBgmSettings"]>> {
     const res = await Networks_Manager.request("MsgUserSetSceneBgmSettings", c => {
         c.setSceneBgmSettings(SceneBgmSettings.fromJson(settings));
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetSceneBgmSettings(res.data);
     }
@@ -462,10 +523,13 @@ function _onPushMsgUserSetSceneBgmSettings(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqUserSetShowMedalIdArray(showMedalIdArray: number[]): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]>> {
+export async function reqUserSetShowMedalIdArray(
+    showMedalIdArray : number[],
+    options?         : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserSetShowMedalIdArray"]>> {
     const res = await Networks_Manager.request("MsgUserSetShowMedalIdArray", c => {
         c.setShowMedalIdArray(showMedalIdArray);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserSetShowMedalIdArray(res.data);
     }
@@ -481,11 +545,17 @@ function _onPushMsgUserSetShowMedalIdArray(data: Networks_Manager.ResponseMappin
     }
 }
 
-export async function reqUserRequestEmailVerificationCode(address: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]>> {
+export async function reqUserRequestEmailVerificationCode(
+    address  : string,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestEmailVerificationCode"]>> {
     const res = await Networks_Manager.request("MsgUserRequestEmailVerificationCode", c => {
         c.setEmailAddress(address);
     }, {
         timeoutMs : 60_000,
+        ...(options?.silentErrorToast !== undefined ? { silentErrorToast : options.silentErrorToast } : {}),
+        ...(options?.signal !== undefined ? { signal : options.signal } : {}),
+        ...(options?.timeoutMs !== undefined ? { timeoutMs : options.timeoutMs } : {}),
     });
     if (res.ok) {
         _applyMsgUserRequestEmailVerificationCode(res.data);
@@ -504,10 +574,13 @@ function _onPushMsgUserRequestEmailVerificationCode(data: Networks_Manager.Respo
     }
 }
 
-export async function reqUserVerifyEmail(code: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]>> {
+export async function reqUserVerifyEmail(
+    code     : string,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserVerifyEmail"]>> {
     const res = await Networks_Manager.request("MsgUserVerifyEmail", c => {
         c.setVerificationCode(code);
-    });
+    }, options);
     if (res.ok) {
         _applyMsgUserVerifyEmail(res.data);
     }
@@ -523,11 +596,17 @@ function _onPushMsgUserVerifyEmail(data: Networks_Manager.ResponseMapping["MsgUs
     }
 }
 
-export async function reqUserRequestPasswordVerificationCode(account: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]>> {
+export async function reqUserRequestPasswordVerificationCode(
+    account  : string,
+    options? : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserRequestPasswordVerificationCode"]>> {
     const res = await Networks_Manager.request("MsgUserRequestPasswordVerificationCode", c => {
         c.setAccount(account);
     }, {
         timeoutMs : 60_000,
+        ...(options?.silentErrorToast !== undefined ? { silentErrorToast : options.silentErrorToast } : {}),
+        ...(options?.signal !== undefined ? { signal : options.signal } : {}),
+        ...(options?.timeoutMs !== undefined ? { timeoutMs : options.timeoutMs } : {}),
     });
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserRequestPasswordVerificationCode", { msg : res.data });
@@ -537,12 +616,17 @@ export async function reqUserRequestPasswordVerificationCode(account: string): P
     return res;
 }
 
-export async function reqUserResetPasswordWithEmail(code: string, account: string, newRawPassword: string): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]>> {
+export async function reqUserResetPasswordWithEmail(
+    code           : string,
+    account        : string,
+    newRawPassword : string,
+    options?       : Networks_Manager.RpcRequestOptions,
+): Promise<Networks_Manager.RpcResult<Networks_Manager.ResponseMapping["MsgUserResetPasswordWithEmail"]>> {
     const res = await Networks_Manager.request("MsgUserResetPasswordWithEmail", c => {
         c.setVerificationCode(code);
         c.setAccount(account);
         c.setNewPassword(newRawPassword);
-    });
+    }, options);
     if (res.ok) {
         Notifications_Dispatcher.dispatch("MsgUserResetPasswordWithEmail", { msg : res.data });
     }

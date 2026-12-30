@@ -629,3 +629,178 @@ test("GameConfigs_Provider.GameConfigResource layered cache: cold fetch, warm ID
         provider.resetForTest();
     }
 });
+
+test("GameConfigs_Provider bootstrap version negotiation, compatibility evaluation, cooldown, and cached config invalidation", async () => {
+    const realBytes = new Uint8Array(readGameConfigBytes("FullConfigD0000000.bin"));
+    const hash1 = "111111111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const hash2 = "222222222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    const load = await loadInternalModules({
+        URL             : URL,
+        Uint8Array      : globalThis.Uint8Array,
+        ArrayBuffer     : globalThis.ArrayBuffer,
+        AbortController : globalThis.AbortController,
+        console         : { ...console, warn : () => {} },
+    });
+    const provider = await load(path.join(srcDir, "gameConfigs", "Provider.ts"));
+
+    try {
+        assert.equal(provider.CLIENT_PROTOCOL_VERSION, 1);
+
+        // 1. compareClientVersion boundaries.
+        assert.equal(provider.compareClientVersion("26.1229.1000", "26.1230.0001"), -1);
+        assert.equal(provider.compareClientVersion("26.1230.0001", "26.1230.0001"), 0);
+        assert.equal(provider.compareClientVersion("27.0101.0000", "26.1230.2359"), 1);
+        assert.equal(provider.compareClientVersion("26.1230.9", "26.1230.10"), -1);
+        assert.equal(provider.compareClientVersion("DEVELOP", "26.1230.0001"), null);
+        assert.equal(provider.compareClientVersion("", "26.1230.0001"), null);
+        assert.equal(provider.compareClientVersion("26.12", "26.1230.0001"), null);
+        assert.equal(provider.compareClientVersion("26.1230.abc", "26.1230.0001"), null);
+
+        // 2. evaluateBootstrapCompatibility rules & precedence.
+        assert.deepEqual(
+            { ...provider.evaluateBootstrapCompatibility(null, "26.0101.0001") },
+            {
+                status                   : "ok",
+                reason                   : "none",
+                requiredMinClientVersion : null,
+                serverProtocolVersion    : null,
+            },
+        );
+        const mkInfo = (minClientVersion, protocolVersion) => ({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.0",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_000,
+            configHashes        : {},
+            minClientVersion    : minClientVersion,
+            protocolVersion     : protocolVersion,
+        });
+        assert.equal(provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 1), "DEVELOP").status, "ok");
+        assert.deepEqual(
+            { ...provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 2), "DEVELOP") },
+            {
+                status                   : "updateRecommended",
+                reason                   : "protocolVersionMismatch",
+                requiredMinClientVersion : "26.1230.0001",
+                serverProtocolVersion    : 2,
+            },
+        );
+        assert.deepEqual(
+            { ...provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 1), "26.1229.2359") },
+            {
+                status                   : "updateRecommended",
+                reason                   : "minClientVersion",
+                requiredMinClientVersion : "26.1230.0001",
+                serverProtocolVersion    : 1,
+            },
+        );
+        assert.equal(provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 1), "26.1230.0001").status, "ok");
+        assert.equal(provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 1), "26.1231.0000").status, "ok");
+        assert.equal(provider.evaluateBootstrapCompatibility(mkInfo("26.1230.0001", 2), "26.0101.0000").reason, "protocolVersionMismatch");
+
+        // 3. Parsing backward compatibility + invalid new fields rejected.
+        let nowMs = 10_000;
+        let fetchCalls = 0;
+        let payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.0",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_001,
+            configHashes        : { D0000000 : hash1 },
+        });
+        provider.setRuntimeAdapterForTest({
+            getServerUrl     : () => "wss://ws_legacy.tinywars.online",
+            now              : () => nowMs,
+            updateServerClock : () => {},
+            readLocalConfig  : async () => null,
+            writeLocalConfig : async () => {},
+            fetch            : async url => {
+                if (url.endsWith("/api/bootstrap")) {
+                    ++fetchCalls;
+                    return payloadFactory();
+                }
+                return createBinaryResponse(realBytes, { etag : `W/"${hash1}"` });
+            },
+        });
+
+        const legacyInfo = await provider.fetchHttpBootstrap();
+        assert.equal(legacyInfo.minClientVersion, "");
+        assert.equal(legacyInfo.protocolVersion, null);
+        assert.equal(fetchCalls, 1);
+
+        // 4. minIntervalMs cooldown skips within window, refreshes after window or forceRefresh.
+        nowMs = 15_000;
+        assert.equal(await provider.fetchHttpBootstrap({ minIntervalMs : 15_000 }), legacyInfo);
+        assert.equal(fetchCalls, 1);
+
+        // Failed refresh does NOT reset cooldown or overwrite cached bootstrapInfo.
+        payloadFactory = () => createJsonResponse({}, 503);
+        assert.equal(await provider.fetchHttpBootstrap({ forceRefresh : true }), null);
+        assert.equal(fetchCalls, 2);
+
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.1",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_002,
+            configHashes        : { D0000000 : hash1 },
+            minClientVersion    : " 26.1230.0001 ",
+            protocolVersion     : 1,
+        });
+        nowMs = 25_000;
+        const refreshed = await provider.fetchHttpBootstrap({ minIntervalMs : 15_000 });
+        assert.equal(refreshed.minClientVersion, "26.1230.0001");
+        assert.equal(refreshed.protocolVersion, 1);
+        assert.equal(fetchCalls, 3);
+
+        // After full cooldown passes -> refetches and invalidates cached config ONLY when hash changes.
+        const cfg1 = await provider.getGameConfig("D0000000");
+        assert.equal(provider.GameConfigResource.getSnapshot("D0000000").status, "ready");
+        nowMs = 45_000;
+        await provider.fetchHttpBootstrap({ minIntervalMs : 15_000 });
+        assert.equal(fetchCalls, 4);
+        assert.equal(provider.GameConfigResource.getSnapshot("D0000000").data, cfg1);
+        assert.equal(provider.GameConfigResource.getSnapshot("D0000000").status, "ready");
+
+        payloadFactory = () => createJsonResponse({
+            schemaVersion       : 1,
+            serverVersion       : "1.0.2",
+            latestConfigVersion : "D0000000",
+            serverTimestamp     : 1_700_000_003,
+            configHashes        : { D0000000 : hash2 },
+            minClientVersion    : "",
+            protocolVersion     : 1,
+        });
+        nowMs = 65_000;
+        await provider.fetchHttpBootstrap({ minIntervalMs : 15_000 });
+        assert.equal(fetchCalls, 5);
+        assert.equal(provider.GameConfigResource.getSnapshot("D0000000").data, null);
+        assert.equal(provider.GameConfigResource.getSnapshot("D0000000").status, "idle");
+
+        // 5. Invalid minClientVersion / protocolVersion schemas return null.
+        const invalidExtras = [
+            { minClientVersion : 123 },
+            { minClientVersion : null },
+            { minClientVersion : {} },
+            { protocolVersion : 0 },
+            { protocolVersion : -1 },
+            { protocolVersion : 1.5 },
+            { protocolVersion : "1" },
+            { protocolVersion : null },
+        ];
+        for (const extra of invalidExtras) {
+            payloadFactory = () => createJsonResponse({
+                schemaVersion       : 1,
+                serverVersion       : "1.0.2",
+                latestConfigVersion : "D0000000",
+                serverTimestamp     : 1_700_000_004,
+                configHashes        : { D0000000 : hash2 },
+                ...extra,
+            });
+            assert.equal(await provider.fetchHttpBootstrap({ forceRefresh : true }), null, `Expected null for ${JSON.stringify(extra)}`);
+        }
+    } finally {
+        provider.resetForTest();
+    }
+});

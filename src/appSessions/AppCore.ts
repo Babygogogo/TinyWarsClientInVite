@@ -174,9 +174,10 @@ const _defaultIdbHealthRuntimeAdapter: IdBHealthRuntimeAdapter = {
     },
 };
 
-const HEALTH_PROBE_PATH       = "/healthz";
-const HEALTH_PROBE_BACKOFF_MS = [5_000, 10_000, 15_000, 30_000] as const;
-const HEALTH_PROBE_TIMEOUT_MS = 5_000;
+const HEALTH_PROBE_PATH               = "/healthz";
+const HEALTH_PROBE_BACKOFF_MS         = [5_000, 10_000, 15_000, 30_000] as const;
+const HEALTH_PROBE_TIMEOUT_MS         = 5_000;
+const BOOTSTRAP_RECONNECT_COOLDOWN_MS = 15_000;
 
 const _defaultHealthProbeRuntimeAdapter: HealthProbeRuntimeAdapter = {
     fetchImpl : (input, init) => {
@@ -235,6 +236,9 @@ let _lastObservedWebGlState: UiBridges_CanvasSurfaceBridge.WebGlContextState = "
 let _unsubscribeIdbHealth: (() => void) | null                        = null;
 let _hasNotifiedIdbNeedsRefresh                                       = false;
 let _hasNotifiedIdbDegraded                                           = false;
+let _hasNotifiedClientUpdate                                          = false;
+let _canShowBootstrapUiPrompts                                        = false;
+let _pendingClientUpdateReason: AppSessions_NetworkStore.ClientCompatibilityReason | null = null;
 let _idbHealthRuntimeAdapter: IdBHealthRuntimeAdapter                 = _defaultIdbHealthRuntimeAdapter;
 let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
@@ -259,6 +263,8 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
     ++_autoReloginGeneration;
+    _canShowBootstrapUiPrompts = false;
+    _pendingClientUpdateReason = null;
     _stopServerHealthProbe({ resetStoreStatus : false });
     _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
     AppSessions_ClientErrorReporter.configure({
@@ -326,8 +332,11 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     if (httpBootstrapPromise != null) {
         void Promise.resolve(httpBootstrapPromise).then(
             info => {
-                if ((bootstrapGeneration === _bootstrapGeneration) && (info?.latestConfigVersion)) {
-                    GameConfigs_Provider.GameConfigResource?.ensureLoaded(info.latestConfigVersion);
+                if ((bootstrapGeneration === _bootstrapGeneration) && (info != null)) {
+                    _applyBootstrapInfo(info);
+                    if (info.latestConfigVersion) {
+                        GameConfigs_Provider.GameConfigResource?.ensureLoaded(info.latestConfigVersion);
+                    }
                 }
             },
             () => {
@@ -450,6 +459,13 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     await options.onBeforeFirstLoginScene?.();
     Helpers_GameFlow.gotoLogin();
     _subscribeIdbHealth();
+    _canShowBootstrapUiPrompts = true;
+    if ((_pendingClientUpdateReason != null) && (!_hasNotifiedClientUpdate)) {
+        const pendingReason = _pendingClientUpdateReason;
+        _pendingClientUpdateReason = null;
+        _hasNotifiedClientUpdate   = true;
+        _showClientUpdateConfirm(pendingReason);
+    }
 }
 
 export function setUiReady(isReady: boolean): void {
@@ -542,6 +558,9 @@ export function resetForTest(): void {
     _unsubscribeIdbHealth = null;
     _hasNotifiedIdbNeedsRefresh = false;
     _hasNotifiedIdbDegraded = false;
+    _hasNotifiedClientUpdate = false;
+    _canShowBootstrapUiPrompts = false;
+    _pendingClientUpdateReason = null;
     _idbHealthRuntimeAdapter = _defaultIdbHealthRuntimeAdapter;
     AppSessions_ClientErrorReporter.resetForTest();
 
@@ -584,6 +603,76 @@ export function resetForTest(): void {
     ++_bootstrapGeneration;
     GameConfigs_Provider.resetForTest?.();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
+}
+
+function _getTextOrFallback(getText: () => string, fallback: string): string {
+    try {
+        const text = getText();
+        return (typeof text === "string") && (text.length > 0) ? text : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function _showClientUpdateConfirm(reason: AppSessions_NetworkStore.ClientCompatibilityReason): void {
+    UiBridges_AppUiBridge.showConfirm({
+        getTitle : () => _getTextOrFallback(
+            () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+            "Update Available / 发现新版本",
+        ),
+        getContent : () => reason === "protocolVersionMismatch"
+            ? _getTextOrFallback(
+                () => Lang_Utils.getText(Lang_TextType.TextType.A1085),
+                "Your page protocol version does not match the server. Please refresh the page. / 当前页面与服务器协议版本不一致，建议刷新页面。",
+            )
+            : _getTextOrFallback(
+                () => Lang_Utils.getText(Lang_TextType.TextType.A1084),
+                "A new client version is available. Please refresh the page to update. / 检测到新版本客户端，建议刷新页面更新。",
+            ),
+        getTextForConfirm : () => _getTextOrFallback(
+            () => Lang_Utils.getText(Lang_TextType.TextType.B1572),
+            "Refresh / 立即刷新",
+        ),
+        getTextForCancel : () => _getTextOrFallback(
+            () => Lang_Utils.getText(Lang_TextType.TextType.B1573),
+            "Later / 稍后",
+        ),
+        showButtonClose : true,
+        callback        : () => {
+            _idbHealthRuntimeAdapter.reloadPage();
+        },
+    });
+}
+
+function _applyBootstrapInfo(info: GameConfigs_Provider.HttpBootstrapInfo): void {
+    const compatibility = GameConfigs_Provider.evaluateBootstrapCompatibility?.(
+        info,
+        Helpers_AppEnv.getClientVersion(),
+    );
+    if (compatibility == null) {
+        return;
+    }
+
+    AppSessions_NetworkStore.updateState({
+        clientCompatibilityStatus : compatibility.status,
+        clientCompatibilityReason : compatibility.reason,
+        requiredMinClientVersion  : compatibility.requiredMinClientVersion,
+        serverProtocolVersion     : compatibility.serverProtocolVersion,
+    });
+
+    if (compatibility.status === "updateRecommended") {
+        if (!_hasNotifiedClientUpdate) {
+            if (_canShowBootstrapUiPrompts) {
+                _hasNotifiedClientUpdate   = true;
+                _pendingClientUpdateReason = null;
+                _showClientUpdateConfirm(compatibility.reason);
+            } else {
+                _pendingClientUpdateReason = compatibility.reason;
+            }
+        }
+    } else {
+        _pendingClientUpdateReason = null;
+    }
 }
 
 function _handleIdbHealthSnapshot(snapshot: LocalData_IndexedDbAccessor.IndexedDbHealthSnapshot): void {
@@ -945,6 +1034,27 @@ function _onGameShownForHealthProbe(): void {
 
 function _onNotifyNetworkConnected(): void {
     _stopServerHealthProbe({ resetStoreStatus : true });
+
+    const bootstrapGeneration  = _bootstrapGeneration;
+    const bootstrapRefreshTask = GameConfigs_Provider.fetchHttpBootstrap?.({
+        minIntervalMs : BOOTSTRAP_RECONNECT_COOLDOWN_MS,
+    });
+    if (bootstrapRefreshTask != null) {
+        void Promise.resolve(bootstrapRefreshTask).then(
+            info => {
+                if ((bootstrapGeneration === _bootstrapGeneration) && (info != null)) {
+                    _applyBootstrapInfo(info);
+                    if (info.latestConfigVersion) {
+                        GameConfigs_Provider.GameConfigResource?.ensureLoaded(info.latestConfigVersion);
+                    }
+                }
+            },
+            () => {
+                // Defensive swallow; fetchHttpBootstrap already logs and resolves null.
+            },
+        );
+    }
+
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
         const generation = _autoReloginGeneration;
         void AppSessions_AuthController.attemptAutoRelogin().then(
@@ -1074,8 +1184,15 @@ function _onMsgUserLoginFailed(data: Notifications_Mapping.Mapping["MsgUserLogin
 
 function _onMsgUserSilentLoginFailed(data: Notifications_Mapping.Mapping["MsgUserSilentLoginFailed"]): void {
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
+        if (data?.msg.getIsAutoRelogin() === true) {
+            return;
+        }
         const errorCode = data?.msg.getErrorCode();
-        if (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000) {
+        if (
+            (errorCode !== Utils_ServerErrorCode.ServerErrorCode.ExeUserSilentLogin_0000)
+            && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0000)
+            && (errorCode !== Utils_ServerErrorCode.ServerErrorCode.Common_RequestTooFrequent_0001)
+        ) {
             _resetToLogin();
         }
     }
