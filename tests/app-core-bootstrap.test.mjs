@@ -148,8 +148,8 @@ function createIsolatedAppCore(options = {}) {
       init: () => { events.push('Keyboard_KbManager.init') },
     },
     Helpers_Compatibility: {
-      init: options => {
-        compatInitCalls.push(options)
+      init: compatOptions => {
+        compatInitCalls.push(compatOptions)
         events.push('Helpers_Compatibility.init')
       },
       disablePreventBrowserBack: () => {
@@ -1826,16 +1826,6 @@ function createLegacyShellHarness(overrides = {}) {
         overrides.applyStageScale?.(scale)
       },
     },
-    LocalData_IndexedDbAccessor: {
-      getHealthSnapshot: () => idbHealthSnapshot,
-      subscribeHealth: listener => {
-        idbHealthListeners.add(listener)
-        return () => {
-          ++idbHealthUnsubscribeCalls
-          idbHealthListeners.delete(listener)
-        }
-      },
-    },
     LocalData_Storage: {
       getStageScale: () => overrides.stageScale ?? 1.5,
     },
@@ -2565,6 +2555,7 @@ test('Main.ts runs two-stage Core-First bootstrap with staged retry, deduped err
   resolveShellStartRetry()
   await flush()
 
+  assert.equal(pendingStage2Resolve, null)
   assert.equal(coreImportAttempts, 2)
   assert.equal(legacyImportAttempts, 2)
   assert.equal(startLegacyAttempts, 2)

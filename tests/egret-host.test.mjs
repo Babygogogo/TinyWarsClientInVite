@@ -1889,6 +1889,7 @@ test('ResManager.VersionController serves injected legacy skins URL, errors when
   const legacyUiShell = await loadLegacy(path.join(srcDir, 'uiBridges', 'LegacyUiShell.ts'))
   const legacyEgretHost = await loadLegacy(path.join(srcDir, 'stages', 'EgretHost.ts'))
   const legacyDomHost = await loadLegacy(path.join(srcDir, 'stages', 'DomHost.ts'))
+  const legacyEgret = await loadLegacy(path.join(srcDir, 'egret', 'Egret.ts'))
   try {
     const initialUrl = legacyResManager.getLegacySkinsUrl()
     assert.equal(typeof initialUrl, 'string')
@@ -1901,6 +1902,31 @@ test('ResManager.VersionController serves injected legacy skins URL, errors when
       getEgretContainer: () => null,
     })
     legacyUiShell.install({ mode: 'hybrid', installDomHost: false })
+    assert.equal(legacyResManager.getLegacySkinsUrl(), initialUrl)
+
+    // Re-registers after ResManager.resetForTest() on ensureLegacyEmbeddedReady().
+    legacyUiShell.uninstallForTest()
+    legacyResManager.resetForTest()
+    assert.equal(legacyResManager.getLegacySkinsUrl(), null)
+    legacyResManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {},
+      getResByUrl: async () => ({}),
+    })
+    const fakeStage = { stageWidth: 960, stageHeight: 540 }
+    legacyEgretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        attachFakeStageOnEntryClass(legacyEgret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => null,
+      initStageManager: () => {},
+      ensureConfigLoaded: async () => {},
+      ensureLegacySkinsLoaded: async () => {},
+      addWebGlContextListener: () => () => {},
+      addVisibilityListener: () => () => {},
+      addNetworkConnectedListener: () => () => {},
+    })
+    await legacyUiShell.ensureLegacyEmbeddedReady({ installDomHost: false })
     assert.equal(legacyResManager.getLegacySkinsUrl(), initialUrl)
 
     // Re-registers after ResManager.resetForTest() on openPanelById().

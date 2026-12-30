@@ -664,6 +664,8 @@ test("Helpers_Text.format supports all printf specifiers and safely degrades wit
     assert.equal(format("%b|%c|%o|%u|%x|%X", 10, 65, 8, -7, 255, 255), "1010|A|10|7|ff|FF");
     assert.equal(format("%2$s-%1$d", 42, "ans"), "ans-42");
     assert.equal(format("%5d|%05d|%'_5s|%-5s|%.3s", 7, 7, "ab", "ab", "abcdef"), "    7|00007|___ab|ab   |abc");
+    assert.equal(format(null), "");
+    assert.equal(format(undefined), "");
     assert.equal(format("%+d|%+f|%+e|%+d", 5, 1.5, 10, -3), "+5|+1.5|+1e+1|-3");
     assert.equal(warnings.length, 0);
 
@@ -676,6 +678,7 @@ test("Helpers_Text.format supports all printf specifiers and safely degrades wit
         ["single percent", ["%"], "%", /invalid format sequence/],
         ["precision out of range for f", ["%.101f", 3.14], "%.101f", /precision out of range/],
         ["precision out of range for e mixed", ["%.101e and %s", 3.14, "ok"], "%.101e and ok", /precision out of range/],
+        ["negative-looking precision degrades safely", ["%.-1f %s", "ok"], "%.-1f ok", /invalid format sequence/],
         ["undefined slot preserves literal and continues", ["a=%s, b=%s", undefined, "y"], "a=%s, b=y", /too few arguments/],
     ]) {
         warnings.length = 0;

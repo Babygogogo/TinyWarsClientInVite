@@ -225,3 +225,66 @@ test('UnloadGuard supports setRuntimeAdapterForTest and resetForTest restores de
     guard.resetForTest()
   }
 })
+
+test('UnloadGuard skips guards unregistered dynamically during snapshot evaluation', async () => {
+  const { guard } = await loadUnloadGuardEnv()
+  try {
+    let guardBEvaluated = 0
+    let unregB = null
+
+    guard.registerGuard('guardA', () => {
+      unregB?.()
+      return false
+    })
+    unregB = guard.registerGuard('guardB', () => {
+      ++guardBEvaluated
+      return true
+    })
+
+    assert.equal(guard.hasDirtyGuard(), false)
+    assert.equal(guardBEvaluated, 0)
+    assert.equal(guard.getRegisteredGuardCount(), 1)
+
+    // Repeat with getDirtyGuardIds() to confirm consistent snapshot safety.
+    let guardDEvaluated = 0
+    let unregD = null
+    guard.registerGuard('guardC', () => {
+      unregD?.()
+      return false
+    })
+    unregD = guard.registerGuard('guardD', () => {
+      ++guardDEvaluated
+      return true
+    })
+
+    assert.deepEqual([...guard.getDirtyGuardIds()], [])
+    assert.equal(guardDEvaluated, 0)
+    assert.equal(guard.getRegisteredGuardCount(), 2)
+  } finally {
+    guard.resetForTest()
+  }
+})
+
+test('UnloadGuard install and uninstall gracefully no-op in window-less environments', async () => {
+  for (const [label, win] of [
+    ['window undefined', undefined],
+    ['window without addEventListener', { URL, Number, CLIENT_VERSION: 'DEVELOP', console }],
+  ]) {
+    const load = await loadInternalModules({
+      console,
+      window: win,
+    })
+    const internal = await load(path.join(srcDir, 'internal.ts'))
+    const guard = internal.AppSessions_UnloadGuard
+    guard.resetForTest()
+    try {
+      guard.registerGuard('draft', () => true)
+      const uninstall = guard.install()
+      assert.equal(guard.isInstalled(), true, `${label}: expected isInstalled() true`)
+      uninstall()
+      assert.equal(guard.isInstalled(), false, `${label}: expected isInstalled() false after uninstall`)
+    } finally {
+      guard.resetForTest()
+    }
+  }
+})

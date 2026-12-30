@@ -280,8 +280,24 @@ test("transformConstantMapReferences blocks aliased, namespace-barrel, and direc
             code : `import { Utils_ClientErrorCode as C } from "../internal.ts";\nexport const v = C;`,
         },
         {
+            name : "aliased Utils_ServerErrorCode import from internalBoard.ts",
+            code : `import { Utils_ServerErrorCode as SB } from "../internalBoard.ts";\nexport const v = SB;`,
+        },
+        {
+            name : "aliased Utils_ClientErrorCode import from internalLegacy.ts",
+            code : `import { Utils_ClientErrorCode as CL } from "../internalLegacy.ts";\nexport const v = CL;`,
+        },
+        {
             name : "aliased barrel re-export",
             code : `export { Lang_TextType as T } from "../internal.ts";`,
+        },
+        {
+            name : "aliased Utils_ServerErrorCode re-export from internalBoard.ts",
+            code : `export { Utils_ServerErrorCode as S } from "../internalBoard.ts";`,
+        },
+        {
+            name : "aliased Utils_ClientErrorCode re-export from internalLegacy.ts",
+            code : `export { Utils_ClientErrorCode as C } from "../internalLegacy.ts";`,
         },
         {
             name : "namespace import from internal.ts",
@@ -298,6 +314,10 @@ test("transformConstantMapReferences blocks aliased, namespace-barrel, and direc
         {
             name : "direct named import of TextType.ts",
             code : `import { TextType } from "../lang/TextType.ts";\nexport const v = TextType.A0000;`,
+        },
+        {
+            name : "mixed type and value direct import of TextType.ts",
+            code : `import { type TextType, TextType as V } from "../lang/TextType.ts";\nexport const v = V.A0000;`,
         },
         {
             name : "direct named import of ServerErrorCode.ts",
@@ -330,6 +350,10 @@ test("transformConstantMapReferences blocks aliased, namespace-barrel, and direc
         {
             name : "dynamic import of ServerErrorCode.ts",
             code : `export const load = () => import("../utils/ServerErrorCode.ts");`,
+        },
+        {
+            name : "dynamic import of ClientErrorCode.ts",
+            code : `export const load = () => import("../utils/ClientErrorCode.ts");`,
         },
     ];
 
@@ -433,6 +457,12 @@ test("inlineConstantMapsPlugin stubs generated maps on load and transforms/error
         /Constant map inlining failed/,
     );
     assert.equal(errors.length, 1);
+
+    assert.throws(
+        () => plugin.transform.call(ctx, `import { Lang_TextType as T } from "./internal.ts";\nexport const bad = T;`, path.join(srcDir, "bad-import.ts")),
+        /Constant map inlining failed/,
+    );
+    assert.equal(errors.length, 2);
 });
 
 test("Full-repository AST guard: src/**/*.{ts,tsx} has zero forbidden or unknown constant-map references", () => {

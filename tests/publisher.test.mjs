@@ -48,6 +48,18 @@ test("replaceRequired enforces exact single match for RegExp and string and pres
         () => publisher.replaceRequired("none", "missing", "one", "strMissing"),
         /strMissing.*expected exactly 1 match, found 0/,
     );
+    assert.throws(
+        () => publisher.replaceRequired(12345, /1/, "2", "nonStringContent"),
+        TypeError,
+    );
+    assert.throws(
+        () => publisher.replaceRequired("abc", "", "x", "emptyPattern"),
+        /empty/,
+    );
+    assert.throws(
+        () => publisher.replaceRequired("abc", 123, "x", "invalidPattern"),
+        TypeError,
+    );
 });
 
 test("patchIndexHtml replaces real index.html and synthetic HTML cleanly and rejects missing or duplicate tokens", () => {
@@ -132,6 +144,26 @@ test("copyDistToRelease handles missing target dir without ENOENT and replaces s
     } finally {
         rmSync(tempBase, { recursive : true, force : true });
     }
+
+    // Verify exact call order and options via mock fsImpl.
+    const fsCalls = [];
+    const mockFs = {
+        rmSync(target, opts) {
+            fsCalls.push(["rmSync", target, opts]);
+        },
+        mkdirSync(target, opts) {
+            fsCalls.push(["mkdirSync", target, opts]);
+        },
+        cpSync(src, target, opts) {
+            fsCalls.push(["cpSync", src, target, opts]);
+        },
+    };
+    publisher.copyDistToRelease("dist/", "release/out", mockFs);
+    assert.deepEqual(fsCalls, [
+        ["rmSync", "release/out", { recursive : true, force : true }],
+        ["mkdirSync", "release/out", { recursive : true }],
+        ["cpSync", "dist/", "release/out", { recursive : true }],
+    ]);
 });
 
 test("getVersion formats YY.MMDD.HHMM with zero-padding for single and double digits", () => {

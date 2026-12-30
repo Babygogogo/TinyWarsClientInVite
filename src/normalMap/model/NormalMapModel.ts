@@ -167,7 +167,7 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
             _catalogSyncRunner.abort();
             _enabledNormalMapIdSetController.abortPending();
         },
-        clearMemory  : () => {
+        clearMemory : () => {
             _catalogSyncRunner.reset();
             _enabledNormalMapIdSetController.clearMemory();
         },
