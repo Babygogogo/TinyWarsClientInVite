@@ -1691,3 +1691,560 @@ export async function bad() {
   assert.match(joined, /Legacy\["Ui_Utils_UiSizerHelpers"\]/)
   assert.match(joined, /-> alias/)
 })
+
+function unwrapExpr(expr) {
+  let cur = expr
+  while (
+    ts.isParenthesizedExpression(cur)
+    || ts.isAsExpression(cur)
+    || ts.isSatisfiesExpression(cur)
+    || ts.isNonNullExpression(cur)
+    || ts.isTypeAssertionExpression(cur)
+  ) {
+    cur = cur.expression
+  }
+  return cur
+}
+
+function findForbiddenLegacyUiBridgeAdapterHandlerCalls(sourceFile, rel) {
+  const TARGET_BRIDGE_NAMESPACES = new Set(['UiBridges_AppUiBridge', 'UiBridges_WarUiBridge'])
+  const FORBIDDEN_MEMBERS = new Set(['setHandler', 'resetHandler'])
+  const DIRECT_BRIDGE_MODULE_PATTERN = /(?:^|\/)(?:AppUiBridge|WarUiBridge)(?:\.ts)?$/
+  const BARREL_SPECIFIER_PATTERN = /(?:^|\/)internal(?:Board|Legacy)?(?:\.ts)?$/
+
+  const constStringBindings = new Map()
+  const barrelNamespaceAliases = new Set()
+  const bridgeNamespaceAliases = new Set(TARGET_BRIDGE_NAMESPACES)
+  const violations = []
+
+  function collectConstStrings(node) {
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && node.parent
+      && ts.isVariableDeclarationList(node.parent)
+      && (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      const init = unwrapExpr(node.initializer)
+      if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+        constStringBindings.set(node.name.text, init.text)
+      }
+    }
+    ts.forEachChild(node, collectConstStrings)
+  }
+  collectConstStrings(sourceFile)
+
+  function resolveStringValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+      return unwrapped.text
+    }
+    if (ts.isIdentifier(unwrapped) && constStringBindings.has(unwrapped.text)) {
+      return constStringBindings.get(unwrapped.text)
+    }
+    return null
+  }
+
+  function resolvePropertyKey(nameNode) {
+    if (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode) || ts.isNoSubstitutionTemplateLiteral(nameNode)) {
+      return nameNode.text
+    }
+    if (ts.isComputedPropertyName(nameNode)) {
+      return resolveStringValue(nameNode.expression)
+    }
+    return null
+  }
+
+  function collectImports(node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifier = node.moduleSpecifier.text
+      const namedBindings = node.importClause?.namedBindings
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) {
+        if (BARREL_SPECIFIER_PATTERN.test(specifier)) {
+          barrelNamespaceAliases.add(namedBindings.name.text)
+        } else if (DIRECT_BRIDGE_MODULE_PATTERN.test(specifier)) {
+          bridgeNamespaceAliases.add(namedBindings.name.text)
+        }
+      } else if (namedBindings && ts.isNamedImports(namedBindings)) {
+        for (const spec of namedBindings.elements) {
+          const imported = spec.propertyName ?? spec.name
+          if (TARGET_BRIDGE_NAMESPACES.has(imported.text)) {
+            bridgeNamespaceAliases.add(spec.name.text)
+          }
+          if (DIRECT_BRIDGE_MODULE_PATTERN.test(specifier) && FORBIDDEN_MEMBERS.has(imported.text)) {
+            const { line } = sourceFile.getLineAndCharacterOfPosition(spec.getStart(sourceFile))
+            violations.push(`${rel}:${line + 1} -> direct import ${imported.text} from "${specifier}"`)
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, collectImports)
+  }
+  collectImports(sourceFile)
+
+  function isBarrelTargetBridgeExpr(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (
+      ts.isPropertyAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && barrelNamespaceAliases.has(unwrapped.expression.text)
+      && TARGET_BRIDGE_NAMESPACES.has(unwrapped.name.text)
+    ) {
+      return true
+    }
+    if (
+      ts.isElementAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && barrelNamespaceAliases.has(unwrapped.expression.text)
+    ) {
+      const key = resolveStringValue(unwrapped.argumentExpression)
+      return key != null && TARGET_BRIDGE_NAMESPACES.has(key)
+    }
+    return false
+  }
+
+  function isBridgeNamespaceExpr(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isIdentifier(unwrapped) && bridgeNamespaceAliases.has(unwrapped.text)) {
+      return true
+    }
+    return isBarrelTargetBridgeExpr(unwrapped)
+  }
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectVarAliases(node) {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        const init = unwrapExpr(node.initializer)
+        if (ts.isIdentifier(node.name)) {
+          if (isBridgeNamespaceExpr(init) && !bridgeNamespaceAliases.has(node.name.text)) {
+            bridgeNamespaceAliases.add(node.name.text)
+            changed = true
+          }
+        } else if (
+          ts.isObjectBindingPattern(node.name)
+          && ts.isIdentifier(init)
+          && barrelNamespaceAliases.has(init.text)
+        ) {
+          for (const element of node.name.elements) {
+            const prop = element.propertyName ?? element.name
+            const propKey = resolvePropertyKey(prop)
+            if (
+              propKey != null
+              && TARGET_BRIDGE_NAMESPACES.has(propKey)
+              && ts.isIdentifier(element.name)
+              && !bridgeNamespaceAliases.has(element.name.text)
+            ) {
+              bridgeNamespaceAliases.add(element.name.text)
+              changed = true
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, collectVarAliases)
+    }
+    collectVarAliases(sourceFile)
+  }
+
+  function scan(node) {
+    if (
+      ts.isPropertyAccessExpression(node)
+      && isBridgeNamespaceExpr(node.expression)
+      && FORBIDDEN_MEMBERS.has(node.name.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.expression.getText(sourceFile)}.${node.name.text}`)
+    } else if (
+      ts.isElementAccessExpression(node)
+      && isBridgeNamespaceExpr(node.expression)
+    ) {
+      const key = resolveStringValue(node.argumentExpression)
+      if (key != null && FORBIDDEN_MEMBERS.has(key)) {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+        violations.push(`${rel}:${line + 1} -> ${node.expression.getText(sourceFile)}["${key}"]`)
+      }
+    } else if (
+      ts.isVariableDeclaration(node)
+      && ts.isObjectBindingPattern(node.name)
+      && node.initializer
+      && isBridgeNamespaceExpr(node.initializer)
+    ) {
+      for (const element of node.name.elements) {
+        const prop = element.propertyName ?? element.name
+        const propKey = resolvePropertyKey(prop)
+        if (propKey != null && FORBIDDEN_MEMBERS.has(propKey)) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(element.getStart(sourceFile))
+          violations.push(`${rel}:${line + 1} -> destructured ${propKey} from ${node.initializer.getText(sourceFile)}`)
+        }
+      }
+    } else if (
+      ts.isQualifiedName(node)
+      && ts.isIdentifier(node.left)
+      && bridgeNamespaceAliases.has(node.left.text)
+      && FORBIDDEN_MEMBERS.has(node.right.text)
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+      violations.push(`${rel}:${line + 1} -> ${node.left.text}.${node.right.text}`)
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('LegacyUiBridgeAdapter.ts contains zero setHandler/resetHandler calls on AppUiBridge or WarUiBridge (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const adapterRel = 'src/uiBridges/LegacyUiBridgeAdapter.ts'
+  const adapterSf = program.getSourceFile(path.join(root, adapterRel))
+  assert.ok(adapterSf != null, `Expected ${adapterRel} in TS program`)
+  assert.equal(hasIdentifier(adapterSf, 'UiBridges_AppUiBridge'), true, `Expected ${adapterRel} to reference UiBridges_AppUiBridge`)
+  assert.equal(hasIdentifier(adapterSf, 'UiBridges_WarUiBridge'), true, `Expected ${adapterRel} to reference UiBridges_WarUiBridge`)
+  assert.equal(hasIdentifier(adapterSf, 'setBaseHandler'), true, `Expected ${adapterRel} to call setBaseHandler`)
+  assert.equal(hasIdentifier(adapterSf, 'clearBaseHandler'), true, `Expected ${adapterRel} to call clearBaseHandler`)
+
+  const violations = findForbiddenLegacyUiBridgeAdapterHandlerCalls(adapterSf, adapterRel)
+  assert.deepEqual(violations, [], `Unexpected setHandler/resetHandler calls in ${adapterRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenLegacyUiBridgeAdapterHandlerCalls catches property, element, alias, barrel, destructuring, and direct-import accesses while allowing setBaseHandler/clearBaseHandler', () => {
+  const sampleFile = path.join(root, 'src', 'uiBridges', 'SyntheticLegacyUiBridgeAdapter.ts')
+  const goodSource = `
+import { UiBridges_AppUiBridge, UiBridges_WarUiBridge } from "../internalLegacy.ts";
+// LegacyUiBridgeAdapter must never call setHandler or resetHandler on either bridge.
+export function ok(otherBridge: { setHandler: () => void; resetHandler: () => void }) {
+  UiBridges_AppUiBridge.setBaseHandler({});
+  UiBridges_AppUiBridge.clearBaseHandler();
+  UiBridges_WarUiBridge.setBaseHandler({});
+  UiBridges_WarUiBridge.clearBaseHandler();
+  const revoke = UiBridges_WarUiBridge.patchHandler({});
+  revoke();
+  otherBridge.setHandler();
+  otherBridge.resetHandler();
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(
+    findForbiddenLegacyUiBridgeAdapterHandlerCalls(goodSf, 'src/uiBridges/SyntheticLegacyUiBridgeAdapter.ts'),
+    [],
+  )
+
+  const badSource = `
+import * as Legacy from "../internalLegacy.ts";
+import { UiBridges_AppUiBridge, UiBridges_AppUiBridge as AUB, UiBridges_WarUiBridge } from "../internalLegacy.ts";
+import { setHandler as directSet } from "./AppUiBridge.ts";
+import * as DirectWarBridge from "./WarUiBridge.ts";
+const SET_KEY = "setHandler";
+const RESET_KEY = "resetHandler";
+export function bad() {
+  UiBridges_AppUiBridge.setHandler({});
+  UiBridges_WarUiBridge?.resetHandler?.();
+  UiBridges_AppUiBridge["setHandler"]({});
+  UiBridges_WarUiBridge[\`resetHandler\`]();
+  UiBridges_AppUiBridge[SET_KEY]({});
+  AUB.resetHandler();
+  const wub = UiBridges_WarUiBridge;
+  wub.setHandler({});
+  const { setHandler, resetHandler: r } = UiBridges_AppUiBridge;
+  const { [RESET_KEY]: dynReset } = UiBridges_WarUiBridge;
+  Legacy.UiBridges_AppUiBridge.setHandler({});
+  Legacy["UiBridges_WarUiBridge"]["resetHandler"]();
+  const { UiBridges_AppUiBridge: aub } = Legacy;
+  aub.setHandler({});
+  DirectWarBridge.resetHandler();
+  type Fn = typeof UiBridges_AppUiBridge.setHandler;
+  return { setHandler, r, dynReset, directSet, fn: null as unknown as Fn };
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenLegacyUiBridgeAdapterHandlerCalls(badSf, 'src/uiBridges/SyntheticLegacyUiBridgeAdapter.ts')
+  assert.ok(badViolations.length >= 16, `Expected >=16 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /direct import setHandler from "\.\/AppUiBridge\.ts"/)
+  assert.match(joined, /UiBridges_AppUiBridge\.setHandler/)
+  assert.match(joined, /UiBridges_WarUiBridge\.resetHandler/)
+  assert.match(joined, /UiBridges_AppUiBridge\["setHandler"\]/)
+  assert.match(joined, /UiBridges_WarUiBridge\["resetHandler"\]/)
+  assert.match(joined, /AUB\.resetHandler/)
+  assert.match(joined, /wub\.setHandler/)
+  assert.match(joined, /destructured setHandler/)
+  assert.match(joined, /destructured resetHandler/)
+  assert.match(joined, /Legacy\.UiBridges_AppUiBridge\.setHandler/)
+  assert.match(joined, /Legacy\["UiBridges_WarUiBridge"\]\["resetHandler"\]/)
+  assert.match(joined, /aub\.setHandler/)
+  assert.match(joined, /DirectWarBridge\.resetHandler/)
+})
+
+function findForbiddenDocumentKeydownCaptureCalls(sourceFile, rel) {
+  const LISTENER_METHODS = new Set(['addEventListener', 'removeEventListener'])
+  const constStringBindings = new Map()
+  const constBoolBindings = new Map()
+  const constObjectBindings = new Map()
+  const documentAliases = new Set(['document'])
+  const violations = []
+
+  function collectConstBindings(node) {
+    if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer
+      && node.parent
+      && ts.isVariableDeclarationList(node.parent)
+      && (node.parent.flags & ts.NodeFlags.Const) !== 0
+    ) {
+      const init = unwrapExpr(node.initializer)
+      if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+        constStringBindings.set(node.name.text, init.text)
+      } else if (init.kind === ts.SyntaxKind.TrueKeyword) {
+        constBoolBindings.set(node.name.text, true)
+      } else if (init.kind === ts.SyntaxKind.FalseKeyword) {
+        constBoolBindings.set(node.name.text, false)
+      } else if (ts.isObjectLiteralExpression(init)) {
+        constObjectBindings.set(node.name.text, init)
+      }
+    }
+    ts.forEachChild(node, collectConstBindings)
+  }
+  collectConstBindings(sourceFile)
+
+  function resolveStringValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+      return unwrapped.text
+    }
+    if (ts.isIdentifier(unwrapped) && constStringBindings.has(unwrapped.text)) {
+      return constStringBindings.get(unwrapped.text)
+    }
+    return null
+  }
+
+  function resolveBoolValue(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (unwrapped.kind === ts.SyntaxKind.TrueKeyword) {
+      return true
+    }
+    if (unwrapped.kind === ts.SyntaxKind.FalseKeyword) {
+      return false
+    }
+    if (ts.isIdentifier(unwrapped) && constBoolBindings.has(unwrapped.text)) {
+      return constBoolBindings.get(unwrapped.text)
+    }
+    return null
+  }
+
+  function isGlobalDocumentExpr(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (
+      ts.isPropertyAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && (unwrapped.expression.text === 'window' || unwrapped.expression.text === 'globalThis')
+      && unwrapped.name.text === 'document'
+    ) {
+      return true
+    }
+    if (
+      ts.isElementAccessExpression(unwrapped)
+      && ts.isIdentifier(unwrapped.expression)
+      && (unwrapped.expression.text === 'window' || unwrapped.expression.text === 'globalThis')
+    ) {
+      return resolveStringValue(unwrapped.argumentExpression) === 'document'
+    }
+    return false
+  }
+
+  function isDocumentExpr(expr) {
+    const unwrapped = unwrapExpr(expr)
+    if (ts.isIdentifier(unwrapped) && documentAliases.has(unwrapped.text)) {
+      return true
+    }
+    return isGlobalDocumentExpr(unwrapped)
+  }
+
+  let changed = true
+  while (changed) {
+    changed = false
+    function collectDocAliases(node) {
+      if (
+        ts.isVariableDeclaration(node)
+        && ts.isIdentifier(node.name)
+        && node.initializer
+        && isDocumentExpr(node.initializer)
+        && !documentAliases.has(node.name.text)
+      ) {
+        documentAliases.add(node.name.text)
+        changed = true
+      }
+      ts.forEachChild(node, collectDocAliases)
+    }
+    collectDocAliases(sourceFile)
+  }
+
+  function resolveObjectCaptureBool(objNode, visited) {
+    let captureVal = null
+    for (const prop of objNode.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        const spreadTarget = unwrapExpr(prop.expression)
+        if (ts.isObjectLiteralExpression(spreadTarget)) {
+          const inner = resolveObjectCaptureBool(spreadTarget, visited)
+          if (inner !== null) captureVal = inner
+        } else if (
+          ts.isIdentifier(spreadTarget)
+          && constObjectBindings.has(spreadTarget.text)
+          && !visited.has(spreadTarget.text)
+        ) {
+          visited.add(spreadTarget.text)
+          const inner = resolveObjectCaptureBool(constObjectBindings.get(spreadTarget.text), visited)
+          visited.delete(spreadTarget.text)
+          if (inner !== null) captureVal = inner
+        }
+      } else if (ts.isPropertyAssignment(prop)) {
+        let key = null
+        if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNoSubstitutionTemplateLiteral(prop.name)) {
+          key = prop.name.text
+        } else if (ts.isComputedPropertyName(prop.name)) {
+          key = resolveStringValue(prop.name.expression)
+        }
+        if (key === 'capture') {
+          captureVal = resolveBoolValue(prop.initializer)
+        }
+      } else if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'capture') {
+        captureVal = constBoolBindings.has('capture') ? constBoolBindings.get('capture') : null
+      }
+    }
+    return captureVal
+  }
+
+  function resolveCaptureFlag(expr, visited = new Set()) {
+    const unwrapped = unwrapExpr(expr)
+    if (unwrapped.kind === ts.SyntaxKind.TrueKeyword) {
+      return 'true'
+    }
+    if (unwrapped.kind === ts.SyntaxKind.FalseKeyword) {
+      return null
+    }
+    if (ts.isIdentifier(unwrapped)) {
+      if (constBoolBindings.get(unwrapped.text) === true) {
+        return 'true'
+      }
+      if (constObjectBindings.has(unwrapped.text) && !visited.has(unwrapped.text)) {
+        visited.add(unwrapped.text)
+        const objCapture = resolveObjectCaptureBool(constObjectBindings.get(unwrapped.text), visited)
+        visited.delete(unwrapped.text)
+        if (objCapture === true) {
+          return '{ capture: true }'
+        }
+      }
+      return null
+    }
+    if (ts.isObjectLiteralExpression(unwrapped)) {
+      if (resolveObjectCaptureBool(unwrapped, visited) === true) {
+        return '{ capture: true }'
+      }
+    }
+    return null
+  }
+
+  function scan(node) {
+    if (ts.isCallExpression(node) && node.arguments.length >= 3) {
+      const callee = unwrapExpr(node.expression)
+      let methodName = null
+      let targetExpr = null
+      if (ts.isPropertyAccessExpression(callee) && LISTENER_METHODS.has(callee.name.text)) {
+        methodName = callee.name.text
+        targetExpr = callee.expression
+      } else if (ts.isElementAccessExpression(callee)) {
+        const key = resolveStringValue(callee.argumentExpression)
+        if (key != null && LISTENER_METHODS.has(key)) {
+          methodName = key
+          targetExpr = callee.expression
+        }
+      }
+      if (
+        methodName != null
+        && targetExpr != null
+        && isDocumentExpr(targetExpr)
+        && resolveStringValue(node.arguments[0]) === 'keydown'
+      ) {
+        const detail = resolveCaptureFlag(node.arguments[2])
+        if (detail != null) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          violations.push(`${rel}:${line + 1} -> ${methodName}("keydown", ..., ${detail})`)
+        }
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  scan(sourceFile)
+  return violations
+}
+
+test('NavigationOverlayCoordinator.ts contains zero document keydown capture listeners (zero allowlist)', () => {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile)
+  assert.equal(config.error, undefined)
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+
+  const coordRel = 'src/appSessions/NavigationOverlayCoordinator.ts'
+  const coordSf = program.getSourceFile(path.join(root, coordRel))
+  assert.ok(coordSf != null, `Expected ${coordRel} in TS program`)
+  assert.equal(hasIdentifier(coordSf, 'addDomKeydownListener'), true, `Expected ${coordRel} to define addDomKeydownListener`)
+  assert.equal(hasIdentifier(coordSf, 'addEventListener'), true, `Expected ${coordRel} to call addEventListener`)
+  assert.equal(hasIdentifier(coordSf, 'handleDomEscape'), true, `Expected ${coordRel} to call handleDomEscape`)
+
+  const violations = findForbiddenDocumentKeydownCaptureCalls(coordSf, coordRel)
+  assert.deepEqual(violations, [], `Unexpected document keydown capture listeners in ${coordRel}:\n${violations.join('\n')}`)
+})
+
+test('findForbiddenDocumentKeydownCaptureCalls catches boolean/object/aliased capture keydown calls while allowing bubble keydown and non-document/non-keydown capture', () => {
+  const sampleFile = path.join(root, 'src', 'appSessions', 'SyntheticCoordinator.ts')
+  const goodSource = `
+// document.addEventListener("keydown", fn, true) is forbidden in NavigationOverlayCoordinator.
+export function ok(fn: (e: KeyboardEvent) => void, modalRoot: HTMLElement) {
+  document.addEventListener("keydown", fn);
+  document.addEventListener("keydown", fn, false);
+  document.addEventListener("keydown", fn, { capture: false });
+  document.addEventListener("keydown", fn, { passive: true });
+  document.removeEventListener("keydown", fn, false);
+  document.addEventListener("click", fn, true);
+  modalRoot.addEventListener("keydown", fn, true);
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  assert.deepEqual(
+    findForbiddenDocumentKeydownCaptureCalls(goodSf, 'src/appSessions/SyntheticCoordinator.ts'),
+    [],
+  )
+
+  const badSource = `
+const EVT = "keydown";
+const CAPTURE = true;
+const OPTS = { capture: true };
+const capture = true;
+const doc = document;
+export function bad(fn: (e: KeyboardEvent) => void) {
+  document.addEventListener("keydown", fn, true);
+  document.addEventListener("keydown", fn, { capture: true });
+  document.addEventListener("keydown", fn, { passive: false, capture: true } as const);
+  document["addEventListener"]("keydown", fn, true);
+  window.document.addEventListener("keydown", fn, true);
+  doc.addEventListener(EVT, fn, CAPTURE);
+  document.addEventListener("keydown", fn, OPTS);
+  document.addEventListener("keydown", fn, { capture });
+  document.removeEventListener("keydown", fn, true);
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badViolations = findForbiddenDocumentKeydownCaptureCalls(badSf, 'src/appSessions/SyntheticCoordinator.ts')
+  assert.equal(badViolations.length, 9, `Expected 9 violations, got ${badViolations.length}:\n${badViolations.join('\n')}`)
+  const joined = badViolations.join('\n')
+  assert.match(joined, /addEventListener\("keydown", \.\.\., true\)/)
+  assert.match(joined, /addEventListener\("keydown", \.\.\., \{ capture: true \}\)/)
+  assert.match(joined, /removeEventListener\("keydown", \.\.\., true\)/)
+})

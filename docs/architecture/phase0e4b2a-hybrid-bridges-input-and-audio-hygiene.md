@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0E-4b2a**（为 `AppUiBridge` 与 `WarUiBridge` 对称新增 `setBaseHandler` / `clearBaseHandler` 并为 `WarUiBridge` 补齐 `patchHandler`、改造 `LegacyUiBridgeAdapter` 仅操作 base 层以防止混跑懒加载覆盖 React 覆写；将 `NavigationOverlayCoordinator` DOM `Escape` 监听迁至 `document` bubble 阶段并将 `KbManager` `keydown`/`keyup` 迁至 `window` bubble 阶段形成三层天然让渡、`handleDomEscape` 过滤 `ctrlKey`/`altKey`/`metaKey`；加固 `KbManager`（拦截 `metaKey`、按真实事件布尔值同步修饰键、`composedPath` + `document.activeElement` 焦点判定、纯净组合 `preventDefault` 与 `resetForTest()`）；在 `WarInputController` 为全部单键与回放快捷键补充显式修饰键守卫；全面收口 `SoundPlayer` 运行态边界（`running` 双重守卫、长音效队列 `try/finally` 与异常兜底、`pause()`/`dispose()` 清理长音效、`resume()` BGM 自愈与 `resetForTest()` 关闭 `AudioContext`）；以及 2 条零白名单 AST 守卫、7 个既有测试文件扩展/适配与真实 Chrome 4 场景 E2E 验收）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；当前为**待实施**状态，Phase 4 仅列出验收计划与 E2E 验收表。
+> **对齐状态**：2026-12-30 `/grill-me` 5 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5A`**（见 §1.2）；Phase 1～4 已全部实施、验证并记录验收结果（见 §7「Phase 4 验收结果记录」）。
 >
 > **前置基线**：`0A`～`0E-4b1`、`0D-1`～`0D-5c` 已完成（Client `838e449b` / Server `b4df44d3` / Externals `a62d5bd6e`）。
 >
@@ -620,3 +620,44 @@ function _ensureDesiredBgmPlaying(): void {
 | 2 | **三层冒泡 `Escape` 让渡（`vite dev`）**：打开一个覆盖层并在 `#tw-modal-root` 内模拟挂载一个带冒泡 `keydown` 监听（对 `Escape` 调 `e.stopPropagation()`）的内层下拉节点；先聚焦内层节点按 `Escape`，再移除 `stopPropagation()` 或聚焦普通 `<input>` 按 `Escape`，并验证 `Ctrl+Esc` / `Alt+Esc` / `Meta+Esc` | 内层节点消费时外层弹窗保持打开且 `KbManager` 不收到事件；冒泡到达 `document` 时外层弹窗正常关闭；带 `Ctrl`/`Alt`/`Meta` 的 `Escape` 被忽略（返回 `"noop"`） |
 | 3 | **战局/编辑器修饰键与焦点隔离（`vite dev`）**：进入真实回放与本地单人战局，测试 `Ctrl+U` / `Alt+Q` / `Alt+Y` / `Ctrl+W/A/S/D` / `Meta+K` 与输入框聚焦按键，再测试合法 `Alt+1/2/3`、`Shift+Space`、单键 `Q`/`E`/`WASD` 与 `Ctrl+S`（编辑器） | 带无关修饰键的快捷键与输入框内按键零误触（不弹出结束回合确认、不缩放、不移动光标）；合法组合键与纯净单键均正常工作，失焦再切回无卡键现象 |
 | 4 | **`SoundPlayer` 未解锁防爆音与 `vite preview` 生产包回归**：① `vite preview`（`http://127.0.0.1:4173/`）冷启动未解锁音频状态下连续点击按钮并验证 `playShortSfx` 零堆积，随后首次手势解锁确认 BGM 正常起播无爆音，模拟切隐藏/恢复验证长音效停止与 BGM 自愈；② 完整跑通 Login → Lobby → 真实战局，核验 Console 零应用错误 | 解锁前点击无 suspended 堆积与解锁瞬时齐响；切后台再切回长音效无残响且 BGM 状态正确；生产包默认 `"legacyScaled"` 零回归、Console 零 JS/运行期错误 |
+
+### Phase 4 验收结果记录（2026-12-30）
+
+- **关联提交与运行环境**：
+  - 提交范围：`07e4aeb8`（设计文档）、`fbf7fd02`（Phase 1：`AppUiBridge`/`WarUiBridge` base/patch 分层与 `LegacyUiBridgeAdapter` 解耦）、`b8985cea`（Phase 2：`Escape` 冒泡三层让渡、`KbManager` 加固与 `WarInputController` 修饰键守卫）、`04f974a4`（Phase 3：`SoundPlayer` 运行态守卫、长音效队列恢复与生命周期清理），以及本次 Phase 4（`tests/infra-egret-boundary.test.mjs` 新增 2 条零白名单 AST 守卫及正负合成用例 + 本验收记录）。
+  - 浏览器与工具：`chrome-devtools-local` MCP（`http://127.0.0.1:9222`），`Chrome/159.0.0.0`（Windows x64）；未改动 `TinyWarsGameServerCs`、`TinyWarsExternals`、`README.md`、`AGENTS.md` 或任何生成产物。
+  - 服务配置：复用预存 MySQL `3306`、预存 Vite dev（`5173`/`5174`）与调试 Chrome `9222`；验收期临时启动并清理 `Twgs.MainServer`（`dotnet run --no-build`，`ws://127.0.0.1:4000`）、纯净 Vite dev（`http://127.0.0.1:5175/`）与 `vite preview`（`http://127.0.0.1:4173/`）。
+- **自动化基线验证（全部退出码 `0`）**：
+  - `npm run check`（`tsc --noEmit`）：通过（`0` 错误）。
+  - 专项 7 文件测试（`infra-egret-boundary`、`ui-bridges`、`navigation-overlay-coordinator`、`navigation-back-controller`、`kb-manager`、`war-input-controller`、`audio-and-nosleep`）：**95 / 95** 通过（`40.15s`）。
+  - `npm test`：**971 / 971** 通过，`0` 失败、`0` 跳过（`155.19s`）；红线不变：`DomainReadModelRegistry` **84** 项、客户端 Push 监听 **23** 文件 / **97** 条唯一消息、`CommonBlockPanel` 8 文件白名单、`LegacyUiShell.ts` 零 `Stages_BoardRuntime` 与零 `Ui_Utils_UiSizerHelpers` 守卫、本次新增 `LegacyUiBridgeAdapter.ts` 零 `setHandler`/`resetHandler` 与 `NavigationOverlayCoordinator.ts` 零 `document` `keydown` capture 守卫（均含正负合成用例）、`inlineConstantMapsPlugin` 守卫全部通过。
+  - `npm run testEgretCircleRef`：**7 / 7** 通过（`14.59s`）。
+  - `npx eslint`（全部 8 个修改源文件：`AppUiBridge.ts`、`WarUiBridge.ts`、`LegacyUiBridgeAdapter.ts`、`NavigationOverlayCoordinator.ts`、`NavigationBackController.ts`、`KbManager.ts`、`WarInputController.ts`、`SoundPlayer.ts`）：**0 错误、0 警告**。
+  - `npm run build`（`tsc && vite build`）：成功（`vite v8.3.4`，`3239` modules transformed，`2.91s`）；主要产物：`rolldown-runtime-XKyaHtl9.js` `0.72 kB`（gz `0.42 kB`）、`index-95HHdbv8.js` `4.19 kB`（gz `1.85 kB`）、`board-Cc9bFMqL.js` `511.62 kB`（gz `137.26 kB`）、`legacy-C1EeUETr.js` `2,710.44 kB`（gz `408.18 kB`）、`core-C-WZxiNt.js` `4,951.97 kB`（gz `730.77 kB`）、`AllSkins-BTNAzpvL.json` `1,777.54 kB`（gz `100.60 kB`）。
+- **Chrome E2E 场景 1～4 实测结果**：
+  - **场景 1（`vite dev` `http://127.0.0.1:5175/` 混跑 Bridge 分层防踩踏）**：
+    - `#outLoadingLayer` 已移除；先 `AppUiBridge.patchHandler({ showToast, openBlock, closeBlock })` 与 `WarUiBridge.patchHandler({ showBeginTurn })` 并 `BlockStore.acquireBlock({ key: "e2e-p4-s1", ... })`，`patchedOpenBlockCalls === 1`、`CommonBlockPanel` 未打开。
+    - 随后模拟懒加载执行 `LegacyUiBridgeAdapter.install()`：`showToast("ping-after-install")` 与 `showBeginTurn(...)` 均继续命中 React patch（`patchedBeginTurnCalls === 1`），`patchedOpenBlockCalls` 保持 `1`（零冗余重派发），`CommonBlockPanel` 仍未误弹，未覆写的 `isChatPanelOpen()` 正常回落 Legacy base（`false`）。
+    - 执行 `LegacyUiBridgeAdapter.uninstallForTest()` 后 React patch 仍存活（`patchedToastCalls: ["ping-after-install", "ping-after-uninstall"]`、`patchedBeginTurnCalls === 2`、`CommonBlockPanel` 未打开）。
+    - 释放块并撤销 patch 后验证反向回同步：未安装 Legacy base 时获取块 `CommonBlockPanel` 为 `false`，调用 `install()` 后自动打开（异步打开后 `300ms` 为 `true`），释放后正常关闭（`checkIsPanelOpen === false`、`entries: []`）。
+  - **场景 2（`vite dev` `http://127.0.0.1:5175/` 三层冒泡 `Escape` 让渡）**：
+    - 在已存在的 `#tw-modal-root` 内挂载带冒泡 `keydown` 监听的内层节点（`intercept: true` 时调用 `e.stopPropagation()`），推入 `E2eP4EscapeTest` 覆盖层（`overlay-1`）：
+      - 聚焦内层节点发送真实 CDP `Escape`：`innerEscapeHits === 1`、`overlayIds: ["overlay-1"]`、`kbEscapeHits === 0`。
+      - `Ctrl+Esc` / `Alt+Esc` / `Meta+Esc`（`intercept: false`）：3 项均为 `defaultPrevented === false`、`overlayCountAfter === 1`、`handleDomEscapeResult === "noop"`、`kbEscapeHits === 0`。
+      - 冒泡 `Escape`（分别在普通 `<div>` 与 `<input>` 内发送真实 CDP `Escape`）：外层覆盖层均正常关闭（`overlayIds: []`），且阻止透传至 `KbManager`（`kbEscapeHits === 0`）。
+      - `overlayStack` 清空后聚焦 `BODY` 发送真实 CDP `Escape`：顺利到达 Layer 3（`kbEscapeHitsAfterEmptyOverlay === 1`）。临时 DOM 与监听已清理。
+  - **场景 3（`vite dev` `http://127.0.0.1:5175/` + 本地服 `ws://127.0.0.1:4000` 战局/回放/编辑器修饰键与焦点隔离）**：
+    - 复用本地游客账号 `userId: 1000034`（未记录任何 Token 或密码），实测全部 3 种模式：
+      - **回放（`Replay #1`）**：13 组无关修饰键组合（`Ctrl+1/2/3`、`Ctrl+Space`、`Alt+Space`、`Meta+1`、`Meta+K`、`Ctrl+U`、`Alt+Y`、`Alt+Q`、`Ctrl+E`、`Ctrl+D`、`Alt+S`）全部未触发战局/回放命令（`eventsAfterMods: []`；仅纯净 `Alt+Space` 按规则执行 `preventDefault()`）；8 项合法回放快捷键（`1`/`Alt+1`/`2`/`Alt+2`/`3`/`Alt+3`/`Shift+Space`/`Space`）全部正常触发；单键 `D`/`S` 移动光标 `{0,0} → {1,1}`，`Q`/`E` 触发 `zoomOut`/`zoomIn`；按住 `Control` + `window.blur` + 纯净 `D` 后光标移动至 `{2,1}`（无卡键）。
+      - **单人战局（`SCW`, `mapId: 177`, `slotIndex: 0`）**：12 组无关修饰键组合后光标保持 `{0,0}`、`eventsAfterMods: []`、`confirmOpenAfterMods: false`；聚焦 `#tw-ui-root` 内 `<input>` 时直接派发 `W/A/S/D/Q/E/Y/U/I/K` 及顶层 `window` 派发 `D/Y` 均零触发（光标 `{0,0}`、`eventsAfterInput: []`、`confirmOpenAfterInput: false`）；离焦后纯净 `D/S/Q/E/Y` 正常移动光标 `{1,1}` 并触发 `zoomOut`/`zoomIn`/`showConfirm`；`Control` + `blur` + 纯净 `D` 移动至 `{2,1}`。
+      - **地图编辑器（`MapEditorWar`, `slotIndex: 0`）**：`Ctrl+Alt+S` 与 `Meta+Ctrl+S` 均为 `defaultPrevented === false`、`savesAfterImpure: []`；纯净 `Ctrl+S` 为 `defaultPrevented === true`、`savesAfterPureCtrlS: ["manual"]`。
+  - **场景 4（`SoundPlayer` 运行态收口与 `vite preview` `http://127.0.0.1:4173/` 生产包回归）**：
+    - **Part A（`vite dev` `http://127.0.0.1:5175/`）**：`pause()` 后（`isUnlocked: false`）调用 `playShortSfx(100001)` 与 `playLongSfxForMoveUnit(100000 "footMove.mp3")` 产生 `createdDelta: 0`、`startedDelta: 0`；`resume()` 后恢复 `isUnlocked: true`、`playingBgmCode: 10100` 且零重复 BGM 源；运行态启动真实长音效 `footMove.mp3`（`loop: true`、`started: 1`）后调用 `pause()` 立即停止（`stoppedDelta: 1`）；再 `resume()` 恢复 `isUnlocked: true` 且 `totalStarted: 1`。Console 零 JS/应用运行期错误（仅重定向前默认远端 `wss://ws_legacy.tinywars.online/` 握手报错）。
+    - **Part B（`vite preview` `http://127.0.0.1:4173/` 生产包，默认 `"legacyScaled"`）**：
+      - 冷启动 `1280×720`、`#outLoadingLayer` 移除、`.egret-player` 保持 `position: "fixed"`。注：当前调试 Chrome 配置允许自动播放，新 `AudioContext` 直接处于 `"running"`，启动期仅创建并起播 **1** 个循环 BGM 源（`{ id: 1, loop: true, ctxState: "running" }`），无短音效堆积。
+      - 触发 `Helpers_Compatibility` 监听的 `qbrowserVisibilityChange` 隐藏事件（`hidden: true`）：`contextState: "suspended"`、`suspendCalls: 1`；暂停期间连续点击语言与声音设置按钮 5 次，`createdDelta: 0`、`startedDelta: 0`（零堆积）；恢复事件（`hidden: false`）后 `contextState: "running"`、`resumeCalls: 1`、`createdDeltaAfterShow: 0`、`startedDeltaAfterShow: 0`（无爆音、无重复 BGM 源）。另实测打开 `ChooseSingleBgmPanel` 切换 BGM 正常工作。
+      - 内存重定向 WebSocket 至本地服并浏览器内复用同游客账号 `1000034`（未打印或落盘任何 Token），完整跑通 **Login → Lobby → Single Player → Continue（`mapId: 177` `33×33` 预览）→ 真实战局 Turn 1**，各阶段截图核实渲染正常。Console 共 `132` 条消息，**0** 条 JS/应用运行期错误（仅重定向前默认远端 `wss://ws_legacy.tinywars.online/` 握手报错 `3` 次）。
+- **清理确认**：
+  - 已清理 `5175` 与 `4173` 临时 `localStorage`/cookie，关闭临时标签页 `45`、`46`，仅保留预存标签页 `4`。
+  - 已停止全部临时后台服务（`Twgs.MainServer` `4000`、`vite preview` `4173`、纯净 Vite dev `5175`），核实 `4000`/`4173`/`5175` 均已释放，预存 `3306`/`5173`/`5174`/`9222` 保持正常。
+  - 三仓（`TinyWarsClientInVite`、`TinyWarsExternals`、`TinyWarsGameServerCs`）无临时脚本、截图或多余日志落盘，未记录任何密钥或 Token。
