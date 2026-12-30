@@ -119,6 +119,7 @@ function createIsolatedBoardHost() {
     },
     Logger: { warn: (...args) => warnings.push(args) },
     Notifications_Dispatcher: { addEventListener: () => () => {} },
+    Ui_Utils_UiSizerHelpers: { flushAutoSizer: () => {} },
     UiBridges_BoardCameraBridge: {
       bindAdapter: () => {},
       notifyCameraChanged: () => {
@@ -866,17 +867,23 @@ test('BoardHost.captureCameraSnapshot and restoreCameraSnapshot enforce order, n
   const warB = createFakeWar('CameraWarB')
 
   env.setStagePointToGrid((x, y) => ({ x: Math.floor(x / 40), y: Math.floor(y / 40) }))
+  let flushCount = 0
   host.setRuntimeAdapterForTest({
     isPc: () => true,
     getMouseStagePoint: () => ({ x: 80, y: 120 }),
     animateFadeIn: () => {},
     cancelFadeIn: () => {},
+    flushAutoSizer: () => {
+      ++flushCount
+      containerCalls.push(['flushAutoSizer'])
+    },
   })
 
   try {
-    // Unmounted host returns null / false safely.
+    // Unmounted host returns null / false safely without flushing.
     assert.equal(host.captureCameraSnapshot(), null)
     assert.equal(host.restoreCameraSnapshot(null), false)
+    assert.equal(flushCount, 0)
 
     // Capture returns frozen snapshot with exact camera fields.
     store.setActiveWar({ kind: 'MultiPlayerWar', war: warA })
@@ -897,8 +904,10 @@ test('BoardHost.captureCameraSnapshot and restoreCameraSnapshot enforce order, n
     containerCalls.length = 0
     notifyCameraChangedCalls.length = 0
     hoverCalls.length = 0
+    flushCount = 0
     assert.equal(host.restoreCameraSnapshot(snapshot), true)
     assert.deepEqual(containerCalls, [
+      ['flushAutoSizer'],
       ['setContentScale', 1.5, true],
       ['setContentX', 120, true],
       ['setContentY', -45, true],
@@ -906,32 +915,169 @@ test('BoardHost.captureCameraSnapshot and restoreCameraSnapshot enforce order, n
     assert.equal(notifyCameraChangedCalls.length, 1)
     assert.deepEqual(hoverCalls, [{ x: 2, y: 3 }])
 
-    // Reject restore when board transformId changed (e.g. rotated/flipped).
+    // Reject restore when board transformId changed (e.g. rotated/flipped) without flushing.
     transformId = 1
     containerCalls.length = 0
     notifyCameraChangedCalls.length = 0
     hoverCalls.length = 0
+    flushCount = 0
     assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    assert.equal(flushCount, 0)
     assert.deepEqual(containerCalls, [])
     assert.equal(notifyCameraChangedCalls.length, 0)
     assert.deepEqual(hoverCalls, [])
     transformId = 0
 
-    // Reject restore when fieldContainer is missing.
+    // Reject restore when fieldContainer is missing without flushing.
     const savedContainer = fieldContainer
     fieldContainer = null
+    flushCount = 0
     assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    assert.equal(flushCount, 0)
     fieldContainer = savedContainer
 
-    // Reject restore after switching war or unmounting.
+    // Reject restore after switching war or unmounting without flushing.
     store.setActiveWar({ kind: 'SinglePlayerWar', war: warB })
     await flushAsync()
+    flushCount = 0
     assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    assert.equal(flushCount, 0)
     store.clearActiveWar()
+    flushCount = 0
     assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    assert.equal(flushCount, 0)
   } finally {
     uninstall()
     host.resetForTest()
     store.reset()
+  }
+})
+
+test('BoardHost.restoreCameraSnapshot flushes stale legacyScaled container bounds before revising camera on desktop and mobile', async () => {
+  const cases = [
+    {
+      name: 'desktop 1280x720 minZoom (stale 960x540 -> 1280x720)',
+      targetBounds: { width: 1280, height: 720, left: 200, right: 200, top: 160, bottom: 27 },
+      staleBounds: { width: 960, height: 540, left: 200, right: 200, top: 160, bottom: 27 },
+      contentWidth: 480,
+      contentHeight: 360,
+      savedCamera: { contentScale: 1.4805555555555556, contentX: 284.66666666666663, contentY: 160 },
+      expectedScale: 1.4805555555555556,
+      expectedX: 284.66666666666663,
+      expectedY: 160,
+    },
+    {
+      name: 'mobile 390x844 minZoom (stale 960x2078 -> 390x844)',
+      targetBounds: { width: 390, height: 844, left: 97, right: 97, top: 120, bottom: 20 },
+      staleBounds: { width: 960, height: 2078, left: 97, right: 97, top: 120, bottom: 20 },
+      contentWidth: 480,
+      contentHeight: 360,
+      savedCamera: { contentScale: 196 / 480, contentX: 97, contentY: 398.5 },
+      expectedScale: 196 / 480,
+      expectedX: 97,
+      expectedY: 398.5,
+    },
+  ]
+
+  for (const tc of cases) {
+    const env = createIsolatedBoardHost()
+    const { host, store } = env
+    const uninstall = host.install()
+
+    let bounds = { ...tc.targetBounds }
+    let scale = tc.savedCamera.contentScale
+    let x = tc.savedCamera.contentX
+    let y = tc.savedCamera.contentY
+
+    const calcMinScale = () => {
+      const bw = bounds.width - bounds.left - bounds.right
+      const bh = bounds.height - bounds.top - bounds.bottom
+      return Math.min(bw / tc.contentWidth, bh / tc.contentHeight)
+    }
+    const clampAxis = (val, contentLen, start, end, total) => {
+      const bw = total - start - end
+      const scaled = contentLen * scale
+      if (scaled <= bw) {
+        return start + (bw - scaled) / 2
+      }
+      const minV = start - (scaled - bw)
+      const maxV = start
+      return Math.min(maxV, Math.max(minV, val))
+    }
+
+    const fieldContainer = {
+      getContentX: () => x,
+      getContentY: () => y,
+      getContentScale: () => scale,
+      getContentsContainerLocalToGlobal: pt => ({ x: pt.x, y: pt.y }),
+      getContentsContainerGlobalToLocal: pt => ({ x: pt.x, y: pt.y }),
+      setContentScale(nextScale, needRevise) {
+        scale = nextScale
+        if (needRevise) {
+          scale = Math.max(scale, calcMinScale())
+          x = clampAxis(x, tc.contentWidth, bounds.left, bounds.right, bounds.width)
+          y = clampAxis(y, tc.contentHeight, bounds.top, bounds.bottom, bounds.height)
+        }
+      },
+      setContentX(nextX, needRevise) {
+        x = needRevise ? clampAxis(nextX, tc.contentWidth, bounds.left, bounds.right, bounds.width) : nextX
+      },
+      setContentY(nextY, needRevise) {
+        y = needRevise ? clampAxis(nextY, tc.contentHeight, bounds.top, bounds.bottom, bounds.height) : nextY
+      },
+    }
+
+    const war = {
+      name: tc.name,
+      view: {
+        setLegacyPersistentTextVisible() {},
+        setSafeAreaPadding() {},
+        getEffectivePadding: () => ({ left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom }),
+        getBoardViewTransformId: () => 0,
+        getCameraState: () => ({
+          contentX: x,
+          contentY: y,
+          contentScale: scale,
+          transformId: 0,
+          gridWidth: 24,
+          gridHeight: 24,
+          stageWidth: tc.targetBounds.width,
+          stageHeight: tc.targetBounds.height,
+        }),
+        getFieldContainer: () => fieldContainer,
+      },
+      getView() { return this.view },
+      getTileMap: () => ({ getMapSize: () => ({ getWidth: () => 20, getHeight: () => 15 }) }),
+    }
+
+    host.setRuntimeAdapterForTest({
+      animateFadeIn: () => {},
+      cancelFadeIn: () => {},
+      flushAutoSizer: () => {
+        bounds = { ...tc.targetBounds }
+      },
+    })
+
+    try {
+      store.setActiveWar({ kind: 'SinglePlayerWar', war })
+      await flushAsync()
+      const snapshot = host.captureCameraSnapshot()
+      assert.ok(snapshot != null, tc.name)
+
+      // Simulate legacyScaled modal resize & stale container bounds right after switching back to viewport.
+      bounds = { ...tc.staleBounds }
+      scale = calcMinScale()
+      x = 150
+      y = 120
+
+      assert.equal(host.restoreCameraSnapshot(snapshot), true, tc.name)
+      assert.ok(Math.abs(scale - tc.expectedScale) <= 1e-6, `${tc.name}: expected scale ${tc.expectedScale}, got ${scale}`)
+      assert.ok(Math.abs(x - tc.expectedX) <= 1e-6, `${tc.name}: expected x ${tc.expectedX}, got ${x}`)
+      assert.ok(Math.abs(y - tc.expectedY) <= 1e-6, `${tc.name}: expected y ${tc.expectedY}, got ${y}`)
+    } finally {
+      uninstall()
+      host.resetForTest()
+      store.reset()
+    }
   }
 })

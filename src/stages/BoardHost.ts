@@ -17,6 +17,7 @@ import {
     Stages_StageManager,
     Tween_Executor,
     type Ui_Interfaces_IUiLayer,
+    Ui_Utils_UiSizerHelpers,
     UiBridges_BoardCameraBridge,
     UiBridges_CanvasSurfaceBridge,
 } from "../internalBoard.ts";
@@ -36,6 +37,7 @@ export interface BoardHostRuntimeAdapter {
     getMouseStagePoint?              : () => { x: number; y: number } | null;
     addPointerMoveListener?          : (callback: (stageX: number, stageY: number) => void) => () => void;
     addMousePositionClearedListener? : (callback: () => void) => () => void;
+    flushAutoSizer?                  : () => void;
 }
 
 const FADE_IN_DURATION_MS = 1000;
@@ -109,6 +111,9 @@ const _defaultRuntimeAdapter: BoardHostRuntimeAdapter = {
         },
     ),
     addMousePositionClearedListener : callback => Helpers_PointerInput.addMousePositionClearedListener(callback),
+    flushAutoSizer                  : () => {
+        Ui_Utils_UiSizerHelpers?.flushAutoSizer?.();
+    },
 };
 
 let _runtimeAdapter                : BoardHostRuntimeAdapter = _defaultRuntimeAdapter;
@@ -473,6 +478,7 @@ export function restoreCameraSnapshot(snapshot: BoardCameraSnapshot | null): boo
     if (container == null) {
         return false;
     }
+    _runtimeAdapter.flushAutoSizer?.();
     container.setContentScale(snapshot.contentScale, true);
     container.setContentX(snapshot.contentX, true);
     container.setContentY(snapshot.contentY, true);

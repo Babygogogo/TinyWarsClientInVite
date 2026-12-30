@@ -173,6 +173,9 @@ export function checkAndAddAutoSizerInfo(sizer: Ui_Interfaces_IUiComponent.IUiCo
 export function deleteAutoSizerInfo(sizerInfo: Ui_Interfaces_IUiSizerInfo.IUiSizerInfo): void {
     AutoSizerInfoDict.delete(sizerInfo);
 }
+export function flushAutoSizer(): void {
+    applyAutoSizerInfoDict();
+}
 function applyAutoSizerInfoDict(): void {
     if (!AutoSizerInfoDict.size) {
         return;
