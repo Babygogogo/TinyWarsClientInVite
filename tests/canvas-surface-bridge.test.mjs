@@ -34,6 +34,9 @@ test("index.html defines fixed 5-layer DOM skeleton with strictly increasing z-i
     const zLegacyInput = extractCssVarNumber(rootBlock, "--tw-z-legacy-input");
     const zLegacyTouch = extractCssVarNumber(rootBlock, "--tw-z-legacy-touch");
     const zUiRoot = extractCssVarNumber(rootBlock, "--tw-z-ui-root");
+    const zCanvasOverlay = extractCssVarNumber(rootBlock, "--tw-z-canvas-overlay");
+    const zLegacyInputOverlay = extractCssVarNumber(rootBlock, "--tw-z-legacy-input-overlay");
+    const zLegacyTouchOverlay = extractCssVarNumber(rootBlock, "--tw-z-legacy-touch-overlay");
     const zModalRoot = extractCssVarNumber(rootBlock, "--tw-z-modal-root");
     const zLoading = extractCssVarNumber(rootBlock, "--tw-z-loading");
 
@@ -41,13 +44,19 @@ test("index.html defines fixed 5-layer DOM skeleton with strictly increasing z-i
     assert.equal(zLegacyInput, 10);
     assert.equal(zLegacyTouch, 15);
     assert.equal(zUiRoot, 20);
+    assert.equal(zCanvasOverlay, 25);
+    assert.equal(zLegacyInputOverlay, 26);
+    assert.equal(zLegacyTouchOverlay, 27);
     assert.equal(zModalRoot, 30);
     assert.equal(zLoading, 10000);
     assert.ok(
         zCanvas < zLegacyInput
         && zLegacyInput < zLegacyTouch
         && zLegacyTouch < zUiRoot
-        && zUiRoot < zModalRoot
+        && zUiRoot < zCanvasOverlay
+        && zCanvasOverlay < zLegacyInputOverlay
+        && zLegacyInputOverlay < zLegacyTouchOverlay
+        && zLegacyTouchOverlay < zModalRoot
         && zModalRoot < zLoading,
         "Expected z-index tokens to be strictly monotonically increasing",
     );
@@ -79,6 +88,24 @@ test("index.html defines fixed 5-layer DOM skeleton with strictly increasing z-i
 
     const modalRootRule = extractCssBlock(html, /\}\s*#tw-modal-root\s*\{([^}]*)\}/);
     assert.match(modalRootRule, /z-index\s*:\s*var\(--tw-z-modal-root\)\s*;/);
+
+    const egretCanvasRule = extractCssBlock(html, /\.egret-player canvas\s*\{([^}]*)\}/);
+    assert.match(egretCanvasRule, /display\s*:\s*block\s*;/);
+    assert.match(egretCanvasRule, /max-width\s*:\s*none\s*;/);
+    assert.match(egretCanvasRule, /max-height\s*:\s*none\s*;/);
+    assert.match(egretCanvasRule, /box-sizing\s*:\s*content-box\s*;/);
+
+    const loadingLinkRule = extractCssBlock(html, /#outLoadingLayer a\.clickme\s*\{([^}]*)\}/);
+    assert.match(loadingLinkRule, /color\s*:\s*burlywood\s*;/);
+    assert.match(loadingLinkRule, /text-decoration\s*:\s*underline\s*;/);
+
+    const loadingButtonRule = extractCssBlock(html, /#outLoadingLayer button\s*\{([^}]*)\}/);
+    assert.match(loadingButtonRule, /background\s*:\s*#4b6fa8\s*;/);
+    assert.match(loadingButtonRule, /border\s*:\s*1px solid #8fb3f0\s*;/);
+
+    const inputAppearanceRule = extractCssBlock(html, /\.tw-mobile-input-field,\s*\.tw-mobile-input-confirm-btn\s*\{([^}]*)\}/);
+    assert.match(inputAppearanceRule, /appearance\s*:\s*none\s*;/);
+    assert.match(inputAppearanceRule, /-webkit-appearance\s*:\s*none\s*;/);
 
     const loadingRule = extractCssBlock(html, /#outLoadingLayer\s*\{([^}]*)\}/);
     assert.match(loadingRule, /position\s*:\s*fixed\s*;/);
@@ -124,8 +151,10 @@ test("CanvasSurfaceBridge initializes with a frozen stable snapshot", async () =
     assert.equal(s0.isCanvasActive, false);
     assert.equal(s0.isBoardActive, false);
     assert.equal(s0.isMapPreviewActive, false);
+    assert.equal(s0.hasPendingLegacyOverlay, false);
     assert.equal(s0.shouldYieldOpaquePage, false);
     assert.equal(s0.shouldYieldOverlayInput, false);
+    assert.equal(s0.shouldElevateCanvas, false);
     assert.equal(s0.legacyTopErrorOrderSeq, 0);
     assert.equal(s0.legacyBlockOrderSeq, 0);
     assert.equal(s0.legacyModalMaxOrderSeq, 0);
@@ -546,4 +575,117 @@ test("CanvasSurfaceBridge manages unified modal orderSeq, setActiveLegacyPanelSt
     unsubscribe();
     unsub2();
     bridge.resetForTest();
+});
+
+test("CanvasSurfaceBridge computes shouldElevateCanvas across all 6 conditions, preserves omitted pending flag, and resets cleanly", async () => {
+    const bridge = await loadBridge();
+    const received = [];
+    const unsubscribe = bridge.subscribe((snapshot) => {
+        received.push(snapshot);
+    });
+
+    try {
+        const s0 = bridge.getSnapshot();
+        assert.equal(s0.hasPendingLegacyOverlay, false);
+        assert.equal(s0.shouldElevateCanvas, false);
+        assert.equal(Object.is(bridge.setPendingLegacyOverlay(false), s0), true);
+        assert.equal(received.length, 0);
+
+        // 1. hasPendingLegacyOverlay alone elevates and suppresses duplicate true.
+        const sPending = bridge.setPendingLegacyOverlay(true);
+        assert.equal(sPending.hasPendingLegacyOverlay, true);
+        assert.equal(sPending.shouldElevateCanvas, true);
+        assert.equal(Object.is(bridge.setPendingLegacyOverlay(true), sPending), true);
+        assert.equal(received.length, 1);
+
+        // Unrelated setters preserve hasPendingLegacyOverlay and shouldElevateCanvas.
+        const sCanvas = bridge.setCanvasActive(true);
+        assert.equal(sCanvas.hasPendingLegacyOverlay, true);
+        assert.equal(sCanvas.shouldElevateCanvas, true);
+
+        // setActiveLegacyPanelState omitting hasPendingLegacyOverlay preserves true (backward compatibility).
+        const sStateOmitted = bridge.setActiveLegacyPanelState({
+            foregroundPanelIds : [],
+            modalPanelIds      : [],
+            topErrorOrderSeq   : 0,
+            blockOrderSeq      : 0,
+            modalMaxOrderSeq   : 0,
+        });
+        assert.equal(sStateOmitted.hasPendingLegacyOverlay, true);
+        assert.equal(sStateOmitted.shouldElevateCanvas, true);
+
+        // setActiveLegacyPanelState with explicit hasPendingLegacyOverlay: false clears it atomically.
+        const sStateCleared = bridge.setActiveLegacyPanelState({
+            foregroundPanelIds      : [],
+            modalPanelIds           : [],
+            topErrorOrderSeq        : 0,
+            blockOrderSeq           : 0,
+            modalMaxOrderSeq        : 0,
+            hasPendingLegacyOverlay : false,
+        });
+        assert.equal(sStateCleared.hasPendingLegacyOverlay, false);
+        assert.equal(sStateCleared.shouldElevateCanvas, false);
+
+        // No-op when explicit hasPendingLegacyOverlay matches current state.
+        assert.equal(Object.is(bridge.setActiveLegacyPanelState({
+            foregroundPanelIds      : [],
+            modalPanelIds           : [],
+            hasPendingLegacyOverlay : false,
+        }), sStateCleared), true);
+
+        // 2. isMapPreviewActive alone.
+        assert.equal(bridge.setMapPreviewActive(true).shouldElevateCanvas, true);
+        assert.equal(bridge.setMapPreviewActive(false).shouldElevateCanvas, false);
+
+        // 3. activeLegacyForegroundPanelIds alone.
+        assert.equal(bridge.setActiveLegacyForegroundPanelIds(["PanelFg"]).shouldElevateCanvas, true);
+        assert.equal(bridge.setActiveLegacyForegroundPanelIds([]).shouldElevateCanvas, false);
+
+        // 4. activeLegacyModalPanelIds alone.
+        assert.equal(bridge.setActiveLegacyModalPanelIds(["PanelModal"]).shouldElevateCanvas, true);
+        assert.equal(bridge.setActiveLegacyModalPanelIds([]).shouldElevateCanvas, false);
+
+        // 5. legacyTopErrorOrderSeq alone.
+        assert.equal(bridge.setActiveLegacyPanelState({
+            foregroundPanelIds : [],
+            modalPanelIds      : [],
+            topErrorOrderSeq   : 5,
+        }).shouldElevateCanvas, true);
+        assert.equal(bridge.setActiveLegacyPanelState({
+            foregroundPanelIds : [],
+            modalPanelIds      : [],
+            topErrorOrderSeq   : 0,
+        }).shouldElevateCanvas, false);
+
+        // 6. legacyBlockOrderSeq alone.
+        assert.equal(bridge.setActiveLegacyPanelState({
+            foregroundPanelIds : [],
+            modalPanelIds      : [],
+            blockOrderSeq      : 8,
+        }).shouldElevateCanvas, true);
+
+        // Atomic handoff: pending true -> running foreground panel + pending false keeps shouldElevateCanvas continuously true.
+        bridge.setActiveLegacyPanelState({
+            foregroundPanelIds      : [],
+            modalPanelIds           : [],
+            blockOrderSeq           : 0,
+            hasPendingLegacyOverlay : true,
+        });
+        const sHandoff = bridge.setActiveLegacyPanelState({
+            foregroundPanelIds      : ["BwTileDetailPanel"],
+            modalPanelIds           : ["BwTileDetailPanel"],
+            modalMaxOrderSeq        : 9,
+            hasPendingLegacyOverlay : false,
+        });
+        assert.equal(sHandoff.hasPendingLegacyOverlay, false);
+        assert.equal(sHandoff.shouldElevateCanvas, true);
+
+        // resetForTest restores both flags to false.
+        bridge.resetForTest();
+        assert.equal(bridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(bridge.getSnapshot().shouldElevateCanvas, false);
+    } finally {
+        unsubscribe();
+        bridge.resetForTest();
+    }
 });

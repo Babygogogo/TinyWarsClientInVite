@@ -7,6 +7,7 @@ import {
     Common_Model_CommonModel,
     GamePanels_Dict,
     GamePanels_Manager,
+    type GamePanels_Types,
     Lang_TextType,
     Lang_Utils,
     LocalData_Storage,
@@ -201,6 +202,47 @@ export async function ensureLegacyEmbeddedReady(
     await Stages_EgretHost.ensureLegacyUiReady();
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- PanelConfig<T> is invariant in OpenData; heterogeneous lookup by dynamic panelId.
+type AnyPanelConfig = GamePanels_Types.PanelConfig<any>;
+
+function _getPanelConfigById(panelId: string): AnyPanelConfig | null {
+    if (!panelId) {
+        return null;
+    }
+    const dict = GamePanels_Dict.getDict() as unknown as Record<string, AnyPanelConfig | undefined>;
+    return Object.prototype.hasOwnProperty.call(dict, panelId)
+        ? (dict[panelId] ?? null)
+        : null;
+}
+
+export async function openPanelById(panelId: string, openData: unknown): Promise<boolean> {
+    const config = _getPanelConfigById(panelId);
+    if (config == null) {
+        Logger.warn(`LegacyUiShell.openPanelById() unknown panelId: ${panelId}`);
+        return false;
+    }
+    if (!Stages_EgretHost.isBooted()) {
+        await Stages_EgretHost.ensureLegacyUiReady();
+    }
+    await GamePanels_Manager.openPanel(config, openData);
+    return true;
+}
+
+export async function closePanelById(panelId: string): Promise<boolean> {
+    const config = _getPanelConfigById(panelId);
+    if (config == null) {
+        Logger.warn(`LegacyUiShell.closePanelById() unknown panelId: ${panelId}`);
+        return false;
+    }
+    await GamePanels_Manager.closePanel(config);
+    return true;
+}
+
+export function checkIsPanelOpenById(panelId: string): boolean {
+    const config = _getPanelConfigById(panelId);
+    return (config != null) && GamePanels_Manager.checkIsPanelOpen(config);
+}
+
 export function createLegacyRuntimeHandle(): UiBridges_LegacyRuntime.LegacyRuntimeHandle {
     return Object.freeze({
         startLegacyApp            : startLegacyApp,
@@ -208,6 +250,9 @@ export function createLegacyRuntimeHandle(): UiBridges_LegacyRuntime.LegacyRunti
         uninstallForTest          : uninstallForTest,
         getInstalledMode          : getInstalledMode,
         ensureLegacyEmbeddedReady : ensureLegacyEmbeddedReady,
+        openPanelById             : openPanelById,
+        closePanelById            : closePanelById,
+        checkIsPanelOpenById      : checkIsPanelOpenById,
     });
 }
 

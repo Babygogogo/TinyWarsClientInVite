@@ -66,10 +66,10 @@ function createVirtualProgram(virtualFileName, virtualSource) {
     });
 }
 
-test("KnownPanelOpenDataMap declares 98 unique panel IDs, is exported from Core, and aligns with GamePanels_Dict", async () => {
+test("KnownPanelOpenDataMap declares 134 unique panel IDs, is exported from Core, and aligns with GamePanels_Dict", async () => {
     const panelIds = extractKnownPanelIdsFromAst();
-    assert.equal(panelIds.length, 98, `Expected 98 panels in KnownPanelOpenDataMap, got ${panelIds.length}`);
-    assert.equal(new Set(panelIds).size, 98, "Expected all 98 panel IDs in KnownPanelOpenDataMap to be unique");
+    assert.equal(panelIds.length, 134, `Expected 134 panels in KnownPanelOpenDataMap, got ${panelIds.length}`);
+    assert.equal(new Set(panelIds).size, 134, "Expected all 134 panel IDs in KnownPanelOpenDataMap to be unique");
 
     const loadCore = await loadInternalModules();
     const internal = await loadCore(internalFile);
@@ -95,10 +95,15 @@ test("PanelOverrideRegistry overloads accept valid known/unlisted/dynamic calls 
     const virtualFile = path.join(root, "src", "__phase3_type_check_positive__.ts");
     const positiveDiagnostics = createVirtualProgram(virtualFile, `
 import {
+    UiBridges_LegacyRuntime,
     UiBridges_PanelOverrideRegistry,
+    type AuxiliaryTypes_AuxiliaryTypes,
+    type AuxiliaryTypes_GridIndex,
     type BaseWar_Model_BwTypes,
     type BaseWar_Model_War,
-    type AuxiliaryTypes_GridIndex,
+    type GameConfigs_GameConfig,
+    type Tiles_Tile,
+    type Units_Unit,
 } from "./internal.ts";
 
 UiBridges_PanelOverrideRegistry.registerOverride("CommonAlertPanel", {
@@ -235,6 +240,81 @@ UiBridges_PanelOverrideRegistry.registerOverride("RlwCampPanel", {
     close() {},
 });
 
+UiBridges_PanelOverrideRegistry.registerOverride("UserSettingsPanel", {
+    open() {},
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("UserWarHistoryPanel", {
+    open(data) {
+        const userId: number = data.userId;
+        const historyType: AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType = data.historyType;
+        void userId;
+        void historyType;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("CommonDamageCalculatorPanel", {
+    open(data) {
+        const war: BaseWar_Model_War.War | null = data.war;
+        const needRevise: boolean = data.needReviseWeaponType;
+        if (data.data != null) {
+            const gameConfig: GameConfigs_GameConfig.GameConfig = data.data.gameConfig;
+            const weatherType: number = data.data.weatherType;
+            void gameConfig;
+            void weatherType;
+        }
+        void war;
+        void needRevise;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("CommonGameChartPanel", {
+    open(data) {
+        const raw: Record<never, never> = data;
+        void raw;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("BwTileDetailPanel", {
+    open(data) {
+        const tile: Tiles_Tile.Tile = data.tile;
+        data.callbackForAddUnit?.();
+        void tile;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("BwUnitListPanel", {
+    open(data) {
+        const war: BaseWar_Model_War.War = data.war;
+        const moveCb: (unit: Units_Unit.Unit) => void = data.callbackForMoveCursor;
+        const selectCb: (unit: Units_Unit.Unit) => void = data.callbackForSelectUnit;
+        void war;
+        void moveCb;
+        void selectCb;
+    },
+    close() {},
+});
+
+UiBridges_PanelOverrideRegistry.registerOverride("SoundsSettingsPanel", {
+    open() {},
+    close() {},
+});
+
+declare const sampleTile: Tiles_Tile.Tile;
+void UiBridges_LegacyRuntime.openLegacyPanel("LobbyPanel");
+void UiBridges_LegacyRuntime.openLegacyPanel("UserSettingsPanel");
+void UiBridges_LegacyRuntime.openLegacyPanel("RlwRunSummaryPanel");
+void UiBridges_LegacyRuntime.openLegacyPanel("RlwRunSummaryPanel", { isLeaderboardEligible : true });
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel", {});
+void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel", { userId : 123 });
+void UiBridges_LegacyRuntime.openLegacyPanel("BwTileDetailPanel", { tile : sampleTile, callbackForAddUnit : null });
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonDamageCalculatorPanel", { war : null, data : null, needReviseWeaponType : false });
+
 UiBridges_PanelOverrideRegistry.registerOverride("UnlistedFuturePanel", {
     open(data: { custom : number }) {
         const value: number = data.custom;
@@ -339,6 +419,48 @@ UiBridges_PanelOverrideRegistry.registerOverride("ScrCreateSettingsPanel", {
     },
     close() {},
 });
+`,
+        },
+        {
+            name : "missing required openData on openLegacyPanel(UserPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("UserPanel");
+`,
+        },
+        {
+            name : "wrong openData on openLegacyPanel(CommonDamageCalculatorPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonDamageCalculatorPanel", { war : null, data : null, needReviseWeaponType : "nope" });
+`,
+        },
+        {
+            name : "invalid argument on openLegacyPanel(UserSettingsPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("UserSettingsPanel", { unexpected : true });
+`,
+        },
+        {
+            name : "missing argument on openLegacyPanel(CommonGameChartPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel");
+`,
+        },
+        {
+            name : "null argument on openLegacyPanel(CommonGameChartPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel", null);
+`,
+        },
+        {
+            name : "undefined argument on openLegacyPanel(CommonGameChartPanel)",
+            code : `
+import { UiBridges_LegacyRuntime } from "./internal.ts";
+void UiBridges_LegacyRuntime.openLegacyPanel("CommonGameChartPanel", undefined);
 `,
         },
     ];

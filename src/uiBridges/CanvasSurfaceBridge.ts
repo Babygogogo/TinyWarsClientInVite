@@ -8,10 +8,12 @@ export type CanvasSurfaceSnapshot = Readonly<{
     isCanvasActive                 : boolean;
     isBoardActive                  : boolean;
     isMapPreviewActive             : boolean;
+    hasPendingLegacyOverlay        : boolean;
     activeLegacyForegroundPanelIds : readonly string[];
     activeLegacyModalPanelIds      : readonly string[];
     shouldYieldOpaquePage          : boolean;
     shouldYieldOverlayInput        : boolean;
+    shouldElevateCanvas            : boolean;
     legacyTopErrorOrderSeq         : number;
     legacyBlockOrderSeq            : number;
     legacyModalMaxOrderSeq         : number;
@@ -24,11 +26,12 @@ export type CanvasSurfaceSnapshot = Readonly<{
 }>;
 
 export interface LegacyPanelStateUpdate {
-    readonly foregroundPanelIds : readonly string[];
-    readonly modalPanelIds      : readonly string[];
-    readonly topErrorOrderSeq?  : number;
-    readonly blockOrderSeq?     : number;
-    readonly modalMaxOrderSeq?  : number;
+    readonly foregroundPanelIds       : readonly string[];
+    readonly modalPanelIds            : readonly string[];
+    readonly topErrorOrderSeq?        : number;
+    readonly blockOrderSeq?           : number;
+    readonly modalMaxOrderSeq?        : number;
+    readonly hasPendingLegacyOverlay? : boolean;
 }
 
 export type CanvasSurfaceListener =
@@ -39,10 +42,12 @@ const _INITIAL_SNAPSHOT: CanvasSurfaceSnapshot = Object.freeze({
     isCanvasActive                 : false,
     isBoardActive                  : false,
     isMapPreviewActive             : false,
+    hasPendingLegacyOverlay        : false,
     activeLegacyForegroundPanelIds : _EMPTY_PANEL_IDS,
     activeLegacyModalPanelIds      : _EMPTY_PANEL_IDS,
     shouldYieldOpaquePage          : false,
     shouldYieldOverlayInput        : false,
+    shouldElevateCanvas            : false,
     legacyTopErrorOrderSeq         : 0,
     legacyBlockOrderSeq            : 0,
     legacyModalMaxOrderSeq         : 0,
@@ -116,6 +121,22 @@ function _computeShouldYieldOverlayInput(
     return isMapPreviewActive || (activeLegacyModalPanelIds.length > 0);
 }
 
+function _computeShouldElevateCanvas(
+    isMapPreviewActive             : boolean,
+    hasPendingLegacyOverlay        : boolean,
+    activeLegacyForegroundPanelIds : readonly string[],
+    activeLegacyModalPanelIds      : readonly string[],
+    legacyTopErrorOrderSeq         : number,
+    legacyBlockOrderSeq            : number,
+): boolean {
+    return isMapPreviewActive
+        || hasPendingLegacyOverlay
+        || (activeLegacyForegroundPanelIds.length > 0)
+        || (activeLegacyModalPanelIds.length > 0)
+        || (legacyTopErrorOrderSeq > 0)
+        || (legacyBlockOrderSeq > 0);
+}
+
 function _normalizePanelIds(panelIds: readonly string[]): readonly string[] {
     const uniqueIds = new Set<string>();
     for (const panelId of panelIds) {
@@ -160,10 +181,12 @@ export function setCanvasActive(isActive: boolean): CanvasSurfaceSnapshot {
             isCanvasActive                 : nextValue,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : prev.shouldElevateCanvas,
             legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
             legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
             legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
@@ -187,10 +210,12 @@ export function setBoardActive(isActive: boolean): CanvasSurfaceSnapshot {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : nextValue,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : prev.shouldElevateCanvas,
             legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
             legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
             legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
@@ -215,15 +240,24 @@ export function setMapPreviewActive(isActive: boolean): CanvasSurfaceSnapshot {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : nextValue,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(nextValue, prev.activeLegacyForegroundPanelIds),
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(nextValue, prev.activeLegacyModalPanelIds),
-            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
-            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
-            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
-            mapPreviewOrderSeq             : nextMapPreviewOrderSeq,
-            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                nextValue,
+                prev.hasPendingLegacyOverlay,
+                prev.activeLegacyForegroundPanelIds,
+                prev.activeLegacyModalPanelIds,
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq        : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq     : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq         : nextMapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : _computeYieldReactOverlaysBelowSeq(
                 prev.legacyTopErrorOrderSeq,
                 prev.legacyBlockOrderSeq,
                 prev.legacyModalMaxOrderSeq,
@@ -233,6 +267,42 @@ export function setMapPreviewActive(isActive: boolean): CanvasSurfaceSnapshot {
             contextLostCount     : prev.contextLostCount,
             contextRestoredCount : prev.contextRestoredCount,
             revision             : prev.revision + 1,
+        });
+    });
+}
+
+export function setPendingLegacyOverlay(hasPending: boolean): CanvasSurfaceSnapshot {
+    const nextValue = Boolean(hasPending);
+    return _store.update((prev) => {
+        if (prev.hasPendingLegacyOverlay === nextValue) {
+            return prev;
+        }
+        return Object.freeze({
+            isCanvasActive                 : prev.isCanvasActive,
+            isBoardActive                  : prev.isBoardActive,
+            isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : nextValue,
+            activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
+            activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
+            shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
+            shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                prev.isMapPreviewActive,
+                nextValue,
+                prev.activeLegacyForegroundPanelIds,
+                prev.activeLegacyModalPanelIds,
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq        : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq     : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq         : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : prev.yieldReactOverlaysBelowSeq,
+            webglContextState          : prev.webglContextState,
+            contextLostCount           : prev.contextLostCount,
+            contextRestoredCount       : prev.contextRestoredCount,
+            revision                   : prev.revision + 1,
         });
     });
 }
@@ -249,19 +319,28 @@ export function setActiveLegacyForegroundPanelIds(
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : normalized,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, normalized),
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
-            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
-            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
-            legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
-            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
-            yieldReactOverlaysBelowSeq     : prev.yieldReactOverlaysBelowSeq,
-            webglContextState              : prev.webglContextState,
-            contextLostCount               : prev.contextLostCount,
-            contextRestoredCount           : prev.contextRestoredCount,
-            revision                       : prev.revision + 1,
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                prev.isMapPreviewActive,
+                prev.hasPendingLegacyOverlay,
+                normalized,
+                prev.activeLegacyModalPanelIds,
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq        : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq     : prev.legacyModalMaxOrderSeq,
+            mapPreviewOrderSeq         : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : prev.yieldReactOverlaysBelowSeq,
+            webglContextState          : prev.webglContextState,
+            contextLostCount           : prev.contextLostCount,
+            contextRestoredCount       : prev.contextRestoredCount,
+            revision                   : prev.revision + 1,
         });
     });
 }
@@ -283,15 +362,24 @@ export function setActiveLegacyModalPanelIds(
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : normalized,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, normalized),
-            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
-            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
-            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
-            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
-            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                prev.isMapPreviewActive,
+                prev.hasPendingLegacyOverlay,
+                prev.activeLegacyForegroundPanelIds,
+                normalized,
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq        : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq     : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq         : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : _computeYieldReactOverlaysBelowSeq(
                 prev.legacyTopErrorOrderSeq,
                 prev.legacyBlockOrderSeq,
                 nextModalMaxOrderSeq,
@@ -330,15 +418,24 @@ export function setActiveLegacyPanelIds(params: {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : nextForeground,
             activeLegacyModalPanelIds      : nextModal,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, nextForeground),
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, nextModal),
-            legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
-            legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
-            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
-            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
-            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                prev.isMapPreviewActive,
+                prev.hasPendingLegacyOverlay,
+                nextForeground,
+                nextModal,
+                prev.legacyTopErrorOrderSeq,
+                prev.legacyBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : prev.legacyTopErrorOrderSeq,
+            legacyBlockOrderSeq        : prev.legacyBlockOrderSeq,
+            legacyModalMaxOrderSeq     : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq         : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : _computeYieldReactOverlaysBelowSeq(
                 prev.legacyTopErrorOrderSeq,
                 prev.legacyBlockOrderSeq,
                 nextModalMaxOrderSeq,
@@ -358,13 +455,16 @@ export function setActiveLegacyPanelState(params: LegacyPanelStateUpdate): Canva
     const nextTopErrorOrderSeq = _normalizeOrderSeq(params.topErrorOrderSeq);
     const nextBlockOrderSeq    = _normalizeOrderSeq(params.blockOrderSeq);
     const nextModalMaxOrderSeq = _normalizeOrderSeq(params.modalMaxOrderSeq);
+    const hasPendingParam      = params.hasPendingLegacyOverlay;
     return _store.update((prev) => {
+        const nextHasPending   = hasPendingParam !== undefined ? Boolean(hasPendingParam) : prev.hasPendingLegacyOverlay;
         const isForegroundSame = _areStringArraysEqual(prev.activeLegacyForegroundPanelIds, normalizedForeground);
         const isModalSame      = _areStringArraysEqual(prev.activeLegacyModalPanelIds, normalizedModal);
         const isOrderSame      = (prev.legacyTopErrorOrderSeq === nextTopErrorOrderSeq)
             && (prev.legacyBlockOrderSeq === nextBlockOrderSeq)
             && (prev.legacyModalMaxOrderSeq === nextModalMaxOrderSeq);
-        if (isForegroundSame && isModalSame && isOrderSame) {
+        const isPendingSame    = prev.hasPendingLegacyOverlay === nextHasPending;
+        if (isForegroundSame && isModalSame && isOrderSame && isPendingSame) {
             return prev;
         }
         const nextForeground = isForegroundSame ? prev.activeLegacyForegroundPanelIds : normalizedForeground;
@@ -373,15 +473,24 @@ export function setActiveLegacyPanelState(params: LegacyPanelStateUpdate): Canva
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : nextHasPending,
             activeLegacyForegroundPanelIds : nextForeground,
             activeLegacyModalPanelIds      : nextModal,
             shouldYieldOpaquePage          : _computeShouldYieldOpaquePage(prev.isMapPreviewActive, nextForeground),
             shouldYieldOverlayInput        : _computeShouldYieldOverlayInput(prev.isMapPreviewActive, nextModal),
-            legacyTopErrorOrderSeq         : nextTopErrorOrderSeq,
-            legacyBlockOrderSeq            : nextBlockOrderSeq,
-            legacyModalMaxOrderSeq         : nextModalMaxOrderSeq,
-            mapPreviewOrderSeq             : prev.mapPreviewOrderSeq,
-            yieldReactOverlaysBelowSeq     : _computeYieldReactOverlaysBelowSeq(
+            shouldElevateCanvas            : _computeShouldElevateCanvas(
+                prev.isMapPreviewActive,
+                nextHasPending,
+                nextForeground,
+                nextModal,
+                nextTopErrorOrderSeq,
+                nextBlockOrderSeq,
+            ),
+            legacyTopErrorOrderSeq     : nextTopErrorOrderSeq,
+            legacyBlockOrderSeq        : nextBlockOrderSeq,
+            legacyModalMaxOrderSeq     : nextModalMaxOrderSeq,
+            mapPreviewOrderSeq         : prev.mapPreviewOrderSeq,
+            yieldReactOverlaysBelowSeq : _computeYieldReactOverlaysBelowSeq(
                 nextTopErrorOrderSeq,
                 nextBlockOrderSeq,
                 nextModalMaxOrderSeq,
@@ -404,10 +513,12 @@ export function reportWebGlContextLost(): CanvasSurfaceSnapshot {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : prev.shouldElevateCanvas,
             legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
             legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
             legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
@@ -430,10 +541,12 @@ export function reportWebGlContextRestored(): CanvasSurfaceSnapshot {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : prev.shouldElevateCanvas,
             legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
             legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
             legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,
@@ -456,10 +569,12 @@ export function reportWebGlContextUnrecoverable(): CanvasSurfaceSnapshot {
             isCanvasActive                 : prev.isCanvasActive,
             isBoardActive                  : prev.isBoardActive,
             isMapPreviewActive             : prev.isMapPreviewActive,
+            hasPendingLegacyOverlay        : prev.hasPendingLegacyOverlay,
             activeLegacyForegroundPanelIds : prev.activeLegacyForegroundPanelIds,
             activeLegacyModalPanelIds      : prev.activeLegacyModalPanelIds,
             shouldYieldOpaquePage          : prev.shouldYieldOpaquePage,
             shouldYieldOverlayInput        : prev.shouldYieldOverlayInput,
+            shouldElevateCanvas            : prev.shouldElevateCanvas,
             legacyTopErrorOrderSeq         : prev.legacyTopErrorOrderSeq,
             legacyBlockOrderSeq            : prev.legacyBlockOrderSeq,
             legacyModalMaxOrderSeq         : prev.legacyModalMaxOrderSeq,

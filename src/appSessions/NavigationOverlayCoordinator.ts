@@ -142,11 +142,13 @@ export function resolveCrossStackModalState(
         });
     }
 
-    // Priority 0b: Active Block supersedes normal modals and MapPreview while releasing InputGate.
+    // Priority 0b: Active Block supersedes normal modals and MapPreview.
+    // Hold InputGate when Block is rendered by React or while the legacy block panel is still pending;
+    // release once the legacy block panel is mounted so its inner scroll container stays usable.
     if (blockSnapshot.isBlocked) {
         return Object.freeze({
             yieldReactOverlaysBelowSeq : yieldReactOverlaysBelowSeq,
-            shouldHoldInputGate        : false,
+            shouldHoldInputGate        : legacyBlockOrderSeq <= 0,
             hasActiveFloatingUi        : hasActiveFloatingUi,
             activeTopTarget            : Object.freeze({ kind : "block" as const }),
             canDismissMapPreview       : canDismissMapPreview,

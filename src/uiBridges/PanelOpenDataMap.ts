@@ -1,13 +1,19 @@
 import type {
     AppSessions_NavigationTypes,
+    AuxiliaryTypes_AuxiliaryTypes,
     AuxiliaryTypes_ChatToTarget,
+    AuxiliaryTypes_CoStatisticsFilter,
+    AuxiliaryTypes_DamageCalculatorPlayerData,
     AuxiliaryTypes_GridIndex,
     AuxiliaryTypes_RoomFilter,
     AuxiliaryTypes_WarFilter,
     BaseWar_Model_BwTypes,
     BaseWar_Model_War,
     CoopCustomRoom_Model_CcrRoomCreator,
+    ExpressionParsers_Enums,
+    GameConfigs_GameConfig,
     HalfwayReplayWar_Model_HrwWar,
+    MapEditor_Models_MeWar,
     MultiCustomRoom_Model_McrRoomCreator,
     MultiFreeRoom_Model_MfrRoomCreator,
     MultiPlayerRooms_Constants,
@@ -17,9 +23,18 @@ import type {
     SingleCustomRoom_Model_ScrWarCreator,
     SinglePlayerWars_War,
     SingleRankRoom_Model_SrrWarCreator,
+    Tiles_Tile,
     UiBridges_AppUiBridge,
     UiBridges_WarUiBridge,
+    Units_Unit,
 } from "../internal.ts";
+
+export interface DamageCalculatorData {
+    gameConfig   : GameConfigs_GameConfig.GameConfig;
+    weatherType  : number;
+    attackerData : AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData;
+    defenderData : AuxiliaryTypes_DamageCalculatorPlayerData.DamageCalculatorPlayerData;
+}
 
 export interface KnownPanelOpenDataMap {
     // AppUiBridge (28)
@@ -143,10 +158,50 @@ export interface KnownPanelOpenDataMap {
         destination : AuxiliaryTypes_GridIndex.GridIndex;
         actionList  : BaseWar_Model_BwTypes.DataForUnitAction[];
     };
-    BwProduceUnitPanel   : {
+    BwProduceUnitPanel : {
         gridIndex : AuxiliaryTypes_GridIndex.GridIndex;
         war       : BaseWar_Model_War.War;
     };
+
+    // Lobby / User / Social / Tools (20)
+    UserSettingsPanel           : void;
+    UserOnlineUsersPanel        : void;
+    UserWarHistoryPanel         : { userId : number; historyType : AuxiliaryTypes_AuxiliaryTypes.UserWarHistoryType };
+    UserMpwStatisticsPanel      : { userId : number };
+    MailPanel                   : void;
+    ChangeLogPanel              : void;
+    CommonServerStatusPanel     : void;
+    CommonCoListPanel           : { war : BaseWar_Model_War.War; playerIndex : number };
+    CommonCoStatisticsPanel     : { filter : AuxiliaryTypes_AuxiliaryTypes.Undefinable<AuxiliaryTypes_CoStatisticsFilter.CoStatisticsFilter>; usePreviousFilter : boolean };
+    CommonDamageCalculatorPanel : { war : BaseWar_Model_War.War | null; data : DamageCalculatorData | null; needReviseWeaponType : boolean };
+    CommonDamageChartPanel      : { gameConfig : GameConfigs_GameConfig.GameConfig };
+    CommonTileChartPanel        : { gameConfig : GameConfigs_GameConfig.GameConfig };
+    CommonGameChartPanel        : Record<never, never>;
+    CommonTutorialPanel         : void;
+    CommonChangeVersionPanel    : void;
+    CommonApiPanel              : { contextType : ExpressionParsers_Enums.ContextType };
+    MmMainMenuPanel             : void;
+    LbMrwListPanel              : void;
+    LbSpmOverallListPanel       : void;
+    SoundsSettingsPanel         : void;
+
+    // War Menus & In-War High-Frequency Panels (16)
+    MpwWarMenuPanel         : { war : MultiPlayerWar_Model_MpwWar.MpwWar };
+    MpwWarAdvancedMenuPanel : { war : MultiPlayerWar_Model_MpwWar.MpwWar };
+    SpwWarMenuPanel         : { war : SinglePlayerWars_War.War };
+    SpwWarAdvancedMenuPanel : { war : SinglePlayerWars_War.War };
+    RwWarMenuPanel          : { war : ReplayWar_Model_RwWar.RwWar };
+    HrwWarMenuPanel         : { war : HalfwayReplayWar_Model_HrwWar.HrwWar };
+    MeWarMenuPanel          : { war : MapEditor_Models_MeWar.MeWar };
+    BwWarInfoPanel          : { war : BaseWar_Model_War.War };
+    BwWarExtraInfoPanel     : { war : BaseWar_Model_War.War };
+    BwTileDetailPanel       : { tile : Tiles_Tile.Tile; callbackForAddUnit : (() => void) | null };
+    BwUnitDetailPanel       : { unit : Units_Unit.Unit; canDelete : boolean };
+    BwUnitListPanel         : { war : BaseWar_Model_War.War; callbackForMoveCursor : (unit: Units_Unit.Unit) => void; callbackForSelectUnit : (unit: Units_Unit.Unit) => void };
+    BwBoardTransformPanel   : { war : BaseWar_Model_War.War };
+    BwTaskObjectivePanel    : { war : BaseWar_Model_War.War };
+    BwMarkGridPanel         : { war : BaseWar_Model_War.War };
+    WeMainPanel             : { war : MapEditor_Models_MeWar.MeWar };
 }
 
 export type KnownPanelId = keyof KnownPanelOpenDataMap;

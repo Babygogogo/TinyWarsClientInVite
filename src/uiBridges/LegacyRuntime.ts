@@ -1,5 +1,6 @@
 import {
     AppSessions_ClientErrorReporter,
+    type UiBridges_PanelOpenDataMap,
 } from "../internal.ts";
 
 export type LegacyShellMode = "full" | "hybrid";
@@ -12,6 +13,7 @@ export interface LegacyShellInstallOptions {
     readonly installWarHudCoordinator?      : boolean;
     readonly installLegacyModalBackHandler? : boolean;
     readonly installStageScaleApplier?      : boolean;
+    readonly manageScreenAdapterMode?       : boolean;
 }
 
 export interface LegacyRuntimeHandle {
@@ -20,6 +22,9 @@ export interface LegacyRuntimeHandle {
     readonly uninstallForTest          : () => void;
     readonly getInstalledMode          : () => LegacyShellMode | null;
     readonly ensureLegacyEmbeddedReady : (options?: Omit<LegacyShellInstallOptions, "mode">) => Promise<void>;
+    readonly openPanelById             : (panelId: string, openData: unknown) => Promise<boolean>;
+    readonly closePanelById            : (panelId: string) => Promise<boolean>;
+    readonly checkIsPanelOpenById      : (panelId: string) => boolean;
 }
 
 export type LegacyLoadStatus = "idle" | "loading" | "loaded" | "error";
@@ -252,6 +257,54 @@ export function ensureLegacyLoaded(): Promise<LegacyRuntimeHandle> {
     );
     _loadingPromise = inFlight;
     return inFlight;
+}
+
+type OpenLegacyPanelArgs<K extends UiBridges_PanelOpenDataMap.KnownPanelId> =
+    [void] extends [UiBridges_PanelOpenDataMap.PanelOpenData<K>]
+        ? [openData?: UiBridges_PanelOpenDataMap.PanelOpenData<K>]
+        : [openData: UiBridges_PanelOpenDataMap.PanelOpenData<K>];
+
+export async function openLegacyPanel<K extends UiBridges_PanelOpenDataMap.KnownPanelId>(
+    panelId : K,
+    ...args : OpenLegacyPanelArgs<K>
+): Promise<boolean> {
+    return openLegacyPanelUnsafe(panelId, args[0]);
+}
+
+export async function openLegacyPanelUnsafe(
+    panelId  : string,
+    openData?: unknown,
+): Promise<boolean> {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const handle = await ensureLegacyLoaded();
+    if (handle.getInstalledMode() !== "full") {
+        await handle.ensureLegacyEmbeddedReady();
+    }
+    return handle.openPanelById(panelId, openData);
+}
+
+export async function closeLegacyPanel(panelId: string): Promise<boolean> {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const handle = getHandle();
+    if (handle == null) {
+        return false;
+    }
+    return handle.closePanelById(panelId);
+}
+
+export function checkIsLegacyPanelOpen(panelId: string): boolean {
+    if ((typeof panelId !== "string") || (panelId.length === 0)) {
+        return false;
+    }
+    const handle = getHandle();
+    if (handle == null) {
+        return false;
+    }
+    return handle.checkIsPanelOpenById(panelId);
 }
 
 export function getSnapshot(): LegacyRuntimeSnapshot {

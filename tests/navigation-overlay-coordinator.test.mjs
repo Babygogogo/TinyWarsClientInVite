@@ -428,20 +428,21 @@ test('NavigationOverlayCoordinator arbitrates BlockStore (Priority 0b) and Top C
     env.nav.pushOverlay({ overlayId: 'r1', panelId: 'ReactModal1', blocking: true, dismissibleByEscape: true })
     assert.equal(env.coordinator.isModalBlockerHeld(), true)
 
-    // Active Block releases InputGate, claims activeTopTarget, and swallows Escape.
+    // Active Block with legacyBlockOrderSeq === 0 holds InputGate, claims activeTopTarget, and swallows Escape.
     const releaseBlock = env.blockStore.acquireBlock({ title: 'Loading', content: 'Wait' })
-    assert.equal(env.coordinator.isModalBlockerHeld(), false)
+    assert.equal(env.coordinator.isModalBlockerHeld(), true)
     assert.equal(env.coordinator.getCrossStackModalState().activeTopTarget.kind, 'block')
     assert.deepEqual(env.dispatchKeydown(), { prevented: true, stopped: true })
     assert.deepEqual(Array.from(env.nav.getOverlayStack(), e => e.overlayId), ['r1'])
 
-    // With legacyBlockOrderSeq > 0, normal React overlays yield even if pushed after the block.
+    // With legacyBlockOrderSeq > 0 (mounted legacy block panel), InputGate releases and normal React overlays yield even if pushed after the block.
     const blockSeq = env.surface.allocateModalOrderSeq()
     env.surface.setActiveLegacyPanelState({
       foregroundPanelIds: ['CommonBlockPanel'],
       modalPanelIds: [],
       blockOrderSeq: blockSeq,
     })
+    assert.equal(env.coordinator.isModalBlockerHeld(), false)
     env.nav.pushOverlay({ overlayId: 'afterBlock', panelId: 'NormalModal', blocking: true, dismissibleByEscape: true })
     assert.equal(env.coordinator.isOverlayYielded('afterBlock'), true)
 

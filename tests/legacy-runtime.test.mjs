@@ -24,7 +24,7 @@ function createDeferred() {
     };
 }
 
-function createStubHandle(tag = "default") {
+function createStubHandle(tag = "default", overrides = {}) {
     return Object.freeze({
         tag                       : tag,
         startLegacyApp            : async () => {},
@@ -32,6 +32,10 @@ function createStubHandle(tag = "default") {
         uninstallForTest          : () => {},
         getInstalledMode          : () => null,
         ensureLegacyEmbeddedReady : async () => {},
+        openPanelById             : async () => true,
+        closePanelById            : async () => true,
+        checkIsPanelOpenById      : () => false,
+        ...overrides,
     });
 }
 
@@ -1089,9 +1093,181 @@ test("LegacyUiShell supports hybrid dynamic render lease, full/hybrid mode isola
         assert.equal(handle.uninstallForTest, h.shell.uninstallForTest);
         assert.equal(handle.getInstalledMode, h.shell.getInstalledMode);
         assert.equal(handle.ensureLegacyEmbeddedReady, h.shell.ensureLegacyEmbeddedReady);
+        assert.equal(handle.openPanelById, h.shell.openPanelById);
+        assert.equal(handle.closePanelById, h.shell.closePanelById);
+        assert.equal(handle.checkIsPanelOpenById, h.shell.checkIsPanelOpenById);
     } finally {
         h.shell.uninstallForTest();
         uninstallExternalDomHost();
         h.domHost.resetForTest();
     }
+});
+
+test("UiBridges_LegacyRuntime panel facade lazy-loads on open, preserves full mode, and keeps close/checkIsOpen zero-download", async () => {
+    const { runtime } = createIsolatedLegacyRuntime();
+    const calls = [];
+    let loaderCalls = 0;
+    let installedMode = null;
+
+    const handle = createStubHandle("facade", {
+        getInstalledMode          : () => installedMode,
+        ensureLegacyEmbeddedReady : async () => {
+            calls.push("ensureLegacyEmbeddedReady");
+            installedMode = "hybrid";
+        },
+        openPanelById : async (panelId, openData) => {
+            calls.push(["openPanelById", panelId, openData]);
+            return panelId !== "UnknownPanel";
+        },
+        closePanelById : async (panelId) => {
+            calls.push(["closePanelById", panelId]);
+            return panelId !== "UnknownPanel";
+        },
+        checkIsPanelOpenById : (panelId) => {
+            calls.push(["checkIsPanelOpenById", panelId]);
+            return panelId === "LobbyPanel";
+        },
+    });
+
+    runtime.registerLegacyLoader(async () => {
+        ++loaderCalls;
+        return handle;
+    });
+
+    try {
+        // Invalid/empty panelId short-circuits without loading the legacy chunk.
+        assert.equal(await runtime.openLegacyPanelUnsafe(""), false);
+        assert.equal(await runtime.closeLegacyPanel(""), false);
+        assert.equal(runtime.checkIsLegacyPanelOpen(""), false);
+        assert.equal(loaderCalls, 0);
+
+        // close/checkIsOpen before legacy chunk is loaded must NOT trigger loader.
+        assert.equal(await runtime.closeLegacyPanel("LobbyPanel"), false);
+        assert.equal(runtime.checkIsLegacyPanelOpen("LobbyPanel"), false);
+        assert.equal(loaderCalls, 0);
+
+        // openLegacyPanel loads chunk, ensures embedded ready in non-full mode, and delegates.
+        assert.equal(await runtime.openLegacyPanel("LobbyPanel"), true);
+        assert.equal(loaderCalls, 1);
+        assert.deepEqual(calls, [
+            "ensureLegacyEmbeddedReady",
+            ["openPanelById", "LobbyPanel", undefined],
+        ]);
+
+        // Subsequent open when already in "hybrid" still calls ensureLegacyEmbeddedReady and passes openData.
+        calls.length = 0;
+        assert.equal(await runtime.openLegacyPanel("UserPanel", { userId : 42 }), true);
+        assert.equal(loaderCalls, 1);
+        assert.deepEqual(calls, [
+            "ensureLegacyEmbeddedReady",
+            ["openPanelById", "UserPanel", { userId : 42 }],
+        ]);
+
+        // When mode is "full", openLegacyPanelUnsafe must NOT downgrade via ensureLegacyEmbeddedReady.
+        calls.length = 0;
+        installedMode = "full";
+        assert.equal(await runtime.openLegacyPanelUnsafe("UnknownPanel", { foo : 1 }), false);
+        assert.deepEqual(calls, [
+            ["openPanelById", "UnknownPanel", { foo : 1 }],
+        ]);
+
+        // Once loaded, closeLegacyPanel and checkIsLegacyPanelOpen delegate to handle.
+        calls.length = 0;
+        assert.equal(runtime.checkIsLegacyPanelOpen("LobbyPanel"), true);
+        assert.equal(runtime.checkIsLegacyPanelOpen("UserPanel"), false);
+        assert.equal(await runtime.closeLegacyPanel("LobbyPanel"), true);
+        assert.equal(await runtime.closeLegacyPanel("UnknownPanel"), false);
+        assert.deepEqual(calls, [
+            ["checkIsPanelOpenById", "LobbyPanel"],
+            ["checkIsPanelOpenById", "UserPanel"],
+            ["closePanelById", "LobbyPanel"],
+            ["closePanelById", "UnknownPanel"],
+        ]);
+    } finally {
+        runtime.resetForTest();
+    }
+});
+
+test("LegacyUiShell.openPanelById/closePanelById/checkIsPanelOpenById handle boot check, unknown IDs, and prototype keys", async () => {
+    const events = [];
+    const openedPanels = new Set();
+    let isBooted = false;
+    const fakeDict = {
+        LobbyPanel : { panelId : "LobbyPanel" },
+        UserPanel  : { panelId : "UserPanel" },
+    };
+
+    const internal = {
+        GamePanels_Dict : {
+            getDict : () => fakeDict,
+        },
+        GamePanels_Manager : {
+            openPanel : async (config, openData) => {
+                events.push(["openPanel", config.panelId, openData]);
+                openedPanels.add(config.panelId);
+            },
+            closePanel : async (config) => {
+                events.push(["closePanel", config.panelId]);
+                openedPanels.delete(config.panelId);
+            },
+            checkIsPanelOpen : (config) => openedPanels.has(config.panelId),
+        },
+        Stages_EgretHost : {
+            isBooted            : () => isBooted,
+            ensureLegacyUiReady : async () => {
+                events.push("ensureLegacyUiReady");
+                isBooted = true;
+            },
+        },
+        Logger : {
+            warn  : (msg) => events.push(["warn", msg]),
+            error : () => {},
+        },
+    };
+
+    const compiled = ts.transpileModule(
+        readFileSync(path.join(srcDir, "uiBridges", "LegacyUiShell.ts"), "utf8"),
+        {
+            compilerOptions : {
+                target : ts.ScriptTarget.ES2023,
+                module : ts.ModuleKind.CommonJS,
+            },
+        },
+    ).outputText;
+    const ctx = {
+        exports : {},
+        console : console,
+        Error   : Error,
+        Object  : Object,
+        Promise : Promise,
+        require : (specifier) => {
+            assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
+            return internal;
+        },
+    };
+    vm.runInNewContext(compiled, ctx);
+    const shell = ctx.exports;
+
+    // Unknown and prototype-chain keys must warn and return false without booting.
+    for (const badId of ["", "DoesNotExist", "toString", "__proto__", "constructor"]) {
+        assert.equal(await shell.openPanelById(badId, undefined), false);
+        assert.equal(await shell.closePanelById(badId), false);
+        assert.equal(shell.checkIsPanelOpenById(badId), false);
+    }
+    assert.equal(isBooted, false);
+
+    // Valid open before boot triggers ensureLegacyUiReady once, then skips when already booted.
+    events.length = 0;
+    assert.equal(await shell.openPanelById("LobbyPanel", undefined), true);
+    assert.equal(shell.checkIsPanelOpenById("LobbyPanel"), true);
+    assert.equal(await shell.openPanelById("UserPanel", { userId : 7 }), true);
+    assert.equal(shell.checkIsPanelOpenById("UserPanel"), true);
+    assert.equal(await shell.closePanelById("LobbyPanel"), true);
+    assert.equal(shell.checkIsPanelOpenById("LobbyPanel"), false);
+    assert.deepEqual(events, [
+        "ensureLegacyUiReady",
+        ["openPanel", "LobbyPanel", undefined],
+        ["openPanel", "UserPanel", { userId : 7 }],
+        ["closePanel", "LobbyPanel"],
+    ]);
 });

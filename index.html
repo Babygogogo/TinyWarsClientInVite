@@ -21,6 +21,9 @@
       --tw-z-legacy-input: 10;
       --tw-z-legacy-touch: 15;
       --tw-z-ui-root: 20;
+      --tw-z-canvas-overlay: 25;
+      --tw-z-legacy-input-overlay: 26;
+      --tw-z-legacy-touch-overlay: 27;
       --tw-z-modal-root: 30;
       --tw-z-loading: 10000;
     }
@@ -250,6 +253,34 @@
 
     #tw-modal-root {
       z-index: var(--tw-z-modal-root);
+    }
+
+    .egret-player canvas {
+      display: block;
+      max-width: none;
+      max-height: none;
+      box-sizing: content-box;
+    }
+
+    #outLoadingLayer a.clickme {
+      color: burlywood;
+      text-decoration: underline;
+    }
+
+    #outLoadingLayer button {
+      padding: 4px 12px;
+      border: 1px solid #8fb3f0;
+      border-radius: 4px;
+      background: #4b6fa8;
+      color: #ffffff;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .tw-mobile-input-field,
+    .tw-mobile-input-confirm-btn {
+      appearance: none;
+      -webkit-appearance: none;
     }
   </style>
 </head>

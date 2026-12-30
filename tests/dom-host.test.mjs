@@ -220,20 +220,35 @@ test("Stages_DomHost exports frozen DOM_IDS/DOM_Z_INDEX matching index.html and 
 
     const z = domHost.DOM_Z_INDEX;
     assert.deepEqual({ ...z }, {
-        canvas      : 0,
-        legacyInput : 10,
-        legacyTouch : 15,
-        uiRoot      : 20,
-        modalRoot   : 30,
-        loading     : 10000,
+        canvas             : 0,
+        legacyInput        : 10,
+        legacyTouch        : 15,
+        uiRoot             : 20,
+        canvasOverlay      : 25,
+        legacyInputOverlay : 26,
+        legacyTouchOverlay : 27,
+        modalRoot          : 30,
+        loading            : 10000,
     });
-    assert.ok(z.canvas < z.legacyInput && z.legacyInput < z.legacyTouch && z.legacyTouch < z.uiRoot && z.uiRoot < z.modalRoot && z.modalRoot < z.loading);
+    assert.ok(
+        z.canvas < z.legacyInput
+        && z.legacyInput < z.legacyTouch
+        && z.legacyTouch < z.uiRoot
+        && z.uiRoot < z.canvasOverlay
+        && z.canvasOverlay < z.legacyInputOverlay
+        && z.legacyInputOverlay < z.legacyTouchOverlay
+        && z.legacyTouchOverlay < z.modalRoot
+        && z.modalRoot < z.loading,
+    );
 
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     assert.match(html, new RegExp(`--tw-z-canvas\\s*:\\s*${z.canvas}\\s*;`));
     assert.match(html, new RegExp(`--tw-z-legacy-input\\s*:\\s*${z.legacyInput}\\s*;`));
     assert.match(html, new RegExp(`--tw-z-legacy-touch\\s*:\\s*${z.legacyTouch}\\s*;`));
     assert.match(html, new RegExp(`--tw-z-ui-root\\s*:\\s*${z.uiRoot}\\s*;`));
+    assert.match(html, new RegExp(`--tw-z-canvas-overlay\\s*:\\s*${z.canvasOverlay}\\s*;`));
+    assert.match(html, new RegExp(`--tw-z-legacy-input-overlay\\s*:\\s*${z.legacyInputOverlay}\\s*;`));
+    assert.match(html, new RegExp(`--tw-z-legacy-touch-overlay\\s*:\\s*${z.legacyTouchOverlay}\\s*;`));
     assert.match(html, new RegExp(`--tw-z-modal-root\\s*:\\s*${z.modalRoot}\\s*;`));
     assert.match(html, new RegExp(`--tw-z-loading\\s*:\\s*${z.loading}\\s*;`));
 
@@ -1469,6 +1484,66 @@ test("DomHost default fallback overlay renders bilingual card in #tw-modal-root 
     } finally {
         domHost.resetForTest();
         egretHost.resetForTest();
+        surfaceBridge.resetForTest();
+    }
+});
+
+test("DomHost dynamically elevates canvas, input, and touch z-index without touching display and resets on uninstall/resetForTest", async () => {
+    const internal = await loadCoreModules();
+    const domHost = internal.Stages_DomHost;
+    const surfaceBridge = internal.UiBridges_CanvasSurfaceBridge;
+
+    const egretContainer = createNoDisplayContainer();
+    const textInputContainer = createNoDisplayContainer();
+    const touchLayer = createNoDisplayContainer();
+
+    domHost.setRuntimeAdapterForTest({
+        getEgretContainer        : () => egretContainer,
+        getTextInputContainer    : () => textInputContainer,
+        getTransparentTouchLayer : () => touchLayer,
+    });
+
+    try {
+        const uninstall = domHost.install();
+        assert.equal(egretContainer.rawStyle.zIndex, "");
+        assert.equal(textInputContainer.rawStyle.zIndex, "");
+        assert.equal(touchLayer.rawStyle.zIndex, "");
+
+        // Pending legacy overlay elevates all 3 legacy layers above #tw-ui-root (20) and below #tw-modal-root (30).
+        surfaceBridge.setPendingLegacyOverlay(true);
+        assert.equal(egretContainer.rawStyle.zIndex, "25");
+        assert.equal(textInputContainer.rawStyle.zIndex, "26");
+        assert.equal(touchLayer.rawStyle.zIndex, "27");
+
+        // Clearing elevation source resets all 3 inline z-index styles to "".
+        surfaceBridge.setPendingLegacyOverlay(false);
+        assert.equal(egretContainer.rawStyle.zIndex, "");
+        assert.equal(textInputContainer.rawStyle.zIndex, "");
+        assert.equal(touchLayer.rawStyle.zIndex, "");
+
+        // Active modal also elevates; uninstall resets inline z-index.
+        surfaceBridge.setActiveLegacyModalPanelIds(["SomeLegacyModal"]);
+        assert.equal(egretContainer.rawStyle.zIndex, "25");
+        assert.equal(textInputContainer.rawStyle.zIndex, "26");
+        assert.equal(touchLayer.rawStyle.zIndex, "27");
+
+        uninstall();
+        assert.equal(egretContainer.rawStyle.zIndex, "");
+        assert.equal(textInputContainer.rawStyle.zIndex, "");
+        assert.equal(touchLayer.rawStyle.zIndex, "");
+
+        // Direct applyCanvasElevation(true) followed by resetForTest() resets cleanly.
+        domHost.applyCanvasElevation(true);
+        assert.equal(egretContainer.rawStyle.zIndex, "25");
+        assert.equal(textInputContainer.rawStyle.zIndex, "26");
+        assert.equal(touchLayer.rawStyle.zIndex, "27");
+
+        domHost.resetForTest();
+        assert.equal(egretContainer.rawStyle.zIndex, "");
+        assert.equal(textInputContainer.rawStyle.zIndex, "");
+        assert.equal(touchLayer.rawStyle.zIndex, "");
+    } finally {
+        domHost.resetForTest();
         surfaceBridge.resetForTest();
     }
 });

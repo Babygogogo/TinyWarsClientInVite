@@ -15,18 +15,22 @@ export const DOM_IDS = Object.freeze({
 } as const);
 
 export const DOM_Z_INDEX = Object.freeze({
-    canvas      : 0,
-    legacyInput : 10,
-    legacyTouch : 15,
-    uiRoot      : 20,
-    modalRoot   : 30,
-    loading     : 10000,
+    canvas             : 0,
+    legacyInput        : 10,
+    legacyTouch        : 15,
+    uiRoot             : 20,
+    canvasOverlay      : 25,
+    legacyInputOverlay : 26,
+    legacyTouchOverlay : 27,
+    modalRoot          : 30,
+    loading            : 10000,
 } as const);
 
 export interface DomHostElementLike {
     style : {
         visibility    : string;
         pointerEvents : string;
+        zIndex?       : string;
     };
 }
 
@@ -254,6 +258,7 @@ function _syncWebGlFallbackOverlay(
 
 function _syncCanvasSurface(snapshot: UiBridges_CanvasSurfaceBridge.CanvasSurfaceSnapshot): void {
     applyCanvasVisibility(snapshot.isCanvasActive);
+    applyCanvasElevation(Boolean(snapshot.shouldElevateCanvas));
     _syncWebGlFallbackOverlay(snapshot);
 }
 
@@ -292,6 +297,7 @@ export function install(options?: DomHostInstallOptions): () => void {
         isActive   = false;
         _uninstall = null;
         _unmountFallbackOverlay();
+        applyCanvasElevation(false);
         disarmLegacyTransparentTouchLayer();
         unsubscribeCanvasSurface();
         unsubscribeMapPreview();
@@ -399,6 +405,31 @@ export function applyCanvasVisibility(isActive: boolean): void {
     }
 }
 
+export function applyCanvasElevation(isElevated: boolean): void {
+    const normalized = Boolean(isElevated);
+    const container  = _runtimeAdapter.getEgretContainer();
+    if (container?.style != null) {
+        const next = normalized ? String(DOM_Z_INDEX.canvasOverlay) : "";
+        if (container.style.zIndex !== next) {
+            container.style.zIndex = next;
+        }
+    }
+    const textInput = _runtimeAdapter.getTextInputContainer();
+    if (textInput?.style != null) {
+        const next = normalized ? String(DOM_Z_INDEX.legacyInputOverlay) : "";
+        if (textInput.style.zIndex !== next) {
+            textInput.style.zIndex = next;
+        }
+    }
+    const touchLayer = _runtimeAdapter.getTransparentTouchLayer();
+    if (touchLayer?.style != null) {
+        const next = normalized ? String(DOM_Z_INDEX.legacyTouchOverlay) : "";
+        if (touchLayer.style.zIndex !== next) {
+            touchLayer.style.zIndex = next;
+        }
+    }
+}
+
 export function dismissLoadingOverlay(): void {
     const loadingLayer = _runtimeAdapter.getLoadingLayer();
     if (loadingLayer != null) {
@@ -458,6 +489,7 @@ export function resetForTest(): void {
     uninstall?.();
     _unmountFallbackOverlay();
     _isWebGlFallbackOverlayEnabled = true;
+    applyCanvasElevation(false);
     disarmLegacyTransparentTouchLayer();
     _runtimeAdapter = _defaultRuntimeAdapter;
 }
