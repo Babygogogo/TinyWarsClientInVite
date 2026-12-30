@@ -216,12 +216,19 @@ function createPanelManagerHarness() {
     };
 }
 
-function createLegacyShellModeHarness() {
+function createLegacyShellModeHarness(options = {}) {
     const calls = [];
     const activeLeaseOwners = new Set();
     const leaseAcquires = [];
     const leaseReleases = [];
+    const screenAdapterModeCalls = [];
+    const applyStageScaleCalls = [];
+    const capturedSnapshots = [];
+    const restoredSnapshots = [];
     const container = createNoDisplayContainer();
+    let currentScreenAdapterMode = options.initialScreenAdapterMode ?? "legacyScaled";
+    const stageScale = options.stageScale ?? 100;
+    let cameraSnapshot = options.cameraSnapshot ?? null;
     const layers = new Map();
     const getLayer = (layerId) => {
         if (!layers.has(layerId)) {
@@ -275,14 +282,29 @@ function createLegacyShellModeHarness() {
             getExisted : (v) => v,
             newError   : (m, c) => Object.assign(new Error(m), { code : c }),
         },
-        Stages_StageManager    : { getLayer : getLayer },
+        Stages_StageManager : {
+            getLayer             : getLayer,
+            getScreenAdapterMode : () => currentScreenAdapterMode,
+        },
+        Stages_BoardHost : {
+            captureCameraSnapshot : () => {
+                capturedSnapshots.push(cameraSnapshot);
+                calls.push("Stages_BoardHost.captureCameraSnapshot");
+                return cameraSnapshot;
+            },
+            restoreCameraSnapshot : (snapshot) => {
+                restoredSnapshots.push(snapshot);
+                calls.push("Stages_BoardHost.restoreCameraSnapshot");
+                return snapshot != null;
+            },
+        },
         ResManager             : { getSkin : () => ({}) },
         Ui_Utils_UiSkinHelpers : { loadSkin : () => {} },
         Logger                 : {
             warn  : () => {},
             error : () => {},
         },
-        LocalData_Storage                   : { getStageScale : () => 100 },
+        LocalData_Storage : { getStageScale : () => stageScale },
         AppSessions_LocalSettingsController : {
             setStageScaleApplier : (applier) => {
                 stageScaleApplierCalls.push(applier);
@@ -382,9 +404,17 @@ function createLegacyShellModeHarness() {
                 internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
             };
         },
-        isBooted            : () => false,
-        boot                : async () => ({}),
-        applyStageScale     : () => {},
+        isBooted             : () => false,
+        boot                 : async () => ({}),
+        setScreenAdapterMode : (mode) => {
+            currentScreenAdapterMode = mode;
+            screenAdapterModeCalls.push(mode);
+            calls.push(`Stages_EgretHost.setScreenAdapterMode:${mode}`);
+        },
+        applyStageScale : (scale) => {
+            applyStageScaleCalls.push(scale);
+            calls.push(`Stages_EgretHost.applyStageScale:${scale}`);
+        },
         ensureLegacyUiReady : async () => {
             ++ensureLegacyUiReadyCalls;
             calls.push("Stages_EgretHost.ensureLegacyUiReady");
@@ -503,6 +533,17 @@ function createLegacyShellModeHarness() {
         getEnsureLegacyUiReadyCalls         : () => ensureLegacyUiReadyCalls,
         getEnsureLegacyMainResourcesCalls   : () => ensureLegacyMainResourcesReadyCalls,
         getBootstrapCalls                   : () => bootstrapCalls,
+        getScreenAdapterMode                : () => currentScreenAdapterMode,
+        setScreenAdapterModeForTest         : (mode) => {
+            currentScreenAdapterMode = mode;
+        },
+        setCameraSnapshotForTest : (snapshot) => {
+            cameraSnapshot = snapshot;
+        },
+        screenAdapterModeCalls : screenAdapterModeCalls,
+        applyStageScaleCalls   : applyStageScaleCalls,
+        capturedSnapshots      : capturedSnapshots,
+        restoredSnapshots      : restoredSnapshots,
     };
 }
 
@@ -1270,4 +1311,296 @@ test("LegacyUiShell.openPanelById/closePanelById/checkIsPanelOpenById handle boo
         ["openPanel", "UserPanel", { userId : 7 }],
         ["closePanel", "LobbyPanel"],
     ]);
+});
+
+test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with zero dip, error cleanup, and Bottom/exempt exclusion", async () => {
+    const h = createPanelManagerHarness();
+    const snapshots = [];
+    const unsubscribe = h.surfaceBridge.subscribe((snap) => {
+        snapshots.push({
+            hasPendingLegacyOverlay : snap.hasPendingLegacyOverlay,
+            shouldElevateCanvas     : snap.shouldElevateCanvas,
+            foregroundCount         : snap.activeLegacyForegroundPanelIds.length,
+        });
+    });
+
+    const makePanelClass = (hooks) => class FakePanel {
+        setPanelConfig(config) {
+            this.panelConfig = config;
+        }
+        setOpenData(data) {
+            this.openData = data;
+        }
+        triggerBackAsEscape() {
+            return "consumed";
+        }
+        open() {
+            return hooks.open ? hooks.open(this) : Promise.resolve();
+        }
+        applyOpenData() {
+            return hooks.applyOpenData ? hooks.applyOpenData(this) : Promise.resolve();
+        }
+        close() {
+            return hooks.close ? hooks.close(this) : Promise.resolve();
+        }
+    };
+
+    try {
+        h.manager.setYieldExemptPanelIds(["BroadcastPanel"]);
+
+        // 1. openViaCreatePanel elevates before addUiChild and stays continuously elevated across pending -> running.
+        const open1 = createDeferred();
+        let isSecondOpen = false;
+        const open2 = createDeferred();
+        const modalCfg = {
+            panelId : "ModalElevatePanel",
+            cls     : makePanelClass({
+                open : () => (isSecondOpen ? open2.promise : open1.promise),
+            }),
+            skinName  : "modal.exml",
+            layer     : h.DisplayLayerId.Hud1,
+            needCache : true,
+        };
+
+        snapshots.length = 0;
+        const p1 = h.manager.openPanel(modalCfg, undefined);
+        await Promise.resolve();
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+
+        open1.resolve();
+        await p1;
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+        assert.equal(snapshots.length > 0, true);
+        assert.equal(snapshots.every((s) => s.shouldElevateCanvas === true), true);
+
+        await h.manager.closePanel(modalCfg);
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);
+
+        // 2. openViaCachedPanel keeps shouldElevateCanvas continuously true across pending -> running.
+        isSecondOpen = true;
+        snapshots.length = 0;
+        const p2 = h.manager.openPanel(modalCfg, undefined);
+        await Promise.resolve();
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+        open2.resolve();
+        await p2;
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+        assert.equal(snapshots.every((s) => s.shouldElevateCanvas === true), true);
+        await h.manager.closePanel(modalCfg);
+
+        // 3. Rejected open() cleans up _pendingLegacyElevationCount in finally.
+        const failCfg = {
+            panelId  : "FailElevatePanel",
+            cls      : makePanelClass({ open : () => Promise.reject(new Error("elev-fail")) }),
+            skinName : "fail.exml",
+            layer    : h.DisplayLayerId.Hud2,
+        };
+        await assert.rejects(() => h.manager.openPanel(failCfg, undefined), /elev-fail/);
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);
+
+        // 4. Bottom layer and yield-exempt panels do NOT trigger elevation while pending.
+        const bottomDeferred = createDeferred();
+        const bottomCfg = {
+            panelId  : "BottomPendingPanel",
+            cls      : makePanelClass({ open : () => bottomDeferred.promise }),
+            skinName : "bottom.exml",
+            layer    : h.DisplayLayerId.Bottom,
+        };
+        const exemptDeferred = createDeferred();
+        const exemptCfg = {
+            panelId  : "BroadcastPanel",
+            cls      : makePanelClass({ open : () => exemptDeferred.promise }),
+            skinName : "broadcast.exml",
+            layer    : h.DisplayLayerId.Notify0,
+        };
+        const pBottom = h.manager.openPanel(bottomCfg, undefined);
+        const pExempt = h.manager.openPanel(exemptCfg, undefined);
+        await Promise.resolve();
+        assert.equal(h.manager.getActiveLegacyPanelCount(), 2);
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);
+        bottomDeferred.resolve();
+        exemptDeferred.resolve();
+        await Promise.all([pBottom, pExempt]);
+        await Promise.all([h.manager.closePanel(bottomCfg), h.manager.closePanel(exemptCfg)]);
+
+        // 5. Two concurrent elevating panels keep hasPendingLegacyOverlay true until BOTH settle,
+        //    and clearLegacyForegroundPanelReport preserves active pending elevation.
+        const c1 = createDeferred();
+        const c2 = createDeferred();
+        const cfg1 = {
+            panelId  : "Concurrent1",
+            cls      : makePanelClass({ open : () => c1.promise }),
+            skinName : "c1.exml",
+            layer    : h.DisplayLayerId.Hud1,
+        };
+        const cfg2 = {
+            panelId  : "Concurrent2",
+            cls      : makePanelClass({ open : () => c2.promise }),
+            skinName : "c2.exml",
+            layer    : h.DisplayLayerId.Hud2,
+        };
+        const pc1 = h.manager.openPanel(cfg1, undefined);
+        const pc2 = h.manager.openPanel(cfg2, undefined);
+        await Promise.resolve();
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+
+        c1.resolve();
+        await pc1;
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+
+        h.manager.clearLegacyForegroundPanelReport();
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+
+        c2.resolve();
+        await pc2;
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+    } finally {
+        unsubscribe();
+        h.surfaceBridge.resetForTest();
+    }
+});
+
+test("LegacyUiShell hybrid mode switches screenAdapterMode viewport <-> legacyScaled with camera snapshot protection", async () => {
+    const fakeSnapshot = Object.freeze({
+        war          : {},
+        transformId  : 0,
+        contentScale : 1.5,
+        contentX     : 100,
+        contentY     : -50,
+        stageWidth   : 1280,
+        stageHeight  : 720,
+    });
+    const h = createLegacyShellModeHarness({
+        initialScreenAdapterMode : "viewport",
+        stageScale               : 125,
+        cameraSnapshot           : fakeSnapshot,
+    });
+
+    const makePanelClass = () => class FakePanel {
+        setPanelConfig(config) {
+            this.panelConfig = config;
+        }
+        setOpenData(data) {
+            this.openData = data;
+        }
+        triggerBackAsEscape() {
+            return "consumed";
+        }
+        open() {
+            return Promise.resolve();
+        }
+        applyOpenData() {
+            return Promise.resolve();
+        }
+        close() {
+            return Promise.resolve();
+        }
+    };
+
+    const panel1 = {
+        panelId  : "HybridScalePanel1",
+        cls      : makePanelClass(),
+        skinName : "p1.exml",
+        layer    : h.DisplayLayerId.Hud1,
+    };
+    const panel2 = {
+        panelId  : "HybridScalePanel2",
+        cls      : makePanelClass(),
+        skinName : "p2.exml",
+        layer    : h.DisplayLayerId.Hud2,
+    };
+
+    try {
+        // 1. Default hybrid mode manages screenAdapterMode automatically.
+        h.shell.install({ mode : "hybrid" });
+        assert.equal(h.getScreenAdapterMode(), "viewport");
+
+        // Opening 0 -> 1 saves mode, captures camera, applies stageScale, switches to legacyScaled before lease.
+        h.calls.length = 0;
+        await h.manager.openPanel(panel1, undefined);
+        assert.equal(h.getScreenAdapterMode(), "legacyScaled");
+        assert.deepEqual(h.applyStageScaleCalls, [125]);
+        assert.deepEqual(h.screenAdapterModeCalls, ["legacyScaled"]);
+        assert.deepEqual(h.capturedSnapshots, [fakeSnapshot]);
+        assert.deepEqual(h.restoredSnapshots, []);
+        const captureIdx = h.calls.indexOf("Stages_BoardHost.captureCameraSnapshot");
+        const scaleIdx = h.calls.indexOf("Stages_EgretHost.applyStageScale:125");
+        const modeIdx = h.calls.indexOf("Stages_EgretHost.setScreenAdapterMode:legacyScaled");
+        const leaseIdx = h.calls.indexOf("acquireRenderLease:legacy-ui-hybrid");
+        assert.ok(captureIdx >= 0 && captureIdx < scaleIdx && scaleIdx < modeIdx && modeIdx < leaseIdx);
+
+        // Opening 1 -> 2 does NOT overwrite saved mode or re-capture snapshot.
+        await h.manager.openPanel(panel2, undefined);
+        assert.equal(h.capturedSnapshots.length, 1);
+        assert.equal(h.screenAdapterModeCalls.length, 1);
+
+        // Closing 2 -> 1 stays in legacyScaled without restoring.
+        await h.manager.closePanel(panel2);
+        assert.equal(h.getScreenAdapterMode(), "legacyScaled");
+        assert.equal(h.restoredSnapshots.length, 0);
+
+        // Closing 1 -> 0 releases lease, restores viewport and camera snapshot.
+        h.calls.length = 0;
+        await h.manager.closePanel(panel1);
+        assert.equal(h.getScreenAdapterMode(), "viewport");
+        assert.deepEqual(h.restoredSnapshots, [fakeSnapshot]);
+        const releaseIdx = h.calls.indexOf("releaseRenderLease:legacy-ui-hybrid");
+        const restoreModeIdx = h.calls.indexOf("Stages_EgretHost.setScreenAdapterMode:viewport");
+        const restoreCamIdx = h.calls.indexOf("Stages_BoardHost.restoreCameraSnapshot");
+        assert.ok(releaseIdx >= 0 && releaseIdx < restoreModeIdx && restoreModeIdx < restoreCamIdx);
+
+        // 2. Starting already in legacyScaled skips capture/apply/switch/restore.
+        h.capturedSnapshots.length = 0;
+        h.restoredSnapshots.length = 0;
+        h.applyStageScaleCalls.length = 0;
+        h.screenAdapterModeCalls.length = 0;
+        h.setScreenAdapterModeForTest("legacyScaled");
+        await h.manager.openPanel(panel1, undefined);
+        await h.manager.closePanel(panel1);
+        assert.deepEqual(h.capturedSnapshots, []);
+        assert.deepEqual(h.restoredSnapshots, []);
+        assert.deepEqual(h.applyStageScaleCalls, []);
+        assert.deepEqual(h.screenAdapterModeCalls, []);
+
+        // 3. uninstallForTest while open in hybrid restores viewport + camera snapshot.
+        h.setScreenAdapterModeForTest("viewport");
+        await h.manager.openPanel(panel1, undefined);
+        assert.equal(h.getScreenAdapterMode(), "legacyScaled");
+        assert.equal(h.capturedSnapshots.length, 1);
+        h.shell.uninstallForTest();
+        assert.equal(h.getScreenAdapterMode(), "viewport");
+        assert.deepEqual(h.restoredSnapshots, [fakeSnapshot]);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+        await h.manager.closePanel(panel1);
+
+        // 4. manageScreenAdapterMode: false opts out of switching while still managing render lease.
+        h.capturedSnapshots.length = 0;
+        h.restoredSnapshots.length = 0;
+        h.applyStageScaleCalls.length = 0;
+        h.screenAdapterModeCalls.length = 0;
+        h.setScreenAdapterModeForTest("viewport");
+        h.shell.install({ mode : "hybrid", manageScreenAdapterMode : false });
+        await h.manager.openPanel(panel1, undefined);
+        assert.equal(h.getScreenAdapterMode(), "viewport");
+        assert.deepEqual(Array.from(h.activeLeaseOwners), ["legacy-ui-hybrid"]);
+        assert.deepEqual(h.capturedSnapshots, []);
+        assert.deepEqual(h.applyStageScaleCalls, []);
+        assert.deepEqual(h.screenAdapterModeCalls, []);
+        await h.manager.closePanel(panel1);
+        assert.deepEqual(h.restoredSnapshots, []);
+        assert.deepEqual(Array.from(h.activeLeaseOwners), []);
+    } finally {
+        h.shell.uninstallForTest();
+        h.domHost.resetForTest();
+    }
 });

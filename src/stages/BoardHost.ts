@@ -434,6 +434,53 @@ export function install(): () => void {
     return uninstall;
 }
 
+export interface BoardCameraSnapshot {
+    readonly war          : BaseWar_Model_War.War;
+    readonly transformId  : Geometries_Constants.BoardViewTransformId;
+    readonly contentScale : number;
+    readonly contentX     : number;
+    readonly contentY     : number;
+    readonly stageWidth   : number;
+    readonly stageHeight  : number;
+}
+
+export function captureCameraSnapshot(): BoardCameraSnapshot | null {
+    if ((_mountedWar == null) || (_mountedWarView == null)) {
+        return null;
+    }
+    const state = _mountedWarView.getCameraState();
+    return Object.freeze({
+        war          : _mountedWar,
+        transformId  : state.transformId,
+        contentScale : state.contentScale,
+        contentX     : state.contentX,
+        contentY     : state.contentY,
+        stageWidth   : state.stageWidth,
+        stageHeight  : state.stageHeight,
+    });
+}
+
+export function restoreCameraSnapshot(snapshot: BoardCameraSnapshot | null): boolean {
+    if (
+        (snapshot == null)
+        || (_mountedWar !== snapshot.war)
+        || (_mountedWarView == null)
+        || (_mountedWarView.getBoardViewTransformId() !== snapshot.transformId)
+    ) {
+        return false;
+    }
+    const container = _mountedWarView.getFieldContainer();
+    if (container == null) {
+        return false;
+    }
+    container.setContentScale(snapshot.contentScale, true);
+    container.setContentX(snapshot.contentX, true);
+    container.setContentY(snapshot.contentY, true);
+    UiBridges_BoardCameraBridge.notifyCameraChanged();
+    _syncHoveredGridFromCurrentMouse();
+    return true;
+}
+
 export function getMountedWar(): BaseWar_Model_War.War | null {
     return _mountedWar;
 }

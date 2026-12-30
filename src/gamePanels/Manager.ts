@@ -46,7 +46,23 @@ const _activeLegacyPanelCountListeners = new Set<ActiveLegacyPanelCountListener>
 let _nextOverrideToken  = 0;
 let _nextLegacyOpenSeq  = 0;
 let _pendingLegacyOpenCount = 0;
+let _pendingLegacyElevationCount = 0;
 let _lastNotifiedActiveLegacyPanelCount = 0;
+
+function _shouldElevateForPendingPanel(config: AnyPanelConfig): boolean {
+    if (config.layer === Graphics_Constants.DisplayLayerId.Bottom) {
+        return false;
+    }
+    const panelId = config.panelId;
+    if ((panelId != null) && (panelId.length > 0) && _yieldExemptPanelIdSet.has(panelId)) {
+        return false;
+    }
+    return true;
+}
+
+function _syncPendingLegacyOverlay(): void {
+    UiBridges_CanvasSurfaceBridge.setPendingLegacyOverlay?.(_pendingLegacyElevationCount > 0);
+}
 
 export function getActiveLegacyPanelCount(): number {
     let runningLegacyCount = 0;
@@ -109,11 +125,12 @@ export function setModalExemptPanelIds(panelIds: readonly string[]): void {
 
 export function clearLegacyForegroundPanelReport(): void {
     UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelState({
-        foregroundPanelIds : [],
-        modalPanelIds      : [],
-        topErrorOrderSeq   : 0,
-        blockOrderSeq      : 0,
-        modalMaxOrderSeq   : 0,
+        foregroundPanelIds      : [],
+        modalPanelIds           : [],
+        topErrorOrderSeq        : 0,
+        blockOrderSeq           : 0,
+        modalMaxOrderSeq        : 0,
+        hasPendingLegacyOverlay : _pendingLegacyElevationCount > 0,
     });
 }
 export const clearLegacyPanelReports = clearLegacyForegroundPanelReport;
@@ -150,11 +167,12 @@ function _syncLegacyPanelReport(): void {
         }
     }
     UiBridges_CanvasSurfaceBridge.setActiveLegacyPanelState({
-        foregroundPanelIds : foregroundPanelIds,
-        modalPanelIds      : modalPanelIds,
-        topErrorOrderSeq   : topErrorOrderSeq,
-        blockOrderSeq      : blockOrderSeq,
-        modalMaxOrderSeq   : modalMaxOrderSeq,
+        foregroundPanelIds      : foregroundPanelIds,
+        modalPanelIds           : modalPanelIds,
+        topErrorOrderSeq        : topErrorOrderSeq,
+        blockOrderSeq           : blockOrderSeq,
+        modalMaxOrderSeq        : modalMaxOrderSeq,
+        hasPendingLegacyOverlay : _pendingLegacyElevationCount > 0,
     });
 }
 
@@ -265,12 +283,20 @@ async function openViaCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     }
 
     ++_pendingLegacyOpenCount;
+    const didCountElevation = _shouldElevateForPendingPanel(config);
+    if (didCountElevation) {
+        ++_pendingLegacyElevationCount;
+        _syncPendingLegacyOverlay();
+    }
     _notifyActiveLegacyPanelCountIfChanged();
     let hasReleasedPending = false;
     const releasePending = (): void => {
         if (!hasReleasedPending) {
             hasReleasedPending = true;
             --_pendingLegacyOpenCount;
+            if (didCountElevation) {
+                --_pendingLegacyElevationCount;
+            }
         }
     };
 
@@ -288,6 +314,9 @@ async function openViaCachedPanel<T>(config: GamePanels_Types.PanelConfig<T>, op
         if (!hasReleasedPending) {
             releasePending();
             _notifyActiveLegacyPanelCountIfChanged();
+            if (didCountElevation) {
+                _syncPendingLegacyOverlay();
+            }
         }
     }
 
@@ -304,12 +333,20 @@ async function openViaCreatePanel<T>(config: GamePanels_Types.PanelConfig<T>, op
     }
 
     ++_pendingLegacyOpenCount;
+    const didCountElevation = _shouldElevateForPendingPanel(config);
+    if (didCountElevation) {
+        ++_pendingLegacyElevationCount;
+        _syncPendingLegacyOverlay();
+    }
     _notifyActiveLegacyPanelCountIfChanged();
     let hasReleasedPending = false;
     const releasePending = (): void => {
         if (!hasReleasedPending) {
             hasReleasedPending = true;
             --_pendingLegacyOpenCount;
+            if (didCountElevation) {
+                --_pendingLegacyElevationCount;
+            }
         }
     };
 
@@ -334,6 +371,9 @@ async function openViaCreatePanel<T>(config: GamePanels_Types.PanelConfig<T>, op
         if (!hasReleasedPending) {
             releasePending();
             _notifyActiveLegacyPanelCountIfChanged();
+            if (didCountElevation) {
+                _syncPendingLegacyOverlay();
+            }
         }
     }
 

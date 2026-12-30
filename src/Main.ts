@@ -7,8 +7,78 @@ if (logoCon) {
     logoCon.style.backgroundImage = "url(" + loadingIcon + ")";
 }
 
+const PRELOAD_RELOAD_STORAGE_KEY = "tw:vite-preload-reload-ts";
+const PRELOAD_RELOAD_COOLDOWN_MS = 30_000;
+
 let _corePromise: Promise<CoreBarrel> | null = null;
+let _loadedCore: CoreBarrel | null = null;
 let _loadersRegistered = false;
+let _hasShownRuntimePreloadPrompt = false;
+let _preloadListenerInstalled = false;
+
+function _canTriggerStartupPreloadReload(nowMs: number): boolean {
+    try {
+        const raw = window.sessionStorage?.getItem(PRELOAD_RELOAD_STORAGE_KEY);
+        if ((raw == null) || (raw.length === 0)) {
+            return true;
+        }
+        const lastTs = Number(raw);
+        if ((!Number.isFinite(lastTs)) || (lastTs <= 0)) {
+            return true;
+        }
+        return (nowMs - lastTs) >= PRELOAD_RELOAD_COOLDOWN_MS;
+    } catch {
+        return false;
+    }
+}
+
+function _markStartupPreloadReload(nowMs: number): boolean {
+    try {
+        const storage = window.sessionStorage;
+        if (storage == null) {
+            return false;
+        }
+        storage.setItem(PRELOAD_RELOAD_STORAGE_KEY, String(nowMs));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function _handleVitePreloadError(event: Event): void {
+    const isStartupPhase = (typeof document !== "undefined") && (document.getElementById("outLoadingLayer") != null);
+    if (isStartupPhase) {
+        const nowMs = Date.now();
+        if (_canTriggerStartupPreloadReload(nowMs) && _markStartupPreloadReload(nowMs)) {
+            event.preventDefault();
+            window.location.reload();
+        }
+        return;
+    }
+
+    // Never call event.preventDefault() during runtime so failing dynamic import()
+    // rejects normally and triggers BoardViewFactory / LegacyRuntime error states & telemetry.
+    if (_hasShownRuntimePreloadPrompt || (_loadedCore == null)) {
+        return;
+    }
+    _hasShownRuntimePreloadPrompt = true;
+    _loadedCore.UiBridges_AppUiBridge.showConfirm({
+        getTitle        : () => "Update Available / 发现新版本",
+        getContent      : () => "New version assets are available. Refresh this page to continue?\n检测到新版本资源，是否刷新页面以继续？",
+        showButtonClose : true,
+        callback        : () => {
+            window.location.reload();
+        },
+    });
+}
+
+function _installVitePreloadErrorHandler(): void {
+    if (_preloadListenerInstalled || (typeof window === "undefined")) {
+        return;
+    }
+    _preloadListenerInstalled = true;
+    window.addEventListener("vite:preloadError", _handleVitePreloadError);
+}
 
 function _renderFallbackRetry(message: string, onRetry: () => void): void {
     const loadingText = document.getElementById("loadingTxt");
@@ -30,12 +100,18 @@ function _loadCore(): Promise<CoreBarrel> {
     if (_corePromise != null) {
         return _corePromise;
     }
-    const promise = import("./internal.ts").catch(error => {
-        if (_corePromise === promise) {
-            _corePromise = null;
-        }
-        throw error;
-    });
+    const promise = import("./internal.ts").then(
+        core => {
+            _loadedCore = core;
+            return core;
+        },
+        error => {
+            if (_corePromise === promise) {
+                _corePromise = null;
+            }
+            throw error;
+        },
+    );
     _corePromise = promise;
     return promise;
 }
@@ -112,4 +188,5 @@ async function bootstrapApp(): Promise<void> {
     await _startDefaultShell(core);
 }
 
+_installVitePreloadErrorHandler();
 void bootstrapApp();

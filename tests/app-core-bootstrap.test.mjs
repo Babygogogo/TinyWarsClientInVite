@@ -1762,6 +1762,13 @@ function createLegacyShellHarness(overrides = {}) {
       init: () => calls.push('BwWarHudCoordinator.init'),
       uninstallForTest: () => calls.push('BwWarHudCoordinator.uninstallForTest'),
     },
+    Stages_StageManager: {
+      getScreenAdapterMode: () => overrides.screenAdapterMode ?? 'legacyScaled',
+    },
+    Stages_BoardHost: {
+      captureCameraSnapshot: () => null,
+      restoreCameraSnapshot: () => false,
+    },
     Stages_EgretHost: {
       acquireRenderLease: owner => {
         calls.push(`Stages_EgretHost.acquireRenderLease:${owner}`)
@@ -1786,6 +1793,10 @@ function createLegacyShellHarness(overrides = {}) {
       ensureLegacyMainResourcesReady: async () => {
         calls.push('Stages_EgretHost.ensureLegacyMainResourcesReady')
         return overrides.ensureLegacyMainResourcesReady ? overrides.ensureLegacyMainResourcesReady() : undefined
+      },
+      setScreenAdapterMode: mode => {
+        calls.push(`Stages_EgretHost.setScreenAdapterMode:${mode}`)
+        overrides.setScreenAdapterMode?.(mode)
       },
       applyStageScale: scale => {
         calls.push(`Stages_EgretHost.applyStageScale:${scale}`)
@@ -3362,5 +3373,214 @@ test('AppCore ignores DeprecatedIndexedDbAccessor health transitions on real int
       internal2.AppSessions_AppCore.resetForTest()
       internal2.UiBridges_AppUiBridge.resetHandler()
     }
+  }
+})
+
+test('Main.ts handles vite:preloadError in startup phase with 30s cooldown and in runtime phase without preventDefault', async () => {
+  const mainSource = readFileSync(new URL('../src/Main.ts', import.meta.url), 'utf8')
+  const transpiled = ts.transpileModule(mainSource, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText
+
+  const createMainPreloadEnv = async ({
+    initialStartupLayer = true,
+    deferCore = false,
+    sessionStorageImpl = null,
+    initialNowMs = 100_000,
+  } = {}) => {
+    let nowMs = initialNowMs
+    let isStartupLayerPresent = initialStartupLayer
+    let reloadCalls = 0
+    const confirms = []
+    const listeners = new Map()
+    const storageMap = new Map()
+    const coreDeferred = createDeferred()
+
+    const defaultStorage = {
+      getItem: key => (storageMap.has(key) ? storageMap.get(key) : null),
+      setItem: (key, value) => { storageMap.set(key, value) },
+    }
+    const windowObj = {
+      sessionStorage: sessionStorageImpl === 'missing' ? undefined : (sessionStorageImpl ?? defaultStorage),
+      location: {
+        reload: () => { ++reloadCalls },
+      },
+      addEventListener: (type, handler) => {
+        if (!listeners.has(type)) {
+          listeners.set(type, new Set())
+        }
+        listeners.get(type).add(handler)
+      },
+    }
+    const doc = {
+      getElementById: id => {
+        if (id === 'logoCon') return { style: {} }
+        if (id === 'outLoadingLayer') return isStartupLayerPresent ? {} : null
+        return null
+      },
+      createElement: () => ({ textContent: '', disabled: false, onclick: null }),
+    }
+    class FakeDate {
+      static now() {
+        return nowMs
+      }
+    }
+    const context = vm.createContext({
+      document: doc,
+      window: windowObj,
+      Date: FakeDate,
+      console: { ...console, error() {} },
+    })
+    const iconModule = new vm.SyntheticModule(['default'], function () {
+      this.setExport('default', 'mock://icon.png')
+    }, { context, identifier: 'loadingIcon.png' })
+    const coreModule = new vm.SyntheticModule([
+      'UiBridges_BoardViewFactory',
+      'UiBridges_LegacyRuntime',
+      'Stages_DomHost',
+      'AppSessions_ClientErrorReporter',
+      'UiBridges_AppUiBridge',
+    ], function () {
+      this.setExport('UiBridges_BoardViewFactory', { registerBoardLoader() {} })
+      this.setExport('UiBridges_LegacyRuntime', {
+        registerLegacyLoader() {},
+        ensureLegacyLoaded: () => new Promise(() => {}),
+        isReportedLegacyChunkError: () => false,
+      })
+      this.setExport('Stages_DomHost', { waitForLoadingRetry: async () => false })
+      this.setExport('AppSessions_ClientErrorReporter', { reportBootstrapError: () => false })
+      this.setExport('UiBridges_AppUiBridge', {
+        showConfirm: opts => confirms.push(opts),
+      })
+    }, { context, identifier: './internal.ts' })
+
+    const ensureEvaluated = async mod => {
+      if (mod.status === 'unlinked') {
+        await mod.link(() => {
+          throw new Error(`Unexpected link inside ${mod.identifier}`)
+        })
+      }
+      if (mod.status === 'linked') {
+        await mod.evaluate()
+      }
+      return mod
+    }
+
+    const mainModule = new vm.SourceTextModule(transpiled, {
+      context,
+      identifier: 'Main.ts',
+      importModuleDynamically: async specifier => {
+        if (specifier === './internal.ts') {
+          if (deferCore) {
+            await coreDeferred.promise
+          }
+          return ensureEvaluated(coreModule)
+        }
+        throw new Error(`Unexpected dynamic import: ${specifier}`)
+      },
+    })
+    await mainModule.link(specifier => {
+      if (specifier.includes('loadingIcon.png')) return iconModule
+      throw new Error(`Unexpected static import: ${specifier}`)
+    })
+    await mainModule.evaluate()
+    await new Promise(resolve => setImmediate(resolve))
+
+    const dispatchPreloadError = () => {
+      let prevented = false
+      const event = {
+        preventDefault: () => { prevented = true },
+      }
+      for (const listener of listeners.get('vite:preloadError') ?? []) {
+        listener(event)
+      }
+      return { prevented }
+    }
+
+    return {
+      dispatchPreloadError,
+      setStartupLayerPresent: v => { isStartupLayerPresent = v },
+      setNowMs: v => { nowMs = v },
+      getReloadCalls: () => reloadCalls,
+      confirms,
+      storageMap,
+      coreDeferred,
+      listenerCount: () => (listeners.get('vite:preloadError')?.size ?? 0),
+    }
+  }
+
+  // 1. Startup phase: first error records cooldown key, prevents default, and reloads.
+  {
+    const env = await createMainPreloadEnv({ initialStartupLayer: true, initialNowMs: 100_000 })
+    assert.equal(env.listenerCount(), 1)
+    assert.equal(env.dispatchPreloadError().prevented, true)
+    assert.equal(env.getReloadCalls(), 1)
+    assert.equal(env.storageMap.get('tw:vite-preload-reload-ts'), '100000')
+
+    // Within 30s cooldown: does NOT preventDefault or reload.
+    env.setNowMs(129_999)
+    assert.equal(env.dispatchPreloadError().prevented, false)
+    assert.equal(env.getReloadCalls(), 1)
+
+    // After 30s cooldown: updates timestamp, prevents default, and reloads again.
+    env.setNowMs(130_000)
+    assert.equal(env.dispatchPreloadError().prevented, true)
+    assert.equal(env.getReloadCalls(), 2)
+    assert.equal(env.storageMap.get('tw:vite-preload-reload-ts'), '130000')
+  }
+
+  // 2. Startup phase with throwing or missing sessionStorage: never reloads (anti-loop guard).
+  {
+    const throwingEnv = await createMainPreloadEnv({
+      initialStartupLayer: true,
+      sessionStorageImpl: {
+        getItem: () => null,
+        setItem: () => { throw new Error('QuotaExceededError') },
+      },
+    })
+    assert.equal(throwingEnv.dispatchPreloadError().prevented, false)
+    assert.equal(throwingEnv.getReloadCalls(), 0)
+
+    const missingEnv = await createMainPreloadEnv({
+      initialStartupLayer: true,
+      sessionStorageImpl: 'missing',
+    })
+    assert.equal(missingEnv.dispatchPreloadError().prevented, false)
+    assert.equal(missingEnv.getReloadCalls(), 0)
+  }
+
+  // 3. Runtime phase before Core loaded: safe no-op without preventDefault or reload.
+  {
+    const earlyRuntimeEnv = await createMainPreloadEnv({
+      initialStartupLayer: false,
+      deferCore: true,
+    })
+    assert.equal(earlyRuntimeEnv.dispatchPreloadError().prevented, false)
+    assert.equal(earlyRuntimeEnv.getReloadCalls(), 0)
+    assert.equal(earlyRuntimeEnv.confirms.length, 0)
+  }
+
+  // 4. Runtime phase after Core loaded: never prevents default, never auto-reloads, deduped bilingual confirm.
+  {
+    const runtimeEnv = await createMainPreloadEnv({ initialStartupLayer: false })
+    assert.equal(runtimeEnv.dispatchPreloadError().prevented, false)
+    assert.equal(runtimeEnv.getReloadCalls(), 0)
+    assert.equal(runtimeEnv.confirms.length, 1)
+    assert.equal(runtimeEnv.confirms[0].showButtonClose, true)
+    assert.match(runtimeEnv.confirms[0].getTitle(), /Update Available/)
+    assert.match(runtimeEnv.confirms[0].getTitle(), /发现新版本/)
+    assert.match(runtimeEnv.confirms[0].getContent(), /Refresh this page/)
+    assert.match(runtimeEnv.confirms[0].getContent(), /刷新页面/)
+
+    // Second runtime preload error is deduplicated.
+    assert.equal(runtimeEnv.dispatchPreloadError().prevented, false)
+    assert.equal(runtimeEnv.confirms.length, 1)
+
+    // User confirming triggers reload.
+    runtimeEnv.confirms[0].callback()
+    assert.equal(runtimeEnv.getReloadCalls(), 1)
   }
 })

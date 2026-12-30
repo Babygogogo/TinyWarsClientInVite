@@ -103,6 +103,7 @@ function createIsolatedBoardHost() {
 
   const hoverCalls = []
   const stagePointToGridCalls = []
+  const notifyCameraChangedCalls = []
   let stagePointToGridImpl = () => null
 
   const internal = {
@@ -120,7 +121,9 @@ function createIsolatedBoardHost() {
     Notifications_Dispatcher: { addEventListener: () => () => {} },
     UiBridges_BoardCameraBridge: {
       bindAdapter: () => {},
-      notifyCameraChanged: () => {},
+      notifyCameraChanged: () => {
+        notifyCameraChangedCalls.push(Date.now())
+      },
       getSafeAreaInsets: () => null,
       resolveSafeAreaInStage: () => null,
       stagePointToGrid: (stageX, stageY) => {
@@ -200,6 +203,7 @@ function createIsolatedBoardHost() {
     activeLeases,
     hoverCalls,
     stagePointToGridCalls,
+    notifyCameraChangedCalls,
     setStagePointToGrid(fn) {
       stagePointToGridImpl = fn
     },
@@ -802,6 +806,129 @@ test('BoardHost synchronizes hovered grid across mount, pointer move, mouse clea
     assert.equal(pointerMoveListeners.size, 0)
     assert.equal(mouseClearedListeners.size, 0)
     assert.deepEqual(hoverCalls, [null])
+  } finally {
+    uninstall()
+    host.resetForTest()
+    store.reset()
+  }
+})
+
+test('BoardHost.captureCameraSnapshot and restoreCameraSnapshot enforce order, notify camera & hover, and reject stale snapshots', async () => {
+  const env = createIsolatedBoardHost()
+  const { host, store, hoverCalls, notifyCameraChangedCalls } = env
+  const uninstall = host.install()
+
+  const containerCalls = []
+  let transformId = 0
+  let cameraState = {
+    contentX: 120,
+    contentY: -45,
+    contentScale: 1.5,
+    transformId: 0,
+    gridWidth: 40,
+    gridHeight: 40,
+    stageWidth: 1280,
+    stageHeight: 720,
+  }
+  let fieldContainer = {
+    getContentX: () => cameraState.contentX,
+    getContentY: () => cameraState.contentY,
+    getContentScale: () => cameraState.contentScale,
+    getContentsContainerLocalToGlobal: pt => ({ x: pt.x, y: pt.y }),
+    getContentsContainerGlobalToLocal: pt => ({ x: pt.x, y: pt.y }),
+    setContentScale(scale, needRevise) {
+      containerCalls.push(['setContentScale', scale, needRevise])
+      cameraState = { ...cameraState, contentScale: scale }
+    },
+    setContentX(x, needRevise) {
+      containerCalls.push(['setContentX', x, needRevise])
+      cameraState = { ...cameraState, contentX: x }
+    },
+    setContentY(y, needRevise) {
+      containerCalls.push(['setContentY', y, needRevise])
+      cameraState = { ...cameraState, contentY: y }
+    },
+  }
+
+  const warA = {
+    name: 'CameraWarA',
+    view: {
+      setLegacyPersistentTextVisible() {},
+      setSafeAreaPadding() {},
+      getEffectivePadding: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+      getBoardViewTransformId: () => transformId,
+      getCameraState: () => ({ ...cameraState, transformId }),
+      getFieldContainer: () => fieldContainer,
+    },
+    getView() { return this.view },
+    getTileMap: () => ({ getMapSize: () => ({ getWidth: () => 10, getHeight: () => 10 }) }),
+  }
+  const warB = createFakeWar('CameraWarB')
+
+  env.setStagePointToGrid((x, y) => ({ x: Math.floor(x / 40), y: Math.floor(y / 40) }))
+  host.setRuntimeAdapterForTest({
+    isPc: () => true,
+    getMouseStagePoint: () => ({ x: 80, y: 120 }),
+    animateFadeIn: () => {},
+    cancelFadeIn: () => {},
+  })
+
+  try {
+    // Unmounted host returns null / false safely.
+    assert.equal(host.captureCameraSnapshot(), null)
+    assert.equal(host.restoreCameraSnapshot(null), false)
+
+    // Capture returns frozen snapshot with exact camera fields.
+    store.setActiveWar({ kind: 'MultiPlayerWar', war: warA })
+    await flushAsync()
+    const snapshot = host.captureCameraSnapshot()
+    assert.ok(snapshot != null)
+    assert.equal(Object.isFrozen(snapshot), true)
+    assert.equal(snapshot.war, warA)
+    assert.equal(snapshot.transformId, 0)
+    assert.equal(snapshot.contentScale, 1.5)
+    assert.equal(snapshot.contentX, 120)
+    assert.equal(snapshot.contentY, -45)
+    assert.equal(snapshot.stageWidth, 1280)
+    assert.equal(snapshot.stageHeight, 720)
+
+    // Simulate camera drift during legacy modal and restore.
+    cameraState = { ...cameraState, contentScale: 0.75, contentX: 10, contentY: 20 }
+    containerCalls.length = 0
+    notifyCameraChangedCalls.length = 0
+    hoverCalls.length = 0
+    assert.equal(host.restoreCameraSnapshot(snapshot), true)
+    assert.deepEqual(containerCalls, [
+      ['setContentScale', 1.5, true],
+      ['setContentX', 120, true],
+      ['setContentY', -45, true],
+    ])
+    assert.equal(notifyCameraChangedCalls.length, 1)
+    assert.deepEqual(hoverCalls, [{ x: 2, y: 3 }])
+
+    // Reject restore when board transformId changed (e.g. rotated/flipped).
+    transformId = 1
+    containerCalls.length = 0
+    notifyCameraChangedCalls.length = 0
+    hoverCalls.length = 0
+    assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    assert.deepEqual(containerCalls, [])
+    assert.equal(notifyCameraChangedCalls.length, 0)
+    assert.deepEqual(hoverCalls, [])
+    transformId = 0
+
+    // Reject restore when fieldContainer is missing.
+    const savedContainer = fieldContainer
+    fieldContainer = null
+    assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    fieldContainer = savedContainer
+
+    // Reject restore after switching war or unmounting.
+    store.setActiveWar({ kind: 'SinglePlayerWar', war: warB })
+    await flushAsync()
+    assert.equal(host.restoreCameraSnapshot(snapshot), false)
+    store.clearActiveWar()
+    assert.equal(host.restoreCameraSnapshot(snapshot), false)
   } finally {
     uninstall()
     host.resetForTest()

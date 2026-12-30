@@ -12,8 +12,10 @@ import {
     Lang_Utils,
     LocalData_Storage,
     Logger,
+    Stages_BoardHost,
     Stages_DomHost,
     Stages_EgretHost,
+    Stages_StageManager,
     UiBridges_AppUiBridge,
     type UiBridges_LegacyRuntime,
     UiBridges_LegacyScenePanelSync,
@@ -62,13 +64,37 @@ let _releaseLegacyModalBackHandler: (() => void) | null = null;
 let _installedUiBridgeAdapter = false;
 let _installedWarHudCoordinator = false;
 let _installedStageScaleApplier = false;
+let _shouldManageScreenAdapterMode = false;
+let _savedHybridScreenAdapterMode: Stages_StageManager.ScreenAdapterMode | null = null;
+let _savedHybridCameraSnapshot: Stages_BoardHost.BoardCameraSnapshot | null = null;
 
 export function getInstalledMode(): UiBridges_LegacyRuntime.LegacyShellMode | null {
     return _installedMode;
 }
 
-function _syncHybridRenderLease(activeLegacyPanelCount: number): void {
+function _restoreHybridScreenAdapterMode(): void {
+    const savedMode   = _savedHybridScreenAdapterMode;
+    const savedCamera = _savedHybridCameraSnapshot;
+    _savedHybridScreenAdapterMode = null;
+    _savedHybridCameraSnapshot    = null;
+    if (savedMode == null) {
+        return;
+    }
+    Stages_EgretHost.setScreenAdapterMode(savedMode);
+    Stages_BoardHost.restoreCameraSnapshot(savedCamera);
+}
+
+function _syncHybridRuntimeState(activeLegacyPanelCount: number): void {
     if (activeLegacyPanelCount > 0) {
+        if (_shouldManageScreenAdapterMode && (_savedHybridScreenAdapterMode == null)) {
+            const currentMode = Stages_StageManager.getScreenAdapterMode();
+            if (currentMode !== "legacyScaled") {
+                _savedHybridScreenAdapterMode = currentMode;
+                _savedHybridCameraSnapshot    = Stages_BoardHost.captureCameraSnapshot();
+                Stages_EgretHost.applyStageScale(LocalData_Storage.getStageScale());
+                Stages_EgretHost.setScreenAdapterMode("legacyScaled");
+            }
+        }
         if (_releaseRenderLease == null) {
             _releaseRenderLease = Stages_EgretHost.acquireRenderLease("legacy-ui-hybrid");
         }
@@ -78,6 +104,7 @@ function _syncHybridRenderLease(activeLegacyPanelCount: number): void {
     const releaseRenderLease = _releaseRenderLease;
     _releaseRenderLease = null;
     releaseRenderLease?.();
+    _restoreHybridScreenAdapterMode();
 }
 
 export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOptions): void {
@@ -93,9 +120,11 @@ export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOpti
     const shouldInstallWarHudCoordinator      = options?.installWarHudCoordinator ?? isFull;
     const shouldInstallLegacyModalBackHandler = options?.installLegacyModalBackHandler ?? true;
     const shouldInstallStageScaleApplier      = options?.installStageScaleApplier ?? isFull;
+    const shouldManageScreenAdapterMode       = options?.manageScreenAdapterMode ?? (!isFull);
 
-    _isInstalled   = true;
-    _installedMode = mode;
+    _isInstalled                   = true;
+    _installedMode                 = mode;
+    _shouldManageScreenAdapterMode = shouldManageScreenAdapterMode;
 
     if (shouldInstallDomHost && (!Stages_DomHost.isInstalled())) {
         _uninstallDomHost = Stages_DomHost.install();
@@ -134,10 +163,10 @@ export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOpti
     } else {
         _unsubscribeActiveLegacyPanelCount = GamePanels_Manager.subscribeActiveLegacyPanelCount(count => {
             if (_isInstalled && (_installedMode === "hybrid")) {
-                _syncHybridRenderLease(count);
+                _syncHybridRuntimeState(count);
             }
         });
-        _syncHybridRenderLease(GamePanels_Manager.getActiveLegacyPanelCount());
+        _syncHybridRuntimeState(GamePanels_Manager.getActiveLegacyPanelCount());
     }
 }
 
@@ -155,6 +184,9 @@ export function uninstallForTest(): void {
     const releaseRenderLease = _releaseRenderLease;
     _releaseRenderLease = null;
     releaseRenderLease?.();
+
+    _restoreHybridScreenAdapterMode();
+    _shouldManageScreenAdapterMode = false;
 
     if (_installedWarHudCoordinator) {
         _installedWarHudCoordinator = false;
