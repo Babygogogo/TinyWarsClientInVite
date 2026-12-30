@@ -2,7 +2,7 @@
 
 > **文档用途**：供后续新会话直接按单开工，完整记录在 `npm install react` 前落地 **Phase 0D-6c**（三仓联动、**零 `CommonProto.proto` 改动**、**零三份 Barrel 改动**、**保留 `ErrorText.ts` 不拆**：`TinyWarsExternals` `langTextGenerator` 补齐 4 条正式三语文案 `A1084`/`A1085`/`B1572`/`B1573`；`TinyWarsGameServerCs` 落地配置驱动可信代理 CIDR、WS `Origin` 校验与原子连接上限、HTTP 安全响应头与 JSON 压缩、`/api/bootstrap` 扩充 `minClientVersion`/`protocolVersion`、Discord ID 允许空串解绑、`StoreForUser.getUserStatistics()` 60s 进程内 TTL + 单飞缓存；`TinyWarsClientInVite` 落地 `Users_Utils` 校验拉齐、`Networks_Manager` `AbortSignal`、`Users_Proxy` 表单 `RpcRequestOptions` 透传、`AuthController` `silentToast`/结构化 `field` 及游客 `SessionToken -> SilentLogin` 双级自动重登兜底、`GameConfigs_Provider` + `NetworkStore` + `AppCore` 启动及 WS 重连后 `/api/bootstrap` 刷新与温和升级提示闭环）的全部精确设计与实施细节。
 >
-> **对齐状态**：2026-12-30 `/grill-me` 6 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5B / 6A`**（见 §1.2）；本轮仅落盘施工文档（决策 `6A`），尚未修改三仓源码。
+> **对齐状态**：2026-12-30 `/grill-me` 6 项核心决策已全部锁定为 **`1A / 2A / 3A / 4A / 5B / 6A`**（见 §1.2）；**Phase 1–4 已全部实施并通过验证**（Externals `4ec80997e` / Server `35745121` + `73a09d14` / Client `b3649cbc` + `be27e5ed` + 本次 Phase 4 验收回写；详见 §8）。
 >
 > **前置基线**：`0A`～`0E-4c2`、`0D-1`～`0D-6b2` 已全部完成（Client `914f2a46` / Server `c1e2cc05` / Externals `bb8e78ed2`）。
 >
@@ -583,12 +583,42 @@ public static bool checkIsDiscordIdValid(string str) {
 
 ---
 
-## 8. 验收结果记录（待实施后填写）
+## 8. 验收结果记录（2026-12-30）
 
-| 项目 | 目标 | 状态 | 实测结果 / 备注 |
-| :--- | :--- | :-: | :--- |
-| Phase 1：`langTextGenerator` + `publish.bat` | 生成 `A1084`/`A1085`/`B1572`/`B1573` 三语文案 | 待实施 | — |
-| Phase 2：`dotnet build` & `dotnet test` | 服务端编译与全量测试通过 | 待实施 | — |
-| Phase 3：客户端单测 + 静态守卫 + lint/check/build | 全绿（84 项 Registry / 23 文件 97 Push / 零 Barrel 改动） | 待实施 | — |
-| Phase 4：本地 `Twgs.MainServer` + Chrome 4 场景 E2E | `vite dev` 与 `vite preview` 均通过 | 待实施 | — |
-| 基线提交 SHA（若用户要求提交） | Externals / Server / Client | 待实施 | — |
+- **三仓提交基线**：
+  - `TinyWarsExternals`（`refactor_for_ui`）：`4ec80997e`（Phase 1：在 `langTextGenerator/src/CommonText.ts` 新增 `A1084`–`A1085`、`B1572`–`B1573` 正式三语文案）。
+  - `TinyWarsGameServerCs`（`refactor_for_ui`）：`35745121`（Phase 2：可信代理 CIDR、WS `Origin` 与原子连接上限、HTTP 安全头与 JSON 压缩、`/api/bootstrap` 扩充 `minClientVersion`/`protocolVersion`、Discord 空串解绑、`StoreForUser.getUserStatistics()` 60s TTL + 单飞缓存及测试）+ `73a09d14`（生产 `appsettings.json` 配置 Cloudflare `TrustedProxyCidrs`）。
+  - `TinyWarsClientInVite`（`refactor_for_ui_2`）：`5195a062`（设计与施工文档落盘）、`b3649cbc`（Phase 1 生成 `CommonText.{0,1,2}.json`）、`be27e5ed`（Phase 3：客户端校验拉齐、RPC `AbortSignal`、`silentToast`/结构化 `field`、游客双级自动重登兜底及 `/api/bootstrap` 重连刷新与温和升级提示）及本次 Phase 4（验收结果回写）。
+- **Phase 1（`TinyWarsExternals` & 客户端多语言产物）**：
+  - 核验 `src/lang/TextType.ts`（L1087–1088：`A1084 : 1084`、`A1085 : 1085`；L2675–2676：`B1572 : 2672`、`B1573 : 2673`）与 `src/lang/CommonText.{0,1,2}.json`（key `1084`/`1085`/`2672`/`2673`）全部 4 条中/英/西三语文案均与 §3.1 逐字一致。
+  - `tests/lang-split-and-error-text.test.mjs` 通过。
+- **Phase 2（`TinyWarsGameServerCs` 构建与测试）**：
+  - `dotnet build TinyWarsGameServerCs.sln --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`（`0` 警告，`0` 错误，`34.67s`）。
+  - `dotnet test Twgs.MainServer.Tests/Twgs.MainServer.Tests.csproj --no-build --no-restore --disable-build-servers -m:1 --verbosity minimal`：exit `0`，**202 / 202** 通过（`0` 失败，`0` 跳过，`11s`）。
+- **Phase 3（`TinyWarsClientInVite` 静态守卫、测试与构建）**：
+  - `npx eslint src/users/Utils.ts src/networks/Manager.ts src/users/Proxy.ts src/appSessions/AuthController.ts src/gameConfigs/Provider.ts src/appSessions/NetworkStore.ts src/appSessions/AppCore.ts`：exit `0`（`0` 错误，`0` 警告）。
+  - `npm run check`（`tsc --noEmit`）：exit `0`（`0` 错误）。
+  - `npm run testEgretCircleRef`：exit `0`，**7 / 7** 通过（`17.95s`）。
+  - 定向 11 文件守卫与 Phase 0D-6c 单测矩阵（`internal-modules`、`constant-map-inlining`、`infra-egret-boundary`、`domain-read-models-lifecycle`、`lang-split-and-error-text`、`ws-rpc-manager`、`auth-controller`、`http-bootstrap-and-config`、`network-lang-store`、`app-core-bootstrap`、`session-logout-and-disconnect-recovery`）：exit `0`，**130 / 130** 通过（`116.60s`）；红线复核：`AppSessions_DomainReadModelRegistry` = **`84`** 项（79 ReadResources / 4 list stores / 1 controller），客户端 Push 监听 = **`23` 文件 / `97` 条唯一消息**。
+  - 全量 `npm test`：exit `0`，**1058 / 1058** 通过（`0` 失败，`0` 取消，`0` 跳过，`203.08s`）。
+  - `npm run build`（`tsc && vite build`）：exit `0`（`3234` modules）；产物：`rolldown-runtime-XKyaHtl9.js` `726 B`、`index-B_-katgM.js` `5,095 B`、`board-CKkgOsOD.js` `512,558 B`、`legacy-BGIgLJv_.js` `2,711,790 B`、`core-aSvTiYmx.js` `5,001,267 B`、`AllSkins-BTNAzpvL.json` `1,777,549 B`。
+  - `dist/` 静态核验：`BIN_COUNT=0`（零 `.bin` 残留）；`core-aSvTiYmx.js` 中 `TextType.A1084`、`TextType.A1085`、`TextType.B1572`、`TextType.B1573`、`TextType.B0025` 与 `Lang_TextType.TextType` 均 `0` 残留，`hasProtocolVersionMismatch=true`、`hasMinClientVersion=true`。
+  - 红线 diff 核验：`git diff --stat 5195a062..HEAD -- src/internal.ts src/internalBoard.ts src/internalLegacy.ts src/lang/ErrorText.ts package.json index.html README.md` 与 `TinyWarsExternals` 的 `CommonProto.proto` diff 均为空。
+- **Phase 4（本地真实 `Twgs.MainServer` `DevelopmentA` + MySQL `3306` + `chrome-devtools-local` MCP 4 场景 E2E，零源码改动、零 Token/密码落盘）**：
+  - **直接 HTTP 探针（`http://127.0.0.1:4000`）**：`/healthz` `200`（`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`{"status":"ok"}`）；`/api/bootstrap` `Accept-Encoding: gzip` 返回 `200` + `Content-Encoding: gzip`（`218 B`，解压含 `"minClientVersion":"","protocolVersion":1`），`Accept-Encoding: br` 返回 `Content-Encoding: br`；`/api/config/A0000000.bin?h=7f152b6cda25`（`Accept-Encoding: gzip, br`）返回 `200` + `Content-Encoding: gzip`（`34,205 B`，`public, max-age=31536000, immutable`）；弱 `ETag` `If-None-Match` 返回 `304`（`len=0`，保留 `ETag` 与安全响应头）。
+  - **场景 1（`/api/bootstrap` 新字段、安全响应头、JSON 压缩与 `/api/config/*.bin` 不二次压缩）**：
+    - `vite dev`（`5175`）与 `vite preview`（`4173`）冷启动均捕获 `GET /api/bootstrap`（`200`，`content-encoding: br`，`vary: Accept-Encoding`，`x-content-type-options: nosniff`，`referrer-policy: strict-origin-when-cross-origin`，含 `schemaVersion: 1`、`minClientVersion: ""`、`protocolVersion: 1`）与 `GET /api/config/A0000000.bin?h=7f152b6cda25`（`200`，`content-encoding: gzip`，`content-length: 34205`，`cache-control: public, max-age=31536000, immutable`，`etag: W/"7f152b6cda25..."`，安全响应头齐全）；两环境均 `0` 控制台错误。
+  - **场景 2（低版本提示、单次防重、`NetworkStore` 闭环与 `"DEVELOP"` 跳过，重启服务端带 `--TinyWarsGameServerConfigurationDict:DevelopmentA:MinClientVersion=99.1231.2359`）**：
+    - `vite dev` 与 `vite preview` 在 `initScript` 锁定 `window.CLIENT_VERSION = "26.0101.0000"` 后均在登录页上方稳定弹出 `CommonConfirmPanel`（标题 `B0025` `Disconnected`、正文 `A1084`、按钮 `B1572` `Refresh` / `B1573` `Later`，双环境截图确认）；`dev` 侧 `NetworkStore` 为 `{ clientCompatibilityStatus: "updateRecommended", clientCompatibilityReason: "minClientVersion", requiredMinClientVersion: "99.1231.2359", serverProtocolVersion: 1 }`；按 `k` 关闭后 UI 未锁死，强制 `fetchHttpBootstrap({ forceRefresh: true })`（`serverTimestamp: 1798639382 → 1798639424`）并断线重连后**未再重复弹窗**（`openBefore: false`, `openAfter: false`，双环境截图确认）。
+    - 默认 `"DEVELOP"` 页签在 `dev`/`preview` 均无弹窗（双环境截图确认），`dev` 侧 `NetworkStore` 为 `{ clientCompatibilityStatus: "ok", clientCompatibilityReason: "none", requiredMinClientVersion: "99.1231.2359", serverProtocolVersion: 1 }`。
+    - `dev` 侧额外拦截 `/api/bootstrap` 改写 `protocolVersion: 999`：即使 `"DEVELOP"` 亦弹出 `A1085` 确认框（截图确认）且 `NetworkStore.clientCompatibilityReason === "protocolVersionMismatch"`；5 个测试页签均 `0` 控制台错误。
+  - **场景 3（游客双级自动重登兜底）**：
+    - `vite dev`（`5175`）：创建临时游客 `userId=1000042` 进入大厅后，依次验证清空 `activeSessionToken`（Case 3a）与写入失效 `activeSessionToken`（Case 3b）后断开 WS，均触发 `NetworkDisconnected → NetworkConnected → MsgUserSilentLogin`，无感留在大厅且获发新 token、`toasts: []`、`hasSilentTokenStill: true`（期间重连跨过 15s 冷却同步刷新 `/api/bootstrap`：`serverTimestamp 1798638893 → 1798638920`），截图确认、`0` 控制台错误。
+    - `vite preview`（`4173`）：经同浏览器跨源 `postMessage` 内存复用同一游客凭证（零凭证输出/落盘），在真实 UI 点击蓝色 `Guest` 按钮进大厅，随后从 MySQL 删除全部 3 条 `UserSession`（`95`/`96`/`98`）并断开 WS；自动重连（`wsOpens: 1 → 2`）后无感留在大厅（截图确认），MySQL 新签发 `sessionId=99`（`isPersistent=0`），`0` 控制台错误。
+  - **场景 4（表单校验拉齐、`silentToast`/`field`/`AbortSignal` 与 Discord 空串解绑）**：
+    - `vite dev`（`5175`）：`Users_Utils` 10 项断言全过（昵称/Discord `trim()`、Discord 允许 `""` 拒 `>25`、`guest_` 大小写不敏感）；`AuthController.registerAndLogin` 传入 `" leadSpace"` / `"trailSpace "` 及 `{ silentToast: true }` 均返回 `{ ok: false, reason: "validation", field: "nickname", validationText: "Invalid nickname." }`、`toastDelta: 0`、`sentDelta: 0`；预取消 `AbortSignal` 在 `loginWithPassword` 与 `Users_Proxy.reqSetNickname` 均返回 `{ ok: false, reason: "aborted" }`、`sentDelta: 0`、`toastDelta: 0`；将游客 `1000042` 升级为正式账号 `p0d6c_user1`/`p0d6cNick1` 后验证 Discord 绑定 `"123456789012345678"`（`ok: true`）→ 空串 `""` 解绑（`ok: true`）→ 登出重登确认持久化 `""`（`0` 控制台错误）。
+    - `vite preview`（`4173`，真实 `<canvas>` UI）：登录 `p0d6c_user1` 后进入 `Settings`：① `CommonInputPanel`（修改昵称）内置既有 `trimInputText()` 行为，输入 `" badnick "` 后自动 trim 为合法 `"badnick"` 提交（未发送带首尾空格昵称；Core 未 trim 拦截已由上述 `AuthController`/`Users_Utils` 验证）；② `UserSetDiscordInfoPanel`（不自动 trim）输入 `" 123456"` 被前端拦截（`sentDelta: 0`，弹窗保持打开），绑定 `"987654321098765432"`（`sentDelta: 3`）并重开确认已回填（截图确认），清空为 `""` 确认提交（`sentDelta: 3`），刷新并经保存会话重登（`Login Times: 6`）重开面板确认输入框为空仅显示 `"New ID"` 占位符（截图确认）；`0` 控制台错误。
+- **清理确认**：
+  - 已关闭全部临时 Chrome 标签页（仅保留预存标签页 `4`）；已停止 `Twgs.MainServer`、`vite dev`（`5175`）与 `vite preview`（`4173`）并确认端口 `4000`/`11111`/`30001`/`5175`/`4173` 全部释放（预存 `3306`/`9222` 保持正常）。
+  - 已删除 MySQL 临时测试账号 `1000042`（`p0d6c_user1`/`badnick`）及全部关联 `UserSession`（`remainingTempUsers=0`、`remainingTempSessions=0`、`intactSeedAccounts=6`）。
+  - 三仓无临时文件、未改动根 `README.md`，`TinyWarsGameServerCs` 与 `TinyWarsExternals` 工作区完全干净。
