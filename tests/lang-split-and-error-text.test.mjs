@@ -92,7 +92,7 @@ test("Split CommonText.{0,1,2}.json artifacts exist without monolithic CommonTex
     const keyLists = splits.map(dict => {
         assert.ok(dict != null && typeof dict === "object" && !Array.isArray(dict));
         const keys = Object.keys(dict);
-        assert.equal(keys.length, 2951);
+        assert.equal(keys.length, 2962);
         for (const key of keys) {
             assert.match(key, COMMON_TEXT_KEY_REGEX);
             assert.equal(validTextTypeIds.has(Number(key)), true, `Unknown TextType id ${key}`);
