@@ -1542,6 +1542,15 @@ test("DomHost dynamically elevates canvas, input, and touch z-index without touc
         assert.equal(egretContainer.rawStyle.zIndex, "");
         assert.equal(textInputContainer.rawStyle.zIndex, "");
         assert.equal(touchLayer.rawStyle.zIndex, "");
+
+        // Null containers are safe no-ops.
+        domHost.setRuntimeAdapterForTest({
+            getEgretContainer        : () => null,
+            getTextInputContainer    : () => null,
+            getTransparentTouchLayer : () => null,
+        });
+        assert.doesNotThrow(() => domHost.applyCanvasElevation(true));
+        assert.doesNotThrow(() => domHost.applyCanvasElevation(false));
     } finally {
         domHost.resetForTest();
         surfaceBridge.resetForTest();

@@ -2814,3 +2814,77 @@ export function bad(ver: string) {
   const badViolations = findForbiddenBundledGameConfigReferences(badSf, 'src/gameConfigs/SyntheticProvider.ts')
   assert.equal(badViolations.length, 3, `Expected 3 violations, got:\n${badViolations.join('\n')}`)
 })
+
+function parseBarrelExportedNamespacesAndFiles(barrelRel) {
+  const barrelPath = path.join(root, barrelRel)
+  const sf = ts.createSourceFile(barrelPath, readFileSync(barrelPath, 'utf8'), ts.ScriptTarget.Latest, true)
+  const namespaces = new Set()
+  const files = new Set()
+  for (const stmt of sf.statements) {
+    if (
+      ts.isExportDeclaration(stmt)
+      && stmt.exportClause
+      && ts.isNamespaceExport(stmt.exportClause)
+      && stmt.moduleSpecifier
+      && ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
+      namespaces.add(stmt.exportClause.name.text)
+      files.add(path.resolve(path.dirname(barrelPath), stmt.moduleSpecifier.text))
+    }
+  }
+  return { namespaces, files }
+}
+
+test('PanelOpenDataMap.ts uses only type-only Core barrel imports and has zero Board/Legacy dependencies', () => {
+  const boardBarrel = parseBarrelExportedNamespacesAndFiles('src/internalBoard.ts')
+  const legacyBarrel = parseBarrelExportedNamespacesAndFiles('src/internalLegacy.ts')
+  const forbiddenNamespaces = new Set([...boardBarrel.namespaces, ...legacyBarrel.namespaces])
+  const forbiddenFiles = new Set([...boardBarrel.files, ...legacyBarrel.files])
+  assert.ok(forbiddenNamespaces.size > 0, 'Expected non-empty Board/Legacy namespace sets')
+
+  const rel = 'src/uiBridges/PanelOpenDataMap.ts'
+  const filePath = path.join(root, rel)
+  const sf = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const coreBarrelPath = path.join(root, 'src', 'internal.ts')
+  const violations = []
+
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt)) {
+      if (!stmt.importClause?.isTypeOnly) {
+        const { line } = sf.getLineAndCharacterOfPosition(stmt.getStart(sf))
+        violations.push(`${rel}:${line + 1} -> runtime import is forbidden`)
+      }
+      if (!ts.isStringLiteral(stmt.moduleSpecifier)) {
+        continue
+      }
+      const spec = stmt.moduleSpecifier.text
+      const resolved = spec.startsWith('.') ? path.resolve(path.dirname(filePath), spec) : ''
+      if (resolved !== coreBarrelPath || forbiddenFiles.has(resolved)) {
+        const { line } = sf.getLineAndCharacterOfPosition(stmt.getStart(sf))
+        violations.push(`${rel}:${line + 1} -> import specifier must target ../internal.ts, got "${spec}"`)
+      }
+    } else if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const spec = stmt.moduleSpecifier.text
+      const resolved = spec.startsWith('.') ? path.resolve(path.dirname(filePath), spec) : ''
+      if (resolved !== coreBarrelPath || forbiddenFiles.has(resolved)) {
+        const { line } = sf.getLineAndCharacterOfPosition(stmt.getStart(sf))
+        violations.push(`${rel}:${line + 1} -> export from non-Core module "${spec}"`)
+      }
+    }
+  }
+
+  function scan(node) {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+      violations.push(`${rel}:${line + 1} -> forbidden dynamic import()`)
+    }
+    if (ts.isIdentifier(node) && forbiddenNamespaces.has(node.text)) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+      violations.push(`${rel}:${line + 1} -> forbidden Board/Legacy namespace "${node.text}"`)
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(sf)
+
+  assert.deepEqual(violations, [], `Unexpected dependencies in ${rel}:\n${violations.join('\n')}`)
+})

@@ -425,6 +425,49 @@ test('NavigationOverlayCoordinator arbitrates BlockStore (Priority 0b) and Top C
   try {
     env.coordinator.install()
 
+    // Empty React overlay stack: BlockStore alone holds InputGate while legacyBlockOrderSeq === 0.
+    assert.equal(env.coordinator.isModalBlockerHeld(), false)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 0)
+    assert.equal(env.kbManager.isBlocked(), false)
+    const releaseStandaloneBlock = env.blockStore.acquireBlock({ title: 'Loading', content: 'Wait' })
+    assert.equal(env.coordinator.isModalBlockerHeld(), true)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 1)
+    assert.equal(env.kbManager.isBlocked(), true)
+    assert.equal(env.coordinator.getCrossStackModalState().activeTopTarget.kind, 'block')
+
+    // Pending legacy overlay alone (legacyBlockOrderSeq still 0) keeps InputGate locked.
+    env.surface.setPendingLegacyOverlay(true)
+    assert.equal(env.coordinator.isModalBlockerHeld(), true)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 1)
+    assert.equal(env.kbManager.isBlocked(), true)
+
+    // Mounting legacy CommonBlockPanel (blockOrderSeq > 0) releases InputGate for its inner scroll container.
+    const standaloneBlockSeq = env.surface.allocateModalOrderSeq()
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: ['CommonBlockPanel'],
+      modalPanelIds: [],
+      blockOrderSeq: standaloneBlockSeq,
+      hasPendingLegacyOverlay: false,
+    })
+    assert.equal(env.coordinator.isModalBlockerHeld(), false)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 0)
+    assert.equal(env.kbManager.isBlocked(), false)
+
+    // Clearing legacyBlockOrderSeq while BlockStore remains active re-acquires InputGate.
+    env.surface.setActiveLegacyPanelState({
+      foregroundPanelIds: [],
+      modalPanelIds: [],
+      blockOrderSeq: 0,
+    })
+    assert.equal(env.coordinator.isModalBlockerHeld(), true)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 1)
+    assert.equal(env.kbManager.isBlocked(), true)
+
+    releaseStandaloneBlock()
+    assert.equal(env.coordinator.isModalBlockerHeld(), false)
+    assert.equal(env.inputGate.getPointerBlockerCount(), 0)
+    assert.equal(env.kbManager.isBlocked(), false)
+
     env.nav.pushOverlay({ overlayId: 'r1', panelId: 'ReactModal1', blocking: true, dismissibleByEscape: true })
     assert.equal(env.coordinator.isModalBlockerHeld(), true)
 

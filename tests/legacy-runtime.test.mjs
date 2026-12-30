@@ -111,13 +111,21 @@ function createNoDisplayContainer() {
 
 function createPanelManagerHarness() {
     const events = [];
+    const addUiChildSnapshots = [];
     const layers = new Map();
+    let surfaceBridgeRef = null;
     const getLayer = (layerId) => {
         if (!layers.has(layerId)) {
             const children = new Set();
             layers.set(layerId, {
                 children   : children,
                 addUiChild : (child) => {
+                    const snap = surfaceBridgeRef?.getSnapshot();
+                    addUiChildSnapshots.push({
+                        panelId                 : child.panelConfig?.panelId ?? "?",
+                        hasPendingLegacyOverlay : snap?.hasPendingLegacyOverlay ?? false,
+                        shouldElevateCanvas     : snap?.shouldElevateCanvas ?? false,
+                    });
                     events.push(`addUiChild:${child.panelConfig?.panelId ?? "?"}`);
                     children.add(child);
                 },
@@ -204,15 +212,19 @@ function createPanelManagerHarness() {
         };
         vm.runInNewContext(compiled, ctx);
         internal[name] = ctx.exports;
+        if (name === "UiBridges_CanvasSurfaceBridge") {
+            surfaceBridgeRef = ctx.exports;
+        }
     }
 
     return {
-        DisplayLayerId : DisplayLayerId,
-        events         : events,
-        internal       : internal,
-        manager        : internal.GamePanels_Manager,
-        registry       : internal.UiBridges_PanelOverrideRegistry,
-        surfaceBridge  : internal.UiBridges_CanvasSurfaceBridge,
+        DisplayLayerId      : DisplayLayerId,
+        events              : events,
+        addUiChildSnapshots : addUiChildSnapshots,
+        internal            : internal,
+        manager             : internal.GamePanels_Manager,
+        registry            : internal.UiBridges_PanelOverrideRegistry,
+        surfaceBridge       : internal.UiBridges_CanvasSurfaceBridge,
     };
 }
 
@@ -304,7 +316,7 @@ function createLegacyShellModeHarness(options = {}) {
             warn  : () => {},
             error : () => {},
         },
-        LocalData_Storage : { getStageScale : () => stageScale },
+        LocalData_Storage                   : { getStageScale : () => stageScale },
         AppSessions_LocalSettingsController : {
             setStageScaleApplier : (applier) => {
                 stageScaleApplierCalls.push(applier);
@@ -1363,8 +1375,14 @@ test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with z
         };
 
         snapshots.length = 0;
+        h.addUiChildSnapshots.length = 0;
         const p1 = h.manager.openPanel(modalCfg, undefined);
         await Promise.resolve();
+        assert.deepEqual(h.addUiChildSnapshots, [{
+            panelId                 : "ModalElevatePanel",
+            hasPendingLegacyOverlay : true,
+            shouldElevateCanvas     : true,
+        }]);
         assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
         assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
 
@@ -1382,8 +1400,14 @@ test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with z
         // 2. openViaCachedPanel keeps shouldElevateCanvas continuously true across pending -> running.
         isSecondOpen = true;
         snapshots.length = 0;
+        h.addUiChildSnapshots.length = 0;
         const p2 = h.manager.openPanel(modalCfg, undefined);
         await Promise.resolve();
+        assert.deepEqual(h.addUiChildSnapshots, [{
+            panelId                 : "ModalElevatePanel",
+            hasPendingLegacyOverlay : true,
+            shouldElevateCanvas     : true,
+        }]);
         assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
         assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
         open2.resolve();
@@ -1393,7 +1417,7 @@ test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with z
         assert.equal(snapshots.every((s) => s.shouldElevateCanvas === true), true);
         await h.manager.closePanel(modalCfg);
 
-        // 3. Rejected open() cleans up _pendingLegacyElevationCount in finally.
+        // 3. Rejected open() in both openViaCreatePanel and openViaCachedPanel cleans up _pendingLegacyElevationCount in finally.
         const failCfg = {
             panelId  : "FailElevatePanel",
             cls      : makePanelClass({ open : () => Promise.reject(new Error("elev-fail")) }),
@@ -1401,6 +1425,35 @@ test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with z
             layer    : h.DisplayLayerId.Hud2,
         };
         await assert.rejects(() => h.manager.openPanel(failCfg, undefined), /elev-fail/);
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);
+
+        let shouldRejectCached = false;
+        const cachedFailDeferred = createDeferred();
+        const cachedFailCfg = {
+            panelId : "CachedFailElevatePanel",
+            cls     : makePanelClass({
+                open : () => (shouldRejectCached ? cachedFailDeferred.promise : Promise.resolve()),
+            }),
+            skinName  : "cached-fail.exml",
+            layer     : h.DisplayLayerId.Hud1,
+            needCache : true,
+        };
+        await h.manager.openPanel(cachedFailCfg, undefined);
+        await h.manager.closePanel(cachedFailCfg);
+        shouldRejectCached = true;
+        h.addUiChildSnapshots.length = 0;
+        const pCachedFail = h.manager.openPanel(cachedFailCfg, undefined);
+        await Promise.resolve();
+        assert.deepEqual(h.addUiChildSnapshots, [{
+            panelId                 : "CachedFailElevatePanel",
+            hasPendingLegacyOverlay : true,
+            shouldElevateCanvas     : true,
+        }]);
+        assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, true);
+        assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, true);
+        cachedFailDeferred.reject(new Error("cached-elev-fail"));
+        await assert.rejects(() => pCachedFail, /cached-elev-fail/);
         assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
         assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);
 
@@ -1419,9 +1472,22 @@ test("GamePanels_Manager tracks _pendingLegacyElevationCount continuously with z
             skinName : "broadcast.exml",
             layer    : h.DisplayLayerId.Notify0,
         };
+        h.addUiChildSnapshots.length = 0;
         const pBottom = h.manager.openPanel(bottomCfg, undefined);
         const pExempt = h.manager.openPanel(exemptCfg, undefined);
         await Promise.resolve();
+        assert.deepEqual(h.addUiChildSnapshots, [
+            {
+                panelId                 : "BottomPendingPanel",
+                hasPendingLegacyOverlay : false,
+                shouldElevateCanvas     : false,
+            },
+            {
+                panelId                 : "BroadcastPanel",
+                hasPendingLegacyOverlay : false,
+                shouldElevateCanvas     : false,
+            },
+        ]);
         assert.equal(h.manager.getActiveLegacyPanelCount(), 2);
         assert.equal(h.surfaceBridge.getSnapshot().hasPendingLegacyOverlay, false);
         assert.equal(h.surfaceBridge.getSnapshot().shouldElevateCanvas, false);

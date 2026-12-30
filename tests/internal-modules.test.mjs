@@ -211,6 +211,129 @@ function parseTriBarrels() {
     };
 }
 
+const REQUIRED_MAIN_DYNAMIC_IMPORTS = new Set([
+    "./internal.ts",
+    "./internalBoard.ts",
+    "./internalLegacy.ts",
+]);
+const OPTIONAL_MAIN_REACT_ENTRY_REGEX = /^\.\/react\/.+\.(?:ts|tsx)$/;
+
+function isAllowedMainDynamicImport(specifier) {
+    if (REQUIRED_MAIN_DYNAMIC_IMPORTS.has(specifier)) {
+        return true;
+    }
+    if (
+        !OPTIONAL_MAIN_REACT_ENTRY_REGEX.test(specifier)
+        || specifier.includes("..")
+        || specifier.includes("\\")
+        || specifier.endsWith(".d.ts")
+    ) {
+        return false;
+    }
+    const ext = path.extname(specifier);
+    if (ext !== ".ts" && ext !== ".tsx") {
+        return false;
+    }
+    return path.resolve(sourceDirectory, specifier).startsWith(reactDirectory);
+}
+
+function validateMainDynamicImportSpecifier(specifier) {
+    if (isAllowedMainDynamicImport(specifier)) {
+        return null;
+    }
+    return `Main.ts dynamic import() must target only tri-barrels or ./react/*.ts(x) entries, got: ${specifier}`;
+}
+
+function readStaticStringLiteral(node) {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        return node.text;
+    }
+    return null;
+}
+
+function extractViteMapDepsTable(sourceFile) {
+    let table = null;
+    function scan(node) {
+        if (table != null) {
+            return;
+        }
+        if (
+            ts.isVariableDeclaration(node)
+            && ts.isIdentifier(node.name)
+            && node.name.text === "__vite__mapDeps"
+            && node.initializer
+        ) {
+            function scanArray(inner) {
+                if (table != null) {
+                    return;
+                }
+                if (ts.isArrayLiteralExpression(inner) && inner.elements.length > 0) {
+                    const values = inner.elements.map(readStaticStringLiteral);
+                    if (values.every(v => v != null) && values.some(v => v.startsWith("assets/"))) {
+                        table = values;
+                        return;
+                    }
+                }
+                ts.forEachChild(inner, scanArray);
+            }
+            scanArray(node.initializer);
+        }
+        ts.forEachChild(node, scan);
+    }
+    scan(sourceFile);
+    return table ?? [];
+}
+
+function findDirectCoreDynamicImport(node) {
+    let found = null;
+    function scan(inner) {
+        if (found != null) {
+            return;
+        }
+        if (
+            ts.isCallExpression(inner)
+            && inner.expression.kind === ts.SyntaxKind.ImportKeyword
+            && inner.arguments.length === 1
+        ) {
+            const spec = readStaticStringLiteral(inner.arguments[0]);
+            if (spec != null && /^\.\/core-.*\.js$/.test(spec)) {
+                found = spec;
+                return;
+            }
+        }
+        ts.forEachChild(inner, scan);
+    }
+    scan(node);
+    return found;
+}
+
+function resolvePreloadDepsArgument(argNode, depTable) {
+    if (
+        ts.isCallExpression(argNode)
+        && ts.isIdentifier(argNode.expression)
+        && argNode.expression.text === "__vite__mapDeps"
+        && argNode.arguments.length === 1
+        && ts.isArrayLiteralExpression(argNode.arguments[0])
+    ) {
+        return argNode.arguments[0].elements.map(el => {
+            assert.equal(ts.isNumericLiteral(el), true, `Expected numeric index in __vite__mapDeps([...]), got: ${el.getText()}`);
+            const index = Number(el.text);
+            assert.ok(
+                Number.isInteger(index) && index >= 0 && index < depTable.length,
+                `Out-of-bounds __vite__mapDeps index: ${index} (table length ${depTable.length})`,
+            );
+            return depTable[index];
+        });
+    }
+    if (ts.isArrayLiteralExpression(argNode)) {
+        const values = argNode.elements.map(readStaticStringLiteral);
+        if (values.every(v => v != null)) {
+            return values;
+        }
+    }
+    return null;
+}
+
 function isNonReferencePropertyName(node) {
     const parent = node.parent;
     if (!parent) {
@@ -428,29 +551,22 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
         );
     }
 
-    const ALLOWED_MAIN_DYNAMIC_IMPORTS = new Set([
-        "./internal.ts",
-        "./internalBoard.ts",
-        "./internalLegacy.ts",
-    ]);
     const seenMainDynamicImports = new Set();
     function scanMainNode(node) {
         if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
             assert.ok(
                 node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]),
-                "Main.ts dynamic import() must use a single string literal barrel specifier",
+                "Main.ts dynamic import() must use a single string literal barrel or ./react/*.ts(x) specifier",
             );
             const dynSpecifier = node.arguments[0].text;
-            assert.ok(
-                ALLOWED_MAIN_DYNAMIC_IMPORTS.has(dynSpecifier),
-                `Main.ts dynamic import() must target only tri-barrels, got: ${dynSpecifier}`,
-            );
+            const error = validateMainDynamicImportSpecifier(dynSpecifier);
+            assert.equal(error, null, error ?? "");
             seenMainDynamicImports.add(dynSpecifier);
         }
         ts.forEachChild(node, scanMainNode);
     }
     scanMainNode(mainSource);
-    for (const requiredSpecifier of ALLOWED_MAIN_DYNAMIC_IMPORTS) {
+    for (const requiredSpecifier of REQUIRED_MAIN_DYNAMIC_IMPORTS) {
         assert.equal(
             seenMainDynamicImports.has(requiredSpecifier),
             true,
@@ -460,6 +576,134 @@ test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) 
 
     assert.equal(existsSync(path.join(sourceDirectory, "gameHelpers", "GhFactory.ts")), false);
     assert.equal(existsSync(path.join(sourceDirectory, "ui", "utils", "UiFactory.ts")), false);
+});
+
+test("Main.ts dynamic import guard allows tri-barrels and ./react/*.ts(x) entries while rejecting traversal and non-entry paths", () => {
+    const allowedCases = [
+        "./internal.ts",
+        "./internalBoard.ts",
+        "./internalLegacy.ts",
+        "./react/mountApp.tsx",
+        "./react/entry/bootstrap.ts",
+    ];
+    for (const specifier of allowedCases) {
+        assert.equal(isAllowedMainDynamicImport(specifier), true, `Expected allowed specifier: ${specifier}`);
+        assert.equal(validateMainDynamicImportSpecifier(specifier), null, `Expected null error for: ${specifier}`);
+    }
+
+    const rejectedCases = [
+        "./react/../internalBoard.ts",
+        "./stages/DomHost.ts",
+        "./react/a.js",
+        "./react/foo.js",
+        "../react/mountApp.tsx",
+        "./react\\mountApp.tsx",
+        "./react/types.d.ts",
+        "./react/.ts",
+        "./react/mountApp.tsx?url",
+        "./internal.ts?raw",
+    ];
+    for (const specifier of rejectedCases) {
+        assert.equal(isAllowedMainDynamicImport(specifier), false, `Expected rejected specifier: ${specifier}`);
+        assert.equal(typeof validateMainDynamicImportSpecifier(specifier), "string", `Expected error message for: ${specifier}`);
+    }
+});
+
+test("Production dist index and core preload graph never preload board or legacy chunks", (t) => {
+    const distDir = path.resolve(sourceDirectory, "..", "dist");
+    const distHtmlFile = path.join(distDir, "index.html");
+    const distAssetsDir = path.join(distDir, "assets");
+    if (!existsSync(distHtmlFile) || !existsSync(distAssetsDir)) {
+        t.skip("dist/ not built yet");
+        return;
+    }
+
+    const html = readFileSync(distHtmlFile, "utf8");
+    const entryMatch = html.match(/<script\b[^>]*\btype="module"[^>]*\bsrc="\/assets\/(index-[^"]+\.js)"/);
+    assert.ok(entryMatch, "Expected entry module script /assets/index-*.js in dist/index.html");
+    assert.doesNotMatch(
+        html,
+        /(?:assets\/)?(?:board|legacy)-[^"'\s]+\.js/,
+        "dist/index.html must not preload board or legacy chunks",
+    );
+    for (const marker of [
+        "--tw-z-canvas-overlay:25",
+        "--tw-z-legacy-input-overlay:26",
+        "--tw-z-legacy-touch-overlay:27",
+        ".egret-player canvas",
+        "#outLoadingLayer a.clickme",
+        "#outLoadingLayer button",
+        ".tw-mobile-input-field",
+    ]) {
+        assert.equal(html.includes(marker), true, `Expected dist/index.html to contain "${marker}"`);
+    }
+
+    const entryChunkPath = path.join(distAssetsDir, entryMatch[1]);
+    const entryCode = readFileSync(entryChunkPath, "utf8");
+    assert.equal(entryCode.includes("vite:preloadError"), true, "Expected entry chunk to listen for vite:preloadError");
+    assert.equal(entryCode.includes("tw:vite-preload-reload-ts"), true, "Expected entry chunk to include preload reload cooldown key");
+
+    const entrySource = ts.createSourceFile(entryChunkPath, entryCode, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    const depTable = extractViteMapDepsTable(entrySource);
+    const corePreloadDeps = [];
+    let corePreloadCalls = 0;
+
+    function scanEntry(node) {
+        if (ts.isCallExpression(node) && node.arguments.length >= 2) {
+            const coreSpec = findDirectCoreDynamicImport(node.arguments[0]);
+            if (coreSpec != null) {
+                const resolvedDeps = resolvePreloadDepsArgument(node.arguments[1], depTable);
+                if (resolvedDeps != null) {
+                    ++corePreloadCalls;
+                    corePreloadDeps.push(...resolvedDeps);
+                }
+            }
+        }
+        ts.forEachChild(node, scanEntry);
+    }
+    scanEntry(entrySource);
+
+    assert.ok(corePreloadCalls >= 1, `Expected at least 1 core preload call in ${entryMatch[1]}, found ${corePreloadCalls}`);
+    const forbiddenCorePreloadDeps = corePreloadDeps.filter(dep => /(?:^|\/)(?:board|legacy)-.*\.js$/.test(dep));
+    assert.deepEqual(
+        forbiddenCorePreloadDeps,
+        [],
+        `Core preload branch must not preload board or legacy chunks: ${forbiddenCorePreloadDeps.join(", ")}`,
+    );
+
+    const assetEntries = readdirSync(distAssetsDir);
+    const coreChunks = assetEntries.filter(name => /^core-.*\.js$/.test(name));
+    const boardChunks = assetEntries.filter(name => /^board-.*\.js$/.test(name));
+    assert.ok(coreChunks.length >= 1, "Expected dist/assets/core-*.js");
+    assert.ok(boardChunks.length >= 1, "Expected dist/assets/board-*.js");
+
+    for (const chunkName of coreChunks) {
+        const chunkPath = path.join(distAssetsDir, chunkName);
+        const chunkSource = ts.createSourceFile(chunkPath, readFileSync(chunkPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        for (const stmt of chunkSource.statements) {
+            if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+                assert.doesNotMatch(
+                    stmt.moduleSpecifier.text,
+                    /(?:board|legacy)-.*\.js$/,
+                    `${chunkName} must not statically import board or legacy chunk: ${stmt.moduleSpecifier.text}`,
+                );
+            }
+        }
+    }
+
+    for (const chunkName of boardChunks) {
+        const chunkPath = path.join(distAssetsDir, chunkName);
+        const chunkSource = ts.createSourceFile(chunkPath, readFileSync(chunkPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        for (const stmt of chunkSource.statements) {
+            if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+                assert.doesNotMatch(
+                    stmt.moduleSpecifier.text,
+                    /legacy-.*\.js$/,
+                    `${chunkName} must not statically import legacy chunk: ${stmt.moduleSpecifier.text}`,
+                );
+            }
+        }
+    }
 });
 
 test("src/react boundary rules exempt files from barrels and enforce Core-only static imports and zero Egret_* references", () => {

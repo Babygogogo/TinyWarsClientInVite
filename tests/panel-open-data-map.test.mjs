@@ -349,6 +349,29 @@ void UiBridges_PanelOverrideRegistry.unregisterOverride("ArbitraryCustomPanel");
 `);
     assert.deepEqual(positiveDiagnostics, [], `Expected 0 diagnostics for valid calls, got:\n${JSON.stringify(positiveDiagnostics, null, 2)}`);
 
+    const dictAlignmentFile = path.join(root, "src", "__phase3_type_check_dict_alignment__.ts");
+    const dictAlignmentDiagnostics = createVirtualProgram(dictAlignmentFile, `
+import type { GamePanels_Dict, GamePanels_Types, UiBridges_PanelOpenDataMap } from "./internalLegacy.ts";
+type PanelDict = ReturnType<typeof GamePanels_Dict.getDict>;
+type ExtractOpenData<P> = P extends GamePanels_Types.PanelConfig<infer T> ? T : never;
+type CheckMapToDict = {
+    [K in UiBridges_PanelOpenDataMap.KnownPanelId] :
+        UiBridges_PanelOpenDataMap.PanelOpenData<K> extends ExtractOpenData<PanelDict[K]> ? true : never;
+};
+type CheckDictToMap = {
+    [K in UiBridges_PanelOpenDataMap.KnownPanelId] :
+        ExtractOpenData<PanelDict[K]> extends UiBridges_PanelOpenDataMap.PanelOpenData<K> ? true : never;
+};
+type AssertAllTrue<T extends Record<string, true>> = T;
+export type _VerifyMapToDict = AssertAllTrue<CheckMapToDict>;
+export type _VerifyDictToMap = AssertAllTrue<CheckDictToMap>;
+`);
+    assert.deepEqual(
+        dictAlignmentDiagnostics,
+        [],
+        `Expected 0 diagnostics for bidirectional KnownPanelOpenDataMap <-> GamePanels_Dict alignment, got:\n${JSON.stringify(dictAlignmentDiagnostics, null, 2)}`,
+    );
+
     const negativeCases = [
         {
             name : "wrong openData type on CommonAlertPanel",
