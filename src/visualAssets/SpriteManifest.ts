@@ -17,7 +17,17 @@ export interface SpriteSheetFrameDescriptor {
     readonly offY      : number;
     readonly sourceW   : number;
     readonly sourceH   : number;
+    readonly sheetW    : number | null;
+    readonly sheetH    : number | null;
 }
+
+export interface SpriteManifestSnapshot {
+    readonly isInitialized    : boolean;
+    readonly loadedSheetCount : number;
+    readonly revision         : number;
+}
+
+export type SpriteManifestListener = (snapshot: SpriteManifestSnapshot) => void;
 
 export interface StandaloneImageDescriptor {
     readonly kind     : "standaloneImage";
@@ -54,14 +64,20 @@ interface RawSheetFrame {
     sourceH? : number;
 }
 
+interface RawSheetMeta {
+    sheetsize? : unknown;
+}
+
 interface RawSheetConfig {
     file   : string;
     frames : Record<string, RawSheetFrame>;
+    meta?  : RawSheetMeta;
 }
 
 const DEFAULT_RES_VIRTUAL_PATH = "resource/default.res.json";
 const RES_ROOT_PREFIX          = "resource/";
 const DIRECT_IMAGE_PATH_REGEX  = /\.(png|webp|jpg)$/i;
+const SHEET_SIZE_REGEX         = /^\s*([1-9]\d*)\s*x\s*([1-9]\d*)\s*$/i;
 
 type BoardSheetCategory = "tileBase" | "tileDecoration" | "tileObject" | "unit";
 
@@ -105,10 +121,19 @@ const _defaultTransport: SpriteAssetTransport = {
     },
 };
 
+const _INITIAL_SNAPSHOT: SpriteManifestSnapshot = Object.freeze({
+    isInitialized    : false,
+    loadedSheetCount : 0,
+    revision         : 0,
+});
+
 let _transport: SpriteAssetTransport           = _defaultTransport;
 let _stateGeneration                           = 0;
 let _isInitialized                             = false;
 let _initPromise: Promise<boolean> | null      = null;
+let _listeners                                 = new Set<SpriteManifestListener>();
+let _revision                                  = 0;
+let _snapshot: SpriteManifestSnapshot          = _INITIAL_SNAPSHOT;
 
 const _sheetNameByKey           = new Map<string, string>();
 const _sheetVirtualPathByKey    = new Map<string, string>();
@@ -118,6 +143,50 @@ const _loadedSheetPaths         = new Set<string>();
 const _sheetInFlightByPath      = new Map<string, Promise<boolean>>();
 const _frameByKey               = new Map<string, SpriteSheetFrameDescriptor>();
 const _standaloneByKey          = new Map<string, StandaloneImageDescriptor>();
+
+function _emitSnapshotIfChanged(forceBump = false): void {
+    const nextLoadedSheetCount = _loadedSheetPaths.size;
+    if (
+        !forceBump
+        && (_snapshot.isInitialized === _isInitialized)
+        && (_snapshot.loadedSheetCount === nextLoadedSheetCount)
+    ) {
+        return;
+    }
+
+    ++_revision;
+    const nextSnapshot = Object.freeze<SpriteManifestSnapshot>({
+        isInitialized    : _isInitialized,
+        loadedSheetCount : nextLoadedSheetCount,
+        revision         : _revision,
+    });
+    _snapshot = nextSnapshot;
+
+    const activeListeners = _listeners;
+    for (const listener of Array.from(activeListeners)) {
+        if ((_listeners === activeListeners) && activeListeners.has(listener)) {
+            listener(nextSnapshot);
+        }
+    }
+}
+
+export function getSnapshot(): SpriteManifestSnapshot {
+    return _snapshot;
+}
+
+export function subscribe(listener: SpriteManifestListener): () => void {
+    const activeListeners = _listeners;
+    activeListeners.add(listener);
+
+    let isUnsubscribed = false;
+    return () => {
+        if (isUnsubscribed) {
+            return;
+        }
+        isUnsubscribed = true;
+        activeListeners.delete(listener);
+    };
+}
 
 function _resetState(): void {
     ++_stateGeneration;
@@ -243,6 +312,27 @@ function _isValidFrameNumber(value: unknown): value is number {
     return (typeof value === "number") && Number.isFinite(value);
 }
 
+function _parseSheetSize(raw: unknown): Readonly<{ sheetW: number | null; sheetH: number | null }> {
+    if (typeof raw !== "string") {
+        return { sheetW : null, sheetH : null };
+    }
+    const match = SHEET_SIZE_REGEX.exec(raw);
+    if (match == null) {
+        return { sheetW : null, sheetH : null };
+    }
+    const sheetW = Number(match[1]);
+    const sheetH = Number(match[2]);
+    if (
+        !Number.isSafeInteger(sheetW)
+        || !Number.isSafeInteger(sheetH)
+        || (sheetW <= 0)
+        || (sheetH <= 0)
+    ) {
+        return { sheetW : null, sheetH : null };
+    }
+    return { sheetW : sheetW, sheetH : sheetH };
+}
+
 function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<boolean> {
     if (_loadedSheetPaths.has(sheetVirtualPath)) {
         return Promise.resolve(true);
@@ -289,8 +379,9 @@ function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<
             return false;
         }
 
-        const imageVirtualPath = `${dirPrefix}${rawSheet.file.replace(/^\/+/, "")}`;
-        const imageUrl         = transport.resolveAssetUrl(imageVirtualPath);
+        const { sheetW, sheetH } = _parseSheetSize(rawSheet.meta?.sheetsize);
+        const imageVirtualPath   = `${dirPrefix}${rawSheet.file.replace(/^\/+/, "")}`;
+        const imageUrl           = transport.resolveAssetUrl(imageVirtualPath);
         if (!imageUrl) {
             Logger.warn(`VisualAssets_SpriteManifest: missing texture URL for sheet "${sheetName}" (${imageVirtualPath})`);
             return false;
@@ -328,11 +419,14 @@ function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<
                 offY      : offY,
                 sourceW   : sourceW,
                 sourceH   : sourceH,
+                sheetW    : sheetW,
+                sheetH    : sheetH,
             });
             _frameByKey.set(frameKey, descriptor);
         }
 
         _loadedSheetPaths.add(sheetVirtualPath);
+        _emitSnapshotIfChanged();
         return true;
     })().finally(() => {
         if ((generation === _stateGeneration) && (_sheetInFlightByPath.get(sheetVirtualPath) === task)) {
@@ -345,13 +439,21 @@ function _loadSheetByPath(sheetName: string, sheetVirtualPath: string): Promise<
 }
 
 export function setAssetTransport(transport: SpriteAssetTransport | null): void {
+    const hadLoadedState = _snapshot.isInitialized || (_snapshot.loadedSheetCount > 0);
     _transport = transport ?? _defaultTransport;
     _resetState();
+    if (hadLoadedState) {
+        _emitSnapshotIfChanged();
+    }
 }
 
 export function resetForTest(): void {
+    _listeners.clear();
+    _listeners = new Set<SpriteManifestListener>();
     _transport = _defaultTransport;
     _resetState();
+    _revision  = 0;
+    _snapshot  = _INITIAL_SNAPSHOT;
 }
 
 export function ensureInitialized(): Promise<boolean> {
@@ -422,6 +524,7 @@ export function ensureInitialized(): Promise<boolean> {
         }
 
         _isInitialized = true;
+        _emitSnapshotIfChanged();
         return true;
     })().finally(() => {
         if ((generation === _stateGeneration) && (_initPromise === task)) {

@@ -385,7 +385,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
 
   const order = []
   let renderHandle = null
-  const onUnitFlashTick = () => {
+  const onUnitAnimationTick = () => {
     order.push('commonModel:update')
   }
   const fakeSizerInfo = {
@@ -418,7 +418,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
     })
     Executor.get(target).to({ x: 100 }, 200)
 
-    dispatcher.addEventListener('UnitFlashTick', onUnitFlashTick)
+    dispatcher.addEventListener('UnitAnimationTick', onUnitAnimationTick)
     commonModel.startUnitAnimationTick()
 
     clock.stepFrame(16)
@@ -431,7 +431,7 @@ test('Real end-to-end phase order: CommonModel(update) -> Tween_Executor(preRend
   } finally {
     renderHandle?.cancel()
     commonModel.stopUnitAnimationTick()
-    dispatcher.removeEventListener('UnitFlashTick', onUnitFlashTick)
+    dispatcher.removeEventListener('UnitAnimationTick', onUnitAnimationTick)
     Executor.removeAllTweens()
     sizerHelpers.deleteAutoSizerInfo(fakeSizerInfo)
     frameScheduler.resetForTest()

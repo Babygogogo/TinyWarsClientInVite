@@ -190,6 +190,8 @@ test('default transport fetchJson handles 200 OK, HTTP non-2xx, and network reje
     offY: 0,
     sourceW: 3,
     sourceH: 4,
+    sheetW: null,
+    sheetH: null,
   })
 })
 
@@ -258,6 +260,8 @@ test('reads real default.res.json, handles cross-sheet prefixes, all 3 image kin
     offY: 15,
     sourceW: 72,
     sourceH: 72,
+    sheetW: 1749,
+    sheetH: 128,
   })
   assert.equal(Object.isFrozen(frameWithOff), true)
 
@@ -277,6 +281,8 @@ test('reads real default.res.json, handles cross-sheet prefixes, all 3 image kin
     offY: 0,
     sourceW: 10,
     sourceH: 10,
+    sheetW: 1749,
+    sheetH: 128,
   })
   assert.equal(Object.isFrozen(frameNoOff), true)
   assert.equal(fetchCounts.get('/virtual/resource/assets/texture/common/common.json'), 1)
@@ -288,6 +294,8 @@ test('reads real default.res.json, handles cross-sheet prefixes, all 3 image kin
   assert.ok(pngFrame)
   assert.equal(pngFrame.kind, 'sheetFrame')
   assert.equal(pngFrame.imageUrl, '/virtual/resource/assets/texture/tileDecoration/tileDecoration_res01_ver01.png')
+  assert.equal(pngFrame.sheetW, 907)
+  assert.equal(pngFrame.sheetH, 1023)
   assert.deepEqual(
     { x: pngFrame.x, y: pngFrame.y, w: pngFrame.w, h: pngFrame.h, offX: pngFrame.offX, offY: pngFrame.offY, sourceW: pngFrame.sourceW, sourceH: pngFrame.sourceH },
     { x: 872, y: 1019, w: 1, h: 1, offX: 0, offY: 0, sourceW: 24, sourceH: 24 },
@@ -811,4 +819,215 @@ test('BOARD_SPRITE_KEY_REGEX stays in sync with upstream defaultResUpdater STAND
   const upstreamMatch = /const\s+STANDARD_BOARD_KEY_REGEX\s*=\s*(\/[^\r\n]+\/[gimsuy]*)\s*;/.exec(upstreamSource)
   assert.ok(upstreamMatch, 'Failed to locate STANDARD_BOARD_KEY_REGEX in defaultResUpdater/index.js')
   assert.equal(upstreamMatch[1], clientMatch[1])
+})
+
+test('parses valid meta.sheetsize and safely degrades missing or malformed values to null', async () => {
+  const { manifest } = await loadManifestWithSpy()
+  const cases = [
+    { name: 'valid_trimmed_upper', meta: { sheetsize: ' 288 X 385 ' }, expectedW: 288, expectedH: 385 },
+    { name: 'missing_meta', meta: undefined, expectedW: null, expectedH: null },
+    { name: 'empty_string', meta: { sheetsize: '' }, expectedW: null, expectedH: null },
+    { name: 'zero_width', meta: { sheetsize: '0x10' }, expectedW: null, expectedH: null },
+    { name: 'zero_height', meta: { sheetsize: '10x0' }, expectedW: null, expectedH: null },
+    { name: 'negative_width', meta: { sheetsize: '-5x10' }, expectedW: null, expectedH: null },
+    { name: 'alphabetic', meta: { sheetsize: 'abc' }, expectedW: null, expectedH: null },
+    { name: 'fractional', meta: { sheetsize: '12.5x20' }, expectedW: null, expectedH: null },
+    { name: 'number_type', meta: { sheetsize: 123 }, expectedW: null, expectedH: null },
+    { name: 'null_type', meta: { sheetsize: null }, expectedW: null, expectedH: null },
+    { name: 'unsafe_int', meta: { sheetsize: '9007199254740993x10' }, expectedW: null, expectedH: null },
+  ]
+
+  const resources = cases.map(c => ({
+    name: `${c.name}_json`,
+    type: 'sheet',
+    url: `assets/texture/${c.name}.json`,
+    subkeys: `key_${c.name}`,
+  }))
+
+  manifest.setAssetTransport({
+    resolveAssetUrl: p => `/synthetic/${p}`,
+    fetchJson: async url => {
+      if (url.endsWith('default.res.json')) {
+        return { resources }
+      }
+      const found = cases.find(c => url.endsWith(`/${c.name}.json`))
+      assert.ok(found, `Unexpected URL: ${url}`)
+      const payload = {
+        file: `${found.name}.webp`,
+        frames: { [`key_${found.name}`]: { x: 0, y: 0, w: 16, h: 16 } },
+      }
+      if (found.meta !== undefined) {
+        payload.meta = found.meta
+      }
+      return payload
+    },
+  })
+
+  try {
+    assert.equal(await manifest.ensureInitialized(), true)
+    for (const c of cases) {
+      const frame = await manifest.resolveSpriteAsync(`key_${c.name}`)
+      assert.ok(frame, `Expected frame for ${c.name}`)
+      assert.equal(frame.kind, 'sheetFrame')
+      assert.equal(frame.sheetW, c.expectedW, `sheetW mismatch for ${c.name}`)
+      assert.equal(frame.sheetH, c.expectedH, `sheetH mismatch for ${c.name}`)
+      assert.equal(Object.isFrozen(frame), true)
+    }
+  } finally {
+    manifest.resetForTest()
+  }
+})
+
+test('getSnapshot and subscribe track init/sheet loads, deduplicate no-ops, preserve listeners on transport swap, and reset cleanly', async () => {
+  const { manifest } = await loadManifestWithSpy()
+
+  const initial = manifest.getSnapshot()
+  assert.deepEqual({ ...initial }, { isInitialized: false, loadedSheetCount: 0, revision: 0 })
+  assert.equal(Object.isFrozen(initial), true)
+
+  const seen = []
+  const unsub1 = manifest.subscribe(snap => seen.push(snap))
+  let count2 = 0
+  const unsub2 = manifest.subscribe(() => {
+    ++count2
+    unsub2()
+  })
+
+  let failSheet2 = true
+  manifest.setAssetTransport({
+    resolveAssetUrl: p => `/mock/${p}`,
+    fetchJson: async url => {
+      if (url.endsWith('default.res.json')) {
+        return {
+          resources: [
+            { name: 's1_json', type: 'sheet', url: 'assets/s1.json', subkeys: 's1_k1' },
+            { name: 's2_json', type: 'sheet', url: 'assets/s2.json', subkeys: 's2_k1' },
+          ],
+        }
+      }
+      if (url.endsWith('/s1.json')) {
+        return {
+          file: 's1.webp',
+          frames: { s1_k1: { x: 0, y: 0, w: 8, h: 8 } },
+          meta: { sheetsize: '64x32' },
+        }
+      }
+      if (url.endsWith('/s2.json')) {
+        if (failSheet2) return null
+        return {
+          file: 's2.webp',
+          frames: { s2_k1: { x: 0, y: 0, w: 8, h: 8 } },
+          meta: { sheetsize: '128x64' },
+        }
+      }
+      return null
+    },
+  })
+
+  // Swapping transport while still uninitialized/empty emits zero notifications
+  assert.equal(seen.length, 0)
+  assert.equal(manifest.getSnapshot().revision, 0)
+
+  // ensureInitialized() notifies exactly once; repeat call is a no-op
+  assert.equal(await manifest.ensureInitialized(), true)
+  assert.equal(await manifest.ensureInitialized(), true)
+  assert.equal(seen.length, 1)
+  assert.equal(count2, 1)
+  assert.deepEqual({ ...seen[0] }, { isInitialized: true, loadedSheetCount: 0, revision: 1 })
+  assert.equal(Object.isFrozen(seen[0]), true)
+
+  // Failed sheet load emits zero notifications
+  assert.equal(await manifest.resolveSpriteAsync('s2_k1'), null)
+  assert.equal(seen.length, 1)
+
+  // Loading s1 increments loadedSheetCount & revision once; repeat load is a no-op
+  assert.equal((await manifest.resolveSpriteAsync('s1_k1'))?.sheetW, 64)
+  assert.equal((await manifest.resolveSpriteAsync('s1_k1'))?.sheetH, 32)
+  assert.equal(seen.length, 2)
+  assert.deepEqual({ ...seen[1] }, { isInitialized: true, loadedSheetCount: 1, revision: 2 })
+
+  // Idempotent unsubscribe on unsub2
+  unsub2()
+  failSheet2 = false
+  assert.equal((await manifest.resolveSpriteAsync('s2_k1'))?.sheetW, 128)
+  assert.equal(seen.length, 3)
+  assert.equal(count2, 1)
+  assert.deepEqual({ ...seen[2] }, { isInitialized: true, loadedSheetCount: 2, revision: 3 })
+
+  // setAssetTransport after loading preserves listeners and notifies reset to empty state once
+  manifest.setAssetTransport({
+    resolveAssetUrl: p => `/mock2/${p}`,
+    fetchJson: async () => null,
+  })
+  assert.equal(seen.length, 4)
+  assert.deepEqual({ ...seen[3] }, { isInitialized: false, loadedSheetCount: 0, revision: 4 })
+
+  // Second transport swap while already empty emits zero redundant notifications
+  manifest.setAssetTransport(null)
+  assert.equal(seen.length, 4)
+
+  // resetForTest resets snapshot to revision 0 and clears listeners; stale unsub1 is harmless
+  manifest.resetForTest()
+  assert.deepEqual({ ...manifest.getSnapshot() }, { isInitialized: false, loadedSheetCount: 0, revision: 0 })
+
+  const freshSeen = []
+  const unsubFresh = manifest.subscribe(snap => freshSeen.push(snap))
+  unsub1()
+  unsub1()
+  manifest.setAssetTransport({
+    resolveAssetUrl: p => `/mock3/${p}`,
+    fetchJson: async () => ({ resources: [] }),
+  })
+  assert.equal(await manifest.ensureInitialized(), true)
+  assert.equal(seen.length, 4)
+  assert.equal(freshSeen.length, 1)
+  assert.deepEqual({ ...freshSeen[0] }, { isInitialized: true, loadedSheetCount: 0, revision: 1 })
+  unsubFresh()
+  manifest.resetForTest()
+})
+
+test('all 116 real sprite sheets parse meta.sheetsize into positive integer sheetW/sheetH matching disk JSON', async () => {
+  const resourceRoot = path.join(assetsDir, 'resource')
+  const defaultResConfig = JSON.parse(readFileSync(path.join(resourceRoot, 'default.res.json'), 'utf8'))
+  const sheetEntries = defaultResConfig.resources.filter(entry => entry.type === 'sheet')
+  assert.equal(sheetEntries.length, 116)
+
+  const expectedSizes = new Map()
+  const firstFrameKeyBySheet = new Map()
+  const sizeRegex = /^\s*([1-9]\d*)\s*x\s*([1-9]\d*)\s*$/i
+  for (const entry of sheetEntries) {
+    const sheetJson = JSON.parse(readFileSync(path.join(resourceRoot, entry.url), 'utf8'))
+    const match = sizeRegex.exec(sheetJson.meta?.sheetsize)
+    assert.ok(match, `Missing or invalid meta.sheetsize in ${entry.url}`)
+    expectedSizes.set(entry.name, { sheetW: Number(match[1]), sheetH: Number(match[2]) })
+    const firstFrameKey = Object.keys(sheetJson.frames)[0]
+    assert.ok(firstFrameKey, `Expected at least one frame in ${entry.url}`)
+    firstFrameKeyBySheet.set(entry.name, firstFrameKey)
+  }
+
+  const { manifest } = await loadManifestWithSpy()
+  const { transport } = createFsTransport()
+  manifest.setAssetTransport(transport)
+
+  try {
+    assert.equal(await manifest.ensureInitialized(), true)
+    await manifest.preloadSheets(sheetEntries.map(entry => entry.name))
+    assert.deepEqual({ ...manifest.getSnapshot() }, {
+      isInitialized: true,
+      loadedSheetCount: 116,
+      revision: 117,
+    })
+
+    for (const entry of sheetEntries) {
+      const frame = manifest.getLoadedSprite(firstFrameKeyBySheet.get(entry.name))
+      const expected = expectedSizes.get(entry.name)
+      assert.ok(frame && frame.kind === 'sheetFrame', `Expected loaded frame for ${entry.name}`)
+      assert.equal(frame.sheetW, expected.sheetW, `sheetW mismatch for ${entry.name}`)
+      assert.equal(frame.sheetH, expected.sheetH, `sheetH mismatch for ${entry.name}`)
+      assert.equal(Number.isSafeInteger(frame.sheetW) && frame.sheetW > 0, true)
+      assert.equal(Number.isSafeInteger(frame.sheetH) && frame.sheetH > 0, true)
+    }
+  } finally {
+    manifest.resetForTest()
+  }
 })

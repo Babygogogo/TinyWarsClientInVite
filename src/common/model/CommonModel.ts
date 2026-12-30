@@ -1,8 +1,10 @@
 import {
     AppSessions_DomainReadModelRegistry,
     AuxiliaryTypes_CachedDataAccessor,
+    AuxiliaryTypes_ExternalStore,
     AuxiliaryTypes_ReadResource,
     Common_Model_CommonProxy,
+    Helpers_Compatibility,
     Helpers_FrameScheduler,
     Helpers_ImageSource,
     Helpers_Misc,
@@ -21,14 +23,47 @@ type FrameCfg       = {
     tick    : number | null;
 };
 
+export type IconAnimationClockSnapshot = Readonly<{
+    tileAnimationTick  : number;
+    unitAnimationTick  : number;
+    isUnitFlashVisible : boolean;
+    stateIndicatorTick : number;
+    isTileTicking      : boolean;
+    isUnitTicking      : boolean;
+    isPaused           : boolean;
+    revision           : number;
+}>;
+
+export type IconAnimationClockListener = AuxiliaryTypes_ExternalStore.StoreListener<IconAnimationClockSnapshot>;
+
+const _INITIAL_ICON_ANIMATION_SNAPSHOT: IconAnimationClockSnapshot = Object.freeze({
+    tileAnimationTick  : 0,
+    unitAnimationTick  : 0,
+    isUnitFlashVisible : false,
+    stateIndicatorTick : 0,
+    isTileTicking      : false,
+    isUnitTicking      : false,
+    isPaused           : false,
+    revision           : 0,
+});
+
+const _iconAnimationStore = AuxiliaryTypes_ExternalStore.createExternalStore<IconAnimationClockSnapshot>(_INITIAL_ICON_ANIMATION_SNAPSHOT);
+
 const TILE_ANIMATION_INTERVAL_MS        = 200;
 const UNIT_ANIMATION_INTERVAL_MS        = 120;
 const STATE_INDICATOR_INTERVAL_MS       = 720;
 const UNIT_FLASH_DIVIDER                = UNIT_ANIMATION_INTERVAL_MS * 4 * 3;   // 暂且写死待机状态4动画帧*3tick每帧，闪光只在第一帧短暂显示
 const GRID_ANIMATION_INTERVAL_MS        = 100;
 
+let _isInitialized                      = false;
+let _isGameHidden                       = false;
+let _isTileAnimationEnabled             = false;
+let _isUnitAnimationEnabled             = false;
 let _intervalIdForTileAnimation         : ReturnType<typeof setInterval> | null = null;
+let _intervalIdForGridAnimation         : ReturnType<typeof setInterval> | null = null;
+let _intervalIdForStateIndicator        : ReturnType<typeof setInterval> | null = null;
 let _unitAnimationFrameHandle           : Helpers_FrameScheduler.FrameLoopHandle | null = null;
+let _removeNotifyListeners              : (() => void) | null = null;
 let _tileAnimationTickCount             = 0;
 let _isUnitAnimationTicking             = false;
 let _isUnitFlashVisible                 = false;
@@ -61,41 +96,215 @@ AppSessions_DomainReadModelRegistry.registerReadResource(
     _coStatisticsController,
 );
 
-export function init(): void {
-    if (LocalData_Storage.getShowTileAnimation()) {
-        startTileAnimationTick();
-    }
-    if (LocalData_Storage.getShowUnitAnimation()) {
-        startUnitAnimationTick();
-    }
-
-    globalThis.setInterval(() => {
-        ++_gridAnimationTickCount;
-        Notifications_Dispatcher.dispatch("GridAnimationTick");
-    }, GRID_ANIMATION_INTERVAL_MS);
-
-    globalThis.setInterval(() => {
-        ++_stateIndicatorTickCount;
-        Notifications_Dispatcher.dispatch("StateIndicatorTick");
-    }, STATE_INDICATOR_INTERVAL_MS);
-
-    updateOnUnitAndTileTextureVersionChanged();
+export function getIconAnimationSnapshot(): IconAnimationClockSnapshot {
+    return _iconAnimationStore.getSnapshot();
 }
 
-export function startTileAnimationTick(): void {
-    stopTileAnimationTick();
+export function subscribeIconAnimation(listener: IconAnimationClockListener): () => void {
+    return _iconAnimationStore.subscribe(listener);
+}
+
+function _syncIconAnimationSnapshot(): void {
+    const tileAnimationTick  = _tileAnimationTickCount;
+    const unitAnimationTick  = _unitAnimationTickCount;
+    const isUnitFlashVisible = _isUnitFlashVisible;
+    const stateIndicatorTick = _stateIndicatorTickCount;
+    const isTileTicking      = _intervalIdForTileAnimation != null;
+    const isUnitTicking      = _isUnitAnimationTicking;
+    const isPaused           = _isGameHidden;
+
+    _iconAnimationStore.update((prev) => {
+        if (
+            (prev.tileAnimationTick === tileAnimationTick)
+            && (prev.unitAnimationTick === unitAnimationTick)
+            && (prev.isUnitFlashVisible === isUnitFlashVisible)
+            && (prev.stateIndicatorTick === stateIndicatorTick)
+            && (prev.isTileTicking === isTileTicking)
+            && (prev.isUnitTicking === isUnitTicking)
+            && (prev.isPaused === isPaused)
+        ) {
+            return prev;
+        }
+        return Object.freeze({
+            tileAnimationTick  : tileAnimationTick,
+            unitAnimationTick  : unitAnimationTick,
+            isUnitFlashVisible : isUnitFlashVisible,
+            stateIndicatorTick : stateIndicatorTick,
+            isTileTicking      : isTileTicking,
+            isUnitTicking      : isUnitTicking,
+            isPaused           : isPaused,
+            revision           : prev.revision + 1,
+        });
+    });
+}
+
+function _startTileAnimationLoop(): void {
+    _stopTileAnimationLoopOnly();
 
     _intervalIdForTileAnimation = globalThis.setInterval(() => {
         ++_tileAnimationTickCount;
         tickTileImageSources();
+        _syncIconAnimationSnapshot();
         Notifications_Dispatcher.dispatch("TileAnimationTick");
     }, TILE_ANIMATION_INTERVAL_MS);
 }
-export function stopTileAnimationTick(): void {
+
+function _stopTileAnimationLoopOnly(): void {
     if (_intervalIdForTileAnimation != null) {
         globalThis.clearInterval(_intervalIdForTileAnimation);
         _intervalIdForTileAnimation = null;
     }
+}
+
+function _startUnitAnimationLoop(): void {
+    if (_unitAnimationFrameHandle != null) {
+        _unitAnimationFrameHandle.cancel();
+        _unitAnimationFrameHandle = null;
+    }
+
+    _isUnitAnimationTicking   = true;
+    _unitAnimationFrameHandle = Helpers_FrameScheduler.startFrameLoop(onTickForUnitAnimation);
+}
+
+function _stopUnitAnimationLoopOnly(): boolean {
+    if (_unitAnimationFrameHandle != null) {
+        _unitAnimationFrameHandle.cancel();
+        _unitAnimationFrameHandle = null;
+    }
+    _isUnitAnimationTicking = false;
+
+    const didResetFlash = _isUnitFlashVisible;
+    _isUnitFlashVisible = false;
+    return didResetFlash;
+}
+
+function _startGridAndStateIndicatorTicks(): void {
+    _stopGridAndStateIndicatorTicks();
+
+    _intervalIdForGridAnimation = globalThis.setInterval(() => {
+        ++_gridAnimationTickCount;
+        Notifications_Dispatcher.dispatch("GridAnimationTick");
+    }, GRID_ANIMATION_INTERVAL_MS);
+
+    _intervalIdForStateIndicator = globalThis.setInterval(() => {
+        ++_stateIndicatorTickCount;
+        _syncIconAnimationSnapshot();
+        Notifications_Dispatcher.dispatch("StateIndicatorTick");
+    }, STATE_INDICATOR_INTERVAL_MS);
+}
+
+function _stopGridAndStateIndicatorTicks(): void {
+    if (_intervalIdForGridAnimation != null) {
+        globalThis.clearInterval(_intervalIdForGridAnimation);
+        _intervalIdForGridAnimation = null;
+    }
+    if (_intervalIdForStateIndicator != null) {
+        globalThis.clearInterval(_intervalIdForStateIndicator);
+        _intervalIdForStateIndicator = null;
+    }
+}
+
+function _onNotifyGameHidden(): void {
+    if (_isGameHidden) {
+        return;
+    }
+    _isGameHidden = true;
+
+    _stopTileAnimationLoopOnly();
+    const didResetFlash = _stopUnitAnimationLoopOnly();
+    _stopGridAndStateIndicatorTicks();
+    _syncIconAnimationSnapshot();
+    if (didResetFlash) {
+        Notifications_Dispatcher.dispatch("UnitFlashTick");
+    }
+}
+
+function _onNotifyGameShown(): void {
+    if (!_isGameHidden) {
+        return;
+    }
+    _isGameHidden = false;
+
+    if (_isTileAnimationEnabled) {
+        _startTileAnimationLoop();
+    }
+    if (_isUnitAnimationEnabled) {
+        _startUnitAnimationLoop();
+    }
+    _startGridAndStateIndicatorTicks();
+    _syncIconAnimationSnapshot();
+}
+
+export function init(): void {
+    if (_isInitialized) {
+        return;
+    }
+    _isInitialized          = true;
+    _isGameHidden           = Helpers_Compatibility.getIsGameHidden?.() === true;
+    _isTileAnimationEnabled = LocalData_Storage.getShowTileAnimation();
+    _isUnitAnimationEnabled = LocalData_Storage.getShowUnitAnimation();
+
+    _removeNotifyListeners = Notifications_Dispatcher.addEventListeners([
+        { type : "GameHidden", callback : _onNotifyGameHidden },
+        { type : "GameShown",  callback : _onNotifyGameShown },
+    ], null);
+
+    if (!_isGameHidden) {
+        if (_isTileAnimationEnabled) {
+            _startTileAnimationLoop();
+        }
+        if (_isUnitAnimationEnabled) {
+            _startUnitAnimationLoop();
+        }
+        _startGridAndStateIndicatorTicks();
+    }
+
+    updateOnUnitAndTileTextureVersionChanged();
+    _syncIconAnimationSnapshot();
+}
+
+export function resetForTest(): void {
+    _removeNotifyListeners?.();
+    _removeNotifyListeners = null;
+
+    _stopTileAnimationLoopOnly();
+    _stopUnitAnimationLoopOnly();
+    _stopGridAndStateIndicatorTicks();
+
+    _isInitialized                  = false;
+    _isGameHidden                   = false;
+    _isTileAnimationEnabled         = false;
+    _isUnitAnimationEnabled         = false;
+    _isUnitAnimationTicking         = false;
+    _isUnitFlashVisible             = false;
+    _tileAnimationTickCount         = 0;
+    _unitAnimationTickCount         = 0;
+    _stateIndicatorTickCount        = 0;
+    _gridAnimationTickCount         = 0;
+    _isTransparentTouchLayerTouched = false;
+
+    _unitImageSourceDict.clear();
+    _unitFlashImageSourceDict.clear();
+    _tileBaseImageSourceDict.clear();
+    _tileDecorationImageSourceDict.clear();
+    _tileObjectImageSourceDict.clear();
+    _tileBuffImageSourceDict.clear();
+    _mrwRankArray = null;
+
+    _iconAnimationStore.reset(true);
+}
+
+export function startTileAnimationTick(): void {
+    _isTileAnimationEnabled = true;
+    if (!_isGameHidden) {
+        _startTileAnimationLoop();
+    }
+    _syncIconAnimationSnapshot();
+}
+export function stopTileAnimationTick(): void {
+    _isTileAnimationEnabled = false;
+    _stopTileAnimationLoopOnly();
+    _syncIconAnimationSnapshot();
 }
 export function checkIsTileAnimationTicking(): boolean {
     return _intervalIdForTileAnimation != null;
@@ -105,33 +314,44 @@ export function getTileAnimationTickCount(): number {
 }
 
 export function startUnitAnimationTick(): void {
-    stopUnitAnimationTick();
-
-    setIsUnitAnimationTicking(true);
-    _unitAnimationFrameHandle = Helpers_FrameScheduler.startFrameLoop(onTickForUnitAnimation);
+    _isUnitAnimationEnabled = true;
+    if (!_isGameHidden) {
+        _startUnitAnimationLoop();
+    }
+    _syncIconAnimationSnapshot();
 }
 export function stopUnitAnimationTick(): void {
-    if (_unitAnimationFrameHandle != null) {
-        _unitAnimationFrameHandle.cancel();
-        _unitAnimationFrameHandle = null;
-    }
-    if (getIsUnitAnimationTicking()) {
-        setIsUnitAnimationTicking(false);
+    _isUnitAnimationEnabled = false;
+    const didResetFlash = _stopUnitAnimationLoopOnly();
+    _syncIconAnimationSnapshot();
+    if (didResetFlash) {
+        Notifications_Dispatcher.dispatch("UnitFlashTick");
     }
 }
 function onTickForUnitAnimation(time: number): void {
-    const newCount = Math.floor(time / UNIT_ANIMATION_INTERVAL_MS);
-    if (_unitAnimationTickCount !== newCount) {
+    const newCount          = Math.floor(time / UNIT_ANIMATION_INTERVAL_MS);
+    const didUnitTickChange = _unitAnimationTickCount !== newCount;
+    if (didUnitTickChange) {
         _unitAnimationTickCount = newCount;
         tickUnitImageSources();
-        Notifications_Dispatcher.dispatch("UnitAnimationTick");
     }
 
-    setIsUnitFlashVisible((newCount % 4 === 0) && (time % UNIT_FLASH_DIVIDER <= 100));
-    Notifications_Dispatcher.dispatch("UnitFlashTick");
-}
-function setIsUnitAnimationTicking(isTicking: boolean): void {
-    _isUnitAnimationTicking = isTicking;
+    const nextFlashVisible = (newCount % 4 === 0) && (time % UNIT_FLASH_DIVIDER <= 100);
+    const didFlashChange   = _isUnitFlashVisible !== nextFlashVisible;
+    if (didFlashChange) {
+        _isUnitFlashVisible = nextFlashVisible;
+    }
+
+    if (didUnitTickChange || didFlashChange) {
+        _syncIconAnimationSnapshot();
+    }
+
+    if (didUnitTickChange && _isUnitAnimationTicking) {
+        Notifications_Dispatcher.dispatch("UnitAnimationTick");
+    }
+    if (didFlashChange && _isUnitAnimationTicking) {
+        Notifications_Dispatcher.dispatch("UnitFlashTick");
+    }
 }
 export function getIsUnitAnimationTicking(): boolean {
     return _isUnitAnimationTicking;
@@ -141,9 +361,6 @@ export function getUnitAnimationTickCount(): number {
 }
 export function getStateIndicatorTickCount(): number {
     return _stateIndicatorTickCount;
-}
-function setIsUnitFlashVisible(isVisible: boolean): void {
-    _isUnitFlashVisible = isVisible;
 }
 export function getIsUnitFlashVisible(): boolean {
     return _isUnitFlashVisible;

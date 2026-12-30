@@ -321,10 +321,11 @@ test('Helpers_FrameScheduler uses rAF when available, falls back to setTimeout, 
 })
 
 test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempotent and dispatch ticks cleanly', async () => {
+  let now = 1440
   let nextId = 0
   const rafQueue = new Map()
   const load = await loadInternalModules({
-    performance: { now: () => 120 },
+    performance: { now: () => now },
     requestAnimationFrame: cb => {
       const id = ++nextId
       rafQueue.set(id, cb)
@@ -352,13 +353,25 @@ test('CommonModel startUnitAnimationTick and stopUnitAnimationTick are idempoten
 
     const [id1, cb1] = [...rafQueue.entries()][0]
     rafQueue.delete(id1)
-    cb1(120)
+    cb1(1440)
     assert.equal(unitTicks, 1)
     assert.equal(flashTicks, 1)
+    assert.equal(commonModel.getIsUnitFlashVisible(), true)
     assert.equal(rafQueue.size, 1)
 
+    // Second frame with unchanged visibility does not re-fire UnitFlashTick
+    const [id2, cb2] = [...rafQueue.entries()][0]
+    rafQueue.delete(id2)
+    cb2(1440)
+    assert.equal(unitTicks, 1)
+    assert.equal(flashTicks, 1)
+
+    // stopUnitAnimationTick resets flash visibility and emits UnitFlashTick
     commonModel.stopUnitAnimationTick()
+    assert.equal(commonModel.getIsUnitFlashVisible(), false)
+    assert.equal(flashTicks, 2)
     commonModel.stopUnitAnimationTick()
+    assert.equal(flashTicks, 2)
     assert.equal(commonModel.getIsUnitAnimationTicking(), false)
     assert.equal(rafQueue.size, 0)
   } finally {

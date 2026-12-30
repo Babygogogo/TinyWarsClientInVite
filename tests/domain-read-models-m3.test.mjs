@@ -329,6 +329,7 @@ test('GameConfigs_Provider and Common_Model_CommonModel obey public ReadResource
   internal.AuxiliaryTypes_ReadResource = run('auxiliaryTypes/ReadResource.ts')
   internal.AppSessions_DomainReadModelRegistry = run('appSessions/DomainReadModelRegistry.ts')
   internal.GameConfigs_Provider = run('gameConfigs/Provider.ts')
+  internal.AuxiliaryTypes_ExternalStore = run('auxiliaryTypes/ExternalStore.ts')
   internal.Common_Model_CommonModel = run('common/model/CommonModel.ts')
 
   const registry = internal.AppSessions_DomainReadModelRegistry

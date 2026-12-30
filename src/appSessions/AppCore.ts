@@ -412,6 +412,7 @@ export function resetForTest(): void {
     Lobby_BadgeController.resetForTest();
     Lobby_BadgeGateway.resetForTest();
     Chat_Gateway.resetForTest();
+    Common_Model_CommonModel.resetForTest?.();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
 }
 

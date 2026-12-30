@@ -48,6 +48,7 @@ function createIsolatedAppCore(options = {}) {
   let lobbyBadgeGatewayResetCalls = 0
   let lobbyBadgeControllerResetCalls = 0
   let chatGatewayResetCalls = 0
+  let commonModelResetCalls = 0
   const chatMessages = []
   const consoleWarns = []
   let registryDisconnectCalls = 0
@@ -423,7 +424,6 @@ function createIsolatedAppCore(options = {}) {
     'MapEditor_Models_MeProxy',
     'MapEditor_Models_MeModel',
     'Common_Model_CommonProxy',
-    'Common_Model_CommonModel',
     'Broadcasts_Gateway',
     'ChangeLogs_Gateway',
     'Mail_Model_MailProxy',
@@ -439,6 +439,14 @@ function createIsolatedAppCore(options = {}) {
     rawInternal[name] = {
       init: () => { events.push(`${name}.init`) },
     }
+  }
+
+  rawInternal.Common_Model_CommonModel = {
+    init: () => { events.push('Common_Model_CommonModel.init') },
+    resetForTest: () => {
+      ++commonModelResetCalls
+      events.push('Common_Model_CommonModel.resetForTest')
+    },
   }
 
   const guardedInternal = new Proxy(rawInternal, {
@@ -527,6 +535,7 @@ function createIsolatedAppCore(options = {}) {
     getLobbyBadgeGatewayResetCalls() { return lobbyBadgeGatewayResetCalls },
     getLobbyBadgeControllerResetCalls() { return lobbyBadgeControllerResetCalls },
     getChatGatewayResetCalls() { return chatGatewayResetCalls },
+    getCommonModelResetCalls() { return commonModelResetCalls },
     getRegistryDisconnectCalls() { return registryDisconnectCalls },
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
@@ -647,6 +656,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getLobbyBadgeControllerResetCalls(), 1)
   assert.equal(env.getLobbyBadgeGatewayResetCalls(), 1)
   assert.equal(env.getChatGatewayResetCalls(), 1)
+  assert.equal(env.getCommonModelResetCalls(), 1)
   assert.equal(env.getRegistryResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init and disables back sentinel to avoid double popstate.
