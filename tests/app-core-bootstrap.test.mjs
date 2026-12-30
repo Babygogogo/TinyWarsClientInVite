@@ -40,6 +40,8 @@ function createIsolatedAppCore(options = {}) {
   let backControllerResetCalls = 0
   const backControllerInstallOptions = []
   let networkStoreResetCalls = 0
+  const networkStorePatches = []
+  const cleanupReasons = []
   let networkStatus = options.networkStatus ?? 'connected'
   let langStoreResetCalls = 0
   let authUserStoreResetCalls = 0
@@ -83,7 +85,18 @@ function createIsolatedAppCore(options = {}) {
       init: async () => { events.push('Lang_CommonText.init') },
     },
     Lang_TextType: {
-      TextType: { A0007: 1, A0008: 2, A0014: 3, A0020: 4, B0025: 5 },
+      TextType: {
+        A0007: 1,
+        A0008: 2,
+        A0014: 3,
+        A0020: 4,
+        B0025: 5,
+        A1079: 1079,
+        A1080: 1080,
+        A1081: 1081,
+        B1570: 2670,
+        B1571: 2671,
+      },
     },
     Lang_Utils: {
       init: () => { events.push('Lang_Utils.init') },
@@ -102,6 +115,7 @@ function createIsolatedAppCore(options = {}) {
       },
       setFeedbackHandler: () => { events.push('Networks_Manager.setFeedbackHandler') },
       init: () => { events.push('Networks_Manager.init') },
+      manualReconnect: () => true,
     },
     Keyboard_KbManager: {
       init: () => { events.push('Keyboard_KbManager.init') },
@@ -115,6 +129,7 @@ function createIsolatedAppCore(options = {}) {
         ++compatDisableBackCalls
         events.push('Helpers_Compatibility.disablePreventBrowserBack')
       },
+      getIsGameHidden: () => false,
     },
     Sounds_SoundPlayer: {
       unlockFromUserGesture: () => {
@@ -175,6 +190,9 @@ function createIsolatedAppCore(options = {}) {
       updateOnMsgUserLogout: () => {
         isLoggedIn = false
         events.push('Users_Model.updateOnMsgUserLogout')
+      },
+      cleanupLocalTokensForLogoutReason: reason => {
+        cleanupReasons.push(reason)
       },
     },
     AppSessions_AuthController: {
@@ -371,6 +389,9 @@ function createIsolatedAppCore(options = {}) {
     },
     AppSessions_NetworkStore: {
       getSnapshot: () => ({ status: networkStatus }),
+      updateState: patch => {
+        networkStorePatches.push(patch)
+      },
       reset: () => {
         ++networkStoreResetCalls
         events.push('AppSessions_NetworkStore.reset')
@@ -525,6 +546,9 @@ function createIsolatedAppCore(options = {}) {
       Blob,
       navigator: options.navigator,
       fetch: options.fetch,
+      setTimeout: options.setTimeout ?? setTimeout,
+      clearTimeout: options.clearTimeout ?? clearTimeout,
+      AbortController: options.AbortController ?? AbortController,
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
         return guardedInternal
@@ -563,6 +587,9 @@ function createIsolatedAppCore(options = {}) {
     appEnv: rawInternal.Helpers_AppEnv,
     uiBridge: rawInternal.UiBridges_AppUiBridge,
     getNetworkStoreResetCalls() { return networkStoreResetCalls },
+    networkStorePatches,
+    cleanupReasons,
+    getNetListeners() { return netListeners.slice() },
     getLangStoreResetCalls() { return langStoreResetCalls },
     getAuthUserStoreResetCalls() { return authUserStoreResetCalls },
     getLocalSettingsStoreResetCalls() { return localSettingsStoreResetCalls },
@@ -2908,5 +2935,81 @@ test('AppCore.bootstrap() prefetches HTTP bootstrap in parallel non-blockingly, 
     staleDeferred.resolve({ latestConfigVersion: 'D0000001' })
     await flush()
     assert.equal(env.ensureLoadedVersions.length, 0)
+  }
+})
+
+test('AppCore.resetForTest clears health-probe timers/adapter and repeated bootstrap does not leak GameHidden/GameShown listeners', async () => {
+  const env = createIsolatedAppCore()
+  let nextTimerId = 0
+  const timers = new Map()
+  const clearedIds = []
+  let fetchCalls = 0
+  let isHidden = false
+
+  const adapter = {
+    fetchImpl: async () => {
+      ++fetchCalls
+      return { ok: false, status: 503, json: async () => ({ status: 'unavailable' }) }
+    },
+    random: () => 0.5,
+    isGameHidden: () => isHidden,
+    setTimeout: (cb, delay) => {
+      const id = ++nextTimerId
+      timers.set(id, { cb, delay })
+      return id
+    },
+    clearTimeout: id => {
+      clearedIds.push(id)
+      timers.delete(id)
+    },
+    getServerUrl: () => 'wss://ws_legacy.tinywars.online',
+  }
+
+  try {
+    // Repeat bootstrap() twice without resetForTest() -> still only 1 GameShown/GameHidden listener pair.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    env.core.setHealthProbeRuntimeForTest(adapter)
+
+    const confirms = []
+    env.uiBridge.setHandler({ showConfirm: opts => confirms.push(opts) })
+    const netListeners = env.getNetListeners()
+    assert.equal(netListeners.length, 1)
+    netListeners[0].callback()
+    assert.equal(confirms.length, 1)
+    assert.equal(timers.size, 1)
+
+    // Dispatching GameHidden then GameShown must trigger exactly 1 fetch (no duplicate listener leak).
+    env.dispatcher.dispatch('GameHidden')
+    assert.equal(timers.size, 0)
+    env.dispatcher.dispatch('GameShown')
+    assert.equal(fetchCalls, 1)
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // resetForTest() clears active probe timers and restores default adapter.
+    env.core.resetForTest()
+    assert.equal(timers.size, 0)
+    assert.ok(clearedIds.length >= 1)
+
+    // After resetForTest(), GameShown does nothing and MsgCommonServerDisconnect does not use old fake timers.
+    const callsBefore = fetchCalls
+    env.dispatcher.dispatch('GameShown')
+    assert.equal(fetchCalls, callsBefore)
+  } finally {
+    env.core.resetForTest()
   }
 })

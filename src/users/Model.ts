@@ -267,6 +267,30 @@ function _syncAuthUserStore(): void {
     });
 }
 
+export function cleanupLocalTokensForLogoutReason(reason: number | null | undefined): void {
+    if (reason === Users_Constants.LogoutTypeId.AccountBanned) {
+        LocalData_Storage.clearSavedSessionToken();
+        LocalData_Storage.clearSavedSessionAccount();
+        return;
+    }
+
+    if (reason === Users_Constants.LogoutTypeId.AccountCompleted) {
+        LocalData_Storage.clearSilentLoginToken();
+    }
+
+    if (
+        (reason === Users_Constants.LogoutTypeId.PasswordChanged)
+        || (reason === Users_Constants.LogoutTypeId.AccountCompleted)
+        || (reason === Users_Constants.LogoutTypeId.SessionRevoked)
+    ) {
+        const activeToken = _activeSessionToken;
+        if ((activeToken != null) && (LocalData_Storage.getSavedSessionToken() === activeToken)) {
+            LocalData_Storage.clearSavedSessionToken();
+            LocalData_Storage.clearSavedSessionAccount();
+        }
+    }
+}
+
 export function updateOnMsgUserLogout(): void {
     setIsLoggedIn(false);
     setSelfInfo(null);
@@ -999,6 +1023,14 @@ function _onNotifyMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogo
         UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0006);
     } else if (reason === Users_Constants.LogoutTypeId.NetworkFailure) {
         UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A0013);
+    } else if (reason === Users_Constants.LogoutTypeId.AccountBanned) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1075);
+    } else if (reason === Users_Constants.LogoutTypeId.PasswordChanged) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1076);
+    } else if (reason === Users_Constants.LogoutTypeId.AccountCompleted) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1077);
+    } else if (reason === Users_Constants.LogoutTypeId.SessionRevoked) {
+        UiBridges_AppUiBridge.showToastLang(Lang_TextType.TextType.A1078);
     }
 
     setIsLoggedIn(false);

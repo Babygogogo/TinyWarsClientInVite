@@ -65,8 +65,22 @@ function createReconnectAppCoreHarness() {
       },
     },
     Lang_CommonText: { init: async () => {} },
-    Lang_TextType: { TextType: { A0007: 1, A0008: 2, A0014: 3, A0020: 4, B0025: 5 } },
+    Lang_TextType: {
+      TextType: {
+        A0007: 1,
+        A0008: 2,
+        A0014: 3,
+        A0020: 4,
+        B0025: 5,
+        A1079: 1079,
+        A1080: 1080,
+        A1081: 1081,
+        B1570: 2670,
+        B1571: 2671,
+      },
+    },
     Lang_Utils: { init: () => {}, getText: c => `${c}`, getErrorText: c => `${c}` },
+    Urls_Utils: { deriveServerHttpUrl: () => null },
     Networks_MessageCodes: { MessageCodes: { MsgCommonServerDisconnect: 999 } },
     Networks_Manager: {
       checkAndOverrideGameVersion: () => {},
@@ -74,9 +88,10 @@ function createReconnectAppCoreHarness() {
       addPushListeners: () => () => {},
       setFeedbackHandler: () => {},
       init: () => {},
+      manualReconnect: () => true,
     },
     Keyboard_KbManager: { init: () => {} },
-    Helpers_Compatibility: { init: () => {}, disablePreventBrowserBack: () => {} },
+    Helpers_Compatibility: { init: () => {}, disablePreventBrowserBack: () => {}, getIsGameHidden: () => false },
     Sounds_SoundPlayer: { unlockFromUserGesture: async () => true, isAudioSupported: () => true },
     LocalData_Storage: {
       init: async () => {},
@@ -95,6 +110,7 @@ function createReconnectAppCoreHarness() {
         isLoggedIn = false
         calls.push('Users_Model.updateOnMsgUserLogout')
       },
+      cleanupLocalTokensForLogoutReason: () => {},
     },
     AppSessions_AuthController: {
       init: () => {},
@@ -231,7 +247,7 @@ function createReconnectAppCoreHarness() {
     AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationBackController: { install: () => () => {}, resetForTest: () => {} },
-    AppSessions_NetworkStore: { getSnapshot: () => ({ status: 'disconnected' }), reset: () => {} },
+    AppSessions_NetworkStore: { getSnapshot: () => ({ status: 'disconnected' }), updateState: () => {}, reset: () => {} },
     AppSessions_LangStore: { reset: () => {} },
     AppSessions_AuthUserStore: { reset: () => {} },
     AppSessions_LocalSettingsStore: { reset: () => {} },

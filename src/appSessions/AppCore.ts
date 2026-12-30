@@ -81,6 +81,7 @@ import {
     Timer_TimerProxy,
     UiBridges_AppUiBridge,
     UiBridges_CanvasSurfaceBridge,
+    Urls_Utils,
     Users_Model,
     Users_Proxy,
     Utils_ServerErrorCode,
@@ -134,6 +135,33 @@ export interface AppCoreBootstrapOptions {
     prefetchHttpBootstrap?        : boolean;
 }
 
+export interface HealthProbeRuntimeAdapter {
+    readonly fetchImpl      : typeof globalThis.fetch;
+    readonly random         : () => number;
+    readonly isGameHidden   : () => boolean;
+    readonly setTimeout     : (callback: () => void, delayMs: number) => ReturnType<typeof globalThis.setTimeout>;
+    readonly clearTimeout   : (handle: ReturnType<typeof globalThis.setTimeout>) => void;
+    readonly getServerUrl   : () => string | null | undefined;
+}
+
+const HEALTH_PROBE_PATH       = "/healthz";
+const HEALTH_PROBE_BACKOFF_MS = [5_000, 10_000, 15_000, 30_000] as const;
+const HEALTH_PROBE_TIMEOUT_MS = 5_000;
+
+const _defaultHealthProbeRuntimeAdapter: HealthProbeRuntimeAdapter = {
+    fetchImpl : (input, init) => {
+        if (typeof globalThis.fetch !== "function") {
+            return Promise.reject(new Error("fetch is unavailable in current environment."));
+        }
+        return globalThis.fetch(input, init);
+    },
+    random       : () => Math.random(),
+    isGameHidden : () => Helpers_Compatibility.getIsGameHidden(),
+    setTimeout   : (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+    clearTimeout : handle => { globalThis.clearTimeout(handle); },
+    getServerUrl : () => Networks_Manager.getServerUrl(),
+};
+
 const _AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 const _AUDIO_UNLOCK_LISTENER_OPTIONS: AddEventListenerOptions = {
     capture : true,
@@ -143,11 +171,13 @@ const _AUDIO_UNLOCK_LISTENER_OPTIONS: AddEventListenerOptions = {
 const _NOTIFY_EVENTS: Notifications_Types.Listener[] = [
     { type : "NetworkConnected",             callback : _onNotifyNetworkConnected },
     { type : "NetworkDisconnected",          callback : _onNotifyNetworkDisconnected },
+    { type : "GameHidden",                   callback : _onGameHiddenForHealthProbe },
+    { type : "GameShown",                    callback : _onGameShownForHealthProbe },
     { type : "MsgUserLogin",                 callback : _onMsgUserLogin },
     { type : "MsgUserLoginFailed",           callback : _onMsgUserLoginFailed },
     { type : "MsgUserSilentLogin",           callback : _onMsgUserSilentLogin },
     { type : "MsgUserSilentLoginFailed",     callback : _onMsgUserSilentLoginFailed },
-    { type : "MsgUserLogout",                callback : _onMsgUserLogout },
+    { type : "MsgUserLogout",                callback : _onMsgUserLogout, priority : 1 },
     { type : "MsgCommonLatestConfigVersion", callback : _onMsgCommonLatestConfigVersion },
 ];
 
@@ -172,6 +202,15 @@ let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
 let _autoReloginGeneration                                            = 0;
 let _bootstrapGeneration                                              = 0;
+let _healthProbeRuntimeAdapter: HealthProbeRuntimeAdapter             = _defaultHealthProbeRuntimeAdapter;
+let _healthProbeGeneration                                            = 0;
+let _isHealthProbeActive                                              = false;
+let _healthProbeAttempt                                               = 0;
+let _healthProbeTimerId: ReturnType<typeof globalThis.setTimeout> | null = null;
+let _healthProbeInFlight: Promise<boolean> | null                     = null;
+let _healthProbeAbortController: AbortController | null               = null;
+let _cancelHealthProbeInFlight: (() => void) | null                   = null;
+let _healthProbeManualRequested                                       = false;
 
 function _getNetEvents(): Networks_Manager.MsgListener[] {
     return [
@@ -181,6 +220,7 @@ function _getNetEvents(): Networks_Manager.MsgListener[] {
 
 export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<void> {
     ++_autoReloginGeneration;
+    _stopServerHealthProbe({ resetStoreStatus : false });
     _requireUiReadyForLobby = options.requireUiReadyForLobby === true;
     AppSessions_ClientErrorReporter.configure({
         enabled        : options.enableClientErrorReporting !== false,
@@ -360,8 +400,24 @@ export function markEnteredLobby(): void {
     _hasOnceWentToLobby = true;
 }
 
+export function setHealthProbeRuntimeForTest(adapter: Partial<HealthProbeRuntimeAdapter> | null): void {
+    _healthProbeRuntimeAdapter = adapter == null
+        ? _defaultHealthProbeRuntimeAdapter
+        : { ..._defaultHealthProbeRuntimeAdapter, ...adapter };
+}
+
+export function triggerServerHealthProbeNow(): Promise<boolean> {
+    if (_healthProbeInFlight != null) {
+        _healthProbeManualRequested = true;
+        return _healthProbeInFlight;
+    }
+    return _executeServerHealthProbe(true);
+}
+
 export function resetForTest(): void {
     ++_autoReloginGeneration;
+    _stopServerHealthProbe({ resetStoreStatus : false });
+    _healthProbeRuntimeAdapter = _defaultHealthProbeRuntimeAdapter;
     _requireUiReadyForLobby = false;
     _isUiReady = false;
     _hasOnceWentToLobby = false;
@@ -458,7 +514,321 @@ function _tryFirstGoToLobby(): boolean {
     return true;
 }
 
+function _computeHealthProbeDelayMs(attempt: number): number {
+    const index     = Math.min(Math.max(0, attempt), HEALTH_PROBE_BACKOFF_MS.length - 1);
+    const base      = HEALTH_PROBE_BACKOFF_MS[index];
+    const rawRandom = _healthProbeRuntimeAdapter.random();
+    const safeRand  = Number.isFinite(rawRandom)
+        ? Math.min(1, Math.max(0, rawRandom))
+        : 0.5;
+    const jitter    = 0.85 + safeRand * 0.3;
+    return Math.max(100, Math.round(base * jitter));
+}
+
+function _clearHealthProbeTimer(): void {
+    const timerId = _healthProbeTimerId;
+    if (timerId != null) {
+        _healthProbeTimerId = null;
+        _healthProbeRuntimeAdapter.clearTimeout(timerId);
+    }
+}
+
+function _stopServerHealthProbe(options: { readonly resetStoreStatus: boolean }): void {
+    ++_healthProbeGeneration;
+    _isHealthProbeActive        = false;
+    _healthProbeAttempt         = 0;
+    _healthProbeManualRequested = false;
+    _clearHealthProbeTimer();
+
+    const cancelInFlight = _cancelHealthProbeInFlight;
+    _cancelHealthProbeInFlight  = null;
+    _healthProbeAbortController = null;
+    _healthProbeInFlight        = null;
+    cancelInFlight?.();
+
+    if (options.resetStoreStatus) {
+        AppSessions_NetworkStore.updateState({
+            healthProbeStatus      : "idle",
+            nextHealthProbeDelayMs : null,
+        });
+    }
+}
+
+function _startServerHealthProbe(): void {
+    if (_isHealthProbeActive) {
+        return;
+    }
+
+    ++_healthProbeGeneration;
+    _isHealthProbeActive        = true;
+    _healthProbeAttempt         = 0;
+    _healthProbeManualRequested = false;
+    _clearHealthProbeTimer();
+
+    if (_healthProbeRuntimeAdapter.isGameHidden()) {
+        AppSessions_NetworkStore.updateState({
+            healthProbeStatus      : "pausedHidden",
+            nextHealthProbeDelayMs : null,
+        });
+        return;
+    }
+
+    _scheduleNextServerHealthProbe();
+}
+
+function _scheduleNextServerHealthProbe(): void {
+    if (!_isHealthProbeActive) {
+        return;
+    }
+    _clearHealthProbeTimer();
+
+    if (_healthProbeRuntimeAdapter.isGameHidden()) {
+        AppSessions_NetworkStore.updateState({
+            healthProbeStatus      : "pausedHidden",
+            nextHealthProbeDelayMs : null,
+        });
+        return;
+    }
+
+    const generation = _healthProbeGeneration;
+    const delayMs    = _computeHealthProbeDelayMs(_healthProbeAttempt);
+    AppSessions_NetworkStore.updateState({
+        healthProbeStatus      : "probing",
+        nextHealthProbeDelayMs : delayMs,
+    });
+    _healthProbeTimerId = _healthProbeRuntimeAdapter.setTimeout(() => {
+        if (generation !== _healthProbeGeneration) {
+            return;
+        }
+        _healthProbeTimerId = null;
+        void _executeServerHealthProbe(false);
+    }, delayMs);
+}
+
+async function _fetchHealthzOnce(url: string, generation: number): Promise<boolean> {
+    const adapter    = _healthProbeRuntimeAdapter;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller != null) {
+        _healthProbeAbortController = controller;
+    }
+
+    let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
+    let cancelSelf: (() => void) | null = null;
+
+    const clearTimer = (): void => {
+        if (timeoutId != null) {
+            const id = timeoutId;
+            timeoutId = null;
+            adapter.clearTimeout(id);
+        }
+    };
+
+    try {
+        const requestInit: RequestInit = controller != null
+            ? {
+                method      : "GET",
+                credentials : "omit",
+                cache       : "no-store",
+                signal      : controller.signal,
+            }
+            : {
+                method      : "GET",
+                credentials : "omit",
+                cache       : "no-store",
+            };
+
+        const response = await new Promise<Response>((resolve, reject) => {
+            let settled = false;
+
+            const finishResolve = (value: Response): void => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimer();
+                resolve(value);
+            };
+            const finishReject = (error: unknown): void => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimer();
+                reject(error);
+            };
+
+            cancelSelf = () => {
+                clearTimer();
+                if (!settled) {
+                    settled = true;
+                    controller?.abort();
+                    const abortError = new Error("Health probe cancelled.");
+                    abortError.name = "AbortError";
+                    reject(abortError);
+                }
+            };
+            _cancelHealthProbeInFlight = cancelSelf;
+
+            timeoutId = adapter.setTimeout(() => {
+                timeoutId = null;
+                if (settled) {
+                    return;
+                }
+                controller?.abort();
+                const timeoutError = new Error(`Health probe timed out after ${HEALTH_PROBE_TIMEOUT_MS}ms.`);
+                timeoutError.name = "AbortError";
+                finishReject(timeoutError);
+            }, HEALTH_PROBE_TIMEOUT_MS);
+
+            let fetchPromise: Promise<Response>;
+            try {
+                fetchPromise = adapter.fetchImpl(url, requestInit);
+            } catch (error) {
+                finishReject(error);
+                return;
+            }
+
+            Promise.resolve(fetchPromise).then(finishResolve, finishReject);
+        });
+
+        if (generation !== _healthProbeGeneration) {
+            return false;
+        }
+        if (!response.ok) {
+            return false;
+        }
+
+        const body = await response.json() as unknown;
+        if (generation !== _healthProbeGeneration) {
+            return false;
+        }
+        return (body != null)
+            && (typeof body === "object")
+            && ((body as { status?: unknown }).status === "ok");
+    } catch {
+        return false;
+    } finally {
+        clearTimer();
+        if ((controller != null) && (_healthProbeAbortController === controller)) {
+            _healthProbeAbortController = null;
+        }
+        if ((cancelSelf != null) && (_cancelHealthProbeInFlight === cancelSelf)) {
+            _cancelHealthProbeInFlight = null;
+        }
+    }
+}
+
+function _executeServerHealthProbe(isManual: boolean): Promise<boolean> {
+    if (_healthProbeInFlight != null) {
+        if (isManual) {
+            _healthProbeManualRequested = true;
+        }
+        return _healthProbeInFlight;
+    }
+
+    _clearHealthProbeTimer();
+    const generation            = _healthProbeGeneration;
+    _healthProbeManualRequested = isManual;
+
+    if (_isHealthProbeActive) {
+        AppSessions_NetworkStore.updateState({
+            healthProbeStatus      : "probing",
+            nextHealthProbeDelayMs : null,
+        });
+    }
+
+    let finished = false;
+    let currentPromise: Promise<boolean> | null = null;
+    const probePromise = (async (): Promise<boolean> => {
+        let serverUrl: string | null | undefined;
+        try {
+            serverUrl = _healthProbeRuntimeAdapter.getServerUrl();
+        } catch {
+            serverUrl = null;
+        }
+
+        const healthUrl = Urls_Utils.deriveServerHttpUrl(serverUrl, HEALTH_PROBE_PATH);
+        const isHealthy = healthUrl != null
+            ? await _fetchHealthzOnce(healthUrl, generation)
+            : false;
+
+        finished = true;
+        if ((currentPromise != null) && (_healthProbeInFlight === currentPromise)) {
+            _healthProbeInFlight = null;
+        }
+
+        if (generation !== _healthProbeGeneration) {
+            return false;
+        }
+
+        const wasManual             = _healthProbeManualRequested;
+        _healthProbeManualRequested = false;
+
+        if (isHealthy) {
+            _stopServerHealthProbe({ resetStoreStatus : false });
+            AppSessions_NetworkStore.updateState({
+                healthProbeStatus      : "ready",
+                nextHealthProbeDelayMs : null,
+            });
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A1081));
+            Networks_Manager.manualReconnect();
+            return true;
+        }
+
+        if (_isHealthProbeActive) {
+            if (wasManual) {
+                UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A1080));
+            }
+            if (_healthProbeRuntimeAdapter.isGameHidden()) {
+                AppSessions_NetworkStore.updateState({
+                    healthProbeStatus      : "pausedHidden",
+                    nextHealthProbeDelayMs : null,
+                });
+            } else {
+                ++_healthProbeAttempt;
+                _scheduleNextServerHealthProbe();
+            }
+        } else if (wasManual) {
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A1080));
+        }
+
+        return false;
+    })();
+
+    currentPromise = probePromise;
+    if (!finished) {
+        _healthProbeInFlight = probePromise;
+    }
+    return probePromise;
+}
+
+function _onGameHiddenForHealthProbe(): void {
+    if (!_isHealthProbeActive) {
+        return;
+    }
+    _clearHealthProbeTimer();
+    AppSessions_NetworkStore.updateState({
+        healthProbeStatus      : "pausedHidden",
+        nextHealthProbeDelayMs : null,
+    });
+}
+
+function _onGameShownForHealthProbe(): void {
+    if (!_isHealthProbeActive) {
+        return;
+    }
+    if (_healthProbeInFlight != null) {
+        AppSessions_NetworkStore.updateState({
+            healthProbeStatus      : "probing",
+            nextHealthProbeDelayMs : null,
+        });
+        return;
+    }
+    void _executeServerHealthProbe(false);
+}
+
 function _onNotifyNetworkConnected(): void {
+    _stopServerHealthProbe({ resetStoreStatus : true });
     if ((_hasOnceWentToLobby) && (!Users_Model.getIsLoggedIn())) {
         const generation = _autoReloginGeneration;
         void AppSessions_AuthController.attemptAutoRelogin().then(
@@ -484,13 +854,16 @@ function _onNotifyNetworkDisconnected(): void {
 }
 
 function _onMsgCommonServerDisconnect(): void {
-    // _hasOnceWentToLobby = false;
-    // UserModel.clearLoginInfo();
-    // gotoLogin();
-
-    UiBridges_AppUiBridge.showAlert({
-        getTitle   : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
-        getContent : () => Lang_Utils.getText(Lang_TextType.TextType.A0020),
+    _startServerHealthProbe();
+    UiBridges_AppUiBridge.showConfirm({
+        getTitle          : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+        getContent        : () => Lang_Utils.getText(Lang_TextType.TextType.A1079),
+        getTextForConfirm : () => Lang_Utils.getText(Lang_TextType.TextType.B1570),
+        getTextForCancel  : () => Lang_Utils.getText(Lang_TextType.TextType.B1571),
+        showButtonClose   : true,
+        callback          : () => {
+            void triggerServerHealthProbeNow();
+        },
     });
 }
 
@@ -592,7 +965,8 @@ function _onMsgUserSilentLoginFailed(data: Notifications_Mapping.Mapping["MsgUse
     }
 }
 
-function _onMsgUserLogout(): void {
+function _onMsgUserLogout(data: Notifications_Mapping.Mapping["MsgUserLogout"]): void {
+    Users_Model.cleanupLocalTokensForLogoutReason(data?.msg?.getReason?.());
     _resetToLogin();
 }
 

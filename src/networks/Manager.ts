@@ -352,6 +352,19 @@ export function isConnected(): boolean {
     return _webSocketConnection?.isConnected === true;
 }
 
+export function manualReconnect(): boolean {
+    if (_webSocketConnection?.isConnected === true) {
+        return false;
+    }
+
+    _clearReconnectTimer();
+    _reconnectAttemptCount = 0;
+    setCanAutoReconnect(true);
+    destroyConnection();
+    initConnection();
+    return true;
+}
+
 export function setNextRequestIdForTest(nextId: number): void {
     if ((!Number.isInteger(nextId)) || (nextId < 1) || (nextId > 0xFFFFFFFF)) {
         throw new RangeError(`nextId must be an integer in [1, 0xFFFFFFFF], got ${nextId}`);
@@ -580,11 +593,14 @@ function _onConnectionOpened(connection: Networks_WebsocketConnection.WebsocketC
         _reconnectAttemptCount = 0;
         _clearReconnectTimer();
         AppSessions_NetworkStore.updateState({
-            status                : "connected",
-            isConnected           : true,
-            reconnectAttemptCount : 0,
-            nextRetryDelayMs      : null,
-            hasEverConnected      : true,
+            status                 : "connected",
+            isConnected            : true,
+            reconnectAttemptCount  : 0,
+            nextRetryDelayMs       : null,
+            hasEverConnected       : true,
+            disconnectReason       : "none",
+            healthProbeStatus      : "idle",
+            nextHealthProbeDelayMs : null,
         });
         _feedbackHandler?.onConnected?.();
 
@@ -655,6 +671,7 @@ function _onConnectionData(
         AppSessions_NetworkStore.updateState({
             canAutoReconnect : false,
             nextRetryDelayMs : null,
+            disconnectReason : "serverMaintenance",
         });
     }
 

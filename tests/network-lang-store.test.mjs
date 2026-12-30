@@ -80,6 +80,9 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       reconnectAttemptCount: s0.reconnectAttemptCount,
       nextRetryDelayMs: s0.nextRetryDelayMs,
       hasEverConnected: s0.hasEverConnected,
+      disconnectReason: s0.disconnectReason,
+      healthProbeStatus: s0.healthProbeStatus,
+      nextHealthProbeDelayMs: s0.nextHealthProbeDelayMs,
       revision: s0.revision,
     },
     {
@@ -89,6 +92,9 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
       reconnectAttemptCount: 0,
       nextRetryDelayMs: null,
       hasEverConnected: false,
+      disconnectReason: 'none',
+      healthProbeStatus: 'idle',
+      nextHealthProbeDelayMs: null,
       revision: 0,
     },
   )
@@ -99,7 +105,13 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
 
   // No-op patch (including explicit null matching existing null) must not bump revision or notify.
   const same0 = store.updateState({})
-  const same1 = store.updateState({ status: 'idle', nextRetryDelayMs: null })
+  const same1 = store.updateState({
+    status: 'idle',
+    nextRetryDelayMs: null,
+    disconnectReason: 'none',
+    healthProbeStatus: 'idle',
+    nextHealthProbeDelayMs: null,
+  })
   assert.equal(same0, s0)
   assert.equal(same1, s0)
   assert.equal(seen.length, 0)
@@ -133,12 +145,36 @@ test('AppSessions_NetworkStore maintains frozen snapshots, skips no-op updates, 
   assert.equal(seen.length, 2)
   assert.equal(seen[1], s2)
 
+  // New disconnectReason / healthProbeStatus / nextHealthProbeDelayMs fields participate in dedupe and explicit null clearing.
+  const sProbe = store.updateState({
+    disconnectReason: 'serverMaintenance',
+    healthProbeStatus: 'probing',
+    nextHealthProbeDelayMs: 5000,
+  })
+  assert.equal(sProbe.revision, 3)
+  assert.equal(sProbe.disconnectReason, 'serverMaintenance')
+  assert.equal(sProbe.healthProbeStatus, 'probing')
+  assert.equal(sProbe.nextHealthProbeDelayMs, 5000)
+  assert.equal(
+    store.updateState({
+      disconnectReason: 'serverMaintenance',
+      healthProbeStatus: 'probing',
+      nextHealthProbeDelayMs: 5000,
+    }),
+    sProbe,
+  )
+  const sProbeCleared = store.updateState({ nextHealthProbeDelayMs: null })
+  assert.equal(sProbeCleared.revision, 4)
+  assert.equal(sProbeCleared.nextHealthProbeDelayMs, null)
+  assert.equal(sProbeCleared.healthProbeStatus, 'probing')
+  assert.equal(seen.length, 4)
+
   // Idempotent unsubscribe.
   unsub()
   unsub()
   const s3 = store.updateState({ status: 'connected', isConnected: true, hasEverConnected: true })
-  assert.equal(s3.revision, 3)
-  assert.equal(seen.length, 2)
+  assert.equal(s3.revision, 5)
+  assert.equal(seen.length, 4)
 
   // reset() restores initial snapshot and clears listeners.
   let calledAfterReset = false
@@ -287,6 +323,7 @@ test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential bac
     assert.equal(sServerDisconnect.isConnected, true)
     assert.equal(sServerDisconnect.canAutoReconnect, false)
     assert.equal(sServerDisconnect.nextRetryDelayMs, null)
+    assert.equal(sServerDisconnect.disconnectReason, 'serverMaintenance')
 
     // Subsequent close transitions to terminal disconnected without scheduling reconnect.
     reconnectWs.emit('close')
@@ -296,10 +333,25 @@ test('Networks_Manager syncs idle -> connecting -> reconnecting (exponential bac
     assert.equal(sDisconnected.canAutoReconnect, false)
     assert.equal(sDisconnected.nextRetryDelayMs, null)
     assert.equal(sDisconnected.hasEverConnected, true)
+    assert.equal(sDisconnected.disconnectReason, 'serverMaintenance')
     assert.equal(scheduled.size, 0)
     assert.equal(disconnectedSnapshots.length, 2)
     assert.equal(disconnectedSnapshots[1].status, 'disconnected')
     assert.equal(disconnectedSnapshots[1].isConnected, false)
+
+    // Simulate active health probe state before manualReconnect() succeeds and verify open resets all 3 fields.
+    networkStore.updateState({ healthProbeStatus: 'ready', nextHealthProbeDelayMs: 10000 })
+    assert.equal(manager.manualReconnect(), true)
+    const manualWs = instances[instances.length - 1]
+    assert.equal(networkStore.getSnapshot().status, 'reconnecting')
+    assert.equal(networkStore.getSnapshot().canAutoReconnect, true)
+    manualWs.readyState = MockWebSocket.OPEN
+    manualWs.emit('open')
+    const sRecovered = networkStore.getSnapshot()
+    assert.equal(sRecovered.status, 'connected')
+    assert.equal(sRecovered.disconnectReason, 'none')
+    assert.equal(sRecovered.healthProbeStatus, 'idle')
+    assert.equal(sRecovered.nextHealthProbeDelayMs, null)
 
     // Verify revisions are strictly monotonic across all emitted snapshots.
     assert.ok(history.length > 0)

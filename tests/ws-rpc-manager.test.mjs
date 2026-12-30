@@ -671,3 +671,41 @@ test('Client registers exact 97 unique push listeners matching server push/broad
     assert.equal(serverPushSet.size, 97)
   }
 })
+
+test('Networks_Manager.manualReconnect() respects connected guard, restores auto-reconnect after MsgCommonServerDisconnect, and resets NetworkStore fields on open', async () => {
+  const timers = createManualTimers()
+  const env = await createRpcEnv({ timers })
+  const networkStore = await env.load(path.join(srcDir, 'appSessions', 'NetworkStore.ts'))
+
+  const ws1 = env.openSocket()
+  assert.equal(env.manager.manualReconnect(), false)
+  assert.equal(env.instances.length, 1)
+
+  ws1.emit('message', {
+    data: makeFrame(0, env.MessageContainer.fromJson({ MsgCommonServerDisconnect: { s: {} } }).encode()),
+  })
+  assert.equal(env.manager.checkCanAutoReconnect(), false)
+  assert.equal(networkStore.getSnapshot().disconnectReason, 'serverMaintenance')
+
+  ws1.emit('close')
+  assert.equal(networkStore.getSnapshot().status, 'disconnected')
+  assert.equal(networkStore.getSnapshot().disconnectReason, 'serverMaintenance')
+  assert.equal(timers.timeouts.size, 0)
+
+  networkStore.updateState({ healthProbeStatus: 'ready', nextHealthProbeDelayMs: 5000 })
+  assert.equal(env.manager.manualReconnect(), true)
+  assert.equal(env.instances.length, 2)
+  assert.equal(env.manager.checkCanAutoReconnect(), true)
+  assert.equal(networkStore.getSnapshot().reconnectAttemptCount, 0)
+
+  const ws2 = env.instances[1]
+  ws2.readyState = env.MockWebSocket.OPEN
+  ws2.emit('open')
+  const snap = networkStore.getSnapshot()
+  assert.equal(snap.status, 'connected')
+  assert.equal(snap.isConnected, true)
+  assert.equal(snap.canAutoReconnect, true)
+  assert.equal(snap.disconnectReason, 'none')
+  assert.equal(snap.healthProbeStatus, 'idle')
+  assert.equal(snap.nextHealthProbeDelayMs, null)
+})

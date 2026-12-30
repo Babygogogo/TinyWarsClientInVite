@@ -118,7 +118,15 @@ function createAuthControllerHarness() {
     },
     Users_Constants: {
       Common: { AdminUserId: 1000001 },
-      LogoutTypeId: { SelfRequest: 0, LoginCollision: 1, NetworkFailure: 2 },
+      LogoutTypeId: {
+        SelfRequest: 0,
+        LoginCollision: 1,
+        NetworkFailure: 2,
+        AccountBanned: 3,
+        PasswordChanged: 4,
+        AccountCompleted: 5,
+        SessionRevoked: 6,
+      },
     },
     Users_Model: {
       getIsLoggedIn: () => isLoggedIn,
@@ -140,6 +148,26 @@ function createAuthControllerHarness() {
       getActiveSessionToken: () => activeSessionToken,
       getActiveSessionExpireTime: () => activeSessionExpireTime,
       getActiveSessionIsPersistent: () => activeSessionIsPersistent,
+      cleanupLocalTokensForLogoutReason: reason => {
+        if (reason === internal.Users_Constants.LogoutTypeId.AccountBanned) {
+          internal.LocalData_Storage.clearSavedSessionToken()
+          internal.LocalData_Storage.clearSavedSessionAccount()
+          return
+        }
+        if (reason === internal.Users_Constants.LogoutTypeId.AccountCompleted) {
+          internal.LocalData_Storage.clearSilentLoginToken()
+        }
+        if (
+          reason === internal.Users_Constants.LogoutTypeId.PasswordChanged
+          || reason === internal.Users_Constants.LogoutTypeId.AccountCompleted
+          || reason === internal.Users_Constants.LogoutTypeId.SessionRevoked
+        ) {
+          if (activeSessionToken != null && internal.LocalData_Storage.getSavedSessionToken() === activeSessionToken) {
+            internal.LocalData_Storage.clearSavedSessionToken()
+            internal.LocalData_Storage.clearSavedSessionAccount()
+          }
+        }
+      },
     },
     Users_Proxy: {
       reqLogin: (...args) => proxyHandlers.reqLogin(...args),
@@ -190,9 +218,12 @@ function createAuthControllerHarness() {
   const controller = runTsModule('appSessions/AuthController.ts')
 
   internal.Notifications_Dispatcher.addEventListener('MsgUserLogout', payload => {
-    events.push(['MsgUserLogout', payload?.msg?.getReason?.()])
+    const reason = payload?.msg?.getReason?.()
+    events.push(['MsgUserLogout', reason])
+    internal.Users_Model.cleanupLocalTokensForLogoutReason(reason)
+    internal.Users_Model.clearActiveSession()
     isLoggedIn = false
-  })
+  }, null, 1)
 
   return {
     controller,
@@ -511,5 +542,61 @@ test('AuthController attemptAutoRelogin guards re-entrancy, handles invalidToken
   }
   assert.equal(await h.controller.attemptAutoRelogin(), 'succeeded')
   assert.equal(h.controller.getSnapshot().phase, 'authenticated')
+  h.controller.resetForTest()
+})
+
+test('AuthController snapshot stays synced with LocalData_Storage across forced logout reasons', async () => {
+  const h = createAuthControllerHarness()
+  h.controller.init()
+
+  // AccountBanned unconditionally clears saved session even if activeToken differs.
+  h.setLoggedIn(true)
+  h.setActiveSession('other-tab-tok', 9999, true)
+  h.storage.set('SavedSessionToken', 'saved-tok')
+  h.storage.set('SavedSessionAccount', 'alice01')
+  h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 3 } })
+  assert.equal(h.storage.has('SavedSessionToken'), false)
+  assert.equal(h.storage.has('SavedSessionAccount'), false)
+  assert.equal(h.controller.getSnapshot().hasSavedSession, false)
+  assert.equal(h.controller.getSnapshot().savedAccount, null)
+  assert.equal(h.controller.getSnapshot().phase, 'idle')
+
+  // PasswordChanged clears matching token and preserves newer token.
+  h.setLoggedIn(true)
+  h.setActiveSession('match-tok', 9999, true)
+  h.storage.set('SavedSessionToken', 'match-tok')
+  h.storage.set('SavedSessionAccount', 'alice01')
+  h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 4 } })
+  assert.equal(h.controller.getSnapshot().hasSavedSession, false)
+
+  h.setLoggedIn(true)
+  h.setActiveSession('old-tok', 9999, true)
+  h.storage.set('SavedSessionToken', 'newer-tok')
+  h.storage.set('SavedSessionAccount', 'alice01')
+  h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 4 } })
+  assert.equal(h.storage.get('SavedSessionToken'), 'newer-tok')
+  assert.equal(h.controller.getSnapshot().hasSavedSession, true)
+  assert.equal(h.controller.getSnapshot().savedAccount, 'alice01')
+
+  // AccountCompleted clears SilentLoginToken unconditionally and matching SavedSessionToken.
+  h.setLoggedIn(true)
+  h.setActiveSession('guest-tok', 9999, true)
+  h.storage.set('SavedSessionToken', 'guest-tok')
+  h.storage.set('SavedSessionAccount', 'guest_1')
+  h.storage.set('SilentLoginToken', '$guest:1')
+  h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 5 } })
+  assert.equal(h.storage.has('SilentLoginToken'), false)
+  assert.equal(h.controller.getSnapshot().hasSavedSession, false)
+
+  // SessionRevoked clears matching token and refreshes snapshot immediately.
+  h.setLoggedIn(true)
+  h.setActiveSession('revoked-tok', 9999, true)
+  h.storage.set('SavedSessionToken', 'revoked-tok')
+  h.storage.set('SavedSessionAccount', 'alice01')
+  h.dispatcher.dispatch('MsgUserLogout', { msg: { getReason: () => 6 } })
+  assert.equal(h.controller.getSnapshot().hasSavedSession, false)
+  assert.equal(h.controller.getSnapshot().savedAccount, null)
+  assert.equal(h.controller.getSnapshot().phase, 'idle')
+
   h.controller.resetForTest()
 })

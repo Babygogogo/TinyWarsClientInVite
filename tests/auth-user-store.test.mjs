@@ -729,10 +729,26 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       BgmSfxCode: { Lobby: 10000, MapEditor: 10100 },
     },
     Users_Constants: {
-      LogoutTypeId: { SelfRequest: 0, LoginCollision: 1, NetworkFailure: 2 },
+      LogoutTypeId: {
+        SelfRequest: 0,
+        LoginCollision: 1,
+        NetworkFailure: 2,
+        AccountBanned: 3,
+        PasswordChanged: 4,
+        AccountCompleted: 5,
+        SessionRevoked: 6,
+      },
     },
     Lang_TextType: {
-      TextType: { A0005: 5, A0006: 6, A0013: 13 },
+      TextType: {
+        A0005: 5,
+        A0006: 6,
+        A0013: 13,
+        A1075: 1075,
+        A1076: 1076,
+        A1077: 1077,
+        A1078: 1078,
+      },
     },
     Utils_ClientErrorCode: {
       ClientErrorCode: { UserModel_UpdateOnMsgUserSetAvatarId_00: 1 },
