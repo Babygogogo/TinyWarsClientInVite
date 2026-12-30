@@ -26,9 +26,13 @@ function createFakeAudioContextController(options = {}) {
   const startedSources = []
   let resumeCalls = 0
   let suspendCalls = 0
+  let closeCalls = 0
   let shouldConstructThrow = options.shouldConstructThrow ?? false
   let resumeHandler = options.resumeHandler ?? (async ctx => { ctx.state = 'running' })
   let suspendHandler = options.suspendHandler ?? (async ctx => { ctx.state = 'suspended' })
+  let closeHandler = options.closeHandler ?? (async ctx => { ctx.state = 'closed' })
+  let createGainHandler = options.createGainHandler ?? null
+  const omitClose = options.omitClose ?? false
 
   class FakeGainNode {
     constructor() {
@@ -73,9 +77,18 @@ function createFakeAudioContextController(options = {}) {
       this.currentTime = 0
       this.destination = {}
       this.state = options.initialState ?? 'suspended'
+      if (!omitClose) {
+        this.close = () => {
+          ++closeCalls
+          return closeHandler(this)
+        }
+      }
       createdContexts.push(this)
     }
     createGain() {
+      if (createGainHandler != null) {
+        return createGainHandler(this, () => new FakeGainNode())
+      }
       return new FakeGainNode()
     }
     createBufferSource() {
@@ -100,9 +113,12 @@ function createFakeAudioContextController(options = {}) {
     startedSources,
     getResumeCalls: () => resumeCalls,
     getSuspendCalls: () => suspendCalls,
+    getCloseCalls: () => closeCalls,
     setConstructThrow: value => { shouldConstructThrow = value },
     setResumeHandler: fn => { resumeHandler = fn },
     setSuspendHandler: fn => { suspendHandler = fn },
+    setCloseHandler: fn => { closeHandler = fn },
+    setCreateGainHandler: fn => { createGainHandler = fn },
   }
 }
 
@@ -111,7 +127,15 @@ function createSoundPlayerHarness(options = {}) {
   const toasts = []
   const storeUpdates = []
   const events = []
+  const warnings = []
+  const errors = []
+  const fetchCalls = []
+  const scheduledTimers = []
+  const clearedTimers = []
+  const trackedMaps = []
+  const deletedMapKeys = []
   const listeners = new Map()
+  let fetchBinaryHandler = options.fetchBinaryHandler ?? (async () => new ArrayBuffer(8))
   const storage = {
     isMainMute: false,
     mainVolume: 0.25,
@@ -122,7 +146,30 @@ function createSoundPlayerHarness(options = {}) {
   }
   const bgmCfgs = new Map([
     [1001, { code: 1001, filename: 'lobby.mp3', loopStart: 0, loopEnd: 10000 }],
+    [1002, { code: 1002, filename: 'war01.mp3', loopStart: 0, loopEnd: 10000 }],
   ])
+
+  class TrackedMap extends Map {
+    constructor(entries) {
+      super(entries)
+      trackedMaps.push(this)
+    }
+    delete(key) {
+      deletedMapKeys.push(key)
+      return super.delete(key)
+    }
+  }
+
+  const wrappedSetTimeout = (fn, ms, ...args) => {
+    const id = globalThis.setTimeout(fn, ms, ...args)
+    id?.unref?.()
+    scheduledTimers.push({ id, ms })
+    return id
+  }
+  const wrappedClearTimeout = id => {
+    clearedTimers.push(id)
+    globalThis.clearTimeout(id)
+  }
 
   const internal = {
     AppSessions_LocalSettingsStore: {
@@ -145,7 +192,7 @@ function createSoundPlayerHarness(options = {}) {
       },
     },
     Sounds_Constants: {
-      BgmSfxCode: { None: 0, Lobby: 1001 },
+      BgmSfxCode: { None: 0, Lobby: 1001, War01: 1002 },
       ShortSfxCode: { None: 0, ButtonConfirm01: 1 },
       SoundTypeId: { Bgm: 1, Sfx: 2 },
     },
@@ -156,9 +203,18 @@ function createSoundPlayerHarness(options = {}) {
         SoundManager_GetResourcePath_00: 3,
       },
     },
-    Logger: { log() {}, warn() {}, error() {} },
+    Logger: {
+      log() {},
+      warn: (...args) => warnings.push(args),
+      error: (...args) => errors.push(args),
+    },
     Sounds_Utils: { getBgmSfxCfg: code => bgmCfgs.get(code) ?? null },
-    Helpers_AssetLoader: { fetchBinary: async () => new ArrayBuffer(8) },
+    Helpers_AssetLoader: {
+      fetchBinary: path => {
+        fetchCalls.push(path)
+        return fetchBinaryHandler(path)
+      },
+    },
     Helpers_Misc: {
       checkIsMobile: () => false,
       getExisted: v => {
@@ -196,7 +252,7 @@ function createSoundPlayerHarness(options = {}) {
       exports: {},
       console,
       Error,
-      Map,
+      Map: filename === 'sounds/SoundPlayer.ts' ? TrackedMap : Map,
       Set,
       Array,
       Object,
@@ -205,8 +261,8 @@ function createSoundPlayerHarness(options = {}) {
       Date,
       Promise,
       AudioContext: audio.FakeAudioContext,
-      setTimeout: globalThis.setTimeout,
-      clearTimeout: globalThis.clearTimeout,
+      setTimeout: wrappedSetTimeout,
+      clearTimeout: wrappedClearTimeout,
       require(specifier) {
         assert.match(specifier, /\/internal(?:\.ts)?$/)
         return internal
@@ -222,6 +278,14 @@ function createSoundPlayerHarness(options = {}) {
     toasts,
     storeUpdates,
     events,
+    warnings,
+    errors,
+    fetchCalls,
+    scheduledTimers,
+    clearedTimers,
+    trackedMaps,
+    deletedMapKeys,
+    setFetchBinaryHandler: fn => { fetchBinaryHandler = fn },
     dispatch(type) {
       for (const fn of Array.from(listeners.get(type) ?? [])) {
         fn()
@@ -505,4 +569,287 @@ test('Helpers_NoSleep uses Screen Wake Lock API, silently degrades on errors, re
   assert.equal(lateSentinel.releaseCalls, 1)
   assert.equal(h.noSleep.isActive(), false)
   assert.equal(h.getListenerCount('GameShown'), 0)
+})
+
+function createMoveSfxCfg(code = 2001, filename = 'tankMove.mp3') {
+  return { code, filename, loopStart: 0, loopEnd: 10000 }
+}
+
+test('Sounds_SoundPlayer guards short and long SFX when suspended and across async pause races', async () => {
+  const h = createSoundPlayerHarness({ initialState: 'suspended' })
+  const { soundPlayer, audio, fetchCalls } = h
+  const moveCfg = createMoveSfxCfg()
+
+  await soundPlayer.init()
+  await soundPlayer.playShortSfx(1)
+  await soundPlayer.playShortSfx(1)
+  await soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+
+  assert.equal(fetchCalls.length, 0)
+  assert.equal(audio.startedSources.length, 0)
+
+  // Unlocking starts zero queued SFX.
+  assert.equal(await soundPlayer.unlockFromUserGesture(), true)
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 0)
+
+  // Short SFX async pause race: caches buffer but does not start while suspended.
+  let resolveShortFetch
+  h.setFetchBinaryHandler(() => new Promise(resolve => { resolveShortFetch = resolve }))
+  const pendingShort = soundPlayer.playShortSfx(1)
+  await flushAsync()
+  assert.equal(fetchCalls.length, 1)
+  soundPlayer.pause()
+  await flushAsync()
+  resolveShortFetch(new ArrayBuffer(8))
+  await pendingShort
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 0)
+
+  // Resume and replay short SFX -> plays from cache without another fetch.
+  soundPlayer.resume()
+  await flushAsync()
+  await soundPlayer.playShortSfx(1)
+  assert.equal(fetchCalls.length, 1)
+  assert.equal(audio.startedSources.length, 1)
+
+  // Long SFX async pause race: resolves after pause -> zero source nodes started.
+  let resolveLongFetch
+  h.setFetchBinaryHandler(() => new Promise(resolve => { resolveLongFetch = resolve }))
+  const pendingLong = soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(fetchCalls.length, 2)
+  soundPlayer.pause()
+  await flushAsync()
+  resolveLongFetch(new ArrayBuffer(8))
+  await pendingLong
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 1)
+
+  // No ongoing long SFX entry was created, so fadeout safely no-ops.
+  const ongoingMap = h.trackedMaps[2]
+  assert.equal(ongoingMap.size, 0)
+  soundPlayer.fadeoutLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(h.scheduledTimers.length, 0)
+
+  soundPlayer.resetForTest()
+})
+
+test('Sounds_SoundPlayer recovers long-SFX queue after async and sync exceptions and deletes empty queue keys', async () => {
+  const h = createSoundPlayerHarness({ initialState: 'running' })
+  const { soundPlayer, audio, warnings, deletedMapKeys } = h
+  const moveCfg = createMoveSfxCfg()
+  const queueMap = h.trackedMaps[3]
+
+  await soundPlayer.init()
+
+  // Async path: first queued item awaits fetch then throws inside createGain; second item still runs.
+  let resolveFetch
+  h.setFetchBinaryHandler(() => new Promise(resolve => { resolveFetch = resolve }))
+  let throwOnce = true
+  audio.setCreateGainHandler((_ctx, createDefault) => {
+    if (throwOnce) {
+      throwOnce = false
+      throw new Error('async-gain-fail')
+    }
+    return createDefault()
+  })
+
+  const first = soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  const second = soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(queueMap.get(moveCfg)?.length, 2)
+
+  resolveFetch(new ArrayBuffer(8))
+  await Promise.all([first, second])
+  await flushAsync()
+
+  assert.equal(warnings.length, 1)
+  assert.equal(audio.startedSources.length, 1)
+  assert.equal(queueMap.size, 0)
+  assert.ok(deletedMapKeys.includes(moveCfg))
+
+  // Reset ongoing state via pause while keeping buffer cached, then test sync throw path.
+  soundPlayer.pause()
+  await flushAsync()
+  soundPlayer.resume()
+  await flushAsync()
+
+  throwOnce = true
+  const syncFail = soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  const syncFollowUp = soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await Promise.all([syncFail, syncFollowUp])
+  await flushAsync()
+
+  assert.equal(warnings.length, 2)
+  assert.equal(audio.startedSources.length, 2)
+  assert.equal(queueMap.size, 0)
+
+  soundPlayer.resetForTest()
+})
+
+test('Sounds_SoundPlayer pause stops active long SFX and clears pending fadeout timer', async () => {
+  const h = createSoundPlayerHarness({ initialState: 'running' })
+  const { soundPlayer, audio, scheduledTimers, clearedTimers } = h
+  const moveCfg = createMoveSfxCfg()
+  const ongoingMap = h.trackedMaps[2]
+
+  await soundPlayer.init()
+  await soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+
+  assert.equal(audio.startedSources.length, 1)
+  assert.equal(ongoingMap.size, 1)
+
+  soundPlayer.pause()
+  await flushAsync()
+  assert.equal(audio.startedSources[0].stopped, true)
+  assert.equal(audio.startedSources[0].disconnected, true)
+  assert.equal(ongoingMap.size, 0)
+
+  // Subsequent fadeout safely no-ops.
+  soundPlayer.fadeoutLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(scheduledTimers.length, 0)
+
+  // Resume, start long SFX, schedule fadeout timer, then pause -> clears timer and stops source.
+  soundPlayer.resume()
+  await flushAsync()
+  await soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 2)
+
+  soundPlayer.fadeoutLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(scheduledTimers.length, 1)
+
+  soundPlayer.pause()
+  assert.ok(clearedTimers.includes(scheduledTimers[0].id))
+  assert.equal(audio.startedSources[1].stopped, true)
+  assert.equal(audio.startedSources[1].disconnected, true)
+  assert.equal(ongoingMap.size, 0)
+
+  soundPlayer.resetForTest()
+})
+
+test('Sounds_SoundPlayer resume self-heals desired BGM without duplicating active sources and supports sync resume', async () => {
+  const h = createSoundPlayerHarness({ initialState: 'running' })
+  const { soundPlayer, audio } = h
+
+  await soundPlayer.init()
+
+  // Deferred BGM fetch finishes while paused -> buffer cached, zero sources started; resume self-heals.
+  let resolveBgm1
+  h.setFetchBinaryHandler(() => new Promise(resolve => { resolveBgm1 = resolve }))
+  soundPlayer.playBgm(1001)
+  await flushAsync()
+  soundPlayer.pause()
+  await flushAsync()
+  resolveBgm1(new ArrayBuffer(8))
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 0)
+
+  soundPlayer.resume()
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 1)
+  assert.equal(soundPlayer.getPlaybackSnapshot().playingBgmCode, 1001)
+
+  // Normal pause -> resume with active BGM does not duplicate source nodes.
+  soundPlayer.pause()
+  await flushAsync()
+  soundPlayer.resume()
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 1)
+
+  // Switching desired BGM while paused -> resume stops old source and starts new BGM.
+  h.setFetchBinaryHandler(async () => new ArrayBuffer(8))
+  soundPlayer.pause()
+  await flushAsync()
+  soundPlayer.playBgm(1002)
+  assert.equal(audio.startedSources.length, 1)
+
+  soundPlayer.resume()
+  await flushAsync()
+  assert.equal(audio.startedSources.length, 2)
+  assert.equal(audio.startedSources[0].stopped, true)
+  assert.equal(soundPlayer.getPlaybackSnapshot().playingBgmCode, 1002)
+
+  // Synchronous ctx.resume() (returns undefined) also syncs store and self-heals BGM.
+  soundPlayer.pause()
+  await flushAsync()
+  soundPlayer.playBgm(1001)
+  audio.setResumeHandler(ctx => {
+    ctx.state = 'running'
+    return undefined
+  })
+  soundPlayer.resume()
+  await flushAsync()
+  assert.equal(soundPlayer.getPlaybackSnapshot().isUnlocked, true)
+  assert.equal(soundPlayer.getPlaybackSnapshot().playingBgmCode, 1001)
+  assert.equal(audio.startedSources.length, 3)
+  assert.equal(audio.startedSources[1].stopped, true)
+
+  soundPlayer.resetForTest()
+})
+
+test('Sounds_SoundPlayer dispose clears caches, ongoing long SFX, timers, and queues; resetForTest closes AudioContext safely', async () => {
+  const h = createSoundPlayerHarness({ initialState: 'running' })
+  const { soundPlayer, audio, fetchCalls, scheduledTimers, clearedTimers } = h
+  const moveCfg = createMoveSfxCfg()
+  const [bgmCache, ongoingMap, queueMap, longCache, shortCache] = h.trackedMaps.slice(1)
+
+  await soundPlayer.init()
+  soundPlayer.playBgm(1001)
+  await soundPlayer.playShortSfx(1)
+  await soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  soundPlayer.fadeoutLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+
+  assert.equal(bgmCache.size, 1)
+  assert.equal(shortCache.size, 1)
+  assert.equal(longCache.size, 1)
+  assert.equal(ongoingMap.size, 1)
+  assert.equal(scheduledTimers.length, 1)
+  const fetchCountBeforeDispose = fetchCalls.length
+
+  soundPlayer.dispose()
+  assert.equal(bgmCache.size, 0)
+  assert.equal(shortCache.size, 0)
+  assert.equal(longCache.size, 0)
+  assert.equal(ongoingMap.size, 0)
+  assert.equal(queueMap.size, 0)
+  assert.equal(audio.startedSources[0].stopped, true)
+  assert.equal(audio.startedSources[2].stopped, true)
+  assert.ok(clearedTimers.includes(scheduledTimers[0].id))
+
+  // AudioContext remains reusable after dispose(), and cleared long-SFX cache forces a fresh fetch.
+  await soundPlayer.playLongSfxForMoveUnit(moveCfg)
+  await flushAsync()
+  assert.equal(fetchCalls.length, fetchCountBeforeDispose + 1)
+
+  // Normal resetForTest() calls close() once.
+  soundPlayer.resetForTest()
+  assert.equal(audio.getCloseCalls(), 1)
+
+  // Rejecting async close() is swallowed without unhandled rejection.
+  audio.setCloseHandler(async () => { throw new Error('close-reject') })
+  await soundPlayer.init()
+  assert.doesNotThrow(() => soundPlayer.resetForTest())
+  await flushAsync()
+  assert.equal(audio.getCloseCalls(), 2)
+
+  // Synchronously throwing close() is swallowed.
+  audio.setCloseHandler(() => { throw new Error('close-sync-throw') })
+  await soundPlayer.init()
+  assert.doesNotThrow(() => soundPlayer.resetForTest())
+  assert.equal(audio.getCloseCalls(), 3)
+
+  // Missing close() is tolerated without throwing.
+  const hNoClose = createSoundPlayerHarness({ initialState: 'running', omitClose: true })
+  await hNoClose.soundPlayer.init()
+  assert.doesNotThrow(() => hNoClose.soundPlayer.resetForTest())
+  assert.equal(hNoClose.audio.getCloseCalls(), 0)
 })

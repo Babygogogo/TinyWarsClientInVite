@@ -12,7 +12,7 @@ import {
     Lang_Utils,
     UiBridges_AppUiBridge,
     CoSkills_Constants,
-    Lang_Constants, Lang_TextType,
+    Lang_TextType,
     type BaseWar_Model_War,
     type Sounds_Types,
     type Notifications_Types,
@@ -133,11 +133,33 @@ export function isAudioSupported(): boolean {
     return _isAudioSupported;
 }
 
-function _isAudioUnlocked(): boolean {
+function _isAudioRunning(): boolean {
     return (_audioContext != null) && (_audioContext.state === "running");
 }
+function _stopAndClearOngoingLongSfx(): void {
+    for (const data of _ongoingLongSfxDataDict.values()) {
+        if (data.timeoutId != null) {
+            globalThis.clearTimeout(data.timeoutId);
+            data.timeoutId = null;
+        }
+        _safeStopAndDisconnectSourceNode(data.sourceNode);
+        data.sourceNode = null;
+    }
+    _ongoingLongSfxDataDict.clear();
+}
+function _ensureDesiredBgmPlaying(): void {
+    if ((!_isAudioRunning()) || (_desiredBgmCode === Sounds_Constants.BgmSfxCode.None)) {
+        return;
+    }
+    if ((_playingBgmCode !== _desiredBgmCode) || (_bgmSourceNode == null) || _desiredBgmForceRestart) {
+        const targetCode        = _desiredBgmCode;
+        _desiredBgmForceRestart = false;
+        _setPlayingBgmCode(targetCode);
+        void _playBgmForNormal(targetCode);
+    }
+}
 function _syncPlaybackStore(): void {
-    const isUnlocked = _isAudioUnlocked();
+    const isUnlocked = _isAudioRunning();
     _playbackStore.update((prev) => {
         if (
             (prev.isInitialized === _isInitialized)
@@ -255,16 +277,9 @@ export async function unlockFromUserGesture(): Promise<boolean> {
         }
     }
 
-    const isUnlocked = (_audioContext != null) && (_audioContext.state === "running");
+    const isUnlocked = _isAudioRunning();
     _syncPlaybackStore();
-    if (isUnlocked && (_desiredBgmCode !== Sounds_Constants.BgmSfxCode.None)) {
-        if ((_playingBgmCode !== _desiredBgmCode) || (_bgmSourceNode == null) || _desiredBgmForceRestart) {
-            const targetCode        = _desiredBgmCode;
-            _desiredBgmForceRestart = false;
-            _setPlayingBgmCode(targetCode);
-            void _playBgmForNormal(targetCode);
-        }
-    }
+    _ensureDesiredBgmPlaying();
 
     return isUnlocked;
 }
@@ -276,19 +291,32 @@ export function resume(): void {
         return;
     }
 
+    const onResumeSettled = (): void => {
+        if (_audioContext !== ctx) {
+            return;
+        }
+        _syncPlaybackStore();
+        _ensureDesiredBgmPlaying();
+    };
+
     try {
         const result: unknown = ctx.resume();
         if ((result != null) && (typeof (result as PromiseLike<unknown>).then === "function")) {
             void (result as PromiseLike<unknown>).then(
-                () => _syncPlaybackStore(),
-                () => _syncPlaybackStore(),
+                onResumeSettled,
+                () => {
+                    if (_audioContext === ctx) {
+                        _syncPlaybackStore();
+                    }
+                },
             );
             return;
         }
     } catch {
-        // Ignore resume errors.
+        _syncPlaybackStore();
+        return;
     }
-    _syncPlaybackStore();
+    onResumeSettled();
 }
 export function pause(): void {
     const ctx = _audioContext;
@@ -297,8 +325,16 @@ export function pause(): void {
             const result: unknown = ctx.suspend();
             if ((result != null) && (typeof (result as PromiseLike<unknown>).then === "function")) {
                 void (result as PromiseLike<unknown>).then(
-                    () => _syncPlaybackStore(),
-                    () => _syncPlaybackStore(),
+                    () => {
+                        if (_audioContext === ctx) {
+                            _syncPlaybackStore();
+                        }
+                    },
+                    () => {
+                        if (_audioContext === ctx) {
+                            _syncPlaybackStore();
+                        }
+                    },
                 );
             } else {
                 _syncPlaybackStore();
@@ -310,6 +346,7 @@ export function pause(): void {
         _syncPlaybackStore();
     }
     _stopAllShortSfx();
+    _stopAndClearOngoingLongSfx();
 }
 
 export function playCoBgmWithWar({ war, force, coBgmCodeArrayFromUserSettings }: {
@@ -344,9 +381,15 @@ export function playCoBgmWithWar({ war, force, coBgmCodeArrayFromUserSettings }:
         ? null
         : coBgmCodeArrayFromUserSettings ?? gameConfig.getCoCategoryCfg(coCategoryId)?.getBgmCodeArray()) ?? [];
     switch (player.getCoUsingSkillType()) {
-        case CoSkills_Constants.SkillTypeId.Power        : playBgm(bgmCodeArray[1] ?? Sounds_Constants.BgmSfxCode.CoPower); return;
-        case CoSkills_Constants.SkillTypeId.SuperPower   : playBgm(bgmCodeArray[2] ?? Sounds_Constants.BgmSfxCode.CoPower); return;
-        default                         : playBgm(bgmCodeArray[0] ?? Sounds_Constants.BgmSfxCode.CoEmpty); return;
+        case CoSkills_Constants.SkillTypeId.Power:
+            playBgm(bgmCodeArray[1] ?? Sounds_Constants.BgmSfxCode.CoPower);
+            return;
+        case CoSkills_Constants.SkillTypeId.SuperPower:
+            playBgm(bgmCodeArray[2] ?? Sounds_Constants.BgmSfxCode.CoPower);
+            return;
+        default:
+            playBgm(bgmCodeArray[0] ?? Sounds_Constants.BgmSfxCode.CoEmpty);
+            return;
     }
 }
 
@@ -484,7 +527,7 @@ export function playBgm(bgmCode: number, forcePlayFromBeginning = false): void {
     }
 
     _desiredBgmForceRestart = _desiredBgmForceRestart || forcePlayFromBeginning;
-    if ((!_isInitialized) || (_audioContext == null) || (_audioContext.state !== "running")) {
+    if ((!_isInitialized) || (!_isAudioRunning())) {
         _syncPlaybackStore();
         return;
     }
@@ -502,8 +545,11 @@ async function _playBgmForNormal(bgmCode: number): Promise<void> {
     const cacheDict     = _bgmBufferCache;
     const cachedBuffer  = cacheDict.get(bgmCode);
     if (cachedBuffer) {
-        _doPlayBgmForNormal(cachedBuffer, bgmCfg);
+        if (_isAudioRunning() && (bgmCode === getPlayingBgmCode())) {
+            _doPlayBgmForNormal(cachedBuffer, bgmCfg);
+        }
     } else {
+        const ctx       = _audioContext;
         const filename  = bgmCfg.filename;
         let audioBuffer : AudioBuffer;
         try {
@@ -513,14 +559,16 @@ async function _playBgmForNormal(bgmCode: number): Promise<void> {
             return;
         }
 
-        cacheDict.set(bgmCode, audioBuffer);
-        if (bgmCode === getPlayingBgmCode()) {
+        if (_audioContext === ctx) {
+            cacheDict.set(bgmCode, audioBuffer);
+        }
+        if (_isAudioRunning() && (bgmCode === getPlayingBgmCode())) {
             _doPlayBgmForNormal(audioBuffer, bgmCfg);
         }
     }
 }
 function _doPlayBgmForNormal(buffer: AudioBuffer, params: Sounds_Types.BgmSfxCfg): void {
-    if ((!buffer) || (_audioContext == null) || (_bgmGain == null)) {
+    if ((!buffer) || (_audioContext == null) || (!_isAudioRunning()) || (_bgmGain == null)) {
         return;
     }
 
@@ -607,7 +655,7 @@ function _updateShortEffectVolume(): void {
 
 /** 技能或按钮的点击音效，可以同时播放多个 */
 export async function playShortSfx(shortSfxCode: Sounds_Constants.ShortSfxCode): Promise<void> {
-    if ((!_isInitialized) || (_audioContext == null)) {
+    if ((!_isInitialized) || (!_isAudioRunning())) {
         return;
     }
 
@@ -621,6 +669,7 @@ export async function playShortSfx(shortSfxCode: Sounds_Constants.ShortSfxCode):
     if (cachedBuffer) {
         _doPlayShortSfx(cachedBuffer);
     } else {
+        const ctx           = _audioContext;
         const path          = getResourcePath(params.name, Sounds_Constants.SoundTypeId.Sfx);
         const currentTime   = Date.now();
         let audioBuffer     : AudioBuffer;
@@ -631,7 +680,12 @@ export async function playShortSfx(shortSfxCode: Sounds_Constants.ShortSfxCode):
             return;
         }
 
-        cacheDict.set(shortSfxCode, audioBuffer);
+        if (_audioContext === ctx) {
+            cacheDict.set(shortSfxCode, audioBuffer);
+        }
+        if (!_isAudioRunning()) {
+            return;
+        }
         if (Date.now() - currentTime > 200) {
             Logger.log(`SoundManager.playShortSfx() spent too much time on loading.`);
             return;
@@ -641,7 +695,7 @@ export async function playShortSfx(shortSfxCode: Sounds_Constants.ShortSfxCode):
     }
 }
 function _doPlayShortSfx(buffer: AudioBuffer): void {
-    if ((!buffer) || (_audioContext == null) || (_shortSfxGain == null)) {
+    if ((!buffer) || (_audioContext == null) || (!_isAudioRunning()) || (_shortSfxGain == null)) {
         return;
     }
 
@@ -685,10 +739,14 @@ function _stopAllShortSfx(): void {
 // 长音效
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 export async function playLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<void> {
-    addToQueueForLongSfx(cfg, () => doPlayLongSfxForMoveUnit(cfg));
+    try {
+        await addToQueueForLongSfx(cfg, () => doPlayLongSfxForMoveUnit(cfg));
+    } catch (error) {
+        Logger.warn(`SoundManager.playLongSfxForMoveUnit() failed:`, error);
+    }
 }
 async function doPlayLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<void> {
-    if ((_longSfxMainGain == null) || (_audioContext == null)) {
+    if ((_longSfxMainGain == null) || (_audioContext == null) || (!_isAudioRunning())) {
         return;
     }
 
@@ -696,7 +754,7 @@ async function doPlayLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<vo
     if (ongoingData == null) {
         const currentTime   = Date.now();
         const buffer        = await getLongSfxBuffer(cfg);
-        if ((buffer == null) || (_audioContext == null) || (_longSfxMainGain == null)) {
+        if ((buffer == null) || (_audioContext == null) || (_longSfxMainGain == null) || (!_isAudioRunning())) {
             return;
         }
 
@@ -742,7 +800,7 @@ function createLongSfxSourceNode(buffer: AudioBuffer, gainNode: GainNode, params
     sourceNode.loop         = true;
     sourceNode.connect(gainNode);
 
-    if (needStart) {
+    if (needStart && _isAudioRunning()) {
         sourceNode.start();
     }
 
@@ -756,6 +814,7 @@ async function getLongSfxBuffer(cfg: Sounds_Types.BgmSfxCfg): Promise<AudioBuffe
         return existingBuffer;
     }
 
+    const ctx       = _audioContext;
     const path      = getResourcePath(cfg.filename, Sounds_Constants.SoundTypeId.Sfx);
     let audioBuffer : AudioBuffer;
     try {
@@ -765,12 +824,16 @@ async function getLongSfxBuffer(cfg: Sounds_Types.BgmSfxCfg): Promise<AudioBuffe
         return null;
     }
 
-    cache.set(longSfxCode, audioBuffer);
+    if (_audioContext === ctx) {
+        cache.set(longSfxCode, audioBuffer);
+    }
     return audioBuffer;
 }
 
 export function fadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): void {
-    addToQueueForLongSfx(cfg, () => doFadeoutLongSfxForMoveUnit(cfg));
+    void addToQueueForLongSfx(cfg, () => doFadeoutLongSfxForMoveUnit(cfg)).catch((error) => {
+        Logger.warn(`SoundManager.fadeoutLongSfxForMoveUnit() failed:`, error);
+    });
 }
 async function doFadeoutLongSfxForMoveUnit(cfg: Sounds_Types.BgmSfxCfg): Promise<void> {
     const data = _ongoingLongSfxDataDict.get(cfg);
@@ -811,25 +874,25 @@ function _updateLongEffectVolume(): void {
 }
 
 function addToQueueForLongSfx<T>(cfg: Sounds_Types.BgmSfxCfg, rawFunc: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve) => {
+    return new Promise<T>((resolve, reject) => {
         const func = async (): Promise<void> => {
             const funcList = _queueDictForLongSfx.get(cfg);
-            if (!funcList) {
-                throw Helpers_Misc.newError(`SoundManager.addToQueueForLongSfx() exception queueing 1!!`);
-            } else {
-                if (funcList[0] !== func) {
-                    throw Helpers_Misc.newError(`SoundManager.addToQueueForLongSfx() exception queueing 2!!`);
-                } else {
-                    const result = await rawFunc();
-                    if (funcList.shift() !== func) {
-                        throw Helpers_Misc.newError(`SoundManager.addToQueueForLongSfx() exception queueing 3!!`);
-                    }
-                    resolve(result);
-
-                    if (funcList.length) {
-                        funcList[0]();
+            if ((!funcList) || (funcList[0] !== func)) {
+                reject(Helpers_Misc.newError(`SoundManager.addToQueueForLongSfx() invalid queue state.`));
+                return;
+            }
+            try {
+                resolve(await rawFunc());
+            } catch (error) {
+                reject(error);
+            } finally {
+                const activeQueue = _queueDictForLongSfx.get(cfg);
+                if ((activeQueue != null) && (activeQueue[0] === func)) {
+                    activeQueue.shift();
+                    if (activeQueue.length > 0) {
+                        void activeQueue[0]();
                     } else {
-                        // _queueDict.delete(config);
+                        _queueDictForLongSfx.delete(cfg);
                     }
                 }
             }
@@ -838,10 +901,12 @@ function addToQueueForLongSfx<T>(cfg: Sounds_Types.BgmSfxCfg, rawFunc: () => Pro
         const currQueue = _queueDictForLongSfx.get(cfg);
         if (currQueue) {
             currQueue.push(func);
-            (currQueue.length === 1) && (func());
+            if (currQueue.length === 1) {
+                void func();
+            }
         } else {
             _queueDictForLongSfx.set(cfg, [func]);
-            func();
+            void func();
         }
     });
 }
@@ -854,20 +919,13 @@ export function dispose(): void {
     _disposeAllSfx();
 }
 export function resetForTest(): void {
+    const oldCtx = _audioContext;
+
     _stopBgm();
     _bgmBufferCache.clear();
     _shortSfxBufferCache.clear();
     _longSfxBufferCache.clear();
-
-    for (const data of _ongoingLongSfxDataDict.values()) {
-        if (data.timeoutId != null) {
-            globalThis.clearTimeout(data.timeoutId);
-            data.timeoutId = null;
-        }
-        _safeStopAndDisconnectSourceNode(data.sourceNode);
-        data.sourceNode = null;
-    }
-    _ongoingLongSfxDataDict.clear();
+    _stopAndClearOngoingLongSfx();
     _queueDictForLongSfx.clear();
 
     _removeNotifyListeners?.();
@@ -891,6 +949,20 @@ export function resetForTest(): void {
     _effectMute               = DEFAULT_MUTE;
     _effectVolume             = DEFAULT_VOLUME;
     _playbackStore.reset(true);
+
+    if ((oldCtx != null) && (typeof (oldCtx as { close?: unknown }).close === "function")) {
+        try {
+            const closeResult: unknown = (oldCtx as { close: () => unknown }).close();
+            if ((closeResult != null) && (typeof (closeResult as PromiseLike<unknown>).then === "function")) {
+                void (closeResult as PromiseLike<unknown>).then(
+                    undefined,
+                    () => undefined,
+                );
+            }
+        } catch {
+            // Ignore close errors in test mocks or already-closed contexts.
+        }
+    }
 }
 function _disposeAllBgm(): void {
     _bgmBufferCache.clear();
@@ -899,8 +971,11 @@ function _disposeAllBgm(): void {
 }
 function _disposeAllSfx(): void {
     _shortSfxBufferCache.clear();
+    _longSfxBufferCache.clear();
 
     _stopAllShortSfx();
+    _stopAndClearOngoingLongSfx();
+    _queueDictForLongSfx.clear();
 }
 
 function getResourcePath(musicName: string, soundType: Sounds_Constants.SoundTypeId): string {
