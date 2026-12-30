@@ -171,6 +171,9 @@ function createFakePanelManagerHarness() {
             Boolean,
             Promise,
             require(specifier) {
+                if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                    return { default : "/assets/AllSkins-mock.json" };
+                }
                 assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
                 return internal;
             },
@@ -730,7 +733,10 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
         Stages_StageManager : {
             getLayer : () => ({ addUiChild() {}, removeUiChild() {} }),
         },
-        ResManager             : { getSkin : () => ({}) },
+        ResManager             : {
+            getSkin           : () => ({}),
+            setLegacySkinsUrl : () => {},
+        },
         Ui_Utils_UiSkinHelpers : { loadSkin() {} },
         Logger                 : { warn() {}, error() {} },
         LocalData_Storage      : { getStageScale : () => 100 },
@@ -829,6 +835,9 @@ test("LegacyUiShell wires DomHost, BroadcastPanel exemption, render lease, clean
             Boolean,
             Promise,
             require(specifier) {
+                if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                    return { default : "/assets/AllSkins-mock.json" };
+                }
                 assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
                 return internal;
             },
@@ -956,6 +965,7 @@ test("LegacyUiShell.install({ mode: 'full' }) and uninstallForTest() preserve ex
             subscribe : () => () => {},
         },
         UiBridges_PanelOverrideRegistry : { hasOverride : () => false },
+        ResManager                      : { setLegacySkinsUrl() {} },
     };
 
     let leaseCount = 0;
@@ -992,6 +1002,9 @@ test("LegacyUiShell.install({ mode: 'full' }) and uninstallForTest() preserve ex
             Boolean,
             Promise,
             require(specifier) {
+                if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                    return { default : "/assets/AllSkins-mock.json" };
+                }
                 assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
                 return internal;
             },
@@ -1163,6 +1176,7 @@ test("LegacyUiShell.runWithLegacyClipboardGesture handles touched, override, con
             armLegacyTransparentTouchLayer    : () => events.push(["arm"]),
             disarmLegacyTransparentTouchLayer : () => events.push(["disarm"]),
         },
+        ResManager : { setLegacySkinsUrl() {} },
     };
 
     const compiled = ts.transpileModule(
@@ -1176,6 +1190,9 @@ test("LegacyUiShell.runWithLegacyClipboardGesture handles touched, override, con
         Object,
         Promise,
         require(specifier) {
+            if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                return { default : "/assets/AllSkins-mock.json" };
+            }
             assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
             return internal;
         },

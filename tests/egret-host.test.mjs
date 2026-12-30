@@ -1819,3 +1819,100 @@ test('real WebGLRenderContext -> EgretHost -> CanvasSurfaceBridge -> DomHost end
     frameScheduler.resetForTest()
   }
 })
+
+test('ResManager.VersionController serves injected legacy skins URL, errors when missing, resets cleanly, and auto-registers from LegacyUiShell', async () => {
+  const errorLogs = []
+  const load = await loadBoardInternalModules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: {
+        ...console,
+        error: (...args) => errorLogs.push(args),
+      },
+    },
+  })
+  const resManager = await load(path.join(srcDir, 'ResManager.ts'))
+
+  let registeredVcs = null
+  resManager.setRuntimeAdapterForTest({
+    registerVersionController: vcs => {
+      registeredVcs = vcs
+    },
+    loadConfig: async () => {},
+  })
+
+  try {
+    assert.equal(resManager.getLegacySkinsUrl(), null)
+    await resManager.ensureConfigLoaded()
+    assert.ok(registeredVcs != null, 'Expected VersionController to be registered')
+
+    // When unregistered, must log an error and return "" (never fall back to Core AssetLoader).
+    assert.equal(registeredVcs.getVirtualUrl('resource/AllSkins.json'), '')
+    assert.equal(registeredVcs.getVirtualUrl('/resource/AllSkins.json'), '')
+    assert.equal(errorLogs.length, 2)
+    assert.match(String(errorLogs[0][0]), /legacy skins URL is not registered/i)
+
+    // Non-empty string registers and resolves both leading-slash and bare paths.
+    resManager.setLegacySkinsUrl('/assets/AllSkins-abc.json')
+    assert.equal(resManager.getLegacySkinsUrl(), '/assets/AllSkins-abc.json')
+    assert.equal(registeredVcs.getVirtualUrl('resource/AllSkins.json'), '/assets/AllSkins-abc.json')
+    assert.equal(registeredVcs.getVirtualUrl('/resource/AllSkins.json'), '/assets/AllSkins-abc.json')
+
+    // Empty string and null clear the registered URL.
+    resManager.setLegacySkinsUrl('')
+    assert.equal(resManager.getLegacySkinsUrl(), null)
+    resManager.setLegacySkinsUrl('/assets/AllSkins-def.json')
+    assert.equal(resManager.getLegacySkinsUrl(), '/assets/AllSkins-def.json')
+    resManager.setLegacySkinsUrl(null)
+    assert.equal(resManager.getLegacySkinsUrl(), null)
+
+    // resetForTest clears the registered URL.
+    resManager.setLegacySkinsUrl('/assets/AllSkins-reset.json')
+    resManager.resetForTest()
+    assert.equal(resManager.getLegacySkinsUrl(), null)
+  } finally {
+    resManager.resetForTest()
+  }
+
+  // Loading internalLegacy.ts automatically registers the real AllSkins.json URL into ResManager.
+  const { loadLegacyInternalModules } = await import('./helpers/load-modules.mjs')
+  const loadLegacy = await loadLegacyInternalModules({
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Legacy',
+    },
+  })
+  const legacyResManager = await loadLegacy(path.join(srcDir, 'ResManager.ts'))
+  const legacyUiShell = await loadLegacy(path.join(srcDir, 'uiBridges', 'LegacyUiShell.ts'))
+  const legacyEgretHost = await loadLegacy(path.join(srcDir, 'stages', 'EgretHost.ts'))
+  const legacyDomHost = await loadLegacy(path.join(srcDir, 'stages', 'DomHost.ts'))
+  try {
+    const initialUrl = legacyResManager.getLegacySkinsUrl()
+    assert.equal(typeof initialUrl, 'string')
+    assert.match(initialUrl, /AllSkins\.json$/)
+
+    // Re-registers after ResManager.resetForTest() on install().
+    legacyResManager.resetForTest()
+    assert.equal(legacyResManager.getLegacySkinsUrl(), null)
+    legacyDomHost.setRuntimeAdapterForTest({
+      getEgretContainer: () => null,
+    })
+    legacyUiShell.install({ mode: 'hybrid', installDomHost: false })
+    assert.equal(legacyResManager.getLegacySkinsUrl(), initialUrl)
+
+    // Re-registers after ResManager.resetForTest() on openPanelById().
+    legacyUiShell.uninstallForTest()
+    legacyResManager.resetForTest()
+    assert.equal(legacyResManager.getLegacySkinsUrl(), null)
+    assert.equal(await legacyUiShell.openPanelById('DoesNotExist', undefined), false)
+    assert.equal(legacyResManager.getLegacySkinsUrl(), initialUrl)
+  } finally {
+    legacyUiShell.uninstallForTest()
+    legacyDomHost.resetForTest()
+    legacyEgretHost.resetForTest()
+    legacyResManager.resetForTest()
+  }
+})

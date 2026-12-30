@@ -42,6 +42,7 @@ function _resolveBoardSubkey(key: string): Egret_Res.DynamicSubkeyResolution | n
 
 let _runtimeAdapter                : ResManagerRuntimeAdapter = _defaultRuntimeAdapter;
 let _resetGeneration               = 0;
+let _legacySkinsUrl                : string | null = null;
 let _isVersionControllerRegistered = false;
 let _isConfigLoaded                = false;
 let _isLegacySkinsLoaded           = false;
@@ -197,6 +198,14 @@ export function getSkin(alias: string): Ui_Types_UiSkin.UiSkin | undefined {
     return _skinDict.get(alias);
 }
 
+export function setLegacySkinsUrl(url: string | null): void {
+    _legacySkinsUrl = ((typeof url === "string") && (url.length > 0)) ? url : null;
+}
+
+export function getLegacySkinsUrl(): string | null {
+    return _legacySkinsUrl;
+}
+
 export function setRuntimeAdapterForTest(adapter: Partial<ResManagerRuntimeAdapter> | null): void {
     _runtimeAdapter = adapter ? { ..._defaultRuntimeAdapter, ...adapter } : _defaultRuntimeAdapter;
 }
@@ -205,6 +214,7 @@ export function resetForTest(): void {
     const previousAdapter = _runtimeAdapter;
     ++_resetGeneration;
     _runtimeAdapter                = _defaultRuntimeAdapter;
+    _legacySkinsUrl                = null;
     _isVersionControllerRegistered = false;
     _isConfigLoaded                = false;
     _isLegacySkinsLoaded           = false;
@@ -222,6 +232,14 @@ class VersionController implements Egret_Res.IVersionController {
     }
 
     public getVirtualUrl(url: string): string {
+        const normalized = url.replace(/^\/+/, "");
+        if (normalized === ALL_SKINS_FILENAME) {
+            if (_legacySkinsUrl != null) {
+                return _legacySkinsUrl;
+            }
+            Logger.error(`ResManager.VersionController: legacy skins URL is not registered for ${ALL_SKINS_FILENAME}`);
+            return "";
+        }
         return Helpers_AssetLoader.getAssetUrl(url);
     }
 }

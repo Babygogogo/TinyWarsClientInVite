@@ -12,6 +12,7 @@ import {
     Lang_Utils,
     LocalData_Storage,
     Logger,
+    ResManager,
     Stages_BoardHost,
     Stages_DomHost,
     Stages_EgretHost,
@@ -22,6 +23,13 @@ import {
     UiBridges_LegacyUiBridgeAdapter,
     UiBridges_PanelOverrideRegistry,
 } from "../internalLegacy.ts";
+import allSkinsUrl from "../assets/resource/AllSkins.json?url&no-inline";
+
+function _registerLegacySkinsUrl(): void {
+    ResManager.setLegacySkinsUrl(allSkinsUrl);
+}
+
+_registerLegacySkinsUrl();
 
 export type LegacyShellMode = UiBridges_LegacyRuntime.LegacyShellMode;
 export type LegacyShellInstallOptions = UiBridges_LegacyRuntime.LegacyShellInstallOptions;
@@ -108,6 +116,7 @@ function _syncHybridRuntimeState(activeLegacyPanelCount: number): void {
 }
 
 export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOptions): void {
+    _registerLegacySkinsUrl();
     if (_isInstalled) {
         return;
     }
@@ -227,6 +236,7 @@ export function uninstallForTest(): void {
 export async function ensureLegacyEmbeddedReady(
     options?: Omit<UiBridges_LegacyRuntime.LegacyShellInstallOptions, "mode">,
 ): Promise<void> {
+    _registerLegacySkinsUrl();
     install({
         ...options,
         mode : "hybrid",
@@ -248,6 +258,7 @@ function _getPanelConfigById(panelId: string): AnyPanelConfig | null {
 }
 
 export async function openPanelById(panelId: string, openData: unknown): Promise<boolean> {
+    _registerLegacySkinsUrl();
     const config = _getPanelConfigById(panelId);
     if (config == null) {
         Logger.warn(`LegacyUiShell.openPanelById() unknown panelId: ${panelId}`);
@@ -348,6 +359,7 @@ export async function loadLegacyMainResourcesWithRetry(): Promise<boolean> {
 }
 
 export async function startLegacyApp(): Promise<void> {
+    _registerLegacySkinsUrl();
     install({ mode : "full" });
 
     let didInitialLegacyUiFail = false;

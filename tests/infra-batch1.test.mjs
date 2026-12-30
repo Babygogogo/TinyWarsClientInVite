@@ -441,12 +441,14 @@ test('Helpers_AssetLoader excludes bundled config bins via negative glob, resolv
   assert.deepEqual(Array.from(globCalls[0].patterns), [
     '../assets/**/*.*',
     '!../assets/resource/config/*.bin',
+    '!../assets/resource/AllSkins.json',
   ])
   assert.deepEqual({ ...globCalls[0].opts }, {
     query: '?url',
     eager: true,
   })
   assert.equal(mod.namespace.getAssetUrl('resource/config/FullConfigB0000000.bin'), '')
+  assert.equal(mod.namespace.getAssetUrl('resource/AllSkins.json'), '')
   assert.equal(mod.namespace.getAssetUrl('resource/assets/ui/sample.png'), '/assets/sample-hash.png')
   assert.equal(mod.namespace.getAssetUrl('/resource/assets/sound/effect/attack.m4a'), '/assets/attack-hash.m4a')
 

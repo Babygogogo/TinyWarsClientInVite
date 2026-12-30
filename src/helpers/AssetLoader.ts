@@ -4,6 +4,7 @@ const _modules = import.meta.glob<{ default: string }>(
     [
         "../assets/**/*.*",
         "!../assets/resource/config/*.bin",
+        "!../assets/resource/AllSkins.json",
     ],
     {
         query : "?url",

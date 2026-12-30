@@ -1816,6 +1816,9 @@ function createLegacyShellHarness(overrides = {}) {
     LocalData_Storage: {
       getStageScale: () => overrides.stageScale ?? 1.5,
     },
+    ResManager: {
+      setLegacySkinsUrl: () => {},
+    },
     Logger: {
       warn: (...args) => loggerWarnings.push(args),
       error: (...args) => consoleErrors.push(args),
@@ -1856,6 +1859,9 @@ function createLegacyShellHarness(overrides = {}) {
       warn: (...args) => loggerWarnings.push(args),
     },
     require(specifier) {
+      if (specifier === '../assets/resource/AllSkins.json?url&no-inline') {
+        return { default: '/assets/AllSkins-mock.json' }
+      }
       assert.match(specifier, /\/internalLegacy(?:\.ts)?$/)
       return internal
     },

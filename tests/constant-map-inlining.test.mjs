@@ -79,6 +79,18 @@ test("loadConstantMapsFromSources parses all 3 generated sources and rejects mal
         "internal.ts",
         "internalBoard.ts",
         "internalLegacy.ts",
+    ]) {
+        assert.equal(
+            registry.barrelPaths.has(normalizeForSet(path.join(srcDir, rel))),
+            true,
+            `Expected ${rel} in barrelPaths`,
+        );
+    }
+
+    for (const rel of [
+        "internal.ts",
+        "internalBoard.ts",
+        "internalLegacy.ts",
         "utils/ServerErrorCode.ts",
         "utils/ClientErrorCode.ts",
         "lang/TextType.ts",
@@ -247,6 +259,130 @@ test("transformConstantMapReferences rejects dynamic access, escaped references,
         assert.equal(violation.line, testCase.line, testCase.name);
         assert.ok(violation.column >= 1, `${testCase.name}: expected positive column`);
         assert.equal(violation.snippet, testCase.snippet, testCase.name);
+    }
+});
+
+test("transformConstantMapReferences blocks aliased, namespace-barrel, and direct constant-source imports while allowing type-only forms", () => {
+    const registry = loadConstantMapsFromSources(srcDir);
+    const dummyNestedFile = path.join(srcDir, "react", "__synthetic_import_guard__.ts");
+
+    const forbiddenCases = [
+        {
+            name : "aliased Lang_TextType import",
+            code : `import { Lang_TextType as T } from "../internal.ts";\nexport const v = T;`,
+        },
+        {
+            name : "aliased Utils_ServerErrorCode import",
+            code : `import { Utils_ServerErrorCode as S } from "../internal.ts";\nexport const v = S;`,
+        },
+        {
+            name : "aliased Utils_ClientErrorCode import",
+            code : `import { Utils_ClientErrorCode as C } from "../internal.ts";\nexport const v = C;`,
+        },
+        {
+            name : "aliased barrel re-export",
+            code : `export { Lang_TextType as T } from "../internal.ts";`,
+        },
+        {
+            name : "namespace import from internal.ts",
+            code : `import * as Internal from "../internal.ts";\nexport const v = Internal;`,
+        },
+        {
+            name : "namespace import from internalBoard.ts",
+            code : `import * as Board from "../internalBoard.ts";\nexport const v = Board;`,
+        },
+        {
+            name : "namespace import from internalLegacy.ts",
+            code : `import * as Legacy from "../internalLegacy.ts";\nexport const v = Legacy;`,
+        },
+        {
+            name : "direct named import of TextType.ts",
+            code : `import { TextType } from "../lang/TextType.ts";\nexport const v = TextType.A0000;`,
+        },
+        {
+            name : "direct named import of ServerErrorCode.ts",
+            code : `import { ServerErrorCode } from "../utils/ServerErrorCode.ts";\nexport const v = ServerErrorCode.NoError;`,
+        },
+        {
+            name : "direct namespace import of ClientErrorCode.ts",
+            code : `import * as C from "../utils/ClientErrorCode.ts";\nexport const v = C.ClientErrorCode.NoError;`,
+        },
+        {
+            name : "direct side-effect import of TextType.ts",
+            code : `import "../lang/TextType.ts";`,
+        },
+        {
+            name : "direct extensionless import of TextType",
+            code : `import { TextType } from "../lang/TextType";\nexport const v = TextType.A0000;`,
+        },
+        {
+            name : "direct named re-export of TextType.ts",
+            code : `export { TextType } from "../lang/TextType.ts";`,
+        },
+        {
+            name : "direct star re-export of ServerErrorCode.ts",
+            code : `export * from "../utils/ServerErrorCode.ts";`,
+        },
+        {
+            name : "dynamic import of TextType.ts",
+            code : `export const load = () => import("../lang/TextType.ts");`,
+        },
+        {
+            name : "dynamic import of ServerErrorCode.ts",
+            code : `export const load = () => import("../utils/ServerErrorCode.ts");`,
+        },
+    ];
+
+    for (const testCase of forbiddenCases) {
+        const result = transformConstantMapReferences(dummyNestedFile, testCase.code, registry);
+        assert.ok(
+            result.violations.some(v => v.kind === "forbiddenImport"),
+            `${testCase.name}: expected a forbiddenImport violation, got ${JSON.stringify(result.violations)}`,
+        );
+    }
+
+    const allowedCases = [
+        {
+            name : "import type from TextType.ts",
+            code : `import type { TextType } from "../lang/TextType.ts";\nexport type T = TextType;`,
+        },
+        {
+            name : "inline type import from TextType.ts",
+            code : `import { type TextType } from "../lang/TextType.ts";\nexport type T = TextType;`,
+        },
+        {
+            name : "aliased inline type import from internal.ts",
+            code : `import { type Lang_TextType as LT } from "../internal.ts";\nexport type T = LT.TextType;`,
+        },
+        {
+            name : "type-only namespace import from internal.ts",
+            code : `import type * as Internal from "../internal.ts";\nexport type T = Internal.Lang_TextType.TextType;`,
+        },
+        {
+            name : "export type from TextType.ts",
+            code : `export type { TextType } from "../lang/TextType.ts";`,
+        },
+        {
+            name : "inline type export from TextType.ts",
+            code : `export { type TextType } from "../lang/TextType.ts";`,
+        },
+        {
+            name : "aliased inline type re-export from internal.ts",
+            code : `export { type Lang_TextType as LT } from "../internal.ts";`,
+        },
+        {
+            name : "type import query on TextType.ts",
+            code : `type M = typeof import("../lang/TextType.ts").TextType;\nexport type { M };`,
+        },
+    ];
+
+    for (const testCase of allowedCases) {
+        const result = transformConstantMapReferences(dummyNestedFile, testCase.code, registry);
+        assert.deepEqual(
+            result.violations,
+            [],
+            `${testCase.name}: expected 0 violations, got ${JSON.stringify(result.violations)}`,
+        );
     }
 });
 

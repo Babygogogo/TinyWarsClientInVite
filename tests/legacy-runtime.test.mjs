@@ -310,7 +310,10 @@ function createLegacyShellModeHarness(options = {}) {
                 return snapshot != null;
             },
         },
-        ResManager             : { getSkin : () => ({}) },
+        ResManager : {
+            getSkin           : () => ({}),
+            setLegacySkinsUrl : () => {},
+        },
         Ui_Utils_UiSkinHelpers : { loadSkin : () => {} },
         Logger                 : {
             warn  : () => {},
@@ -514,6 +517,9 @@ function createLegacyShellModeHarness(options = {}) {
         Object  : Object,
         Promise : Promise,
         require : (specifier) => {
+            if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                return { default : "/assets/AllSkins-mock.json" };
+            }
             assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
             return internal;
         },
@@ -1276,6 +1282,9 @@ test("LegacyUiShell.openPanelById/closePanelById/checkIsPanelOpenById handle boo
             warn  : (msg) => events.push(["warn", msg]),
             error : () => {},
         },
+        ResManager : {
+            setLegacySkinsUrl : () => {},
+        },
     };
 
     const compiled = ts.transpileModule(
@@ -1294,6 +1303,9 @@ test("LegacyUiShell.openPanelById/closePanelById/checkIsPanelOpenById handle boo
         Object  : Object,
         Promise : Promise,
         require : (specifier) => {
+            if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                return { default : "/assets/AllSkins-mock.json" };
+            }
             assert.match(specifier, /\/internalLegacy(?:\.ts)?$/);
             return internal;
         },

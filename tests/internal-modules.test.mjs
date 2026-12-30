@@ -674,12 +674,23 @@ test("Production dist index and core preload graph never preload board or legacy
     const assetEntries = readdirSync(distAssetsDir);
     const coreChunks = assetEntries.filter(name => /^core-.*\.js$/.test(name));
     const boardChunks = assetEntries.filter(name => /^board-.*\.js$/.test(name));
+    const legacyChunks = assetEntries.filter(name => /^legacy-.*\.js$/.test(name));
+    const allSkinsAssets = assetEntries.filter(name => /^AllSkins-.*\.json$/.test(name));
     assert.ok(coreChunks.length >= 1, "Expected dist/assets/core-*.js");
     assert.ok(boardChunks.length >= 1, "Expected dist/assets/board-*.js");
+    assert.ok(legacyChunks.length >= 1, "Expected dist/assets/legacy-*.js");
+    assert.equal(allSkinsAssets.length, 1, `Expected exactly 1 dist/assets/AllSkins-*.json, found: ${allSkinsAssets.join(", ")}`);
+    const allSkinsAssetName = allSkinsAssets[0];
 
     for (const chunkName of coreChunks) {
         const chunkPath = path.join(distAssetsDir, chunkName);
-        const chunkSource = ts.createSourceFile(chunkPath, readFileSync(chunkPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        const chunkCode = readFileSync(chunkPath, "utf8");
+        assert.equal(
+            chunkCode.includes("AllSkins"),
+            false,
+            `${chunkName} must not contain any AllSkins reference`,
+        );
+        const chunkSource = ts.createSourceFile(chunkPath, chunkCode, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
         for (const stmt of chunkSource.statements) {
             if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
                 assert.doesNotMatch(
@@ -693,7 +704,23 @@ test("Production dist index and core preload graph never preload board or legacy
 
     for (const chunkName of boardChunks) {
         const chunkPath = path.join(distAssetsDir, chunkName);
-        const chunkSource = ts.createSourceFile(chunkPath, readFileSync(chunkPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        const chunkCode = readFileSync(chunkPath, "utf8");
+        assert.equal(
+            chunkCode.includes(allSkinsAssetName),
+            false,
+            `${chunkName} must not bundle AllSkins asset URL (${allSkinsAssetName})`,
+        );
+        assert.doesNotMatch(
+            chunkCode,
+            /AllSkins-[^"'`\s]+\.json/,
+            `${chunkName} must not contain hashed AllSkins asset reference`,
+        );
+        assert.equal(
+            chunkCode.includes("../assets/resource/AllSkins.json"),
+            false,
+            `${chunkName} must not contain Core glob key for AllSkins.json`,
+        );
+        const chunkSource = ts.createSourceFile(chunkPath, chunkCode, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
         for (const stmt of chunkSource.statements) {
             if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
                 assert.doesNotMatch(
@@ -704,6 +731,15 @@ test("Production dist index and core preload graph never preload board or legacy
             }
         }
     }
+
+    const legacyRefsAllSkins = legacyChunks.some(chunkName =>
+        readFileSync(path.join(distAssetsDir, chunkName), "utf8").includes(allSkinsAssetName),
+    );
+    assert.equal(
+        legacyRefsAllSkins,
+        true,
+        `Expected at least one dist/assets/legacy-*.js chunk to reference ${allSkinsAssetName}`,
+    );
 });
 
 test("src/react boundary rules exempt files from barrels and enforce Core-only static imports and zero Egret_* references", () => {

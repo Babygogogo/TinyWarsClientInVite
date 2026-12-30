@@ -20,10 +20,15 @@ export type ConstantMapRegistry = Readonly<{
     normalizedSrcDir : string;
     byNamespace      : ReadonlyMap<string, ConstantMapEntry>;
     byPath           : ReadonlyMap<string, ConstantMapEntry>;
+    barrelPaths      : ReadonlySet<string>;
     skippedPaths     : ReadonlySet<string>;
 }>;
 
-export type ConstantMapViolationKind = "unknownMember" | "dynamicAccess" | "escapedReference";
+export type ConstantMapViolationKind =
+    | "unknownMember"
+    | "dynamicAccess"
+    | "escapedReference"
+    | "forbiddenImport";
 
 export type ConstantMapViolation = Readonly<{
     kind     : ConstantMapViolationKind;
@@ -65,7 +70,7 @@ const BARREL_RELATIVE_PATHS: readonly string[] = Object.freeze([
     "internalLegacy.ts",
 ]);
 
-const FAST_PREFILTER_REGEX = /\b(?:Utils_ServerErrorCode|Utils_ClientErrorCode|Lang_TextType)\b/;
+const FAST_PREFILTER_REGEX = /\b(?:Utils_ServerErrorCode|Utils_ClientErrorCode|Lang_TextType|ServerErrorCode|ClientErrorCode|TextType)\b|import\s*\*\s*as/;
 
 function stripQueryAndHash(id: string): string {
     const queryIndex = id.indexOf("?");
@@ -209,14 +214,86 @@ function parseConstantMapFile(target: ConstantMapTarget, srcDir: string): Consta
     });
 }
 
+function resolveRelativeCandidates(fromFilePath: string, specifier: string): readonly string[] {
+    if (!specifier.startsWith(".")) {
+        return [];
+    }
+    const cleanSpecifier = stripQueryAndHash(specifier);
+    const resolved = path.resolve(path.dirname(fromFilePath), cleanSpecifier);
+    const normalized = normalizePath(resolved);
+    const ext = path.extname(normalized);
+    if (ext === "") {
+        return [normalized, `${normalized}.ts`];
+    }
+    if (ext === ".js") {
+        return [normalized, `${normalized.slice(0, -3)}.ts`];
+    }
+    return [normalized];
+}
+
+function findTargetMapBySpecifier(
+    fromFilePath: string,
+    specifier: string,
+    registry: ConstantMapRegistry,
+): ConstantMapEntry | null {
+    for (const candidate of resolveRelativeCandidates(fromFilePath, specifier)) {
+        const entry = registry.byPath.get(candidate);
+        if (entry != null) {
+            return entry;
+        }
+    }
+    return null;
+}
+
+function isBarrelSpecifier(
+    fromFilePath: string,
+    specifier: string,
+    registry: ConstantMapRegistry,
+): boolean {
+    for (const candidate of resolveRelativeCandidates(fromFilePath, specifier)) {
+        if (registry.barrelPaths.has(candidate)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function isTypeOnlyImportDeclaration(node: ts.ImportDeclaration): boolean {
+    const clause = node.importClause;
+    if (!clause) {
+        return false;
+    }
+    if (clause.isTypeOnly) {
+        return true;
+    }
+    return (clause.name == null)
+        && (clause.namedBindings != null)
+        && ts.isNamedImports(clause.namedBindings)
+        && (clause.namedBindings.elements.length > 0)
+        && clause.namedBindings.elements.every(el => el.isTypeOnly);
+}
+
+function isTypeOnlyExportDeclaration(node: ts.ExportDeclaration): boolean {
+    if (node.isTypeOnly) {
+        return true;
+    }
+    return (node.exportClause != null)
+        && ts.isNamedExports(node.exportClause)
+        && (node.exportClause.elements.length > 0)
+        && node.exportClause.elements.every(el => el.isTypeOnly);
+}
+
 export function loadConstantMapsFromSources(srcDir: string): ConstantMapRegistry {
     const normalizedSrcDir = normalizePath(srcDir);
     const byNamespace = new Map<string, ConstantMapEntry>();
     const byPath = new Map<string, ConstantMapEntry>();
+    const barrelPaths = new Set<string>();
     const skippedPaths = new Set<string>();
 
     for (const barrelRel of BARREL_RELATIVE_PATHS) {
-        skippedPaths.add(normalizePath(path.resolve(srcDir, barrelRel)));
+        const normalizedBarrelPath = normalizePath(path.resolve(srcDir, barrelRel));
+        barrelPaths.add(normalizedBarrelPath);
+        skippedPaths.add(normalizedBarrelPath);
     }
 
     for (const target of TARGET_MAPS) {
@@ -230,6 +307,7 @@ export function loadConstantMapsFromSources(srcDir: string): ConstantMapRegistry
         normalizedSrcDir : normalizedSrcDir,
         byNamespace      : byNamespace,
         byPath           : byPath,
+        barrelPaths      : barrelPaths,
         skippedPaths     : skippedPaths,
     });
 }
@@ -294,8 +372,119 @@ export function transformConstantMapReferences(
     const violations: ConstantMapViolation[] = [];
 
     function visit(node: ts.Node): void {
-        if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) {
+        if (ts.isTypeNode(node)) {
             return;
+        }
+
+        if (ts.isImportDeclaration(node)) {
+            const specifierText = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : null;
+            if (specifierText != null) {
+                const directTarget = findTargetMapBySpecifier(filePath, specifierText, registry);
+                if (directTarget != null) {
+                    if (!isTypeOnlyImportDeclaration(node)) {
+                        violations.push(createViolation(
+                            "forbiddenImport",
+                            filePath,
+                            sourceFile,
+                            node,
+                            `Direct value import of constant map source "${directTarget.target.relativePath}" is forbidden.`,
+                        ));
+                    }
+                    return;
+                }
+                if (
+                    isBarrelSpecifier(filePath, specifierText, registry)
+                    && !node.importClause?.isTypeOnly
+                    && (node.importClause?.namedBindings != null)
+                    && ts.isNamespaceImport(node.importClause.namedBindings)
+                ) {
+                    violations.push(createViolation(
+                        "forbiddenImport",
+                        filePath,
+                        sourceFile,
+                        node,
+                        `Namespace import from barrel "${specifierText}" is forbidden because it bypasses constant-map inlining.`,
+                    ));
+                    return;
+                }
+            }
+            if (
+                !node.importClause?.isTypeOnly
+                && (node.importClause?.namedBindings != null)
+                && ts.isNamedImports(node.importClause.namedBindings)
+            ) {
+                for (const specifier of node.importClause.namedBindings.elements) {
+                    if (!specifier.isTypeOnly && (specifier.propertyName != null) && registry.byNamespace.has(specifier.propertyName.text)) {
+                        violations.push(createViolation(
+                            "forbiddenImport",
+                            filePath,
+                            sourceFile,
+                            specifier,
+                            `Aliased import "${specifier.propertyName.text} as ${specifier.name.text}" is forbidden.`,
+                        ));
+                    }
+                }
+            }
+            return;
+        }
+
+        if (ts.isExportDeclaration(node)) {
+            const specifierText = ((node.moduleSpecifier != null) && ts.isStringLiteral(node.moduleSpecifier))
+                ? node.moduleSpecifier.text
+                : null;
+            if (specifierText != null) {
+                const directTarget = findTargetMapBySpecifier(filePath, specifierText, registry);
+                if (directTarget != null) {
+                    if (!isTypeOnlyExportDeclaration(node)) {
+                        violations.push(createViolation(
+                            "forbiddenImport",
+                            filePath,
+                            sourceFile,
+                            node,
+                            `Direct value re-export of constant map source "${directTarget.target.relativePath}" is forbidden.`,
+                        ));
+                    }
+                    return;
+                }
+                if (
+                    isBarrelSpecifier(filePath, specifierText, registry)
+                    && !node.isTypeOnly
+                    && (node.exportClause != null)
+                    && ts.isNamedExports(node.exportClause)
+                ) {
+                    for (const specifier of node.exportClause.elements) {
+                        if (!specifier.isTypeOnly && (specifier.propertyName != null) && registry.byNamespace.has(specifier.propertyName.text)) {
+                            violations.push(createViolation(
+                                "forbiddenImport",
+                                filePath,
+                                sourceFile,
+                                specifier,
+                                `Aliased re-export "${specifier.propertyName.text} as ${specifier.name.text}" from barrel "${specifierText}" is forbidden.`,
+                            ));
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
+        if (
+            ts.isCallExpression(node)
+            && (node.expression.kind === ts.SyntaxKind.ImportKeyword)
+            && (node.arguments.length > 0)
+            && (ts.isStringLiteral(node.arguments[0]) || ts.isNoSubstitutionTemplateLiteral(node.arguments[0]))
+        ) {
+            const directTarget = findTargetMapBySpecifier(filePath, node.arguments[0].text, registry);
+            if (directTarget != null) {
+                violations.push(createViolation(
+                    "forbiddenImport",
+                    filePath,
+                    sourceFile,
+                    node,
+                    `Dynamic import of constant map source "${directTarget.target.relativePath}" is forbidden.`,
+                ));
+                return;
+            }
         }
 
         // Case 1: 3-segment access <Ns>.<Obj>.<Member>
