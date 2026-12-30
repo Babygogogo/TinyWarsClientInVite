@@ -32,6 +32,9 @@ function createIsolatedAppCore(options = {}) {
   let meEditorStoreInstallCalls = 0
   let meEditorStoreUninstallCalls = 0
   let meEditorStoreResetCalls = 0
+  let meEditorSnapshot = options.initialMeEditorSnapshot ?? { isActive: false, isMapModified: false }
+  let spriteManifestInitCalls = 0
+  let spriteManifestInitImpl = options.spriteManifestInit ?? (async () => true)
   let overlayCoordinatorInstallCalls = 0
   let overlayCoordinatorUninstallCalls = 0
   let overlayCoordinatorResetCalls = 0
@@ -81,6 +84,16 @@ function createIsolatedAppCore(options = {}) {
   let idbHealthUnsubscribeCalls = 0
 
   const rawInternal = {
+    Logger: {
+      warn: (...args) => consoleWarns.push(args),
+    },
+    VisualAssets_SpriteManifest: {
+      ensureInitialized: () => {
+        ++spriteManifestInitCalls
+        events.push('VisualAssets_SpriteManifest.ensureInitialized')
+        return spriteManifestInitImpl()
+      },
+    },
     Helpers_GameFlow: {
       gotoLogin: () => {
         events.push('gotoLogin')
@@ -360,6 +373,7 @@ function createIsolatedAppCore(options = {}) {
       },
     },
     AppSessions_MeEditorStore: {
+      getSnapshot: () => meEditorSnapshot,
       install: () => {
         ++meEditorStoreInstallCalls
         events.push('AppSessions_MeEditorStore.install')
@@ -566,6 +580,7 @@ function createIsolatedAppCore(options = {}) {
     ['UiBridges_AppUiBridge', 'uiBridges/AppUiBridge'],
     ['Urls_Utils', 'urls/Utils'],
     ['AppSessions_ClientErrorReporter', 'appSessions/ClientErrorReporter'],
+    ['AppSessions_UnloadGuard', 'appSessions/UnloadGuard'],
     ['AppSessions_AppCore', 'appSessions/AppCore'],
   ]
   for (const [name, filename] of moduleList) {
@@ -615,6 +630,10 @@ function createIsolatedAppCore(options = {}) {
     getMeEditorStoreInstallCalls() { return meEditorStoreInstallCalls },
     getMeEditorStoreUninstallCalls() { return meEditorStoreUninstallCalls },
     getMeEditorStoreResetCalls() { return meEditorStoreResetCalls },
+    setMeEditorSnapshot(next) { meEditorSnapshot = next },
+    getSpriteManifestInitCalls() { return spriteManifestInitCalls },
+    setSpriteManifestInitImpl(fn) { spriteManifestInitImpl = fn },
+    unloadGuard: rawInternal.AppSessions_UnloadGuard,
     getOverlayCoordinatorInstallCalls() { return overlayCoordinatorInstallCalls },
     getOverlayCoordinatorUninstallCalls() { return overlayCoordinatorUninstallCalls },
     getOverlayCoordinatorResetCalls() { return overlayCoordinatorResetCalls },
@@ -1262,6 +1281,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), true)
     assert.equal(internal.AppSessions_WarInputController.isInstalled(), true)
     assert.equal(internal.AppSessions_CrossTabSync.isInstalled(), true)
+    assert.equal(internal.AppSessions_UnloadGuard.isInstalled(), true)
+    assert.equal(winListeners.get('beforeunload')?.length ?? 0, 1)
     assert.equal(internal.AppSessions_NavigationBackController.getSentinelState(), 'armed')
     assert.equal(typeof trackedGlobals.window.TW_HANDLE_BACK_BUTTON, 'function')
     assert.equal(pushStateCalls.length, 1)
@@ -1296,6 +1317,8 @@ test('AppCore.bootstrap() runs against real internal.ts module graph in headless
     store.resetForTest()
     assert.equal(internal.AppSessions_NavigationBackController.isBrowserBackSentinelInstalled(), false)
     assert.equal(internal.AppSessions_WarInputController.isInstalled(), false)
+    assert.equal(internal.AppSessions_UnloadGuard.isInstalled(), false)
+    assert.equal(winListeners.get('beforeunload')?.length ?? 0, 0)
     assert.equal(winListeners.get('popstate')?.length ?? 0, 0)
     pushStateCalls.length = 0
 
@@ -3025,6 +3048,157 @@ test('AppCore.bootstrap() prefetches HTTP bootstrap in parallel non-blockingly, 
     staleDeferred.resolve({ latestConfigVersion: 'D0000001' })
     await flush()
     assert.equal(env.ensureLoadedVersions.length, 0)
+  }
+})
+
+test('AppCore.bootstrap() prefetches SpriteManifest in parallel non-blockingly and manages UnloadGuard meEditor predicate lifecycle', async () => {
+  const flush = async (count = 10) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  // 1. Default prefetchSpriteManifest runs in parallel before storage finishes; rejection/throw is swallowed.
+  {
+    const storageDeferred = createDeferred()
+    const spriteDeferred = createDeferred()
+    const env = createIsolatedAppCore({
+      storageInit: () => storageDeferred.promise,
+      spriteManifestInit: () => spriteDeferred.promise,
+    })
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    await flush()
+    assert.equal(env.getSpriteManifestInitCalls(), 1)
+    assert.equal(env.events.includes('LocalData_Storage.init:done'), false)
+
+    storageDeferred.resolve()
+    await bootPromise
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    spriteDeferred.resolve(false)
+    await flush()
+    env.core.resetForTest()
+  }
+
+  for (const mode of ['reject', 'throw']) {
+    const env = createIsolatedAppCore({
+      spriteManifestInit: mode === 'reject'
+        ? () => Promise.reject(new Error('manifest reject'))
+        : () => { throw new Error('manifest throw') },
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    await flush()
+    assert.equal(env.getSpriteManifestInitCalls(), 1)
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    env.core.resetForTest()
+  }
+
+  // 2. prefetchSpriteManifest: false skips SpriteManifest.ensureInitialized().
+  {
+    const env = createIsolatedAppCore()
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+      prefetchSpriteManifest: false,
+    })
+    assert.equal(env.getSpriteManifestInitCalls(), 0)
+    env.core.resetForTest()
+  }
+
+  // 3. enableUnloadGuard installs listener & registers "meEditor" checking isActive && isMapModified; double bootstrap replaces cleanly.
+  {
+    let registeredListener = null
+    let addCalls = 0
+    let removeCalls = 0
+    const env = createIsolatedAppCore()
+    env.unloadGuard.setRuntimeAdapterForTest({
+      addBeforeUnloadListener(listener) {
+        ++addCalls
+        registeredListener = listener
+        return () => {
+          ++removeCalls
+          if (registeredListener === listener) {
+            registeredListener = null
+          }
+        }
+      },
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    assert.equal(env.unloadGuard.isInstalled(), true)
+    assert.equal(env.unloadGuard.getRegisteredGuardCount(), 1)
+    assert.equal(addCalls, 1)
+
+    for (const [isActive, isMapModified, expectedDirty] of [
+      [false, false, false],
+      [true, false, false],
+      [false, true, false],
+      [true, true, true],
+    ]) {
+      env.setMeEditorSnapshot({ isActive, isMapModified })
+      assert.equal(env.unloadGuard.hasDirtyGuard(), expectedDirty)
+      let prevented = 0
+      const ev = { preventDefault() { ++prevented } }
+      registeredListener(ev)
+      assert.equal(prevented, expectedDirty ? 1 : 0)
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(ev, 'returnValue'),
+        expectedDirty,
+      )
+    }
+
+    // Double bootstrap without resetForTest replaces cleanly without duplicate error.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    assert.equal(env.unloadGuard.isInstalled(), true)
+    assert.equal(env.unloadGuard.getRegisteredGuardCount(), 1)
+    assert.equal(removeCalls, 1)
+    assert.equal(addCalls, 2)
+
+    // enableUnloadGuard: false cleans up prior installation and skips reinstalling.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+      enableUnloadGuard: false,
+    })
+    assert.equal(env.unloadGuard.isInstalled(), false)
+    assert.equal(env.unloadGuard.getRegisteredGuardCount(), 0)
+    assert.equal(removeCalls, 2)
+
+    // Re-enable then verify resetForTest() symmetrically cleans up.
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      prefetchHttpBootstrap: false,
+    })
+    assert.equal(env.unloadGuard.isInstalled(), true)
+    assert.equal(env.unloadGuard.getRegisteredGuardCount(), 1)
+    env.core.resetForTest()
+    assert.equal(env.unloadGuard.isInstalled(), false)
+    assert.equal(env.unloadGuard.getRegisteredGuardCount(), 0)
+    assert.equal(removeCalls, 3)
   }
 })
 

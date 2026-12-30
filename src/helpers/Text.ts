@@ -1,5 +1,6 @@
 import {
     type AuxiliaryTypes_AuxiliaryTypes,
+    Logger,
 } from "../internal.ts";
 
 export function checkIsCharInRange(char: string, minChar: string, maxChar: string): boolean {
@@ -33,10 +34,14 @@ export function format(...args: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
 
         const placeholderMatch = /^\x25(?:(\d+)\$)?(\+)?(0|'[^$])?(-)?(\d+)?(?:\.(\d+))?([b-fiosuxX])/.exec(f);
         if (placeholderMatch) {
+            const token = placeholderMatch[0];
             const argIndex = placeholderMatch[1] ? Number(placeholderMatch[1]) : i++;
             const rawArg = args[argIndex];
             if (rawArg == null) {
-                throw new Error("Too few arguments.");
+                Logger.warn(`Helpers_Text.format(): too few arguments for placeholder "${token}" (index ${argIndex}).`);
+                o.push(token);
+                f = f.substring(token.length);
+                continue;
             }
 
             const specifier = placeholderMatch[7];
@@ -49,8 +54,17 @@ export function format(...args: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
                 formatted = precision != null ? str.substring(0, precision) : str;
             } else {
                 const num = Number(rawArg);
-                if (isNaN(num)) {
-                    throw new Error(`Expecting number but found ${typeof rawArg}`);
+                if (Number.isNaN(num)) {
+                    Logger.warn(`Helpers_Text.format(): expecting number for placeholder "${token}" but found ${typeof rawArg}.`);
+                    o.push(token);
+                    f = f.substring(token.length);
+                    continue;
+                }
+                if (((specifier === "e") || (specifier === "f")) && (precision != null) && ((precision < 0) || (precision > 100))) {
+                    Logger.warn(`Helpers_Text.format(): precision out of range (${precision}) for placeholder "${token}".`);
+                    o.push(token);
+                    f = f.substring(token.length);
+                    continue;
                 }
                 switch (specifier) {
                     case "b" :
@@ -82,7 +96,10 @@ export function format(...args: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
                         formatted = num.toString(16).toUpperCase();
                         break;
                     default :
-                        throw new Error(`Invalid format string near: ${f}`);
+                        Logger.warn(`Helpers_Text.format(): unsupported specifier "${specifier}" in placeholder "${token}".`);
+                        o.push(token);
+                        f = f.substring(token.length);
+                        continue;
                 }
             }
 
@@ -95,11 +112,13 @@ export function format(...args: (AuxiliaryTypes_AuxiliaryTypes.Undefinable<numbe
                 : " ";
             const padding = width != null ? repeat(padChar, width - formatted.length) : "";
             o.push(placeholderMatch[4] ? formatted + padding : padding + formatted);
-            f = f.substring(placeholderMatch[0].length);
+            f = f.substring(token.length);
             continue;
         }
 
-        throw new Error(`Invalid format string near: ${f}`);
+        Logger.warn(`Helpers_Text.format(): invalid format sequence near "${f}".`);
+        o.push(f.charAt(0));
+        f = f.substring(1);
     }
 
     return o.join("");

@@ -256,7 +256,19 @@ function createReconnectAppCoreHarness() {
     },
     AppSessions_WarInputController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_WarHudStore: { install: () => () => {}, resetForTest: () => {} },
-    AppSessions_MeEditorStore: { install: () => () => {}, resetForTest: () => {} },
+    AppSessions_MeEditorStore: {
+      install: () => () => {},
+      resetForTest: () => {},
+      getSnapshot: () => ({ isActive: false, isMapModified: false }),
+    },
+    AppSessions_UnloadGuard: {
+      install: () => () => {},
+      registerGuard: () => () => {},
+      resetForTest: () => {},
+    },
+    VisualAssets_SpriteManifest: {
+      ensureInitialized: () => Promise.resolve(false),
+    },
     AppSessions_NavigationOverlayCoordinator: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_NavigationBackController: { install: () => () => {}, resetForTest: () => {} },
     AppSessions_CrossTabSync: { install: () => () => {}, resetForTest: () => {} },

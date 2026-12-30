@@ -1125,3 +1125,261 @@ test('RwModel: addReplayId immutability fix, batch hydration, barrier abort, imm
   assert.equal(rw.ReplayInfoResource.getSnapshot(1).status, 'idle')
   assert.equal(rw.ReplayDataResource.getSnapshot(7).status, 'idle')
 })
+
+test('NormalMapModel all 7 updateOnMsgMm* methods clone cached protos immutably, notify subscribers, persist to IDB, and skip redundant writes on missing ruleId', async () => {
+  const load = await loadInternalModules({
+    window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console },
+  })
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const { NormalMapBriefData } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'Map', 'NormalMapBriefData.ts'))
+  const { MapRawData } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'Map', 'MapRawData.ts'))
+  const { LanguageText } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'Structure', 'LanguageText.ts'))
+  const { TemplateWarRule } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'WarRule', 'TemplateWarRule.ts'))
+  const { RuleAvailability } = await load(path.join(srcDir, 'proto', 'schema', 'CommonProto', 'WarRule', 'RuleAvailability.ts'))
+
+  const briefStore = createMemoryStore1()
+  const rawStore = createMemoryStore1()
+  const mockRpc = createMockRpcEnv()
+  const mockProxy = {
+    reqMapGetMapTag: () => new Promise(() => {}),
+    reqMmGetReviewingMaps: () => new Promise(() => {}),
+    reqNormalMapGetAllEnabledBriefDataVersions: () => new Promise(() => {}),
+    reqNormalMapGetBriefDataVersion: () => new Promise(() => {}),
+    reqNormalMapGetBriefDataArray: () => new Promise(() => {}),
+    reqNormalMapGetBriefData: () => new Promise(() => {}),
+    reqGetMapRawData: () => new Promise(() => {}),
+  }
+  let registry = null
+  const stubInternal = new Proxy(internal, {
+    get(target, prop) {
+      if (prop === 'AppSessions_DomainReadModelRegistry' && registry != null) {
+        return registry
+      }
+      if (prop === 'Networks_Manager') {
+        return mockRpc.Networks_Manager
+      }
+      if (prop === 'NormalMap_Model_NormalMapProxy') {
+        return mockProxy
+      }
+      if (prop === 'LocalData_Storage') {
+        return new Proxy(target.LocalData_Storage, {
+          get(storageTarget, storageProp) {
+            if (storageProp === 'StoreNormalMapBriefData') return briefStore
+            if (storageProp === 'StoreNormalMapRawData') return rawStore
+            return storageTarget[storageProp]
+          },
+        })
+      }
+      return target[prop]
+    },
+  })
+  const run = createVmRunner(stubInternal, {
+    '../../proto/schema/CommonProto/Map/NormalMapBriefData.ts': {
+      NormalMapBriefData,
+    },
+  })
+  registry = run('appSessions/DomainReadModelRegistry.ts')
+  const model = run('normalMap/model/NormalMapModel.ts')
+
+  try {
+    registry.resetAllForTest()
+    const mapId = 42
+    const initialBrief = NormalMapBriefData.fromJson({
+      normalMapExtraData: { normalMapId: mapId, isEnabled: true },
+      dataVersion: 1,
+      mapModifiedTime: 100,
+      schemaVersion: 1,
+      mapNameArray: [{ languageType: 0, text: 'OldBrief' }],
+      briefWarRuleArray: [],
+    })
+    const initialRaw = MapRawData.fromJson({
+      normalMapId: mapId,
+      modifiedTime: 100,
+      mapTagIdFlags: 1,
+      mapNameArray: [{ languageType: 0, text: 'OldRaw' }],
+      templateWarRuleArray: [
+        {
+          ruleId: 1,
+          ruleNameArray: [{ languageType: 0, text: 'Rule1' }],
+          ruleAvailability: { canMcw: true, canMrw: false, canSrw: false, canCcw: false },
+          warRuleCommonData: { fixedTileTheme: 1 },
+          warEventIdArray: [],
+          mapSimpleDialogueIdArray: [],
+          taskObjectiveIdArray: [],
+        },
+      ],
+      tileDataArray: [],
+      unitDataArray: [],
+      warEventFullData: null,
+      dialogueDataArray: [],
+      taskObjectiveDataArray: [],
+    })
+
+    await briefStore.setData(mapId, initialBrief)
+    await model.updateOnMsgNormalMapGetAllEnabledBriefDataVersions({
+      getInfoArray: () => [{ getNormalMapId: () => mapId, getDataVersion: () => 1 }],
+    })
+    await model.updateOnMsgMapGetRawData({
+      getNormalMapId: () => mapId,
+      getMapRawData: () => initialRaw,
+    })
+    assert.equal(await model.getBriefData(mapId), initialBrief)
+    assert.equal(await model.getRawData(mapId), initialRaw)
+    briefStore.writeCalls = 0
+    rawStore.writeCalls = 0
+
+    let briefNotifies = 0
+    let rawNotifies = 0
+    const unsubBrief = model.BriefDataResource.subscribe(mapId, () => { ++briefNotifies })
+    const unsubRaw = model.RawDataResource.subscribe(mapId, () => { ++rawNotifies })
+
+    try {
+      // 1. updateOnMsgMmSetMapName
+      const briefBefore = model.BriefDataResource.getSnapshot(mapId).data
+      const rawBefore1 = model.RawDataResource.getSnapshot(mapId).data
+      await model.updateOnMsgMmSetMapName({
+        getNormalMapId: () => mapId,
+        getMapNameArray: () => [LanguageText.fromJson({ languageType: 0, text: 'NewMap' })],
+      })
+      const briefAfter = model.BriefDataResource.getSnapshot(mapId).data
+      const rawAfter1 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(briefAfter, briefBefore)
+      assert.notEqual(rawAfter1, rawBefore1)
+      assert.equal(briefBefore.getMapNameArray()[0].getText(), 'OldBrief')
+      assert.equal(rawBefore1.getMapNameArray()[0].getText(), 'OldRaw')
+      assert.equal(briefAfter.getMapNameArray()[0].getText(), 'NewMap')
+      assert.equal(rawAfter1.getMapNameArray()[0].getText(), 'NewMap')
+      assert.equal(briefNotifies, 1)
+      assert.equal(rawNotifies, 1)
+      assert.equal(briefStore.writeCalls, 1)
+      assert.equal(rawStore.writeCalls, 1)
+      assert.equal(briefStore.map.get(mapId), briefAfter)
+      assert.equal(rawStore.map.get(mapId), rawAfter1)
+
+      // 2. updateOnMsgMmAddWarRule
+      const rawBefore2 = rawAfter1
+      const addedRule = TemplateWarRule.fromJson({
+        ruleId: 2,
+        ruleNameArray: [{ languageType: 0, text: 'Rule2' }],
+        warEventIdArray: [],
+        mapSimpleDialogueIdArray: [],
+        taskObjectiveIdArray: [],
+      })
+      await model.updateOnMsgMmAddWarRule({
+        getNormalMapId: () => mapId,
+        getTemplateWarRule: () => addedRule,
+      })
+      const rawAfter2 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter2, rawBefore2)
+      assert.equal(rawBefore2.getTemplateWarRuleArray().length, 1)
+      assert.equal(rawAfter2.getTemplateWarRuleArray().length, 2)
+      assert.notEqual(rawAfter2.getTemplateWarRuleArray()[1], addedRule)
+      assert.equal(rawNotifies, 2)
+      assert.equal(rawStore.writeCalls, 2)
+
+      // 3. updateOnMsgMmDeleteWarRule (missing ruleId -> 0 clone/write/notify; existing -> clones & persists)
+      await model.updateOnMsgMmDeleteWarRule({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 999,
+      })
+      assert.equal(model.RawDataResource.getSnapshot(mapId).data, rawAfter2)
+      assert.equal(rawNotifies, 2)
+      assert.equal(rawStore.writeCalls, 2)
+
+      await model.updateOnMsgMmDeleteWarRule({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 2,
+      })
+      const rawAfter3 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter3, rawAfter2)
+      assert.equal(rawAfter2.getTemplateWarRuleArray().length, 2)
+      assert.equal(rawAfter3.getTemplateWarRuleArray().length, 1)
+      assert.equal(rawNotifies, 3)
+      assert.equal(rawStore.writeCalls, 3)
+
+      // 4. updateOnMsgMmSetWarRuleName (missing ruleId -> no-op; existing -> clones & persists)
+      await model.updateOnMsgMmSetWarRuleName({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 999,
+        getRuleNameArray: () => [LanguageText.fromJson({ languageType: 0, text: 'Ghost' })],
+      })
+      assert.equal(model.RawDataResource.getSnapshot(mapId).data, rawAfter3)
+      assert.equal(rawNotifies, 3)
+      assert.equal(rawStore.writeCalls, 3)
+
+      await model.updateOnMsgMmSetWarRuleName({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 1,
+        getRuleNameArray: () => [LanguageText.fromJson({ languageType: 0, text: 'Rule1Renamed' })],
+      })
+      const rawAfter4 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter4, rawAfter3)
+      assert.equal(rawAfter3.getTemplateWarRuleArray()[0].getRuleNameArray()[0].getText(), 'Rule1')
+      assert.equal(rawAfter4.getTemplateWarRuleArray()[0].getRuleNameArray()[0].getText(), 'Rule1Renamed')
+      assert.equal(rawNotifies, 4)
+      assert.equal(rawStore.writeCalls, 4)
+
+      // 5. updateOnMsgMmSetWarRuleFixedTileTheme (missing ruleId -> no-op; existing -> clones & persists)
+      await model.updateOnMsgMmSetWarRuleFixedTileTheme({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 999,
+        getTileTheme: () => 5,
+      })
+      assert.equal(model.RawDataResource.getSnapshot(mapId).data, rawAfter4)
+      assert.equal(rawNotifies, 4)
+      assert.equal(rawStore.writeCalls, 4)
+
+      await model.updateOnMsgMmSetWarRuleFixedTileTheme({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 1,
+        getTileTheme: () => 7,
+      })
+      const rawAfter5 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter5, rawAfter4)
+      assert.equal(rawAfter4.getTemplateWarRuleArray()[0].getWarRuleCommonData().getFixedTileTheme(), 1)
+      assert.equal(rawAfter5.getTemplateWarRuleArray()[0].getWarRuleCommonData().getFixedTileTheme(), 7)
+      assert.equal(rawNotifies, 5)
+      assert.equal(rawStore.writeCalls, 5)
+
+      // 6. updateOnMsgMmSetWarRuleAvailability (missing ruleId throws without write; existing -> clones & persists)
+      await assert.rejects(() => model.updateOnMsgMmSetWarRuleAvailability({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 999,
+        getAvailability: () => RuleAvailability.fromJson({ canMcw: false, canMrw: true, canSrw: false, canCcw: false }),
+      }))
+      assert.equal(model.RawDataResource.getSnapshot(mapId).data, rawAfter5)
+      assert.equal(rawNotifies, 5)
+      assert.equal(rawStore.writeCalls, 5)
+
+      await model.updateOnMsgMmSetWarRuleAvailability({
+        getNormalMapId: () => mapId,
+        getRuleId: () => 1,
+        getAvailability: () => RuleAvailability.fromJson({ canMcw: false, canMrw: true, canSrw: false, canCcw: false }),
+      })
+      const rawAfter6 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter6, rawAfter5)
+      assert.equal(rawAfter5.getTemplateWarRuleArray()[0].getRuleAvailability().getCanMrw(), false)
+      assert.equal(rawAfter6.getTemplateWarRuleArray()[0].getRuleAvailability().getCanMrw(), true)
+      assert.equal(rawNotifies, 6)
+      assert.equal(rawStore.writeCalls, 6)
+
+      // 7. updateOnMsgMmSetMapTagIdFlags
+      await model.updateOnMsgMmSetMapTagIdFlags({
+        getNormalMapId: () => mapId,
+        getMapTagIdFlags: () => 12,
+      })
+      const rawAfter7 = model.RawDataResource.getSnapshot(mapId).data
+      assert.notEqual(rawAfter7, rawAfter6)
+      assert.equal(rawAfter6.getMapTagIdFlags(), 1)
+      assert.equal(rawAfter7.getMapTagIdFlags(), 12)
+      assert.equal(rawNotifies, 7)
+      assert.equal(rawStore.writeCalls, 7)
+      assert.equal(rawStore.map.get(mapId), rawAfter7)
+    } finally {
+      unsubBrief()
+      unsubRaw()
+    }
+  } finally {
+    registry.resetAllForTest()
+  }
+})

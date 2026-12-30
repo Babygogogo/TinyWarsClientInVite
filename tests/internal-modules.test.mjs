@@ -397,6 +397,9 @@ test("tri-barrels cleanly partition all implementation modules without overlap o
     assert.equal(coreNamespaces.has("UiBridges_LegacyRuntime"), true, "UiBridges_LegacyRuntime must be exported from internal.ts");
     assert.equal(boardNamespaces.has("UiBridges_LegacyRuntime"), false, "UiBridges_LegacyRuntime must not be exported from internalBoard.ts");
     assert.equal(legacyNamespaces.has("UiBridges_LegacyRuntime"), false, "UiBridges_LegacyRuntime must not be exported from internalLegacy.ts");
+    assert.equal(coreNamespaces.has("AppSessions_UnloadGuard"), true, "AppSessions_UnloadGuard must be exported from internal.ts");
+    assert.equal(boardNamespaces.has("AppSessions_UnloadGuard"), false, "AppSessions_UnloadGuard must not be exported from internalBoard.ts");
+    assert.equal(legacyNamespaces.has("AppSessions_UnloadGuard"), false, "AppSessions_UnloadGuard must not be exported from internalLegacy.ts");
 });
 
 test("tri-barrels enforce unidirectional dependencies (Core <- Board <- Legacy) and Main.ts uses two-stage Core-First dynamic barrel imports", () => {

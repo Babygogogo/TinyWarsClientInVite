@@ -642,8 +642,16 @@ test("ErrorText has 196 unique trilingual entries, fixes guest_ mismatches, adds
     }
 });
 
-test("Helpers_Text.format supports all printf specifiers and throws Error instances on invalid inputs", async () => {
-    const load = await loadInternalModules();
+test("Helpers_Text.format supports all printf specifiers and safely degrades with Logger.warn on invalid inputs", async () => {
+    const warnings = [];
+    const mockConsole = {
+        ...console,
+        warn: (...args) => warnings.push(args),
+    };
+    const load = await loadInternalModules({
+        console: mockConsole,
+        window: { URL, Number, CLIENT_VERSION: "DEVELOP", console: mockConsole },
+    });
     const helpersText = await load(path.join(srcDir, "helpers", "Text.ts"));
     const { format } = helpersText;
 
@@ -657,21 +665,23 @@ test("Helpers_Text.format supports all printf specifiers and throws Error instan
     assert.equal(format("%2$s-%1$d", 42, "ans"), "ans-42");
     assert.equal(format("%5d|%05d|%'_5s|%-5s|%.3s", 7, 7, "ab", "ab", "abcdef"), "    7|00007|___ab|ab   |abc");
     assert.equal(format("%+d|%+f|%+e|%+d", 5, 1.5, 10, -3), "+5|+1.5|+1e+1|-3");
+    assert.equal(warnings.length, 0);
 
-    for (const [label, fn, pattern] of [
-        ["too few arguments", () => format("val=%s"), /Too few arguments/],
-        ["expecting number", () => format("num=%d", "abc"), /Expecting number but found string/],
-        ["invalid format specifier", () => format("bad=%q", 1), /Invalid format string near: %q/],
+    for (const [label, args, expected, warnPattern] of [
+        ["too few arguments", ["val=%s"], "val=%s", /too few arguments/],
+        ["expecting number", ["num=%d", "abc"], "num=%d", /expecting number/],
+        ["invalid format specifier", ["bad=%q", 1], "bad=%q", /invalid format sequence/],
+        ["mixed lone percent", ["50% done %s", "ok"], "50% done ok", /invalid format sequence/],
+        ["trailing lone percent", ["rate=100%"], "rate=100%", /invalid format sequence/],
+        ["single percent", ["%"], "%", /invalid format sequence/],
+        ["precision out of range for f", ["%.101f", 3.14], "%.101f", /precision out of range/],
+        ["precision out of range for e mixed", ["%.101e and %s", 3.14, "ok"], "%.101e and ok", /precision out of range/],
+        ["undefined slot preserves literal and continues", ["a=%s, b=%s", undefined, "y"], "a=%s, b=y", /too few arguments/],
     ]) {
-        assert.throws(
-            fn,
-            err => (err != null)
-                && (typeof err === "object")
-                && (Object.prototype.toString.call(err) === "[object Error]")
-                && (typeof err.stack === "string")
-                && (err.name === "Error")
-                && pattern.test(err.message),
-            `${label} must throw an Error instance matching ${pattern}`,
-        );
+        warnings.length = 0;
+        const actual = format(...args);
+        assert.equal(actual, expected, `${label} output mismatch`);
+        assert.ok(warnings.length >= 1, `${label} should emit Logger.warn`);
+        assert.match(String(warnings[0][0]), warnPattern, `${label} warning message mismatch`);
     }
 });

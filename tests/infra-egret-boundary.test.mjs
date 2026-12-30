@@ -276,6 +276,7 @@ test('boundary modules and all Gateway/Proxy/Model/Provider/Store files contain 
   assert.ok(matchedFiles.has('src/baseWar/model/BwHudHelpers.ts'), 'Expected src/baseWar/model/BwHudHelpers.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/WarHudStore.ts'), 'Expected src/appSessions/WarHudStore.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/MeEditorStore.ts'), 'Expected src/appSessions/MeEditorStore.ts to be scanned')
+  assert.ok(matchedFiles.has('src/appSessions/UnloadGuard.ts'), 'Expected src/appSessions/UnloadGuard.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/WarInputController.ts'), 'Expected src/appSessions/WarInputController.ts to be scanned')
   assert.ok(matchedFiles.has('src/appSessions/AuthController.ts'), 'Expected src/appSessions/AuthController.ts to be scanned')
   assert.ok(matchedFiles.has('src/lobby/model/LobbyBadgeStore.ts'), 'Expected src/lobby/model/LobbyBadgeStore.ts to be scanned')
@@ -2887,4 +2888,259 @@ test('PanelOpenDataMap.ts uses only type-only Core barrel imports and has zero B
   scan(sf)
 
   assert.deepEqual(violations, [], `Unexpected dependencies in ${rel}:\n${violations.join('\n')}`)
+})
+
+const NORMAL_MAP_MM_MUTATORS = new Set([
+  'updateOnMsgMmSetMapName',
+  'updateOnMsgMmAddWarRule',
+  'updateOnMsgMmDeleteWarRule',
+  'updateOnMsgMmSetWarRuleName',
+  'updateOnMsgMmSetWarRuleFixedTileTheme',
+  'updateOnMsgMmSetWarRuleAvailability',
+  'updateOnMsgMmSetMapTagIdFlags',
+])
+
+function isForbiddenNormalMapMutationMethod(name) {
+  return /^set[A-Z]/.test(name)
+    || /^createIfNotExists/.test(name)
+    || name === 'push'
+    || name === 'splice'
+    || name === 'pop'
+    || name === 'shift'
+    || name === 'unshift'
+}
+
+function getCallMethodName(expr) {
+  if (ts.isPropertyAccessExpression(expr)) {
+    return expr.name.text
+  }
+  if (
+    ts.isElementAccessExpression(expr)
+    && (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
+  ) {
+    return expr.argumentExpression.text
+  }
+  return null
+}
+
+function unwrapNormalMapExpr(node) {
+  let curr = node
+  while (curr != null) {
+    if (
+      ts.isParenthesizedExpression(curr)
+      || ts.isAwaitExpression(curr)
+      || ts.isNonNullExpression(curr)
+      || ts.isAsExpression(curr)
+      || ts.isSatisfiesExpression(curr)
+      || ts.isTypeAssertionExpression(curr)
+    ) {
+      curr = curr.expression
+      continue
+    }
+    if (ts.isCallExpression(curr) && curr.arguments.length >= 1) {
+      const callee = curr.expression
+      const isGetExisted = (ts.isIdentifier(callee) && callee.text === 'getExisted')
+        || (ts.isPropertyAccessExpression(callee) && callee.name.text === 'getExisted')
+      if (isGetExisted) {
+        curr = curr.arguments[0]
+        continue
+      }
+    }
+    break
+  }
+  return curr
+}
+
+function findForbiddenNormalMapModelInPlaceMutations(sourceFile, rel) {
+  const scannedFunctions = new Set()
+  const violations = []
+
+  function isTaintedExpr(node, taintedVars) {
+    const expr = unwrapNormalMapExpr(node)
+    if (expr == null) return false
+    if (ts.isIdentifier(expr)) {
+      return taintedVars.has(expr.text)
+    }
+    if (ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)) {
+      return isTaintedExpr(expr.expression, taintedVars)
+    }
+    if (ts.isCallExpression(expr)) {
+      const callee = unwrapNormalMapExpr(expr.expression)
+      if (ts.isIdentifier(callee) && (callee.text === 'getBriefData' || callee.text === 'getRawData')) {
+        return true
+      }
+      if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
+        const methodName = getCallMethodName(callee)
+        if (methodName === 'clone') {
+          return false
+        }
+        return isTaintedExpr(callee.expression, taintedVars)
+      }
+    }
+    return false
+  }
+
+  function scanFunction(fnNode, fnName) {
+    scannedFunctions.add(fnName)
+    const body = fnNode.body
+    if (body == null) return
+
+    const taintedVars = new Set()
+    let changed = true
+    while (changed) {
+      changed = false
+      function collectTaint(node) {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer != null) {
+          const tainted = isTaintedExpr(node.initializer, taintedVars)
+          if (tainted && !taintedVars.has(node.name.text)) {
+            taintedVars.add(node.name.text)
+            changed = true
+          }
+        } else if (
+          ts.isBinaryExpression(node)
+          && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+          && ts.isIdentifier(node.left)
+        ) {
+          const tainted = isTaintedExpr(node.right, taintedVars)
+          if (tainted && !taintedVars.has(node.left.text)) {
+            taintedVars.add(node.left.text)
+            changed = true
+          }
+        }
+        ts.forEachChild(node, collectTaint)
+      }
+      collectTaint(body)
+    }
+
+    function checkCalls(node) {
+      if (ts.isCallExpression(node)) {
+        const callee = unwrapNormalMapExpr(node.expression)
+        if (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) {
+          const methodName = getCallMethodName(callee)
+          if (
+            methodName != null
+            && isForbiddenNormalMapMutationMethod(methodName)
+            && isTaintedExpr(callee.expression, taintedVars)
+          ) {
+            const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+            violations.push(`${rel}:${line + 1} (${fnName}) -> in-place .${methodName}(...) on uncloned cached proto`)
+          }
+        }
+      }
+      ts.forEachChild(node, checkCalls)
+    }
+    checkCalls(body)
+  }
+
+  for (const stmt of sourceFile.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name != null && NORMAL_MAP_MM_MUTATORS.has(stmt.name.text)) {
+      scanFunction(stmt, stmt.name.text)
+    }
+  }
+
+  return { scannedFunctions, violations }
+}
+
+test('NormalMapModel.ts updateOnMsgMm* methods contain zero in-place mutations on uncloned cached protos (zero allowlist)', () => {
+  const rel = 'src/normalMap/model/NormalMapModel.ts'
+  const filePath = path.join(root, rel)
+  const sf = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const { scannedFunctions, violations } = findForbiddenNormalMapModelInPlaceMutations(sf, rel)
+  assert.equal(
+    scannedFunctions.size,
+    NORMAL_MAP_MM_MUTATORS.size,
+    `Expected all ${NORMAL_MAP_MM_MUTATORS.size} updateOnMsgMm* functions, scanned: ${[...scannedFunctions].join(', ')}`,
+  )
+  assert.deepEqual(
+    violations,
+    [],
+    `Unexpected in-place proto mutations in ${rel}:\n${violations.join('\n')}`,
+  )
+})
+
+test('findForbiddenNormalMapModelInPlaceMutations catches all 7 uncloned mutation patterns and allows clone-based updates', () => {
+  const sampleFile = path.join(root, 'src', 'normalMap', 'model', 'SyntheticNormalMapModel.ts')
+  const goodSource = `
+export async function updateOnMsgMmSetMapName(data: any) {
+  const b = await getBriefData(1);
+  if (b) { const nb = b.clone(); nb.setMapNameArray(data.names); await setBriefData(1, nb); }
+  const r = await getRawData(1);
+  if (r) { const nr = r.clone(); nr.setMapNameArray(data.names); await setRawData(1, nr); }
+}
+export async function updateOnMsgMmAddWarRule(data: any) {
+  const r = Helpers_Misc.getExisted(await getRawData(1));
+  const nr = r.clone();
+  nr.getTemplateWarRuleArray().push(data.rule.clone());
+  await setRawData(1, nr);
+}
+export async function updateOnMsgMmDeleteWarRule(data: any) {
+  const r = Helpers_Misc.getExisted(await getRawData(1));
+  const idx = r.getTemplateWarRuleArray().findIndex((v: any) => v.getRuleId() === data.ruleId);
+  if (idx < 0) return;
+  const nr = r.clone();
+  nr.getTemplateWarRuleArray().splice(idx, 1);
+  await setRawData(1, nr);
+}
+export async function updateOnMsgMmSetWarRuleName(data: any) {
+  const r = await getRawData(1);
+  const nr = r.clone();
+  nr.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1).setRuleNameArray(data.names);
+  await setRawData(1, nr);
+}
+export async function updateOnMsgMmSetWarRuleFixedTileTheme(data: any) {
+  const r = await getRawData(1);
+  const nr = r.clone();
+  nr.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1).createIfNotExistsWarRuleCommonData().setFixedTileTheme(data.theme);
+  await setRawData(1, nr);
+}
+export async function updateOnMsgMmSetWarRuleAvailability(data: any) {
+  const r = Helpers_Misc.getExisted(await getRawData(1));
+  const nr = r.clone();
+  nr.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1).setRuleAvailability(data.av);
+  await setRawData(1, nr);
+}
+export async function updateOnMsgMmSetMapTagIdFlags(data: any) {
+  const r = Helpers_Misc.getExisted(await getRawData(1));
+  const nr = r.clone();
+  nr.setMapTagIdFlags(data.flags);
+  await setRawData(1, nr);
+}
+`
+  const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const goodResult = findForbiddenNormalMapModelInPlaceMutations(goodSf, 'src/normalMap/model/SyntheticNormalMapModel.ts')
+  assert.equal(goodResult.scannedFunctions.size, 7)
+  assert.deepEqual(goodResult.violations, [])
+
+  const badSource = `
+export async function updateOnMsgMmSetMapName(data: any) {
+  const b = await getBriefData(1);
+  b.setMapNameArray(data.names);
+}
+export async function updateOnMsgMmAddWarRule(data: any) {
+  Helpers_Misc.getExisted((await getRawData(1))?.getTemplateWarRuleArray()).push(data.rule);
+}
+export async function updateOnMsgMmDeleteWarRule(data: any) {
+  const arr = Helpers_Misc.getExisted((await getRawData(1))?.getTemplateWarRuleArray());
+  arr.splice(0, 1);
+}
+export async function updateOnMsgMmSetWarRuleName(data: any) {
+  const rule = (await getRawData(1))?.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1);
+  rule.setRuleNameArray(data.names);
+}
+export async function updateOnMsgMmSetWarRuleFixedTileTheme(data: any) {
+  const rule = (await getRawData(1))?.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1);
+  rule.createIfNotExistsWarRuleCommonData().setFixedTileTheme(data.theme);
+}
+export async function updateOnMsgMmSetWarRuleAvailability(data: any) {
+  const rule = Helpers_Misc.getExisted((await getRawData(1))?.getTemplateWarRuleArray().find((v: any) => v.getRuleId() === 1));
+  rule.setRuleAvailability(data.av);
+}
+export async function updateOnMsgMmSetMapTagIdFlags(data: any) {
+  Helpers_Misc.getExisted(await getRawData(1)).setMapTagIdFlags(data.flags);
+}
+`
+  const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const badResult = findForbiddenNormalMapModelInPlaceMutations(badSf, 'src/normalMap/model/SyntheticNormalMapModel.ts')
+  assert.equal(badResult.scannedFunctions.size, 7)
+  assert.equal(badResult.violations.length, 8, `Expected 8 violations, got:\n${badResult.violations.join('\n')}`)
 })

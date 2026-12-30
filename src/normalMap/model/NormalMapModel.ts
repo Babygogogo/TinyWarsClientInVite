@@ -338,42 +338,88 @@ export function updateOnMsgMapGetRawData(data: MapGetRawDataResponse): Promise<v
 }
 
 export async function updateOnMsgMmSetMapName(data: MmSetMapNameResponse): Promise<void> {
-    const normalMapId   = Helpers_Misc.getExisted(data.getNormalMapId(), Utils_ClientErrorCode.ClientErrorCode.WarMapModel_UpdateOnSetMapName_00);
-    const mapNameArray  = data.getMapNameArray();
-    const mapBriefData  = await getBriefData(normalMapId);
-    (mapBriefData) && (mapBriefData.setMapNameArray(mapNameArray));
+    const normalMapId  = Helpers_Misc.getExisted(data.getNormalMapId(), Utils_ClientErrorCode.ClientErrorCode.WarMapModel_UpdateOnSetMapName_00);
+    const mapNameArray = data.getMapNameArray();
+    const mapBriefData = await getBriefData(normalMapId);
+    if (mapBriefData != null) {
+        const nextBrief = mapBriefData.clone();
+        nextBrief.setMapNameArray(mapNameArray.map(v => v.clone()));
+        await setBriefData(normalMapId, nextBrief);
+    }
 
     const mapRawData = await getRawData(normalMapId);
-    (mapRawData) && (mapRawData.setMapNameArray(mapNameArray));
+    if (mapRawData != null) {
+        const nextRaw = mapRawData.clone();
+        nextRaw.setMapNameArray(mapNameArray.map(v => v.clone()));
+        await setRawData(normalMapId, nextRaw);
+    }
 }
 export async function updateOnMsgMmAddWarRule(data: MmAddWarRuleResponse): Promise<void> {
-    const normalMapId       = Helpers_Misc.getExisted(data.getNormalMapId());
-    const templateWarRule   = Helpers_Misc.getExisted(data.getTemplateWarRule());
-    Helpers_Misc.getExisted((await getRawData(normalMapId))?.getTemplateWarRuleArray()).push(templateWarRule);
+    const normalMapId     = Helpers_Misc.getExisted(data.getNormalMapId());
+    const templateWarRule = Helpers_Misc.getExisted(data.getTemplateWarRule());
+    const mapRawData      = Helpers_Misc.getExisted(await getRawData(normalMapId));
+    const nextRaw         = mapRawData.clone();
+    nextRaw.getTemplateWarRuleArray().push(templateWarRule.clone());
+    await setRawData(normalMapId, nextRaw);
 }
 export async function updateOnMsgMmDeleteWarRule(data: MmDeleteWarRuleResponse): Promise<void> {
-    const normalMapId           = Helpers_Misc.getExisted(data.getNormalMapId());
-    const ruleId                = Helpers_Misc.getExisted(data.getRuleId());
-    const templateWarRuleArray  = Helpers_Misc.getExisted((await getRawData(normalMapId))?.getTemplateWarRuleArray());
-    const index                 = templateWarRuleArray.findIndex(v => v.getRuleId() === ruleId);
-    (index >= 0) && (templateWarRuleArray.splice(index, 1));
+    const normalMapId = Helpers_Misc.getExisted(data.getNormalMapId());
+    const ruleId      = Helpers_Misc.getExisted(data.getRuleId());
+    const mapRawData  = Helpers_Misc.getExisted(await getRawData(normalMapId));
+    const index       = mapRawData.getTemplateWarRuleArray().findIndex(v => v.getRuleId() === ruleId);
+    if (index < 0) {
+        return;
+    }
+    const nextRaw = mapRawData.clone();
+    nextRaw.getTemplateWarRuleArray().splice(index, 1);
+    await setRawData(normalMapId, nextRaw);
 }
 export async function updateOnMsgMmSetWarRuleName(data: MmSetWarRuleNameResponse): Promise<void> {
-    const ruleId            = data.getRuleId() ?? 0;
-    const templateWarRule   = (await getRawData(data.getNormalMapId() ?? 0))?.getTemplateWarRuleArray()?.find(v => (v.getRuleId()) === ruleId);
-    (templateWarRule) && (templateWarRule.setRuleNameArray(data.getRuleNameArray()));
+    const normalMapId = data.getNormalMapId() ?? 0;
+    const ruleId      = data.getRuleId() ?? 0;
+    const mapRawData  = await getRawData(normalMapId);
+    if ((mapRawData == null) || (!mapRawData.getTemplateWarRuleArray().some(v => v.getRuleId() === ruleId))) {
+        return;
+    }
+    const nextRaw  = mapRawData.clone();
+    const nextRule = nextRaw.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId);
+    if (nextRule == null) {
+        return;
+    }
+    nextRule.setRuleNameArray(data.getRuleNameArray().map(v => v.clone()));
+    await setRawData(normalMapId, nextRaw);
 }
 export async function updateOnMsgMmSetWarRuleFixedTileTheme(data: MmSetWarRuleFixedTileThemeResponse): Promise<void> {
-    const ruleId            = data.getRuleId() ?? 0;
-    const templateWarRule   = (await getRawData(data.getNormalMapId() ?? 0))?.getTemplateWarRuleArray().find(v => (v.getRuleId()) === ruleId);
-    (templateWarRule) && (templateWarRule.createIfNotExistsWarRuleCommonData().setFixedTileTheme(data.getTileTheme()));
+    const normalMapId = data.getNormalMapId() ?? 0;
+    const ruleId      = data.getRuleId() ?? 0;
+    const mapRawData  = await getRawData(normalMapId);
+    if ((mapRawData == null) || (!mapRawData.getTemplateWarRuleArray().some(v => v.getRuleId() === ruleId))) {
+        return;
+    }
+    const nextRaw  = mapRawData.clone();
+    const nextRule = nextRaw.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId);
+    if (nextRule == null) {
+        return;
+    }
+    nextRule.createIfNotExistsWarRuleCommonData().setFixedTileTheme(data.getTileTheme());
+    await setRawData(normalMapId, nextRaw);
 }
 export async function updateOnMsgMmSetWarRuleAvailability(data: MmSetWarRuleAvailabilityResponse): Promise<void> {
-    const templateWarRule = Helpers_Misc.getExisted((await getRawData(Helpers_Misc.getExisted(data.getNormalMapId())))?.getTemplateWarRuleArray()?.find(v => v.getRuleId() === data.getRuleId()));
-    templateWarRule.setRuleAvailability(data.getAvailability());
+    const normalMapId = Helpers_Misc.getExisted(data.getNormalMapId());
+    const ruleId      = data.getRuleId();
+    const mapRawData  = Helpers_Misc.getExisted(await getRawData(normalMapId));
+    Helpers_Misc.getExisted(mapRawData.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId));
+    const nextRaw  = mapRawData.clone();
+    const nextRule = Helpers_Misc.getExisted(nextRaw.getTemplateWarRuleArray().find(v => v.getRuleId() === ruleId));
+    nextRule.setRuleAvailability(data.getAvailability()?.clone() ?? null);
+    await setRawData(normalMapId, nextRaw);
 }
 export async function updateOnMsgMmSetMapTagIdFlags(data: MmSetMapTagIdFlagsResponse): Promise<void> {
-    Helpers_Misc.getExisted(await getRawData(Helpers_Misc.getExisted(data.getNormalMapId()))).setMapTagIdFlags(data.getMapTagIdFlags());
+    const normalMapId = Helpers_Misc.getExisted(data.getNormalMapId());
+    const mapRawData  = Helpers_Misc.getExisted(await getRawData(normalMapId));
+    const nextRaw     = mapRawData.clone();
+    nextRaw.setMapTagIdFlags(data.getMapTagIdFlags());
+    await setRawData(normalMapId, nextRaw);
 }
 
 export async function getMapNameInCurrentLanguage(normalMapId: number): Promise<string | null> {

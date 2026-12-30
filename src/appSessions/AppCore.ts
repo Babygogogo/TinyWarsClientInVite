@@ -16,6 +16,7 @@ import {
     type AppSessions_NavigationTypes,
     AppSessions_NetworkStore,
     AppSessions_SessionDraftStore,
+    AppSessions_UnloadGuard,
     AppSessions_WarHudStore,
     AppSessions_WarInputController,
     AppSessions_WarSessionController,
@@ -87,6 +88,7 @@ import {
     Users_Model,
     Users_Proxy,
     Utils_ServerErrorCode,
+    VisualAssets_SpriteManifest,
     Wars_Constants,
     WatchWar_Model_WwModel,
     WatchWar_Model_WwProxy,
@@ -135,6 +137,16 @@ export interface AppCoreBootstrapOptions {
      * 默认为 true。
      */
     prefetchHttpBootstrap?        : boolean;
+    /**
+     * 为 true 时在 bootstrap 期并行非阻塞预热 VisualAssets_SpriteManifest.ensureInitialized()。
+     * 默认为 true。
+     */
+    prefetchSpriteManifest?       : boolean;
+    /**
+     * 为 true 时安装多源 beforeunload 离页守卫（AppSessions_UnloadGuard）并注册 "meEditor" 脏状态谓词。
+     * 默认为 true。
+     */
+    enableUnloadGuard?            : boolean;
 }
 
 export interface HealthProbeRuntimeAdapter {
@@ -213,6 +225,8 @@ let _uninstallWarSessionController: (() => void) | null               = null;
 let _uninstallWarInputController: (() => void) | null                 = null;
 let _uninstallWarHudStore: (() => void) | null                        = null;
 let _uninstallMeEditorStore: (() => void) | null                      = null;
+let _uninstallUnloadGuard: (() => void) | null                        = null;
+let _unregisterMeEditorUnloadGuard: (() => void) | null               = null;
 let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
 let _uninstallCrossTabSync: (() => void) | null                       = null;
@@ -284,6 +298,15 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     const httpBootstrapPromise = (options.prefetchHttpBootstrap !== false)
         ? (GameConfigs_Provider.fetchHttpBootstrap?.() ?? null)
         : null;
+    if (options.prefetchSpriteManifest !== false) {
+        try {
+            void Promise.resolve(VisualAssets_SpriteManifest.ensureInitialized?.()).catch(() => {
+                // Defensive swallow; SpriteManifest already logs warnings and resolves false.
+            });
+        } catch {
+            // Defensive swallow; SpriteManifest already logs warnings and resolves false.
+        }
+    }
     Keyboard_KbManager.init();
     Helpers_Compatibility.init({
         preventBrowserBack : options.preventBrowserBack === true,
@@ -391,6 +414,21 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     _uninstallMeEditorStore?.();
     _uninstallMeEditorStore = AppSessions_MeEditorStore.install();
 
+    _unregisterMeEditorUnloadGuard?.();
+    _unregisterMeEditorUnloadGuard = null;
+    _uninstallUnloadGuard?.();
+    _uninstallUnloadGuard = null;
+    if (options.enableUnloadGuard !== false) {
+        _uninstallUnloadGuard = AppSessions_UnloadGuard.install();
+        _unregisterMeEditorUnloadGuard = AppSessions_UnloadGuard.registerGuard(
+            "meEditor",
+            () => {
+                const snap = AppSessions_MeEditorStore.getSnapshot();
+                return snap.isActive && snap.isMapModified;
+            },
+        );
+    }
+
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = AppSessions_NavigationOverlayCoordinator.install();
 
@@ -478,6 +516,12 @@ export function resetForTest(): void {
     _uninstallMeEditorStore?.();
     _uninstallMeEditorStore = null;
     AppSessions_MeEditorStore.resetForTest();
+
+    _unregisterMeEditorUnloadGuard?.();
+    _unregisterMeEditorUnloadGuard = null;
+    _uninstallUnloadGuard?.();
+    _uninstallUnloadGuard = null;
+    AppSessions_UnloadGuard.resetForTest?.();
 
     _uninstallOverlayCoordinator?.();
     _uninstallOverlayCoordinator = null;

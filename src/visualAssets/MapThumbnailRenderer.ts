@@ -51,6 +51,23 @@ export interface MapThumbnailResult {
     readonly height : number;
 }
 
+export interface MapThumbnailLease extends MapThumbnailResult {
+    readonly release : () => void;
+}
+
+interface LeaseWaiter {
+    readonly resolve : (lease: MapThumbnailLease | null) => void;
+    readonly reject  : (error: unknown) => void;
+}
+
+interface InFlightEntry {
+    promise               : Promise<MapThumbnailResult | null>;
+    readonly backend      : ThumbnailRenderBackend;
+    readonly generation   : number;
+    readonly leaseWaiters : LeaseWaiter[];
+    hasUnleasedWaiter     : boolean;
+}
+
 export interface ThumbnailCanvas2DContext {
     fillStyle             : string | CanvasGradient | CanvasPattern;
     strokeStyle           : string | CanvasGradient | CanvasPattern;
@@ -167,15 +184,18 @@ const _defaultBackend: ThumbnailRenderBackend = {
     },
 };
 
-let _backend         : ThumbnailRenderBackend = _defaultBackend;
-let _maxCacheEntries = DEFAULT_MAX_CACHE_ENTRIES;
-let _cacheGeneration = 0;
-let _imageGeneration = 0;
+let _backend              : ThumbnailRenderBackend = _defaultBackend;
+let _maxCacheEntries      = DEFAULT_MAX_CACHE_ENTRIES;
+let _cacheGeneration      = 0;
+let _imageGeneration      = 0;
+let _leaseResetGeneration = 0;
 
-const _cache           = new Map<string, MapThumbnailResult>();
-const _inFlight        = new Map<string, Promise<MapThumbnailResult | null>>();
-const _imageCache      = new Map<string, { width: number; height: number }>();
-const _imageInFlight   = new Map<string, Promise<{ width: number; height: number } | null>>();
+const _cache              = new Map<string, MapThumbnailResult>();
+const _inFlight           = new Map<string, InFlightEntry>();
+const _leaseCountByUrl    = new Map<string, number>();
+const _pendingRevokeByUrl = new Map<string, ThumbnailRenderBackend>();
+const _imageCache         = new Map<string, { width: number; height: number }>();
+const _imageInFlight      = new Map<string, Promise<{ width: number; height: number } | null>>();
 
 function _normalizePositiveFinite(value: number | undefined): number | null {
     return (value != null) && Number.isFinite(value) && (value > 0) ? value : null;
@@ -283,36 +303,81 @@ function _revokeCachedUrl(backend: ThumbnailRenderBackend, url: string): void {
     }
 }
 
+function _scheduleOrRevokeUrl(backend: ThumbnailRenderBackend, url: string): void {
+    if ((_leaseCountByUrl.get(url) ?? 0) > 0) {
+        _pendingRevokeByUrl.set(url, backend);
+    } else {
+        _revokeCachedUrl(backend, url);
+    }
+}
+
+function _retainUrl(url: string): () => void {
+    _leaseCountByUrl.set(url, (_leaseCountByUrl.get(url) ?? 0) + 1);
+    const leaseGen = _leaseResetGeneration;
+    let isReleased = false;
+    return () => {
+        if (isReleased || (leaseGen !== _leaseResetGeneration)) {
+            return;
+        }
+        isReleased = true;
+        const next = (_leaseCountByUrl.get(url) ?? 0) - 1;
+        if (next > 0) {
+            _leaseCountByUrl.set(url, next);
+            return;
+        }
+        _leaseCountByUrl.delete(url);
+        if (_pendingRevokeByUrl.has(url)) {
+            const pendingBackend = _pendingRevokeByUrl.get(url)!;
+            _pendingRevokeByUrl.delete(url);
+            _revokeCachedUrl(pendingBackend, url);
+        }
+        if (_cache.size > _maxCacheEntries) {
+            _evictExcessEntries();
+        }
+    };
+}
+
+function _createLease(result: MapThumbnailResult): MapThumbnailLease {
+    const release = _retainUrl(result.url);
+    return Object.freeze<MapThumbnailLease>({
+        key     : result.key,
+        url     : result.url,
+        width   : result.width,
+        height  : result.height,
+        release : release,
+    });
+}
+
 function _touchLruEntry(key: string, entry: MapThumbnailResult): void {
     _cache.delete(key);
     _cache.set(key, entry);
 }
 
-function _evictExcessEntries(): void {
-    while (_cache.size > _maxCacheEntries) {
-        const oldestKey = _cache.keys().next().value;
-        if (oldestKey === undefined) {
+function _evictExcessEntries(protectedKey?: string): void {
+    for (const [key, entry] of _cache) {
+        if (_cache.size <= _maxCacheEntries) {
             break;
         }
-        const entry = _cache.get(oldestKey);
-        _cache.delete(oldestKey);
-        if (entry != null) {
-            _revokeCachedUrl(_backend, entry.url);
+        if ((key === protectedKey) || ((_leaseCountByUrl.get(entry.url) ?? 0) > 0)) {
+            continue;
         }
+        _cache.delete(key);
+        _revokeCachedUrl(_backend, entry.url);
     }
 }
 
-function _storeInCache(key: string, result: MapThumbnailResult): void {
+function _storeInCache(key: string, result: MapThumbnailResult, backend: ThumbnailRenderBackend): boolean {
     if (_maxCacheEntries <= 0) {
-        return;
+        return false;
     }
     const existing = _cache.get(key);
     if ((existing != null) && (existing.url !== result.url)) {
-        _revokeCachedUrl(_backend, existing.url);
+        _scheduleOrRevokeUrl(backend, existing.url);
     }
     _cache.delete(key);
     _cache.set(key, result);
-    _evictExcessEntries();
+    _evictExcessEntries(key);
+    return true;
 }
 
 function _clearImageCache(): void {
@@ -765,6 +830,81 @@ async function _renderSceneUncached(
     });
 }
 
+function _startOrGetInFlight(
+    cacheKey          : string,
+    producer          : (resultKey: string, backend: ThumbnailRenderBackend, generation: number) => Promise<MapThumbnailResult | null>,
+    hasUnleasedWaiter : boolean,
+): InFlightEntry {
+    const existing = _inFlight.get(cacheKey);
+    if (existing != null) {
+        if (hasUnleasedWaiter) {
+            existing.hasUnleasedWaiter = true;
+        }
+        return existing;
+    }
+
+    const backend    = _backend;
+    const generation = _cacheGeneration;
+    const entry: InFlightEntry = {
+        promise           : Promise.resolve(null),
+        backend           : backend,
+        generation        : generation,
+        leaseWaiters      : [],
+        hasUnleasedWaiter : hasUnleasedWaiter,
+    };
+
+    entry.promise = (async (): Promise<MapThumbnailResult | null> => {
+        try {
+            const result = await producer(cacheKey, backend, generation);
+            if ((generation === _cacheGeneration) && (_inFlight.get(cacheKey) === entry)) {
+                _inFlight.delete(cacheKey);
+            }
+            if (result == null) {
+                const nullWaiters = entry.leaseWaiters.splice(0);
+                for (const waiter of nullWaiters) {
+                    waiter.resolve(null);
+                }
+                return null;
+            }
+            if (generation !== _cacheGeneration) {
+                _revokeCachedUrl(backend, result.url);
+                const staleWaiters = entry.leaseWaiters.splice(0);
+                for (const waiter of staleWaiters) {
+                    waiter.resolve(null);
+                }
+                return null;
+            }
+
+            const waiters = entry.leaseWaiters.splice(0);
+            const leases  = waiters.map(() => _createLease(result));
+            const stored  = _storeInCache(cacheKey, result, backend);
+            if ((!stored) && (leases.length > 0) && (!entry.hasUnleasedWaiter)) {
+                _pendingRevokeByUrl.set(result.url, backend);
+            }
+            for (let i = 0; i < waiters.length; ++i) {
+                waiters[i].resolve(leases[i]);
+            }
+            return result;
+        } catch (err) {
+            if ((generation === _cacheGeneration) && (_inFlight.get(cacheKey) === entry)) {
+                _inFlight.delete(cacheKey);
+            }
+            const failedWaiters = entry.leaseWaiters.splice(0);
+            for (const waiter of failedWaiters) {
+                waiter.reject(err);
+            }
+            throw err;
+        } finally {
+            if ((generation === _cacheGeneration) && (_inFlight.get(cacheKey) === entry)) {
+                _inFlight.delete(cacheKey);
+            }
+        }
+    })();
+
+    _inFlight.set(cacheKey, entry);
+    return entry;
+}
+
 function _executeWithCache(
     cacheKey : string | null,
     producer : (resultKey: string, backend: ThumbnailRenderBackend, generation: number) => Promise<MapThumbnailResult | null>,
@@ -782,31 +922,45 @@ function _executeWithCache(
         return Promise.resolve(cached);
     }
 
-    const existing = _inFlight.get(cacheKey);
-    if (existing != null) {
-        return existing;
+    return _startOrGetInFlight(cacheKey, producer, true).promise;
+}
+
+function _acquireWithCache(
+    cacheKey : string | null,
+    producer : (resultKey: string, backend: ThumbnailRenderBackend, generation: number) => Promise<MapThumbnailResult | null>,
+): Promise<MapThumbnailLease | null> {
+    const backend    = _backend;
+    const generation = _cacheGeneration;
+
+    if (cacheKey == null) {
+        return (async (): Promise<MapThumbnailLease | null> => {
+            const result = await producer("", backend, generation);
+            if (result == null) {
+                return null;
+            }
+            if (generation !== _cacheGeneration) {
+                _revokeCachedUrl(backend, result.url);
+                return null;
+            }
+            _pendingRevokeByUrl.set(result.url, backend);
+            return _createLease(result);
+        })();
     }
 
-    let task: Promise<MapThumbnailResult | null> | null = null;
-    task = (async (): Promise<MapThumbnailResult | null> => {
-        const result = await producer(cacheKey, backend, generation);
-        if (result == null) {
-            return null;
-        }
-        if (generation !== _cacheGeneration) {
-            _revokeCachedUrl(backend, result.url);
-            return null;
-        }
-        _storeInCache(cacheKey, result);
-        return result;
-    })().finally(() => {
-        if ((generation === _cacheGeneration) && (_inFlight.get(cacheKey) === task)) {
-            _inFlight.delete(cacheKey);
-        }
-    });
+    const cached = _cache.get(cacheKey);
+    if (cached != null) {
+        _touchLruEntry(cacheKey, cached);
+        const lease = _createLease(cached);
+        return Promise.resolve(lease);
+    }
 
-    _inFlight.set(cacheKey, task);
-    return task;
+    const entry = _startOrGetInFlight(cacheKey, producer, false);
+    return new Promise<MapThumbnailLease | null>((resolve, reject) => {
+        entry.leaseWaiters.push({
+            resolve : resolve,
+            reject  : reject,
+        });
+    });
 }
 
 async function _resolveWarDataSceneInput(
@@ -921,6 +1075,27 @@ async function _resolveWarDataSceneInput(
     return buildDirectWarInput(warData);
 }
 
+export function retainThumbnail(result: Pick<MapThumbnailResult, "url"> | string): () => void {
+    const url = typeof result === "string" ? result : result.url;
+    if (!url) {
+        return () => {
+            // no-op for empty URL
+        };
+    }
+    return _retainUrl(url);
+}
+
+export function getActiveLeaseCount(url?: string): number {
+    if (url !== undefined) {
+        return _leaseCountByUrl.get(url) ?? 0;
+    }
+    let total = 0;
+    for (const count of _leaseCountByUrl.values()) {
+        total += count;
+    }
+    return total;
+}
+
 export function renderMapRawDataThumbnail(
     mapRawData         : MapRawData,
     gameConfig         : GameConfigs_GameConfig.GameConfig,
@@ -939,6 +1114,29 @@ export function renderMapRawDataThumbnail(
     };
 
     return _executeWithCache(
+        cacheKey,
+        (resultKey, backend, generation) => _renderSceneUncached(sceneInput, resultKey, backend, generation),
+    );
+}
+
+export function acquireMapRawDataThumbnail(
+    mapRawData         : MapRawData,
+    gameConfig         : GameConfigs_GameConfig.GameConfig,
+    overridingPlayers? : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>,
+    options?           : MapThumbnailOptions,
+): Promise<MapThumbnailLease | null> {
+    const resolvedOptions = _resolveOptions(options);
+    const cacheKey        = _buildMapRawDataCacheKey(mapRawData, overridingPlayers, resolvedOptions, options?.cacheKey);
+    const sceneInput      : RenderSceneInput = {
+        mapSize      : new AuxiliaryTypes_MapSize.MapSize(mapRawData.getMapWidth(), mapRawData.getMapHeight()),
+        tileDataList : mapRawData.getTileDataArray(),
+        unitDataList : mapRawData.getUnitDataArray(),
+        players      : overridingPlayers,
+        gameConfig   : gameConfig,
+        options      : resolvedOptions,
+    };
+
+    return _acquireWithCache(
         cacheKey,
         (resultKey, backend, generation) => _renderSceneUncached(sceneInput, resultKey, backend, generation),
     );
@@ -965,13 +1163,35 @@ export function renderWarDataThumbnail(
     );
 }
 
+export function acquireWarDataThumbnail(
+    warData            : SerialWar,
+    showInitialWarData : boolean,
+    overridingPlayers? : AuxiliaryTypes_AuxiliaryTypes.Undefinable<SerialPlayer[]>,
+    options?           : MapThumbnailOptions,
+): Promise<MapThumbnailLease | null> {
+    const resolvedOptions = _resolveOptions(options);
+    const cacheKey        = _buildWarDataCacheKey(warData, showInitialWarData, overridingPlayers, resolvedOptions, options?.cacheKey);
+
+    return _acquireWithCache(
+        cacheKey,
+        async (resultKey, backend, generation) => {
+            const sceneInput = await _resolveWarDataSceneInput(warData, showInitialWarData, overridingPlayers, resolvedOptions);
+            if ((sceneInput == null) || (generation !== _cacheGeneration)) {
+                return null;
+            }
+            return _renderSceneUncached(sceneInput, resultKey, backend, generation);
+        },
+    );
+}
+
 export function clearCache(): void {
+    const backend = _backend;
     ++_cacheGeneration;
     const entries = Array.from(_cache.values());
     _cache.clear();
     _inFlight.clear();
     for (const entry of entries) {
-        _revokeCachedUrl(_backend, entry.url);
+        _scheduleOrRevokeUrl(backend, entry.url);
     }
 }
 
@@ -997,6 +1217,13 @@ export function setBackendForTest(backend: ThumbnailRenderBackend | null): void 
 export function resetForTest(): void {
     clearCache();
     _clearImageCache();
+    ++_leaseResetGeneration;
+    _leaseCountByUrl.clear();
+    const pending = Array.from(_pendingRevokeByUrl.entries());
+    _pendingRevokeByUrl.clear();
+    for (const [url, pendingBackend] of pending) {
+        _revokeCachedUrl(pendingBackend, url);
+    }
     _backend         = _defaultBackend;
     _maxCacheEntries = DEFAULT_MAX_CACHE_ENTRIES;
 }
