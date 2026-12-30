@@ -1458,3 +1458,544 @@ test('Store2.deleteForKey1 works with IDBKeyRange, getAllKeys fallback, getAll f
   await runDeleteForKey1Case({ useRange: false, omitGetAllKeys: false })
   await runDeleteForKey1Case({ useRange: false, omitGetAllKeys: true })
 })
+
+// --- Phase 0D-6b2 Phase 1 tests ---
+
+test('IndexedDbAccessor health ExternalStore tracks lifecycle transitions, lastErrorName, deduplication, and resetForTest', { timeout: 10_000 }, async () => {
+  let activeConn = null
+  let openMode = 'success'
+  let openError = null
+  let pendingReq = null
+  const customLoad = await loadInternalModules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: { warn: () => {} },
+      indexedDB: {
+        open() {
+          if (openMode === 'throw') throw openError
+          const req = { result: activeConn?.database ?? null, error: openError, transaction: { abort() {} } }
+          pendingReq = req
+          queueMicrotask(() => {
+            if (openMode === 'success') req.onsuccess?.()
+            else if (openMode === 'error') req.onerror?.()
+            else if (openMode === 'blockedThenOpen') {
+              req.onblocked?.()
+              setTimeout(() => req.onsuccess?.(), 10)
+            } else if (openMode === 'blockedTimeout') {
+              req.onblocked?.()
+            }
+          })
+          return req
+        },
+      },
+    },
+  })
+  const mod = await customLoad(path.join(root, 'src', 'localData', 'IndexedDbAccessor.ts'))
+  const accessor = mod.createIndexedDbAccessor({
+    getDatabaseName: () => 'HealthTestDb',
+    getDatabaseVersion: () => 1,
+    logPrefix: 'HealthDB',
+    blockedTimeoutMs: 30,
+  })
+
+  const plain = value => JSON.parse(JSON.stringify(value))
+  const snapshots = []
+  const unsub = accessor.subscribeHealth(snap => snapshots.push(snap))
+  assert.deepEqual(plain(accessor.getHealthSnapshot()), {
+    connectionState: 'idle',
+    isDegraded: false,
+    needsRefresh: false,
+    lastErrorName: null,
+    revision: 0,
+  })
+  assert.equal(Object.isFrozen(accessor.getHealthSnapshot()), true)
+
+  // idle -> connecting -> open
+  activeConn = createDatabase([])
+  openMode = 'success'
+  await accessor.initDatabase(() => {})
+  assert.deepEqual(snapshots.map(s => s.connectionState), ['connecting', 'open'])
+  assert.deepEqual(plain(accessor.getHealthSnapshot()), {
+    connectionState: 'open',
+    isDegraded: false,
+    needsRefresh: false,
+    lastErrorName: null,
+    revision: 2,
+  })
+
+  // Calling initDatabase while open does not bump revision or notify
+  await accessor.initDatabase(() => {})
+  assert.equal(snapshots.length, 2)
+  assert.equal(accessor.getHealthSnapshot().revision, 2)
+
+  // closedByVersionChange sets needsRefresh=true
+  activeConn.database.onversionchange()
+  assert.equal(accessor.getHealthSnapshot().connectionState, 'closedByVersionChange')
+  assert.equal(accessor.getHealthSnapshot().needsRefresh, true)
+  assert.equal(accessor.getHealthSnapshot().isDegraded, false)
+
+  // resetForTest resets snapshot to idle and clears listeners
+  accessor.resetForTest()
+  assert.deepEqual(plain(accessor.getHealthSnapshot()), {
+    connectionState: 'idle',
+    isDegraded: false,
+    needsRefresh: false,
+    lastErrorName: null,
+    revision: 0,
+  })
+  const countAfterReset = snapshots.length
+  unsub()
+
+  // blocked -> open clears transient blocked cleanly
+  const snapshots2 = []
+  accessor.subscribeHealth(snap => snapshots2.push(snap))
+  activeConn = createDatabase([])
+  openMode = 'blockedThenOpen'
+  await accessor.initDatabase(() => {})
+  assert.deepEqual(snapshots2.map(s => s.connectionState), ['connecting', 'blocked', 'open'])
+  assert.equal(accessor.getHealthSnapshot().lastErrorName, null)
+  assert.equal(snapshots.length, countAfterReset, 'resetForTest must clear previous listeners')
+
+  // blocked -> timeout -> degraded with NonRetryableBlockedTimeoutError
+  accessor.resetForTest()
+  const snapshots3 = []
+  accessor.subscribeHealth(snap => snapshots3.push(snap))
+  openMode = 'blockedTimeout'
+  await accessor.initDatabase(() => {})
+  assert.deepEqual(snapshots3.map(s => s.connectionState), ['connecting', 'blocked', 'degraded'])
+  assert.equal(accessor.getHealthSnapshot().isDegraded, true)
+  assert.equal(accessor.getHealthSnapshot().needsRefresh, false)
+  assert.equal(accessor.getHealthSnapshot().lastErrorName, 'NonRetryableBlockedTimeoutError')
+  assert.ok(pendingReq != null)
+
+  // 3-attempt failure -> degraded with last error name
+  accessor.resetForTest()
+  openMode = 'error'
+  openError = createNamedError('InvalidStateError', 'db unavailable')
+  await accessor.initDatabase(() => {})
+  assert.equal(accessor.getHealthSnapshot().connectionState, 'degraded')
+  assert.equal(accessor.getHealthSnapshot().isDegraded, true)
+  assert.equal(accessor.getHealthSnapshot().lastErrorName, 'InvalidStateError')
+
+  // VersionError -> versionError with needsRefresh=true and lastErrorName="VersionError"
+  accessor.resetForTest()
+  openMode = 'error'
+  openError = createNamedError('VersionError', 'downgrade')
+  await accessor.initDatabase(() => {})
+  assert.equal(accessor.getHealthSnapshot().connectionState, 'versionError')
+  assert.equal(accessor.getHealthSnapshot().needsRefresh, true)
+  assert.equal(accessor.getHealthSnapshot().isDegraded, false)
+  assert.equal(accessor.getHealthSnapshot().lastErrorName, 'VersionError')
+
+  // Missing indexedDB -> degraded with lastErrorName="Unavailable"
+  const noIdbLoad = await loadInternalModules({
+    window: { URL, Number, CLIENT_VERSION: 'DEVELOP', console: { warn: () => {} } },
+    indexedDB: undefined,
+  })
+  const noIdbMod = await noIdbLoad(path.join(root, 'src', 'localData', 'IndexedDbAccessor.ts'))
+  await noIdbMod.initDatabase(() => {})
+  assert.deepEqual(plain(noIdbMod.getHealthSnapshot()), {
+    connectionState: 'degraded',
+    isDegraded: true,
+    needsRefresh: false,
+    lastErrorName: 'Unavailable',
+    revision: 2,
+  })
+})
+
+testStores('Store1 and Store2 granular cache invalidation preserves untouched keys and resets _hasCalledGetAllData', async ({ Store1, Store2, createStore }) => {
+  // Store1
+  const s1Records = [{ key: 1, value: 'a' }, { key: 2, value: 'b' }, { key: 3, value: 'c' }]
+  const s1Res = await createStore(Store1, s1Records, { dbOptions: { mutateRecords: true } })
+  assert.deepEqual(entries(await s1Res.store.getAllDataDict()), [[1, 'a'], [2, 'b'], [3, 'c']])
+  const s1ReadsAfterAll = s1Res.getReadCount()
+
+  // Empty invalidation is a no-op and keeps _hasCalledGetAllData=true
+  s1Res.store.invalidateMemoryCacheKeys([])
+  assert.deepEqual(entries(await s1Res.store.getAllDataDict()), [[1, 'a'], [2, 'b'], [3, 'c']])
+  assert.equal(s1Res.getReadCount(), s1ReadsAfterAll)
+
+  // External DB mutation + single key invalidation
+  s1Records[0].value = 'a-updated'
+  s1Records.push({ key: 4, value: 'd' })
+  s1Res.store.invalidateMemoryCacheKey(1)
+
+  // Untouched key 2 still hits memory cache (0 extra reads)
+  assert.equal(await s1Res.store.getData(2), 'b')
+  assert.equal(s1Res.getReadCount(), s1ReadsAfterAll)
+
+  // Invalidated key 1 re-reads DB
+  assert.equal(await s1Res.store.getData(1), 'a-updated')
+  assert.equal(s1Res.getReadCount(), s1ReadsAfterAll + 1)
+
+  // _hasCalledGetAllData was reset, so getAllDataDict sees newly added key 4
+  assert.deepEqual(entries(await s1Res.store.getAllDataDict()), [[1, 'a-updated'], [2, 'b'], [3, 'c'], [4, 'd']])
+  assert.equal(s1Res.getReadCount(), s1ReadsAfterAll + 2)
+
+  // Batch keys invalidation
+  s1Records[1].value = 'b-updated'
+  s1Records[2].value = 'c-updated'
+  s1Res.store.invalidateMemoryCacheKeys([2, 3])
+  assert.equal(await s1Res.store.getData(1), 'a-updated')
+  assert.equal(s1Res.getReadCount(), s1ReadsAfterAll + 2)
+  assert.equal(await s1Res.store.getData(2), 'b-updated')
+  assert.equal(await s1Res.store.getData(3), 'c-updated')
+
+  // Store2
+  const s2Records = [
+    { key1: 1, key2: 10, value: 'x1' },
+    { key1: 1, key2: 20, value: 'x2' },
+    { key1: 2, key2: 10, value: 'y1' },
+  ]
+  const s2Res = await createStore(Store2, s2Records, { dbOptions: { mutateRecords: true } })
+  assert.deepEqual(nestedEntries(await s2Res.store.getAllDataDict()), [
+    [1, [[10, 'x1'], [20, 'x2']]],
+    [2, [[10, 'y1']]],
+  ])
+  const s2ReadsAfterAll = s2Res.getReadCount()
+
+  // Empty array keeps _hasCalledGetAllData=true
+  s2Res.store.invalidateMemoryCacheKeys([])
+  assert.equal((await s2Res.store.getAllDataDict()).size, 2)
+  assert.equal(s2Res.getReadCount(), s2ReadsAfterAll)
+
+  // Single pair invalidation (key1=2, key2=10 empties inner Map)
+  s2Records[2].value = 'y1-updated'
+  s2Res.store.invalidateMemoryCacheKey(2, 10)
+  assert.equal(await s2Res.store.getData(1, 10), 'x1')
+  assert.equal(s2Res.getReadCount(), s2ReadsAfterAll)
+  assert.equal(await s2Res.store.getData(2, 10), 'y1-updated')
+  assert.equal(s2Res.getReadCount(), s2ReadsAfterAll + 1)
+
+  // invalidateMemoryCacheKeys removes targeted pairs and leaves others cached
+  s2Records[0].value = 'x1-updated'
+  s2Records.push({ key1: 3, key2: 1, value: 'z1' })
+  s2Res.store.invalidateMemoryCacheKeys([[1, 10]])
+  assert.equal(await s2Res.store.getData(1, 20), 'x2')
+  assert.equal(s2Res.getReadCount(), s2ReadsAfterAll + 1)
+  assert.deepEqual(nestedEntries(await s2Res.store.getAllDataDict()), [
+    [1, [[10, 'x1-updated'], [20, 'x2']]],
+    [2, [[10, 'y1-updated']]],
+    [3, [[1, 'z1']]],
+  ])
+  assert.equal(s2Res.getReadCount(), s2ReadsAfterAll + 2)
+
+  // invalidateMemoryCacheForKey1 clears key1 only and resets _hasCalledGetAllData
+  const s2ReadsBeforeKey1 = s2Res.getReadCount()
+  s2Records[0].value = 'x1-v3'
+  s2Res.store.invalidateMemoryCacheForKey1(1)
+  assert.equal(await s2Res.store.getData(2, 10), 'y1-updated')
+  assert.equal(s2Res.getReadCount(), s2ReadsBeforeKey1)
+  assert.equal(await s2Res.store.getData(1, 10), 'x1-v3')
+  assert.equal(s2Res.getReadCount(), s2ReadsBeforeKey1 + 1)
+  assert.deepEqual(nestedEntries(await s2Res.store.getAllDataDict()), [
+    [1, [[10, 'x1-v3'], [20, 'x2']]],
+    [2, [[10, 'y1-updated']]],
+    [3, [[1, 'z1']]],
+  ])
+  assert.equal(s2Res.getReadCount(), s2ReadsBeforeKey1 + 2)
+})
+
+test('Store1 and Store2 setData wait for tx.oncomplete, emit mutations only on commit, fold >128 batch keys, and isolate listener errors', { timeout: 10_000 }, async () => {
+  let activeDb = null
+  const customLoad = await loadInternalModules({
+    window: {
+      URL,
+      Number,
+      CLIENT_VERSION: 'DEVELOP',
+      console: { warn: () => {} },
+      indexedDB: {
+        open() {
+          const req = { result: activeDb }
+          queueMicrotask(() => req.onsuccess?.())
+          return req
+        },
+      },
+    },
+  })
+  const plain = value => JSON.parse(JSON.stringify(value))
+  const mod = await customLoad(path.join(root, 'src', 'localData', 'IndexedDbAccessor.ts'))
+  assert.equal(mod.MAX_GRANULAR_MUTATION_KEYS, 128)
+
+  // 1. Verify setData does NOT resolve until tx.oncomplete fires (even after request.onsuccess)
+  {
+    let deferredTx = null
+    let putReq = null
+    const manualDb = {
+      close() {},
+      transaction() {
+        deferredTx = {
+          error: null,
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore() {
+            return {
+              get() {
+                const req = { result: { key: 1, value: 'orig' }, onsuccess: null, onerror: null }
+                queueMicrotask(() => req.onsuccess?.())
+                return req
+              },
+              put() {
+                putReq = { result: undefined, error: null, onsuccess: null, onerror: null }
+                return putReq
+              },
+            }
+          },
+        }
+        return deferredTx
+      },
+    }
+    activeDb = manualDb
+    mod.resetForTest()
+    await mod.initDatabase(() => {})
+    const store = new mod.Store1({ storeName: 'ManualS1', encode: v => v, decode: v => v })
+    const events = []
+    mod.subscribeMutation(evt => events.push(evt))
+
+    let resolved = false
+    const setPromise = store.setData(1, 'next').then(() => { resolved = true })
+    putReq.onsuccess?.()
+    await flushMicrotasks()
+    assert.equal(resolved, false, 'setData must wait for tx.oncomplete')
+    assert.equal(events.length, 0, 'mutation must not emit before tx.oncomplete')
+
+    deferredTx.oncomplete?.()
+    await setPromise
+    assert.equal(resolved, true)
+    assert.deepEqual(plain(events), [{ storeKind: 'store1', storeName: 'ManualS1', op: 'keys', keys: [1] }])
+    assert.equal(await store.getData(1), 'next')
+  }
+
+  // 2. Abort on commit leaves cache clean and emits zero mutations; committed writes emit properly; >128 folds to "all"
+  {
+    let shouldAbort = false
+    const conn = createDatabase([{ key: 1, value: 'orig' }], {
+      mutateRecords: true,
+      abortOnCommit: () => (shouldAbort ? new Error('commit abort') : null),
+    })
+    activeDb = conn.database
+    mod.resetForTest()
+    await mod.initDatabase(() => {})
+    const s1 = new mod.Store1({ storeName: 'S1', encode: v => v, decode: v => v })
+    const s2 = new mod.Store2({ storeName: 'S2', encode: v => v, decode: v => v })
+    const events = []
+    const unsubThrow = mod.subscribeMutation(() => { throw new Error('listener boom') })
+    const unsub = mod.subscribeMutation(evt => events.push(evt))
+
+    // Store1 aborted setData
+    shouldAbort = true
+    await s1.setData(1, 'dirty')
+    assert.equal(events.length, 0)
+    shouldAbort = false
+    assert.equal(await s1.getData(1), 'orig')
+
+    // Store1 committed setData (put & delete)
+    await s1.setData(1, 'v2')
+    await s1.setData(1, null)
+    // Store2 aborted setData
+    shouldAbort = true
+    await s2.setData(10, 20, 'dirty2')
+    assert.equal(events.length, 2)
+    shouldAbort = false
+    assert.equal(await s2.getData(10, 20), null)
+
+    // Store2 committed setData, deleteForKey1, clearStore
+    await s2.setData(10, 20, 'ok')
+    await s2.deleteForKey1(10)
+    await s2.clearStore()
+    await s1.clearStore()
+
+    assert.deepEqual(plain(events), [
+      { storeKind: 'store1', storeName: 'S1', op: 'keys', keys: [1] },
+      { storeKind: 'store1', storeName: 'S1', op: 'keys', keys: [1] },
+      { storeKind: 'store2', storeName: 'S2', op: 'keyPairs', keyPairs: [[10, 20]] },
+      { storeKind: 'store2', storeName: 'S2', op: 'key1', key1: 10 },
+      { storeKind: 'store2', storeName: 'S2', op: 'all' },
+      { storeKind: 'store1', storeName: 'S1', op: 'all' },
+    ])
+
+    // Aborted batch emits zero mutations
+    events.length = 0
+    shouldAbort = true
+    await s1.setDataBatch([[1, 'a'], [2, 'b']])
+    await s2.setDataBatch([[1, 1, 'a']])
+    assert.equal(events.length, 0)
+    shouldAbort = false
+
+    // Exactly 128 keys stays granular; 129 folds to "all"
+    const s1_128 = Array.from({ length: 128 }, (_, i) => [i, `v${i}`])
+    const s1_129 = Array.from({ length: 129 }, (_, i) => [i, `v${i}`])
+    await s1.setDataBatch(s1_128)
+    await s1.setDataBatch(s1_129)
+    const s2_128 = Array.from({ length: 128 }, (_, i) => [1, i, `v${i}`])
+    const s2_129 = Array.from({ length: 129 }, (_, i) => [1, i, `v${i}`])
+    await s2.setDataBatch(s2_128)
+    await s2.setDataBatch(s2_129)
+
+    assert.equal(events[0].op, 'keys')
+    assert.equal(events[0].keys.length, 128)
+    assert.deepEqual(plain(events[1]), { storeKind: 'store1', storeName: 'S1', op: 'all' })
+    assert.equal(events[2].op, 'keyPairs')
+    assert.equal(events[2].keyPairs.length, 128)
+    assert.deepEqual(plain(events[3]), { storeKind: 'store2', storeName: 'S2', op: 'all' })
+
+    // Corrupted key eviction emits zero mutations
+    events.length = 0
+    const badConn = createDatabase([{ key: 99, value: 'CORRUPT' }], { mutateRecords: true })
+    activeDb = badConn.database
+    mod.resetForTest()
+    await mod.initDatabase(() => {})
+    const eventsAfterReset = []
+    mod.subscribeMutation(evt => eventsAfterReset.push(evt))
+    const corruptStore = new mod.Store1({
+      storeName: 'Corrupt',
+      encode: v => v,
+      decode: () => { throw new Error('bad') },
+    })
+    assert.equal(await corruptStore.getData(99), null)
+    await flushMicrotasks()
+    assert.equal(eventsAfterReset.length, 0)
+
+    unsubThrow()
+    unsub()
+  }
+})
+
+test('LocalData_Storage exposes 20-store IDB registry, invalidateIdbStoreCache routing, sync key groups, and subscribeLocalKeyWrite', { timeout: 10_000 }, async () => {
+  const storageMap = new Map()
+  const cookieWrites = []
+  let throwOnStorage = false
+  const fakeLocalStorage = {
+    getItem: key => (storageMap.has(key) ? storageMap.get(key) : null),
+    setItem: (key, value) => {
+      if (throwOnStorage) throw new Error('quota')
+      storageMap.set(key, String(value))
+    },
+    removeItem: key => {
+      if (throwOnStorage) throw new Error('quota')
+      storageMap.delete(key)
+    },
+  }
+  const fakeDocument = {
+    get cookie() {
+      return cookieWrites.at(-1) ?? ''
+    },
+    set cookie(value) {
+      cookieWrites.push(String(value))
+    },
+  }
+  const plain = value => JSON.parse(JSON.stringify(value))
+  const conn = createDatabase([], { mutateRecords: true })
+  const customLoad = await loadInternalModules({
+    document: fakeDocument,
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'DEVELOP',
+      localStorage: fakeLocalStorage,
+      document: fakeDocument,
+      console: { warn: () => {} },
+      indexedDB: {
+        open() {
+          const req = { result: conn.database }
+          queueMicrotask(() => req.onsuccess?.())
+          return req
+        },
+      },
+    },
+  })
+  const internal = await customLoad(path.join(root, 'src', 'internal.ts'))
+  const storage = internal.LocalData_Storage
+
+  // Registry covers all 20 Store* exports exactly
+  const exportedStores = Object.entries(storage).filter(([name]) => name.startsWith('Store'))
+  assert.equal(exportedStores.length, 20)
+  assert.equal(storage.IDB_STORE_REGISTRY.size, 20)
+  for (const [exportName] of exportedStores) {
+    const storeName = exportName.slice('Store'.length)
+    assert.equal(storage.IDB_STORE_REGISTRY.has(storeName), true, `Missing registry entry for ${storeName}`)
+  }
+
+  // Invalid routing safely returns false
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store1', storeName: 'NoSuchStore', op: 'all' }), false)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store2', storeName: 'GameConfig', op: 'all' }), false)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store1', storeName: 'GameConfig', op: 'key1', key1: 1 }), false)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store2', storeName: 'CampaignMapRawData', op: 'keys', keys: [1] }), false)
+
+  // Valid routing invalidates real Store1 and Store2 memory caches
+  await storage.init()
+  const rawBytes = new Uint8Array([1, 2, 3, 4])
+  await storage.StoreGameConfig.setData('V1', { sha256: 'abc', rawBytes })
+  await storage.StoreGameConfig.setData('V2', { sha256: 'def', rawBytes })
+  const readsBefore = conn.getReadCount()
+  assert.equal((await storage.StoreGameConfig.getData('V1')).sha256, 'abc')
+  assert.equal((await storage.StoreGameConfig.getData('V2')).sha256, 'def')
+  assert.equal(conn.getReadCount(), readsBefore)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store1', storeName: 'GameConfig', op: 'keys', keys: ['V1'] }), true)
+  assert.equal((await storage.StoreGameConfig.getData('V2')).sha256, 'def')
+  assert.equal(conn.getReadCount(), readsBefore)
+  assert.equal((await storage.StoreGameConfig.getData('V1')).sha256, 'abc')
+  assert.equal(conn.getReadCount(), readsBefore + 1)
+
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store1', storeName: 'GameConfig', op: 'all' }), true)
+  assert.equal((await storage.StoreGameConfig.getData('V2')).sha256, 'def')
+  assert.equal(conn.getReadCount(), readsBefore + 2)
+
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store2', storeName: 'CampaignMapRawData', op: 'keyPairs', keyPairs: [[1, 2]] }), true)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store2', storeName: 'CampaignMapRawData', op: 'key1', key1: 1 }), true)
+  assert.equal(storage.invalidateIdbStoreCache({ storeKind: 'store2', storeName: 'CampaignMapRawData', op: 'all' }), true)
+
+  // Shared sync key groups
+  assert.equal(storage.LANGUAGE_SYNC_KEY, 'Language')
+  assert.equal(storage.SESSION_SYNC_KEYS.length, 4)
+  assert.deepEqual(Array.from(storage.SESSION_SYNC_KEYS), [
+    'SavedSessionToken',
+    'SavedSessionAccount',
+    'RememberSession',
+    'SilentLoginToken',
+  ])
+  assert.equal(Object.keys(storage.LOCAL_SETTINGS_SYNC_KEYS_BY_SLICE).length, 5)
+  assert.equal(storage.LOCAL_SETTINGS_SYNC_KEYS.length, 15)
+
+  // subscribeLocalKeyWrite emits unprefixed logical keys on write, delete, and cookie fallback
+  const writeEvents = []
+  const unsubThrow = storage.subscribeLocalKeyWrite(() => { throw new Error('boom') })
+  const unsub = storage.subscribeLocalKeyWrite(evt => writeEvents.push(evt))
+
+  storage.setLanguageType(internal.Lang_Constants.LanguageType.Chinese)
+  storage.clearSavedSessionToken()
+  throwOnStorage = true
+  const prevGlobalDoc = globalThis.document
+  globalThis.document = fakeDocument
+  try {
+    storage.setSoundMainVolume(0.5)
+    storage.clearSilentLoginToken()
+  } finally {
+    if (prevGlobalDoc === undefined) delete globalThis.document
+    else globalThis.document = prevGlobalDoc
+  }
+
+  assert.deepEqual(plain(writeEvents), [
+    { key: 'Language', value: '0' },
+    { key: 'SavedSessionToken', value: null },
+    { key: 'SoundMainVolume', value: '0.5' },
+    { key: 'SilentLoginToken', value: null },
+  ])
+  assert.equal(storageMap.has('TinyWarsStorage_Test_SoundMainVolume'), false)
+  assert.equal(cookieWrites.some(c => c.startsWith('TinyWarsStorage_Test_SoundMainVolume=0.5')), true)
+
+  unsub()
+  storage.setStageScale(120)
+  assert.equal(writeEvents.length, 4)
+
+  const afterReset = []
+  storage.subscribeLocalKeyWrite(evt => afterReset.push(evt))
+  storage.resetLocalKeyWriteListenersForTest()
+  storage.setStageScale(130)
+  assert.equal(afterReset.length, 0)
+  unsubThrow()
+})

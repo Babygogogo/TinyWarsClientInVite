@@ -1,11 +1,13 @@
 import {
+    AuxiliaryTypes_ExternalStore,
     LocalData_Utils,
     Logger,
     type AuxiliaryTypes_AuxiliaryTypes,
 } from "../internal.ts";
 
-const DEFAULT_MAX_INIT_ATTEMPTS  = 3;
-const DEFAULT_BLOCKED_TIMEOUT_MS = 5_000;
+const DEFAULT_MAX_INIT_ATTEMPTS         = 3;
+const DEFAULT_BLOCKED_TIMEOUT_MS        = 5_000;
+export const MAX_GRANULAR_MUTATION_KEYS = 128;
 
 export interface IndexedDbUpgradeContext {
     readonly oldVersion  : number;
@@ -37,6 +39,44 @@ export type IndexedDbConnectionState =
     | "versionError"
     | "degraded";
 
+export type IndexedDbHealthSnapshot = Readonly<{
+    connectionState : IndexedDbConnectionState;
+    isDegraded      : boolean;
+    needsRefresh    : boolean;
+    lastErrorName   : string | null;
+    revision        : number;
+}>;
+
+export type IndexedDbHealthListener =
+    AuxiliaryTypes_ExternalStore.StoreListener<IndexedDbHealthSnapshot>;
+
+export type IndexedDbMutationEvent =
+    | Readonly<{
+        storeKind : "store1";
+        storeName : string;
+        op        : "keys";
+        keys      : readonly (string | number)[];
+    }>
+    | Readonly<{
+        storeKind : "store2";
+        storeName : string;
+        op        : "keyPairs";
+        keyPairs  : readonly (readonly [number, number])[];
+    }>
+    | Readonly<{
+        storeKind : "store2";
+        storeName : string;
+        op        : "key1";
+        key1      : number;
+    }>
+    | Readonly<{
+        storeKind : "store1" | "store2";
+        storeName : string;
+        op        : "all";
+    }>;
+
+export type IndexedDbMutationListener = (event: IndexedDbMutationEvent) => void;
+
 export interface IndexedDbAccessorConfig {
     readonly getDatabaseName    : () => string;
     readonly getDatabaseVersion : () => number;
@@ -60,6 +100,8 @@ export interface IndexedDbStore1<KeyType extends string | number, ValueType, Enc
     setData(key: KeyType, value: AuxiliaryTypes_AuxiliaryTypes.Undefinable<ValueType>): Promise<void>;
     setDataBatch(entries: ReadonlyArray<readonly [KeyType, AuxiliaryTypes_AuxiliaryTypes.Undefinable<ValueType>]>): Promise<void>;
     clearMemoryCache(): void;
+    invalidateMemoryCacheKey(key: KeyType): void;
+    invalidateMemoryCacheKeys(keys: ReadonlyArray<KeyType>): void;
     clearStore(): Promise<void>;
 }
 
@@ -73,6 +115,9 @@ export interface IndexedDbStore2<ValueType, EncodedValueType> {
     setData(key1: number, key2: number, value: AuxiliaryTypes_AuxiliaryTypes.Undefinable<ValueType>): Promise<void>;
     setDataBatch(entries: ReadonlyArray<readonly [number, number, AuxiliaryTypes_AuxiliaryTypes.Undefinable<ValueType>]>): Promise<void>;
     clearMemoryCache(): void;
+    invalidateMemoryCacheKey(key1: number, key2: number): void;
+    invalidateMemoryCacheKeys(pairs: ReadonlyArray<readonly [number, number]>): void;
+    invalidateMemoryCacheForKey1(key1: number): void;
     clearStore(): Promise<void>;
     deleteForKey1(key1: number): Promise<void>;
 }
@@ -80,6 +125,9 @@ export interface IndexedDbStore2<ValueType, EncodedValueType> {
 export interface IndexedDbAccessorInstance {
     readonly initDatabase       : (onUpgradeNeeded: IndexedDbUpgradeCallback) => Promise<void>;
     readonly getConnectionState : () => IndexedDbConnectionState;
+    readonly getHealthSnapshot  : () => IndexedDbHealthSnapshot;
+    readonly subscribeHealth    : (listener: IndexedDbHealthListener) => () => void;
+    readonly subscribeMutation  : (listener: IndexedDbMutationListener) => () => void;
     readonly resetForTest       : () => void;
     readonly Store1             : new <KeyType extends string | number, ValueType, EncodedValueType>(
         options: IndexedDbStoreOptions<ValueType, EncodedValueType>,
@@ -161,6 +209,21 @@ function isErrorWithName(err: unknown, name: string): boolean {
         && ((err as { name?: unknown }).name === name);
 }
 
+function extractErrorName(err: unknown): string | null {
+    if (typeof err === "string") {
+        const trimmed = err.trim();
+        return trimmed.length > 0 ? trimmed : null;
+    }
+    if ((typeof err === "object") && (err !== null)) {
+        const name = (err as { name?: unknown }).name;
+        if (typeof name === "string") {
+            const trimmed = name.trim();
+            return trimmed.length > 0 ? trimmed : null;
+        }
+    }
+    return null;
+}
+
 function closeDatabaseSafely(database: IDBDatabase | null | undefined): void {
     if (database == null) {
         return;
@@ -193,6 +256,54 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
     let connectionState        : IndexedDbConnectionState = "idle";
     let resetGeneration        = 0;
     let activeBlockedTimer     : ReturnType<typeof setTimeout> | null = null;
+    const _healthStore = AuxiliaryTypes_ExternalStore.createExternalStore<IndexedDbHealthSnapshot>({
+        connectionState : "idle",
+        isDegraded      : false,
+        needsRefresh    : false,
+        lastErrorName   : null,
+        revision        : 0,
+    });
+    const _mutationListeners = new Set<IndexedDbMutationListener>();
+
+    function _setConnectionState(nextState: IndexedDbConnectionState, errorName?: string | null): void {
+        connectionState = nextState;
+        const nextIsDegraded   = nextState === "degraded";
+        const nextNeedsRefresh = (nextState === "closedByVersionChange") || (nextState === "versionError");
+        const normalizedError  = extractErrorName(errorName);
+        _healthStore.update(prev => {
+            const nextLastErrorName = ((nextState === "open") || (nextState === "idle"))
+                ? null
+                : (normalizedError ?? prev.lastErrorName);
+            if (
+                Object.is(prev.connectionState, nextState)
+                && Object.is(prev.isDegraded, nextIsDegraded)
+                && Object.is(prev.needsRefresh, nextNeedsRefresh)
+                && Object.is(prev.lastErrorName, nextLastErrorName)
+            ) {
+                return prev;
+            }
+            return {
+                connectionState : nextState,
+                isDegraded      : nextIsDegraded,
+                needsRefresh    : nextNeedsRefresh,
+                lastErrorName   : nextLastErrorName,
+                revision        : prev.revision + 1,
+            };
+        });
+    }
+
+    function _emitMutation(event: IndexedDbMutationEvent): void {
+        for (const listener of Array.from(_mutationListeners)) {
+            if (!_mutationListeners.has(listener)) {
+                continue;
+            }
+            try {
+                listener(event);
+            } catch (err) {
+                Logger.warn(`${logPrefix} [${event.storeName}] mutation listener threw.`, err);
+            }
+        }
+    }
 
     function logWriteFailure(storeName: string, operation: string, err: unknown): void {
         if (isErrorWithName(err, "QuotaExceededError")) {
@@ -261,7 +372,7 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
         }
 
         const generation = resetGeneration;
-        connectionState  = "connecting";
+        _setConnectionState("connecting");
         const initPromise = initDatabaseWithRetries(onUpgradeNeeded, generation).finally(() => {
             if (databaseInitialization === initPromise) {
                 databaseInitialization = null;
@@ -279,16 +390,17 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
         if (idb == null) {
             Logger.warn(`${logPrefix} is unavailable in current environment. Degrading to memory-only mode.`);
             if (generation === resetGeneration) {
-                connectionState = "degraded";
+                _setConnectionState("degraded", "Unavailable");
             }
             return;
         }
 
+        let lastFailureErrorName: string | null = null;
         for (let attempt = 1; attempt <= maxInitAttempts; ++attempt) {
             if (generation !== resetGeneration) {
                 return;
             }
-            connectionState = "connecting";
+            _setConnectionState("connecting");
             try {
                 await initDatabaseOnce(idb, onUpgradeNeeded, generation);
                 return;
@@ -297,19 +409,20 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     return;
                 }
                 if (err instanceof NonRetryableBlockedTimeoutError) {
-                    connectionState = "degraded";
+                    _setConnectionState("degraded", extractErrorName(err) ?? "NonRetryableBlockedTimeoutError");
                     return;
                 }
                 Logger.warn(`${logPrefix} failed to init (attempt ${attempt}/${maxInitAttempts}).`, err);
                 if (isErrorWithName(err, "VersionError")) {
-                    connectionState = "versionError";
+                    _setConnectionState("versionError", "VersionError");
                     return;
                 }
+                lastFailureErrorName = extractErrorName(err) ?? lastFailureErrorName;
             }
         }
 
         if (generation === resetGeneration) {
-            connectionState = "degraded";
+            _setConnectionState("degraded", lastFailureErrorName);
         }
     }
 
@@ -368,7 +481,7 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                 if (settled || (generation !== resetGeneration)) {
                     return;
                 }
-                connectionState = "blocked";
+                _setConnectionState("blocked");
                 Logger.warn(`${logPrefix} open blocked by another tab/connection. Waiting up to ${blockedTimeoutMs}ms.`);
                 if ((blockedTimer == null) && (typeof globalThis.setTimeout === "function")) {
                     const timerId = globalThis.setTimeout(() => {
@@ -419,7 +532,7 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                 Logger.warn(`${logPrefix} init successfully.`);
 
                 currentDatabase = database;
-                connectionState = "open";
+                _setConnectionState("open");
 
                 database.onversionchange = () => {
                     if ((currentDatabase !== database) || (generation !== resetGeneration)) {
@@ -427,7 +540,7 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     }
                     Logger.warn(`${logPrefix} version change detected. Closing connection to unblock upgrade.`);
                     currentDatabase = null;
-                    connectionState = "closedByVersionChange";
+                    _setConnectionState("closedByVersionChange");
                     closeDatabaseSafely(database);
                 };
 
@@ -437,7 +550,7 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     }
 
                     currentDatabase = null;
-                    connectionState = "idle";
+                    _setConnectionState("idle");
 
                     Logger.warn(`${logPrefix} connection closed unexpectedly. Reconnecting.`);
                     void initDatabase(onUpgradeNeeded);
@@ -456,6 +569,26 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
         return connectionState;
     }
 
+    function getHealthSnapshot(): IndexedDbHealthSnapshot {
+        return _healthStore.getSnapshot();
+    }
+
+    function subscribeHealth(listener: IndexedDbHealthListener): () => void {
+        return _healthStore.subscribe(listener);
+    }
+
+    function subscribeMutation(listener: IndexedDbMutationListener): () => void {
+        _mutationListeners.add(listener);
+        let isUnsubscribed = false;
+        return () => {
+            if (isUnsubscribed) {
+                return;
+            }
+            isUnsubscribed = true;
+            _mutationListeners.delete(listener);
+        };
+    }
+
     function resetForTest(): void {
         ++resetGeneration;
         if (activeBlockedTimer != null) {
@@ -468,6 +601,8 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
         currentDatabase        = null;
         databaseInitialization = null;
         connectionState        = "idle";
+        _healthStore.reset(true);
+        _mutationListeners.clear();
         closeDatabaseSafely(dbToClose);
     }
 
@@ -773,6 +908,19 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     resolve();
                 };
 
+                tx.oncomplete = () => {
+                    if (settled) {
+                        return;
+                    }
+                    this._cache.set(key, value ?? null);
+                    _emitMutation(Object.freeze({
+                        storeKind : "store1",
+                        storeName : this._storeName,
+                        op        : "keys",
+                        keys      : Object.freeze([key]),
+                    }));
+                    finish();
+                };
                 tx.onerror = () => {
                     if (settled) {
                         return;
@@ -810,13 +958,6 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                         return;
                     }
                     logWriteFailure(this._storeName, "setData", request.error);
-                    finish();
-                };
-                request.onsuccess = () => {
-                    if (settled) {
-                        return;
-                    }
-                    this._cache.set(key, value ?? null);
                     finish();
                 };
             });
@@ -883,6 +1024,20 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     for (const op of ops.values()) {
                         this._cache.set(op.key, op.kind === "delete" ? null : op.value);
                     }
+                    if (ops.size > MAX_GRANULAR_MUTATION_KEYS) {
+                        _emitMutation(Object.freeze({
+                            storeKind : "store1",
+                            storeName : this._storeName,
+                            op        : "all",
+                        }));
+                    } else {
+                        _emitMutation(Object.freeze({
+                            storeKind : "store1",
+                            storeName : this._storeName,
+                            op        : "keys",
+                            keys      : Object.freeze(Array.from(ops.keys())),
+                        }));
+                    }
                     finish();
                 };
                 tx.onerror = () => {
@@ -931,6 +1086,21 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
             this._hasCalledGetAllData = false;
         }
 
+        public invalidateMemoryCacheKey(key: KeyType): void {
+            this._cache.delete(key);
+            this._hasCalledGetAllData = false;
+        }
+
+        public invalidateMemoryCacheKeys(keys: ReadonlyArray<KeyType>): void {
+            if (keys.length === 0) {
+                return;
+            }
+            for (const key of keys) {
+                this._cache.delete(key);
+            }
+            this._hasCalledGetAllData = false;
+        }
+
         public clearStore(): Promise<void> {
             return new Promise<void>(resolve => {
                 const opened = openObjectStore(this._storeName, "readwrite");
@@ -955,6 +1125,11 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     }
                     this._cache.clear();
                     this._hasCalledGetAllData = false;
+                    _emitMutation(Object.freeze({
+                        storeKind : "store1",
+                        storeName : this._storeName,
+                        op        : "all",
+                    }));
                     finish();
                 };
                 tx.onerror = () => {
@@ -1388,6 +1563,19 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     resolve();
                 };
 
+                tx.oncomplete = () => {
+                    if (settled) {
+                        return;
+                    }
+                    this._setDataToDict(key1, key2, value ?? null, this._cache);
+                    _emitMutation(Object.freeze({
+                        storeKind : "store2",
+                        storeName : this._storeName,
+                        op        : "keyPairs",
+                        keyPairs  : Object.freeze([Object.freeze([key1, key2] as const)]),
+                    }));
+                    finish();
+                };
                 tx.onerror = () => {
                     if (settled) {
                         return;
@@ -1426,13 +1614,6 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                         return;
                     }
                     logWriteFailure(this._storeName, "setData", request.error);
-                    finish();
-                };
-                request.onsuccess = () => {
-                    if (settled) {
-                        return;
-                    }
-                    this._setDataToDict(key1, key2, value ?? null, this._cache);
                     finish();
                 };
             });
@@ -1502,6 +1683,20 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     for (const op of ops.values()) {
                         this._setDataToDict(op.key1, op.key2, op.kind === "delete" ? null : op.value, this._cache);
                     }
+                    if (ops.size > MAX_GRANULAR_MUTATION_KEYS) {
+                        _emitMutation(Object.freeze({
+                            storeKind : "store2",
+                            storeName : this._storeName,
+                            op        : "all",
+                        }));
+                    } else {
+                        _emitMutation(Object.freeze({
+                            storeKind : "store2",
+                            storeName : this._storeName,
+                            op        : "keyPairs",
+                            keyPairs  : Object.freeze(Array.from(ops.values(), op => Object.freeze([op.key1, op.key2] as const))),
+                        }));
+                    }
                     finish();
                 };
                 tx.onerror = () => {
@@ -1551,6 +1746,38 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
             this._hasCalledGetAllData = false;
         }
 
+        public invalidateMemoryCacheKey(key1: number, key2: number): void {
+            const dict1 = this._cache.get(key1);
+            if (dict1 != null) {
+                dict1.delete(key2);
+                if (dict1.size === 0) {
+                    this._cache.delete(key1);
+                }
+            }
+            this._hasCalledGetAllData = false;
+        }
+
+        public invalidateMemoryCacheKeys(pairs: ReadonlyArray<readonly [number, number]>): void {
+            if (pairs.length === 0) {
+                return;
+            }
+            for (const [key1, key2] of pairs) {
+                const dict1 = this._cache.get(key1);
+                if (dict1 != null) {
+                    dict1.delete(key2);
+                    if (dict1.size === 0) {
+                        this._cache.delete(key1);
+                    }
+                }
+            }
+            this._hasCalledGetAllData = false;
+        }
+
+        public invalidateMemoryCacheForKey1(key1: number): void {
+            this._cache.delete(key1);
+            this._hasCalledGetAllData = false;
+        }
+
         public clearStore(): Promise<void> {
             return new Promise<void>(resolve => {
                 const opened = openObjectStore(this._storeName, "readwrite");
@@ -1575,6 +1802,11 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                     }
                     this._cache.clear();
                     this._hasCalledGetAllData = false;
+                    _emitMutation(Object.freeze({
+                        storeKind : "store2",
+                        storeName : this._storeName,
+                        op        : "all",
+                    }));
                     finish();
                 };
                 tx.onerror = () => {
@@ -1628,6 +1860,12 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
                         return;
                     }
                     this._cache.delete(key1);
+                    _emitMutation(Object.freeze({
+                        storeKind : "store2",
+                        storeName : this._storeName,
+                        op        : "key1",
+                        key1      : key1,
+                    }));
                     finish();
                 };
                 tx.onerror = () => {
@@ -1753,6 +1991,9 @@ export function createIndexedDbAccessor(config: IndexedDbAccessorConfig): Indexe
     return {
         initDatabase       : initDatabase,
         getConnectionState : getConnectionState,
+        getHealthSnapshot  : getHealthSnapshot,
+        subscribeHealth    : subscribeHealth,
+        subscribeMutation  : subscribeMutation,
         resetForTest       : resetForTest,
         Store1             : Store1Impl,
         Store2             : Store2Impl,
@@ -1767,6 +2008,9 @@ const _defaultAccessor = createIndexedDbAccessor({
 
 export const initDatabase       = _defaultAccessor.initDatabase;
 export const getConnectionState = _defaultAccessor.getConnectionState;
+export const getHealthSnapshot  = _defaultAccessor.getHealthSnapshot;
+export const subscribeHealth    = _defaultAccessor.subscribeHealth;
+export const subscribeMutation  = _defaultAccessor.subscribeMutation;
 export const resetForTest       = _defaultAccessor.resetForTest;
 export const Store1             = _defaultAccessor.Store1;
 export const Store2             = _defaultAccessor.Store2;

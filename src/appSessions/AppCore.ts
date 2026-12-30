@@ -46,6 +46,7 @@ import {
     Lobby_BadgeController,
     Lobby_BadgeGateway,
     LocalData_DeprecatedStorage,
+    LocalData_IndexedDbAccessor,
     LocalData_Storage,
     Mail_Model_MailProxy,
     MapEditor_Models_MeModel,
@@ -144,6 +145,22 @@ export interface HealthProbeRuntimeAdapter {
     readonly getServerUrl   : () => string | null | undefined;
 }
 
+export interface IdBHealthRuntimeAdapter {
+    readonly reloadPage : () => void;
+}
+
+const _defaultIdbHealthRuntimeAdapter: IdBHealthRuntimeAdapter = {
+    reloadPage : () => {
+        if (
+            (typeof window !== "undefined")
+            && (window.location != null)
+            && (typeof window.location.reload === "function")
+        ) {
+            window.location.reload();
+        }
+    },
+};
+
 const HEALTH_PROBE_PATH       = "/healthz";
 const HEALTH_PROBE_BACKOFF_MS = [5_000, 10_000, 15_000, 30_000] as const;
 const HEALTH_PROBE_TIMEOUT_MS = 5_000;
@@ -199,6 +216,10 @@ let _uninstallOverlayCoordinator: (() => void) | null                 = null;
 let _uninstallBackController: (() => void) | null                     = null;
 let _unsubscribeCanvasSurface: (() => void) | null                    = null;
 let _lastObservedWebGlState: UiBridges_CanvasSurfaceBridge.WebGlContextState = "ok";
+let _unsubscribeIdbHealth: (() => void) | null                        = null;
+let _hasNotifiedIdbNeedsRefresh                                       = false;
+let _hasNotifiedIdbDegraded                                           = false;
+let _idbHealthRuntimeAdapter: IdBHealthRuntimeAdapter                 = _defaultIdbHealthRuntimeAdapter;
 let _removeAudioGestureUnlockListeners: (() => void) | null           = null;
 let _isUnlockingAudio                                                 = false;
 let _audioGestureUnlockGeneration                                     = 0;
@@ -384,6 +405,7 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     }
 
     await options.onBeforeFirstLoginScene?.();
+    _subscribeIdbHealth();
     Helpers_GameFlow.gotoLogin();
 }
 
@@ -406,6 +428,12 @@ export function setHealthProbeRuntimeForTest(adapter: Partial<HealthProbeRuntime
     _healthProbeRuntimeAdapter = adapter == null
         ? _defaultHealthProbeRuntimeAdapter
         : { ..._defaultHealthProbeRuntimeAdapter, ...adapter };
+}
+
+export function setIdbHealthRuntimeForTest(adapter: Partial<IdBHealthRuntimeAdapter> | null): void {
+    _idbHealthRuntimeAdapter = adapter == null
+        ? _defaultIdbHealthRuntimeAdapter
+        : { ..._defaultIdbHealthRuntimeAdapter, ...adapter };
 }
 
 export function triggerServerHealthProbeNow(): Promise<boolean> {
@@ -457,6 +485,11 @@ export function resetForTest(): void {
     _unsubscribeCanvasSurface?.();
     _unsubscribeCanvasSurface = null;
     _lastObservedWebGlState = "ok";
+    _unsubscribeIdbHealth?.();
+    _unsubscribeIdbHealth = null;
+    _hasNotifiedIdbNeedsRefresh = false;
+    _hasNotifiedIdbDegraded = false;
+    _idbHealthRuntimeAdapter = _defaultIdbHealthRuntimeAdapter;
     AppSessions_ClientErrorReporter.resetForTest();
 
     _removeAudioGestureUnlock();
@@ -498,6 +531,34 @@ export function resetForTest(): void {
     ++_bootstrapGeneration;
     GameConfigs_Provider.resetForTest?.();
     AppSessions_DomainReadModelRegistry.resetAllForTest();
+}
+
+function _handleIdbHealthSnapshot(snapshot: LocalData_IndexedDbAccessor.IndexedDbHealthSnapshot): void {
+    if (snapshot.needsRefresh && (!_hasNotifiedIdbNeedsRefresh)) {
+        _hasNotifiedIdbNeedsRefresh = true;
+        UiBridges_AppUiBridge.showConfirm({
+            getTitle        : () => Lang_Utils.getText(Lang_TextType.TextType.B0025),
+            getContent      : () => Lang_Utils.getText(Lang_TextType.TextType.A1082),
+            showButtonClose : true,
+            callback        : () => {
+                _idbHealthRuntimeAdapter.reloadPage();
+            },
+        });
+    }
+    if (snapshot.isDegraded && (!_hasNotifiedIdbDegraded)) {
+        _hasNotifiedIdbDegraded = true;
+        try {
+            UiBridges_AppUiBridge.showToast(Lang_Utils.getText(Lang_TextType.TextType.A1083));
+        } catch {
+            // ignore when text table is unavailable in headless stubbed tests
+        }
+    }
+}
+
+function _subscribeIdbHealth(): void {
+    _unsubscribeIdbHealth?.();
+    _unsubscribeIdbHealth = LocalData_IndexedDbAccessor.subscribeHealth(_handleIdbHealthSnapshot);
+    _handleIdbHealthSnapshot(LocalData_IndexedDbAccessor.getHealthSnapshot());
 }
 
 function _checkCanFirstGoToLobby(): boolean {

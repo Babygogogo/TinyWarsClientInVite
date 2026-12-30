@@ -67,6 +67,15 @@ function createIsolatedAppCore(options = {}) {
   let netListeners = []
   let audioUnlockImpl = options.unlockFromUserGesture ?? (async () => true)
   let audioSupportedImpl = options.isAudioSupported ?? (() => true)
+  let idbHealthSnapshot = options.initialIdbHealthSnapshot ?? {
+    connectionState: 'idle',
+    isDegraded: false,
+    needsRefresh: false,
+    lastErrorName: null,
+    revision: 0,
+  }
+  const idbHealthListeners = new Set()
+  let idbHealthUnsubscribeCalls = 0
 
   const rawInternal = {
     Helpers_GameFlow: {
@@ -94,6 +103,8 @@ function createIsolatedAppCore(options = {}) {
         A1079: 1079,
         A1080: 1080,
         A1081: 1081,
+        A1082: 1082,
+        A1083: 1083,
         B1570: 2670,
         B1571: 2671,
       },
@@ -137,6 +148,16 @@ function createIsolatedAppCore(options = {}) {
         return audioUnlockImpl()
       },
       isAudioSupported: () => audioSupportedImpl(),
+    },
+    LocalData_IndexedDbAccessor: {
+      getHealthSnapshot: () => idbHealthSnapshot,
+      subscribeHealth: listener => {
+        idbHealthListeners.add(listener)
+        return () => {
+          ++idbHealthUnsubscribeCalls
+          idbHealthListeners.delete(listener)
+        }
+      },
     },
     LocalData_Storage: {
       init: async () => {
@@ -620,6 +641,14 @@ function createIsolatedAppCore(options = {}) {
     setAudioUnlockImpl(fn) { audioUnlockImpl = fn },
     setAudioSupportedImpl(fn) { audioSupportedImpl = fn },
     getNetListenerCount() { return netListeners.length },
+    emitIdbHealth(snapshot) {
+      idbHealthSnapshot = snapshot
+      for (const listener of Array.from(idbHealthListeners)) {
+        listener(snapshot)
+      }
+    },
+    getIdbHealthListenerCount() { return idbHealthListeners.size },
+    getIdbHealthUnsubscribeCalls() { return idbHealthUnsubscribeCalls },
   }
 }
 
@@ -1727,6 +1756,16 @@ function createLegacyShellHarness(overrides = {}) {
       applyStageScale: scale => {
         calls.push(`Stages_EgretHost.applyStageScale:${scale}`)
         overrides.applyStageScale?.(scale)
+      },
+    },
+    LocalData_IndexedDbAccessor: {
+      getHealthSnapshot: () => idbHealthSnapshot,
+      subscribeHealth: listener => {
+        idbHealthListeners.add(listener)
+        return () => {
+          ++idbHealthUnsubscribeCalls
+          idbHealthListeners.delete(listener)
+        }
       },
     },
     LocalData_Storage: {
@@ -3011,5 +3050,203 @@ test('AppCore.resetForTest clears health-probe timers/adapter and repeated boots
     assert.equal(fetchCalls, callsBefore)
   } finally {
     env.core.resetForTest()
+  }
+})
+
+test('AppCore IDB health prompts show A1082 confirm once, A1083 toast once, ignore blocked, defer startup prompts until after onBeforeFirstLoginScene, and clean up on resetForTest', async () => {
+  const mkSnap = (connectionState, lastErrorName = null, revision = 1) => ({
+    connectionState,
+    isDegraded: connectionState === 'degraded',
+    needsRefresh: connectionState === 'closedByVersionChange' || connectionState === 'versionError',
+    lastErrorName,
+    revision,
+  })
+
+  // 1. closedByVersionChange -> single A1082 confirm; confirm invokes reloadPage; subsequent versionError suppressed
+  {
+    const env = createIsolatedAppCore()
+    const confirms = []
+    const toasts = []
+    let reloads = 0
+    env.uiBridge.setHandler({
+      showConfirm: opts => confirms.push(opts),
+      showToast: text => toasts.push(text),
+    })
+    env.core.setIdbHealthRuntimeForTest({ reloadPage: () => { ++reloads } })
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    assert.equal(env.getIdbHealthListenerCount(), 1)
+
+    // Transient blocked does not prompt
+    env.emitIdbHealth(mkSnap('blocked', null, 1))
+    assert.equal(confirms.length, 0)
+    assert.equal(toasts.length, 0)
+
+    env.emitIdbHealth(mkSnap('closedByVersionChange', null, 2))
+    assert.equal(confirms.length, 1)
+    assert.equal(confirms[0].getTitle(), `text:${5}`)
+    assert.equal(confirms[0].getContent(), `text:${1082}`)
+    assert.equal(confirms[0].showButtonClose, true)
+    assert.equal(toasts.length, 0)
+
+    // Subsequent versionError does not pop a second confirm
+    env.emitIdbHealth(mkSnap('versionError', 'VersionError', 3))
+    assert.equal(confirms.length, 1)
+
+    // Confirm triggers reloadPage
+    confirms[0].callback()
+    assert.equal(reloads, 1)
+
+    // Degraded triggers A1083 toast once
+    env.emitIdbHealth(mkSnap('degraded', 'QuotaExceededError', 4))
+    env.emitIdbHealth(mkSnap('degraded', 'UnknownError', 5))
+    assert.deepEqual(toasts, [`text:${1083}`])
+
+    // resetForTest unsubscribes, resets dedup flags, and restores default reload adapter
+    env.core.resetForTest()
+    assert.equal(env.getIdbHealthListenerCount(), 0)
+    assert.equal(env.getIdbHealthUnsubscribeCalls(), 1)
+
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    env.emitIdbHealth(mkSnap('versionError', 'VersionError', 6))
+    assert.equal(confirms.length, 2)
+    assert.equal(confirms[1].getContent(), `text:${1082}`)
+    confirms[1].callback()
+    assert.equal(reloads, 1, 'resetForTest must restore default reload adapter')
+
+    // Re-bootstrap without resetForTest must not leak duplicate listeners
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+    assert.equal(env.getIdbHealthListenerCount(), 1)
+    env.core.resetForTest()
+  }
+
+  // 2. Startup-time degraded/versionError fires strictly AFTER onBeforeFirstLoginScene
+  for (const state of ['degraded', 'versionError']) {
+    const order = []
+    const env = createIsolatedAppCore({
+      storageInit: async () => {
+        order.push('storageInit')
+      },
+    })
+    env.uiBridge.setHandler({
+      showConfirm: opts => order.push(`confirm:${opts.getContent()}`),
+      showToast: text => order.push(`toast:${text}`),
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+      onBeforeFirstLoginScene: () => {
+        order.push('onBeforeFirstLoginScene')
+        env.emitIdbHealth(mkSnap(state, state === 'versionError' ? 'VersionError' : 'Unavailable', 2))
+        assert.equal(order.some(e => e.startsWith('confirm:') || e.startsWith('toast:')), false, 'must not prompt before onBeforeFirstLoginScene finishes')
+      },
+    })
+    const expected = state === 'versionError' ? `confirm:text:${1082}` : `toast:text:${1083}`
+    assert.deepEqual(order.slice(-2), ['onBeforeFirstLoginScene', expected])
+    env.core.resetForTest()
+  }
+})
+
+test('AppCore ignores DeprecatedIndexedDbAccessor health transitions on real internal.ts graph', async () => {
+  const openedByName = new Map()
+  const load = await loadInternalModules({
+    console: { ...console, warn: () => {} },
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Test',
+      CLIENT_VERSION: 'TEST',
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+      },
+      location: { href: 'https://tinywars.example/' },
+      history: { pushState() {} },
+      addEventListener() {},
+      removeEventListener() {},
+      indexedDB: {
+        open(name) {
+          const db = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore() {},
+            close() {},
+            onversionchange: null,
+            onclose: null,
+          }
+          openedByName.set(String(name), db)
+          const req = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null }
+          queueMicrotask(() => req.onsuccess?.())
+          return req
+        },
+      },
+    },
+  })
+  const internal = await load(internalPath)
+  const T = internal.Lang_TextType.TextType
+  const CT = internal.Lang_CommonText.CommonText
+  CT[T.B0025] = ['title', 'title', 'title']
+  CT[T.A1082] = ['refresh-needed', 'refresh-needed', 'refresh-needed']
+  CT[T.A1083] = ['degraded-mode', 'degraded-mode', 'degraded-mode']
+
+  const confirms = []
+  const toasts = []
+  internal.UiBridges_AppUiBridge.setHandler({
+    showConfirm: opts => confirms.push(opts),
+    showToast: text => toasts.push(text),
+  })
+
+  try {
+    await internal.AppSessions_AppCore.bootstrap({
+      initLangText: async () => {},
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      prefetchHttpBootstrap: false,
+    })
+
+    const oldDbName = internal.LocalData_Utils.getOldDatabaseName()
+    const newDbName = internal.LocalData_Utils.getNewDatabaseName()
+    const deprecatedDb = openedByName.get(oldDbName)
+    const mainDb = openedByName.get(newDbName)
+    assert.ok(deprecatedDb != null)
+    assert.ok(mainDb != null)
+
+    // Deprecated DB version change must NOT prompt
+    deprecatedDb.onversionchange?.()
+    assert.equal(internal.LocalData_DeprecatedIndexedDbAccessor.getConnectionState(), 'closedByVersionChange')
+    assert.equal(confirms.length, 0)
+    assert.equal(toasts.length, 0)
+
+    // Sanity check: main DB version change DOES prompt A1082 once
+    mainDb.onversionchange?.()
+    assert.equal(internal.LocalData_IndexedDbAccessor.getHealthSnapshot().connectionState, 'closedByVersionChange')
+    assert.equal(confirms.length, 1)
+    assert.equal(confirms[0].getContent(), 'refresh-needed')
+  } finally {
+    internal.AppSessions_AppCore.resetForTest()
+    internal.UiBridges_AppUiBridge.resetHandler()
   }
 })

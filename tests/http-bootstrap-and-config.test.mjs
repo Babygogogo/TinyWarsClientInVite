@@ -156,29 +156,49 @@ test("LocalData_Storage.StoreGameConfig upgrades IDB v9 -> v10 losslessly, round
             objectStoreNames.delete(name);
         },
         transaction : () => {
+            let inFlight = 0;
+            let completionScheduled = false;
             const tx = {
-                onerror     : null,
-                onabort     : null,
-                objectStore : () => ({
-                    get : key => {
-                        const req = { result : records.get(key), error : null, onsuccess : null, onerror : null };
-                        queueMicrotask(() => req.onsuccess?.());
-                        return req;
-                    },
-                    delete : key => {
-                        deletedKeys.push(key);
-                        records.delete(key);
+                oncomplete : null,
+                onerror    : null,
+                onabort    : null,
+                objectStore : () => {
+                    const scheduleCompletion = () => {
+                        if (completionScheduled || (inFlight !== 0)) {
+                            return;
+                        }
+                        completionScheduled = true;
+                        queueMicrotask(() => {
+                            completionScheduled = false;
+                            if (inFlight === 0) {
+                                tx.oncomplete?.();
+                            }
+                        });
+                    };
+                    const runRequest = (fn) => {
+                        inFlight++;
                         const req = { result : undefined, error : null, onsuccess : null, onerror : null };
-                        queueMicrotask(() => req.onsuccess?.());
+                        queueMicrotask(() => {
+                            req.result = fn();
+                            req.onsuccess?.();
+                            inFlight--;
+                            scheduleCompletion();
+                        });
                         return req;
-                    },
-                    put : entry => {
-                        records.set(entry.key, entry);
-                        const req = { result : entry.key, error : null, onsuccess : null, onerror : null };
-                        queueMicrotask(() => req.onsuccess?.());
-                        return req;
-                    },
-                }),
+                    };
+                    return {
+                        get : key => runRequest(() => records.get(key)),
+                        delete : key => runRequest(() => {
+                            deletedKeys.push(key);
+                            records.delete(key);
+                            return undefined;
+                        }),
+                        put : entry => runRequest(() => {
+                            records.set(entry.key, entry);
+                            return entry.key;
+                        }),
+                    };
+                },
             };
             return tx;
         },

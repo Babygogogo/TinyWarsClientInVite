@@ -75,6 +75,8 @@ function createReconnectAppCoreHarness() {
         A1079: 1079,
         A1080: 1080,
         A1081: 1081,
+        A1082: 1082,
+        A1083: 1083,
         B1570: 2670,
         B1571: 2671,
       },
@@ -93,6 +95,16 @@ function createReconnectAppCoreHarness() {
     Keyboard_KbManager: { init: () => {} },
     Helpers_Compatibility: { init: () => {}, disablePreventBrowserBack: () => {}, getIsGameHidden: () => false },
     Sounds_SoundPlayer: { unlockFromUserGesture: async () => true, isAudioSupported: () => true },
+    LocalData_IndexedDbAccessor: {
+      getHealthSnapshot: () => ({
+        connectionState: 'open',
+        isDegraded: false,
+        needsRefresh: false,
+        lastErrorName: null,
+        revision: 0,
+      }),
+      subscribeHealth: () => () => {},
+    },
     LocalData_Storage: {
       init: async () => {},
       purgeLegacyPassword: () => {},
