@@ -166,12 +166,22 @@ function _getProjectedTextureVersion(): Graphics_Constants.TextureVersionId {
     return getSelfSettings()?.getUnitAndTileTextureVersion() ?? Graphics_Constants.TextureVersionId.V0;
 }
 
-function _syncAuthUserStore(forceBumpRevision = false): void {
+function _syncAuthUserStore(): void {
     const selfInfo        = getSelfInfo();
     const selfComplexInfo = getSelfUserComplexInfo();
     const privilege       = getSelfUserPrivilege();
     const rawDiscordInfo  = getSelfDiscordInfo();
     const rawOpacity      = getSelfSettingsOpacitySettings();
+    const mapRatings      : AppSessions_AuthUserStore.AuthUserMapRatingSnapshot[] = [];
+    for (const item of selfComplexInfo?.getUserMapRatingArray() ?? []) {
+        const normalMapId = item.getNormalMapId();
+        if (normalMapId != null) {
+            mapRatings.push({
+                normalMapId : normalMapId,
+                rating      : item.getRating() ?? null,
+            });
+        }
+    }
 
     AppSessions_AuthUserStore.applyProjection({
         auth : {
@@ -187,7 +197,12 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
             unverifiedEmailAddress        : selfComplexInfo?.getUnverifiedEmailAddress() ?? null,
             emailVerificationEndTimestamp : selfComplexInfo?.getEmailVerificationEndTimestamp() ?? null,
             showMedalIdArray              : getSelfShowMedalIdArray(),
-            discordInfo                   : rawDiscordInfo == null
+            ownMedalArray                 : (selfComplexInfo?.getUserMedalInfo()?.getOwnMedalArray() ?? []).map(item => ({
+                medalId         : item.getMedalId(),
+                obtainTimestamp : item.getObtainTimestamp(),
+                expireTimestamp : item.getExpireTimestamp() ?? null,
+            })),
+            discordInfo : rawDiscordInfo == null
                 ? null
                 : {
                     discordId                   : rawDiscordInfo.getDiscordId() ?? null,
@@ -197,6 +212,8 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
                 },
         },
         privileges : {
+            canLogin               : !!privilege?.getCanLogin(),
+            canChat                : !!privilege?.getCanChat(),
             isAdmin                : getIsSelfAdmin(),
             isMapCommittee         : getIsSelfMapCommittee(),
             isChangeLogEditor      : !!privilege?.getIsChangeLogEditor(),
@@ -226,13 +243,27 @@ function _syncAuthUserStore(forceBumpRevision = false): void {
                     tileObjectOpacity     : rawOpacity.getTileObjectOpacity() ?? null,
                     unitOpacity           : rawOpacity.getUnitOpacity() ?? null,
                 },
+            coBgmSettings : (getSelfSettings()?.getCoBgmSettings() ?? []).map(item => ({
+                coCategoryId : item.getCoCategoryId() ?? 0,
+                bgmCodeArray : item.getBgmCodeArray(),
+            })),
         },
         relations : {
             followingUserIdArray  : getFollowingUserIdArray() ?? [],
             blockingUserIdArray   : getSelfInfo()?.getUserRelationInfo()?.getBlockingUserIdArray() ?? [],
             favoriteReplayIdArray : getFavoriteReplayIdArray() ?? [],
         },
-        forceBumpRevision : forceBumpRevision,
+        records : {
+            mapRatings    : mapRatings,
+            cawHighScores : (selfComplexInfo?.getUserWarStatistics()?.getCawArray() ?? []).map(item => ({
+                campaignId          : item.getCampaignId(),
+                campaignMapId       : item.getCampaignMapId(),
+                campaignMapRevision : item.getCampaignMapRevision(),
+                configVersion       : item.getConfigVersion() ?? ``,
+                highScore           : item.getHighScore() ?? null,
+            })),
+            canRegisterAutoTourney : checkCanRegisterAutoTourney(),
+        },
     });
 }
 
@@ -569,7 +600,7 @@ function setSelfCawHighScore({ configVersion, campaignId, campaignMapId, campaig
         }));
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 
 function _applyLoginSuccessCommon(userSelfInfo: AuxiliaryTypes_AuxiliaryTypes.Undefinable<UserSelfInfo>): void {
@@ -732,15 +763,33 @@ export function updateOnMsgUserSetSettings(data: UserSetSettingsResponse): void 
     const oldUnitMoveAniSpeedMultiplierPct  = getSelfSettingsUnitMoveAniSpeedMultiplierPct();
     const oldCanAcceptNotFollowingMessages  = getSelfSettingsCanAcceptNotFollowingMessages();
     const oldIsScreenVibrationEnabled       = getSelfSettingsIsScreenVibrationEnabled();
-    (newSettings.getIsSetPathMode() != null)                 && (selfSettings.setIsSetPathMode(newSettings.getIsSetPathMode()));
-    (newSettings.getIsShowGridBorder() != null)              && (selfSettings.setIsShowGridBorder(newSettings.getIsShowGridBorder()));
-    (newSettings.getUnitAndTileTextureVersion() != null)     && (selfSettings.setUnitAndTileTextureVersion(newSettings.getUnitAndTileTextureVersion()));
-    (newSettings.getIsAutoScrollMap() != null)               && (selfSettings.setIsAutoScrollMap(newSettings.getIsAutoScrollMap()));
-    (newSettings.getIsUnitFlickeringOnFullEnergy() != null)  && (selfSettings.setIsUnitFlickeringOnFullEnergy(newSettings.getIsUnitFlickeringOnFullEnergy()));
-    (newSettings.getUnitMoveAniSpeedMultiplierPct() != null) && (selfSettings.setUnitMoveAniSpeedMultiplierPct(newSettings.getUnitMoveAniSpeedMultiplierPct()));
-    (newSettings.getIsReplayResultVisible() != null)         && (selfSettings.setIsReplayResultVisible(newSettings.getIsReplayResultVisible()));
-    (newSettings.getCanAcceptNotFollowingMessages() != null) && (selfSettings.setCanAcceptNotFollowingMessages(newSettings.getCanAcceptNotFollowingMessages()));
-    (newSettings.getIsScreenVibrationEnabled() != null)      && (selfSettings.setIsScreenVibrationEnabled(newSettings.getIsScreenVibrationEnabled()));
+    if (newSettings.getIsSetPathMode() != null) {
+        selfSettings.setIsSetPathMode(newSettings.getIsSetPathMode());
+    }
+    if (newSettings.getIsShowGridBorder() != null) {
+        selfSettings.setIsShowGridBorder(newSettings.getIsShowGridBorder());
+    }
+    if (newSettings.getUnitAndTileTextureVersion() != null) {
+        selfSettings.setUnitAndTileTextureVersion(newSettings.getUnitAndTileTextureVersion());
+    }
+    if (newSettings.getIsAutoScrollMap() != null) {
+        selfSettings.setIsAutoScrollMap(newSettings.getIsAutoScrollMap());
+    }
+    if (newSettings.getIsUnitFlickeringOnFullEnergy() != null) {
+        selfSettings.setIsUnitFlickeringOnFullEnergy(newSettings.getIsUnitFlickeringOnFullEnergy());
+    }
+    if (newSettings.getUnitMoveAniSpeedMultiplierPct() != null) {
+        selfSettings.setUnitMoveAniSpeedMultiplierPct(newSettings.getUnitMoveAniSpeedMultiplierPct());
+    }
+    if (newSettings.getIsReplayResultVisible() != null) {
+        selfSettings.setIsReplayResultVisible(newSettings.getIsReplayResultVisible());
+    }
+    if (newSettings.getCanAcceptNotFollowingMessages() != null) {
+        selfSettings.setCanAcceptNotFollowingMessages(newSettings.getCanAcceptNotFollowingMessages());
+    }
+    if (newSettings.getIsScreenVibrationEnabled() != null) {
+        selfSettings.setIsScreenVibrationEnabled(newSettings.getIsScreenVibrationEnabled());
+    }
 
     {
         const opacitySettings = newSettings.getOpacitySettings();
@@ -795,7 +844,7 @@ export function updateOnMsgUserSetMapRating(data: UserSetMapRatingResponse): voi
         }));
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetAvatarId(data: UserSetAvatarIdResponse): void {
     setSelfAvatarId(Helpers_Misc.getExisted(data.getAvatarId(), Utils_ClientErrorCode.ClientErrorCode.UserModel_UpdateOnMsgUserSetAvatarId_00));
@@ -828,7 +877,7 @@ export function updateOnMsgUserSetCoBgmSettings(data: UserSetCoBgmSettingsRespon
         }
     }
 
-    _syncAuthUserStore(true);
+    _syncAuthUserStore();
 }
 export function updateOnMsgUserSetSceneBgmSettings(data: UserSetSceneBgmSettingsResponse): void {
     const selfSettings = getSelfSettings();

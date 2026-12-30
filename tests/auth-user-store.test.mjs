@@ -28,10 +28,13 @@ function makeProjection(overrides = {}) {
       unverifiedEmailAddress: null,
       emailVerificationEndTimestamp: null,
       showMedalIdArray: [],
+      ownMedalArray: [],
       discordInfo: null,
       ...overrides.profile,
     },
     privileges: {
+      canLogin: false,
+      canChat: false,
       isAdmin: false,
       isMapCommittee: false,
       isChangeLogEditor: false,
@@ -55,9 +58,11 @@ function makeProjection(overrides = {}) {
       mapEditorBgmCode: 10100,
       mapEditorAutoSaveTime: null,
       opacitySettings: null,
+      coBgmSettings: [],
       ...overrides.settings,
     },
     ...(overrides.relations !== undefined ? { relations: overrides.relations } : {}),
+    ...(overrides.records !== undefined ? { records: overrides.records } : {}),
     ...(overrides.forceBumpRevision !== undefined ? { forceBumpRevision: overrides.forceBumpRevision } : {}),
   }
 }
@@ -67,18 +72,41 @@ function assertNoProtoInstances(snapshot, ProtoSchemaBase) {
   assert.equal(Object.isFrozen(snapshot.auth), true)
   assert.equal(Object.isFrozen(snapshot.profile), true)
   assert.equal(Object.isFrozen(snapshot.profile.showMedalIdArray), true)
+  assert.equal(Object.isFrozen(snapshot.profile.ownMedalArray), true)
   assert.equal(Object.isFrozen(snapshot.privileges), true)
   assert.equal(Object.isFrozen(snapshot.settings), true)
+  assert.equal(Object.isFrozen(snapshot.settings.coBgmSettings), true)
   assert.equal(Object.isFrozen(snapshot.relations), true)
   assert.equal(Object.isFrozen(snapshot.relations.followingUserIdArray), true)
   assert.equal(Object.isFrozen(snapshot.relations.blockingUserIdArray), true)
   assert.equal(Object.isFrozen(snapshot.relations.favoriteReplayIdArray), true)
+  assert.equal(Object.isFrozen(snapshot.records), true)
+  assert.equal(Object.isFrozen(snapshot.records.mapRatings), true)
+  assert.equal(Object.isFrozen(snapshot.records.cawHighScores), true)
   assert.equal(snapshot instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.auth instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.profile instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.privileges instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.settings instanceof ProtoSchemaBase, false)
   assert.equal(snapshot.relations instanceof ProtoSchemaBase, false)
+  assert.equal(snapshot.records instanceof ProtoSchemaBase, false)
+  for (const medal of snapshot.profile.ownMedalArray) {
+    assert.equal(Object.isFrozen(medal), true)
+    assert.equal(medal instanceof ProtoSchemaBase, false)
+  }
+  for (const entry of snapshot.settings.coBgmSettings) {
+    assert.equal(Object.isFrozen(entry), true)
+    assert.equal(Object.isFrozen(entry.bgmCodeArray), true)
+    assert.equal(entry instanceof ProtoSchemaBase, false)
+  }
+  for (const rating of snapshot.records.mapRatings) {
+    assert.equal(Object.isFrozen(rating), true)
+    assert.equal(rating instanceof ProtoSchemaBase, false)
+  }
+  for (const score of snapshot.records.cawHighScores) {
+    assert.equal(Object.isFrozen(score), true)
+    assert.equal(score instanceof ProtoSchemaBase, false)
+  }
   if (snapshot.profile.discordInfo !== null) {
     assert.equal(Object.isFrozen(snapshot.profile.discordInfo), true)
     assert.equal(snapshot.profile.discordInfo instanceof ProtoSchemaBase, false)
@@ -99,12 +127,17 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(Object.isFrozen(s0.auth), true)
   assert.equal(Object.isFrozen(s0.profile), true)
   assert.equal(Object.isFrozen(s0.profile.showMedalIdArray), true)
+  assert.equal(Object.isFrozen(s0.profile.ownMedalArray), true)
   assert.equal(Object.isFrozen(s0.privileges), true)
   assert.equal(Object.isFrozen(s0.settings), true)
+  assert.equal(Object.isFrozen(s0.settings.coBgmSettings), true)
   assert.equal(Object.isFrozen(s0.relations), true)
   assert.equal(Object.isFrozen(s0.relations.followingUserIdArray), true)
   assert.equal(Object.isFrozen(s0.relations.blockingUserIdArray), true)
   assert.equal(Object.isFrozen(s0.relations.favoriteReplayIdArray), true)
+  assert.equal(Object.isFrozen(s0.records), true)
+  assert.equal(Object.isFrozen(s0.records.mapRatings), true)
+  assert.equal(Object.isFrozen(s0.records.cawHighScores), true)
   assert.equal(s0.revision, 0)
   assert.equal(store.getSnapshot(), s0)
   assert.deepEqual(
@@ -114,6 +147,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
       privileges: s0.privileges,
       settings: s0.settings,
       relations: s0.relations,
+      records: s0.records,
     }),
     {
       auth: { isLoggedIn: false, userId: null, account: null, isSilentAccount: false },
@@ -124,9 +158,12 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
         unverifiedEmailAddress: null,
         emailVerificationEndTimestamp: null,
         showMedalIdArray: [],
+        ownMedalArray: [],
         discordInfo: null,
       },
       privileges: {
+        canLogin: false,
+        canChat: false,
         isAdmin: false,
         isMapCommittee: false,
         isChangeLogEditor: false,
@@ -149,11 +186,17 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
         mapEditorBgmCode: 10100,
         mapEditorAutoSaveTime: null,
         opacitySettings: null,
+        coBgmSettings: [],
       },
       relations: {
         followingUserIdArray: [],
         blockingUserIdArray: [],
         favoriteReplayIdArray: [],
+      },
+      records: {
+        mapRatings: [],
+        cawHighScores: [],
+        canRegisterAutoTourney: false,
       },
     },
   )
@@ -164,6 +207,46 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   // No-op projection does not bump revision or notify.
   const same0 = store.applyProjection(makeProjection())
   assert.equal(same0, s0)
+  assert.equal(seen.length, 0)
+
+  // Backward compatibility: omitting new optional fields from initial state is a no-op.
+  const legacyOmitted0 = store.applyProjection({
+    auth: { ...s0.auth },
+    profile: {
+      nickname: null,
+      avatarId: null,
+      emailAddress: null,
+      unverifiedEmailAddress: null,
+      emailVerificationEndTimestamp: null,
+      showMedalIdArray: [],
+      discordInfo: null,
+    },
+    privileges: {
+      isAdmin: false,
+      isMapCommittee: false,
+      isChangeLogEditor: false,
+      isChatManager: false,
+      isAutoTourneyCommittee: false,
+      isCampaignManager: false,
+      isRogueLikeManager: false,
+    },
+    settings: {
+      textureVersion: 0,
+      isSetPathMode: false,
+      isShowGridBorder: false,
+      isAutoScrollMap: false,
+      isUnitFlickeringOnFullEnergy: true,
+      isReplayResultVisible: true,
+      canAcceptNotFollowingMessages: false,
+      unitMoveAniSpeedMultiplierPct: 100,
+      isScreenVibrationEnabled: true,
+      lobbyBgmCode: 10000,
+      mapEditorBgmCode: 10100,
+      mapEditorAutoSaveTime: null,
+      opacitySettings: null,
+    },
+  })
+  assert.equal(legacyOmitted0, s0)
   assert.equal(seen.length, 0)
 
   // Initial full projection with mutable caller objects/arrays.
@@ -250,7 +333,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(s4.revision, 4)
   assert.equal(s4.settings.opacitySettings, null)
 
-  // forceBumpRevision bumps revision and notifies while reusing all 5 slice references.
+  // forceBumpRevision bumps revision and notifies while reusing all 6 slice references.
   const s5 = store.applyProjection({
     auth: { ...s4.auth },
     profile: { ...s4.profile },
@@ -264,6 +347,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(s5.privileges, s4.privileges)
   assert.equal(s5.settings, s4.settings)
   assert.equal(s5.relations, s4.relations)
+  assert.equal(s5.records, s4.records)
   assert.equal(seen.length, 5)
 
   // Updating relations copies & freezes caller arrays and preserves other 4 slices.
@@ -325,6 +409,235 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   assert.equal(s8, s7)
   assert.equal(s8.relations, s7.relations)
 
+  // Unsorted new collections normalize deterministically, isolate caller mutations, and preserve bgmCodeArray order.
+  const medalItemA = { medalId: 2, obtainTimestamp: 200, expireTimestamp: null }
+  const medalItemB = { medalId: 1, obtainTimestamp: 100, expireTimestamp: 500 }
+  const medalItemC = { medalId: 1, obtainTimestamp: 100, expireTimestamp: null }
+  const medalItemD = { medalId: 1, obtainTimestamp: 50, expireTimestamp: 300 }
+  const callerOwnMedals = [medalItemA, medalItemB, medalItemC, medalItemD]
+  const bgmCodesCat5 = [200, 100, 300]
+  const bgmCodesCat2 = [400, 50]
+  const coBgmItem5 = { coCategoryId: 5, bgmCodeArray: bgmCodesCat5 }
+  const coBgmItem2 = { coCategoryId: 2, bgmCodeArray: bgmCodesCat2 }
+  const callerCoBgms = [coBgmItem5, coBgmItem2]
+  const ratingItem20 = { normalMapId: 20, rating: 4 }
+  const ratingItem10 = { normalMapId: 10, rating: null }
+  const callerMapRatings = [ratingItem20, ratingItem10]
+  const cawItemA = { campaignId: 2, campaignMapId: 1, campaignMapRevision: 1, configVersion: '1', highScore: 100 }
+  const cawItemB = { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '2', highScore: 200 }
+  const cawItemC = { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '1', highScore: 150 }
+  const cawItemD = { campaignId: 1, campaignMapId: 1, campaignMapRevision: 3, configVersion: '1', highScore: null }
+  const cawItemE = { campaignId: 1, campaignMapId: 1, campaignMapRevision: 2, configVersion: '1', highScore: 300 }
+  const callerCawScores = [cawItemA, cawItemB, cawItemC, cawItemD, cawItemE]
+
+  const s9 = store.applyProjection({
+    auth: { ...s8.auth },
+    profile: { ...s8.profile, ownMedalArray: callerOwnMedals },
+    privileges: { ...s8.privileges, canLogin: true, canChat: true },
+    settings: { ...s8.settings, coBgmSettings: callerCoBgms },
+    records: {
+      mapRatings: callerMapRatings,
+      cawHighScores: callerCawScores,
+      canRegisterAutoTourney: true,
+    },
+  })
+  // Mutate every caller array and item object; snapshot must stay untouched.
+  medalItemA.medalId = 999
+  callerOwnMedals.push({ medalId: 888, obtainTimestamp: 1, expireTimestamp: null })
+  bgmCodesCat5.push(999)
+  coBgmItem5.coCategoryId = 999
+  callerCoBgms.pop()
+  ratingItem20.rating = 1
+  callerMapRatings.push({ normalMapId: 30, rating: 5 })
+  cawItemA.highScore = 99999
+  callerCawScores.pop()
+
+  assert.equal(s9.revision, 8)
+  assert.equal(s9.auth, s8.auth)
+  assert.equal(s9.relations, s8.relations)
+  assert.equal(s9.privileges.canLogin, true)
+  assert.equal(s9.privileges.canChat, true)
+  assert.equal(Object.isFrozen(s9.profile.ownMedalArray), true)
+  assert.equal(Object.isFrozen(s9.settings.coBgmSettings), true)
+  assert.equal(Object.isFrozen(s9.records), true)
+  assert.equal(Object.isFrozen(s9.records.mapRatings), true)
+  assert.equal(Object.isFrozen(s9.records.cawHighScores), true)
+  assert.deepEqual(toPlain(s9.profile.ownMedalArray), [
+    { medalId: 1, obtainTimestamp: 50, expireTimestamp: 300 },
+    { medalId: 1, obtainTimestamp: 100, expireTimestamp: null },
+    { medalId: 1, obtainTimestamp: 100, expireTimestamp: 500 },
+    { medalId: 2, obtainTimestamp: 200, expireTimestamp: null },
+  ])
+  assert.deepEqual(toPlain(s9.settings.coBgmSettings), [
+    { coCategoryId: 2, bgmCodeArray: [400, 50] },
+    { coCategoryId: 5, bgmCodeArray: [200, 100, 300] },
+  ])
+  assert.deepEqual(toPlain(s9.records), {
+    mapRatings: [
+      { normalMapId: 10, rating: null },
+      { normalMapId: 20, rating: 4 },
+    ],
+    cawHighScores: [
+      { campaignId: 1, campaignMapId: 1, campaignMapRevision: 2, configVersion: '1', highScore: 300 },
+      { campaignId: 1, campaignMapId: 1, campaignMapRevision: 3, configVersion: '1', highScore: null },
+      { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '1', highScore: 150 },
+      { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '2', highScore: 200 },
+      { campaignId: 2, campaignMapId: 1, campaignMapRevision: 1, configVersion: '1', highScore: 100 },
+    ],
+    canRegisterAutoTourney: true,
+  })
+
+  // Backward compatibility: omitting optional new fields & records preserves populated values and references.
+  const s9LegacyOmitted = store.applyProjection({
+    auth: { ...s9.auth },
+    profile: {
+      nickname: s9.profile.nickname,
+      avatarId: s9.profile.avatarId,
+      emailAddress: s9.profile.emailAddress,
+      unverifiedEmailAddress: s9.profile.unverifiedEmailAddress,
+      emailVerificationEndTimestamp: s9.profile.emailVerificationEndTimestamp,
+      showMedalIdArray: [...s9.profile.showMedalIdArray],
+      discordInfo: s9.profile.discordInfo ? { ...s9.profile.discordInfo } : null,
+    },
+    privileges: {
+      isAdmin: s9.privileges.isAdmin,
+      isMapCommittee: s9.privileges.isMapCommittee,
+      isChangeLogEditor: s9.privileges.isChangeLogEditor,
+      isChatManager: s9.privileges.isChatManager,
+      isAutoTourneyCommittee: s9.privileges.isAutoTourneyCommittee,
+      isCampaignManager: s9.privileges.isCampaignManager,
+      isRogueLikeManager: s9.privileges.isRogueLikeManager,
+    },
+    settings: {
+      textureVersion: s9.settings.textureVersion,
+      isSetPathMode: s9.settings.isSetPathMode,
+      isShowGridBorder: s9.settings.isShowGridBorder,
+      isAutoScrollMap: s9.settings.isAutoScrollMap,
+      isUnitFlickeringOnFullEnergy: s9.settings.isUnitFlickeringOnFullEnergy,
+      isReplayResultVisible: s9.settings.isReplayResultVisible,
+      canAcceptNotFollowingMessages: s9.settings.canAcceptNotFollowingMessages,
+      unitMoveAniSpeedMultiplierPct: s9.settings.unitMoveAniSpeedMultiplierPct,
+      isScreenVibrationEnabled: s9.settings.isScreenVibrationEnabled,
+      lobbyBgmCode: s9.settings.lobbyBgmCode,
+      mapEditorBgmCode: s9.settings.mapEditorBgmCode,
+      mapEditorAutoSaveTime: s9.settings.mapEditorAutoSaveTime,
+      opacitySettings: s9.settings.opacitySettings,
+    },
+  })
+  assert.equal(s9LegacyOmitted, s9)
+  assert.equal(s9LegacyOmitted.privileges.canLogin, true)
+  assert.equal(s9LegacyOmitted.privileges.canChat, true)
+  assert.equal(s9LegacyOmitted.profile.ownMedalArray, s9.profile.ownMedalArray)
+  assert.equal(s9LegacyOmitted.settings.coBgmSettings, s9.settings.coBgmSettings)
+  assert.equal(s9LegacyOmitted.records, s9.records)
+
+  // Re-projecting the exact same items in reversed order returns the same snapshot reference.
+  const s9Reordered = store.applyProjection({
+    auth: { ...s9.auth },
+    profile: { ...s9.profile, ownMedalArray: [...s9.profile.ownMedalArray].reverse() },
+    privileges: { ...s9.privileges },
+    settings: { ...s9.settings, coBgmSettings: [...s9.settings.coBgmSettings].reverse() },
+    records: {
+      mapRatings: [...s9.records.mapRatings].reverse(),
+      cawHighScores: [...s9.records.cawHighScores].reverse(),
+      canRegisterAutoTourney: true,
+    },
+  })
+  assert.equal(s9Reordered, s9)
+
+  // Reordering bgmCodeArray within a CO category DOES bump revision and preserves exact playlist order.
+  const s10 = store.applyProjection({
+    auth: { ...s9.auth },
+    profile: { ...s9.profile },
+    privileges: { ...s9.privileges },
+    settings: {
+      ...s9.settings,
+      coBgmSettings: [
+        { coCategoryId: 2, bgmCodeArray: [400, 50] },
+        { coCategoryId: 5, bgmCodeArray: [100, 200, 300] },
+      ],
+    },
+    records: s9.records,
+  })
+  assert.equal(s10.revision, 9)
+  assert.equal(s10.auth, s9.auth)
+  assert.equal(s10.profile, s9.profile)
+  assert.equal(s10.privileges, s9.privileges)
+  assert.equal(s10.relations, s9.relations)
+  assert.equal(s10.records, s9.records)
+  assert.notEqual(s10.settings, s9.settings)
+  assert.deepEqual(toPlain(s10.settings.coBgmSettings), [
+    { coCategoryId: 2, bgmCodeArray: [400, 50] },
+    { coCategoryId: 5, bgmCodeArray: [100, 200, 300] },
+  ])
+
+  // Records structural sharing: mapRatings-only, cawHighScores-only, canRegisterAutoTourney-only.
+  const s11 = store.applyProjection({
+    auth: { ...s10.auth },
+    profile: { ...s10.profile },
+    privileges: { ...s10.privileges },
+    settings: { ...s10.settings },
+    records: {
+      mapRatings: [{ normalMapId: 10, rating: 5 }, { normalMapId: 20, rating: 4 }],
+      cawHighScores: s10.records.cawHighScores,
+      canRegisterAutoTourney: true,
+    },
+  })
+  assert.equal(s11.revision, 10)
+  assert.equal(s11.auth, s10.auth)
+  assert.equal(s11.profile, s10.profile)
+  assert.equal(s11.privileges, s10.privileges)
+  assert.equal(s11.settings, s10.settings)
+  assert.equal(s11.relations, s10.relations)
+  assert.notEqual(s11.records, s10.records)
+  assert.notEqual(s11.records.mapRatings, s10.records.mapRatings)
+  assert.equal(s11.records.cawHighScores, s10.records.cawHighScores)
+
+  const s12 = store.applyProjection({
+    auth: { ...s11.auth },
+    profile: { ...s11.profile },
+    privileges: { ...s11.privileges },
+    settings: { ...s11.settings },
+    records: {
+      mapRatings: s11.records.mapRatings,
+      cawHighScores: [
+        { campaignId: 1, campaignMapId: 1, campaignMapRevision: 2, configVersion: '1', highScore: 350 },
+      ],
+      canRegisterAutoTourney: true,
+    },
+  })
+  assert.equal(s12.revision, 11)
+  assert.equal(s12.auth, s11.auth)
+  assert.equal(s12.profile, s11.profile)
+  assert.equal(s12.privileges, s11.privileges)
+  assert.equal(s12.settings, s11.settings)
+  assert.equal(s12.relations, s11.relations)
+  assert.notEqual(s12.records, s11.records)
+  assert.equal(s12.records.mapRatings, s11.records.mapRatings)
+  assert.notEqual(s12.records.cawHighScores, s11.records.cawHighScores)
+
+  const s13 = store.applyProjection({
+    auth: { ...s12.auth },
+    profile: { ...s12.profile },
+    privileges: { ...s12.privileges },
+    settings: { ...s12.settings },
+    records: {
+      mapRatings: s12.records.mapRatings,
+      cawHighScores: s12.records.cawHighScores,
+      canRegisterAutoTourney: false,
+    },
+  })
+  assert.equal(s13.revision, 12)
+  assert.equal(s13.auth, s12.auth)
+  assert.equal(s13.profile, s12.profile)
+  assert.equal(s13.privileges, s12.privileges)
+  assert.equal(s13.settings, s12.settings)
+  assert.equal(s13.relations, s12.relations)
+  assert.notEqual(s13.records, s12.records)
+  assert.equal(s13.records.mapRatings, s12.records.mapRatings)
+  assert.equal(s13.records.cawHighScores, s12.records.cawHighScores)
+  assert.equal(s13.records.canRegisterAutoTourney, false)
+
   // Idempotent unsubscribe & re-entrant unsubscribe safety.
   unsub1()
   unsub1()
@@ -332,7 +645,7 @@ test('AppSessions_AuthUserStore keeps frozen slices, shares unchanged references
   let bCalls = 0
   const unsubA = store.subscribe(() => { unsubB() })
   unsubB = store.subscribe(() => { ++bCalls })
-  store.applyProjection({ ...s8, forceBumpRevision: true })
+  store.applyProjection({ ...s13, forceBumpRevision: true })
   assert.equal(bCalls, 0)
   unsubA()
 
@@ -547,10 +860,33 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
         mapEditorAutoSaveTime: 30,
         unverifiedEmailAddress: 'pending@example.com',
         emailVerificationEndTimestamp: 123456789,
-        userMapRatingArray: [],
+        userMapRatingArray: [
+          { normalMapId: 20, rating: 4 },
+          { normalMapId: 10, rating: 5 },
+          { rating: 3 },
+        ],
         watchDstMpwIdArray: [],
         favoriteReplayIdArray: [5],
-        userMedalInfo: { showMedalIdArray: [10, 20] },
+        userRankInfo: {
+          mrwArray: [
+            { warType: 1, playersCountUnneutral: 2, currentScore: 1500, lastWarEndTime: 1700000000 },
+          ],
+        },
+        userWarStatistics: {
+          mpwArray: [],
+          srwArray: [],
+          cawArray: [
+            { campaignId: 1, campaignMapId: 3, campaignMapRevision: 1, configVersion: '1', highScore: 250 },
+          ],
+          rlwArray: [],
+        },
+        userMedalInfo: {
+          showMedalIdArray: [10, 20],
+          ownMedalArray: [
+            { medalId: 20, obtainTimestamp: 200 },
+            { medalId: 10, obtainTimestamp: 100, expireTimestamp: 999 },
+          ],
+        },
         userDiscordInfo: {
           discordId: 'dc-42',
           ignoreRankPhaseNotification: true,
@@ -558,6 +894,8 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
           ignoreRoomNotification: true,
         },
         userPrivilege: {
+          canLogin: true,
+          canChat: true,
           isAdmin: true,
           isMapCommittee: false,
           isChangeLogEditor: true,
@@ -576,7 +914,10 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
           canAcceptNotFollowingMessages: true,
           unitMoveAniSpeedMultiplierPct: 150,
           isScreenVibrationEnabled: false,
-          coBgmSettings: [],
+          coBgmSettings: [
+            { coCategoryId: 3, bgmCodeArray: [200, 100] },
+            { coCategoryId: 1, bgmCodeArray: [300, 50] },
+          ],
           sceneBgmSettings: { lobbyBgmCode: 10001, mapEditorBgmCode: 10101 },
           opacitySettings: {
             tileBaseOpacity: 70,
@@ -603,6 +944,10 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(loggedIn.profile.unverifiedEmailAddress, 'pending@example.com')
     assert.equal(loggedIn.profile.emailVerificationEndTimestamp, 123456789)
     assert.deepEqual(toPlain(loggedIn.profile.showMedalIdArray), [10, 20])
+    assert.deepEqual(toPlain(loggedIn.profile.ownMedalArray), [
+      { medalId: 10, obtainTimestamp: 100, expireTimestamp: 999 },
+      { medalId: 20, obtainTimestamp: 200, expireTimestamp: null },
+    ])
     assert.deepEqual(toPlain(loggedIn.profile.discordInfo), {
       discordId: 'dc-42',
       ignoreRankPhaseNotification: true,
@@ -610,6 +955,8 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
       ignoreRoomNotification: true,
     })
     assert.deepEqual(toPlain(loggedIn.privileges), {
+      canLogin: true,
+      canChat: true,
       isAdmin: true,
       isMapCommittee: false,
       isChangeLogEditor: true,
@@ -637,11 +984,25 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
         tileObjectOpacity: 90,
         unitOpacity: 60,
       },
+      coBgmSettings: [
+        { coCategoryId: 1, bgmCodeArray: [300, 50] },
+        { coCategoryId: 3, bgmCodeArray: [200, 100] },
+      ],
     })
     assert.deepEqual(toPlain(loggedIn.relations), {
       followingUserIdArray: [],
       blockingUserIdArray: [],
       favoriteReplayIdArray: [5],
+    })
+    assert.deepEqual(toPlain(loggedIn.records), {
+      mapRatings: [
+        { normalMapId: 10, rating: 5 },
+        { normalMapId: 20, rating: 4 },
+      ],
+      cawHighScores: [
+        { campaignId: 1, campaignMapId: 3, campaignMapRevision: 1, configVersion: '1', highScore: 250 },
+      ],
+      canRegisterAutoTourney: true,
     })
 
     // Direct mutation of source protobuf instance must not mutate snapshot.
@@ -715,6 +1076,8 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     usersModel.updateOnMsgGmSetUserPrivilege({
       getUserId: () => 1001,
       getUserPrivilege: () => UserPrivilege.fromJson({
+        canLogin: true,
+        canChat: false,
         isAdmin: false,
         isChangeLogEditor: true,
         isMapCommittee: true,
@@ -725,6 +1088,10 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(afterSelfPriv.auth, beforeOtherPriv.auth)
     assert.equal(afterSelfPriv.profile, beforeOtherPriv.profile)
     assert.equal(afterSelfPriv.settings, beforeOtherPriv.settings)
+    assert.equal(afterSelfPriv.relations, beforeOtherPriv.relations)
+    assert.equal(afterSelfPriv.records, beforeOtherPriv.records)
+    assert.equal(afterSelfPriv.privileges.canLogin, true)
+    assert.equal(afterSelfPriv.privileges.canChat, false)
     assert.equal(afterSelfPriv.privileges.isAdmin, false)
     assert.equal(afterSelfPriv.privileges.isChangeLogEditor, true)
     assert.equal(afterSelfPriv.privileges.isMapCommittee, true)
@@ -832,24 +1199,100 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(afterFavDel.revision, afterFavAdd.revision + 1)
     assert.deepEqual(toPlain(afterFavDel.relations.favoriteReplayIdArray), [9])
 
-    // Cold-field mutations bump revision while reusing all 5 slice references.
-    const coldActions = [
-      () => usersModel.updateOnMsgUserSetCoBgmSettings({ getCoCategoryId: () => 1, getBgmCodeArray: () => [7] }),
-      () => usersModel.updateOnMsgUserSetMapRating({ getNormalMapId: () => 10, getRating: () => 5 }),
-      () => usersModel.updateOnMsgCampaignValidateWar({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1 }),
-      () => usersModel.updateOnMsgCampaignGetScore({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1, getHighScore: () => 300 }),
-    ]
-    for (const action of coldActions) {
-      const prev = authUserStore.getSnapshot()
-      action()
-      const next = authUserStore.getSnapshot()
-      assert.equal(next.revision, prev.revision + 1)
-      assert.equal(next.auth, prev.auth)
-      assert.equal(next.profile, prev.profile)
-      assert.equal(next.privileges, prev.privileges)
-      assert.equal(next.settings, prev.settings)
-      assert.equal(next.relations, prev.relations)
-    }
+    // CoBgmSettings mutations update only settings (preserving bgmCodeArray order, zero forceBumpRevision).
+    const beforeCoBgmAdd = authUserStore.getSnapshot()
+    usersModel.updateOnMsgUserSetCoBgmSettings({ getCoCategoryId: () => 2, getBgmCodeArray: () => [9, 7] })
+    const afterCoBgmAdd = authUserStore.getSnapshot()
+    assertNoProtoInstances(afterCoBgmAdd, ProtoSchemaBase)
+    assert.equal(afterCoBgmAdd.revision, beforeCoBgmAdd.revision + 1)
+    assert.equal(afterCoBgmAdd.auth, beforeCoBgmAdd.auth)
+    assert.equal(afterCoBgmAdd.profile, beforeCoBgmAdd.profile)
+    assert.equal(afterCoBgmAdd.privileges, beforeCoBgmAdd.privileges)
+    assert.equal(afterCoBgmAdd.relations, beforeCoBgmAdd.relations)
+    assert.equal(afterCoBgmAdd.records, beforeCoBgmAdd.records)
+    assert.notEqual(afterCoBgmAdd.settings, beforeCoBgmAdd.settings)
+    assert.deepEqual(toPlain(afterCoBgmAdd.settings.coBgmSettings), [
+      { coCategoryId: 1, bgmCodeArray: [300, 50] },
+      { coCategoryId: 2, bgmCodeArray: [9, 7] },
+      { coCategoryId: 3, bgmCodeArray: [200, 100] },
+    ])
+
+    // No-op repeat CoBgmSettings update does not bump revision.
+    usersModel.updateOnMsgUserSetCoBgmSettings({ getCoCategoryId: () => 2, getBgmCodeArray: () => [9, 7] })
+    assert.equal(authUserStore.getSnapshot(), afterCoBgmAdd)
+
+    // Removing a CoBgmSettings entry updates only settings.
+    usersModel.updateOnMsgUserSetCoBgmSettings({ getCoCategoryId: () => 2, getBgmCodeArray: () => null })
+    const afterCoBgmRemove = authUserStore.getSnapshot()
+    assert.equal(afterCoBgmRemove.revision, afterCoBgmAdd.revision + 1)
+    assert.equal(afterCoBgmRemove.records, afterCoBgmAdd.records)
+    assert.deepEqual(toPlain(afterCoBgmRemove.settings.coBgmSettings), [
+      { coCategoryId: 1, bgmCodeArray: [300, 50] },
+      { coCategoryId: 3, bgmCodeArray: [200, 100] },
+    ])
+
+    // MapRating mutations update only records.mapRatings (zero forceBumpRevision).
+    const beforeRating = authUserStore.getSnapshot()
+    usersModel.updateOnMsgUserSetMapRating({ getNormalMapId: () => 15, getRating: () => 3 })
+    const afterRatingAdd = authUserStore.getSnapshot()
+    assertNoProtoInstances(afterRatingAdd, ProtoSchemaBase)
+    assert.equal(afterRatingAdd.revision, beforeRating.revision + 1)
+    assert.equal(afterRatingAdd.auth, beforeRating.auth)
+    assert.equal(afterRatingAdd.profile, beforeRating.profile)
+    assert.equal(afterRatingAdd.privileges, beforeRating.privileges)
+    assert.equal(afterRatingAdd.settings, beforeRating.settings)
+    assert.equal(afterRatingAdd.relations, beforeRating.relations)
+    assert.notEqual(afterRatingAdd.records, beforeRating.records)
+    assert.equal(afterRatingAdd.records.cawHighScores, beforeRating.records.cawHighScores)
+    assert.deepEqual(toPlain(afterRatingAdd.records.mapRatings), [
+      { normalMapId: 10, rating: 5 },
+      { normalMapId: 15, rating: 3 },
+      { normalMapId: 20, rating: 4 },
+    ])
+
+    usersModel.updateOnMsgUserSetMapRating({ getNormalMapId: () => 10, getRating: () => 2 })
+    const afterRatingUpdate = authUserStore.getSnapshot()
+    assert.equal(afterRatingUpdate.revision, afterRatingAdd.revision + 1)
+    assert.equal(afterRatingUpdate.records.cawHighScores, afterRatingAdd.records.cawHighScores)
+    assert.deepEqual(toPlain(afterRatingUpdate.records.mapRatings), [
+      { normalMapId: 10, rating: 2 },
+      { normalMapId: 15, rating: 3 },
+      { normalMapId: 20, rating: 4 },
+    ])
+
+    // No-op repeat MapRating update does not bump revision.
+    usersModel.updateOnMsgUserSetMapRating({ getNormalMapId: () => 10, getRating: () => 2 })
+    assert.equal(authUserStore.getSnapshot(), afterRatingUpdate)
+
+    // CampaignValidateWar & CampaignGetScore update only records.cawHighScores (zero forceBumpRevision).
+    const beforeCaw = authUserStore.getSnapshot()
+    usersModel.updateOnMsgCampaignValidateWar({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1 })
+    const afterCawValidate = authUserStore.getSnapshot()
+    assertNoProtoInstances(afterCawValidate, ProtoSchemaBase)
+    assert.equal(afterCawValidate.revision, beforeCaw.revision + 1)
+    assert.equal(afterCawValidate.auth, beforeCaw.auth)
+    assert.equal(afterCawValidate.profile, beforeCaw.profile)
+    assert.equal(afterCawValidate.privileges, beforeCaw.privileges)
+    assert.equal(afterCawValidate.settings, beforeCaw.settings)
+    assert.equal(afterCawValidate.relations, beforeCaw.relations)
+    assert.equal(afterCawValidate.records.mapRatings, beforeCaw.records.mapRatings)
+    assert.deepEqual(toPlain(afterCawValidate.records.cawHighScores), [
+      { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '1', highScore: null },
+      { campaignId: 1, campaignMapId: 3, campaignMapRevision: 1, configVersion: '1', highScore: 250 },
+    ])
+
+    usersModel.updateOnMsgCampaignGetScore({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1, getHighScore: () => 300 })
+    const afterCawScore = authUserStore.getSnapshot()
+    assert.equal(afterCawScore.revision, afterCawValidate.revision + 1)
+    assert.equal(afterCawScore.records.mapRatings, afterCawValidate.records.mapRatings)
+    assert.deepEqual(toPlain(afterCawScore.records.cawHighScores), [
+      { campaignId: 1, campaignMapId: 2, campaignMapRevision: 1, configVersion: '1', highScore: 300 },
+      { campaignId: 1, campaignMapId: 3, campaignMapRevision: 1, configVersion: '1', highScore: 250 },
+    ])
+
+    // Lower score does not overwrite highScore or bump revision.
+    usersModel.updateOnMsgCampaignGetScore({ getConfigVersion: () => '1', getCampaignId: () => 1, getCampaignMapId: () => 2, getCampaignMapRevision: () => 1, getHighScore: () => 100 })
+    assert.equal(authUserStore.getSnapshot(), afterCawScore)
 
     // 7. Trilogy texture override forces V1 on silent login, and silent login + complete account are each atomic.
     win.GAME_VERSION = 'Trilogy'
@@ -878,6 +1321,13 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(silentSnap.auth.account, null)
     assert.equal(silentSnap.auth.isSilentAccount, true)
     assert.equal(silentSnap.settings.textureVersion, 1)
+    assert.deepEqual(toPlain(silentSnap.profile.ownMedalArray), [])
+    assert.deepEqual(toPlain(silentSnap.settings.coBgmSettings), [])
+    assert.deepEqual(toPlain(silentSnap.records), {
+      mapRatings: [],
+      cawHighScores: [],
+      canRegisterAutoTourney: false,
+    })
     win.GAME_VERSION = 'Test'
 
     const eventsBeforeComplete = storeEvents.length
@@ -943,12 +1393,21 @@ test('Users_Model projects immutable pure-value slices into AuthUserStore, prese
     assert.equal(loggedOut.auth.userId, null)
     assert.equal(loggedOut.auth.account, null)
     assert.equal(loggedOut.profile.nickname, null)
+    assert.deepEqual(toPlain(loggedOut.profile.ownMedalArray), [])
+    assert.equal(loggedOut.privileges.canLogin, false)
+    assert.equal(loggedOut.privileges.canChat, false)
     assert.equal(loggedOut.privileges.isAdmin, false)
     assert.equal(loggedOut.settings.opacitySettings, null)
+    assert.deepEqual(toPlain(loggedOut.settings.coBgmSettings), [])
     assert.deepEqual(toPlain(loggedOut.relations), {
       followingUserIdArray: [],
       blockingUserIdArray: [],
       favoriteReplayIdArray: [],
+    })
+    assert.deepEqual(toPlain(loggedOut.records), {
+      mapRatings: [],
+      cawHighScores: [],
+      canRegisterAutoTourney: false,
     })
 
     // RPC error results forward error codes into resource snapshots immediately (no retries for non-0001 errors).
