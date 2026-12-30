@@ -745,6 +745,46 @@ test("Production dist index and core preload graph never preload board or legacy
     );
 });
 
+test("Production dist JS chunks emit hidden sourcemaps without sourceMappingURL comments", (t) => {
+    const distDir = path.resolve(sourceDirectory, "..", "dist");
+    const distHtmlFile = path.join(distDir, "index.html");
+    const distAssetsDir = path.join(distDir, "assets");
+    if (!existsSync(distHtmlFile) || !existsSync(distAssetsDir)) {
+        t.skip("dist/ not built yet");
+        return;
+    }
+
+    const html = readFileSync(distHtmlFile, "utf8");
+    assert.doesNotMatch(html, /\.js\.map\b/i, "dist/index.html must not reference .js.map files");
+
+    const assetEntries = readdirSync(distAssetsDir);
+    const jsFiles = assetEntries.filter(name => name.endsWith(".js"));
+    assert.ok(jsFiles.some(name => /^index-.*\.js$/.test(name)), "Expected dist/assets/index-*.js");
+    assert.ok(jsFiles.some(name => /^core-.*\.js$/.test(name)), "Expected dist/assets/core-*.js");
+    assert.ok(jsFiles.some(name => /^board-.*\.js$/.test(name)), "Expected dist/assets/board-*.js");
+    assert.ok(jsFiles.some(name => /^legacy-.*\.js$/.test(name)), "Expected dist/assets/legacy-*.js");
+
+    for (const jsFile of jsFiles) {
+        const jsContent = readFileSync(path.join(distAssetsDir, jsFile), "utf8");
+        assert.doesNotMatch(
+            jsContent,
+            /sourceMappingURL\s*=/i,
+            `${jsFile} must not contain a sourceMappingURL comment`,
+        );
+
+        if (/^rolldown-runtime-.*\.js$/.test(jsFile)) {
+            continue;
+        }
+
+        const mapFile = path.join(distAssetsDir, `${jsFile}.map`);
+        assert.equal(existsSync(mapFile), true, `Expected hidden sourcemap ${jsFile}.map`);
+        const mapData = JSON.parse(readFileSync(mapFile, "utf8"));
+        assert.equal(mapData.version, 3, `${jsFile}.map must be sourcemap version 3`);
+        assert.ok(Array.isArray(mapData.sources) && mapData.sources.length > 0, `${jsFile}.map must include non-empty sources`);
+        assert.ok(typeof mapData.mappings === "string" && mapData.mappings.length > 0, `${jsFile}.map must include non-empty mappings`);
+    }
+});
+
 test("src/react boundary rules exempt files from barrels and enforce Core-only static imports and zero Egret_* references", () => {
     const violations = [];
     for (const file of reactFilesIn(reactDirectoryBare)) {

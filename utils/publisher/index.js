@@ -1,4 +1,5 @@
 const fs       = require("fs");
+const path     = require("path");
 const execSync = require("child_process").execSync;
 
 const DESTINATION_PATH = "dist/";
@@ -58,10 +59,67 @@ function patchIndexHtml(html, options) {
     return patched;
 }
 
+function isSourceMapPath(filePath) {
+    return (typeof filePath === "string") && /\.map$/i.test(filePath);
+}
+
+function getSourceMapArchiveDir(releasePath, clientVersion) {
+    if ((typeof releasePath !== "string") || (releasePath.trim().length === 0)) {
+        throw new Error("Publisher getSourceMapArchiveDir: releasePath must be a non-empty string.");
+    }
+    if (
+        (typeof clientVersion !== "string")
+        || (clientVersion.trim().length === 0)
+        || (clientVersion.trim() !== clientVersion)
+        || (clientVersion === ".")
+        || (clientVersion === "..")
+        || /[\\/]/.test(clientVersion)
+    ) {
+        throw new Error(`Publisher getSourceMapArchiveDir: invalid clientVersion "${clientVersion}".`);
+    }
+    const normalized = path.resolve(releasePath);
+    const releaseName = path.basename(normalized);
+    if (releaseName.length === 0) {
+        throw new Error(`Publisher getSourceMapArchiveDir: releasePath must not be a filesystem root: ${releasePath}`);
+    }
+    return path.join(path.dirname(normalized), `${releaseName}.sourcemaps`, clientVersion);
+}
+
+function collectSourceMapRelativePaths(baseDir, currentDir, fsImpl, results) {
+    for (const entry of fsImpl.readdirSync(currentDir, { withFileTypes : true })) {
+        const fullPath = path.join(currentDir, entry.name);
+        if (entry.isDirectory()) {
+            collectSourceMapRelativePaths(baseDir, fullPath, fsImpl, results);
+        } else if (entry.isFile() && isSourceMapPath(entry.name)) {
+            results.push(path.relative(baseDir, fullPath));
+        }
+    }
+}
+
+function archiveSourceMaps(distPath, archiveDir, fsImpl = fs) {
+    const relativePaths = [];
+    collectSourceMapRelativePaths(distPath, distPath, fsImpl, relativePaths);
+    if (relativePaths.length === 0) {
+        return 0;
+    }
+    fsImpl.rmSync(archiveDir, { recursive : true, force : true });
+    fsImpl.mkdirSync(archiveDir, { recursive : true });
+    for (const relativePath of relativePaths) {
+        const srcFile = path.join(distPath, relativePath);
+        const dstFile = path.join(archiveDir, relativePath);
+        fsImpl.mkdirSync(path.dirname(dstFile), { recursive : true });
+        fsImpl.cpSync(srcFile, dstFile);
+    }
+    return relativePaths.length;
+}
+
 function copyDistToRelease(distPath, releasePath, fsImpl = fs) {
     fsImpl.rmSync(releasePath, { recursive : true, force : true });
     fsImpl.mkdirSync(releasePath, { recursive : true });
-    fsImpl.cpSync(distPath, releasePath, { recursive : true });
+    fsImpl.cpSync(distPath, releasePath, {
+        recursive : true,
+        filter    : src => !isSourceMapPath(src),
+    });
 }
 
 async function main() {
@@ -84,6 +142,9 @@ async function main() {
     fs.writeFileSync(INDEX_PATH, patchedHtml);
 
     copyDistToRelease(DESTINATION_PATH, publishConfig.clientReleasePath);
+    const archiveDir = getSourceMapArchiveDir(publishConfig.clientReleasePath, clientVersion);
+    const archivedCount = archiveSourceMaps(DESTINATION_PATH, archiveDir);
+    console.log(`Archived ${archivedCount} sourcemap file(s) to ${archiveDir}`);
 
     console.log(`Publish succeeded: ${process.argv[2]}`);
 }
@@ -112,11 +173,14 @@ function getNumText(num, targetLength = 2) {
 }
 
 module.exports = {
-    replaceRequired   : replaceRequired,
-    patchIndexHtml    : patchIndexHtml,
-    copyDistToRelease : copyDistToRelease,
-    getVersion        : getVersion,
-    main              : main,
+    replaceRequired        : replaceRequired,
+    patchIndexHtml         : patchIndexHtml,
+    isSourceMapPath        : isSourceMapPath,
+    getSourceMapArchiveDir : getSourceMapArchiveDir,
+    copyDistToRelease      : copyDistToRelease,
+    archiveSourceMaps      : archiveSourceMaps,
+    getVersion             : getVersion,
+    main                   : main,
 };
 
 if (require.main === module) {

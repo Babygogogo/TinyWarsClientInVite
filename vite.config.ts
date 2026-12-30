@@ -33,6 +33,7 @@ export default defineConfig({
     plugins : [inlineConstantMapsPlugin(srcDir)],
     build   : {
         outDir          : "dist",
+        sourcemap       : "hidden",
         rolldownOptions : {
             output : {
                 codeSplitting : {
