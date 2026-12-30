@@ -49,6 +49,7 @@ function createIsolatedAppCore(options = {}) {
   let lobbyBadgeControllerResetCalls = 0
   let chatGatewayResetCalls = 0
   let commonModelResetCalls = 0
+  let timerModelResetCalls = 0
   const chatMessages = []
   const consoleWarns = []
   let registryDisconnectCalls = 0
@@ -406,7 +407,6 @@ function createIsolatedAppCore(options = {}) {
 
   for (const name of [
     'Timer_TimerProxy',
-    'Timer_TimerModel',
     'NormalMap_Model_NormalMapProxy',
     'NormalMap_Model_NormalMapModel',
     'MultiCustomRoom_Model_McrProxy',
@@ -446,6 +446,14 @@ function createIsolatedAppCore(options = {}) {
     resetForTest: () => {
       ++commonModelResetCalls
       events.push('Common_Model_CommonModel.resetForTest')
+    },
+  }
+
+  rawInternal.Timer_TimerModel = {
+    init: () => { events.push('Timer_TimerModel.init') },
+    resetForTest: () => {
+      ++timerModelResetCalls
+      events.push('Timer_TimerModel.resetForTest')
     },
   }
 
@@ -536,6 +544,7 @@ function createIsolatedAppCore(options = {}) {
     getLobbyBadgeControllerResetCalls() { return lobbyBadgeControllerResetCalls },
     getChatGatewayResetCalls() { return chatGatewayResetCalls },
     getCommonModelResetCalls() { return commonModelResetCalls },
+    getTimerModelResetCalls() { return timerModelResetCalls },
     getRegistryDisconnectCalls() { return registryDisconnectCalls },
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
@@ -657,6 +666,7 @@ test('AppCore.bootstrap() defaults requireUiReadyForLobby to false and enters Lo
   assert.equal(env.getLobbyBadgeGatewayResetCalls(), 1)
   assert.equal(env.getChatGatewayResetCalls(), 1)
   assert.equal(env.getCommonModelResetCalls(), 1)
+  assert.equal(env.getTimerModelResetCalls(), 1)
   assert.equal(env.getRegistryResetCalls(), 1)
 
   // Explicit preventBrowserBack: true passes through to Helpers_Compatibility.init and disables back sentinel to avoid double popstate.

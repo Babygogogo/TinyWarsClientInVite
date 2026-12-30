@@ -20,14 +20,44 @@ export type PanelOverrideChangeEvent =
 
 export type PanelOverrideChangeListener = (event: PanelOverrideChangeEvent) => void;
 
+export type PanelOverrideSnapshot = Readonly<{
+    registeredPanelIds : readonly string[];
+    revision           : number;
+}>;
+
+export type PanelOverrideSnapshotListener = (snapshot: PanelOverrideSnapshot) => void;
+
 interface OverrideEntry {
     readonly token   : number;
     readonly handler : PanelOverrideHandler<unknown>;
 }
 
-const _overrideMap     = new Map<string, OverrideEntry>();
-const _changeListeners = new Set<PanelOverrideChangeListener>();
-let _nextToken         = 0;
+const _EMPTY_PANEL_IDS: readonly string[] = Object.freeze([]);
+const _overrideMap                        = new Map<string, OverrideEntry>();
+const _changeListeners                    = new Set<PanelOverrideChangeListener>();
+const _snapshotListeners                  = new Set<PanelOverrideSnapshotListener>();
+let _nextToken                            = 0;
+let _snapshotRevision                     = 0;
+let _snapshot: PanelOverrideSnapshot      = Object.freeze({
+    registeredPanelIds : _EMPTY_PANEL_IDS,
+    revision           : 0,
+});
+
+function _syncSnapshot(): void {
+    const nextIds = _overrideMap.size === 0
+        ? _EMPTY_PANEL_IDS
+        : Object.freeze(Array.from(_overrideMap.keys()).sort());
+    ++_snapshotRevision;
+    _snapshot = Object.freeze({
+        registeredPanelIds : nextIds,
+        revision           : _snapshotRevision,
+    });
+    for (const listener of Array.from(_snapshotListeners)) {
+        if (_snapshotListeners.has(listener)) {
+            listener(_snapshot);
+        }
+    }
+}
 
 function _emitChange(event: PanelOverrideChangeEvent): void {
     const listeners = Array.from(_changeListeners);
@@ -59,6 +89,7 @@ export function registerOverride(
         token   : token,
         handler : handler as PanelOverrideHandler<unknown>,
     });
+    _syncSnapshot();
     _emitChange({
         type    : "registered",
         panelId : panelId,
@@ -71,6 +102,7 @@ export function registerOverride(
         }
 
         _overrideMap.delete(panelId);
+        _syncSnapshot();
         _emitChange({
             type    : "unregistered",
             panelId : panelId,
@@ -84,6 +116,7 @@ export function unregisterOverride(panelId: AnyPanelId): boolean {
     }
 
     _overrideMap.delete(panelId);
+    _syncSnapshot();
     _emitChange({
         type    : "unregistered",
         panelId : panelId,
@@ -103,6 +136,23 @@ export function getRegisteredPanelIds(): string[] {
     return Array.from(_overrideMap.keys());
 }
 
+export function getSnapshot(): PanelOverrideSnapshot {
+    return _snapshot;
+}
+
+export function subscribe(listener: PanelOverrideSnapshotListener): () => void {
+    _snapshotListeners.add(listener);
+
+    let isUnsubscribed = false;
+    return () => {
+        if (isUnsubscribed) {
+            return;
+        }
+        isUnsubscribed = true;
+        _snapshotListeners.delete(listener);
+    };
+}
+
 export function subscribeChange(listener: PanelOverrideChangeListener): () => void {
     _changeListeners.add(listener);
 
@@ -117,6 +167,10 @@ export function subscribeChange(listener: PanelOverrideChangeListener): () => vo
 }
 
 export function resetForTest(): void {
+    const hadEntries = _overrideMap.size > 0;
     _overrideMap.clear();
+    if (hadEntries) {
+        _syncSnapshot();
+    }
     _emitChange({ type : "reset" });
 }

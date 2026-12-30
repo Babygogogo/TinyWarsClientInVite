@@ -1,4 +1,5 @@
 import {
+    AuxiliaryTypes_ExternalStore,
     Graphics_Constants,
     Helpers_Compatibility,
     Helpers_FrameScheduler,
@@ -13,7 +14,21 @@ import {
 } from "../internal.ts";
 import type { S as CommonHeartbeatResponse } from "../proto/schema/CommonProto/NetMessage/MsgCommonHeartbeat/S.ts";
 
+export type TimerSnapshot = Readonly<{
+    serverTimestamp : number;
+    isSynced        : boolean;
+    revision        : number;
+}>;
+
+export type TimerListener = AuxiliaryTypes_ExternalStore.StoreListener<TimerSnapshot>;
+
 const HEARTBEAT_INTERVAL_MS = 10 * 1000;
+const _INITIAL_TIMER_SNAPSHOT: TimerSnapshot = Object.freeze({
+    serverTimestamp : 0,
+    isSynced        : false,
+    revision        : 0,
+});
+const _timerStore = AuxiliaryTypes_ExternalStore.createExternalStore<TimerSnapshot>(_INITIAL_TIMER_SNAPSHOT);
 
 let _isInitialized          = false;
 let _isConnected            = false;
@@ -44,6 +59,7 @@ export function init(): void {
     _serverTimeIntervalId = globalThis.setInterval(() => {
         if (_serverTimestamp) {
             (++_serverTimestamp);
+            _syncTimerSnapshot();
             Notifications_Dispatcher.dispatch("TimeTick");
         }
     }, 1000);
@@ -72,6 +88,30 @@ export function resetForTest(): void {
     _heartbeatGeneration = 0;
     _serverTimestamp     = 0;
     _frameBeginTime      = 0;
+    _timerStore.reset(true);
+}
+
+export function getSnapshot(): TimerSnapshot {
+    return _timerStore.getSnapshot();
+}
+
+export function subscribe(listener: TimerListener): () => void {
+    return _timerStore.subscribe(listener);
+}
+
+function _syncTimerSnapshot(): void {
+    const serverTimestamp = _serverTimestamp;
+    const isSynced        = serverTimestamp > 0;
+    _timerStore.update(prev => {
+        if ((prev.serverTimestamp === serverTimestamp) && (prev.isSynced === isSynced)) {
+            return prev;
+        }
+        return Object.freeze({
+            serverTimestamp : serverTimestamp,
+            isSynced        : isSynced,
+            revision        : prev.revision + 1,
+        });
+    });
 }
 
 export function getServerTimestamp(): number {
@@ -80,6 +120,7 @@ export function getServerTimestamp(): number {
 function checkAndUpdateServerTimestamp(timestamp: number): void {
     if ((!_serverTimestamp) || (Math.abs(timestamp - _serverTimestamp) > 3)) {
         _serverTimestamp = timestamp;
+        _syncTimerSnapshot();
     }
 }
 
@@ -236,6 +277,6 @@ function heartbeat(): void {
             return;
         }
         updateOnMsgCommonHeartbeat(res.data, generation);
-        Notifications_Dispatcher.dispatch("MsgCommonHeartbeat", { msg: res.data });
+        Notifications_Dispatcher.dispatch("MsgCommonHeartbeat", { msg : res.data });
     });
 }

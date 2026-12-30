@@ -255,6 +255,145 @@ test('PanelOverrideRegistry enforces duplicate rejection, token-guarded unregist
   assert.ok(events.some(e => e[0] === 'l2' && e[1] === 'registered' && e[2] === 'PanelC'))
 })
 
+test('PanelOverrideRegistry exposes sorted frozen snapshot, keeps subscribeChange consistent, handles safe dispatch, and avoids empty reset bumps', () => {
+  const { registry } = createIsolatedHarness()
+  const h1 = { open: () => {}, close: () => {} }
+  const h2 = { open: () => {}, close: () => {} }
+  const h3 = { open: () => {}, close: () => {} }
+
+  const toPlain = value => JSON.parse(JSON.stringify(value))
+  const initial = registry.getSnapshot()
+  assert.equal(Object.isFrozen(initial), true)
+  assert.equal(Object.isFrozen(initial.registeredPanelIds), true)
+  assert.deepEqual(toPlain(initial), {
+    registeredPanelIds: [],
+    revision: 0,
+  })
+
+  const snapEvents = []
+  const changeEvents = []
+
+  const unsubSelf = registry.subscribe(snap => {
+    snapEvents.push(['self', snap.revision, [...snap.registeredPanelIds]])
+    if (snap.revision === 1) {
+      // Self-unsubscribing and adding a new listener during dispatch must be safe.
+      unsubSelf()
+      unsubSelf()
+      registry.subscribe(inner => {
+        snapEvents.push(['inner', inner.revision, [...inner.registeredPanelIds]])
+      })
+    }
+  })
+  const unsubChange = registry.subscribeChange(event => {
+    const snap = registry.getSnapshot()
+    changeEvents.push([event.type, event.panelId ?? null, snap.revision, [...snap.registeredPanelIds]])
+  })
+
+  // Out-of-order registrations produce lexicographically sorted frozen snapshots.
+  const unregZ = registry.registerOverride('PanelZ', h1)
+  const unregA1 = registry.registerOverride('PanelA', h2)
+  const unregM = registry.registerOverride('PanelM', h3)
+
+  const sortedSnap = registry.getSnapshot()
+  assert.equal(Object.isFrozen(sortedSnap), true)
+  assert.equal(Object.isFrozen(sortedSnap.registeredPanelIds), true)
+  assert.deepEqual(toPlain(sortedSnap), {
+    registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    revision: 3,
+  })
+
+  // Duplicate registration throws with zero snapshot bump or notification.
+  const snapCountBeforeDup = snapEvents.length
+  const changeCountBeforeDup = changeEvents.length
+  assert.throws(
+    () => registry.registerOverride('PanelA', h3),
+    /duplicate override for panelId: PanelA/,
+  )
+  assert.equal(Object.is(registry.getSnapshot(), sortedSnap), true)
+  assert.equal(snapEvents.length, snapCountBeforeDup)
+  assert.equal(changeEvents.length, changeCountBeforeDup)
+
+  // Missing unregisterOverride produces zero notifications or bump.
+  assert.equal(registry.unregisterOverride('MissingPanel'), false)
+  assert.equal(Object.is(registry.getSnapshot(), sortedSnap), true)
+  assert.equal(snapEvents.length, snapCountBeforeDup)
+
+  // Token unregister updates snapshot; repeated token call is a no-op.
+  unregA1()
+  unregA1()
+  assert.deepEqual(toPlain(registry.getSnapshot()), {
+    registeredPanelIds: ['PanelM', 'PanelZ'],
+    revision: 4,
+  })
+
+  // Stale token must NOT unregister a newer registration or bump snapshot.
+  const unregA2 = registry.registerOverride('PanelA', h1)
+  const snapAfterReadd = registry.getSnapshot()
+  assert.deepEqual(toPlain(snapAfterReadd), {
+    registeredPanelIds: ['PanelA', 'PanelM', 'PanelZ'],
+    revision: 5,
+  })
+  const snapCountBeforeStale = snapEvents.length
+  unregA1()
+  assert.equal(Object.is(registry.getSnapshot(), snapAfterReadd), true)
+  assert.equal(snapEvents.length, snapCountBeforeStale)
+
+  // unregisterOverride updates snapshot and removes PanelM.
+  assert.equal(registry.unregisterOverride('PanelM'), true)
+  assert.deepEqual(toPlain(registry.getSnapshot()), {
+    registeredPanelIds: ['PanelA', 'PanelZ'],
+    revision: 6,
+  })
+
+  // Non-empty resetForTest empties snapshot, bumps revision, notifies snapshot listeners, and preserves them.
+  registry.resetForTest()
+  const afterResetNonEmpty = registry.getSnapshot()
+  assert.equal(Object.isFrozen(afterResetNonEmpty), true)
+  assert.equal(Object.isFrozen(afterResetNonEmpty.registeredPanelIds), true)
+  assert.deepEqual(toPlain(afterResetNonEmpty), {
+    registeredPanelIds: [],
+    revision: 7,
+  })
+
+  // Empty resetForTest does NOT bump revision or notify snapshot listeners, but still emits reset change event.
+  const snapCountBeforeEmptyReset = snapEvents.length
+  const changeCountBeforeEmptyReset = changeEvents.length
+  registry.resetForTest()
+  assert.equal(Object.is(registry.getSnapshot(), afterResetNonEmpty), true)
+  assert.equal(snapEvents.length, snapCountBeforeEmptyReset)
+  assert.equal(changeEvents.length, changeCountBeforeEmptyReset + 1)
+  assert.deepEqual(changeEvents.at(-1), ['reset', null, 7, []])
+
+  // Snapshot listener added before resetForTest continues receiving updates afterward.
+  const unregAfterReset = registry.registerOverride('PanelB', h2)
+  assert.deepEqual(toPlain(registry.getSnapshot()), {
+    registeredPanelIds: ['PanelB'],
+    revision: 8,
+  })
+  assert.deepEqual(snapEvents.at(-1), ['inner', 8, ['PanelB']])
+
+  // Clean up remaining tokens and verify subscribeChange saw updated snapshots at every step.
+  unregZ()
+  unregA2()
+  unregAfterReset()
+  unsubChange()
+
+  assert.deepEqual(snapEvents[0], ['self', 1, ['PanelZ']])
+  assert.equal(snapEvents.filter(e => e[0] === 'self').length, 1)
+  assert.deepEqual(changeEvents, [
+    ['registered', 'PanelZ', 1, ['PanelZ']],
+    ['registered', 'PanelA', 2, ['PanelA', 'PanelZ']],
+    ['registered', 'PanelM', 3, ['PanelA', 'PanelM', 'PanelZ']],
+    ['unregistered', 'PanelA', 4, ['PanelM', 'PanelZ']],
+    ['registered', 'PanelA', 5, ['PanelA', 'PanelM', 'PanelZ']],
+    ['unregistered', 'PanelM', 6, ['PanelA', 'PanelZ']],
+    ['reset', null, 7, []],
+    ['reset', null, 7, []],
+    ['registered', 'PanelB', 8, ['PanelB']],
+    ['unregistered', 'PanelB', 9, []],
+  ])
+})
+
 test('GamePanels_Manager supports legacy open/reopen/cache/close lifecycle alongside override lifecycle', async () => {
   const { registry, manager, stageCalls, createdPanels, createFakePanelClass } = createIsolatedHarness()
 

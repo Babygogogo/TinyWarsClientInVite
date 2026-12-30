@@ -92,6 +92,11 @@ function createIntervalMock() {
       assert.equal(entries.length, 1, 'Expected exactly one active 10s heartbeat interval')
       entries[0].cb()
     },
+    fireServerTimeTick() {
+      const entries = [...intervals.values()].filter(entry => entry.delay === 1000)
+      assert.equal(entries.length, 1, 'Expected exactly one active 1s server-time interval')
+      entries[0].cb()
+    },
   }
 }
 
@@ -839,6 +844,144 @@ test('Timer_TimerModel.init() is idempotent and resetForTest() cleans up interva
     assert.equal(ws1.sent.length, sentBefore + 1)
     assert.equal(decodeSentHeartbeatCounter(ws1.sent.at(-1)), 0)
   } finally {
+    timerModel.resetForTest()
+    uiBridge.resetHandler()
+  }
+})
+
+test('Timer_TimerModel exposes frozen TimerSnapshot, deduplicates <=3s drift, syncs before TimeTick, and clears listeners on resetForTest()', async () => {
+  const env = await createHeartbeatEnv()
+  const {
+    MockWebSocket,
+    instances,
+    intervalMock,
+    manager,
+    timerProxy,
+    timerModel,
+    dispatcher,
+    uiBridge,
+    emitServerHeartbeat,
+  } = env
+
+  const snapshots = []
+  const timeTickObservedTimestamps = []
+  const toPlain = value => JSON.parse(JSON.stringify(value))
+  const onTimeTick = () => {
+    timeTickObservedTimestamps.push(timerModel.getSnapshot().serverTimestamp)
+  }
+  dispatcher.addEventListener('TimeTick', onTimeTick)
+
+  try {
+    const initial = timerModel.getSnapshot()
+    assert.equal(Object.isFrozen(initial), true)
+    assert.deepEqual(toPlain(initial), {
+      serverTimestamp: 0,
+      isSynced: false,
+      revision: 0,
+    })
+
+    const unsub1 = timerModel.subscribe(snap => snapshots.push(['l1', snap]))
+    const unsub2 = timerModel.subscribe(snap => snapshots.push(['l2', snap]))
+
+    timerProxy.init()
+    timerModel.init()
+    manager.init()
+
+    // 1s tick before first sync must not notify or bump revision.
+    intervalMock.fireServerTimeTick()
+    assert.equal(snapshots.length, 0)
+    assert.equal(Object.is(timerModel.getSnapshot(), initial), true)
+
+    const ws1 = instances[0]
+    ws1.readyState = MockWebSocket.OPEN
+    ws1.emit('open')
+
+    // First heartbeat sync updates snapshot and notifies subscribers.
+    emitServerHeartbeat(ws1, 0, 1700000000)
+    await flushMicrotasks()
+    const afterFirstSync = timerModel.getSnapshot()
+    assert.equal(Object.isFrozen(afterFirstSync), true)
+    assert.deepEqual(toPlain(afterFirstSync), {
+      serverTimestamp: 1700000000,
+      isSynced: true,
+      revision: 1,
+    })
+    assert.equal(snapshots.length, 2)
+    assert.equal(Object.is(snapshots[0][1], afterFirstSync), true)
+    assert.equal(Object.is(snapshots[1][1], afterFirstSync), true)
+
+    // 1s tick updates snapshot BEFORE TimeTick dispatch.
+    intervalMock.fireServerTimeTick()
+    const afterTick = timerModel.getSnapshot()
+    assert.deepEqual(toPlain(afterTick), {
+      serverTimestamp: 1700000001,
+      isSynced: true,
+      revision: 2,
+    })
+    assert.deepEqual(timeTickObservedTimestamps, [1700000001])
+    assert.equal(snapshots.length, 4)
+
+    // Drift <= 3s (+3 and -3) produces zero notifications and keeps identical snapshot ref.
+    intervalMock.fireHeartbeatTick()
+    emitServerHeartbeat(ws1, 1, 1700000004)
+    await flushMicrotasks()
+    assert.equal(Object.is(timerModel.getSnapshot(), afterTick), true)
+    assert.equal(snapshots.length, 4)
+
+    intervalMock.fireHeartbeatTick()
+    emitServerHeartbeat(ws1, 2, 1699999998)
+    await flushMicrotasks()
+    assert.equal(Object.is(timerModel.getSnapshot(), afterTick), true)
+    assert.equal(snapshots.length, 4)
+
+    // Unsubscribe is idempotent and stops further notifications for l1 only.
+    unsub1()
+    unsub1()
+
+    // Drift > 3s (+10) corrects timestamp and notifies remaining subscriber l2.
+    intervalMock.fireHeartbeatTick()
+    emitServerHeartbeat(ws1, 3, 1700000011)
+    await flushMicrotasks()
+    const afterCorrection = timerModel.getSnapshot()
+    assert.deepEqual(toPlain(afterCorrection), {
+      serverTimestamp: 1700000011,
+      isSynced: true,
+      revision: 3,
+    })
+    assert.equal(snapshots.length, 5)
+    assert.equal(snapshots[4][0], 'l2')
+    assert.equal(Object.is(snapshots[4][1], afterCorrection), true)
+
+    // resetForTest() resets snapshot and clears all listeners.
+    timerModel.resetForTest()
+    const afterReset = timerModel.getSnapshot()
+    assert.deepEqual(toPlain(afterReset), {
+      serverTimestamp: 0,
+      isSynced: false,
+      revision: 0,
+    })
+    assert.equal(Object.is(afterReset, initial), true)
+
+    const postResetSnapshots = []
+    const unsub3 = timerModel.subscribe(snap => postResetSnapshots.push(snap))
+
+    timerModel.init()
+    dispatcher.dispatch('NetworkConnected')
+    emitServerHeartbeat(ws1, 0, 1700005000)
+    await flushMicrotasks()
+    // Pre-reset listener l2 must NOT fire after resetForTest().
+    assert.equal(snapshots.length, 5)
+    assert.equal(postResetSnapshots.length, 1)
+    assert.deepEqual(toPlain(postResetSnapshots[0]), {
+      serverTimestamp: 1700005000,
+      isSynced: true,
+      revision: 1,
+    })
+
+    unsub2()
+    unsub3()
+  } finally {
+    dispatcher.removeEventListener('TimeTick', onTimeTick)
     timerModel.resetForTest()
     uiBridge.resetHandler()
   }
