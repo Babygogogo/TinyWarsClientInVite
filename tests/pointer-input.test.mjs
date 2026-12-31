@@ -9,8 +9,13 @@ const srcDir = path.join(root, 'src')
 
 function createEventTarget() {
   const listeners = new Map()
+  const addRecords = []
+  const removeRecords = []
   return {
-    addEventListener(type, fn) {
+    addRecords,
+    removeRecords,
+    addEventListener(type, fn, options) {
+      addRecords.push({ type, fn, options })
       let list = listeners.get(type)
       if (!list) {
         list = []
@@ -18,7 +23,8 @@ function createEventTarget() {
       }
       list.push(fn)
     },
-    removeEventListener(type, fn) {
+    removeEventListener(type, fn, options) {
+      removeRecords.push({ type, fn, options })
       const list = listeners.get(type)
       if (!list) return
       const idx = list.indexOf(fn)
@@ -1040,5 +1046,104 @@ test('PointerInput addMousePositionClearedListener fires once when tracked mouse
     } finally {
       h.cleanup()
     }
+  }
+})
+
+test('PointerInput registers non-passive wheel listener and prevents default only for unblocked cancelable ctrl+wheel pinch gestures', async () => {
+  const h = await createPointerHarness()
+  const wheels = []
+  const pointerWheels = []
+  const unsubWheel = h.dispatcher.addEventListener('MouseWheel', e => wheels.push(e))
+  h.targetA.addEventListener('PointerWheel', e => pointerWheels.push(e.data), null)
+
+  try {
+    h.pointerInput.enable()
+
+    // Wheel listener must be registered with { passive: false }
+    const wheelAdd = h.canvasTarget.addRecords.find(r => r.type === 'wheel')
+    assert.ok(wheelAdd, 'Expected wheel listener to be registered')
+    assert.deepEqual({ ...wheelAdd.options }, { passive: false })
+
+    // 1. Unblocked + ctrlKey + cancelable + deltaY != 0 -> prevents default AND dispatches wheel events
+    let prevented = 0
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 1)
+    assert.equal(wheels.length, 1)
+    assert.equal(pointerWheels.length, 1)
+
+    // 2. Unblocked + ctrlKey + cancelable + deltaX + deltaY === 0 -> still prevents default without dispatching wheel
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 0,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 1)
+    assert.equal(pointerWheels.length, 1)
+
+    // 3. Unblocked + ctrlKey + cancelable: false -> does NOT call preventDefault
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: false,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 2)
+    assert.equal(pointerWheels.length, 2)
+
+    // 4. Unblocked + ctrlKey: false + cancelable: true -> does NOT call preventDefault, dispatches wheel events
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: false,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: -50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 3)
+    assert.equal(pointerWheels.length, 3)
+
+    // 5. InputGate blocked + ctrlKey: true + cancelable: true -> returns early without preventDefault or wheel events
+    const release = h.inputGate.pushPointerBlocker()
+    h.canvasTarget.emit('wheel', {
+      ctrlKey: true,
+      cancelable: true,
+      deltaX: 0,
+      deltaY: 50,
+      clientX: 10,
+      clientY: 20,
+      preventDefault() { ++prevented },
+    })
+    release()
+    assert.equal(prevented, 2)
+    assert.equal(wheels.length, 3)
+    assert.equal(pointerWheels.length, 3)
+
+    // 6. disable() removes wheel listener with capture flag false
+    h.pointerInput.disable()
+    const wheelRemove = h.canvasTarget.removeRecords.find(r => r.type === 'wheel')
+    assert.ok(wheelRemove, 'Expected wheel listener to be removed on disable')
+    assert.equal(wheelRemove.options, false)
+  } finally {
+    unsubWheel()
+    h.cleanup()
   }
 })

@@ -910,3 +910,77 @@ test("Legacy settings panels runtime harness: selective switch tweening, subscri
         assert.deepEqual(calls, [["begin"], ["commit"]]);
     }
 });
+
+test("UserSettingsController.getEffectiveSettings caches by (authSettings, pendingPatch) reference and clears on lifecycle resets", async () => {
+    const { controller } = await setupController();
+    const timers = createFakeTimers();
+    let authSettings = makeAuthSettings();
+    const deferreds = [];
+
+    controller.setRuntimeAdapterForTest({
+        getAuthSettingsSnapshot : () => authSettings,
+        setTimeout              : timers.setTimeout,
+        clearTimeout            : timers.clearTimeout,
+        reqUserSetSettings      : () => {
+            const d = createDeferred();
+            deferreds.push(d);
+            return d.promise;
+        },
+    });
+
+    try {
+        // Empty pendingPatch returns authSettings directly.
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+
+        // Non-empty pendingPatch returns a frozen, Object.is-stable object across repeated calls.
+        controller.patchSettings({ isShowGridBorder : true });
+        const eff1 = controller.getEffectiveSettings();
+        const eff2 = controller.getEffectiveSettings();
+        assert.equal(Object.isFrozen(eff1), true);
+        assert.equal(eff1.isShowGridBorder, true);
+        assert.equal(Object.is(eff1, eff2), true);
+
+        // No-op re-patch with shallow-equal pendingPatch preserves cached effective reference.
+        controller.patchSettings({ isShowGridBorder : true });
+        assert.equal(Object.is(controller.getEffectiveSettings(), eff1), true);
+
+        // Updating pendingPatch produces a new frozen object that stays stable on repeated reads.
+        controller.patchSettings({ isAutoScrollMap : true });
+        const eff3 = controller.getEffectiveSettings();
+        assert.notEqual(eff3, eff1);
+        assert.equal(eff3.isAutoScrollMap, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), eff3), true);
+
+        // Updating authSettings reference while pendingPatch is unchanged produces a new cached object.
+        authSettings = makeAuthSettings({ lobbyBgmCode : 10099 });
+        const eff4 = controller.getEffectiveSettings();
+        assert.notEqual(eff4, eff3);
+        assert.equal(eff4.lobbyBgmCode, 10099);
+        assert.equal(eff4.isShowGridBorder, true);
+        assert.equal(Object.is(controller.getEffectiveSettings(), eff4), true);
+
+        // handleNetworkDisconnected clears cache and reverts to authSettings.
+        controller.handleNetworkDisconnected();
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+
+        // handleUserLogout clears cache and reverts to authSettings.
+        controller.patchSettings({ isSetPathMode : true });
+        const effLogout = controller.getEffectiveSettings();
+        assert.notEqual(effLogout, authSettings);
+        controller.handleUserLogout();
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+
+        // Re-patching after logout produces a fresh object; resetForTest clears cache.
+        controller.patchSettings({ isSetPathMode : true });
+        const effAfterLogout = controller.getEffectiveSettings();
+        assert.notEqual(effAfterLogout, effLogout);
+        assert.equal(Object.is(controller.getEffectiveSettings(), effAfterLogout), true);
+        controller.resetForTest();
+        controller.setRuntimeAdapterForTest({
+            getAuthSettingsSnapshot : () => authSettings,
+        });
+        assert.equal(Object.is(controller.getEffectiveSettings(), authSettings), true);
+    } finally {
+        controller.resetForTest();
+    }
+});

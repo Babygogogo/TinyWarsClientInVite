@@ -213,6 +213,9 @@ export function enable(): void {
         if (Helpers_InputGate.isPointerBlocked()) {
             return;
         }
+        if (e.ctrlKey && e.cancelable) {
+            e.preventDefault();
+        }
 
         // Notify.Dispatcher.dispatch(Notify.NotifyType.MouseWheel, -(e.deltaX || e.deltaY) * MouseWheelMultiplier);
         const value = e.deltaX + e.deltaY;
@@ -244,7 +247,7 @@ export function enable(): void {
             );
         }
     };
-    canvas.addEventListener("wheel", onCanvasWheel, false);
+    canvas.addEventListener("wheel", onCanvasWheel, { passive : false });
     _cleanupCallbacks.push(() => {
         canvas.removeEventListener("wheel", onCanvasWheel, false);
     });

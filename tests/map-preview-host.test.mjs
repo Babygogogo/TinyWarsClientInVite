@@ -161,10 +161,13 @@ function createIsolatedPreviewHarness() {
   const warnings = []
   const activeLeases = new Map()
   const leaseEvents = []
+  const activeKeyboardBlockers = new Map()
+  const keyboardBlockerEvents = []
   const createdMaps = []
   const createdBackdrops = []
   const resizeListeners = new Set()
   let nextLeaseId = 0
+  let nextKeyboardBlockerId = 0
   let layer = createFakeLayer()
   let stageSize = { width: 960, height: 640 }
   let canvasRect = { left: 0, top: 0, width: 1920, height: 1280 }
@@ -193,6 +196,26 @@ function createIsolatedPreviewHarness() {
         ReleaseOut: 'PointerReleaseOut',
         Tap: 'PointerTap',
         Wheel: 'PointerWheel',
+      },
+    },
+    Helpers_InputGate: {
+      pushKeyboardBlocker: () => {
+        const id = ++nextKeyboardBlockerId
+        activeKeyboardBlockers.set(id, true)
+        keyboardBlockerEvents.push(['push', id])
+        let released = false
+        return () => {
+          if (released) return
+          released = true
+          activeKeyboardBlockers.delete(id)
+          keyboardBlockerEvents.push(['release', id])
+        }
+      },
+      pushPointerBlocker: () => {
+        throw new Error('MapPreviewHost must not call Helpers_InputGate.pushPointerBlocker()')
+      },
+      pushModalBlocker: () => {
+        throw new Error('MapPreviewHost must not call Helpers_InputGate.pushModalBlocker()')
       },
     },
     Ui_Components_UiContainerBase: { UiContainerBase: class {} },
@@ -281,6 +304,8 @@ function createIsolatedPreviewHarness() {
     warnings,
     activeLeases,
     leaseEvents,
+    activeKeyboardBlockers,
+    keyboardBlockerEvents,
     createdMaps,
     createdBackdrops,
     resizeListeners,
@@ -445,6 +470,7 @@ test('MapPreviewHost mounts fullscreen backdrop + UiZoomableMap on open, manages
 
   assert.equal(h.activeLeases.size, 1)
   assert.deepEqual(Array.from(h.activeLeases.values()), ['map-preview'])
+  assert.equal(h.activeKeyboardBlockers.size, 1)
   assert.equal(h.createdBackdrops.length, 1)
   assert.equal(h.createdMaps.length, 1)
 
@@ -492,6 +518,7 @@ test('MapPreviewHost mounts fullscreen backdrop + UiZoomableMap on open, manages
   bridge.close()
   assert.equal(h.getLayer().children.length, 0)
   assert.equal(h.activeLeases.size, 0)
+  assert.equal(h.activeKeyboardBlockers.size, 0)
   assert.equal(h.resizeListeners.size, 0)
   assert.equal(backdrop.getDisposeCount(), 1)
   assert.equal(zoomMap.calls.some(c => c[0] === 'clearMap'), true)
@@ -503,6 +530,7 @@ test('MapPreviewHost mounts fullscreen backdrop + UiZoomableMap on open, manages
   // Idempotent close
   bridge.close()
   assert.equal(h.leaseEvents.filter(e => e[0] === 'release').length, 1)
+  assert.equal(h.keyboardBlockerEvents.filter(e => e[0] === 'release').length, 1)
   assert.equal(backdrop.getDisposeCount(), 1)
 
   uninstall()
@@ -633,6 +661,7 @@ test('MapPreviewHost supports custom backdrop style, disabled backdrop, and clea
     assert.equal(h.getLayer().children.length, 0)
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
     assert.equal(bridge.getSnapshot().backdropEnabled, false)
 
@@ -650,6 +679,7 @@ test('MapPreviewHost supports custom backdrop style, disabled backdrop, and clea
     assert.equal(h.getLayer().children.length, 0)
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
   } finally {
     host.resetForTest()
@@ -668,8 +698,10 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     h.setEnsureBoardReady(() => readyA.promise)
     const openAPromise = bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'A' }, gameConfig: {} } })
     assert.equal(h.activeLeases.size, 1)
+    assert.equal(h.activeKeyboardBlockers.size, 1)
     bridge.close()
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
 
     readyA.resolve()
     await openAPromise
@@ -678,9 +710,10 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.getLayer().children.length, 0)
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
 
-    // 2. open A -> open B while ensureBoardReady is pending (reuses single lease)
+    // 2. open A -> open B while ensureBoardReady is pending (reuses single lease & keyboard blocker)
     const ready1 = createDeferred()
     const ready2 = createDeferred()
     let callIdx = 0
@@ -689,6 +722,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     const p1 = bridge.open({ source: { kind: 'mapData', mapRawData: { id: '1' }, gameConfig: {} } })
     const p2 = bridge.open({ source: { kind: 'mapData', mapRawData: { id: '2' }, gameConfig: {} } })
     assert.equal(h.activeLeases.size, 1)
+    assert.equal(h.activeKeyboardBlockers.size, 1)
 
     ready2.resolve()
     await p2
@@ -699,6 +733,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.createdBackdrops.length, 1)
     assert.equal(h.createdMaps[0].calls.find(c => c[0] === 'showMapByMapData')[1].mapRawData.id, '2')
     assert.equal(h.activeLeases.size, 1)
+    assert.equal(h.activeKeyboardBlockers.size, 1)
     assert.equal(h.resizeListeners.size, 1)
 
     // 3. open warData -> close during async showMapByWarData
@@ -717,6 +752,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(warBackdrop.getDisposeCount(), 1)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
 
     warDeferred.resolve()
     await pWar
@@ -724,6 +760,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(warBackdrop.getDisposeCount(), 1)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(warMap.calls.filter(c => c[0] === 'clearMap').length, 2)
 
     // 4. ensureBoardReady rejection releases lease and resets snapshot
@@ -732,6 +769,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     })
     await bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'err' }, gameConfig: {} } })
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
     assert.ok(h.warnings.length >= 1)
@@ -748,6 +786,7 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(h.createdBackdrops.at(-1).getDisposeCount(), 1)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
 
     // 6. createZoomableMap() throwing releases lease, leaves layer empty, disposes backdrop, and resets snapshot
@@ -761,9 +800,18 @@ test('MapPreviewHost prevents generation races on open->close, open->warData clo
     assert.equal(h.resizeListeners.size, 0)
     assert.equal(h.createdBackdrops.at(-1).getDisposeCount(), 1)
     assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)
     assert.equal(bridge.getSnapshot().isReady, false)
     assert.equal(h.warnings.length, warningsBeforeCreateError + 1)
+
+    // 7. hostLayer == null releases lease and keyboard blocker cleanly
+    h.setLayer(null)
+    h.setCreateMap(() => createFakeZoomableMap())
+    await bridge.open({ source: { kind: 'mapData', mapRawData: { id: 'no-layer' }, gameConfig: {} } })
+    assert.equal(h.activeLeases.size, 0)
+    assert.equal(h.activeKeyboardBlockers.size, 0)
+    assert.equal(bridge.getSnapshot().isOpen, false)
   } finally {
     host.resetForTest()
     bridge.resetForTest()
@@ -801,6 +849,8 @@ test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge inte
     const uninstall = host.install()
     await bridge.open({ source: { kind: 'mapData', mapRawData: {}, gameConfig: {} } })
     assert.equal(leaseHeld, true)
+    assert.equal(internal.Keyboard_KbManager.isBlocked(), true)
+    assert.equal(internal.Helpers_InputGate.isPointerBlocked(), false)
     assert.equal(bridge.getSnapshot().isReady, true)
     assert.equal(bridge.getSnapshot().backdropEnabled, true)
     assert.equal(layer.children.length, 2)
@@ -841,6 +891,8 @@ test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge inte
 
     // After close, listeners are removed and backdrop stops swallowing events
     bridge.close()
+    assert.equal(internal.Keyboard_KbManager.isBlocked(), false)
+    assert.equal(internal.Helpers_InputGate.isPointerBlocked(), false)
     assert.equal(layer.children.length, 0)
     assert.equal(resizeListeners.size, 0)
     parentContainer.addChild(backdropDisplay)
@@ -863,9 +915,12 @@ test('Stages_MapPreviewHost default backdrop and UiBridges_MapPreviewBridge inte
     })
     assert.equal(layer.children.length, 1)
     assert.equal(bridge.getSnapshot().backdropEnabled, false)
+    assert.equal(internal.Keyboard_KbManager.isBlocked(), true)
+    assert.equal(internal.Helpers_InputGate.isPointerBlocked(), false)
 
     uninstall()
     assert.equal(leaseHeld, false)
+    assert.equal(internal.Keyboard_KbManager.isBlocked(), false)
     assert.equal(layer.children.length, 0)
     assert.equal(resizeListeners.size, 0)
     assert.equal(bridge.getSnapshot().isOpen, false)

@@ -1942,3 +1942,294 @@ test('ResManager.VersionController serves injected legacy skins URL, errors when
     legacyResManager.resetForTest()
   }
 })
+
+test('EgretHost resolves BoardViewFactory preferredScreenAdapterMode across board-first, legacy-first, explicit override, retry, and reset', async () => {
+  const load = await loadBoardInternalModules()
+  const [egret, egretHost, resManager, bvf] = await Promise.all([
+    load(path.join(srcDir, 'egret', 'Egret.ts')),
+    load(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    load(path.join(srcDir, 'ResManager.ts')),
+    load(path.join(srcDir, 'uiBridges', 'BoardViewFactory.ts')),
+  ])
+
+  const fakeStage = { name: 'stage' }
+  const initCalls = []
+  const modeCalls = []
+
+  const bindAdapters = (runEgretOverride) => {
+    resManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {},
+      getResByUrl: async () => ({}),
+      loadGroup: async () => {},
+    })
+    egretHost.setRuntimeAdapterForTest({
+      runEgret: runEgretOverride ?? (options => {
+        attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+      }),
+      queryWebPlayer: () => null,
+      initStageManager: (stage, options) => initCalls.push({ stage, options }),
+      setScreenAdapterMode: mode => modeCalls.push(mode),
+    })
+  }
+
+  try {
+    // 1. Default legacyScaled keeps initOptions undefined.
+    bvf.resetForTest()
+    egretHost.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    bindAdapters()
+    await egretHost.boot()
+    assert.equal(initCalls.length, 1)
+    assert.equal(initCalls[0].options, undefined)
+
+    // 2. Preferred "viewport": parameterless boot(), ensureBoardReady(), and ensureLegacyUiReady() all pass viewport.
+    for (const startFn of [
+      () => egretHost.boot(),
+      () => egretHost.ensureBoardReady(),
+      () => egretHost.ensureLegacyUiReady(),
+    ]) {
+      egretHost.resetForTest()
+      resManager.resetForTest()
+      bvf.resetForTest()
+      initCalls.length = 0
+      modeCalls.length = 0
+      bindAdapters()
+      bvf.setPreferredScreenAdapterMode('viewport')
+      await startFn()
+      assert.equal(initCalls.length, 1)
+      assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'viewport' })
+    }
+
+    // 3. Explicit boot({ screenAdapterMode: 'legacyScaled' }) overrides preferred 'viewport'.
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    bindAdapters()
+    bvf.setPreferredScreenAdapterMode('viewport')
+    await egretHost.boot({ screenAdapterMode: 'legacyScaled' })
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'legacyScaled' })
+
+    // 4. In-flight boot() + concurrent boot({ screenAdapterMode: 'legacyScaled' }) overrides preferred 'viewport'.
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    const d1 = createDeferred()
+    bindAdapters(async options => {
+      await d1.promise
+      attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+    })
+    bvf.setPreferredScreenAdapterMode('viewport')
+    const p1 = egretHost.boot()
+    const p2 = egretHost.boot({ screenAdapterMode: 'legacyScaled' })
+    d1.resolve()
+    await Promise.all([p1, p2])
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'legacyScaled' })
+
+    // 5. In-flight boot() + setScreenAdapterMode('legacyScaled') overrides preferred 'viewport'.
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    initCalls.length = 0
+    modeCalls.length = 0
+    const d2 = createDeferred()
+    bindAdapters(async options => {
+      await d2.promise
+      attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+    })
+    bvf.setPreferredScreenAdapterMode('viewport')
+    const p3 = egretHost.boot()
+    egretHost.setScreenAdapterMode('legacyScaled')
+    d2.resolve()
+    await p3
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'legacyScaled' })
+    assert.deepEqual(modeCalls, ['legacyScaled'])
+
+    // 6. Failed boot() retry still honors preferred 'viewport'.
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    initCalls.length = 0
+    let attempts = 0
+    bindAdapters(options => {
+      ++attempts
+      if (attempts === 1) {
+        throw new Error('transient boot failure')
+      }
+      attachFakeStageOnEntryClass(egret, options.entryClass, fakeStage)
+    })
+    bvf.setPreferredScreenAdapterMode('viewport')
+    await assert.rejects(() => egretHost.boot(), /transient boot failure/)
+    await egretHost.boot()
+    assert.equal(attempts, 2)
+    assert.equal(initCalls.length, 1)
+    assert.deepEqual({ ...initCalls[0].options }, { screenAdapterMode: 'viewport' })
+
+    // 7. BoardViewFactory.resetForTest() restores default legacyScaled (initOptions === undefined).
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    bvf.resetForTest()
+    initCalls.length = 0
+    bindAdapters()
+    await egretHost.boot()
+    assert.equal(initCalls.length, 1)
+    assert.equal(initCalls[0].options, undefined)
+  } finally {
+    egretHost.resetForTest()
+    resManager.resetForTest()
+    bvf.resetForTest()
+  }
+})
+
+test('LegacyUiShell hybrid legacy-modal-first startup honors preferred viewport mode and restores it on close', async () => {
+  const { loadLegacyInternalModules } = await import('./helpers/load-modules.mjs')
+  const loadLegacy = await loadLegacyInternalModules({
+    window: {
+      URL,
+      Number,
+      GAME_VERSION: 'Legacy',
+      devicePixelRatio: 1,
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  })
+  const [
+    legacyEgret,
+    legacyEgretHost,
+    legacyResManager,
+    legacyStageManager,
+    legacyBvf,
+    legacyUiShell,
+    legacyDomHost,
+    legacyPanelManager,
+    legacyUiPanel,
+    legacyUiComponentType,
+    legacyGraphicsConstants,
+    legacyPointerInput,
+  ] = await Promise.all([
+    loadLegacy(path.join(srcDir, 'egret', 'Egret.ts')),
+    loadLegacy(path.join(srcDir, 'stages', 'EgretHost.ts')),
+    loadLegacy(path.join(srcDir, 'ResManager.ts')),
+    loadLegacy(path.join(srcDir, 'stages', 'StageManager.ts')),
+    loadLegacy(path.join(srcDir, 'uiBridges', 'BoardViewFactory.ts')),
+    loadLegacy(path.join(srcDir, 'uiBridges', 'LegacyUiShell.ts')),
+    loadLegacy(path.join(srcDir, 'stages', 'DomHost.ts')),
+    loadLegacy(path.join(srcDir, 'gamePanels', 'Manager.ts')),
+    loadLegacy(path.join(srcDir, 'ui', 'components', 'UiPanel.ts')),
+    loadLegacy(path.join(srcDir, 'ui', 'types', 'UiComponentType.ts')),
+    loadLegacy(path.join(srcDir, 'graphics', 'Constants.ts')),
+    loadLegacy(path.join(srcDir, 'helpers', 'PointerInput.ts')),
+  ])
+
+  const initOptionsSeen = []
+  const modeCalls = []
+  const fakeStage = {
+    stageWidth: 960,
+    stageHeight: 540,
+    orientation: 'auto',
+    setContentSize(width, height) {
+      this.stageWidth = width
+      this.stageHeight = height
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    addChild() {},
+  }
+  const fakeCanvas = {
+    style: {},
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 540 }),
+  }
+
+  class TestHybridPanel extends legacyUiPanel.UiPanel {
+    async open() {}
+    async applyOpenData() {}
+    async close() {}
+  }
+
+  const testPanelConfig = {
+    panelId: 'TestHybridViewportPanel',
+    cls: TestHybridPanel,
+    skinName: 'TestHybridViewportPanelSkin',
+    layer: legacyGraphicsConstants.DisplayLayerId.Hud1,
+  }
+
+  try {
+    legacyUiShell.uninstallForTest()
+    legacyDomHost.resetForTest()
+    legacyEgretHost.resetForTest()
+    legacyResManager.resetForTest()
+    legacyStageManager.resetForTest()
+    legacyPointerInput.resetForTest()
+    legacyBvf.resetForTest()
+
+    legacyDomHost.setRuntimeAdapterForTest({
+      getEgretContainer: () => null,
+    })
+    legacyPointerInput.setRuntimeAdapterForTest({
+      getStage: () => fakeStage,
+      getWebPlayer: () => ({ canvas: fakeCanvas, webTouchHandler: {} }),
+      getWindow: () => undefined,
+      isPc: () => true,
+      hitTestTarget: () => undefined,
+      startTick: () => {},
+      stopTick: () => {},
+    })
+    legacyResManager.setRuntimeAdapterForTest({
+      registerVersionController: () => {},
+      loadConfig: async () => {},
+      getResByUrl: async () => ({
+        TestHybridViewportPanelSkin: {
+          uiType: legacyUiComponentType.UiComponentType.Group,
+          selfSkinName: 'TestHybridViewportPanelSkin',
+        },
+      }),
+    })
+    legacyEgretHost.setRuntimeAdapterForTest({
+      runEgret: options => {
+        attachFakeStageOnEntryClass(legacyEgret, options.entryClass, fakeStage)
+      },
+      queryWebPlayer: () => ({ canvas: fakeCanvas, webTouchHandler: {} }),
+      initStageManager: (stage, options) => {
+        initOptionsSeen.push(options)
+        legacyStageManager.init(stage, options)
+      },
+      setScreenAdapterMode: mode => {
+        modeCalls.push(mode)
+        legacyStageManager.setScreenAdapterMode(mode)
+      },
+      setStageScale: () => {},
+      addWebGlContextListener: () => () => {},
+      addVisibilityListener: () => () => {},
+      addNetworkConnectedListener: () => () => {},
+    })
+
+    legacyBvf.setPreferredScreenAdapterMode('viewport')
+    await legacyUiShell.ensureLegacyEmbeddedReady({ installDomHost: false })
+    assert.equal(initOptionsSeen.length, 1)
+    assert.deepEqual({ ...initOptionsSeen[0] }, { screenAdapterMode: 'viewport' })
+    assert.equal(legacyStageManager.getScreenAdapterMode(), 'viewport')
+
+    // Opening a legacy panel switches viewport -> legacyScaled; closing restores viewport.
+    await legacyPanelManager.openPanel(testPanelConfig, undefined)
+    assert.equal(legacyStageManager.getScreenAdapterMode(), 'legacyScaled')
+    assert.deepEqual(modeCalls, ['legacyScaled'])
+
+    await legacyPanelManager.closePanel(testPanelConfig)
+    assert.equal(legacyStageManager.getScreenAdapterMode(), 'viewport')
+    assert.deepEqual(modeCalls, ['legacyScaled', 'viewport'])
+  } finally {
+    legacyUiShell.uninstallForTest()
+    legacyDomHost.resetForTest()
+    legacyEgretHost.resetForTest()
+    legacyResManager.resetForTest()
+    legacyStageManager.resetForTest()
+    legacyPointerInput.resetForTest()
+    legacyBvf.resetForTest()
+  }
+})

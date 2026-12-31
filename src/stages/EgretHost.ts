@@ -8,6 +8,7 @@ import {
     Notifications_Dispatcher,
     ResManager,
     Stages_StageManager,
+    UiBridges_BoardViewFactory,
     UiBridges_CanvasSurfaceBridge,
 } from "../internalBoard.ts";
 
@@ -442,7 +443,9 @@ export function boot(options?: EgretHostBootOptions): Promise<Egret_Egret.Stage>
 
     const generation = _resetGeneration;
     const adapter = _runtimeAdapter;
-    _pendingBootScreenAdapterMode = options?.screenAdapterMode;
+    if (options?.screenAdapterMode != null) {
+        _pendingBootScreenAdapterMode = options.screenAdapterMode;
+    }
     let isSettled = false;
     const promise = (async () => {
         let capturedStage: Egret_Egret.Stage | null = null;
@@ -465,8 +468,11 @@ export function boot(options?: EgretHostBootOptions): Promise<Egret_Egret.Stage>
                 return capturedStage;
             }
 
-            const initOptions = (_pendingBootScreenAdapterMode != null)
-                ? { screenAdapterMode : _pendingBootScreenAdapterMode }
+            const preferredMode = UiBridges_BoardViewFactory?.getPreferredScreenAdapterMode?.() ?? "legacyScaled";
+            const resolvedScreenAdapterMode = _pendingBootScreenAdapterMode
+                ?? (preferredMode !== "legacyScaled" ? preferredMode : undefined);
+            const initOptions = (resolvedScreenAdapterMode != null)
+                ? { screenAdapterMode : resolvedScreenAdapterMode }
                 : undefined;
             _webPlayer = adapter.queryWebPlayer();
             adapter.initStageManager(capturedStage, initOptions);

@@ -90,7 +90,9 @@ const _EMPTY_HOVER_SNAPSHOT: BoardHoverSnapshot = Object.freeze({
 
 let _adapter                 : BoardCameraAdapter | null = null;
 let _safeAreaInsets          : SafeAreaInsets | null = null;
+let _emptySnapshot           : BoardCameraSnapshot | null = null;
 let _lastPublishedSnapshot   : BoardCameraSnapshot | null = null;
+let _lastReadSnapshot        : BoardCameraSnapshot | null = null;
 let _lastPublishedCanvasRect : Rect2D | null = null;
 let _hoverSnapshot           : BoardHoverSnapshot = _EMPTY_HOVER_SNAPSHOT;
 const _listeners             = new Set<CameraChangedListener>();
@@ -122,17 +124,20 @@ function _isValidCanvasRect(rect: { left: number; top: number; width: number; he
         && _isPositiveFinite(rect.height);
 }
 
-function _buildEmptySnapshot(): BoardCameraSnapshot {
-    return Object.freeze({
-        isReady       : false,
-        stageWidth    : 0,
-        stageHeight   : 0,
-        contentScale  : 1,
-        contentX      : 0,
-        contentY      : 0,
-        transformId   : Geometries_Constants.BoardViewTransformId.Identity,
-        safeAreaStage : _ZERO_PADDING,
-    });
+function _getEmptySnapshot(): BoardCameraSnapshot {
+    if (_emptySnapshot == null) {
+        _emptySnapshot = Object.freeze({
+            isReady       : false,
+            stageWidth    : 0,
+            stageHeight   : 0,
+            contentScale  : 1,
+            contentX      : 0,
+            contentY      : 0,
+            transformId   : Geometries_Constants.BoardViewTransformId.Identity,
+            safeAreaStage : _ZERO_PADDING,
+        });
+    }
+    return _emptySnapshot;
 }
 
 function _freezePadding(padding: StagePadding): StagePadding {
@@ -195,7 +200,7 @@ function _isRectEqual(a: Rect2D | null, b: Rect2D | null): boolean {
 function _computeSnapshot(): BoardCameraSnapshot {
     const adapter = _adapter;
     if ((adapter == null) || (!adapter.isReady())) {
-        return _buildEmptySnapshot();
+        return _getEmptySnapshot();
     }
 
     const stageSize        = adapter.getStageSize();
@@ -242,7 +247,7 @@ export function bindAdapter(adapter: BoardCameraAdapter | null): void {
 }
 
 export function notifyCameraChanged(): void {
-    const previousSnapshot   = _lastPublishedSnapshot ?? _buildEmptySnapshot();
+    const previousSnapshot   = _lastPublishedSnapshot ?? _getEmptySnapshot();
     const previousCanvasRect = _lastPublishedCanvasRect;
     const nextSnapshot       = _computeSnapshot();
     const nextCanvasRect     = _readCanvasRect();
@@ -252,6 +257,7 @@ export function notifyCameraChanged(): void {
     }
 
     _lastPublishedSnapshot   = nextSnapshot;
+    _lastReadSnapshot        = nextSnapshot;
     _lastPublishedCanvasRect = nextCanvasRect;
 
     for (const listener of Array.from(_listeners)) {
@@ -263,9 +269,14 @@ export function notifyCameraChanged(): void {
 
 export function getCameraSnapshot(): BoardCameraSnapshot {
     const current = _computeSnapshot();
+    if ((_lastReadSnapshot != null) && _isSnapshotEqual(_lastReadSnapshot, current)) {
+        return _lastReadSnapshot;
+    }
     if ((_lastPublishedSnapshot != null) && _isSnapshotEqual(_lastPublishedSnapshot, current)) {
+        _lastReadSnapshot = _lastPublishedSnapshot;
         return _lastPublishedSnapshot;
     }
+    _lastReadSnapshot = current;
     return current;
 }
 
@@ -658,7 +669,9 @@ export function resetBoardViewTransform(): boolean {
 export function resetForTest(): void {
     _adapter                 = null;
     _safeAreaInsets          = null;
+    _emptySnapshot           = null;
     _lastPublishedSnapshot   = null;
+    _lastReadSnapshot        = null;
     _lastPublishedCanvasRect = null;
     _hoverSnapshot           = _EMPTY_HOVER_SNAPSHOT;
     _listeners.clear();

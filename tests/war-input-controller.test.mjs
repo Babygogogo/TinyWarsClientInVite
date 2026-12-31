@@ -132,6 +132,7 @@ function createIsolatedEnv() {
   const warnCalls = []
   let now = 10_000
   let warBackHandler = null
+  let mapPreviewOpen = false
   let stageRectForGrid = () => ({ x: 100, y: 200, width: 40, height: 60 })
   let saveImpl = async mode => {
     saveCalls.push(mode)
@@ -259,6 +260,9 @@ function createIsolatedEnv() {
       gridToStageRect: gridIndex => stageRectForGrid(gridIndex),
       zoomAtStagePoint: (stageX, stageY, isZoomIn) => { zoomCalls.push({ stageX, stageY, isZoomIn }) },
     },
+    UiBridges_MapPreviewBridge: {
+      getSnapshot: () => ({ isOpen: mapPreviewOpen }),
+    },
     Users_Model: {},
   }
 
@@ -340,6 +344,7 @@ function createIsolatedEnv() {
     MapSize,
     getNow: () => now,
     setNow: value => { now = value },
+    setMapPreviewOpen: value => { mapPreviewOpen = value },
     setStageRectForGrid: fn => { stageRectForGrid = fn },
     setSaveImpl: fn => { saveImpl = fn },
     setReplayAsyncImpl: fn => { replayAsyncImpl = fn },
@@ -1168,6 +1173,43 @@ test('WarInputController ignores unintended Ctrl/Alt/Meta modifier combos across
     }
   } finally {
     removeSpy()
+    env.controller.resetForTest()
+    env.activeWarStore.reset()
+  }
+})
+
+test('right-click cancel is suppressed while MapPreviewBridge is open (default and custom adapters)', () => {
+  const env = createIsolatedEnv()
+  env.controller.install()
+
+  try {
+    for (const kind of ['MultiPlayerWar', 'SinglePlayerWar']) {
+      env.controller.setRuntimeAdapterForTest(null)
+      const war = createFakeWar(env, { isExecuting: false })
+      env.activeWarStore.setActiveWar({ kind, war })
+      env.idleCalls.length = 0
+
+      // 1. Default adapter reads UiBridges_MapPreviewBridge.getSnapshot().isOpen
+      env.setMapPreviewOpen(true)
+      env.dispatcher.dispatch('MouseRightButtonClicked', {})
+      assert.equal(env.idleCalls.length, 0, `${kind}: suppressed via default adapter`)
+
+      env.setMapPreviewOpen(false)
+      env.dispatcher.dispatch('MouseRightButtonClicked', {})
+      assert.deepEqual(env.idleCalls, [war.planner], `${kind}: resumes when preview closes`)
+
+      // 2. Runtime adapter override isMapPreviewOpen
+      env.idleCalls.length = 0
+      env.controller.setRuntimeAdapterForTest({ isMapPreviewOpen: () => true })
+      env.dispatcher.dispatch('MouseRightButtonClicked', {})
+      assert.equal(env.idleCalls.length, 0, `${kind}: suppressed via adapter override`)
+
+      env.controller.setRuntimeAdapterForTest({ isMapPreviewOpen: () => false })
+      env.dispatcher.dispatch('MouseRightButtonClicked', {})
+      assert.deepEqual(env.idleCalls, [war.planner], `${kind}: resumes via adapter override`)
+    }
+  } finally {
+    env.setMapPreviewOpen(false)
     env.controller.resetForTest()
     env.activeWarStore.reset()
   }

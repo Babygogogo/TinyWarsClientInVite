@@ -20,6 +20,7 @@ import {
     Sounds_SoundPlayer,
     UiBridges_AppUiBridge,
     UiBridges_BoardCameraBridge,
+    UiBridges_MapPreviewBridge,
     type ActionPlanners_IActionPlanner,
     type AppSessions_NavigationTypes,
     type BaseWar_Model_War,
@@ -57,6 +58,7 @@ export interface WarInputControllerRuntimeAdapter {
     addRightClickListener        : (callback: () => void) => () => void;
     dispatchCursorTapped         : (current: AuxiliaryTypes_GridIndex.GridIndex, tappedOn: AuxiliaryTypes_GridIndex.GridIndex) => void;
     dispatchCursorDragged        : (current: AuxiliaryTypes_GridIndex.GridIndex, draggedTo: AuxiliaryTypes_GridIndex.GridIndex) => void;
+    isMapPreviewOpen             : () => boolean;
 }
 
 const _defaultRuntimeAdapter: WarInputControllerRuntimeAdapter = {
@@ -84,6 +86,7 @@ const _defaultRuntimeAdapter: WarInputControllerRuntimeAdapter = {
     addRightClickListener        : callback => Notifications_Dispatcher.addEventListener("MouseRightButtonClicked", callback, null),
     dispatchCursorTapped         : (current, tappedOn) => Notifications_Dispatcher.dispatch("BwCursorTapped", { current : current, tappedOn : tappedOn }),
     dispatchCursorDragged        : (current, draggedTo) => Notifications_Dispatcher.dispatch("BwCursorDragged", { current : current, draggedTo : draggedTo }),
+    isMapPreviewOpen             : () => UiBridges_MapPreviewBridge.getSnapshot().isOpen,
 };
 
 let _runtimeAdapter          : WarInputControllerRuntimeAdapter = _defaultRuntimeAdapter;
@@ -141,6 +144,9 @@ function _onWarBack(source: AppSessions_NavigationTypes.BackSource): AppSessions
 }
 
 function _onNotifyMouseRightButtonClicked(): void {
+    if (_runtimeAdapter.isMapPreviewOpen()) {
+        return;
+    }
     if ((_activeEntry == null) || ((_activeEntry.kind !== "MultiPlayerWar") && (_activeEntry.kind !== "SinglePlayerWar"))) {
         return;
     }

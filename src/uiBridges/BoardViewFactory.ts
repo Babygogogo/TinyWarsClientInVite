@@ -156,6 +156,8 @@ export type BoardLoader = () => Promise<void>;
 
 export type BoardLoadStatus = "idle" | "loading" | "loaded" | "error";
 
+export type PreferredScreenAdapterMode = "legacyScaled" | "viewport";
+
 export interface BoardLoadSnapshot {
     readonly status           : BoardLoadStatus;
     readonly hasFactory       : boolean;
@@ -182,6 +184,7 @@ let _lastErrorMessage : string | null = null;
 let _revision         = 0;
 let _snapshot         : BoardLoadSnapshot = _INITIAL_SNAPSHOT;
 let _listeners        = new Set<BoardLoadListener>();
+let _preferredScreenAdapterMode: PreferredScreenAdapterMode = "legacyScaled";
 
 function _createSnapshot(
     status           : BoardLoadStatus,
@@ -359,16 +362,25 @@ export function subscribe(listener: BoardLoadListener): () => void {
     };
 }
 
+export function setPreferredScreenAdapterMode(mode: PreferredScreenAdapterMode): void {
+    _preferredScreenAdapterMode = mode;
+}
+
+export function getPreferredScreenAdapterMode(): PreferredScreenAdapterMode {
+    return _preferredScreenAdapterMode;
+}
+
 export function resetForTest(): void {
     ++_resetGeneration;
     ++_factoryToken;
-    _factory          = null;
-    _loader           = null;
-    _loadingPromise   = null;
-    _status           = "idle";
-    _lastErrorMessage = null;
-    _revision         = 0;
-    _snapshot         = _INITIAL_SNAPSHOT;
+    _factory                    = null;
+    _loader                     = null;
+    _loadingPromise             = null;
+    _status                     = "idle";
+    _lastErrorMessage           = null;
+    _revision                   = 0;
+    _snapshot                   = _INITIAL_SNAPSHOT;
+    _preferredScreenAdapterMode = "legacyScaled";
     _listeners.clear();
-    _listeners        = new Set<BoardLoadListener>();
+    _listeners                  = new Set<BoardLoadListener>();
 }

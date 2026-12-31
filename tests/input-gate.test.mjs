@@ -199,3 +199,45 @@ test('InputGate rolls back blocker tokens when a subscriber throws during 0->1 t
     inputGate.resetForTest()
   }
 })
+
+test('InputGate pushKeyboardBlocker isolates keyboard blocking from pointer blocking and composes cleanly', async () => {
+  const { inputGate, kbManager } = await loadInputGateModules()
+  const transitions = []
+  const unsubscribe = inputGate.subscribePointerBlocked(isBlocked => transitions.push(isBlocked))
+
+  try {
+    const releaseKbA = inputGate.pushKeyboardBlocker()
+    assert.equal(kbManager.isBlocked(), true)
+    assert.equal(inputGate.isPointerBlocked(), false)
+    assert.equal(inputGate.getPointerBlockerCount(), 0)
+    assert.deepEqual(transitions, [])
+
+    const releaseKbB = inputGate.pushKeyboardBlocker()
+    const releaseModal = inputGate.pushModalBlocker()
+    assert.equal(kbManager.isBlocked(), true)
+    assert.equal(inputGate.isPointerBlocked(), true)
+    assert.equal(inputGate.getPointerBlockerCount(), 1)
+    assert.deepEqual(transitions, [true])
+
+    // Releasing pushKeyboardBlocker is idempotent and does not affect modal blocker
+    releaseKbA()
+    releaseKbA()
+    assert.equal(kbManager.isBlocked(), true)
+    assert.equal(inputGate.isPointerBlocked(), true)
+
+    // Releasing modal drops pointer count to 0 while remaining keyboard blocker stays held
+    releaseModal()
+    assert.equal(inputGate.isPointerBlocked(), false)
+    assert.equal(inputGate.getPointerBlockerCount(), 0)
+    assert.equal(kbManager.isBlocked(), true)
+    assert.deepEqual(transitions, [true, false])
+
+    // Releasing final keyboard blocker clears kbManager.isBlocked()
+    releaseKbB()
+    releaseKbB()
+    assert.equal(kbManager.isBlocked(), false)
+  } finally {
+    unsubscribe()
+    inputGate.resetForTest()
+  }
+})

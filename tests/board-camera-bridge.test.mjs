@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadInternalModules } from './helpers/load-modules.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const srcDir = path.join(root, 'src')
@@ -1344,4 +1345,73 @@ test('MeTopPanel subscribes to BoardCameraBridge hover channel without EnterFram
   } finally {
     bridge.resetForTest()
   }
+})
+
+test('BoardCameraBridge getCameraSnapshot preserves Object.is reference stability across unbound, reset, drift, and canvasRect updates', async () => {
+  const internal = createRealMathInternal()
+  const bridge = internal.UiBridges_BoardCameraBridge
+
+  // 1. Unbound before bindAdapter: consecutive reads return the exact same frozen singleton
+  const empty1 = bridge.getCameraSnapshot()
+  const empty2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(empty1), true)
+  assert.equal(Object.is(empty1, empty2), true)
+
+  // 2. Bound and ready: published snapshot stays stable across repeated reads
+  const adapter = createFakeAdapter(internal)
+  const published = []
+  bridge.subscribeCameraChanged(snap => published.push(snap))
+  bridge.bindAdapter(adapter)
+  assert.equal(published.length, 1)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+
+  // 3. Un-notified adapter state drift returns a new frozen object that is then Object.is-stable
+  adapter.state.contentX = 77
+  const drift1 = bridge.getCameraSnapshot()
+  const drift2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(drift1), true)
+  assert.notEqual(drift1, published[0])
+  assert.equal(drift1.contentX, 77)
+  assert.equal(Object.is(drift1, drift2), true)
+  assert.equal(published.length, 1)
+
+  // 4. Further drift updates cached snapshot cleanly
+  adapter.state.contentY = -99
+  const drift3 = bridge.getCameraSnapshot()
+  assert.notEqual(drift3, drift1)
+  assert.equal(drift3.contentY, -99)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), drift3), true)
+
+  // 5. Reverting back to published state reuses the published snapshot reference
+  adapter.state.contentX = 50
+  adapter.state.contentY = -30
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[0]), true)
+
+  // 6. canvasRect-only change via notifyCameraChanged() produces a fresh frozen snapshot that stays stable
+  adapter.state.canvasRect = { left: 100, top: 40, width: 1440, height: 960 }
+  bridge.notifyCameraChanged()
+  assert.equal(published.length, 2)
+  assert.notEqual(published[1], published[0])
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[1]), true)
+  assert.equal(Object.is(bridge.getCameraSnapshot(), published[1]), true)
+
+  // 7. resetForTest clears cached snapshots and restores stable frozen empty reads
+  bridge.resetForTest()
+  const afterReset1 = bridge.getCameraSnapshot()
+  const afterReset2 = bridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(afterReset1), true)
+  assert.equal(afterReset1.isReady, false)
+  assert.equal(Object.is(afterReset1, afterReset2), true)
+
+  // 8. Real src/internal.ts graph loads without TDZ despite UiBridges_BoardCameraBridge preceding Geometries_Constants
+  const load = await loadInternalModules()
+  const coreInternal = await load(path.join(srcDir, 'internal.ts'))
+  const coreBridge = coreInternal.UiBridges_BoardCameraBridge
+  coreBridge.resetForTest()
+  const coreEmpty1 = coreBridge.getCameraSnapshot()
+  const coreEmpty2 = coreBridge.getCameraSnapshot()
+  assert.equal(Object.isFrozen(coreEmpty1), true)
+  assert.equal(coreEmpty1.transformId, 0)
+  assert.equal(Object.is(coreEmpty1, coreEmpty2), true)
 })

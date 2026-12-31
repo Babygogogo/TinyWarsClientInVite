@@ -108,6 +108,15 @@ let _lastFailureReason: Networks_Manager.RpcFailureReason | null = null;
 let _opacityBaseline: OpacityValues | null = null;
 let _opacityPreviewCurrent: OpacityValues | null = null;
 let _isOpacityPreviewActive = false;
+let _cachedEffectiveAuthSettings : AppSessions_AuthUserStore.AuthUserSettingsSlice | null = null;
+let _cachedEffectivePendingPatch : Readonly<UserSettingsScalarPatch> | null = null;
+let _cachedEffectiveSettings     : AppSessions_AuthUserStore.AuthUserSettingsSlice | null = null;
+
+function _clearEffectiveSettingsCache(): void {
+    _cachedEffectiveAuthSettings = null;
+    _cachedEffectivePendingPatch = null;
+    _cachedEffectiveSettings     = null;
+}
 
 function _hasKeys(obj: object): boolean {
     return Object.keys(obj).length > 0;
@@ -315,10 +324,18 @@ export function getEffectiveSettings(): AppSessions_AuthUserStore.AuthUserSettin
     const authSettings = _runtimeAdapter.getAuthSettingsSnapshot();
     const pending = _store.getSnapshot().pendingPatch;
     if ((pending === _EMPTY_PATCH) || (!_hasKeys(pending))) {
+        _clearEffectiveSettingsCache();
         return authSettings;
     }
+    if (
+        (authSettings === _cachedEffectiveAuthSettings)
+        && (pending === _cachedEffectivePendingPatch)
+        && (_cachedEffectiveSettings !== null)
+    ) {
+        return _cachedEffectiveSettings;
+    }
 
-    return Object.freeze({
+    const effective: AppSessions_AuthUserStore.AuthUserSettingsSlice = Object.freeze({
         textureVersion                : pending.unitAndTileTextureVersion !== undefined ? pending.unitAndTileTextureVersion : authSettings.textureVersion,
         isSetPathMode                 : pending.isSetPathMode !== undefined ? pending.isSetPathMode : authSettings.isSetPathMode,
         isShowGridBorder              : pending.isShowGridBorder !== undefined ? pending.isShowGridBorder : authSettings.isShowGridBorder,
@@ -334,6 +351,10 @@ export function getEffectiveSettings(): AppSessions_AuthUserStore.AuthUserSettin
         opacitySettings               : authSettings.opacitySettings,
         coBgmSettings                 : authSettings.coBgmSettings,
     });
+    _cachedEffectiveAuthSettings = authSettings;
+    _cachedEffectivePendingPatch = pending;
+    _cachedEffectiveSettings     = effective;
+    return effective;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -596,6 +617,7 @@ export function handleNetworkDisconnected(): void {
     _isFlushing = false;
     _flushPromise = null;
     _pendingSilentErrorToast = false;
+    _clearEffectiveSettingsCache();
 
     const baselineToRestore = _isOpacityPreviewActive ? _opacityBaseline : null;
     _opacityBaseline = null;
@@ -621,10 +643,12 @@ export function handleUserLogout(): void {
     _opacityBaseline = null;
     _opacityPreviewCurrent = null;
     _isOpacityPreviewActive = false;
+    _clearEffectiveSettingsCache();
     _syncSnapshot();
 }
 
 export function setRuntimeAdapterForTest(adapter: Partial<UserSettingsControllerRuntimeAdapter> | null): void {
+    _clearEffectiveSettingsCache();
     _runtimeAdapter = adapter === null
         ? _defaultRuntimeAdapter
         : {
@@ -646,6 +670,7 @@ export function resetForTest(): void {
     _opacityBaseline = null;
     _opacityPreviewCurrent = null;
     _isOpacityPreviewActive = false;
+    _clearEffectiveSettingsCache();
     _runtimeAdapter = _defaultRuntimeAdapter;
     _store.reset(true);
 }

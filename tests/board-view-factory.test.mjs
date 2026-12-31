@@ -746,3 +746,26 @@ test('BoardViewFactory reports boardChunk errors safely and ignores stale reject
   assert.equal(isolatedThrow.bvf.getSnapshot().status, 'error')
   assert.equal(isolatedThrow.bvf.getSnapshot().lastErrorMessage, 'original board error')
 })
+
+test('BoardViewFactory manages preferred screen adapter mode with legacyScaled default and resetForTest restoration', async () => {
+  const load = await loadInternalModules()
+  const internal = await load(path.join(srcDir, 'internal.ts'))
+  const bvf = internal.UiBridges_BoardViewFactory
+
+  try {
+    bvf.resetForTest()
+    assert.equal(bvf.getPreferredScreenAdapterMode(), 'legacyScaled')
+
+    bvf.setPreferredScreenAdapterMode('viewport')
+    assert.equal(bvf.getPreferredScreenAdapterMode(), 'viewport')
+
+    bvf.setPreferredScreenAdapterMode('legacyScaled')
+    assert.equal(bvf.getPreferredScreenAdapterMode(), 'legacyScaled')
+
+    bvf.setPreferredScreenAdapterMode('viewport')
+    bvf.resetForTest()
+    assert.equal(bvf.getPreferredScreenAdapterMode(), 'legacyScaled')
+  } finally {
+    bvf.resetForTest()
+  }
+})

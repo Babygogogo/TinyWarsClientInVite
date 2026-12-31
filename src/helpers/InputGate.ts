@@ -78,8 +78,12 @@ export function subscribePointerBlocked(listener: PointerBlockedListener): () =>
     };
 }
 
+export function pushKeyboardBlocker(): () => void {
+    return Keyboard_KbManager.pushBlocker();
+}
+
 export function pushModalBlocker(): () => void {
-    const releaseKeyboard = Keyboard_KbManager.pushBlocker();
+    const releaseKeyboard = pushKeyboardBlocker();
     let releasePointer: () => void;
     try {
         releasePointer = pushPointerBlocker();

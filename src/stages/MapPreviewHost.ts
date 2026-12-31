@@ -2,6 +2,7 @@ import {
     Egret_Egret,
     Geometries_Constants,
     Graphics_Constants,
+    Helpers_InputGate,
     Helpers_PointerInput,
     Logger,
     Stages_EgretHost,
@@ -27,6 +28,7 @@ export interface MapPreviewBackdropHandle {
 export interface MapPreviewHostRuntimeAdapter {
     ensureBoardReady            : () => Promise<unknown>;
     acquireRenderLease          : (owner: string) => () => void;
+    pushKeyboardBlocker         : () => () => void;
     getHostLayer                : () => Ui_Interfaces_IUiLayer.IUiLayer | null;
     getStageSize                : () => { width: number; height: number } | null;
     getCanvasBoundingClientRect : () => DOMRect | null;
@@ -179,9 +181,10 @@ function _createDefaultBackdrop(): MapPreviewBackdropHandle {
 }
 
 const _defaultRuntimeAdapter: MapPreviewHostRuntimeAdapter = {
-    ensureBoardReady   : () => Stages_EgretHost.ensureBoardReady(),
-    acquireRenderLease : owner => Stages_EgretHost.acquireRenderLease(owner),
-    getHostLayer       : () => {
+    ensureBoardReady    : () => Stages_EgretHost.ensureBoardReady(),
+    acquireRenderLease  : owner => Stages_EgretHost.acquireRenderLease(owner),
+    pushKeyboardBlocker : () => Helpers_InputGate.pushKeyboardBlocker(),
+    getHostLayer        : () => {
         try {
             return Stages_StageManager.getLayer(Graphics_Constants.DisplayLayerId.Hud1);
         } catch {
@@ -245,6 +248,7 @@ let _mountedBackdrop              : MapPreviewBackdropHandle | null = null;
 let _mountedLayer                 : Ui_Interfaces_IUiLayer.IUiLayer | null = null;
 let _removeResizeListener         : (() => void) | null = null;
 let _releaseRenderLease           : (() => void) | null = null;
+let _releaseKeyboardBlocker       : (() => void) | null = null;
 const _listeners                  = new Set<UiBridges_MapPreviewBridge.MapPreviewListener>();
 
 function _getActiveSafeAreaInsets(): UiBridges_BoardCameraBridge.SafeAreaInsets | null {
@@ -311,6 +315,12 @@ function _releaseLeaseIfHeld(): void {
     release?.();
 }
 
+function _releaseKeyboardBlockerIfHeld(): void {
+    const release = _releaseKeyboardBlocker;
+    _releaseKeyboardBlocker = null;
+    release?.();
+}
+
 function _removeChildFromLayer(
     layer : Ui_Interfaces_IUiLayer.IUiLayer | null,
     child : Ui_Interfaces_IUiComponent.IUiComponent,
@@ -355,6 +365,7 @@ function _unmountCurrentMap(): void {
 function _resetToClosed(shouldNotify: boolean): void {
     _unmountCurrentMap();
     _releaseLeaseIfHeld();
+    _releaseKeyboardBlockerIfHeld();
 
     const hadState = _isOpen
         || _isReady
@@ -447,6 +458,9 @@ async function _openAsync(options: UiBridges_MapPreviewBridge.MapPreviewOpenOpti
 
     if (_releaseRenderLease == null) {
         _releaseRenderLease = _runtimeAdapter.acquireRenderLease(RENDER_LEASE_OWNER);
+    }
+    if (_releaseKeyboardBlocker == null) {
+        _releaseKeyboardBlocker = _runtimeAdapter.pushKeyboardBlocker();
     }
 
     const isBackdropEnabled = options.backdrop?.enabled !== false;
@@ -572,7 +586,7 @@ async function _openAsync(options: UiBridges_MapPreviewBridge.MapPreviewOpenOpti
 }
 
 function _close(): void {
-    if ((!_isOpen) && (!_isReady) && (_mountedMap == null) && (_mountedBackdrop == null) && (_releaseRenderLease == null)) {
+    if ((!_isOpen) && (!_isReady) && (_mountedMap == null) && (_mountedBackdrop == null) && (_releaseRenderLease == null) && (_releaseKeyboardBlocker == null)) {
         return;
     }
     ++_openGeneration;
