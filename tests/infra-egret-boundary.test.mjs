@@ -3149,6 +3149,7 @@ const USER_PANEL_NOTIFY_METHODS_WITHOUT_REFETCH = new Set([
   '_onNotifyMsgUserSetNickname',
   '_onNotifyMsgUserSetAvatarId',
   '_onNotifyMsgUserSetShowMedalIdArray',
+  '_onNotifyMsgUserCompleteAccount',
 ])
 
 function findForbiddenUserPanelPublicInfoRefetches(sourceFile, rel) {
@@ -3282,6 +3283,7 @@ test('UserPanel.ts removes redundant reqUserGetPublicInfo refetches from notify 
 
   let hasDoApplyOpenDataFetch = false
   let hasShowMedalListener = false
+  let hasCompleteAccountUpdateView = false
   for (const stmt of sf.statements) {
     if (ts.isClassDeclaration(stmt) && stmt.name?.text === 'Panel') {
       for (const member of stmt.members) {
@@ -3301,6 +3303,19 @@ test('UserPanel.ts removes redundant reqUserGetPublicInfo refetches from notify 
             ts.forEachChild(node, findFetch)
           }
           findFetch(member.body)
+        } else if (methodName === '_onNotifyMsgUserCompleteAccount') {
+          function findUpdateView(node) {
+            if (
+              ts.isCallExpression(node)
+              && ts.isPropertyAccessExpression(node.expression)
+              && node.expression.expression.kind === ts.SyntaxKind.ThisKeyword
+              && node.expression.name.text === '_updateView'
+            ) {
+              hasCompleteAccountUpdateView = true
+            }
+            ts.forEachChild(node, findUpdateView)
+          }
+          findUpdateView(member.body)
         } else if (methodName === 'updateOnLoadedSkin') {
           function findListener(node) {
             if (
@@ -3321,9 +3336,10 @@ test('UserPanel.ts removes redundant reqUserGetPublicInfo refetches from notify 
 
   assert.equal(hasDoApplyOpenDataFetch, true, 'Expected _doApplyOpenData to retain Users_Proxy.reqUserGetPublicInfo call')
   assert.equal(hasShowMedalListener, true, 'Expected updateOnLoadedSkin to register MsgUserSetShowMedalIdArray listener')
+  assert.equal(hasCompleteAccountUpdateView, true, 'Expected _onNotifyMsgUserCompleteAccount to call this._updateView()')
 })
 
-test('findForbiddenUserPanelPublicInfoRefetches catches refetches in all 3 notify methods and allows _doApplyOpenData', () => {
+test('findForbiddenUserPanelPublicInfoRefetches catches refetches in all 4 notify methods and allows _doApplyOpenData', () => {
   const sampleFile = path.join(root, 'src', 'users', 'views', 'SyntheticUserPanel.ts')
   const goodSource = `
 import { Users_Model, Users_Proxy } from "../../internalLegacy.ts";
@@ -3342,12 +3358,15 @@ export class Panel {
   private _onNotifyMsgUserSetShowMedalIdArray(): void {
     this._updateView();
   }
+  private _onNotifyMsgUserCompleteAccount(): void {
+    this._updateView();
+  }
   private _updateView(): void {}
 }
 `
   const goodSf = ts.createSourceFile(sampleFile, goodSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const goodResult = findForbiddenUserPanelPublicInfoRefetches(goodSf, 'src/users/views/SyntheticUserPanel.ts')
-  assert.equal(goodResult.scannedMethods.size, 3)
+  assert.equal(goodResult.scannedMethods.size, 4)
   assert.deepEqual(goodResult.violations, [])
 
   const badSource = `
@@ -3367,14 +3386,18 @@ export class Panel {
     const { reqUserGetPublicInfo: fetchPub } = Users_Proxy;
     fetchPub(3);
   }
+  private _onNotifyMsgUserCompleteAccount(): void {
+    Users_Proxy.reqUserGetPublicInfo(4);
+  }
 }
 `
   const badSf = ts.createSourceFile(sampleFile, badSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const badResult = findForbiddenUserPanelPublicInfoRefetches(badSf, 'src/users/views/SyntheticUserPanel.ts')
-  assert.equal(badResult.scannedMethods.size, 3)
-  assert.equal(badResult.violations.length, 4, `Expected 4 violations, got:\n${badResult.violations.join('\n')}`)
+  assert.equal(badResult.scannedMethods.size, 4)
+  assert.equal(badResult.violations.length, 5, `Expected 5 violations, got:\n${badResult.violations.join('\n')}`)
   const joined = badResult.violations.join('\n')
   assert.match(joined, /_onNotifyMsgUserSetNickname/)
   assert.match(joined, /_onNotifyMsgUserSetAvatarId/)
   assert.match(joined, /_onNotifyMsgUserSetShowMedalIdArray/)
+  assert.match(joined, /_onNotifyMsgUserCompleteAccount/)
 })

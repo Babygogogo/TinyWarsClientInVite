@@ -1492,3 +1492,125 @@ test('PanelOverrideRegistry manages React route ownership, conflict checks, matc
     registry.resetForTest()
   }
 })
+
+test('PanelOverrideRegistry keeps disabledSlices atomic across overrides and routes, enforces conflicts while disabled, bumps on partial matcher unregister, and isolates sole throwing matcher', () => {
+  const { registry, logs } = createIsolatedHarness()
+  const snapEvents = []
+  const changeEvents = []
+  const unsubSnap = registry.subscribe(snap => snapEvents.push(snap))
+  const unsubChange = registry.subscribeChange(event => changeEvents.push(event))
+
+  try {
+    const lobbyHandler = { open: () => {}, close: () => {} }
+    registry.registerOverride('LobbyPanel', lobbyHandler, { sliceId: 'lobby' })
+    registry.registerReactRoute('Lobby', { sliceId: 'lobby' })
+
+    // 1. Disabling shared sliceId atomically hides panel override and React route in a single revision bump.
+    snapEvents.length = 0
+    changeEvents.length = 0
+    const revBeforeDisable = registry.getSnapshot().revision
+    assert.equal(registry.setDisabledSlices(['lobby']), true)
+    assert.equal(snapEvents.length, 1)
+    assert.equal(registry.getSnapshot().revision, revBeforeDisable + 1)
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredPanelIds), [])
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), [])
+    assert.deepEqual(Array.from(registry.getSnapshot().disabledSlices), ['lobby'])
+    assert.equal(registry.hasOverride('LobbyPanel'), false)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Lobby' }), false)
+    assert.deepEqual(JSON.parse(JSON.stringify(changeEvents)), [{ type: 'unregistered', panelId: 'LobbyPanel' }])
+
+    // 2. Conflict fail-fast remains active while the route is disabled by sliceId and by wildcard '*'.
+    assert.throws(
+      () => registry.registerReactRoute('Lobby'),
+      /duplicate route registration for routeType: Lobby/,
+    )
+    assert.throws(
+      () => registry.registerReactRoute('Lobby', { match: () => true }),
+      /duplicate route registration for routeType: Lobby/,
+    )
+
+    // Restoring shared sliceId atomically restores both in a single revision bump.
+    snapEvents.length = 0
+    changeEvents.length = 0
+    const revBeforeRestore = registry.getSnapshot().revision
+    assert.equal(registry.setDisabledSlices([]), true)
+    assert.equal(snapEvents.length, 1)
+    assert.equal(registry.getSnapshot().revision, revBeforeRestore + 1)
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredPanelIds), ['LobbyPanel'])
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), ['Lobby'])
+    assert.deepEqual(Array.from(registry.getSnapshot().disabledSlices), [])
+    assert.equal(registry.hasOverride('LobbyPanel'), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Lobby' }), true)
+    assert.deepEqual(JSON.parse(JSON.stringify(changeEvents)), [{ type: 'registered', panelId: 'LobbyPanel' }])
+
+    // Wildcard '*' also enforces conflict fail-fast.
+    assert.equal(registry.setDisabledSlices(['*']), true)
+    assert.throws(
+      () => registry.registerReactRoute('Lobby'),
+      /duplicate route registration for routeType: Lobby/,
+    )
+    assert.throws(
+      () => registry.registerReactRoute('Lobby', { match: () => true }),
+      /duplicate route registration for routeType: Lobby/,
+    )
+    assert.equal(registry.setDisabledSlices([]), true)
+
+    // Mixing matcher + whole-route still fails fast while routeType is disabled.
+    const unregMenuMcr = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-mcr',
+      match: route => route.menu === 'Mcr',
+    })
+    assert.equal(registry.setDisabledSlices(['LobbyMenu']), true)
+    assert.throws(
+      () => registry.registerReactRoute('LobbyMenu'),
+      /cannot mix whole-route and matcher registrations for routeType: LobbyMenu/,
+    )
+    assert.equal(registry.setDisabledSlices([]), true)
+
+    // 3. Registering a route whose specific sliceId is disabled does not bump revision; clearing restores it.
+    assert.equal(registry.setDisabledSlices(['lobby-menu-disabled']), true)
+    const revBeforeDisabledReg = registry.getSnapshot().revision
+    const unregMenuWw = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-disabled',
+      match: route => route.menu === 'Ww',
+    })
+    assert.equal(registry.getSnapshot().revision, revBeforeDisabledReg)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Ww' }), false)
+    assert.equal(registry.setDisabledSlices([]), true)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Ww' }), true)
+    unregMenuWw()
+
+    // 4. Unregistering one of two active matchers still bumps revision and notifies subscribe().
+    const unregMenuSpm = registry.registerReactRoute('LobbyMenu', {
+      sliceId: 'lobby-menu-spm',
+      match: route => route.menu === 'Spm',
+    })
+    snapEvents.length = 0
+    const revBeforePartialUnreg = registry.getSnapshot().revision
+    unregMenuSpm()
+    assert.equal(registry.getSnapshot().revision, revBeforePartialUnreg + 1)
+    assert.equal(snapEvents.length, 1)
+    assert.deepEqual(Array.from(registry.getSnapshot().registeredRouteTypes), ['Lobby', 'LobbyMenu'])
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Spm' }), false)
+    assert.equal(registry.isRouteOwnedByReact({ type: 'LobbyMenu', menu: 'Mcr' }), true)
+    unregMenuMcr()
+
+    // 5. Sole throwing matcher on a routeType is caught, logged, and treated as unowned without throwing.
+    const logsBefore = logs.length
+    const unregRoomThrow = registry.registerReactRoute('RoomInfo', {
+      sliceId: 'room-info-boom',
+      match: () => {
+        throw new Error('only-matcher-boom')
+      },
+    })
+    assert.equal(registry.isRouteOwnedByReact({ type: 'RoomInfo', roomType: 'Mcr', roomId: 1 }), false)
+    assert.equal(logs.length, logsBefore + 1)
+    assert.equal(registry.getMatchedReactRouteSliceId({ type: 'RoomInfo', roomType: 'Mcr', roomId: 1 }), null)
+    assert.equal(logs.length, logsBefore + 2)
+    unregRoomThrow()
+  } finally {
+    unsubSnap()
+    unsubChange()
+    registry.resetForTest()
+  }
+})

@@ -1828,6 +1828,98 @@ test('Users_Model immutably patches cached UserPublicInfoResource and UserBriefI
     assert.equal(publicInfoReqCount, 0)
     assert.equal(briefInfoReqCount, 0)
     assert.equal(onlineStateReqCount, 0)
+
+    // Partial-cache independence (only Brief cached).
+    const BRIEF_ONLY_ID = 5005
+    usersModel.updateOnMsgUserLogin({
+      getUserSelfInfo: () => UserSelfInfo.fromJson({
+        userId: BRIEF_ONLY_ID,
+        nickname: 'BriefOnly',
+        isSilentAccount: true,
+        userComplexInfo: {
+          avatarId: 3,
+          userMapRatingArray: [],
+          watchDstMpwIdArray: [],
+          favoriteReplayIdArray: [],
+          userMedalInfo: { showMedalIdArray: [10], ownMedalArray: [] },
+          userSettings: { coBgmSettings: [] },
+        },
+      }),
+    })
+    const initialBriefOnly = UserBriefInfo.fromJson({
+      userId: BRIEF_ONLY_ID,
+      nickname: 'BriefOnly',
+      avatarId: 3,
+      showMedalIdArray: [10],
+    })
+    usersModel.updateOnMsgUserGetBriefInfo({ getUserId: () => BRIEF_ONLY_ID, getUserBriefInfo: () => initialBriefOnly })
+    const briefOnlyBefore = usersModel.UserBriefInfoResource.getSnapshot(BRIEF_ONLY_ID).data
+    usersModel.updateOnMsgUserSetNickname({ getNickname: () => 'BriefNick' })
+    usersModel.updateOnMsgUserSetAvatarId({ getAvatarId: () => 44 })
+    usersModel.updateOnMsgUserSetShowMedalIdArray({ getShowMedalIdArray: () => [11, 12] })
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'brief-acc', getNickname: () => 'BriefFinal' })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => BRIEF_ONLY_ID, getUserPrivilege: () => UserPrivilege.fromJson({ isAdmin: true }) })
+    const briefOnlyAfter = usersModel.UserBriefInfoResource.getSnapshot(BRIEF_ONLY_ID).data
+    assert.notEqual(briefOnlyAfter, briefOnlyBefore)
+    assert.equal(briefOnlyBefore.getNickname(), 'BriefOnly')
+    assert.equal(briefOnlyAfter.getNickname(), 'BriefFinal')
+    assert.equal(briefOnlyAfter.getAvatarId(), 44)
+    assert.deepEqual(Array.from(briefOnlyAfter.getShowMedalIdArray()), [11, 12])
+    assert.equal(usersModel.checkHasUserPublicInfo(BRIEF_ONLY_ID), false)
+    assert.equal(usersModel.UserPublicInfoResource.getSnapshot(BRIEF_ONLY_ID).status, 'idle')
+
+    // Partial-cache independence (only Public cached).
+    const PUBLIC_ONLY_ID = 6006
+    usersModel.updateOnMsgUserLogin({
+      getUserSelfInfo: () => UserSelfInfo.fromJson({
+        userId: PUBLIC_ONLY_ID,
+        nickname: 'PublicOnly',
+        isSilentAccount: true,
+        userComplexInfo: {
+          avatarId: 6,
+          userMapRatingArray: [],
+          watchDstMpwIdArray: [],
+          favoriteReplayIdArray: [],
+          userPrivilege: { canLogin: true, canChat: true, isAdmin: false },
+          userMedalInfo: { showMedalIdArray: [20], ownMedalArray: [] },
+          userSettings: { coBgmSettings: [] },
+        },
+      }),
+    })
+    const initialPublicOnly = UserPublicInfo.fromJson({
+      userId: PUBLIC_ONLY_ID,
+      nickname: 'PublicOnly',
+      loginCount: 1,
+      avatarId: 6,
+      userPrivilege: { canLogin: true, canChat: true, isAdmin: false },
+      userMrwRankInfoArray: [],
+      userMpwStatisticsArray: [],
+      showMedalIdArray: [20],
+    })
+    usersModel.updateOnMsgUserGetPublicInfo({ getUserId: () => PUBLIC_ONLY_ID, getUserPublicInfo: () => initialPublicOnly })
+    const publicOnlyBefore = usersModel.UserPublicInfoResource.getSnapshot(PUBLIC_ONLY_ID).data
+    usersModel.updateOnMsgUserSetNickname({ getNickname: () => 'PublicNick' })
+    usersModel.updateOnMsgUserSetAvatarId({ getAvatarId: () => 55 })
+    usersModel.updateOnMsgUserSetShowMedalIdArray({ getShowMedalIdArray: () => [21, 22] })
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'public-acc', getNickname: () => 'PublicFinal' })
+    usersModel.updateOnMsgGmSetUserPrivilege({ getUserId: () => PUBLIC_ONLY_ID, getUserPrivilege: () => UserPrivilege.fromJson({ canLogin: true, canChat: true, isAdmin: true }) })
+    const publicOnlyAfter = usersModel.UserPublicInfoResource.getSnapshot(PUBLIC_ONLY_ID).data
+    assert.notEqual(publicOnlyAfter, publicOnlyBefore)
+    assert.equal(publicOnlyBefore.getNickname(), 'PublicOnly')
+    assert.equal(publicOnlyAfter.getNickname(), 'PublicFinal')
+    assert.equal(publicOnlyAfter.getAvatarId(), 55)
+    assert.deepEqual(Array.from(publicOnlyAfter.getShowMedalIdArray()), [21, 22])
+    assert.equal(publicOnlyAfter.getUserPrivilege()?.getIsAdmin(), true)
+    assert.equal(usersModel.UserBriefInfoResource.getSnapshot(PUBLIC_ONLY_ID).status, 'idle')
+
+    // Logged-out safety (selfUserId == null / selfInfo == null).
+    usersModel.updateOnMsgUserLogout()
+    assert.equal(usersModel.getSelfUserId(), undefined)
+    usersModel.updateOnMsgUserSetShowMedalIdArray({ getShowMedalIdArray: () => [99] })
+    usersModel.updateOnMsgUserCompleteAccount({ getAccount: () => 'nobody', getNickname: () => 'Nobody' })
+    assert.equal(publicInfoReqCount, 0)
+    assert.equal(briefInfoReqCount, 0)
+    assert.equal(onlineStateReqCount, 0)
   } finally {
     for (const unsub of unsubs) {
       unsub()

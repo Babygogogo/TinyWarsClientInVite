@@ -643,8 +643,20 @@ function createIsolatedAppCore(options = {}) {
     ['Urls_Utils', 'urls/Utils'],
     ['AppSessions_ClientErrorReporter', 'appSessions/ClientErrorReporter'],
     ['AppSessions_UnloadGuard', 'appSessions/UnloadGuard'],
-    ['AppSessions_AppCore', 'appSessions/AppCore'],
   ]
+  if (options.useRealHybridSync) {
+    rawInternal.UiBridges_WarUiBridge = {
+      getBaseHandlerToken: () => 0,
+      setBaseHandler: () => {},
+      clearBaseHandler: () => {},
+    }
+    moduleList.push(
+      ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
+      ['UiBridges_LegacyRuntime', 'uiBridges/LegacyRuntime'],
+    )
+  }
+  moduleList.push(['AppSessions_AppCore', 'appSessions/AppCore'])
+  let realPanelOverrideRegistry = null
   for (const [name, filename] of moduleList) {
     const compiled = ts.transpileModule(
       readFileSync(new URL(`../src/${filename}.ts`, import.meta.url), 'utf8'),
@@ -662,6 +674,15 @@ function createIsolatedAppCore(options = {}) {
       URL,
       TextEncoder,
       Blob,
+      Map,
+      Set,
+      WeakSet,
+      Array,
+      Object,
+      Boolean,
+      Promise,
+      Error,
+      String,
       navigator: options.navigator,
       fetch: options.fetch,
       setTimeout: options.setTimeout ?? setTimeout,
@@ -673,7 +694,20 @@ function createIsolatedAppCore(options = {}) {
       },
     }
     vm.runInNewContext(compiled, ctx)
-    rawInternal[name] = ctx.exports
+    if (options.useRealHybridSync && name === 'UiBridges_PanelOverrideRegistry') {
+      realPanelOverrideRegistry = ctx.exports
+      rawInternal[name] = {
+        ...ctx.exports,
+        setDisabledSlices: slices => {
+          const changed = ctx.exports.setDisabledSlices(slices)
+          panelOverrideDisabledSlicesHistory.push(Array.from(ctx.exports.getDisabledSlices()))
+          events.push('UiBridges_PanelOverrideRegistry.setDisabledSlices')
+          return changed
+        },
+      }
+    } else {
+      rawInternal[name] = ctx.exports
+    }
   }
 
   return {
@@ -736,6 +770,8 @@ function createIsolatedAppCore(options = {}) {
     getRegistryLogoutCalls() { return registryLogoutCalls },
     getRegistryResetCalls() { return registryResetCalls },
     core: rawInternal.AppSessions_AppCore,
+    panelOverrideRegistry: realPanelOverrideRegistry,
+    legacyRuntime: options.useRealHybridSync ? rawInternal.UiBridges_LegacyRuntime : null,
     clientErrorReporter: rawInternal.AppSessions_ClientErrorReporter,
     canvasSurfaceBridge: rawInternal.UiBridges_CanvasSurfaceBridge,
     blockStore: rawInternal.AppSessions_BlockStore,
@@ -4055,6 +4091,7 @@ test('AppCore.bootstrap() supports bounded awaitHttpBootstrapTimeoutMs without b
   for (const opts of [
     {},
     { awaitHttpBootstrapTimeoutMs: 0 },
+    { awaitHttpBootstrapTimeoutMs: 0.5 },
     { awaitHttpBootstrapTimeoutMs: -10 },
     { awaitHttpBootstrapTimeoutMs: Number.NaN },
     { awaitHttpBootstrapTimeoutMs: Number.POSITIVE_INFINITY },
@@ -4267,5 +4304,195 @@ test('AppCore.bootstrap() supports bounded awaitHttpBootstrapTimeoutMs without b
     assert.equal(timers2.cleared.length, 1)
     assert.ok(env2.consoleWarns.length >= 1)
     env2.core.resetForTest()
+  }
+})
+
+test('AppCore.bootstrap() integrates with real PanelOverrideRegistry and LegacyRuntime.installHybridSceneSync() for early kill-switch and late hot-fallback', async () => {
+  const flush = async (count = 16) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  const createTrackedTimers = () => {
+    let nextId = 1
+    const active = new Map()
+    const scheduled = []
+    const cleared = []
+    return {
+      scheduled,
+      cleared,
+      active,
+      setTimeoutImpl: (cb, ms) => {
+        const id = nextId++
+        scheduled.push({ id, ms })
+        active.set(id, cb)
+        return id
+      },
+      clearTimeoutImpl: id => {
+        cleared.push(id)
+        active.delete(id)
+      },
+      fireAll: () => {
+        for (const [id, cb] of Array.from(active.entries())) {
+          active.delete(id)
+          cb()
+        }
+      },
+    }
+  }
+
+  // Branch 1: /api/bootstrap arrives within awaitHttpBootstrapTimeoutMs (800ms).
+  // Login is already handed to Legacy BEFORE onBeforeFirstLoginScene and gotoLogin().
+  {
+    const timers = createTrackedTimers()
+    const d = createDeferred()
+    const syncedRoutes = []
+    const observations = []
+    let loaderCalls = 0
+    const env = createIsolatedAppCore({
+      useRealHybridSync: true,
+      fetchHttpBootstrap: () => d.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    const registry = env.panelOverrideRegistry
+    const lr = env.legacyRuntime
+    const unregLogin = registry.registerReactRoute('Login', { sliceId: 'login' })
+    lr.registerLegacyLoader(async () => {
+      ++loaderCalls
+      return {
+        startLegacyApp: async () => {},
+        install: () => {},
+        uninstallForTest: () => {},
+        getInstalledMode: () => 'hybrid',
+        ensureLegacyEmbeddedReady: async () => {},
+        openPanelById: async () => true,
+        closePanelById: async () => true,
+        checkIsPanelOpenById: () => false,
+        syncHybridSceneRoute: async route => {
+          syncedRoutes.push(route.type)
+          return true
+        },
+        clearHybridScene: async () => {},
+      }
+    })
+    const unsubHybrid = lr.installHybridSceneSync()
+    env.store.subscribe(snapshot => {
+      if (snapshot.currentRoute.type === 'Login') {
+        observations.push(`gotoLogin:ownedByReact=${registry.isRouteOwnedByReact(snapshot.currentRoute)}`)
+      }
+    })
+
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      requireUiReadyForLobby: false,
+      awaitHttpBootstrapTimeoutMs: 800,
+      onBeforeFirstLoginScene: () => {
+        observations.push(`beforeLogin:ownedByReact=${registry.isRouteOwnedByReact({ type: 'Login' })}`)
+      },
+    })
+    await flush()
+    assert.equal(timers.scheduled.length, 1)
+    assert.equal(timers.scheduled[0].ms, 800)
+
+    d.resolve({
+      latestConfigVersion: 'D0000001',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['login'],
+    })
+    await bootPromise
+    await flush()
+
+    assert.deepEqual(observations, [
+      'beforeLogin:ownedByReact=false',
+      'gotoLogin:ownedByReact=false',
+    ])
+    assert.equal(timers.active.size, 0)
+    assert.equal(loaderCalls, 1)
+    assert.deepEqual(syncedRoutes, ['Login'])
+    assert.equal(lr.getSnapshot().hybridSceneStatus, 'active')
+    unsubHybrid()
+    unregLogin()
+    lr.resetForTest()
+    registry.resetForTest()
+    env.core.resetForTest()
+  }
+
+  // Branch 2: /api/bootstrap times out at 25ms, then arrives late -> hot-falls back to Legacy Login.
+  {
+    const timers = createTrackedTimers()
+    const d = createDeferred()
+    const syncedRoutes = []
+    let loaderCalls = 0
+    const env = createIsolatedAppCore({
+      useRealHybridSync: true,
+      fetchHttpBootstrap: () => d.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    const registry = env.panelOverrideRegistry
+    const lr = env.legacyRuntime
+    const unregLogin = registry.registerReactRoute('Login', { sliceId: 'login' })
+    lr.registerLegacyLoader(async () => {
+      ++loaderCalls
+      return {
+        startLegacyApp: async () => {},
+        install: () => {},
+        uninstallForTest: () => {},
+        getInstalledMode: () => 'hybrid',
+        ensureLegacyEmbeddedReady: async () => {},
+        openPanelById: async () => true,
+        closePanelById: async () => true,
+        checkIsPanelOpenById: () => false,
+        syncHybridSceneRoute: async route => {
+          syncedRoutes.push(route.type)
+          return true
+        },
+        clearHybridScene: async () => {},
+      }
+    })
+    const unsubHybrid = lr.installHybridSceneSync()
+
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      requireUiReadyForLobby: false,
+      awaitHttpBootstrapTimeoutMs: 25,
+    })
+    await flush()
+    timers.fireAll()
+    await bootPromise
+    await flush()
+
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), true)
+    assert.equal(loaderCalls, 0)
+    assert.equal(lr.getSnapshot().hybridSceneStatus, 'idle')
+    assert.equal(timers.active.size, 0)
+
+    d.resolve({
+      latestConfigVersion: 'D0000002',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['login'],
+    })
+    await flush()
+
+    assert.equal(registry.isRouteOwnedByReact({ type: 'Login' }), false)
+    assert.equal(loaderCalls, 1)
+    assert.deepEqual(syncedRoutes, ['Login'])
+    assert.equal(lr.getSnapshot().hybridSceneStatus, 'active')
+    unsubHybrid()
+    unregLogin()
+    lr.resetForTest()
+    registry.resetForTest()
+    env.core.resetForTest()
   }
 })

@@ -295,3 +295,354 @@ test('LegacyScenePanelSync.syncRoute and clearScene enforce return semantics and
   assert.equal(clearFinished, true)
   releaseBoth()
 })
+
+test('LegacyScenePanelSync.syncRoute exhaustively dispatches all 23 MainRoute types and variants', () => {
+  const calls = []
+  const panelDict = new Proxy({}, { get: (_t, key) => String(key) })
+
+  const internal = {
+    Logger: {
+      warn: () => {},
+    },
+    MultiPlayerRooms_Constants: {
+      MultiPlayerRoomType: { Atr: 0, Ccr: 1, Mcr: 2, Mfr: 3, Mmr: 4, Mrr: 5 },
+    },
+    GamePanels_Dict: {
+      getDict: () => panelDict,
+    },
+    GamePanels_Manager: {
+      checkIsPanelOpen: () => false,
+      closeAllPanelsExcept: () => Promise.resolve(),
+      openPanel: (panel, openData) => {
+        calls.push([panel, openData])
+      },
+    },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['UiBridges_LegacyScenePanelSync', 'uiBridges/LegacyScenePanelSync'],
+  ]) {
+    const compiled = ts.transpileModule(
+      readFileSync(path.join(srcDir, `${filename}.ts`), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      Promise,
+      Array,
+      Set,
+      Map,
+      Object,
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  const sync = internal.UiBridges_LegacyScenePanelSync
+  const drafts = internal.AppSessions_SessionDraftStore
+  const activeWar = internal.AppSessions_ActiveWarStore
+
+  const toPlain = value => JSON.parse(JSON.stringify(value))
+  const assertRouteOpens = (route, expectedPanel, assertOpenData) => {
+    calls.length = 0
+    assert.equal(sync.syncRoute(route), true, `Expected syncRoute to return true for ${JSON.stringify(route)}`)
+    const match = calls.find(([panel]) => panel === expectedPanel)
+    assert.ok(match != null, `Expected ${expectedPanel} to open for ${JSON.stringify(route)}; got ${JSON.stringify(calls.map(c => c[0]))}`)
+    if (assertOpenData) {
+      assertOpenData(match[1])
+    }
+  }
+
+  // Boot returns false with zero calls.
+  calls.length = 0
+  assert.equal(sync.syncRoute({ type: 'Boot' }), false)
+  assert.equal(calls.length, 0)
+
+  // Login & Lobby.
+  assertRouteOpens({ type: 'Login' }, 'UserLoginPanel')
+  assertRouteOpens({ type: 'Lobby' }, 'LobbyPanel')
+
+  // All 8 LobbyMenu variants.
+  for (const menu of ['Mcr', 'Ccr', 'Mfr', 'Mmr', 'Mrr', 'Atr', 'Spm', 'Ww']) {
+    assertRouteOpens({ type: 'LobbyMenu', menu }, `${menu}MainMenuPanel`)
+  }
+
+  // Mismatched active war kind returns false with zero calls.
+  activeWar.setActiveWar({ kind: 'SinglePlayerWar', war: { id: 'spw-mismatch' } })
+  calls.length = 0
+  assert.equal(sync.syncRoute({ type: 'MultiPlayerWar', warId: 1 }), false)
+  assert.equal(calls.length, 0)
+
+  // All 5 matching war routes.
+  for (const [route, expectedTop] of [
+    [{ type: 'MultiPlayerWar', warId: 1 }, 'MpwTopPanel'],
+    [{ type: 'SinglePlayerWar', slotIndex: 0 }, 'SpwTopPanel'],
+    [{ type: 'ReplayWar', replayId: 2 }, 'RwTopPanel'],
+    [{ type: 'HalfwayReplayWar', warId: 3 }, 'HrwTopPanel'],
+    [{ type: 'MapEditorWar', slotIndex: 0, isReview: false }, 'MeTopPanel'],
+  ]) {
+    const war = { id: route.type }
+    activeWar.setActiveWar({ kind: route.type, war })
+    assertRouteOpens(route, expectedTop, openData => {
+      if (route.type === 'MapEditorWar') {
+        assert.equal(openData, undefined)
+      } else {
+        assert.equal(openData.war, war)
+      }
+    })
+  }
+  activeWar.clearActiveWar()
+
+  // MpwMyWarList, MpwMyRoomList, MpwJoinRoomList (with draft filter).
+  assertRouteOpens({ type: 'MpwMyWarList' }, 'MpwMyWarListPanel')
+  assertRouteOpens({ type: 'MpwMyRoomList' }, 'MpwMyRoomListPanel')
+  const roomFilter = { tag: 'join-filter' }
+  const roomFilterDraftId = drafts.putDraft(roomFilter, { prefix: 'join-filter' })
+  for (const [preferredRoomType, expectedEnum] of [['Mcr', 2], ['Ccr', 1], ['Mfr', 3]]) {
+    assertRouteOpens(
+      { type: 'MpwJoinRoomList', preferredRoomType, draftId: roomFilterDraftId },
+      'MpwJoinRoomListPanel',
+      openData => {
+        assert.equal(openData.preferredRoomType, expectedEnum)
+        assert.equal(openData.filter, roomFilter)
+      },
+    )
+  }
+
+  // All 6 RoomInfo variants.
+  for (const roomType of ['Mcr', 'Ccr', 'Mfr', 'Mmr', 'Mrr', 'Atr']) {
+    assertRouteOpens(
+      { type: 'RoomInfo', roomType, roomId: 42 },
+      `${roomType}RoomInfoPanel`,
+      openData => assert.deepEqual(toPlain(openData), { roomId: 42 }),
+    )
+  }
+
+  // All 4 CreateMapList variants (default & draft openData).
+  const mapListDraft = {
+    mapFilter: { tag: 'mf' },
+    mapSorter: null,
+    usePreviousFilter: false,
+    usePreviousPageIndex: false,
+  }
+  const mapListDraftId = drafts.putDraft(mapListDraft, { prefix: 'map-list' })
+  for (const mode of ['Mcr', 'Ccr', 'Scr', 'Srr']) {
+    assertRouteOpens(
+      { type: 'CreateMapList', mode },
+      `${mode}CreateMapListPanel`,
+      openData => assert.deepEqual(toPlain(openData), {
+        mapFilter: null,
+        mapSorter: null,
+        usePreviousFilter: true,
+        usePreviousPageIndex: true,
+      }),
+    )
+    assertRouteOpens(
+      { type: 'CreateMapList', mode, draftId: mapListDraftId },
+      `${mode}CreateMapListPanel`,
+      openData => assert.equal(openData, mapListDraft),
+    )
+  }
+
+  // All 5 CreateSettings variants with valid drafts.
+  for (const [mode, field] of [
+    ['Mcr', 'roomCreator'],
+    ['Ccr', 'roomCreator'],
+    ['Mfr', 'roomCreator'],
+    ['Scr', 'warCreator'],
+    ['Srr', 'warCreator'],
+  ]) {
+    const creator = { mode }
+    const draftId = drafts.putDraft(creator, { prefix: `cs-${mode}` })
+    assertRouteOpens(
+      { type: 'CreateSettings', mode, draftId },
+      `${mode}CreateSettingsPanel`,
+      openData => assert.equal(openData[field], creator),
+    )
+  }
+
+  // All 3 PreviewMapList variants.
+  assertRouteOpens(
+    { type: 'PreviewMapList', mode: 'Atr', tourneyId: 7 },
+    'AtrPreviewMapListPanel',
+    openData => assert.deepEqual(toPlain(openData), { tourneyId: 7 }),
+  )
+  assertRouteOpens(
+    { type: 'PreviewMapList', mode: 'Mrr', hasFog: true },
+    'MrrPreviewMapListPanel',
+    openData => assert.deepEqual(toPlain(openData), { hasFog: true }),
+  )
+  assertRouteOpens(
+    { type: 'PreviewMapList', mode: 'Mmr', hasFog: false },
+    'MmrPreviewMapListPanel',
+    openData => assert.deepEqual(toPlain(openData), { hasFog: false }),
+  )
+
+  // All 4 WatchWar tabs.
+  const warFilter = { tag: 'wf' }
+  const warFilterDraftId = drafts.putDraft(warFilter, { prefix: 'ww-filter' })
+  assertRouteOpens({ type: 'WatchWar', tab: 'Ongoing' }, 'WwOngoingWarsPanel')
+  assertRouteOpens(
+    { type: 'WatchWar', tab: 'MakeRequest', draftId: warFilterDraftId },
+    'WwMakeRequestWarsPanel',
+    openData => assert.equal(openData.filter, warFilter),
+  )
+  assertRouteOpens({ type: 'WatchWar', tab: 'HandleRequest' }, 'WwHandleRequestWarsPanel')
+  assertRouteOpens({ type: 'WatchWar', tab: 'DeleteWatcher' }, 'WwDeleteWatcherWarsPanel')
+
+  // Remaining list/campaign/roguelike routes.
+  assertRouteOpens({ type: 'SpmWarList' }, 'SpmWarListPanel')
+  assertRouteOpens(
+    { type: 'RwReplayList' },
+    'RwReplayListPanel',
+    openData => assert.deepEqual(toPlain(openData), {
+      filter: null,
+      usePreviousFilter: true,
+      usePreviousPageIndex: true,
+    }),
+  )
+  assertRouteOpens({ type: 'CampaignCreateCampaigns' }, 'CampaignCreateCampaignsPanel')
+  assertRouteOpens(
+    { type: 'CampaignCreateMaps', campaignId: 9 },
+    'CampaignCreateMapsPanel',
+    openData => assert.deepEqual(toPlain(openData), { campaignId: 9 }),
+  )
+  assertRouteOpens({ type: 'RlwCampaignList' }, 'RlwCampaignListPanel')
+  assertRouteOpens({ type: 'RlwCamp' }, 'RlwCampPanel')
+})
+
+test('LegacyScenePanelSync.clearScene integrates with real GamePanels_Manager to close scene/bottom/broadcast while preserving active CommonBlockPanel and CommonErrorPanel', async () => {
+  const DisplayLayerId = {
+    Top: 0,
+    FloatText: 1,
+    Notify1: 2,
+    Notify0: 3,
+    Hud3: 4,
+    Hud2: 5,
+    Hud1: 6,
+    Hud0: 7,
+    Scene: 8,
+    Bottom: 9,
+  }
+  const layers = new Map()
+  const getLayer = layerId => {
+    if (!layers.has(layerId)) {
+      const children = new Set()
+      layers.set(layerId, {
+        children,
+        addUiChild: child => children.add(child),
+        removeUiChild: child => children.delete(child),
+      })
+    }
+    return layers.get(layerId)
+  }
+
+  class FakePanel {
+    setPanelConfig(config) { this.panelConfig = config }
+    setOpenData(data) { this.openData = data }
+    async open() {}
+    async applyOpenData() {}
+    async close() {}
+  }
+
+  const dict = {
+    LobbyBackgroundPanel: { panelId: 'LobbyBackgroundPanel', cls: FakePanel, skinName: 'bg.exml', layer: DisplayLayerId.Bottom },
+    LobbyPanel: { panelId: 'LobbyPanel', cls: FakePanel, skinName: 'lobby.exml', layer: DisplayLayerId.Scene },
+    BroadcastPanel: { panelId: 'BroadcastPanel', cls: FakePanel, skinName: 'bc.exml', layer: DisplayLayerId.Notify0 },
+    CommonBlockPanel: { panelId: 'CommonBlockPanel', cls: FakePanel, skinName: 'block.exml', layer: DisplayLayerId.Notify1 },
+    CommonErrorPanel: { panelId: 'CommonErrorPanel', cls: FakePanel, skinName: 'err.exml', layer: DisplayLayerId.Top },
+  }
+
+  const internal = {
+    Graphics_Constants: { DisplayLayerId },
+    Utils_ClientErrorCode: {
+      ClientErrorCode: {
+        PanelManager_OpenViaRunningPanel_00: 1,
+        PanelManager_OpenViaCachedPanel_00: 2,
+        PanelManager_AddToQueue_00: 3,
+        PanelManager_AddToQueue_01: 4,
+        PanelManager_AddToQueue_02: 5,
+      },
+    },
+    Helpers_Misc: {
+      getExisted: value => value,
+      newError: (message, code) => Object.assign(new Error(message), { code }),
+    },
+    Stages_StageManager: { getLayer },
+    ResManager: { getSkin: skinName => ({ skinName }) },
+    Ui_Utils_UiSkinHelpers: { loadSkin: () => {} },
+    Logger: { warn: () => {}, error: () => {} },
+    MultiPlayerRooms_Constants: { MultiPlayerRoomType: { Atr: 0, Ccr: 1, Mcr: 2, Mfr: 3, Mmr: 4, Mrr: 5 } },
+    GamePanels_Dict: { getDict: () => dict },
+  }
+
+  for (const [name, filename] of [
+    ['AuxiliaryTypes_ExternalStore', 'auxiliaryTypes/ExternalStore'],
+    ['UiBridges_CanvasSurfaceBridge', 'uiBridges/CanvasSurfaceBridge'],
+    ['AppSessions_BlockStore', 'appSessions/BlockStore'],
+    ['AppSessions_SessionDraftStore', 'appSessions/SessionDraftStore'],
+    ['AppSessions_ActiveWarStore', 'appSessions/ActiveWarStore'],
+    ['AppSessions_NavigationStore', 'appSessions/NavigationStore'],
+    ['UiBridges_PanelOverrideRegistry', 'uiBridges/PanelOverrideRegistry'],
+    ['GamePanels_Manager', 'gamePanels/Manager'],
+    ['UiBridges_LegacyScenePanelSync', 'uiBridges/LegacyScenePanelSync'],
+  ]) {
+    const compiled = ts.transpileModule(
+      readFileSync(path.join(srcDir, `${filename}.ts`), 'utf8'),
+      { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } },
+    ).outputText
+    const ctx = {
+      exports: {},
+      console,
+      Error,
+      Map,
+      Set,
+      Array,
+      Object,
+      Boolean,
+      Promise,
+      require(specifier) {
+        assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/)
+        return internal
+      },
+    }
+    vm.runInNewContext(compiled, ctx)
+    internal[name] = ctx.exports
+  }
+
+  const manager = internal.GamePanels_Manager
+  const blockStore = internal.AppSessions_BlockStore
+  const sync = internal.UiBridges_LegacyScenePanelSync
+
+  const releaseBlock = blockStore.acquireBlock({ title: 'Busy', content: 'Wait' })
+  await Promise.all([
+    manager.openPanel(dict.LobbyBackgroundPanel, {}),
+    manager.openPanel(dict.LobbyPanel, {}),
+    manager.openPanel(dict.BroadcastPanel, {}),
+    manager.openPanel(dict.CommonBlockPanel, {}),
+    manager.openPanel(dict.CommonErrorPanel, {}),
+  ])
+
+  await sync.clearScene()
+  assert.equal(manager.checkIsPanelOpen(dict.LobbyBackgroundPanel), false)
+  assert.equal(manager.checkIsPanelOpen(dict.LobbyPanel), false)
+  assert.equal(manager.checkIsPanelOpen(dict.BroadcastPanel), false)
+  assert.equal(manager.checkIsPanelOpen(dict.CommonBlockPanel), true)
+  assert.equal(manager.checkIsPanelOpen(dict.CommonErrorPanel), true)
+
+  // Once BlockStore is released, clearScene closes CommonBlockPanel while keeping CommonErrorPanel open.
+  releaseBlock()
+  await sync.clearScene()
+  assert.equal(manager.checkIsPanelOpen(dict.CommonBlockPanel), false)
+  assert.equal(manager.checkIsPanelOpen(dict.CommonErrorPanel), true)
+})

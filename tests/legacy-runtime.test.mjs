@@ -2747,3 +2747,541 @@ test("UiBridges_LegacyRuntime.installHybridSceneSync works with real Core barrel
         resetAll();
     }
 });
+
+test("UiBridges_LegacyRuntime.installHybridSceneSync handles embedded-ready/sync rejections and synchronous missing-draft redirects", async () => {
+    const flush = async (count = 16) => {
+        for (let i = 0; i < count; ++i) {
+            await Promise.resolve();
+        }
+    };
+
+    const mpwListRoute = Object.freeze({ type : "MpwMyWarList" });
+    const createSettingsRoute = Object.freeze({ type : "CreateSettings", mode : "Mcr", draftId : "missing-1" });
+    const createMapListRoute = Object.freeze({ type : "CreateMapList", mode : "Mcr" });
+
+    // 1. ensureLegacyEmbeddedReady rejection -> error + retryHybridSceneSync recovery.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : mpwListRoute,
+            isRouteOwnedByReact : () => false,
+        });
+        const lr = env.runtime;
+        let readyAttempts = 0;
+        lr.registerHandle(createStubHandle("ready-fail", {
+            getInstalledMode          : () => null,
+            ensureLegacyEmbeddedReady : async () => {
+                ++readyAttempts;
+                if (readyAttempts === 1) {
+                    throw new Error("embedded-ready-failed");
+                }
+            },
+            syncHybridSceneRoute : async () => true,
+        }));
+        try {
+            lr.installHybridSceneSync();
+            await flush();
+            assert.equal(readyAttempts, 1);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "error");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, "embedded-ready-failed");
+
+            lr.retryHybridSceneSync();
+            await flush();
+            assert.equal(readyAttempts, 2);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 2. syncHybridSceneRoute rejection -> error + retryHybridSceneSync recovery.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : mpwListRoute,
+            isRouteOwnedByReact : () => false,
+        });
+        const lr = env.runtime;
+        let syncAttempts = 0;
+        lr.registerHandle(createStubHandle("sync-fail", {
+            getInstalledMode          : () => "hybrid",
+            ensureLegacyEmbeddedReady : async () => {},
+            syncHybridSceneRoute      : async () => {
+                ++syncAttempts;
+                if (syncAttempts === 1) {
+                    throw new Error("sync-route-failed");
+                }
+                return true;
+            },
+        }));
+        try {
+            lr.installHybridSceneSync();
+            await flush();
+            assert.equal(syncAttempts, 1);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "error");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, "sync-route-failed");
+
+            lr.retryHybridSceneSync();
+            await flush();
+            assert.equal(syncAttempts, 2);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 3a. Synchronous fallback redirect inside syncHybridSceneRoute to a Legacy route.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : createSettingsRoute,
+            isRouteOwnedByReact : () => false,
+        });
+        const lr = env.runtime;
+        const synced = [];
+        lr.registerHandle(createStubHandle("redirect-legacy", {
+            getInstalledMode          : () => "hybrid",
+            ensureLegacyEmbeddedReady : async () => {},
+            syncHybridSceneRoute      : async (route) => {
+                synced.push(route.type);
+                if (route.type === "CreateSettings") {
+                    env.setRoute(createMapListRoute);
+                    return false;
+                }
+                return true;
+            },
+        }));
+        try {
+            lr.installHybridSceneSync();
+            await flush();
+            assert.deepEqual(synced, ["CreateSettings", "CreateMapList"]);
+            assert.equal(env.getRoute().type, "CreateMapList");
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 3b. Synchronous fallback redirect inside syncHybridSceneRoute to a React-owned route.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : createSettingsRoute,
+            isRouteOwnedByReact : (route) => route.type === "CreateMapList",
+        });
+        const lr = env.runtime;
+        const synced = [];
+        let clearCalls = 0;
+        lr.registerHandle(createStubHandle("redirect-react", {
+            getInstalledMode          : () => "hybrid",
+            ensureLegacyEmbeddedReady : async () => {},
+            syncHybridSceneRoute      : async (route) => {
+                synced.push(route.type);
+                if (route.type === "CreateSettings") {
+                    env.setRoute(createMapListRoute);
+                    return false;
+                }
+                return true;
+            },
+            clearHybridScene : async () => {
+                ++clearCalls;
+            },
+        }));
+        try {
+            lr.installHybridSceneSync();
+            await flush();
+            assert.deepEqual(synced, ["CreateSettings"]);
+            assert.equal(env.getRoute().type, "CreateMapList");
+            assert.equal(clearCalls, 1);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+});
+
+test("End-to-end hybrid route handoff integrates LegacyRuntime, LegacyUiShell, LegacyScenePanelSync, GamePanels_Manager, DomHost, BlockStore, and PanelOverrideRegistry", async () => {
+    const flush = async () => {
+        for (let i = 0; i < 20; ++i) {
+            await Promise.resolve();
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+        for (let i = 0; i < 10; ++i) {
+            await Promise.resolve();
+        }
+    };
+
+    const DisplayLayerId = {
+        Top       : 0,
+        FloatText : 1,
+        Notify1   : 2,
+        Notify0   : 3,
+        Hud3      : 4,
+        Hud2      : 5,
+        Hud1      : 6,
+        Hud0      : 7,
+        Scene     : 8,
+        Bottom    : 9,
+    };
+
+    const layers = new Map();
+    const getLayer = (layerId) => {
+        if (!layers.has(layerId)) {
+            const children = new Set();
+            layers.set(layerId, {
+                children      : children,
+                addUiChild    : (child) => children.add(child),
+                removeUiChild : (child) => children.delete(child),
+            });
+        }
+        return layers.get(layerId);
+    };
+
+    class FakePanel {
+        setPanelConfig(config) {
+            this.panelConfig = config;
+        }
+        setOpenData(data) {
+            this.openData = data;
+        }
+        async open() {}
+        async applyOpenData() {}
+        async close() {}
+    }
+
+    const panelDefs = [
+        ["LobbyBackgroundPanel", DisplayLayerId.Bottom],
+        ["BroadcastPanel", DisplayLayerId.Notify0],
+        ["BwBackgroundPanel", DisplayLayerId.Bottom],
+        ["SpwTopPanel", DisplayLayerId.Hud0],
+        ["SpwSidePanel", DisplayLayerId.Hud0],
+        ["ActionPlannerPanel", DisplayLayerId.Hud0],
+        ["BwTileBriefPanel", DisplayLayerId.Hud0],
+        ["BwUnitBriefPanel", DisplayLayerId.Hud0],
+        ["McrMainMenuPanel", DisplayLayerId.Scene],
+        ["LobbyTopPanel", DisplayLayerId.Hud0],
+        ["LobbyBottomPanel", DisplayLayerId.Hud0],
+        ["LobbyTopRightPanel", DisplayLayerId.Hud0],
+        ["UserPanel", DisplayLayerId.Hud1],
+        ["CommonBlockPanel", DisplayLayerId.Notify1],
+        ["CommonErrorPanel", DisplayLayerId.Top],
+    ];
+    const dict = {};
+    for (const [panelId, layer] of panelDefs) {
+        dict[panelId] = {
+            panelId  : panelId,
+            cls      : FakePanel,
+            skinName : `${panelId}.exml`,
+            layer    : layer,
+        };
+    }
+
+    const activeLeaseOwners = new Set();
+    const leaseCountsByOwner = new Map();
+    const capturedSnapshots = [];
+    const restoredSnapshots = [];
+    const savedCameraSnapshot = {
+        zoom : 2,
+        x    : 10,
+        y    : 20,
+    };
+    let currentScreenAdapterMode = "viewport";
+    let isBooted = false;
+    let coordinatorInitCount = 0;
+    let coordinatorUninstallCount = 0;
+
+    const internal = {
+        Graphics_Constants    : { DisplayLayerId : DisplayLayerId },
+        Utils_ClientErrorCode : {
+            ClientErrorCode : {
+                PanelManager_OpenViaRunningPanel_00 : 1,
+                PanelManager_OpenViaCachedPanel_00  : 2,
+                PanelManager_AddToQueue_00          : 3,
+                PanelManager_AddToQueue_01          : 4,
+                PanelManager_AddToQueue_02          : 5,
+            },
+        },
+        Helpers_Misc : {
+            getExisted : (v) => v,
+            newError   : (m, c) => Object.assign(new Error(m), { code : c }),
+        },
+        Stages_StageManager : {
+            getLayer             : getLayer,
+            getScreenAdapterMode : () => currentScreenAdapterMode,
+        },
+        Stages_BoardHost : {
+            captureCameraSnapshot : () => {
+                capturedSnapshots.push(savedCameraSnapshot);
+                return savedCameraSnapshot;
+            },
+            restoreCameraSnapshot : (snapshot) => {
+                restoredSnapshots.push(snapshot);
+                return snapshot != null;
+            },
+        },
+        ResManager : {
+            getSkin           : (skinName) => ({ skinName : skinName }),
+            setLegacySkinsUrl : () => {},
+        },
+        Ui_Utils_UiSkinHelpers : { loadSkin : () => {} },
+        Logger                 : {
+            warn  : () => {},
+            error : () => {},
+        },
+        LocalData_Storage                   : { getStageScale : () => 100 },
+        AppSessions_LocalSettingsController : { setStageScaleApplier : () => {} },
+        AppSessions_NavigationBackController : {
+            setLegacyModalBackHandler : () => () => {},
+        },
+        BaseWar_View_BwWarHudCoordinator : {
+            init : () => {
+                ++coordinatorInitCount;
+            },
+            uninstallForTest : () => {
+                ++coordinatorUninstallCount;
+            },
+        },
+        UiBridges_LegacyUiBridgeAdapter : {
+            install          : () => {},
+            uninstallForTest : () => {},
+        },
+        UiBridges_MapPreviewBridge : {
+            getSnapshot : () => ({
+                isOpen        : false,
+                isReady       : false,
+                transformId   : 0,
+                safeAreaStage : {
+                    left : 0, right : 0, top : 0, bottom : 0,
+                },
+                backdropEnabled : false,
+                revision        : 0,
+            }),
+            subscribe : () => () => {},
+        },
+        AppSessions_AppCore : {
+            setUiReady : () => {},
+            bootstrap  : async () => {},
+        },
+        AppSessions_ClientErrorReporter : { reportBootstrapError : () => false },
+        UiBridges_AppUiBridge           : {
+            getBaseHandlerToken : () => 0,
+            setBaseHandler      : () => {},
+            clearBaseHandler    : () => {},
+            confirmAsync        : async () => false,
+        },
+        UiBridges_WarUiBridge : {
+            getBaseHandlerToken : () => 0,
+            setBaseHandler      : () => {},
+            clearBaseHandler    : () => {},
+        },
+        MultiPlayerRooms_Constants : {
+            MultiPlayerRoomType : {
+                Atr : 0, Ccr : 1, Mcr : 2, Mfr : 3, Mmr : 4, Mrr : 5,
+            },
+        },
+        GamePanels_Dict : { getDict : () => dict },
+    };
+
+    internal.Stages_EgretHost = {
+        acquireRenderLease : (owner) => {
+            leaseCountsByOwner.set(owner, (leaseCountsByOwner.get(owner) ?? 0) + 1);
+            activeLeaseOwners.add(owner);
+            internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
+            let released = false;
+            return () => {
+                if (released) {
+                    return;
+                }
+                released = true;
+                const next = (leaseCountsByOwner.get(owner) ?? 1) - 1;
+                if (next <= 0) {
+                    leaseCountsByOwner.delete(owner);
+                    activeLeaseOwners.delete(owner);
+                } else {
+                    leaseCountsByOwner.set(owner, next);
+                }
+                internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
+            };
+        },
+        isBooted             : () => isBooted,
+        boot                 : async () => ({}),
+        setScreenAdapterMode : (mode) => {
+            currentScreenAdapterMode = mode;
+        },
+        applyStageScale     : () => {},
+        ensureLegacyUiReady : async () => {
+            isBooted = true;
+        },
+        ensureLegacyMainResourcesReady : async () => {},
+    };
+
+    const moduleFiles = [
+        ["AuxiliaryTypes_ExternalStore", "auxiliaryTypes/ExternalStore.ts"],
+        ["UiBridges_CanvasSurfaceBridge", "uiBridges/CanvasSurfaceBridge.ts"],
+        ["AppSessions_BlockStore", "appSessions/BlockStore.ts"],
+        ["AppSessions_SessionDraftStore", "appSessions/SessionDraftStore.ts"],
+        ["AppSessions_ActiveWarStore", "appSessions/ActiveWarStore.ts"],
+        ["AppSessions_NavigationStore", "appSessions/NavigationStore.ts"],
+        ["UiBridges_PanelOverrideRegistry", "uiBridges/PanelOverrideRegistry.ts"],
+        ["UiBridges_LegacyRuntime", "uiBridges/LegacyRuntime.ts"],
+        ["GamePanels_Manager", "gamePanels/Manager.ts"],
+        ["Stages_DomHost", "stages/DomHost.ts"],
+        ["UiBridges_LegacyScenePanelSync", "uiBridges/LegacyScenePanelSync.ts"],
+        ["UiBridges_LegacyUiShell", "uiBridges/LegacyUiShell.ts"],
+    ];
+    for (const [name, filename] of moduleFiles) {
+        const compiled = ts.transpileModule(
+            readFileSync(path.join(srcDir, filename), "utf8"),
+            {
+                compilerOptions : {
+                    target : ts.ScriptTarget.ES2023,
+                    module : ts.ModuleKind.CommonJS,
+                },
+            },
+        ).outputText;
+        const ctx = {
+            exports : {},
+            console : {
+                ...console,
+                warn  : () => {},
+                error : () => {},
+            },
+            Error   : Error,
+            Map     : Map,
+            Set     : Set,
+            WeakSet : WeakSet,
+            Array   : Array,
+            Object  : Object,
+            Boolean : Boolean,
+            Promise : Promise,
+            String  : String,
+            require : (specifier) => {
+                if (specifier === "../assets/resource/AllSkins.json?url&no-inline") {
+                    return { default : "/assets/AllSkins-mock.json" };
+                }
+                assert.match(specifier, /\/internal(?:Legacy)?(?:\.ts)?$/);
+                return internal;
+            },
+        };
+        vm.runInNewContext(compiled, ctx);
+        internal[name] = ctx.exports;
+    }
+
+    const domHost = internal.Stages_DomHost;
+    domHost.setRuntimeAdapterForTest({
+        getEgretContainer : () => createNoDisplayContainer(),
+        getLoadingText    : () => null,
+        createButton      : () => null,
+    });
+    const nav = internal.AppSessions_NavigationStore;
+    const activeWar = internal.AppSessions_ActiveWarStore;
+    const blockStore = internal.AppSessions_BlockStore;
+    const registry = internal.UiBridges_PanelOverrideRegistry;
+    const lr = internal.UiBridges_LegacyRuntime;
+    const manager = internal.GamePanels_Manager;
+    const shell = internal.UiBridges_LegacyUiShell;
+
+    let loaderCalls = 0;
+    const unregLobby = registry.registerReactRoute("Lobby", { sliceId : "lobby" });
+    const unregMenuMcr = registry.registerReactRoute("LobbyMenu", {
+        sliceId : "lobby-menu-mcr",
+        match   : (route) => route.menu === "Mcr",
+    });
+    lr.registerLegacyLoader(async () => {
+        ++loaderCalls;
+        return shell.createLegacyRuntimeHandle();
+    });
+    const unsubHybrid = lr.installHybridSceneSync();
+
+    try {
+        // 1. React Lobby with no Legacy handle -> zero download, no lease, viewport mode, coordinator inactive.
+        nav.resetRoute({ type : "Lobby" }, { force : true });
+        await flush();
+        assert.equal(loaderCalls, 0);
+        assert.equal(activeLeaseOwners.has("legacy-ui-hybrid"), false);
+        assert.equal(currentScreenAdapterMode, "viewport");
+        assert.equal(coordinatorInitCount, 0);
+
+        // 2. Navigate to Legacy SinglePlayerWar -> lazy loads once, opens war panels, acquires lease, switches to legacyScaled, starts coordinator.
+        activeWar.setActiveWar({ kind : "SinglePlayerWar", war : { id : "spw-e2e" } });
+        nav.resetRoute({ type : "SinglePlayerWar", slotIndex : 0 }, { force : true });
+        await flush();
+        assert.equal(loaderCalls, 1);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+        assert.equal(manager.checkIsPanelOpen(dict.SpwTopPanel), true);
+        assert.equal(manager.checkIsPanelOpen(dict.BwBackgroundPanel), true);
+        assert.equal(manager.checkIsPanelOpen(dict.BroadcastPanel), true);
+        assert.equal(activeLeaseOwners.has("legacy-ui-hybrid"), true);
+        assert.equal(currentScreenAdapterMode, "legacyScaled");
+        assert.deepEqual(capturedSnapshots, [savedCameraSnapshot]);
+        assert.equal(coordinatorInitCount, 1);
+        assert.equal(coordinatorUninstallCount, 0);
+
+        // 3. Return to React Lobby -> stops coordinator, closes war panels, releases lease, restores viewport & camera snapshot.
+        nav.resetRoute({ type : "Lobby" }, { force : true });
+        await flush();
+        assert.equal(coordinatorUninstallCount, 1);
+        assert.equal(manager.checkIsPanelOpen(dict.SpwTopPanel), false);
+        assert.equal(manager.checkIsPanelOpen(dict.BwBackgroundPanel), false);
+        assert.equal(manager.checkIsPanelOpen(dict.BroadcastPanel), false);
+        assert.equal(manager.getActiveLegacyPanelCount(), 0);
+        assert.equal(activeLeaseOwners.has("legacy-ui-hybrid"), false);
+        assert.equal(currentScreenAdapterMode, "viewport");
+        assert.deepEqual(restoredSnapshots, [savedCameraSnapshot]);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+
+        // 4. Open Legacy modal UserPanel while on React Lobby -> acquires hybrid lease.
+        assert.equal(await lr.openLegacyPanel("UserPanel", { userId : 1 }), true);
+        await flush();
+        assert.equal(manager.checkIsPanelOpen(dict.UserPanel), true);
+        assert.equal(activeLeaseOwners.has("legacy-ui-hybrid"), true);
+
+        // 5. Registering unrelated modal override on the SAME React Lobby route must NOT close UserPanel.
+        const unregChat = registry.registerOverride("ChatPanel", {
+            open  : () => {},
+            close : () => {},
+        });
+        await flush();
+        assert.equal(manager.checkIsPanelOpen(dict.UserPanel), true);
+        unregChat();
+
+        // 6. Active CommonBlockPanel + CommonErrorPanel survive React A -> React B route clear while UserPanel closes.
+        const releaseBlock = blockStore.acquireBlock({ title : "Busy", content : "Saving" });
+        await manager.openPanel(dict.CommonBlockPanel, {});
+        await manager.openPanel(dict.CommonErrorPanel, {});
+        nav.resetRoute({ type : "LobbyMenu", menu : "Mcr" }, { force : true });
+        await flush();
+        assert.equal(manager.checkIsPanelOpen(dict.UserPanel), false);
+        assert.equal(manager.checkIsPanelOpen(dict.CommonBlockPanel), true);
+        assert.equal(manager.checkIsPanelOpen(dict.CommonErrorPanel), true);
+
+        releaseBlock();
+        await manager.closePanel(dict.CommonBlockPanel);
+        await manager.closePanel(dict.CommonErrorPanel);
+        await flush();
+        assert.equal(manager.getActiveLegacyPanelCount(), 0);
+        assert.equal(activeLeaseOwners.has("legacy-ui-hybrid"), false);
+        assert.equal(currentScreenAdapterMode, "viewport");
+
+        // 7. Wildcard kill-switch hot-degrades LobbyMenu (Mcr) to Legacy and restores React on clear.
+        registry.setDisabledSlices(["*"]);
+        await flush();
+        assert.equal(manager.checkIsPanelOpen(dict.McrMainMenuPanel), true);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+
+        registry.setDisabledSlices([]);
+        await flush();
+        assert.equal(manager.checkIsPanelOpen(dict.McrMainMenuPanel), false);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+    } finally {
+        unsubHybrid();
+        unregLobby();
+        unregMenuMcr();
+        lr.resetForTest();
+        shell.uninstallForTest();
+        domHost.resetForTest();
+        registry.resetForTest();
+        activeWar.clearActiveWar();
+        nav.resetForTest();
+    }
+});
