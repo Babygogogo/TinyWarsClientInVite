@@ -35,12 +35,22 @@ function createStubHandle(tag = "default", overrides = {}) {
         openPanelById             : async () => true,
         closePanelById            : async () => true,
         checkIsPanelOpenById      : () => false,
+        syncHybridSceneRoute      : async () => true,
+        clearHybridScene          : async () => {},
         ...overrides,
     });
 }
 
 function createIsolatedLegacyRuntime(options = {}) {
     const reports = [];
+    const warnings = [];
+    const navListeners = new Set();
+    const registryListeners = new Set();
+    let currentRoute = options.initialRoute ?? { type : "Boot" };
+    let routeOwnerFn = options.isRouteOwnedByReact ?? (() => false);
+    let topLevelNavAccessed = false;
+    let isEvaluating = true;
+
     const internal = {
         AppSessions_ClientErrorReporter : {
             reportBootstrapError : (stage, error) => {
@@ -53,6 +63,56 @@ function createIsolatedLegacyRuntime(options = {}) {
                 }
                 return true;
             },
+        },
+        Logger : {
+            warn : (...args) => {
+                warnings.push(args);
+            },
+        },
+        AppSessions_NavigationStore : new Proxy({
+            getCurrentRoute : () => currentRoute,
+            subscribe       : (listener) => {
+                navListeners.add(listener);
+                let isUnsubscribed = false;
+                return () => {
+                    if (isUnsubscribed) {
+                        return;
+                    }
+                    isUnsubscribed = true;
+                    navListeners.delete(listener);
+                };
+            },
+        }, {
+            get : (target, prop) => {
+                if (isEvaluating) {
+                    topLevelNavAccessed = true;
+                }
+                return target[prop];
+            },
+        }),
+        UiBridges_PanelOverrideRegistry : {
+            isRouteOwnedByReact : (route) => routeOwnerFn(route),
+            subscribe           : (listener) => {
+                registryListeners.add(listener);
+                let isUnsubscribed = false;
+                return () => {
+                    if (isUnsubscribed) {
+                        return;
+                    }
+                    isUnsubscribed = true;
+                    registryListeners.delete(listener);
+                };
+            },
+        },
+        UiBridges_AppUiBridge : {
+            getBaseHandlerToken : () => 0,
+            setBaseHandler      : () => {},
+            clearBaseHandler    : () => {},
+        },
+        UiBridges_WarUiBridge : {
+            getBaseHandlerToken : () => 0,
+            setBaseHandler      : () => {},
+            clearBaseHandler    : () => {},
         },
     };
     const source = readFileSync(path.join(srcDir, "uiBridges", "LegacyRuntime.ts"), "utf8");
@@ -77,9 +137,43 @@ function createIsolatedLegacyRuntime(options = {}) {
         },
     };
     vm.runInNewContext(compiled, ctx);
+    isEvaluating = false;
+    assert.equal(topLevelNavAccessed, false, "LegacyRuntime must not access AppSessions_NavigationStore at module top level (TDZ guard)");
+
+    const emitNav = () => {
+        for (const listener of Array.from(navListeners)) {
+            if (navListeners.has(listener)) {
+                listener({ currentRoute : currentRoute });
+            }
+        }
+    };
+    const emitRegistry = () => {
+        for (const listener of Array.from(registryListeners)) {
+            if (registryListeners.has(listener)) {
+                listener({});
+            }
+        }
+    };
+
     return {
-        runtime : ctx.exports,
-        reports : reports,
+        runtime               : ctx.exports,
+        reports               : reports,
+        warnings              : warnings,
+        getRoute              : () => currentRoute,
+        setRoute              : (nextRoute) => {
+            currentRoute = nextRoute;
+            emitNav();
+        },
+        setRouteSilent        : (nextRoute) => {
+            currentRoute = nextRoute;
+        },
+        emitNav               : emitNav,
+        setRouteOwner         : (fn) => {
+            routeOwnerFn = fn;
+        },
+        emitRegistry          : emitRegistry,
+        getNavListenerCount   : () => navListeners.size,
+        getRegistryListenerCount : () => registryListeners.size,
     };
 }
 
@@ -278,6 +372,10 @@ function createLegacyShellModeHarness(options = {}) {
     let ensureLegacyUiReadyCalls = 0;
     let ensureLegacyMainResourcesReadyCalls = 0;
     let bootstrapCalls = 0;
+    let isBooted = options.isBooted ?? false;
+    let syncRouteImpl = options.syncRouteImpl ?? (() => true);
+    const syncRouteCalls = [];
+    let clearSceneCalls = 0;
 
     const internal = {
         Graphics_Constants    : { DisplayLayerId : DisplayLayerId },
@@ -367,6 +465,15 @@ function createLegacyShellModeHarness(options = {}) {
                     calls.push("LegacyScenePanelSync.unsubscribe");
                 };
             },
+            syncRoute : (route) => {
+                calls.push(`LegacyScenePanelSync.syncRoute:${route.type}`);
+                syncRouteCalls.push(route);
+                return syncRouteImpl(route);
+            },
+            clearScene : async () => {
+                ++clearSceneCalls;
+                calls.push("LegacyScenePanelSync.clearScene");
+            },
         },
         UiBridges_MapPreviewBridge : {
             getSnapshot : () => ({
@@ -419,7 +526,7 @@ function createLegacyShellModeHarness(options = {}) {
                 internal.UiBridges_CanvasSurfaceBridge.setCanvasActive(activeLeaseOwners.size > 0);
             };
         },
-        isBooted             : () => false,
+        isBooted             : () => isBooted,
         boot                 : async () => ({}),
         setScreenAdapterMode : (mode) => {
             currentScreenAdapterMode = mode;
@@ -551,6 +658,14 @@ function createLegacyShellModeHarness(options = {}) {
         getEnsureLegacyUiReadyCalls         : () => ensureLegacyUiReadyCalls,
         getEnsureLegacyMainResourcesCalls   : () => ensureLegacyMainResourcesReadyCalls,
         getBootstrapCalls                   : () => bootstrapCalls,
+        setIsBootedForTest                  : (v) => {
+            isBooted = v;
+        },
+        setSyncRouteImpl                    : (fn) => {
+            syncRouteImpl = fn;
+        },
+        syncRouteCalls                      : syncRouteCalls,
+        getClearSceneCalls                  : () => clearSceneCalls,
         getScreenAdapterMode                : () => currentScreenAdapterMode,
         setScreenAdapterModeForTest         : (mode) => {
             currentScreenAdapterMode = mode;
@@ -576,10 +691,12 @@ test("UiBridges_LegacyRuntime handles real Core init, token-safe unregister, sin
         assert.equal(Object.is(s0, lr.getSnapshot()), true);
         assert.equal(Object.isFrozen(s0), true);
         assert.deepEqual({ ...s0 }, {
-            status           : "idle",
-            hasHandle        : false,
-            lastErrorMessage : null,
-            revision         : 0,
+            status                  : "idle",
+            hasHandle               : false,
+            lastErrorMessage        : null,
+            hybridSceneStatus       : "idle",
+            hybridSceneErrorMessage : null,
+            revision                : 0,
         });
         assert.equal(lr.hasHandle(), false);
         assert.equal(lr.getHandle(), null);
@@ -1155,6 +1272,8 @@ test("LegacyUiShell supports hybrid dynamic render lease, full/hybrid mode isola
         assert.equal(handle.openPanelById, h.shell.openPanelById);
         assert.equal(handle.closePanelById, h.shell.closePanelById);
         assert.equal(handle.checkIsPanelOpenById, h.shell.checkIsPanelOpenById);
+        assert.equal(handle.syncHybridSceneRoute, h.shell.syncHybridSceneRoute);
+        assert.equal(handle.clearHybridScene, h.shell.clearHybridScene);
     } finally {
         h.shell.uninstallForTest();
         uninstallExternalDomHost();
@@ -2128,6 +2247,502 @@ test("UiBridges_LegacyRuntime.installLazyBridgeFallback handles openBlock sync, 
         assert.equal(lr.isLazyBridgeFallbackInstalled(), false);
         assert.equal(app.getBaseHandlerToken(), takenApp);
         assert.equal(war.getBaseHandlerToken(), takenWar);
+    } finally {
+        resetAll();
+    }
+});
+
+test("UiBridges_LegacyRuntime.installHybridSceneSync handles zero-download React routes, disabledReactSlices hot-fallback, race guards, cleanup rules, full-mode non-interference, error retry, and resetForTest", async () => {
+    const flush = async (count = 12) => {
+        for (let i = 0; i < count; ++i) {
+            await Promise.resolve();
+        }
+    };
+
+    const bootRoute = Object.freeze({ type : "Boot" });
+    const loginRoute = Object.freeze({ type : "Login" });
+    const lobbyRoute = Object.freeze({ type : "Lobby" });
+    const lobbyMenuMcr = Object.freeze({ type : "LobbyMenu", menu : "Mcr" });
+    const lobbyMenuSpm = Object.freeze({ type : "LobbyMenu", menu : "Spm" });
+    const mpwListRoute = Object.freeze({ type : "MpwMyWarList" });
+    const roomListRoute = Object.freeze({ type : "MpwMyRoomList" });
+
+    // 1. Idempotency, zero download on Boot / React routes, single-flight load, hot-fallback, and cleanup rules.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : bootRoute,
+            isRouteOwnedByReact : (route) => (route.type === "Lobby") || (route.type === "Login") || (route.type === "LobbyMenu" && route.menu === "Mcr"),
+        });
+        const lr = env.runtime;
+        const calls = [];
+        let loaderCalls = 0;
+        let currentMode = null;
+        let clearError = null;
+        const handle = createStubHandle("hybrid-sync", {
+            getInstalledMode          : () => currentMode,
+            ensureLegacyEmbeddedReady : async () => {
+                calls.push("ensureLegacyEmbeddedReady");
+                currentMode = "hybrid";
+            },
+            syncHybridSceneRoute : async (route) => {
+                calls.push(["syncHybridSceneRoute", route]);
+                return true;
+            },
+            clearHybridScene : async () => {
+                calls.push("clearHybridScene");
+                if (clearError != null) {
+                    throw clearError;
+                }
+            },
+        });
+        lr.registerLegacyLoader(async () => {
+            ++loaderCalls;
+            calls.push("loader");
+            return handle;
+        });
+
+        try {
+            assert.equal(lr.isHybridSceneSyncInstalled(), false);
+            const unsub1 = lr.installHybridSceneSync();
+            const unsub2 = lr.installHybridSceneSync();
+            assert.equal(unsub1, unsub2);
+            assert.equal(lr.isHybridSceneSyncInstalled(), true);
+            assert.equal(env.getNavListenerCount(), 1);
+            assert.equal(env.getRegistryListenerCount(), 1);
+
+            // Boot and React-owned routes with !hasHandle() trigger zero legacy download.
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            env.setRoute(lobbyRoute);
+            env.setRoute(loginRoute);
+            await flush();
+            assert.equal(loaderCalls, 0);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.deepEqual(calls, []);
+
+            // Switching to unmigrated route loads legacy once and transitions loading -> active.
+            const transitions = [];
+            const unsubSnap = lr.subscribe((snap) => transitions.push(`${snap.status}/${snap.hybridSceneStatus}`));
+            env.setRoute(mpwListRoute);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "loading");
+            // Redundant notifications while loading do not start another load or clear.
+            env.emitRegistry();
+            env.emitNav();
+            await flush();
+            assert.equal(loaderCalls, 1);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+            assert.deepEqual(calls, [
+                "loader",
+                "ensureLegacyEmbeddedReady",
+                ["syncHybridSceneRoute", mpwListRoute],
+            ]);
+            assert.deepEqual(transitions, [
+                "idle/loading",
+                "loading/loading",
+                "loaded/loading",
+                "loaded/active",
+            ]);
+
+            // Redundant notification for already-synced active Legacy route is an idempotent no-op.
+            calls.length = 0;
+            env.emitRegistry();
+            env.emitNav();
+            await flush();
+            assert.deepEqual(calls, []);
+
+            // Legacy -> React calls clearHybridScene and transitions to idle.
+            env.setRoute(lobbyRoute);
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.deepEqual(calls, ["clearHybridScene"]);
+
+            // Same React route with only PanelOverrideRegistry modal change or overlay change MUST NOT clear.
+            calls.length = 0;
+            env.emitRegistry();
+            env.emitNav();
+            await flush();
+            assert.deepEqual(calls, []);
+
+            // React A -> React B (with handle loaded) MUST call clearHybridScene.
+            env.setRoute(lobbyMenuMcr);
+            await flush();
+            assert.deepEqual(calls, ["clearHybridScene"]);
+
+            // clearHybridScene rejection logs warning without breaking React idle state.
+            calls.length = 0;
+            clearError = new Error("clear-boom");
+            env.setRoute(lobbyRoute);
+            await flush();
+            assert.deepEqual(calls, ["clearHybridScene"]);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.equal(env.warnings.length, 1);
+            clearError = null;
+
+            // Hot-fallback via disabledReactSlices on the SAME route switches React -> Legacy -> React cleanly.
+            calls.length = 0;
+            env.setRouteOwner(() => false);
+            env.emitRegistry();
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.deepEqual(calls, [
+                "ensureLegacyEmbeddedReady",
+                ["syncHybridSceneRoute", lobbyRoute],
+            ]);
+
+            // Re-enabling slice on same route triggers clearHybridScene -> idle.
+            calls.length = 0;
+            env.setRouteOwner((route) => route.type === "Lobby");
+            env.emitRegistry();
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.deepEqual(calls, ["clearHybridScene"]);
+
+            // Transitioning Legacy -> Boot clears active Legacy scene.
+            env.setRoute(lobbyMenuSpm);
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            calls.length = 0;
+            env.setRoute(bootRoute);
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.deepEqual(calls, ["clearHybridScene"]);
+
+            // Stale uninstall after re-install is a no-op; active uninstall cleans listeners.
+            unsubSnap();
+            unsub1();
+            unsub1();
+            assert.equal(lr.isHybridSceneSyncInstalled(), false);
+            assert.equal(env.getNavListenerCount(), 0);
+            assert.equal(env.getRegistryListenerCount(), 0);
+            const unsubReinstall = lr.installHybridSceneSync();
+            unsub1();
+            assert.equal(lr.isHybridSceneSyncInstalled(), true);
+            unsubReinstall();
+            assert.equal(lr.isHybridSceneSyncInstalled(), false);
+            assert.equal(env.getNavListenerCount(), 0);
+            assert.equal(env.getRegistryListenerCount(), 0);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 2. Generation race guards: returning to React or switching routes during load / ready / failure.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : lobbyRoute,
+            isRouteOwnedByReact : (route) => route.type === "Lobby",
+        });
+        const lr = env.runtime;
+        const loadDeferred = createDeferred();
+        const readyDeferred1 = createDeferred();
+        const readyDeferred2 = createDeferred();
+        let readyCount = 0;
+        const syncedRoutes = [];
+        let clearCalls = 0;
+
+        lr.registerLegacyLoader(() => loadDeferred.promise);
+        try {
+            lr.installHybridSceneSync();
+            env.setRoute(mpwListRoute);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "loading");
+
+            // Return to React while chunk is still downloading -> stale resolution must NOT call syncHybridSceneRoute.
+            env.setRoute(lobbyRoute);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            loadDeferred.resolve(createStubHandle("race-1", {
+                getInstalledMode          : () => null,
+                ensureLegacyEmbeddedReady : () => {
+                    ++readyCount;
+                    return readyCount === 1 ? readyDeferred1.promise : readyDeferred2.promise;
+                },
+                syncHybridSceneRoute : async (route) => {
+                    syncedRoutes.push(route);
+                    return true;
+                },
+                clearHybridScene : async () => {
+                    ++clearCalls;
+                },
+            }));
+            await flush();
+            assert.equal(readyCount, 0);
+            assert.deepEqual(syncedRoutes, []);
+            assert.equal(clearCalls, 0);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+
+            // Switch Legacy A -> Legacy B while ensureLegacyEmbeddedReady is in flight -> only Legacy B syncs.
+            env.setRoute(mpwListRoute);
+            await flush();
+            assert.equal(readyCount, 1);
+            env.setRoute(roomListRoute);
+            await flush();
+            assert.equal(readyCount, 2);
+            readyDeferred1.resolve();
+            await flush();
+            assert.deepEqual(syncedRoutes, []);
+            readyDeferred2.resolve();
+            await flush();
+            assert.deepEqual(syncedRoutes, [roomListRoute]);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+
+            // Stale rejection after switching back to React must NOT flip status to "error".
+            lr.resetForTest();
+            const failDeferred = createDeferred();
+            lr.registerLegacyLoader(() => failDeferred.promise);
+            env.setRouteSilent(mpwListRoute);
+            lr.installHybridSceneSync();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "loading");
+            env.setRoute(lobbyRoute);
+            failDeferred.reject(new Error("stale-hybrid-boom"));
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 3. Full mode non-interference (installHybridSceneSync & retryHybridSceneSync).
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : mpwListRoute,
+            isRouteOwnedByReact : () => false,
+        });
+        const lr = env.runtime;
+        let syncCalls = 0;
+        let clearCalls = 0;
+        lr.registerHandle(createStubHandle("full-mode", {
+            getInstalledMode     : () => "full",
+            syncHybridSceneRoute : async () => {
+                ++syncCalls;
+                return true;
+            },
+            clearHybridScene : async () => {
+                ++clearCalls;
+            },
+        }));
+        try {
+            lr.installHybridSceneSync();
+            env.setRoute(lobbyRoute);
+            lr.retryHybridSceneSync();
+            await flush();
+            assert.equal(syncCalls, 0);
+            assert.equal(clearCalls, 0);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+        } finally {
+            lr.resetForTest();
+        }
+    }
+
+    // 4. Error state + retryHybridSceneSync recovery + resetForTest symmetric teardown.
+    {
+        const env = createIsolatedLegacyRuntime({
+            initialRoute        : mpwListRoute,
+            isRouteOwnedByReact : (route) => route.type === "Lobby",
+        });
+        const lr = env.runtime;
+        let attempts = 0;
+        lr.registerLegacyLoader(async () => {
+            ++attempts;
+            if (attempts === 1) {
+                throw new Error("hybrid-chunk-404");
+            }
+            return createStubHandle("recovered-hybrid", {
+                getInstalledMode          : () => null,
+                ensureLegacyEmbeddedReady : async () => {},
+                syncHybridSceneRoute      : async () => true,
+            });
+        });
+
+        try {
+            // retryHybridSceneSync before install is a safe no-op.
+            lr.retryHybridSceneSync();
+            assert.equal(attempts, 0);
+
+            lr.installHybridSceneSync();
+            await flush();
+            assert.equal(attempts, 1);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "error");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, "hybrid-chunk-404");
+
+            // Redundant notifications in error state do NOT auto-spam retries.
+            env.emitRegistry();
+            env.emitNav();
+            await flush();
+            assert.equal(attempts, 1);
+
+            // retryHybridSceneSync recovers to active and clears error message.
+            lr.retryHybridSceneSync();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "loading");
+            await flush();
+            assert.equal(attempts, 2);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+
+            // retryHybridSceneSync on Boot / React route is a safe no-op.
+            env.setRoute(lobbyRoute);
+            await flush();
+            lr.retryHybridSceneSync();
+            assert.equal(attempts, 2);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+
+            // resetForTest cancels in-flight sync, unsubscribes both stores, and resets snapshot.
+            const pendingDeferred = createDeferred();
+            lr.resetForTest();
+            assert.equal(lr.isHybridSceneSyncInstalled(), false);
+            assert.equal(env.getNavListenerCount(), 0);
+            assert.equal(env.getRegistryListenerCount(), 0);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.equal(lr.getSnapshot().hybridSceneErrorMessage, null);
+            assert.equal(lr.getSnapshot().revision, 0);
+
+            lr.registerLegacyLoader(() => pendingDeferred.promise);
+            env.setRouteSilent(mpwListRoute);
+            lr.installHybridSceneSync();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "loading");
+            assert.equal(env.getNavListenerCount(), 1);
+            assert.equal(env.getRegistryListenerCount(), 1);
+            lr.resetForTest();
+            assert.equal(env.getNavListenerCount(), 0);
+            assert.equal(env.getRegistryListenerCount(), 0);
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+            assert.equal(lr.getSnapshot().revision, 0);
+            pendingDeferred.resolve(createStubHandle("after-reset"));
+            await flush();
+            assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+        } finally {
+            lr.resetForTest();
+        }
+    }
+});
+
+test("LegacyUiShell.syncHybridSceneRoute and clearHybridScene manage BwWarHudCoordinator exclusively for the 4 war routes", async () => {
+    const h = createLegacyShellModeHarness();
+    try {
+        // First call while uninstalled/not booted triggers ensureLegacyEmbeddedReady once.
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "MpwMyWarList" }), true);
+        assert.equal(h.getEnsureLegacyUiReadyCalls(), 1);
+        assert.equal(h.shell.getInstalledMode(), "hybrid");
+        assert.equal(h.getCoordinatorInitCount(), 0);
+        assert.equal(h.getCoordinatorUninstallCount(), 0);
+
+        // Once installed and booted, subsequent sync skips ensureLegacyEmbeddedReady.
+        h.setIsBootedForTest(true);
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "Lobby" }), true);
+        assert.equal(h.getEnsureLegacyUiReadyCalls(), 1);
+        assert.equal(h.getCoordinatorInitCount(), 0);
+
+        // MapEditorWar must NOT activate BwWarHudCoordinator.
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "MapEditorWar", slotIndex : 0, isReview : false }), true);
+        assert.equal(h.getCoordinatorInitCount(), 0);
+
+        // All 4 regular/replay war routes activate coordinator when syncRoute returns true, and deactivate on leave/clear.
+        const warRoutes = [
+            { type : "MultiPlayerWar", warId : 1 },
+            { type : "SinglePlayerWar", slotIndex : 0 },
+            { type : "ReplayWar", replayId : 2 },
+            { type : "HalfwayReplayWar", warId : 3 },
+        ];
+        for (let i = 0; i < warRoutes.length; ++i) {
+            const route = warRoutes[i];
+            assert.equal(await h.shell.syncHybridSceneRoute(route), true);
+            assert.equal(h.getCoordinatorInitCount(), i + 1);
+            assert.equal(h.getCoordinatorUninstallCount(), i);
+            await h.shell.clearHybridScene();
+            assert.equal(h.getCoordinatorUninstallCount(), i + 1);
+            assert.equal(h.getClearSceneCalls(), i + 1);
+        }
+
+        // Entering a war route when syncRoute returns false must NOT activate BwWarHudCoordinator.
+        h.setSyncRouteImpl(() => false);
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "MultiPlayerWar", warId : 9 }), false);
+        assert.equal(h.getCoordinatorInitCount(), 4);
+
+        // Leaving a war route to Lobby or MapEditorWar deactivates coordinator before/without leaking.
+        h.setSyncRouteImpl(() => true);
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "SinglePlayerWar", slotIndex : 1 }), true);
+        assert.equal(h.getCoordinatorInitCount(), 5);
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "MapEditorWar", slotIndex : 0, isReview : false }), true);
+        assert.equal(h.getCoordinatorUninstallCount(), 5);
+
+        // uninstallForTest while hybrid coordinator is active symmetrically tears it down.
+        assert.equal(await h.shell.syncHybridSceneRoute({ type : "ReplayWar", replayId : 10 }), true);
+        assert.equal(h.getCoordinatorInitCount(), 6);
+        h.shell.uninstallForTest();
+        assert.equal(h.getCoordinatorUninstallCount(), 6);
+
+        // In "full" mode, install() owns the coordinator globally; clearHybridScene must NOT uninstall it.
+        h.shell.install({ mode : "full" });
+        assert.equal(h.getCoordinatorInitCount(), 7);
+        await h.shell.clearHybridScene();
+        assert.equal(h.getCoordinatorUninstallCount(), 6);
+        h.shell.uninstallForTest();
+        assert.equal(h.getCoordinatorUninstallCount(), 7);
+    } finally {
+        h.shell.uninstallForTest();
+        h.domHost.resetForTest();
+    }
+});
+
+test("UiBridges_LegacyRuntime.installHybridSceneSync works with real Core barrel without TDZ using PanelOverrideRegistry route ownership", async () => {
+    const load = await loadInternalModules();
+    const internal = await load(path.join(srcDir, "internal.ts"));
+    const lr = internal.UiBridges_LegacyRuntime;
+    const nav = internal.AppSessions_NavigationStore;
+    const registry = internal.UiBridges_PanelOverrideRegistry;
+
+    let loaderCalls = 0;
+    const syncedRoutes = [];
+    let clearCalls = 0;
+    let currentMode = null;
+
+    const resetAll = () => {
+        lr.resetForTest();
+        registry.resetForTest();
+        nav.resetForTest();
+    };
+
+    try {
+        resetAll();
+        const unregLobby = registry.registerReactRoute("Lobby", { sliceId : "lobby" });
+        lr.registerLegacyLoader(async () => {
+            ++loaderCalls;
+            return createStubHandle("real-core-hybrid", {
+                getInstalledMode          : () => currentMode,
+                ensureLegacyEmbeddedReady : async () => {
+                    currentMode = "hybrid";
+                },
+                syncHybridSceneRoute : async (route) => {
+                    syncedRoutes.push(route);
+                    return true;
+                },
+                clearHybridScene : async () => {
+                    ++clearCalls;
+                },
+            });
+        });
+
+        const uninstall = lr.installHybridSceneSync();
+        nav.resetRoute({ type : "Lobby" }, { force : true });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(loaderCalls, 0);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+
+        // Disabling "lobby" via disabledReactSlices hot-falls back to Legacy.
+        registry.setDisabledSlices(["lobby"]);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(loaderCalls, 1);
+        assert.equal(syncedRoutes.length, 1);
+        assert.equal(syncedRoutes[0].type, "Lobby");
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "active");
+
+        // Re-enabling "lobby" clears Legacy scene and returns to idle.
+        registry.setDisabledSlices([]);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(clearCalls, 1);
+        assert.equal(lr.getSnapshot().hybridSceneStatus, "idle");
+
+        unregLobby();
+        uninstall();
     } finally {
         resetAll();
     }

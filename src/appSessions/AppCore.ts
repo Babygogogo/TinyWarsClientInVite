@@ -51,6 +51,7 @@ import {
     LocalData_DeprecatedStorage,
     LocalData_IndexedDbAccessor,
     LocalData_Storage,
+    Logger,
     Mail_Model_MailProxy,
     MapEditor_Models_MeModel,
     MapEditor_Models_MeProxy,
@@ -149,6 +150,12 @@ export interface AppCoreBootstrapOptions {
      * 默认为 true。
      */
     enableUnloadGuard?            : boolean;
+    /**
+     * 启动期在进入首次 Login 场景前最多等待 GET /api/bootstrap 应用 disabledReactSlices 的毫秒数。
+     * 默认为 0（不等待，保持现有 Legacy 启动路径零耗时变化）；未来 React-First 壳可传如 800。
+     * 超时不阻塞启动，响应晚到后仍会执行 _applyBootstrapInfo() 触发热降级。
+     */
+    awaitHttpBootstrapTimeoutMs?  : number;
 }
 
 export interface HealthProbeRuntimeAdapter {
@@ -331,8 +338,8 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
     LocalData_Storage.purgeLegacyPassword();
     LocalData_Storage.syncGlobalSettingsToStore();
 
-    if (httpBootstrapPromise != null) {
-        void Promise.resolve(httpBootstrapPromise).then(
+    const appliedBootstrapPromise: Promise<void> | null = httpBootstrapPromise != null
+        ? Promise.resolve(httpBootstrapPromise).then(
             info => {
                 if ((bootstrapGeneration === _bootstrapGeneration) && (info != null)) {
                     _applyBootstrapInfo(info);
@@ -344,8 +351,10 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
             () => {
                 // Defensive swallow; fetchHttpBootstrap already logs and resolves null.
             },
-        );
-    }
+        ).catch(error => {
+            Logger.warn("AppCore failed to apply HTTP bootstrap info.", error);
+        })
+        : null;
 
     await options.onStorageReady?.();
 
@@ -456,6 +465,14 @@ export async function bootstrap(options: AppCoreBootstrapOptions = {}): Promise<
         _installAudioGestureUnlock();
     } else {
         _removeAudioGestureUnlock();
+    }
+
+    const rawAwaitMs = options.awaitHttpBootstrapTimeoutMs ?? 0;
+    const awaitHttpBootstrapTimeoutMs = Number.isFinite(rawAwaitMs) && (rawAwaitMs > 0)
+        ? Math.floor(rawAwaitMs)
+        : 0;
+    if ((appliedBootstrapPromise != null) && (awaitHttpBootstrapTimeoutMs > 0)) {
+        await _awaitWithTimeout(appliedBootstrapPromise, awaitHttpBootstrapTimeoutMs);
     }
 
     await options.onBeforeFirstLoginScene?.();
@@ -607,6 +624,23 @@ export function resetForTest(): void {
     GameConfigs_Provider.resetForTest?.();
     UiBridges_PanelOverrideRegistry.setDisabledSlices([]);
     AppSessions_DomainReadModelRegistry.resetAllForTest();
+}
+
+async function _awaitWithTimeout(promise: Promise<void>, timeoutMs: number): Promise<void> {
+    const safePromise = promise.catch(() => {
+        // Defensive swallow; bounded wait must never reject bootstrap.
+    });
+    let timerId: ReturnType<typeof globalThis.setTimeout> | null = null;
+    const timeoutPromise = new Promise<void>(resolve => {
+        timerId = globalThis.setTimeout(resolve, timeoutMs);
+    });
+    try {
+        await Promise.race([safePromise, timeoutPromise]);
+    } finally {
+        if (timerId != null) {
+            globalThis.clearTimeout(timerId);
+        }
+    }
 }
 
 function _getTextOrFallback(getText: () => string, fallback: string): string {

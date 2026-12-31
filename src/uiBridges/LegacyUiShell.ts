@@ -3,6 +3,7 @@ import {
     AppSessions_ClientErrorReporter,
     AppSessions_LocalSettingsController,
     AppSessions_NavigationBackController,
+    type AppSessions_NavigationTypes,
     BaseWar_View_BwWarHudCoordinator,
     Common_Model_CommonModel,
     GamePanels_Dict,
@@ -71,6 +72,7 @@ let _unsubscribeSceneSync: (() => void) | null = null;
 let _releaseLegacyModalBackHandler: (() => void) | null = null;
 let _installedUiBridgeAdapter = false;
 let _installedWarHudCoordinator = false;
+let _hybridWarHudCoordinatorActive = false;
 let _installedStageScaleApplier = false;
 let _shouldManageScreenAdapterMode = false;
 let _savedHybridScreenAdapterMode: Stages_StageManager.ScreenAdapterMode | null = null;
@@ -181,6 +183,7 @@ export function install(options?: UiBridges_LegacyRuntime.LegacyShellInstallOpti
 
 export function uninstallForTest(): void {
     if (!_isInstalled) {
+        _syncHybridWarHudCoordinator(false);
         return;
     }
     _isInstalled   = false;
@@ -201,6 +204,7 @@ export function uninstallForTest(): void {
         _installedWarHudCoordinator = false;
         BaseWar_View_BwWarHudCoordinator.uninstallForTest();
     }
+    _syncHybridWarHudCoordinator(false);
 
     if (_installedStageScaleApplier) {
         _installedStageScaleApplier = false;
@@ -286,6 +290,48 @@ export function checkIsPanelOpenById(panelId: string): boolean {
     return (config != null) && GamePanels_Manager.checkIsPanelOpen(config);
 }
 
+function _needsWarHudCoordinator(route: AppSessions_NavigationTypes.MainRoute): boolean {
+    return (route.type === "MultiPlayerWar")
+        || (route.type === "SinglePlayerWar")
+        || (route.type === "ReplayWar")
+        || (route.type === "HalfwayReplayWar");
+}
+
+function _syncHybridWarHudCoordinator(shouldBeActive: boolean): void {
+    // In "full" mode, install() owns the coordinator globally for the whole app lifetime.
+    if (_installedWarHudCoordinator) {
+        return;
+    }
+    if (shouldBeActive && (!_hybridWarHudCoordinatorActive)) {
+        BaseWar_View_BwWarHudCoordinator.init();
+        _hybridWarHudCoordinatorActive = true;
+    } else if ((!shouldBeActive) && _hybridWarHudCoordinatorActive) {
+        _hybridWarHudCoordinatorActive = false;
+        BaseWar_View_BwWarHudCoordinator.uninstallForTest();
+    }
+}
+
+export async function syncHybridSceneRoute(
+    route: AppSessions_NavigationTypes.MainRoute,
+): Promise<boolean> {
+    _registerLegacySkinsUrl();
+    if ((_installedMode == null) || (!Stages_EgretHost.isBooted())) {
+        await ensureLegacyEmbeddedReady();
+    }
+    const needsCoordinator = _needsWarHudCoordinator(route);
+    if (!needsCoordinator) {
+        _syncHybridWarHudCoordinator(false);
+    }
+    const didSync = UiBridges_LegacyScenePanelSync.syncRoute(route);
+    _syncHybridWarHudCoordinator(needsCoordinator && didSync);
+    return didSync;
+}
+
+export async function clearHybridScene(): Promise<void> {
+    _syncHybridWarHudCoordinator(false);
+    await UiBridges_LegacyScenePanelSync.clearScene();
+}
+
 export function createLegacyRuntimeHandle(): UiBridges_LegacyRuntime.LegacyRuntimeHandle {
     return Object.freeze({
         startLegacyApp            : startLegacyApp,
@@ -296,6 +342,8 @@ export function createLegacyRuntimeHandle(): UiBridges_LegacyRuntime.LegacyRunti
         openPanelById             : openPanelById,
         closePanelById            : closePanelById,
         checkIsPanelOpenById      : checkIsPanelOpenById,
+        syncHybridSceneRoute      : syncHybridSceneRoute,
+        clearHybridScene          : clearHybridScene,
     });
 }
 

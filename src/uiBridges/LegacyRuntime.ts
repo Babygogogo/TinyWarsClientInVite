@@ -1,8 +1,11 @@
 import {
     AppSessions_ClientErrorReporter,
+    AppSessions_NavigationStore,
+    type AppSessions_NavigationTypes,
     Logger,
     UiBridges_AppUiBridge,
     type UiBridges_PanelOpenDataMap,
+    UiBridges_PanelOverrideRegistry,
     UiBridges_WarUiBridge,
 } from "../internal.ts";
 
@@ -28,25 +31,32 @@ export interface LegacyRuntimeHandle {
     readonly openPanelById             : (panelId: string, openData: unknown) => Promise<boolean>;
     readonly closePanelById            : (panelId: string) => Promise<boolean>;
     readonly checkIsPanelOpenById      : (panelId: string) => boolean;
+    readonly syncHybridSceneRoute      : (route: AppSessions_NavigationTypes.MainRoute) => Promise<boolean>;
+    readonly clearHybridScene          : () => Promise<void>;
 }
 
 export type LegacyLoadStatus = "idle" | "loading" | "loaded" | "error";
+export type HybridSceneSyncStatus = "idle" | "loading" | "active" | "error";
 
 export interface LegacyRuntimeSnapshot {
-    readonly status           : LegacyLoadStatus;
-    readonly hasHandle        : boolean;
-    readonly lastErrorMessage : string | null;
-    readonly revision         : number;
+    readonly status                  : LegacyLoadStatus;
+    readonly hasHandle               : boolean;
+    readonly lastErrorMessage        : string | null;
+    readonly hybridSceneStatus       : HybridSceneSyncStatus;
+    readonly hybridSceneErrorMessage : string | null;
+    readonly revision                : number;
 }
 
 export type LegacyRuntimeListener = (snapshot: LegacyRuntimeSnapshot) => void;
 export type LegacyLoader = () => Promise<LegacyRuntimeHandle>;
 
 const _INITIAL_SNAPSHOT: LegacyRuntimeSnapshot = Object.freeze({
-    status           : "idle",
-    hasHandle        : false,
-    lastErrorMessage : null,
-    revision         : 0,
+    status                  : "idle",
+    hasHandle               : false,
+    lastErrorMessage        : null,
+    hybridSceneStatus       : "idle",
+    hybridSceneErrorMessage : null,
+    revision                : 0,
 });
 
 interface LazyFallbackState {
@@ -57,6 +67,15 @@ interface LazyFallbackState {
     readyPromise        : Promise<boolean> | null;
 }
 
+type HybridRouteOwner = "boot" | "react" | "legacy";
+
+interface HybridSceneSyncState {
+    readonly uninstall    : () => void;
+    lastObservedRoute     : AppSessions_NavigationTypes.MainRoute | null;
+    lastSyncedLegacyRoute : AppSessions_NavigationTypes.MainRoute | null;
+    lastOwner             : HybridRouteOwner | null;
+}
+
 let _handle                        : LegacyRuntimeHandle | null = null;
 let _handleToken                   = 0;
 let _loader                        : LegacyLoader | null = null;
@@ -64,6 +83,10 @@ let _loadingPromise                : Promise<LegacyRuntimeHandle> | null = null;
 let _resetGeneration               = 0;
 let _status                        : LegacyLoadStatus = "idle";
 let _lastErrorMessage              : string | null = null;
+let _hybridSceneStatus             : HybridSceneSyncStatus = "idle";
+let _hybridSceneErrorMessage       : string | null = null;
+let _hybridSceneSyncActive         : HybridSceneSyncState | null = null;
+let _hybridSyncGeneration          = 0;
 let _revision                      = 0;
 let _snapshot                      : LegacyRuntimeSnapshot = _INITIAL_SNAPSHOT;
 let _listeners                     = new Set<LegacyRuntimeListener>();
@@ -73,36 +96,53 @@ let _lastReportedPrimitiveError    : unknown = undefined;
 let _lazyFallbackActive            : LazyFallbackState | null = null;
 
 function _createSnapshot(
-    status           : LegacyLoadStatus,
-    hasHandleValue   : boolean,
-    lastErrorMessage : string | null,
-    revision         : number,
+    status                  : LegacyLoadStatus,
+    hasHandleValue          : boolean,
+    lastErrorMessage        : string | null,
+    hybridSceneStatus       : HybridSceneSyncStatus,
+    hybridSceneErrorMessage : string | null,
+    revision                : number,
 ): LegacyRuntimeSnapshot {
     return Object.freeze({
-        status           : status,
-        hasHandle        : hasHandleValue,
-        lastErrorMessage : lastErrorMessage,
-        revision         : revision,
+        status                  : status,
+        hasHandle               : hasHandleValue,
+        lastErrorMessage        : lastErrorMessage,
+        hybridSceneStatus       : hybridSceneStatus,
+        hybridSceneErrorMessage : hybridSceneErrorMessage,
+        revision                : revision,
     });
 }
 
-function _publishState(
-    nextStatus       : LegacyLoadStatus,
-    nextErrorMessage : string | null,
+function _commitSnapshot(
+    nextStatus                  : LegacyLoadStatus,
+    nextErrorMessage            : string | null,
+    nextHybridSceneStatus       : HybridSceneSyncStatus,
+    nextHybridSceneErrorMessage : string | null,
 ): void {
     const hasHandleValue = _handle != null;
     if (
         (_status === nextStatus)
         && (_snapshot.hasHandle === hasHandleValue)
         && (_lastErrorMessage === nextErrorMessage)
+        && (_hybridSceneStatus === nextHybridSceneStatus)
+        && (_hybridSceneErrorMessage === nextHybridSceneErrorMessage)
     ) {
         return;
     }
 
-    _status           = nextStatus;
-    _lastErrorMessage = nextErrorMessage;
-    _revision        += 1;
-    const nextSnapshot = _createSnapshot(nextStatus, hasHandleValue, nextErrorMessage, _revision);
+    _status                  = nextStatus;
+    _lastErrorMessage        = nextErrorMessage;
+    _hybridSceneStatus       = nextHybridSceneStatus;
+    _hybridSceneErrorMessage = nextHybridSceneErrorMessage;
+    _revision               += 1;
+    const nextSnapshot = _createSnapshot(
+        nextStatus,
+        hasHandleValue,
+        nextErrorMessage,
+        nextHybridSceneStatus,
+        nextHybridSceneErrorMessage,
+        _revision,
+    );
     _snapshot = nextSnapshot;
 
     const activeListeners = _listeners;
@@ -111,6 +151,20 @@ function _publishState(
             listener(nextSnapshot);
         }
     }
+}
+
+function _publishState(
+    nextStatus       : LegacyLoadStatus,
+    nextErrorMessage : string | null,
+): void {
+    _commitSnapshot(nextStatus, nextErrorMessage, _hybridSceneStatus, _hybridSceneErrorMessage);
+}
+
+function _publishHybridSceneState(
+    nextHybridSceneStatus       : HybridSceneSyncStatus,
+    nextHybridSceneErrorMessage : string | null,
+): void {
+    _commitSnapshot(_status, _lastErrorMessage, nextHybridSceneStatus, nextHybridSceneErrorMessage);
 }
 
 function _extractErrorMessage(error: unknown): string {
@@ -516,6 +570,190 @@ export function installLazyBridgeFallback(): () => void {
     return state.uninstall;
 }
 
+function _isHybridSyncStillValid(
+    state      : HybridSceneSyncState,
+    generation : number,
+    route      : AppSessions_NavigationTypes.MainRoute,
+): boolean {
+    if ((_hybridSceneSyncActive !== state) || (_hybridSyncGeneration !== generation)) {
+        return false;
+    }
+    const latestRoute = AppSessions_NavigationStore.getCurrentRoute();
+    return (latestRoute === route)
+        && (latestRoute.type !== "Boot")
+        && (!UiBridges_PanelOverrideRegistry.isRouteOwnedByReact(latestRoute));
+}
+
+async function _clearHybridSceneSafely(handle: LegacyRuntimeHandle): Promise<void> {
+    try {
+        await handle.clearHybridScene();
+    } catch (error) {
+        Logger.warn("[LegacyRuntime] clearHybridScene failed.", error);
+    }
+}
+
+function _reconcileHybridScene(state: HybridSceneSyncState, forceRetry: boolean): void {
+    if (_hybridSceneSyncActive !== state) {
+        return;
+    }
+    const existingHandle = getHandle();
+    if (existingHandle?.getInstalledMode() === "full") {
+        return;
+    }
+
+    const route = AppSessions_NavigationStore.getCurrentRoute();
+    const prevObservedRoute = state.lastObservedRoute;
+    const prevOwner = state.lastOwner;
+
+    if (route.type === "Boot") {
+        ++_hybridSyncGeneration;
+        state.lastObservedRoute     = route;
+        state.lastSyncedLegacyRoute = null;
+        state.lastOwner             = "boot";
+        _publishHybridSceneState("idle", null);
+        if ((existingHandle != null) && (prevOwner === "legacy")) {
+            void _clearHybridSceneSafely(existingHandle);
+        }
+        return;
+    }
+
+    if (UiBridges_PanelOverrideRegistry.isRouteOwnedByReact(route)) {
+        const shouldClear = (existingHandle != null)
+            && ((prevOwner === "legacy") || ((prevObservedRoute != null) && (route !== prevObservedRoute)));
+        const shouldAdvanceGeneration = (prevOwner !== "react") || (route !== prevObservedRoute);
+        if (shouldAdvanceGeneration) {
+            ++_hybridSyncGeneration;
+        }
+        state.lastObservedRoute     = route;
+        state.lastSyncedLegacyRoute = null;
+        state.lastOwner             = "react";
+        _publishHybridSceneState("idle", null);
+        if (shouldClear) {
+            void _clearHybridSceneSafely(existingHandle);
+        }
+        return;
+    }
+
+    if (
+        (!forceRetry)
+        && (prevOwner === "legacy")
+        && (
+            ((state.lastSyncedLegacyRoute === route) && (_hybridSceneStatus === "active"))
+            || ((prevObservedRoute === route) && ((_hybridSceneStatus === "loading") || (_hybridSceneStatus === "error")))
+        )
+    ) {
+        return;
+    }
+
+    const generation = ++_hybridSyncGeneration;
+    state.lastObservedRoute     = route;
+    state.lastSyncedLegacyRoute = null;
+    state.lastOwner             = "legacy";
+    _publishHybridSceneState("loading", null);
+
+    void (async (): Promise<void> => {
+        try {
+            const handle = await ensureLegacyLoaded();
+            if (!_isHybridSyncStillValid(state, generation, route)) {
+                return;
+            }
+            if (handle.getInstalledMode() === "full") {
+                _publishHybridSceneState("idle", null);
+                return;
+            }
+            await handle.ensureLegacyEmbeddedReady();
+            if (!_isHybridSyncStillValid(state, generation, route)) {
+                return;
+            }
+            if (handle.getInstalledMode() === "full") {
+                _publishHybridSceneState("idle", null);
+                return;
+            }
+            await handle.syncHybridSceneRoute(route);
+            if (!_isHybridSyncStillValid(state, generation, route)) {
+                return;
+            }
+            if (handle.getInstalledMode() === "full") {
+                _publishHybridSceneState("idle", null);
+                return;
+            }
+            state.lastSyncedLegacyRoute = route;
+            _publishHybridSceneState("active", null);
+        } catch (error) {
+            if (!_isHybridSyncStillValid(state, generation, route)) {
+                return;
+            }
+            Logger.warn("[LegacyRuntime] hybrid scene sync failed.", error);
+            _publishHybridSceneState("error", _extractErrorMessage(error));
+        }
+    })();
+}
+
+export function isHybridSceneSyncInstalled(): boolean {
+    return _hybridSceneSyncActive != null;
+}
+
+export function installHybridSceneSync(): () => void {
+    if (_hybridSceneSyncActive != null) {
+        return _hybridSceneSyncActive.uninstall;
+    }
+
+    let isUninstalled = false;
+    let unsubscribeNav: (() => void) | null = null;
+    let unsubscribeRegistry: (() => void) | null = null;
+
+    const state: HybridSceneSyncState = {
+        uninstall : () => {
+            if (isUninstalled) {
+                return;
+            }
+            isUninstalled = true;
+            const navUnsub = unsubscribeNav;
+            const regUnsub = unsubscribeRegistry;
+            unsubscribeNav      = null;
+            unsubscribeRegistry = null;
+            navUnsub?.();
+            regUnsub?.();
+            if (_hybridSceneSyncActive === state) {
+                _hybridSceneSyncActive = null;
+                ++_hybridSyncGeneration;
+                _publishHybridSceneState("idle", null);
+            }
+        },
+        lastObservedRoute     : null,
+        lastSyncedLegacyRoute : null,
+        lastOwner             : null,
+    };
+
+    _hybridSceneSyncActive = state;
+    try {
+        unsubscribeNav = AppSessions_NavigationStore.subscribe(() => {
+            _reconcileHybridScene(state, false);
+        });
+        unsubscribeRegistry = UiBridges_PanelOverrideRegistry.subscribe(() => {
+            _reconcileHybridScene(state, false);
+        });
+        _reconcileHybridScene(state, false);
+    } catch (error) {
+        state.uninstall();
+        throw error;
+    }
+
+    return state.uninstall;
+}
+
+export function retryHybridSceneSync(): void {
+    const active = _hybridSceneSyncActive;
+    if ((active == null) || (getHandle()?.getInstalledMode() === "full")) {
+        return;
+    }
+    const route = AppSessions_NavigationStore.getCurrentRoute();
+    if ((route.type === "Boot") || UiBridges_PanelOverrideRegistry.isRouteOwnedByReact(route)) {
+        return;
+    }
+    _reconcileHybridScene(active, true);
+}
+
 export function getSnapshot(): LegacyRuntimeSnapshot {
     return _snapshot;
 }
@@ -536,18 +774,24 @@ export function subscribe(listener: LegacyRuntimeListener): () => void {
 
 export function resetForTest(): void {
     const activeFallback = _lazyFallbackActive;
+    const activeHybridSync = _hybridSceneSyncActive;
     ++_resetGeneration;
     ++_handleToken;
+    ++_hybridSyncGeneration;
     _handle                    = null;
     _loader                    = null;
     _loadingPromise            = null;
     _status                    = "idle";
     _lastErrorMessage          = null;
+    _hybridSceneStatus         = "idle";
+    _hybridSceneErrorMessage   = null;
+    _hybridSceneSyncActive     = null;
     _revision                  = 0;
     _snapshot                  = _INITIAL_SNAPSHOT;
     _listeners.clear();
     _listeners                 = new Set<LegacyRuntimeListener>();
     _reportedLegacyChunkErrors = new WeakSet<object>();
     _clearLastReportedPrimitiveError();
+    activeHybridSync?.uninstall();
     activeFallback?.uninstall();
 }

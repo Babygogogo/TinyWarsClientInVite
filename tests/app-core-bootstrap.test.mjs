@@ -4015,3 +4015,257 @@ test('AppCore syncs disabledReactSlices on bootstrap and reconnect, wires UserSe
   assert.equal(env.getUserSettingsControllerResetCalls(), 1)
   assert.deepEqual(env.panelOverrideDisabledSlicesHistory.at(-1), [])
 })
+
+test('AppCore.bootstrap() supports bounded awaitHttpBootstrapTimeoutMs without blocking, leaking timers, or applying stale responses', async () => {
+  const flush = async (count = 12) => {
+    for (let i = 0; i < count; ++i) {
+      await Promise.resolve()
+    }
+  }
+
+  const createTrackedTimers = () => {
+    let nextId = 1
+    const active = new Map()
+    const scheduled = []
+    const cleared = []
+    return {
+      scheduled,
+      cleared,
+      active,
+      setTimeoutImpl: (cb, ms) => {
+        const id = nextId++
+        scheduled.push({ id, ms })
+        active.set(id, cb)
+        return id
+      },
+      clearTimeoutImpl: id => {
+        cleared.push(id)
+        active.delete(id)
+      },
+      fireAll: () => {
+        for (const [id, cb] of Array.from(active.entries())) {
+          active.delete(id)
+          cb()
+        }
+      },
+    }
+  }
+
+  // 1. Default / 0 / negative / NaN / Infinity / prefetchHttpBootstrap: false -> zero wait & zero timers.
+  for (const opts of [
+    {},
+    { awaitHttpBootstrapTimeoutMs: 0 },
+    { awaitHttpBootstrapTimeoutMs: -10 },
+    { awaitHttpBootstrapTimeoutMs: Number.NaN },
+    { awaitHttpBootstrapTimeoutMs: Number.POSITIVE_INFINITY },
+    { prefetchHttpBootstrap: false, awaitHttpBootstrapTimeoutMs: 800 },
+  ]) {
+    const timers = createTrackedTimers()
+    const d = createDeferred()
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => d.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      ...opts,
+    })
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.equal(timers.scheduled.length, 0)
+    assert.equal(env.panelOverrideDisabledSlicesHistory.length, 0)
+    d.resolve(null)
+    await flush()
+    env.core.resetForTest()
+  }
+
+  // 2. Positive timeout & early response -> disabledReactSlices applied BEFORE onBeforeFirstLoginScene / gotoLogin, and timer cleared.
+  {
+    const timers = createTrackedTimers()
+    const d = createDeferred()
+    const order = []
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => d.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    env.store.subscribe(snapshot => {
+      if (snapshot.currentRoute.type === 'Login') {
+        order.push('route:Login')
+      }
+    })
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 800.9,
+      onBeforeFirstLoginScene: () => {
+        order.push(`onBeforeFirstLoginScene:${JSON.stringify(env.panelOverrideDisabledSlicesHistory)}`)
+      },
+    })
+    await flush()
+    assert.equal(timers.scheduled.length, 1)
+    assert.equal(timers.scheduled[0].ms, 800)
+
+    d.resolve({
+      latestConfigVersion: 'D0000001',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['login'],
+    })
+    await bootPromise
+
+    assert.deepEqual(timers.cleared, [timers.scheduled[0].id])
+    assert.equal(timers.active.size, 0)
+    assert.deepEqual(order, [
+      'onBeforeFirstLoginScene:[["login"]]',
+      'route:Login',
+    ])
+    env.core.resetForTest()
+  }
+
+  // 3. Slow response exceeds timeout -> proceeds without blocking, clears timer, late response still hot-applies.
+  {
+    const timers = createTrackedTimers()
+    const d = createDeferred()
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => d.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    let finished = false
+    const bootPromise = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 25,
+    }).then(() => { finished = true })
+    await flush()
+    assert.equal(finished, false)
+    assert.equal(timers.scheduled.length, 1)
+    assert.equal(timers.scheduled[0].ms, 25)
+
+    timers.fireAll()
+    await bootPromise
+    assert.equal(finished, true)
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.deepEqual(timers.cleared, [timers.scheduled[0].id])
+    assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [])
+
+    // Late arrival still applies disabledReactSlices and latestConfigVersion.
+    d.resolve({
+      latestConfigVersion: 'D0000009',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['*'],
+    })
+    await flush()
+    assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [['*']])
+    assert.deepEqual(env.ensureLoadedVersions, ['D0000009'])
+    env.core.resetForTest()
+  }
+
+  // 4. Stale response after resetForTest() or second bootstrap() is ignored by _bootstrapGeneration.
+  {
+    const timers = createTrackedTimers()
+    const firstDeferred = createDeferred()
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => firstDeferred.promise,
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    const boot1 = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 50,
+    })
+    await flush()
+    timers.fireAll()
+    await boot1
+
+    const secondDeferred = createDeferred()
+    env.setFetchHttpBootstrapImpl(() => secondDeferred.promise)
+    const boot2 = env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 50,
+    })
+    await flush()
+    timers.fireAll()
+    await boot2
+
+    firstDeferred.resolve({
+      latestConfigVersion: 'STALE_VER',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['stale'],
+    })
+    await flush()
+    assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [])
+    assert.deepEqual(env.ensureLoadedVersions, [])
+
+    env.core.resetForTest()
+    secondDeferred.resolve({
+      latestConfigVersion: 'AFTER_RESET',
+      minClientVersion: '',
+      protocolVersion: 1,
+      disabledReactSlices: ['after-reset'],
+    })
+    await flush()
+    assert.deepEqual(env.panelOverrideDisabledSlicesHistory, [[]])
+    assert.deepEqual(env.ensureLoadedVersions, [])
+  }
+
+  // 5. Rejected fetchHttpBootstrap or throwing apply path is swallowed and never rejects bootstrap().
+  {
+    const timers = createTrackedTimers()
+    const env = createIsolatedAppCore({
+      fetchHttpBootstrap: () => Promise.reject(new Error('network-down')),
+      setTimeout: timers.setTimeoutImpl,
+      clearTimeout: timers.clearTimeoutImpl,
+    })
+    await env.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 100,
+    })
+    assert.equal(env.store.getCurrentRoute().type, 'Login')
+    assert.equal(timers.cleared.length, 1)
+    env.core.resetForTest()
+
+    const timers2 = createTrackedTimers()
+    const env2 = createIsolatedAppCore({
+      fetchHttpBootstrap: async () => ({
+        latestConfigVersion: 'D0000001',
+        minClientVersion: '',
+        protocolVersion: 1,
+        disabledReactSlices: ['settings'],
+      }),
+      evaluateBootstrapCompatibility: () => { throw new Error('compat-boom') },
+      setTimeout: timers2.setTimeoutImpl,
+      clearTimeout: timers2.clearTimeoutImpl,
+    })
+    await env2.core.bootstrap({
+      autoConnectNetwork: false,
+      installGlobalErrorHandlers: false,
+      applyScreenOrientation: false,
+      installAudioGestureUnlock: false,
+      awaitHttpBootstrapTimeoutMs: 100,
+    })
+    assert.equal(env2.store.getCurrentRoute().type, 'Login')
+    assert.equal(timers2.cleared.length, 1)
+    assert.ok(env2.consoleWarns.length >= 1)
+    env2.core.resetForTest()
+  }
+})
